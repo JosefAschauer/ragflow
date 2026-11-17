@@ -1,19 +1,22 @@
 # Unit 7b design: upstream datasets usable in fork mode (2026-11-17)
 
-Design only, no code. Branch `lab/u7b-upstream-usable` at `4ce1fc869`. Input: `enumeration.md` in this directory.
-Section references (§E0 …) point at it.
+Design only, no code. Branch `lab/u7b-upstream-usable` (enumeration read at `4ce1fc869`; this revision folds the
+coordinator decisions into the body). Input: `enumeration.md` in this directory. Section references (§E0 …) point
+at it.
 
 ## 0. Outcome in short
 
 - **Embedding seam.** A fork-owned runtime branch inside the HuggingFace driver's `Embed`, in its own file. It is
-  selected by the Python predicate's inputs. It posts the runtime's `/embed` contract over the scheme-safe HTTP
-  client, sends the key only when one is set, maps `Query` to `mode`, and checks vector count and length. When the
-  predicate is false, the hosted router path is byte-for-byte unchanged.
+  selected by the Python predicate's inputs. It posts the runtime's `/embed` contract over its own SSRF-guarded
+  client, which exempts only the operator's runtime-endpoint allow-list (§1.5). It sends the key only when one is
+  set, maps `Query` to `mode`, and checks vector count and length. When the predicate is false, the hosted router
+  path is byte-for-byte unchanged.
 - **`/api/v1/retrieval`.** A kind dispatch in front of the fork route.
   - All ids existing, accessible and unprofiled: upstream `AuthMiddleware` + `SearchDatasets`.
   - Everything else: the fork route, unchanged.
 - **Blocking prerequisites found.**
-  - The SSRF transport refuses `model-egress` (§E0.1); the seam fixes it by using the scheme-safe client.
+  - The SSRF transport refuses `model-egress` (§E0.1); the seam fixes it with the allow-list
+    `fork_sidecar.embedding_runtime_endpoints` (§1.5), lab value `model-egress:18080`.
   - The paused ingestor is an operational precondition of the P1 re-run (§E4).
   - Nothing else blocks a txt/pdf naive parse by reading. The parse itself is unverified until P1.
 
@@ -99,20 +102,16 @@ unchanged when the predicate is false.
   - no `dimensions` field (the runtime would drop it silently, `extra="ignore"`).
 - **Auth.** `Authorization: Bearer <key>` only when the key is neither `""` nor `"x"`, compared exactly as Python
   does (`key and key != "x"`, :132). No `APIConfigCheck` on this branch.
-- **Client.** A `runtimeClient` built from `common.GetSchemeSafeHTTPClient()`, as the self-hosted drivers use. That
-  removes the SSRF refusal (§E0.1). The hosted path keeps `GetSSRFHTTPClient()`.
-  - This is a deliberate widening. In fork mode, a tenant who sets a HuggingFace instance `base_url` to an internal
-    host and names a jina-v4 model gets a request without `AssertURLSafe`, and `APIStatusError` reflects the body.
-  - Options weighed:
-    1. **Chosen:** the scheme-safe client on the runtime branch, behind the fork-mode gate (§1.2). The exposure
-       equals what every tenant already has through `vllm`, `ollama`, `localai`, `lmstudio` and `gpustack`, which
-       use the same client for any `base_url` (`vllm.go:42`, `ollama.go:43`). It is limited to fork mode and to
-       the two jina-v4 names or an explicit profile.
+- **Client.** The runtime branch's own `runtimeClient`, whose transport is SSRF-guarded except for the operator's
+  allow-list (§1.5). The hosted path keeps `GetSSRFHTTPClient()`.
+  - Options weighed (coordinator decision 2 chose option 3):
+    1. The scheme-safe client (`GetSchemeSafeHTTPClient`, as `vllm.go:42`, `ollama.go:43`). Rejected: `base_url` is
+       tenant-editable, so any tenant could send a jina-v4 model name to any private host in fork mode, and
+       `APIStatusError` would reflect the body.
     2. Strict client plus `ALLOW_ANY_HOST=1` for the lab app containers: no code, but it disables the
        private-address check for every driver and connector (`allow_private_host.go:35-42`; database and IMAP
-       hosts included). That is wider than option 1.
-    3. Strict client plus an allow-list of runtime hosts in config: the narrowest, but a new config surface for one
-       host. Not chosen; it is the follow-up if the operator rejects option 1's exposure.
+       hosts included). Rejected as wider than option 1.
+    3. **Chosen:** the strict guard plus an operator allow-list of runtime endpoints (§1.5).
 - **Refusals before sending.** `request.Images` or `request.Urls` non-empty: `/embed` is text-only.
 - **Refusals on the answer.**
   - non-200 → `*APIStatusError{Status, Body}`, the shape of `doRequest`, so a 400 "Model mismatch" names itself;
@@ -158,6 +157,71 @@ Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-
 - `ChatWithMessages`, `ChatStreamlyWithSender`, `ListModels` and `CheckConnection` are untouched.
   - Consequence (pre-existing, not in scope): `CheckConnection` on a runtime instance still fails, because it lists
     `GET <base>/models` with a key.
+
+### 1.5 Runtime endpoint allow-list (coordinator decision 2)
+
+- **Key.** `fork_sidecar.embedding_runtime_endpoints`: a list of `host:port` strings. The lab value is
+  `["model-egress:18080"]`, set in `/home/jo/rf/config_go/service_conf.go-lab.yaml`. That file is a single-file bind
+  mount, so the app containers must be recreated after the edit, not restarted. An absent key or `[]` exempts nothing.
+- **Why `host:port` and not `host`.**
+  - The tenant controls the port and path prefix of `base_url`, and error bodies are reflected (`APIStatusError`).
+  - `model-egress` listens only on `:18080` today, where `jina-egress` forwards to `jina-hf-runtime:8080`
+    (`docker/compose.go-egress.yml:59-86`).
+  - A host-only entry would also exempt any port added to that alias later. An exact pair binds the exemption to one
+    endpoint.
+- **Parse.** `parseForkSidecarConfig` (`internal/server/config/fork_sidecar_config.go:361`) fills
+  `ForkSidecarConfig.EmbeddingRuntimeEndpoints []string`. Each entry is canonicalised:
+  - `TrimSpace`, then `net.SplitHostPort`;
+  - the host is lowercased with one trailing `.` removed;
+  - the port must be decimal in 1-65535;
+  - the result is `net.JoinHostPort(host, port)`.
+  An entry without a port, with an empty host, or with a bad port fails config parsing with an error naming the key
+  and the entry. A non-list value fails the same way. The process then does not start.
+- **Install.** `initForkMode()` (`cmd/fork_mode.go:14`) gains
+  `models.SetRuntimeEndpoints(server.GetConfig().GetForkSidecarConfig().EmbeddingRuntimeEndpoints)`.
+  - It runs once in every server mode, before `dao.InitDB` (`cmd/ragflow_server.go:670`), so api, admin and ingestor
+    all carry the list.
+  - `internal/server/config` imports `internal/common`, so the driver package does not read config. The list is
+    injected at start.
+- **Storage.** A package-level `atomic.Pointer[map[string]struct{}]` in `huggingface_runtime.go`.
+  - Unset (nil) means empty, which means no exemption. This deliberately fails closed, the opposite of
+    `forkmode.Enabled()`'s unset default.
+  - `SetRuntimeEndpoints` returns a restore func for tests. It is not parallel-safe, like `forkmode.Set`.
+- **Transport.** `runtimeClient` is an `http.Client` built once with `Timeout` 120 s and `CheckRedirect` (below). Its
+  transport is `NewProviderLoggingTransport(&runtimeEndpointTransport{base})`, where `base` is a clone of
+  `http.DefaultTransport` with the SSRF client's timeouts (`http.go:100-121`).
+  `runtimeEndpointTransport.RoundTrip(req)`:
+  1. key = `net.JoinHostPort(lower(trimdot(req.URL.Hostname())), port)`, where `port` is `req.URL.Port()`, or else
+     `80` for http and `443` for https;
+  2. key in the set → `common.AssertURLSchemeSafe(req.URL.String())`;
+  3. otherwise → `common.AssertURLSafe(req.URL.String())`, the same strict check the hosted path uses, which honours
+     `ALLOW_ANY_HOST` as it does today;
+  4. on error, return it without sending; else `base.RoundTrip(req)`.
+- **Redirects.** `CheckRedirect` refuses every redirect with the error "embedding runtime redirect refused". The
+  runtime never redirects, and Python's runtime client follows none in practice (`requests.post` to `/embed`). Even
+  without that rule, Go's client calls `RoundTrip` per hop, so a hop to a non-listed private host would still fail
+  step 3.
+- **Match semantics.**
+  - Matching is exact on the canonical key. There is no prefix, suffix or wildcard matching, and no matching by
+    resolved address.
+  - A hostname entry matches only URLs that spell that name, after case folding and removing a trailing dot. So
+    `http://Model-Egress.:18080` matches `model-egress:18080`.
+  - An IP-literal entry such as `172.23.0.3:18080` matches only URLs that spell that literal, and the name
+    `model-egress` does not match it. IPv6 literals go through `JoinHostPort`, so they are bracketed.
+  - The DNS answer for a listed name is trusted configuration, as for the fork's other model endpoints. There is no
+    connection pinning on this branch. That is a stated limit: whoever controls DNS for a listed name already controls
+    the lab network.
+- **What stays unchanged.**
+  - `AssertURLSafe`, `strictSSRFTransport`, `GetSSRFHTTPClient` and every other driver.
+  - Only the runtime branch reads the list. A listed endpoint used as the hosted-path `base_url` (a non-jina model,
+    predicate false) is still refused as non-public.
+- **Reach of the new refusal.**
+  - Today nothing passes on this branch: the key check and the SSRF refusal stop every runtime-shaped row (§E0.1), so
+    no caller loses a working path.
+  - The new config parse error reaches only configs that set the key. Today that is none, and after this unit it is
+    the lab file.
+- Stated divergence D3: Python's runtime client has no SSRF guard. Go is stricter on this branch, and the lab rows'
+  `model-egress:18080` is on the list.
 
 ## 2. Cross-boundary golden
 
@@ -209,8 +273,10 @@ Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-
     - `Embed` returns `response.data` in order;
     - the usage holds `total_tokens`.
 - **Go test mechanics.**
-  - The runtime branch's client allows loopback, so `httptest` works directly. The fork-mode gate is set with
-    forkmode's test setter (as the unit 7 tests do).
+  - The runtime branch's client refuses loopback unless it is listed. Tests put the `httptest` listener's
+    `127.0.0.1:<port>` on the list with `SetRuntimeEndpoints` (restore with `t.Cleanup`). The fork-mode gate is set
+    with forkmode's test setter, as the unit 7 tests do. Neither setter is parallel-safe, so these tests do not call
+    `t.Parallel()`.
   - E4 (hosted path) and T2 (hosted path refused) use `common.LookupHost` (`http.go:469-470`, "Tests override it"):
     - for E4 a public test address, with the transport dialing the `httptest` listener;
     - for T2 the real loopback, with `ALLOW_ANY_HOST` unset through `t.Setenv`.
@@ -318,8 +384,16 @@ merge). Tier U = unit (`bash build.sh --test ./internal/entity/models/... ./inte
 | S5 | 400 `Model mismatch` body | `*APIStatusError` with status 400 and body | ignore status | U |
 | S6 | `Images` non-empty | refused, no request sent | drop the guard | U |
 | S7 | `usage` 3/3 | usage recorded | drop `recordResponseUsage` | U |
-| T1 | runtime on 127.0.0.1 (`httptest`), `ALLOW_ANY_HOST` unset | succeeds | use `GetSSRFHTTPClient` on the branch | U |
-| T2 | hosted path to 127.0.0.1 | still refused as non-public | switch the hosted client too | U |
+| T1 | runtime on listed `127.0.0.1:<port>` (`httptest`), `ALLOW_ANY_HOST` unset | succeeds | use `GetSSRFHTTPClient` on the branch | U |
+| T2 | hosted path (non-jina model) to the same listed `127.0.0.1:<port>` | still refused as non-public | hosted path consults the list | U |
+| T3 | runtime on `127.0.0.1:<port>`, list holds another endpoint | refused as non-public, no request reaches the server | exemption by host class instead of exact key | U |
+| T4 | runtime on `127.0.0.1:<port>`, list unset (never set) | refused | unset treated as allow-all | U |
+| T5 | listed `127.0.0.1:<p1>`, URL `127.0.0.1:<p2>` (same host, other port) | refused | match on host only | U |
+| T6 | `http://LOCALHOST.:<port>` against entry `localhost:<port>` (with `LookupHost` → 127.0.0.1) | succeeds | no case fold / no trailing-dot trim | U |
+| T7 | listed endpoint answers 302 to another `httptest` server | error "redirect refused"; the second server sees no request | follow redirects | U |
+| T8 | `https` URL without port, entry `h:443` | key `h:443` matches | default port not applied | U |
+| C1 | config: key absent / `[]` / `["Model-Egress.:18080"]` / `["model-egress"]` / `["h:0"]` / `"h:1"` (scalar) | empty / empty / `model-egress:18080` / error / error / error | drop canonicalisation or the port requirement | U (`fork_sidecar_config_test.go`) |
+| C2 | `initForkMode` installs the parsed list | `SetRuntimeEndpoints` called with the config value in every mode | install not wired | U (`cmd/fork_mode_test.go`) |
 | W1 | `EmbeddingModel.Embed` over the driver, 20 texts | two driver calls (batch 16), indexes 0..19 | — (existing wrapper; one integration-of-units check) | U |
 | D1 | POST, authed, all ids upstream and accessible | `auth` then `SearchDatasets` with the original body bytes | always fork | U |
 | D2 | all ids fork | fork route, body bytes identical; existing Gate Q1 route tests and goldens unchanged | always upstream | U |
@@ -346,9 +420,13 @@ and `-ingestor-1`, or a one-off container on the same network.
      ingestor paused; enrichment children hold workers);
    - no ingestion task RUNNING before the sidecar test files land;
    - DB backup;
-   - the build links with LLD 20 (check the selected linker), and `--help` runs for each mode.
-1. Deploy the binary and recreate api, admin and ingestor. `manifest.json` is unchanged, so this is not a vendor
-   recreate. Confirm the sha and 0 restarts.
+   - the build links with LLD 20 (check the selected linker), and `--help` runs for each mode;
+   - `fork_sidecar.embedding_runtime_endpoints: ["model-egress:18080"]` added to
+     `/home/jo/rf/config_go/service_conf.go-lab.yaml` (back up the file first).
+1. Deploy the binary and recreate api, admin and ingestor. The recreate is required because the config file is a
+   single-file bind mount; `manifest.json` is unchanged, so this is not a vendor recreate.
+   - Confirm the sha and 0 restarts.
+   - Confirm that the md5 of the config inside a container equals the host file.
 2. Before snapshot of the 14 fork collections (point count and config hash), as in `p1_20261117/snapshot_before.tsv`.
    Use the qdrant-go container IP, never `localhost:6333`.
 3. Add-chunk on the P1 upstream dataset (tenant `18ae692a…`, `default@HuggingFace`) → success. Its new collection
@@ -368,16 +446,15 @@ and `-ingestor-1`, or a one-off container on the same network.
 
 - **Q1 (settled, see §1.2).** `runtime_model_name` is the name Python's constructor receives, so it is carried with
   `profile`.
-- **Q1b.** Does the operator accept the SSRF widening of §1.3 option 1, or does the operator want option 3
-  (a runtime host allow-list)?
-- **Q2.** On `/api/v1/retrieval`, mixed sets keep the fork route's `fork_profile` wording. The upstream entries say
-  `fork_profile_mixed` (`ErrForkMixedRetrieval`). Unify the wording, which changes a Gate Q1 answer, or keep it?
-- **Q3.** Add-chunk on a fork dataset now spends one runtime encode before the bounded engine refuses the insert
-  (§E1 row 3). Is an early refusal wanted? It is a separate unit if so.
+- **Q1b (settled, coordinator decision 2).** Runtime endpoint allow-list, §1.5.
+- **Q2 (settled, coordinator decision 3).** Mixed sets on `/api/v1/retrieval` keep the fork route's `fork_profile`
+  wording. The upstream entries keep `fork_profile_mixed` (`ErrForkMixedRetrieval`). The Gate Q1 answer is unchanged.
+- **Q3 (settled, coordinator decision 4).** No early refusal: add-chunk on a fork dataset spends one runtime encode
+  before the bounded engine refuses the insert (§E1 row 3).
 - **Q4.** `CheckConnection`/`ListModels` on a runtime-backed HuggingFace instance still fails (§1.4). This is a lab
   gap, out of this unit's scope; it could go to the bug register if it is wanted.
 
-## Coordinator decisions (2026-11-17, before review)
+## Coordinator decisions (2026-11-17, before review; folded into §0, §1.3, §1.5, §2, §4, §5 and §6)
 
 1. **Dimension check:** check the model's declared 2048. The dataset's own dimension stays with Qdrant's
    collection-size refusal (the driver does not know the dataset). Accepted as designed.
@@ -386,7 +463,7 @@ and `-ingestor-1`, or a one-off container on the same network.
      model name to any private host in fork mode.
    - The runtime branch therefore keeps the default SSRF-guarded transport, except for hosts on an explicit allow-list.
    - The allow-list is a server config key the operator sets: lab = `model-egress`. An empty list allows no private
-     host.
+     host. §1.5 narrows the entries to `host:port` (lab `model-egress:18080`) because the tenant controls the port.
    - The design must name the key, where it is read, and how the transport's check consults it.
    - Pins: an allowed host passes; another private host is refused; the hosted router is unchanged.
 3. **Mixed `/retrieval` wording:** keep `fork_profile`; the Gate Q1 answer is unchanged.
