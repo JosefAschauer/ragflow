@@ -3118,6 +3118,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Verified: an unauthenticated POST answers 401. An authenticated live probe was not run.
     - The fork plan was delivered (ragflow_p1 `10fb64fe7`, under sol review). RC-149 stays open until the plan's
       units U1-U7 land.
+    - Plan sol r1: REVISE. The commit model is sound; the FAILs are an RC-156 move-destination bypass and the
+      owner-check mutation pins (ragflow_p1 `plan_review_sol_r1.md`). The prod session does the revisions; no Mythos
+      until 2026-11-21.
 - **RC-150 (folder de-duplication fails inside its own transaction, so duplicate folders would break upload and
   listing; found by the ragflow_p1 session 2026-11-15, mechanism reproduced; fork code of upstream shape, upstream
   Python not checked; pre-existing; latent, not triggered; not fixed):**
