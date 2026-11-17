@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -207,6 +208,14 @@ func TestModelTypeLayoutKnownMarkerIsANoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantTypes(map[string]int{"a": 128})
+	// Cell A writes nothing, the marker row included.
+	var updated []sql.NullInt64
+	if err := f.db.Raw("SELECT update_time FROM system_settings WHERE name = ?", modelTypeLayoutMarker).Scan(&updated).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(updated) != 1 || updated[0].Valid {
+		t.Fatalf("marker update_time = %v, want the row as seeded (NULL)", updated)
+	}
 }
 
 // P2 cell B: an unknown marker value refuses.
@@ -421,6 +430,7 @@ func TestModelTypeLayoutVisionReferenceElsewhereRenumbers(t *testing.T) {
 		"number":              `{"tenant_vision_retrieval_id": 12345}`,
 		"array":               `["tenant_vision_retrieval_id", "a"]`,
 		"malformed":           `{"tenant_vision_retrieval_id": "a"`,
+		"trailing junk":       `{"tenant_vision_retrieval_id": "a"} x`,
 	}
 	for name, config := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -563,24 +573,121 @@ func TestModelTypeLayoutProbesColumnsByExactName(t *testing.T) {
 	f.wantRefusal(f.run(), layoutOriginUndetermined, map[string]int{"a": 128})
 }
 
-// The step's column probes take bare table names. GORM's generic
-// Migrator.HasColumn, which MySQL uses, dereferences the parsed model's
-// schema and panics on a table name (the MySQL pins found it in --migrate),
-// and SQLite's own HasColumn does not, so the unit tier cannot see the panic:
-// the file must not call HasColumn at all and probes through
-// layoutTableHasColumn (ColumnTypes).
-func TestModelTypeLayoutProbesColumnsWithoutHasColumn(t *testing.T) {
+// The step probes the catalogue only through layoutCatalog. GORM's own
+// probes swallow errors (Migrator.HasTable, MySQL CurrentDatabase and
+// ColumnTypes) or panic on a bare table name on MySQL (generic HasColumn),
+// and the unit tier cannot reproduce the MySQL behaviour, so the file must not
+// call any of them.
+func TestModelTypeLayoutProbesOnlyThroughTheCatalog(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "model_type_layout_migration.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	forbidden := map[string]bool{"HasTable": true, "HasColumn": true, "ColumnTypes": true, "CurrentDatabase": true, "Migrator": true}
 	ast.Inspect(file, func(node ast.Node) bool {
 		if call, ok := node.(*ast.CallExpr); ok {
-			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "HasColumn" {
-				t.Errorf("model_type_layout_migration.go calls %s.HasColumn; probe columns with layoutTableHasColumn",
-					fmt.Sprint(selector.X))
+			if selector, ok := call.Fun.(*ast.SelectorExpr); ok && forbidden[selector.Sel.Name] {
+				t.Errorf("model_type_layout_migration.go calls %s.%s; probe through layoutCatalog",
+					fmt.Sprint(selector.X), selector.Sel.Name)
 			}
 		}
 		return true
 	})
+}
+
+// failCatalogProbe makes every catalogue probe (Raw ... Rows) whose bound
+// arguments name target fail, as a lost connection or a refused metadata
+// query would. Other queries run. The returned func removes the failure, so
+// the checks after the run read the database for real.
+func failCatalogProbe(t *testing.T, db *gorm.DB, target string) func() {
+	t.Helper()
+	name := "u8_fail_probe_" + target
+	if err := db.Callback().Row().Before("gorm:row").Register(name, func(tx *gorm.DB) {
+		for _, v := range tx.Statement.Vars {
+			if s, ok := v.(string); ok && s == target {
+				_ = tx.AddError(fmt.Errorf("injected probe failure on %s", target))
+				return
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := db.Callback().Row().Remove(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F1 (code review r1): a failed catalogue probe fails the step with nothing
+// written. Each target is a probe whose swallowed failure would change the
+// cell: fork_dataset_profile (E1 bypassed, renumber), tenant_model (no rows,
+// cell C marks), dialog (no S2, cell F), system_settings (S1 and S3 unseen).
+func TestModelTypeLayoutFailedProbeFailsTheStep(t *testing.T) {
+	for _, target := range []string{"fork_dataset_profile", "tenant_model", "dialog", "system_settings"} {
+		t.Run(target, func(t *testing.T) {
+			f := newLayoutFixture(t, "INT", "")
+			f.decisionSchema()
+			f.row("a", 128)
+			if err := ensureMigrationVersionTable(t.Context(), f.db); err != nil {
+				t.Fatal(err)
+			}
+			restore := failCatalogProbe(t, f.db, target)
+			err := f.run()
+			restore()
+			var refusal *modelTypeLayoutRefusal
+			if err == nil || errors.As(err, &refusal) || !strings.Contains(err.Error(), "injected probe failure") {
+				t.Fatalf("err = %v, want the probe failure", err)
+			}
+			f.wantTypes(map[string]int{"a": 128})
+			f.wantNoMarker()
+		})
+	}
+}
+
+// F1: on a closed pool every read fails; the read reports it instead of an
+// empty origin.
+func TestModelTypeLayoutReadOnAClosedPoolFails(t *testing.T) {
+	f := newLayoutFixture(t, "INT", "")
+	sqlDB, err := f.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = sqlDB.Close()
+	if _, err := readModelTypeLayoutState(t.Context(), f.db); err == nil {
+		t.Fatal("the read on a closed pool returned no error")
+	}
+}
+
+// F2 (code review r1, §4.2): a present marker ends the read, so a later read
+// failure neither blocks a decided database nor hides an unknown marker.
+func TestModelTypeLayoutMarkerEndsTheRead(t *testing.T) {
+	cases := []struct {
+		name, value string
+		code        string
+	}{{"known", modelTypeLayoutValue, ""}, {"unknown", "something-else", layoutMarkerUnknown}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLayoutFixture(t, "INT", "")
+			f.decisionSchema()
+			f.row("a", 128)
+			f.setting(modelTypeLayoutMarker, tc.value)
+			restoreModels := failCatalogProbe(t, f.db, "tenant_model")
+			restoreDialog := failCatalogProbe(t, f.db, "dialog")
+			err := f.run()
+			restoreModels()
+			restoreDialog()
+			if tc.code == "" {
+				if err != nil {
+					t.Fatalf("decided database: err = %v, want nil", err)
+				}
+			} else {
+				var refusal *modelTypeLayoutRefusal
+				if !errors.As(err, &refusal) || refusal.Code != tc.code {
+					t.Fatalf("err = %v, want refusal %s", err, tc.code)
+				}
+			}
+			f.wantTypes(map[string]int{"a": 128})
+		})
+	}
 }

@@ -35,8 +35,11 @@ declare -A RUN=(
  [M24b]='^TestModelTypeLayoutVisionReferenceElsewhereRenumbers$'
  [M25]='^TestModelTypeLayoutForkSchemaInUpstreamDatabaseRefuses$'
  [M26]='^TestModelTypeLayoutLabDatabaseWithForkTablesMarks$'
- [M27]='^TestModelTypeLayoutProbesColumnsWithoutHasColumn$'
+ [M27]='^TestModelTypeLayoutProbesOnlyThroughTheCatalog$'
  [M28]='^TestModelTypeLayoutProbesColumnsByExactName$'
+ [M29]='^TestModelTypeLayout(FailedProbeFailsTheStep|ReadOnAClosedPoolFails)$'
+ [M31]='^TestModelTypeLayoutMarkerEndsTheRead$'
+ [M32]='^TestModelTypeLayoutVisionReferenceElsewhereRenumbers$'
 )
 : > "$D/results.txt"
 LIST=${*:-$(printf '%s\n' "${!RUN[@]}" | sort)}

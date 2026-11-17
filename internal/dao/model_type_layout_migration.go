@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -132,13 +134,21 @@ func migrateModelTypeLayout(ctx context.Context, db *gorm.DB) error {
 }
 
 // readModelTypeLayoutState reads the origin facts. A missing table or column
-// is a defined value; a failed column probe is an error.
+// is a defined value; any failed read, catalogue probes included, is an error.
+// A present marker ends the read: the step decides from it alone (§4.2).
 func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayoutState, error) {
 	scoped := db.WithContext(ctx)
-	migrator := scoped.Migrator()
 	state := modelTypeLayoutState{DecisionRefs: map[string]bool{}, VisionRefs: map[string]bool{}}
+	catalog, err := newLayoutCatalog(scoped)
+	if err != nil {
+		return state, err
+	}
 
-	if migrator.HasTable(&entity.SystemSettings{}) {
+	hasSettings, err := catalog.hasTable("system_settings")
+	if err != nil {
+		return state, err
+	}
+	if hasSettings {
 		var settings []entity.SystemSettings
 		if err := scoped.Where("name IN ?", []string{modelTypeLayoutMarker, forkSettingsBackfillMarker}).
 			Find(&settings).Error; err != nil {
@@ -153,17 +163,27 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 			}
 		}
 	}
-	var err error
-	if state.DecisionSchema, err = layoutTableHasColumn(migrator, "dialog", "decision_id"); err != nil {
+	if state.MarkerPresent {
+		return state, nil
+	}
+	if state.DecisionSchema, err = catalog.hasColumn("dialog", "decision_id"); err != nil {
 		return state, err
 	}
 
-	if migrator.HasTable("tenant_model") {
-		integer, err := tenantModelModelTypeIsInteger(scoped)
+	hasTenantModel, err := catalog.hasTable("tenant_model")
+	if err != nil {
+		return state, err
+	}
+	if hasTenantModel {
+		modelType, ok, err := catalog.columnType("tenant_model", "model_type")
 		if err != nil {
 			return state, err
 		}
-		state.TextColumn = !integer
+		if !ok {
+			return state, errors.New("table tenant_model has no column model_type")
+		}
+		// As tenantModelModelTypeIsInteger: the merge has run on an integer column.
+		state.TextColumn = !strings.Contains(strings.ToLower(modelType), "int")
 		rows, err := scoped.Raw("SELECT id, provider_id, instance_id, model_name, model_type FROM tenant_model ORDER BY id").Rows()
 		if err != nil {
 			return state, err
@@ -187,7 +207,7 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 	// The decision references: user_tenant and dialog since the default-model
 	// move, tenant before it. Each column is younger than its table.
 	for _, table := range []string{"user_tenant", "dialog", "tenant"} {
-		has, err := layoutTableHasColumn(migrator, table, "tenant_decision_id")
+		has, err := catalog.hasColumn(table, "tenant_decision_id")
 		if err != nil {
 			return state, err
 		}
@@ -204,12 +224,14 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 		}
 	}
 
-	state.ForkTables = migrator.HasTable("fork_dataset_profile")
-	if state.ForkTenantColumn, err = layoutTableHasColumn(migrator, "tenant", "tenant_vision_retrieval_id"); err != nil {
+	if state.ForkTables, err = catalog.hasTable("fork_dataset_profile"); err != nil {
+		return state, err
+	}
+	if state.ForkTenantColumn, err = catalog.hasColumn("tenant", "tenant_vision_retrieval_id"); err != nil {
 		return state, err
 	}
 
-	hasParserConfig, err := layoutTableHasColumn(migrator, "knowledgebase", "parser_config")
+	hasParserConfig, err := catalog.hasColumn("knowledgebase", "parser_config")
 	if err != nil {
 		return state, err
 	}
@@ -227,25 +249,115 @@ func readModelTypeLayoutState(ctx context.Context, db *gorm.DB) (modelTypeLayout
 	return state, nil
 }
 
-// layoutTableHasColumn reports whether table exists and has column. It reads
-// the column list through ColumnTypes, which takes a table name on every
-// dialect: GORM's generic Migrator.HasColumn (MySQL) dereferences the parsed
-// model's schema and panics on a bare table name. A failed read is an error,
-// not "absent".
-func layoutTableHasColumn(migrator gorm.Migrator, table, column string) (bool, error) {
-	if !migrator.HasTable(table) {
-		return false, nil
+// layoutCatalog answers "does this table / column exist" with every query
+// error returned. GORM's own probes do not: Migrator.HasTable drops its query
+// error, MySQL's CurrentDatabase drops its Scan error, and MySQL's ColumnTypes
+// never checks rows.Err(), so a failed probe would read as "absent" and could
+// move the database to another cell. Generic HasColumn also panics on a bare
+// table name on MySQL.
+type layoutCatalog struct {
+	db      *gorm.DB
+	dialect string
+	schema  string // MySQL: DATABASE(); PostgreSQL: current_schema()
+}
+
+func newLayoutCatalog(db *gorm.DB) (layoutCatalog, error) {
+	catalog := layoutCatalog{db: db, dialect: db.Dialector.Name()}
+	var query string
+	switch catalog.dialect {
+	case "sqlite":
+		return catalog, nil
+	case "mysql":
+		query = "SELECT DATABASE()"
+	case "postgres":
+		query = "SELECT current_schema()"
+	default:
+		return catalog, fmt.Errorf("no catalogue probe for dialect %q", catalog.dialect)
 	}
-	columns, err := migrator.ColumnTypes(table)
+	var schema sql.NullString
+	if err := layoutScanOne(db, &schema, query); err != nil {
+		return catalog, fmt.Errorf("read the current schema: %w", err)
+	}
+	if !schema.Valid || schema.String == "" {
+		return catalog, errors.New("read the current schema: none selected")
+	}
+	catalog.schema = schema.String
+	return catalog, nil
+}
+
+func (c layoutCatalog) hasTable(table string) (bool, error) {
+	var n int64
+	var err error
+	switch c.dialect {
+	case "sqlite":
+		err = layoutScanOne(c.db, &n, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table)
+	default:
+		err = layoutScanOne(c.db, &n, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ? AND table_type = 'BASE TABLE'",
+			c.schema, table)
+	}
 	if err != nil {
-		return false, fmt.Errorf("read the columns of %s: %w", table, err)
+		return false, fmt.Errorf("probe table %s: %w", table, err)
 	}
-	for _, c := range columns {
-		if strings.EqualFold(c.Name(), column) {
-			return true, nil
+	return n > 0, nil
+}
+
+func (c layoutCatalog) hasColumn(table, column string) (bool, error) {
+	_, ok, err := c.columnType(table, column)
+	return ok, err
+}
+
+// columnType is the column's declared type, and false when the table or the
+// column is missing.
+func (c layoutCatalog) columnType(table, column string) (string, bool, error) {
+	var types []string
+	var query string
+	var args []any
+	switch c.dialect {
+	case "sqlite":
+		query, args = "SELECT type FROM pragma_table_info(?) WHERE name = ?", []any{table, column}
+	default:
+		query, args = "SELECT data_type FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ?",
+			[]any{c.schema, table, column}
+	}
+	rows, err := c.db.Raw(query, args...).Rows()
+	if err != nil {
+		return "", false, fmt.Errorf("probe column %s.%s: %w", table, column, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return "", false, fmt.Errorf("probe column %s.%s: %w", table, column, err)
 		}
+		types = append(types, t)
 	}
-	return false, nil
+	if err := rows.Err(); err != nil {
+		return "", false, fmt.Errorf("probe column %s.%s: %w", table, column, err)
+	}
+	if len(types) == 0 {
+		return "", false, nil
+	}
+	return types[0], true, nil
+}
+
+// layoutScanOne scans the first row of query into dest, returning the query's,
+// the scan's and the iteration's errors.
+func layoutScanOne(db *gorm.DB, dest any, query string, args ...any) error {
+	rows, err := db.Raw(query, args...).Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return errors.New("the query returned no row")
+	}
+	if err := rows.Scan(dest); err != nil {
+		return err
+	}
+	return rows.Err()
 }
 
 // parserConfigVisionRetrievalID is the fork's tenant_vision_retrieval_id of a
@@ -259,6 +371,10 @@ func parserConfigVisionRetrievalID(text string) (string, bool) {
 	decoder.UseNumber()
 	var config map[string]any
 	if err := decoder.Decode(&config); err != nil {
+		return "", false
+	}
+	// One JSON object and nothing after it.
+	if _, err := decoder.Token(); err != io.EOF {
 		return "", false
 	}
 	switch value := config["tenant_vision_retrieval_id"].(type) {

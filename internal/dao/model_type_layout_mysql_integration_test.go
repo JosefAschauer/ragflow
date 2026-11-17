@@ -380,3 +380,67 @@ func TestModelTypeLayoutReadsTheOriginOnMySQL(t *testing.T) {
 		t.Fatal("dialog with only tenant_decision_id reads as S2")
 	}
 }
+
+// F1 (code review r1) on MySQL: a failed catalogue probe, the schema name
+// read included, fails the step with nothing written. The failure is
+// injected on the migrate handle only (a GORM row callback), so the checks
+// read the database through the plain handle.
+func TestModelTypeLayoutFailedProbeFailsTheStepOnMySQL(t *testing.T) {
+	cases := []struct {
+		name  string
+		match func(tx *gorm.DB) bool
+	}{
+		{"fork_dataset_profile probe", func(tx *gorm.DB) bool {
+			for _, v := range tx.Statement.Vars {
+				if v == "fork_dataset_profile" {
+					return true
+				}
+			}
+			return false
+		}},
+		{"schema name read", func(tx *gorm.DB) bool { return strings.Contains(tx.Statement.SQL.String(), "DATABASE()") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := openLayoutMySQL(t, "u8_layout_probe_it")
+			m.upstreamShaped(true)
+			m.row("a", 128)
+			db := m.migrateHandle(2)
+			if err := db.Callback().Row().Before("gorm:row").Register("u8_fail_probe", func(tx *gorm.DB) {
+				if tc.match(tx) {
+					_ = tx.AddError(errors.New("injected probe failure"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			err := layoutCall(func() error { return migrateModelTypeLayout(t.Context(), db) })
+			var refusal *modelTypeLayoutRefusal
+			if err == nil || errors.As(err, &refusal) || !strings.Contains(err.Error(), "injected probe failure") {
+				t.Fatalf("err = %v, want the probe failure", err)
+			}
+			m.wantTypes(map[string]int{"a": 128})
+			if s := m.snapshot(); s.Marker != "" {
+				t.Fatalf("marker = %q written by a failed run", s.Marker)
+			}
+		})
+	}
+}
+
+// F1 on MySQL: on a closed pool the read fails instead of returning an empty
+// origin.
+func TestModelTypeLayoutReadOnAClosedPoolFailsOnMySQL(t *testing.T) {
+	m := openLayoutMySQL(t, "u8_layout_closed_it")
+	m.upstreamShaped(true)
+	db := m.migrateHandle(2)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = sqlDB.Close()
+	if err := layoutCall(func() error {
+		_, err := readModelTypeLayoutState(t.Context(), db)
+		return err
+	}); err == nil {
+		t.Fatal("the read on a closed pool returned no error")
+	}
+}
