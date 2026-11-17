@@ -139,6 +139,22 @@ func TestCheckEmbeddingDispatchesPerDataset(t *testing.T) {
 	}
 }
 
+// A whitespace-only dataset id has no kind to read: the PATCH takes
+// upstream's route, which refuses it, and reads no profile.
+func TestDocumentPatchWhitespaceIDTakesUpstream(t *testing.T) {
+	fake := &fakeDocumentService{forkMode: true}
+	h := &DocumentHandler{documentService: fake}
+	c, w := forkContext(http.MethodPatch, "/api/v1/datasets/x/documents/y", []byte(`{"name":null}`), nil)
+	c.Params = gin.Params{{Key: "dataset_id", Value: " "}, {Key: "document_id", Value: " "}}
+	h.UpdateDatasetDocument(c)
+	if len(fake.forkPatchCalls) != 0 || len(fake.forkReads) != 0 {
+		t.Fatalf("fork calls %d, kind reads %v; want none", len(fake.forkPatchCalls), fake.forkReads)
+	}
+	if e := decodeEnvelope(t, w); e.Code != common.CodeArgumentError || e.Message != "dataset_id is required" {
+		t.Fatalf("answer %+v; want upstream's dataset_id refusal", e)
+	}
+}
+
 // D1i: the document PATCH takes the fork route for a fork dataset and
 // upstream's route for an upstream dataset.
 func TestDocumentPatchDispatchesPerDataset(t *testing.T) {

@@ -35,9 +35,10 @@ const (
 
 // fakeChunkStore records every call the router forwards to the upstream store.
 type fakeChunkStore struct {
-	mu     sync.Mutex
-	calls  []string
-	exists bool
+	mu        sync.Mutex
+	calls     []string
+	exists    bool
+	existsErr error
 }
 
 func (s *fakeChunkStore) record(call string) {
@@ -89,7 +90,7 @@ func (s *fakeChunkStore) DropChunkStore(_ context.Context, baseName, datasetID s
 
 func (s *fakeChunkStore) ChunkStoreExists(_ context.Context, baseName, datasetID string) (bool, error) {
 	s.record("ChunkStoreExists " + baseName + " " + datasetID)
-	return s.exists, nil
+	return s.exists, s.existsErr
 }
 
 func (s *fakeChunkStore) KNNScores(context.Context, []map[string]interface{}, []float64, int) (map[string]interface{}, error) {
@@ -357,6 +358,20 @@ func TestRouterNonDatasetShapesStayOnTheBoundedSurface(t *testing.T) {
 			if _, got := f.router.InsertChunks(ctx, nil, tc.index, tc.id, ""); errText(got) != errText(want) || got == nil {
 				t.Errorf("InsertChunks = %v; want the bounded refusal %v", got, want)
 			}
+			for name, call := range chunkCalls {
+				if name == "CreateChunkStore" || name == "InsertChunks" || name == "Search" || name == "GetChunk" {
+					continue
+				}
+				wantResult, wantErr := callOn(ctx, call, f.bounded, tc.index, tc.id)
+				gotResult, gotErr := callOn(ctx, call, f.router, tc.index, tc.id)
+				if errText(gotErr) != errText(wantErr) || !reflect.DeepEqual(gotResult, wantResult) {
+					t.Errorf("%s = %#v, %v; want the bounded answer %#v, %v", name, gotResult, gotErr, wantResult, wantErr)
+				}
+			}
+			wantChunk, wantErr := f.bounded.GetChunk(ctx, tc.index, "c1", nil)
+			if gotChunk, gotErr := f.router.GetChunk(ctx, tc.index, "c1", nil); errText(gotErr) != errText(wantErr) || !reflect.DeepEqual(gotChunk, wantChunk) {
+				t.Errorf("GetChunk(no datasets) = %v, %v; want the bounded answer %v, %v", gotChunk, gotErr, wantChunk, wantErr)
+			}
 			if tc.id != "" {
 				_, want = f.bounded.Search(ctx, &types.SearchRequest{IndexNames: []string{tc.index}, KbIDs: []string{tc.id}, Limit: 1})
 				if _, got := f.router.Search(ctx, &types.SearchRequest{IndexNames: []string{tc.index}, KbIDs: []string{tc.id}, Limit: 1}); errText(got) != errText(want) || got == nil {
@@ -368,6 +383,33 @@ func TestRouterNonDatasetShapesStayOnTheBoundedSurface(t *testing.T) {
 			}
 		})
 	}
+}
+
+// callOn runs a chunk call on an index other than routerIndex.
+func callOn(ctx context.Context, call func(context.Context, DocEngine, string) (any, error), e DocEngine, index, id string) (any, error) {
+	return call(ctx, indexedEngine{DocEngine: e, index: index}, id)
+}
+
+// indexedEngine rewrites the chunk calls' index to its own.
+type indexedEngine struct {
+	DocEngine
+	index string
+}
+
+func (e indexedEngine) UpdateChunks(ctx context.Context, c, v map[string]interface{}, _ string, id string) error {
+	return e.DocEngine.UpdateChunks(ctx, c, v, e.index, id)
+}
+
+func (e indexedEngine) DeleteChunks(ctx context.Context, c map[string]interface{}, _ string, id string) (int64, error) {
+	return e.DocEngine.DeleteChunks(ctx, c, e.index, id)
+}
+
+func (e indexedEngine) DropChunkStore(ctx context.Context, _ string, id string) error {
+	return e.DocEngine.DropChunkStore(ctx, e.index, id)
+}
+
+func (e indexedEngine) ChunkStoreExists(ctx context.Context, _ string, id string) (bool, error) {
+	return e.DocEngine.ChunkStoreExists(ctx, e.index, id)
 }
 
 // R10: a search on a dataset index without datasets is refused by name.
@@ -388,16 +430,22 @@ func TestRouterDatasetSearchWithoutDatasetsIsRefused(t *testing.T) {
 // bounded engine is passed on, each with its gate.
 var routerWithheld = map[string]bool{}
 
-// R11: every exported method of the bounded engine is on the router or listed
-// as withheld, so a new optional interface is never promoted unseen.
+// R11: every exported method of the bounded engine is on the router with the
+// same signature, or listed as withheld, so a new optional interface is never
+// promoted unseen and a drifted signature does not fail a consumer's type
+// assertion silently.
 func TestRouterCoversTheBoundedMethodSet(t *testing.T) {
 	routerType := reflect.TypeOf(&forkQdrantRouter{})
 	boundedType := reflect.TypeOf(&qdrant.DocEngine{})
 	for i := 0; i < boundedType.NumMethod(); i++ {
-		name := boundedType.Method(i).Name
-		_, onRouter := routerType.MethodByName(name)
-		if onRouter == routerWithheld[name] {
-			t.Errorf("%s: on router %v, withheld %v; want exactly one", name, onRouter, routerWithheld[name])
+		method := boundedType.Method(i)
+		routed, onRouter := routerType.MethodByName(method.Name)
+		if onRouter == routerWithheld[method.Name] {
+			t.Errorf("%s: on router %v, withheld %v; want exactly one", method.Name, onRouter, routerWithheld[method.Name])
+			continue
+		}
+		if onRouter && !sameSignature(method.Type, routed.Type) {
+			t.Errorf("%s: router signature %v differs from the bounded %v", method.Name, routed.Type, method.Type)
 		}
 	}
 	if reflect.TypeOf(forkQdrantRouter{}).NumField() != 3 {
@@ -406,6 +454,57 @@ func TestRouterCoversTheBoundedMethodSet(t *testing.T) {
 	for i := 0; i < reflect.TypeOf(forkQdrantRouter{}).NumField(); i++ {
 		if reflect.TypeOf(forkQdrantRouter{}).Field(i).Anonymous {
 			t.Errorf("router embeds %s", reflect.TypeOf(forkQdrantRouter{}).Field(i).Name)
+		}
+	}
+}
+
+// sameSignature compares two method types without their receivers.
+func sameSignature(a, b reflect.Type) bool {
+	if a.NumIn() != b.NumIn() || a.NumOut() != b.NumOut() || a.IsVariadic() != b.IsVariadic() {
+		return false
+	}
+	for i := 1; i < a.NumIn(); i++ {
+		if a.In(i) != b.In(i) {
+			return false
+		}
+	}
+	for i := 0; i < a.NumOut(); i++ {
+		if a.Out(i) != b.Out(i) {
+			return false
+		}
+	}
+	return true
+}
+
+// An upstream insert whose exists probe or knowledgebase-row read fails
+// fails, and nothing is written or created.
+func TestRouterInsertFailsOnAFailedAdmissionRead(t *testing.T) {
+	forkmodetest.On(t)
+	t.Run("exists probe", func(t *testing.T) {
+		probeErr := errors.New("exists probe failed")
+		f := newRouterFixture(t)
+		f.store.existsErr = probeErr
+		if _, err := f.router.InsertChunks(t.Context(), nil, routerIndex, routerUp, ""); !errors.Is(err, probeErr) {
+			t.Errorf("failed probe: %v; want it returned", err)
+		}
+		if calls := f.store.recorded(); len(calls) != 1 {
+			t.Errorf("store calls %v; want the probe only", calls)
+		}
+	})
+	f := newRouterFixture(t)
+	if err := f.db.Migrator().DropTable(&entity.Knowledgebase{}); err != nil {
+		t.Fatal(err)
+	}
+	_, insertErr := f.router.InsertChunks(t.Context(), nil, routerIndex, routerUp, "")
+	createErr := f.router.CreateChunkStore(t.Context(), routerIndex, routerUp, 4, "", "")
+	for name, err := range map[string]error{"InsertChunks": insertErr, "CreateChunkStore": createErr} {
+		if err == nil || errors.Is(err, ErrUpstreamDatasetMissing) {
+			t.Errorf("%s with a failed row read: %v; want the read error", name, err)
+		}
+	}
+	for _, call := range f.store.recorded() {
+		if strings.HasPrefix(call, "CreateChunkStore") || strings.HasPrefix(call, "InsertChunks") {
+			t.Errorf("store wrote after a failed read: %v", f.store.recorded())
 		}
 	}
 }

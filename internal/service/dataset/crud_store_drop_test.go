@@ -8,6 +8,7 @@ import (
 
 	"ragflow/internal/entity"
 	"ragflow/internal/forkmode/forkmodetest"
+	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/storage"
 
 	"gorm.io/gorm"
@@ -62,10 +63,17 @@ func deleteWithStoreDrop(t *testing.T, fork, withDocument bool, dropErr error) (
 	previous := factory.GetStorage()
 	factory.SetStorage(storage.NewMemoryStorage())
 	t.Cleanup(func() { factory.SetStorage(previous) })
+	previousLocks, previousPurgers := forkrun.RunLocks, forkrun.Purgers
+	forkrun.RunLocks = func(string, string) (forkrun.Lock, error) { return freeRunLock{}, nil }
+	forkrun.Purgers = func() (forkrun.Purger, error) { return noopForkPurger{}, nil }
+	t.Cleanup(func() { forkrun.RunLocks, forkrun.Purgers = previousLocks, previousPurgers })
 	var events []string
 	if err := db.Callback().Delete().Before("gorm:delete").Register("test:record_kb_delete", func(tx *gorm.DB) {
-		if tx.Statement.Table == "knowledgebase" {
+		switch tx.Statement.Table {
+		case "knowledgebase":
 			events = append(events, "delete knowledgebase row")
+		case "fork_dataset_profile":
+			events = append(events, "delete profile row")
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -101,7 +109,7 @@ func TestDeleteDatasetDropsTheUpstreamStore(t *testing.T) {
 // F5b: a fork dataset's store is not dropped (its points live in the tenant
 // collection and go by document).
 func TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop(t *testing.T) {
-	events, _, err := deleteWithStoreDrop(t, true, false, nil)
+	events, _, err := deleteWithStoreDrop(t, true, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,10 +118,16 @@ func TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop(t *testing.T) {
 			t.Fatalf("fork dataset store dropped: %v", events)
 		}
 	}
-	// R7: the dataset-scoped engine call runs before the row delete.
-	row := slices.Index(events, "delete knowledgebase row")
-	if row < 0 || !slices.Contains(events[:row], "WipeVisualGraph ragflow_tenant-1 kb-1") {
-		t.Errorf("events %v; want the visual-graph wipe before the row delete", events)
+	// R7: every engine call before the profile row's delete: the router
+	// reads that row at call time.
+	profile := slices.Index(events, "delete profile row")
+	if profile < 0 {
+		t.Fatalf("events %v; want the profile row deleted", events)
+	}
+	for _, call := range []string{"DeleteChunks ragflow_tenant-1 kb-1", "WipeVisualGraph ragflow_tenant-1 kb-1"} {
+		if at := slices.Index(events, call); at < 0 || at > profile {
+			t.Errorf("events %v; want %q before the profile row's delete", events, call)
+		}
 	}
 }
 

@@ -8,7 +8,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/dao/mysqltest"
-	"ragflow/internal/entity"
 	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/service"
@@ -24,14 +23,7 @@ import (
 // FORKQUERY_TEST_MYSQL_DSN (mysqltest.Open), never the lab's database.
 func TestDatasetKindRoundTripOnMySQL(t *testing.T) {
 	db := mysqltest.Open(t, "dataset_kind_it", "")
-	models := []interface{}{
-		&entity.Document{}, &entity.Knowledgebase{}, &entity.ForkDatasetProfile{}, &entity.ForkDocumentConfig{},
-		&entity.ForkObjectInventory{}, &entity.Task{}, &entity.IngestionTask{}, &entity.File2Document{}, &entity.File{},
-		&entity.User{}, &entity.Tenant{}, &entity.UserTenant{}, &entity.Connector{}, &entity.Connector2Kb{},
-		&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserCanvas{},
-	}
-	models = append(models, datasetTestExtraModels()...)
-	if err := db.AutoMigrate(models...); err != nil {
+	if err := db.AutoMigrate(serviceTestModels()...); err != nil {
 		t.Fatal(err)
 	}
 	pushServiceDB(t, db)
