@@ -24,6 +24,8 @@ import (
 	"strings"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -257,26 +259,48 @@ func (s *File2DocumentService) convertFiles(ctx context.Context, fileIDs, kbIDs 
 				doc.Location = file.Location
 			}
 
-			// InsertDocument creates the row and increments KB doc_num in one
-			// transaction, so a failed insert never leaves a stale counter.
-			if _, err = s.documentSvc.InsertDocument(ctx, doc, nil); err != nil {
-				common.Warn("convertFiles: InsertDocument failed",
+			if state, err := s.insertLinkedDocument(ctx, fileID, doc); err != nil {
+				common.Warn("convertFiles: file not linked", zap.String("state", state),
 					zap.String("kbID", kbID), zap.String("fileID", fileID), zap.Error(err))
-				continue
-			}
-
-			mapping := &entity.File2Document{
-				ID:         common.GenerateUUID(),
-				FileID:     &fileID,
-				DocumentID: &doc.ID,
-			}
-			if err = s.file2DocumentDAO.Create(ctx, dao.DB, mapping); err != nil {
-				common.Warn("convertFiles: Create file2document mapping failed",
-					zap.String("fileID", fileID), zap.String("docID", doc.ID), zap.Error(err))
 			}
 		}
 	}
 	return nil
+}
+
+// errLinkedFileGone: the file a link names was deleted before the link's
+// transaction locked it.
+var errLinkedFileGone = errors.New("linked file no longer exists")
+
+// insertLinkedDocument writes doc, a link of the file fileID, and its mapping
+// in one transaction: the file's row lock first (file rows before document
+// and knowledgebase rows, the order of the dataset-file link and of the
+// deletes), then the Document as InsertDocument writes it, then the mapping.
+// A failure at any step leaves neither row; a file gone by the lock refuses
+// the link. It returns the failure state.
+func (s *File2DocumentService) insertLinkedDocument(ctx context.Context, fileID string, doc *entity.Document) (string, error) {
+	state := "file-lock-failed"
+	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rows []entity.File
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ?", fileID).Find(&rows).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			state = "file-gone"
+			return errLinkedFileGone
+		}
+		state = "insert-failed"
+		if _, err := s.documentSvc.insertDocumentTx(ctx, tx, doc, nil); err != nil {
+			return err
+		}
+		state = "mapping-failed"
+		return s.file2DocumentDAO.Create(ctx, tx, &entity.File2Document{
+			ID:         common.GenerateUUID(),
+			FileID:     &fileID,
+			DocumentID: &doc.ID,
+		})
+	})
+	return state, err
 }
 
 // newLinkedDocument builds the Document a link writes into kb for file. Like
