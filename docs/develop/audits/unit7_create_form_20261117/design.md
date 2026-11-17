@@ -1,8 +1,13 @@
-# Unit 7 design v2: both create forms; upstream-profile datasets on the lab's Qdrant engine (2026-11-17)
+# Unit 7 design v2.1: both create forms; upstream-profile datasets on the lab's Qdrant engine (2026-11-17)
 
 v2 folds review r1 (astra, `design_review_r1_astra.md`, `713580751`, SHIP WITH FIXES). Every finding was re-read at
 its cited lines before it was accepted; all twelve (F1-F8, R1-R4) hold. The resolution per finding is in §12. v2 also
 records the coordinator defaults of `../seam_audit_20261114/all_dataset_decisions.md` (`aaa7da0eb`) in §10.
+
+v2.1 folds review r2 (astra, `design_review_r2_astra.md`, `fce66b6f2`, SHIP WITH FIXES). The fold-ins N1-N5 are
+binding. Each was re-read at its cited lines on `fce66b6f2` before it was folded in, and all five hold. The places
+each one changes are listed in §12b. v2.1 also records coordinator defaults 5 and 6 (`1003adc56`). No r1 resolution
+changes.
 
 Design only, no code. Branch `spike/go-qdrant-rc1` at `19bdbea48`. Inputs: `enumeration.md` r2 (`238b443a1`),
 `enumeration_review_r1_sol.md`, `../seam_audit_20261114/all_dataset_decisions.md` (rulings of 2026-11-16 and
@@ -23,8 +28,12 @@ Nothing in this unit was built or run against the lab except one read-only probe
   new collection per upstream dataset, separate from the fork's collections. Six medium downsides and five named
   feature gaps are listed in §3.5. Text-to-SQL, GraphRAG search and wiki search over an upstream dataset are refused
   at the feature's entry with a message the user sees (§3.4b); nothing falls back silently.
-- Two points are still open for the operator (§10): a chat over a table-parser dataset is refused outright under
-  that rule, and wiki search is refused too.
+- Coordinator defaults 5 and 6 are recorded (§10).
+  - Default 5: an upstream dataset on Qdrant cannot choose the table parser. It is refused at create and on update
+    (§5.1, §5.2), and the text-to-SQL chat gate stays as a backstop.
+  - Default 6: wiki search over an upstream dataset is refused by name. That covers the agent's `wiki_query` tool
+    (§3.4b).
+  - No point is open for the operator.
 - The fork's 27 datasets keep their collections, their writer (the sidecar) and their bounded Go surface. No data
   migration.
 - A fork-owned router in front of the engine picks the surface per dataset with the fork predicate. The same predicate
@@ -204,6 +213,7 @@ it does today on engines that lack it.
 | `visualGraphWiper.WipeVisualGraph` (`crud.go:592, 678`; `forkrun/visualgraph.go:166`; `ingestion/service/fork_visual_graph.go:507`) | passed on | fork dataset only, by the predicate on its dataset argument |
 | `ownerDetacher` (`forkrun/purge.go:133`) | passed on | same |
 | `forkEmbeddingStore` (`dataset/fork_embedding_check.go:88`) | passed on | same; C3 reads its method set and gates each method that names a dataset |
+| `VisionStore() *qdrant.Client` (`forkrun/purge.go:66-76` `engineVision`; `dataset/fork_vision_settings.go:52-62` `forkVisionStoreOf`) (review r2 N1) | passed on | none at the router, because it is kind-neutral (the shared vision client). Its consumers already gate by profile (`purge.go:283, 298`) and by fork mode. If it were withheld, a fork dataset delete would leave its vision collection and legacy vision points, a document disable would leave its vision points available, and every fork vision-settings change would be refused `fork_vision_store` |
 | `datasetFeatureGate` (new, §3.4b) | implemented | answers for profile-less datasets |
 | `chunkPagerankAdjuster` (`chat_session.go:945`) | not implemented | Qdrant has none today; callers take the `GetChunk` and `UpdateChunks` path |
 | `regexpSearchable` (`agentic_rag/grep_service.go:77, 256, 353`) | not implemented | callers answer `ErrRegexpNotSupported` |
@@ -316,8 +326,10 @@ rule is untouched.
   default, as in Elasticsearch) and refuses any other set by name. It never answers a different field set from the
   indexed one. Known other set: wiki search sends `content_with_weight^2, title_tks^5, content_ltks`
   (`wikisearch/engine_service.go:98`); `content_with_weight` is raw text, not a token field, so it cannot be served
-  from this index. Wiki search is refused at its entry (§3.4b). C0 lists every caller's field set; a further set is
-  served only by a further indexed vector, which is a follow-up.
+  from this index. Wiki search is refused at its entry (§3.4b). The agentic knowledge-graph search sends a second
+  set, `content_ltks, content_sm_ltks` (`agentic_rag/kg_service.go:458-463`, `kgSearch`; review r2 N2). It is
+  refused by name as well, and `graph_explore` is gated at its entry (§3.4b). C0 lists every caller's field set. A
+  further set is served only by a further indexed vector, which is a follow-up.
 - **Rank features through `GetFields` (review F1).** The reranker reads `tag_feas` from `GetFields`' output and
   parses it as JSON (`reranker.go:780-790, 992-1001`). The Qdrant `GetFields` renders a map with `%v`
   (`docengine.go:1108-1111`), which gives `map[topic:1]`; the parser returns an empty map without an error, so every
@@ -376,6 +388,8 @@ get a silently thinner answer:
 | GraphRAG in deep research, `deep_researcher.go:395-401` | warning, continues |
 | GraphRAG in Dify retrieval, `dify_retrieval_handler.go:352-359` | error ignored |
 | Wiki search, `wikisearch/engine_service.go:98-105` | error → empty result, nil |
+| Wiki search through the agent's `wiki_query` tool, `agent/tool/wiki_query.go:94-102` (review r2 N3) | a `QueryPages` error → `emptyWikiResult(), nil`; its `AvailableFor` preflight (:94) can return empty before `QueryPages` runs |
+| Agentic graph search, the `graph_explore` tool → `KgAdapter.Explore` → `seedSearch` → `kgSearch`/`kgSearchRaw` (`agentic_rag/tool_graph_explore.go:145-160`; `kg_service.go:374-385, 445-447`) (review r2 N2) | `kgSearchRaw` turns any engine error into nil; a document-scoped empty walk returns a plain empty result (`kg_service.go:317-325`), so the tool renders a successful empty graph |
 
 Decision (coordinator, following the operator's "not hidden" ruling on unit 4 D2): each entry refuses **before** it
 starts the feature, by name and visibly, when its selection includes an upstream dataset on the qdrant engine. No
@@ -386,24 +400,41 @@ fallback.
   the datasets is profile-less, nil otherwise. Engines without the interface refuse nothing. A helper in
   `internal/engine` wraps the type assertion, so each entry gains one call.
 - Features: `text_to_sql`, `graph_search`, `wiki_search`.
+- Where each gate sits:
+  - `wiki_query` runs the `wiki_search` gate at the tool entry. That is after `CheckCanvasDependencies` and before
+    `AvailableFor`, and the refusal is returned as the tool's error, not as an empty result (N3).
+  - `graph_explore` runs the `graph_search` gate at the tool entry, before `Explore` and before any seed encoding.
+    That is after the empty-scope short-circuits (`tool_graph_explore.go:139-147`), which touch no engine (N2).
+  - The `wikisearch` service keeps its own gate in `QueryPages` for its other callers.
 - The check runs before any model call. For SQL chat that matters: the SQL is written by the chat model before
   `RunSQL` runs, so a refusal after the attempt would spend a model call to produce nothing.
 - Message, the same shape at each entry: `<feature> is not available for dataset <id> on the qdrant document engine`.
   Each entry returns it through its own error channel: the chat stream's coded error, the deep-research step error,
-  Dify's error body, the wiki search error.
+  Dify's error body, the wiki search error, and the agent tool's error (`wiki_query`, `graph_explore`).
 - Fork datasets do not reach these entries through upstream code (they are guarded or routed earlier), and the gate
   answers nil for them in any case.
 
 Consequences, stated plainly:
-- A chat whose dataset has a field map (the table parser's datasets) is **refused**, not answered by ordinary
-  retrieval, until the text-to-SQL follow-up exists. Retrieval test and search on that dataset still work.
+- An upstream dataset on Qdrant cannot be created with the table parser, nor switched to it on update (coordinator
+  default 5, §5.1, §5.2).
+- The `text_to_sql` gate in SQL chat stays as the stated backstop (review r2 N5). It catches any upstream dataset
+  that still carries a field map, and the chat is refused, not answered by ordinary retrieval. That covers two
+  cases: a field map written outside these two writers, and a table chunk method set on a single document through
+  the document PATCH (`document_dataset_update.go:1049`). The guard does not reach that third writer.
+- By grep at `fce66b6f2` the Go tree has no writer of `parser_config.field_map`: `kbDAO.GetFieldMap` (`dao/kb.go:492`)
+  is its only reader. Upstream's `ValidateParserConfig` drops flat keys on update (`update.go:143-146`). C0 records
+  the writer search; whether the Go table pipeline should write one is the text-to-SQL unit's question.
+- Retrieval test and search on an upstream dataset still work.
 - A chat, deep research or Dify request with knowledge-graph use switched on over an upstream dataset is refused; the
   same request without it works.
-- Wiki search over an upstream dataset is refused.
+- Wiki search over an upstream dataset is refused. That holds through the wikisearch service and through the agent's
+  `wiki_query` tool.
+- The agent's `graph_explore` tool over an upstream dataset is refused, both with and without a seed vector.
 
-This is a new guard, so its reach is listed: the five entries above. The review's impact table also names an agentic
-knowledge-graph search (`kg_service.go:374`) that this design did not read; C0's "feature-entry error paths" table
-classifies it and every other caller that swallows an engine error, and any entry found there takes the same gate.
+This is a new guard, so its reach is listed: the seven entries above. Five come from r1, and r2 added the
+`wiki_query` tool (N3) and the agentic `graph_explore` tool (N2). The gate reads only and writes nothing.
+C0's "feature-entry error paths" table classifies every other caller that swallows an engine error. Any further
+entry found there goes back to the design (C0's failure state); it does not take the gate silently.
 The dataset-structure graph (gap 3) and regexp grep (gap 4) already return their error to the caller by reading
 (`knowledge_compile/writer.go:189`, `ErrRegexpNotSupported`); C0 confirms that the user sees it.
 
@@ -433,18 +464,17 @@ entry with a message the user sees (§3.4b); none is silent:
 
 | Gap | Upstream feature affected | Closing it |
 | --- | --- | --- |
-| 1 | Text-to-SQL chat over table-parser datasets (`RunSQL`); the chat is refused | follow-up connector unit (coordinator default 1) |
+| 1 | Text-to-SQL chat over table-parser datasets (`RunSQL`). The table parser is refused at create and on update for an upstream dataset on Qdrant (default 5). A chat over a dataset that still has a field map is refused by the backstop gate | follow-up connector unit (coordinator defaults 1 and 5) |
 | 2 | GraphRAG search in chat, deep research and Dify (fusion with caller weights, `weight_flt` ordering) | follow-up connector unit: a server-side weighted query (by docs: formula scoring), after its gate |
-| 6 | Wiki search (its own field set over raw `content_with_weight`) | a further indexed vector for that field set, follow-up |
+| 6 | Wiki search (its own field set over raw `content_with_weight`), through the service and the `wiki_query` tool | a further indexed vector for that field set, follow-up (coordinator default 6) |
 | 3 | Dataset-structure graph (engine allow-list) | add `qdrant` to the allow-list once its shapes are in C0's table |
 | 4 | Regexp grep in agentic retrieval | by docs, Qdrant has no regexp match; stays `ErrRegexpNotSupported` |
 | 5 | Knowledge compile, wiki writes, dataset navigation, agentic retrieval | expected to work through the general translation, but **not pinned in unit 7**; a shape outside the translation is refused by name by the connector. Whether each caller shows that refusal is C0's "feature-entry error paths" table; a caller that swallows it takes the gate of §3.4b |
 
 **Verdict: no major downside.** Nothing here endangers the fork datasets or makes the surface unfit for upstream.
 The honest limits are items 2 and 3 (approximate text-only ranking, parity not measured) and gaps 1-6. Gaps 1, 2, 5
-and 6 are a reduction against "all upstream features" for upstream datasets on this engine. Gaps 1 and 2 ship as
-refusals under coordinator default 1 (§10); the consequence for table-parser datasets and gap 6 are new in v2 and
-are put to the operator there.
+and 6 are a reduction against "all upstream features" for upstream datasets on this engine. Gaps 1, 2 and 6 ship as
+refusals under coordinator defaults 1, 5 and 6 (§10).
 
 ## 4. Per-dataset dispatch (Q4)
 
@@ -503,6 +533,14 @@ dataset; correct for both kinds through the router).
   fields. That is why the kind is a query value and not a body field: a body field would have to be cut out of the
   raw bytes before the fork validator (`extra="forbid"`), and re-serialising breaks the raw-body rule of L31.
 - Both branches run the quota check (`datasetAppQuotaRefused`); the fork branch already does.
+- Table parser (coordinator default 5, review r2 N4). An upstream create that resolves to the table parser on the
+  qdrant engine is refused by name with `table parser is not available for datasets on the qdrant document engine`,
+  and nothing is written.
+  - Condition: `dataset_kind=upstream` (or fork mode off with an upstream route on qdrant), engine `qdrant`, and the
+    resolved built-in `parser_id` equal to `entity.ParserTypeTable`.
+  - The check runs after `FromRequest`/`Resolve` (`crud.go:101-104`) and before the row transaction.
+  - A pipeline create carries no `parser_id` and is not refused.
+  - Writers this guard reaches: only `DatasetService.CreateDataset` (one non-test caller, the handler, §1).
 
 ### 5.2 Update
 
@@ -510,6 +548,13 @@ dataset; correct for both kinds through the router).
   datasets unchanged.
 - An upstream dataset's embedding model change follows upstream's rule (no chunks yet); the next insert creates the
   collection with the new size (§3.3).
+- Table parser on update (review r2 N5). Upstream's `UpdateDataset` writes `parser_id` (`update.go:133, 281`). An
+  update that sets it to `table` for a dataset on the qdrant engine is refused with the §5.1 message before the row
+  lock is taken, and nothing is written.
+  - Writers this guard reaches: only `DatasetService.UpdateDataset` (one non-test caller, the handler, §4 site 3).
+  - Fork datasets never reach it: site 3 routes them to the fork's update.
+  - The document PATCH can set `chunk_method` `table` on one document (`document_dataset_update.go:1049`). That third
+    writer is not guarded. The `text_to_sql` chat gate of §3.4b is its stated backstop.
 
 ### 5.3 Web (Q3, Q6)
 
@@ -561,8 +606,8 @@ Each unit has one job. A unit that fails goes back alone with its record (UNIT, 
 | C0 | Enumerate request shapes and prove the Qdrant capabilities | §2.3, pinned `qdrant-go` | (a) a table consumer × request shape for every `Search`, `UpdateChunks`, `DeleteChunks` site, each marked wire, refuse-by-name or follow-up; (a2) four further tables from review r1: every `MatchTextExpr.Fields` set in use, every reader of `Total`, every first-write shape (with or without a vector, and who creates the store), every feature-entry error path (what the caller does with an engine error, and whether the user sees it); (b) a probe log on a throwaway collection for gates G1-G5; (c) the `KNNScores` convention and the rank-feature question of §3.4 | a gate fails: report it with the request and response body before any connector code. G1 or G2 failing reopens the downside verdict. A row in (a2) that the design does not cover (a field set, a `Total` reader, a vectorless first writer, a swallowing caller) goes back to the design before C1 and C2 | U0 |
 | C1 | `ChunkStore` write side | C0 table | create, insert, update, delete, drop, exists, get; wire tests; integration tests | a shape C0 did not list appears: refuse by name and add the row | C0 |
 | C2 | `ChunkStore` search side | C0 table, C1's layout | filters, listing, lexical parser, dense, hybrid, text-only, multi-dataset merge, `KNNScores`; wire and integration tests | a `QueryBuilder` shape the parser cannot represent: stop and report, no approximation | C0, C1 |
-| C3 | Router and wiring | C1 types | `fork_qdrant_router.go` (explicit type, no embedding), `InitDocEngine`, site 8, the store drop in `deleteDataset`, the feature gate and its five entry calls, the `KNNScores` error rule in `scoreSearchResult`, the wiki MAP pre-create condition | a `DocEngine` method without a routing rule does not compile; an optional interface of the bounded engine that is neither passed on nor listed as withheld turns pin R11 red | C1 |
-| D1 | Dispatch | §4, §5.1 | sites 1-7, the query-value validation, the removed refusal | a ninth dataset-kind reader is found: add it to §4's table in the same unit | U0 |
+| C3 | Router and wiring | C1 types | `fork_qdrant_router.go` (explicit type, no embedding), `InitDocEngine`, site 8, the store drop in `deleteDataset`, the feature gate and its seven entry calls (including the `wiki_query` and `graph_explore` tool entries), `VisionStore()` passed on, the `KNNScores` error rule in `scoreSearchResult`, the wiki MAP pre-create condition | a `DocEngine` method without a routing rule does not compile; an optional interface of the bounded engine that is neither passed on nor listed as withheld turns pin R11 red | C1 |
+| D1 | Dispatch | §4, §5.1, §5.2 | sites 1-7, the query-value validation, the removed refusal, the table-parser refusal on upstream create and update | a ninth dataset-kind reader is found: add it to §4's table in the same unit | U0 |
 | W1 | Web | §5.3 | the files of §5.3, Jest tests, `tsc`, lint | the upstream dialog does not type-check at HEAD: report the error; the fix must not edit the upstream file | — |
 | G1 | Wire goldens | D1, W1 | golden files in `internal/service/dataset/testdata/` and the tests on both sides that read them | one half cannot produce the golden's bytes: the golden is wrong or a side is; report which | D1, W1 |
 | P1 | Deploy and live acceptance | all | backup, snapshot, build, deploy, the acceptance run, the after-snapshot | any existing collection's point count or config differs with no ingestion running: stop, restore, report | all |
@@ -620,6 +665,7 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | R11 | router coverage (review R1) | `var _ engine.DocEngine` on the router type; a reflection test walks the bounded engine's exported method set and requires each method to be on the router or on the explicit "withheld" list of §3.2 | delete one router method (compile error for a `DocEngine` method, red test for an optional one); embed the bounded engine |
 | R12 | each passed-on optional interface, profile-less dataset [4] | named error, no request | forward without the predicate |
 | R13 | `CreateChunkStore` and first `InsertChunks` for an id with no `knowledgebase` row [2] (review R2) | refused by name, no collection created | create on a missing row |
+| R14 | `VisionStore()` through the router (review r2 N1): fork dataset delete, document availability toggle, vision-settings planning [3] | the vision client reaches `DropDatasetVision`, `SetVisionDocAvailability` and the settings planner; no `fork_vision_store` refusal | withhold `VisionStore()` (list it as withheld) |
 | R6 | each of the five chunk write methods for a fork dataset [5] | today's answer of the bounded surface (`unsupported` for insert and create) | route that method without the predicate |
 | R7 | `deleteDataset` of a fork dataset | every engine call is recorded before the profile row's delete | move the engine delete behind the transaction |
 | R8 | admin user delete with a fork dataset | same order | same |
@@ -683,8 +729,11 @@ change that must turn the pin red. **[I-Q]** = integration tier against the lab'
 | F4b | chat with knowledge-graph use on, upstream dataset | named refusal in the response | fall through to vector-only |
 | F4c | deep research with knowledge-graph use on | named refusal | continue without it |
 | F4d | Dify retrieval with `use_kg` | named refusal in the error body | ignore the error |
-| F4e | wiki search over an upstream dataset | named refusal | return an empty result |
-| F4f | each of the five entries over a fork-only or non-qdrant selection [5] | gate answers nil, behaviour unchanged | refuse for every dataset |
+| F4e | wiki search over an upstream dataset, through `QueryPages` and through the `wiki_query` tool's result [2] (review r2 N3) | named refusal; the tool returns the error, not `emptyWikiResult()` | gate in `QueryPages` only (the tool turns it into an empty result); gate after `AvailableFor` |
+| F4g | `graph_explore` over an upstream dataset, with a seed vector and on the keyword fallback (no vector), unscoped and document-scoped [4] (review r2 N2) | the tool's public result carries the named refusal; no engine `Search` | no gate at the tool entry (the walk renders an empty graph) |
+| F4f | each of the seven entries over a fork-only or non-qdrant selection [7] | gate answers nil, behaviour unchanged | refuse for every dataset |
+| D1m | upstream create with `parser_id` `table` on qdrant; the same on a non-qdrant engine; a pipeline create [3] (review r2 N4) | refused by name, no row; created; created | drop the engine condition; refuse every create |
+| D1n | upstream update setting `parser_id` to `table` on qdrant; to another parser [2] (review r2 N5) | refused by name, row unchanged; updated | guard create only |
 | D1l | **[I-M]** create both kinds, then update each, on lab MySQL with the real validator | rows as designed; each update takes its kind's route | skip the profile row in the fork create: its update takes upstream's route |
 | W1a | dialog, upstream choice, built-in | body = golden U1, kind `upstream` | send the fork body |
 | W1b | dialog, upstream choice, pipeline | body = golden U2 (no `parser_id`) | keep `parser_id` |
@@ -724,14 +773,14 @@ reversible; the operator may override each. v2 is written to them:
 2. A mixed fork and upstream selection stays refused (Q9).
 3. A create without `dataset_kind` stays a fork create in fork mode (§5.1).
 4. An id without a profile row gets upstream's error wording (§4).
+5. An upstream dataset with the table parser is refused by name on Qdrant, at create time (`1003adc56`). v2.1
+   applies this at create (§5.1) and, following review r2 N5, on update (§5.2). The text-to-SQL chat gate stays as
+   the backstop (§3.4b). It does not refuse every chat. Follow-up: the text-to-SQL connector unit.
+6. Wiki search over upstream datasets is refused by name (`1003adc56`), through the service and through the
+   `wiki_query` tool (§3.4b). Follow-up: a wiki-search unit with a further indexed vector (gap 6).
 
-Still open for the operator, new in v2. Neither blocks U0 or C0:
-
-- **Table-parser datasets.** With default 1 and the "no silent fallback" rule, a chat over an upstream dataset that
-  has a field map is refused outright until the text-to-SQL unit exists (§3.4b). Before v2 such a chat would have
-  fallen through to ordinary retrieval. Is the refusal the wanted behaviour, or should the upstream form not offer
-  the table parser on this engine until then?
-- **Wiki search** over upstream datasets is refused as well (gap 6). It was not among the defaults.
+Nothing is open for the operator in v2.1. The two v2 questions (table-parser datasets, wiki search) are settled by
+defaults 5 and 6.
 
 The questions as put in v1, now answered by the defaults above:
 
@@ -757,6 +806,10 @@ The questions as put in v1, now answered by the defaults above:
   (§4). Low; it does not give access.
 - Collection count per tenant (downside 1) has no bound in code.
 - A hand-typed `chunks_…` name passes the fork migration scripts' own predicate (§3.1); runbook note only.
+- Once D1 lets upstream datasets exist on qdrant, upstream's `applyDatasetParserConfig` runs there. It is L18's known
+  lock-order exception: it locks the knowledgebase row before the documents. Until now it was unreachable on qdrant
+  (rebase prompt L18 amendment). It is pre-existing upstream code, and its reachability is new. It goes to the
+  register sweep, not into unit 7.
 
 ## 12. Review r1 (astra): resolution per finding
 
@@ -782,6 +835,18 @@ Also taken from the review: C0's four further tables (§7), and `checkRename`'s 
 Not re-verified by this design: the review's statement that no upstream caller at `db1cd5929` drops a per-dataset
 store on dataset delete. It is consistent with the HEAD callers read here (`tenant.go:255`, the user delete, memory,
 skills) and is quoted as the review's.
+
+## 12b. Review r2 (astra): resolution per fold-in
+
+Each fold-in was checked at its cited lines at `fce66b6f2` before the change. All hold.
+
+| Fold-in | Checked at | Resolution | Where | Pins |
+| --- | --- | --- | --- | --- |
+| N1 `VisionStore()` dropped by the explicit router | `qdrant/docengine.go:1243`; `forkrun/purge.go:66-76`; `dataset/fork_vision_settings.go:52-62` | passed on through the router, kind-neutral | §3.2 optional-interface table; C3 row | R14 |
+| N2 agentic graph search swallows the refusal | `kg_service.go:317-325, 374-385, 445-447, 458-463`; `tool_graph_explore.go:135-160` | `graph_search` gate at the `graph_explore` tool entry, before `Explore`; its field set listed | §3.4 field sets; §3.4b table, gate placement, consequences | F4g, F4f |
+| N3 wiki refusal swallowed by the tool | `agent/tool/wiki_query.go:80-102` | `wiki_search` gate at the tool entry before `AvailableFor`; the refusal is the tool's error | §3.4b table and gate placement | F4e |
+| N4 default 5 missing | `all_dataset_decisions.md` defaults 5, 6; `crud.go:95-104` | table parser refused at upstream create on qdrant; defaults 5 and 6 in §0 and §10 | §0, §5.1, §10, gap 1 | D1m |
+| N5 update bypasses a create-only guard | `update.go:133, 281`; `chat_pipeline.go:517-539` | refused on update as well; the `text_to_sql` chat gate stays as the backstop; the document PATCH's `chunk_method` is named as the unguarded third writer | §3.4b consequences, §5.2 | D1n, F4a |
 
 ## Register candidates
 

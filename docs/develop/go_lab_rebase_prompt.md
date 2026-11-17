@@ -814,6 +814,14 @@ Recorded divergences:
 - `UpdateMetadata` deletes then inserts, exactly as the fork does.
 - The fork's lexical-readiness check is not replicated; only the write fence is.
 
+Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §3.1-§3.4); it takes effect
+with units C1-C3. Until they land, the text above describes HEAD. After them, `InitDocEngine`'s `qdrant` case builds a
+fork-owned router in front of two surfaces. The bounded `DocEngine` described here keeps serving fork-profile
+datasets, with every refusal above unchanged. A new `qdrant.ChunkStore` serves datasets without a profile row. It
+uses one collection per dataset, `chunks_ragflow_<tenant>_<dataset>`, and has its own validated point path. The
+three-vector rule and the write fence stay with the fork's collections. "Refused" in this section then means
+"refused for a fork dataset".
+
 - Anchors: `internal/engine/qdrant/docengine.go`, `internal/engine/global.go`,
   `internal/ingestion/forkindex/fence.go`, `internal/server/config/doc_engine_config.go`.
 - Pins:
@@ -831,6 +839,15 @@ pipeline DSL and would strip of fork keys. On the qdrant engine every new datase
 `fork-python-v1` row in its create transaction. Other engines get none. Dataset delete,
 document delete (`deleteDocRecordWithCounters`), connector rebuild (its old documents' configs)
 and admin user delete remove the rows.
+
+Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §4, §5.1); it takes effect
+with unit D1. Until then the paragraph above describes HEAD. After D1, a qdrant engine no longer implies that every
+dataset carries a profile:
+- `POST /api/v1/datasets?dataset_kind=upstream` creates a dataset with no profile row, through upstream's route.
+- An absent `dataset_kind`, or `fork`, still writes the `fork-python-v1` row in the create transaction.
+- With fork mode on, a dataset without a profile row is a supported upstream dataset.
+- Its kind is read per dataset through `forkprofile` (L57), never from the engine type.
+The tables, the lock order and the removers below are unchanged.
 
 Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
 - The `profile` marker is immutable (it routes the dataset's runs); `parser_config` is the
@@ -876,7 +893,8 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   document rows before the knowledgebase row, because a single document delete takes them in that
   order without a run lease on non-fork datasets. Known exception: the non-fork
   `applyDatasetParserConfig` locks the knowledgebase row before the documents (upstream code,
-  unreachable on the qdrant engine, where every dataset has a profile); the fix shape is the fork
+  unreachable on the qdrant engine while every dataset has a profile; once unit 7's D1 lets upstream datasets exist
+  on qdrant, it is reachable there too, see design v2.1 §11); the fix shape is the fork
   apply's. Admin user delete refuses, before any external delete and again under the row lock,
   while a task it would remove is RUNNING or STOPPING, or is not COMPLETED on a document outside
   the delete, in a dataset that survives the delete, that still has range-ledger rows (`task_type`
@@ -1981,7 +1999,8 @@ run does not catch a missing entry; `bash build.sh --go` does).
   refused `fork_profile`. Ask carries the refusal's text and `/searchbots/ask` sends no code-0 frame after an error.
   The canvas Retrieval component and an Agent's retrieval tools end the run with a terminal error
   event that carries the text; `dataset_navigation_by_tree` answers the refusal as its error. The
-  Qdrant engine's `Search` refusals also name the route (backstop, L17).
+  Qdrant engine's `Search` refusals also name the route (backstop, L17). After unit 7's C3 (design v2.1 §3.2) that
+  backstop holds for fork datasets only: a `Search` over profile-less datasets is routed to `ChunkStore`.
 - Recorded deviations (`internal/forkquery/route/testdata/q1_deviations.json`): golden rows, and
   route rows for OPTIONS on `/api/v1/retrieval` and on
   `/api/v1/datasets/<id>/retrieval` (no automatic OPTIONS/CORS in Go), CORS headers on the fork
@@ -2062,6 +2081,16 @@ Storage and lock order are L18's.
 - Routing: on the qdrant engine every dataset is fork-profile (L18), so `POST /datasets`, `PUT /datasets/<id>` and
   `PATCH /datasets/<id>/documents/<doc>` take the fork's routes (`ForkSettingsMode`) without a store read; the fork's
   validation answers come before any read, as in the fork. The upstream create refuses on that engine.
+  Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §4 sites 1-8, §5.1); it
+  takes effect with unit D1, and until then this bullet describes HEAD. After D1:
+  - Create picks the route by the `dataset_kind` query value. Absent means fork in fork mode. Validation happens
+    before the body is read.
+  - Update, `CheckEmbedding`, the document PATCH and the upload name rule pick by `forkprofile.Config(trimmed id)`.
+    A fork dataset still gets the raw body and the fork's validator first. Every other id gets upstream's route and
+    upstream's wording.
+  - The upstream create's refusal is removed. For an upstream dataset on qdrant, choosing the table parser is refused
+    at create and on update (coordinator default 5, design §5.1 and §5.2).
+  - The rename probe below stays for fork datasets only (site 8).
 - Validation is the fork's own request models in the `fork-validate.v1` worker (`vision_sidecar/VALIDATE.md`) on the
   raw body and raw Content-Type header (path id injected on update). The pool starts in API mode
   (`internal/server/api/fork_admission.go` `startForkValidate`, config `fork_sidecar.validate`: workers 1, queue 8, startup 30 s,
@@ -2108,7 +2137,10 @@ Storage and lock order are L18's.
   fork fails after renaming while the lab succeeds (recorded deviation, f_e_report deviation 14). The probe sits in
   `updateDocumentNameOnly`, so every rename caller on qdrant refuses before its SQL write; the fork PATCH runs it once
   before `meta_fields` and applies that answer (`applyDocumentRename`), never probing after a write. The rename
-  touches no vision or legacy tenant-wide vision collection (the fork's does not either).
+  touches no vision or legacy tenant-wide vision collection (the fork's does not either). Amended by unit 7 (design
+  v2.1 §4 site 8, takes effect with unit C3): `checkRename` probes only for a fork dataset. An upstream dataset's
+  rename takes upstream's path; `ChunkStore.UpdateChunks` rewrites the titles, and is a nil no-op before the
+  collection exists.
 - Fix round (review_f_e): dataset update columns `avatar`, `description`, `language` are written by key presence, an
   explicit null writes NULL (body and ext); the fork PATCH takes the raw path ids (before Go's trimming); the PATCH's
   config write re-derives the fork's merge from the row `UpdateDocumentConfig` locks (`ConfigWrite` carries the
@@ -3078,6 +3110,16 @@ retrieval-entry guard bullet.
   as the keyword weight; keep the complement on rebase. Pins: `TestAgenticSearchModeWeights`,
   `TestAgenticSearchToolsOverAForkSet`.
 - Gaps binding on the next step: design §8 G1-G10.
+- Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1). The amendment takes effect
+  with units C3 and D1; until they land, this section describes HEAD. Today a `ForkNone` set on the qdrant engine can
+  only come from a dataset with no profile, which the lab does not create. After unit 7:
+  - `ForkNone` is the supported population of upstream datasets. It continues on upstream's Go path to nlp
+    `Retrieval`, and the engine router sends that path to `ChunkStore`.
+  - `ForkMixed` stays refused `dao.ErrForkMixedRetrieval` (coordinator default 2).
+  - The nlp backstop still refuses fork datasets.
+  - Before a feature starts, its entry refuses an upstream dataset on qdrant by name through `datasetFeatureGate`,
+    for each feature `ChunkStore` cannot serve: text-to-SQL, graph search in chat, deep research, Dify and the agentic
+    `graph_explore` tool, and wiki search in `QueryPages` and the `wiki_query` tool (design §3.4b).
 
 ## L43 — Fork evaluation, coverage and feedback run on the probe pool and the eval store; the abstain export and A/B are `--fork-abstain` commands (WP9, 2026-11-11)
 
@@ -3457,6 +3499,19 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   (the guard the real constructor installs), the run dispatch (`forkProfileOf`, shared with the delivery's lease),
   `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
   `SetVisionDocAvailability` callers (the same gate).
+- Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §4; predicate design
+  amendments to F3, D3 and D5). It takes effect with units D1 and C3; until then the bullets above describe HEAD.
+  - "Fork mode on" no longer means "every dataset profiled". With fork mode on, `forkprofile` answering "none" now
+    marks a supported upstream dataset.
+  - The `ForkSettingsMode` readers that decide a dataset's kind move to that per-dataset answer. These are
+    `handler/dataset.go` create, update and `CheckEmbedding`; `handler/document.go` upload name and PATCH;
+    `crud.go:66`; and `validateDocumentName`.
+  - `ForkSettingsMode` stays for `ListDatasets` and `wireForkModels`.
+  - The rename check in `document_dataset_update.go` (`checkRename`) becomes per-dataset: only a fork dataset is
+    probed.
+  - The memory refusal and the per-dataset chunk-store drop in `admin/user_delete.go` stay engine checks.
+  - The `VisionStore` probes keep working through the engine router, which passes `VisionStore()` on (design §3.2,
+    review r2 N1).
 - Tests: fork mode is process-wide; a test that needs upstream routing declares it off (`forkmodetest.Off`, or the
   upstream create fixture `testDatasetCreateService`), a fork test that sets a qdrant-typed engine declares it on.
   Such tests never call `t.Parallel`.
