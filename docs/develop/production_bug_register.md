@@ -3111,6 +3111,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     whose source type is not LOCAL (`ErrCommitTargetNotLocal`, HTTP 200 with app code BadRequest). Pins: P6-P8, P15,
     P22. Mutation results: `audits/rc153_commit_authz_20261116/mutation_results.md`. Production: the fork unit is
     still open.
+  - **Prod interim block deployed 2026-11-17** (operator OK; ragflow_p1 `3ca662f3a`, invariant 240):
+    - `POST /api/v1/{workspaces,datasets}/<id>/commits` answers 103 "Creating commits is temporarily disabled."
+      before any resolve or service call. Reads are unchanged, and wiki history (`record_page_edit`) is unaffected.
+    - `ragflow_test` restarted 21:33:21Z, healthz 200 at 21:33:47Z; the visual_graph typed executor was restarted.
+    - Verified: an unauthenticated POST answers 401. An authenticated live probe was not run.
+    - The fork plan was delivered (ragflow_p1 `10fb64fe7`, under sol review). RC-149 stays open until the plan's
+      units U1-U7 land.
 - **RC-150 (folder de-duplication fails inside its own transaction, so duplicate folders would break upload and
   listing; found by the ragflow_p1 session 2026-11-15, mechanism reproduced; fork code of upstream shape, upstream
   Python not checked; pre-existing; latent, not triggered; not fixed):**
