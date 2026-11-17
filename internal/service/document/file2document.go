@@ -31,6 +31,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
@@ -377,11 +378,14 @@ func (s *File2DocumentService) linkDatasetFile(ctx context.Context, file *entity
 			zap.String("fileID", file.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
 		return
 	}
-	sourceConfig, err := dao.NewForkProfileDAO().GetDocumentConfig(ctx, dao.DB, source.ID)
-	if err != nil {
-		common.Warn("convertFiles: dataset file not linked", zap.String("state", "source-config-failed"),
-			zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
-		return
+	var sourceConfig *entity.ForkDocumentConfig
+	if forkmode.Enabled() {
+		sourceConfig, err = dao.NewForkProfileDAO().GetDocumentConfig(ctx, dao.DB, source.ID)
+		if err != nil {
+			common.Warn("convertFiles: dataset file not linked", zap.String("state", "source-config-failed"),
+				zap.String("fileID", file.ID), zap.String("sourceDocID", source.ID), zap.Strings("kbIDs", kbIDs), zap.Error(err))
+			return
+		}
 	}
 	var forkOverride map[string]any
 	if sourceConfig != nil {

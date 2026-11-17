@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/service"
 )
@@ -29,8 +30,11 @@ func insertCreateDatasetTenant(t *testing.T, tenantID string) {
 	ensureDatasetTestMembership(t, tenantID, tenantID, "owner")
 }
 
+// testDatasetCreateService builds the upstream create service: fork mode is
+// off for the test (a fork test turns it on).
 func testDatasetCreateService(t *testing.T) *DatasetService {
 	t.Helper()
+	forkmodetest.Off(t)
 	return &DatasetService{
 		kbDAO:        dao.NewKnowledgebaseDAO(),
 		documentDAO:  dao.NewDocumentDAO(),
@@ -636,6 +640,7 @@ func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 
 	forkSvc := testDatasetCreateService(t)
 	forkSvc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 	// On the qdrant engine the fork's route creates (Gate F F-e); the upstream
 	// create refuses.
 	// The refusal runs after upstream's identity check, so the request carries

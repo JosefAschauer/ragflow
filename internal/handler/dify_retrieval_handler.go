@@ -23,6 +23,7 @@ import (
 	"net/http"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	"strconv"
 	"strings"
@@ -154,7 +155,7 @@ type DifyRetrievalHandler struct {
 
 // classifyForkScope is the handler's default forkScope.
 func classifyForkScope(ctx context.Context, kbIDs []string) (dao.ForkScope, error) {
-	return dao.NewForkProfileDAO().Classify(ctx, dao.DB, kbIDs)
+	return forkprofile.Scope(ctx, dao.DB, kbIDs)
 }
 
 // SetForkRetrieval installs the fork retrieval of fork-profile datasets (the

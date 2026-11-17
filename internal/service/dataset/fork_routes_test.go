@@ -12,6 +12,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/service"
@@ -95,6 +96,7 @@ func forkCreateService(t *testing.T) (*DatasetService, *gorm.DB) {
 	insertCreateDatasetTenant(t, "tenant-1")
 	svc := testDatasetCreateService(t)
 	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 	return svc, db
 }
 
@@ -251,6 +253,7 @@ func forkUpdateFixture(t *testing.T, storedConfig string, chunkNum int64) (*Data
 	}
 	svc := testDatasetUpdateService(t)
 	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 	return svc, db
 }
 

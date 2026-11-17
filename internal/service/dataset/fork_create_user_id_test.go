@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings/validate"
 )
 
@@ -16,6 +17,7 @@ func TestCreateForkDatasetWritesTheUserID(t *testing.T) {
 	insertCreateDatasetTenant(t, "tenant-1")
 	svc := testDatasetCreateService(t)
 	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-fork"}`, `{}`)}})
 	result, err := svc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{"name":"ds-fork"}`))
 	if err != nil {

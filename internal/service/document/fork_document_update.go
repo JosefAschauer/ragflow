@@ -11,6 +11,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -26,10 +27,10 @@ import (
 // every refusal and the reset precondition before any write (F-SET-10), the
 // config merged into the document's existing fork_document_config row only.
 
-// ForkSettingsMode reports whether the document PATCH is the fork's: on the
-// qdrant engine every dataset is fork-profile (rebase invariant L18).
+// ForkSettingsMode reports whether the document PATCH is the fork's: in fork
+// mode every dataset is fork-profile (rebase invariant L18).
 func (s *DocumentService) ForkSettingsMode() bool {
-	return s != nil && s.docEngine != nil && s.docEngine.GetType() == "qdrant"
+	return s != nil && forkmode.Enabled()
 }
 
 // errForkPriorParse is reset_document_for_reparse's refusal
@@ -562,7 +563,9 @@ func (e *forkPatchEffects) TriggerEnrichmentBackfill(map[string]any, map[string]
 // then locks the row (rebase invariant L18 order). It runs after the clear
 // and before the enqueue, where the fork runs it. A document of a dataset
 // without a fork profile is left as upstream Go leaves it (apply_kb is not
-// read there); a fork document without its row is refused by name.
+// read there); a fork document without its row is refused by name. It runs
+// only after checkForkKB reported a fork profile, so off fork mode it is not
+// reached.
 func applyForkKB(ctx context.Context, doc *entity.Document) error {
 	profiles := dao.NewForkProfileDAO()
 	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -606,8 +609,12 @@ func checkForkKB(ctx context.Context, doc *entity.Document) (bool, error) {
 // checkForkDocumentRow refuses, before any write, a document of a
 // fork-profile dataset without its fork_document_config row, which the
 // ingest request's key (apply_kb, enable_vision_rag) would write into. It
-// reports whether doc's dataset has a fork profile.
+// reports whether doc's dataset has a fork profile; off fork mode it reads
+// nothing and reports false.
 func checkForkDocumentRow(ctx context.Context, doc *entity.Document, key string) (bool, error) {
+	if !forkmode.Enabled() {
+		return false, nil
+	}
 	profiles := dao.NewForkProfileDAO()
 	_, _, fork, err := profiles.ProfileConfig(ctx, dao.DB, doc.KbID)
 	if err != nil {
@@ -656,8 +663,11 @@ func ingestVisionToggle(raw json.RawMessage) (*bool, error) {
 // Go leaves it; a fork document without its row is refused by name. The
 // run's effective vision config then reads it as the fork's does (a
 // document-level false opts out; a true never enables vision on a dataset
-// without it).
+// without it). Off fork mode it reads nothing.
 func applyForkVisionToggle(ctx context.Context, doc *entity.Document, enabled bool) error {
+	if !forkmode.Enabled() {
+		return nil
+	}
 	profiles := dao.NewForkProfileDAO()
 	return dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		_, _, fork, err := profiles.ProfileConfig(ctx, tx, doc.KbID)

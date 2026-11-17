@@ -289,9 +289,8 @@ func (e *Ingestor) start() error {
 	// these off rather than blocking on the consume loop itself.
 	e.startWorkerPool()
 	e.startMemoryTaskReconciler()
-	e.startForkPurgeSweep()
+	e.startForkSweeps()
 	e.startForkEnrichmentMarkers()
-	e.startForkVisualGraphSweep()
 	e.startDatasetKnowledgeCompile()
 
 	// Run the main tasks.RAGFLOW dispatcher off the caller's goroutine so Start

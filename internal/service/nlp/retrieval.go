@@ -32,6 +32,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity/models"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/tokenizer"
 
 	"go.uber.org/zap"
@@ -48,7 +49,7 @@ type RetrievalService struct {
 
 // NewRetrievalService creates a new RetrievalService with the given doc engine
 func NewRetrievalService(docEngine engine.DocEngine, documentDAO *dao.DocumentDAO) *RetrievalService {
-	return &RetrievalService{docEngine: docEngine, documentDAO: documentDAO, forkGuard: dao.NewForkGuard(dao.ErrForkRetrieval)}
+	return &RetrievalService{docEngine: docEngine, documentDAO: documentDAO, forkGuard: forkprofile.Guard(dao.ErrForkRetrieval)}
 }
 
 // SetForkGuard replaces the fork-profile guard (tests).

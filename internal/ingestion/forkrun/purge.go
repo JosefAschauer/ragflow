@@ -12,6 +12,8 @@ import (
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/storage"
 
 	"gorm.io/gorm"
@@ -60,7 +62,11 @@ func (p EnginePurger) visionLifecycle() VisionLifecycle {
 	return engineVision(p.Engine)
 }
 
+// engineVision returns the engine's vision store, nil off fork mode.
 func engineVision(docEngine engine.DocEngine) VisionLifecycle {
+	if !forkmode.Enabled() {
+		return nil
+	}
 	if holder, ok := docEngine.(interface{ VisionStore() *qdrant.Client }); ok {
 		if client := holder.VisionStore(); client != nil {
 			return client
@@ -299,7 +305,7 @@ func hasForkProfile(ctx context.Context, kbID string) (bool, error) {
 	if dao.DB == nil {
 		return false, nil
 	}
-	profile, err := dao.NewForkProfileDAO().Get(ctx, dao.DB, kbID)
+	profile, err := forkprofile.Of(ctx, dao.DB, kbID)
 	if err != nil {
 		return false, fmt.Errorf("fork profile of dataset %s: %w", kbID, err)
 	}
@@ -332,7 +338,7 @@ func GuardForkDocuments(ctx context.Context, tenantID, kbID string, docIDs ...st
 	if dao.DB == nil || len(docIDs) == 0 {
 		return &Guard{}, nil
 	}
-	profile, err := dao.NewForkProfileDAO().Get(ctx, dao.DB, kbID)
+	profile, err := forkprofile.Of(ctx, dao.DB, kbID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile of dataset %s: %w", kbID, err)
 	}
@@ -455,9 +461,10 @@ func (g *Guard) covers(docIDs []string) bool {
 // fork-profile datasets, resolving each document's dataset and tenant. It
 // guards upstream operations that remove a document's source before the
 // document itself (file delete). Within each batch of ids the leases are taken
-// in document id order, on every database.
+// in document id order, on every database. Off fork mode it is the no-op
+// guard, with no read.
 func GuardDocumentsByID(ctx context.Context, docIDs []string) (*Guard, error) {
-	if dao.DB == nil || len(docIDs) == 0 {
+	if dao.DB == nil || len(docIDs) == 0 || !forkmode.Enabled() {
 		return &Guard{}, nil
 	}
 	var targets []Target

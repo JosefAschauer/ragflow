@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 )
 
 func testDatasetListService(t *testing.T) *DatasetService {
@@ -381,6 +382,7 @@ func TestListDatasetsAddsTheForkKeys(t *testing.T) {
 	seedForkListDatasets(t, db)
 	svc := testDatasetListService(t)
 	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
 
 	for _, tc := range []struct {
 		name    string
@@ -434,6 +436,7 @@ func TestListDatasetsAddsTheForkKeys(t *testing.T) {
 // Off the qdrant engine the list reads no profile and answers no fork keys
 // (D24 slice A L3).
 func TestListDatasetsWithoutForkModeReadsNoProfile(t *testing.T) {
+	forkmodetest.Off(t)
 	db := setupDatasetUpdateTestDB(t)
 	pushServiceDB(t, db)
 	seedForkListDatasets(t, db)

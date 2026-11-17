@@ -1,0 +1,15 @@
+{
+ "verdict": "JinaDrift",
+ "runs": {
+  "singleton": "JinaDrift",
+  "padded": "JinaDrift"
+ },
+ "problems": [],
+ "production": {
+  "container": "jina-hf-runtime",
+  "started_at": "2026-10-29T13:58:59.022798662Z",
+  "refs_main": "853c867b65b749f3c3c72a06868140d842e04f06",
+  "refs_main_mtime": "2026-10-29 13:59:15.062454100 +0000",
+  "native_revision": "853c867b65b749f3c3c72a06868140d842e04f06"
+ }
+}

@@ -29,6 +29,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	"ragflow/internal/service/nav"
 )
@@ -98,7 +99,7 @@ func NewDatasetNavigationByTreeWithDefaults(defaults datasetNavigationArgs) *Dat
 	if defaults.MaxDocs <= 0 {
 		defaults.MaxDocs = datasetNavigationDefaultMaxDocs
 	}
-	return &DatasetNavigationByTree{defaults: defaults, forkGuard: dao.NewForkGuard(dao.ErrForkNavigation)}
+	return &DatasetNavigationByTree{defaults: defaults, forkGuard: forkprofile.Guard(dao.ErrForkNavigation)}
 }
 
 // Info returns the tool's metadata for the chat model.

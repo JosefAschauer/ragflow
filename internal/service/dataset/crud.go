@@ -12,6 +12,8 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/ingestion/forkrun"
 	pipelinepkg "ragflow/internal/ingestion/pipeline"
 	"ragflow/internal/permission"
@@ -398,7 +400,7 @@ func (d *DatasetService) GetDataset(ctx context.Context, datasetID string) (map[
 	// A fork-profile dataset also answers its fork config, profile marker and
 	// chunk_method in the fork's vocabulary (Gate F F3/F15, G-N2);
 	// parser_config stays the upstream column.
-	profile, forkConfig, fork, err := dao.NewForkProfileDAO().ProfileConfig(ctx, dao.DB, datasetID)
+	profile, forkConfig, fork, err := forkprofile.Config(ctx, dao.DB, datasetID)
 	if err != nil {
 		return nil, common.CodeServerError, errors.New("database operation failed")
 	}
@@ -534,7 +536,7 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	// bump also covers a dataset without documents (VG design R2-5). It is the
 	// first change after the purges and is committed under the fence, so an
 	// in-flight build's next mutation is refused.
-	forkProfile, err := dao.NewForkProfileDAO().Get(ctx, dao.DB, kb.ID)
+	forkProfile, err := forkprofile.Of(ctx, dao.DB, kb.ID)
 	if err != nil {
 		return fmt.Errorf("fork profile of dataset %s: %w", kb.ID, err)
 	}
@@ -633,8 +635,10 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
 			return fmt.Errorf("delete dataset error for %s", kb.ID)
 		}
-		if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
-			return fmt.Errorf("delete dataset error for %s", kb.ID)
+		if forkmode.Enabled() {
+			if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
+				return fmt.Errorf("delete dataset error for %s", kb.ID)
+			}
 		}
 		// The task rows come last: the index tasks referencing this KB, the
 		// documents' tasks (their purge-open rows with them), then the

@@ -30,6 +30,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 )
@@ -50,7 +51,7 @@ func NewChatChannelService() *ChatChannelService {
 		chatChannelDAO: dao.NewChatChannel(),
 		chatDAO:        dao.NewChatDAO(),
 		chatSessionSvc: NewChatSessionService(),
-		forkGuard:      dao.NewForkGuard(dao.ErrForkChat),
+		forkGuard:      forkprofile.Guard(dao.ErrForkChat),
 		agentRunner:    NewAgentService(),
 	}
 }

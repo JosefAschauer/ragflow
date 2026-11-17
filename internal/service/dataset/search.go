@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	"slices"
 
@@ -142,7 +143,7 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 		kbRecords = append(kbRecords, kb)
 	}
 
-	scope, err := dao.NewForkProfileDAO().Classify(ctx, dao.DB, datasetIDs)
+	scope, err := forkprofile.Scope(ctx, dao.DB, datasetIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode"
 	"time"
 
 	"gorm.io/gorm"
@@ -375,8 +376,10 @@ func (dao *ConnectorDAO) RebuildConnector(ctx context.Context, db *gorm.DB, conn
 					return err
 				}
 			}
-			if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
-				return err
+			if forkmode.Enabled() {
+				if err := NewForkProfileDAO().DeleteDocumentConfigs(ctx, tx, docIDs); err != nil {
+					return err
+				}
 			}
 			if err := tx.WithContext(ctx).Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
 				return err

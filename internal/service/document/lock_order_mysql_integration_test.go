@@ -4,21 +4,19 @@ package document
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
 	"ragflow/internal/service/dataset"
 	"ragflow/internal/storage"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type pauseAfterKBUpdate struct{}
@@ -38,25 +36,10 @@ func (freeVGFence) Release(context.Context) bool                { return true }
 // before the knowledgebase row, the two wait on each other and InnoDB aborts
 // one of them; in L18's order the delete waits for the upload and both
 // succeed. It runs on the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a server
-// DSN ending in "/", never the lab's database) in its own database.
+// DSN ending in "/", never the lab's database), in FORKQUERY_TEST_MYSQL_DB or
+// its own database (mysqltest.Open).
 func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE forksettings_lock_it").Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE forksettings_lock_it") })
-	db, err := gorm.Open(mysql.Open(dsn+"forksettings_lock_it?charset=utf8mb4&parseTime=True"), config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := mysqltest.Open(t, "forksettings_lock_it", "")
 	if err := db.AutoMigrate(&entity.Knowledgebase{}, &entity.Document{}, &entity.ForkDatasetProfile{},
 		&entity.ForkDocumentConfig{}, &entity.ForkObjectInventory{}, &entity.File{}, &entity.File2Document{}, &entity.Task{},
 		&entity.UserTenant{}); err != nil {
@@ -127,34 +110,15 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the upload never reached its knowledgebase update")
 	}
+	deleted := make(chan struct{})
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer close(deleted)
 		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"), []string{kbID}, false)
 	}()
-	// Wait until the delete waits on this test's knowledgebase row (bounded;
-	// a lock wait of any other database on the server does not count).
-	waiting := false
-	for i := 0; i < 200 && !waiting; i++ {
-		var n int64
-		if err := server.Raw(`SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-			JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-			WHERE l.OBJECT_SCHEMA = ? AND l.OBJECT_NAME = ?`, "forksettings_lock_it", "knowledgebase").Scan(&n).Error; err != nil {
-			t.Fatal(err)
-		}
-		waiting = n > 0
-		if !waiting {
-			time.Sleep(50 * time.Millisecond)
-		}
-	}
-	if !waiting {
-		var rows []map[string]any
-		server.Raw("SELECT trx_state, trx_query FROM information_schema.innodb_trx").Scan(&rows)
-		t.Logf("innodb_trx: %v", rows)
-		var procs []map[string]any
-		server.Raw("SELECT state, info FROM information_schema.processlist WHERE info IS NOT NULL").Scan(&procs)
-		t.Logf("processlist: %v", procs)
-	}
+	// Wait until the delete waits on a lock of this test's database (bounded).
+	waiting := mysqltest.AwaitLockWait(t, db, deleted)
 	close(release)
 	wg.Wait()
 	if !waiting {
