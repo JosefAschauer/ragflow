@@ -3617,6 +3617,31 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   return raw cosine. If Elasticsearch returns `(1+cos)/2` (recalled, not checked), the fixed thresholds (e.g.
   navigation merge 0.80) mean different things per engine. Fix direction: one documented check of Elasticsearch's
   scale, then one convention.
+- **RC-185 (High; production `jina-hf-runtime` encodes with degraded rotary positions after any CPU fallback; found by
+  the lab U0b implementer 2026-11-17, end-to-end on GPU; the lab session confirmed the restore line and the log count,
+  read-only; fork code; pre-existing; not fixed):**
+  - Where: `docker/jina_runtime/server.py:301`, inside `_encode_with_cpu_fallback`. The restore after a GPU
+    out-of-memory error, `MODEL.to(DEVICE, dtype=DTYPE)`, casts every floating buffer to bf16, including the rotary
+    `inv_freq` buffers that `from_pretrained` keeps in fp32. The cast to CPU at `:297` sends them through fp32 first.
+  - Effect: once a process has fallen back, every later encode uses rounded rotary positions until restart. The vision
+    rotary builds `arange(seqlen, dtype=inv_freq.dtype)` in bf16, which rounds patch positions above 256, so image
+    tokens drift. Text drifts slightly.
+  - Evidence (lab U0b, `audits/deprecated_colpali_20261116/`; harness `tests/e2e_stream.py` in commit `1c8e19225`):
+    - A fresh load of production's own image and code is bit-identical to the lab's native loader, end to end.
+    - The live runtime's vectors differ from the fresh load: page 0 cosine mean 0.944, min 0.026.
+    - A fresh load with only its floating buffers cast to bf16 equals the live vectors bit for bit.
+    - The current process started 2026-10-29 13:58:59Z, and its first fallback was 14:08:35Z. `docker logs` holds 424
+      fallback lines.
+  - Consequence: page and text vectors encoded by production (and by the lab, which uses the same runtime through its
+    egress) after the first fallback of each process lifetime are degraded against the model's intended output.
+    Stored vectors are expected to be mixed; they were not checked.
+  - Fix direction:
+    - The restore moves parameters only, or restores each buffer to its original dtype. Add a pin that an
+      OOM→CPU→GPU round trip leaves every buffer's dtype and value unchanged.
+    - Restart the runtime after the fix.
+    - Re-encoding the datasets ingested after a fallback is the operator's decision.
+    - The lab's native runtime (U0b) carries the same restore line but runs with `HF_RUNTIME_CPU_FALLBACK=0`. Fix it
+      the same way before any production use of U0b.
 
 Checked and not registered (2026-11-01):
 - F-SET-4 F4: the fork recomputes `tenant_embd_id` for an empty `embd_id` on a dataset update, and a fork create
