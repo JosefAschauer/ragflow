@@ -84,8 +84,11 @@ Carrying `profile` and `runtime_model_name`:
   - `profile` (`model_extra.get("profile", instance)`, a key-presence rule): when the model extra **has** the key, its
     value wins, even `null` or `""`, which then means "no profile". Only when the key is absent does the instance
     extra's `profile` count.
-  - A non-string value for either key is treated as absent for `runtime_model_name` and as "no profile" for `profile`.
-    The decode does not fail.
+  - A value that is present but not a string makes `resolveTenantModel` return an error naming the key, and nothing
+    is sent. This covers a truthy non-string `runtime_model_name` at either level and a non-string, non-null
+    `profile` that wins the key-presence rule. Python raises on these too: `normalize_profile_name` calls `.strip()`
+    and the client calls `.split("___")` (`retrieval_runtime_profile.py:29-30`, `huggingface_retrieval_runtime.py:124`).
+    A falsy non-string for `runtime_model_name` (`0`, `false`, `[]`) falls through, as Python's `or` does.
 - In the runtime branch, `name` = `RuntimeModelName` when set, else the `modelName` argument. The `___` cut follows,
   as above.
 - Upstream drivers keep receiving `target.ModelName` unchanged. Python passes `runtime_model_name` to every factory,
@@ -145,8 +148,10 @@ unchanged when the predicate is false.
 - **Success.**
   - `EmbeddingData{Index: i, Embedding: data[i]}`;
   - `recordResponseUsage(modelUsage, "", &TokenUsage{PromptTokens, TotalTokens})` from `usage`, as `openai.go:238`
-    does. The total follows `usage_tokens` (:56-62): `usage.total_tokens`, else `usage.prompt_tokens`, else the
-    top-level `prompt_eval_count`, else 0.
+    does. The total follows `usage_tokens` (:56-62) branch for branch:
+    - when `usage` is a JSON object: its `total_tokens` if non-zero, else its `prompt_tokens`, else 0. The top-level
+      `prompt_eval_count` is **not** read in this branch, so `{"usage":{}, "prompt_eval_count":7}` gives 0;
+    - otherwise (absent or not an object): the top-level `prompt_eval_count`, else 0.
 
 Dataset dimension: the driver does not know the dataset, because no caller passes a dimension (§E0.3). The
 dataset-level check already exists below the driver:
@@ -194,9 +199,14 @@ Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-
   `ForkSidecarConfig.EmbeddingRuntimeEndpoints []string`. Each entry is canonicalised:
   - `TrimSpace`, then `net.SplitHostPort`;
   - the host is lowercased with one trailing `.` removed;
-  - the port must be decimal in 1-65535;
+  - a host with an IPv6 zone (`%`) is refused, because zone names are case-sensitive and lowercasing would merge
+    them. The URL key in the transport refuses a zoned host the same way, by sending it to the strict check;
+  - the port must be decimal in 1-65535 and is re-rendered with `strconv.Itoa`, so `018080` becomes `18080`;
   - the result is `net.JoinHostPort(host, port)`.
-  An entry without a port, with an empty host, or with a bad port fails config parsing with an error naming the key
+  - The value is type-checked from `sub.Get`, not read with `GetStringSlice`, because that would turn a scalar into a
+    one-entry list.
+  An entry without a port, with an empty host, with a zone or with a bad port fails config parsing with an error
+  naming the key
   and the entry. A non-list value fails the same way. The process then does not start.
 - **Install.** `initForkMode()` (`cmd/fork_mode.go:14`) gains
   `models.SetRuntimeEndpoints(server.GetConfig().GetForkSidecarConfig().EmbeddingRuntimeEndpoints)`.
@@ -343,10 +353,10 @@ Stated divergence D2: Python also accepts `embeddings`/`embedding` keys and a 1-
 - `router.go` is unchanged. Both registrations (`:205-206` any-method, `noRoute` :783-785) already call
   `r.forkRetrieval`, so both get the dispatch.
 
-`func (h *Handler) Upstream(w http.ResponseWriter, r *http.Request, userID string) bool`: true only when every step
-passes; false sends the request to the fork route. It never writes a response.
+`func (h *Handler) Upstream(w http.ResponseWriter, r *http.Request, identify func(context.Context, string) string) bool`:
+true only when every step passes; false sends the request to the fork route. It never writes a response.
 1. `r.Method == POST`.
-2. `userID != ""`. The dispatcher resolves `userID` with **upstream's** identity resolution, the same calls
+2. `userID := identify(ctx, Authorization)` is not `""`. `identify` is **upstream's** identity resolution, the same calls
    `AuthMiddleware` makes (`handler/auth.go:170-178`): `userService.ResolveAccessToken`, else
    `ResolveAPIToken`. Any error means `""`, and nothing is written.
    - The fork's own `Authenticate` is not used here. It decodes only itsdangerous tokens and resolves API tokens by
@@ -356,8 +366,9 @@ passes; false sends the request to the fork route. It never writes a response.
      dispatcher reads nothing. So there is still no profile oracle for anonymous callers.
    - The billing and superuser gates are not judged here; `AuthMiddleware` applies them on the upstream branch (D10).
 3. Read the body under the fork's own budget, then **always restore** `r.Body`:
-   - first `http.NewResponseController(w).SetReadDeadline(now + BodyTimeout)`, the deadline `ServeHTTP` sets
-     (`handler.go:33-37`). Without it, the pre-read would run under the server's 60 s `ReadTimeout`
+   - first `http.NewResponseController(w).SetReadDeadline(h.Shell.now()().Add(BodyTimeout))`, the same clock and
+     deadline `ServeHTTP` sets (`handler.go:33-37`). gin's `responseWriter` implements `Unwrap`, so the controller
+     reaches the connection. Without it, the pre-read would run under the server's 60 s `ReadTimeout`
      (`server.go:451`), and a slow body the fork accepts today would fail;
    - `r.ContentLength > MaxContentLength` → false without reading. The fork's `readBody` refuses it unread as today;
    - read at most `MaxContentLength+1` bytes;
@@ -365,8 +376,9 @@ passes; false sends the request to the fork route. It never writes a response.
    - restore over the limit: `io.MultiReader(bytes.NewReader(peeked), r.Body)`, and the fork's limit read sees
      `limit+1` bytes and answers `BodyTooLarge`;
    - restore on a read error: the peeked bytes followed by a reader that returns the recorded error, so the fork's
-     `readBody` sees the same error whether or not the underlying error is sticky. In all three cases the result is
-     false.
+     `readBody` sees the same error whether or not the underlying error is sticky.
+   - Over the limit and on a read error, the result is false. On success the body is restored and the steps continue
+     with 4.
 4. `decodeBody(Content-Type, body)` succeeds (`route.go:111`, the same decoder the shell uses).
 5. `dataset_ids` is a non-empty list whose items are all strings.
 6. For every distinct id, `h.Shell.Store.Accessible(id, userID)` is true (`store.go:86`, the check at
@@ -376,11 +388,18 @@ passes; false sends the request to the fork route. It never writes a response.
 7. `h.Shell.Store.KnowledgebasesByIDs(distinct)` returns one row per distinct id and no row has `Profile`
    (`store.go:104-137`, a LEFT JOIN of `fork_dataset_profile`). A store error goes to the fork route.
 
-`retrievalByKind(fork *route.Handler, identify func(ctx, authorization string) string, auth, upstream gin.HandlerFunc)`:
-- `identify` is built in `server.go` from `userService`. It returns `identity.User.ID`, or `""` on any error, and
-  never writes;
-- if `fork.Upstream(c.Writer, c.Request, identify(...))`: `auth(c)`; if `c.IsAborted()`, return; else `upstream(c)`;
-- else `gin.WrapH(fork)(c)`.
+`retrievalByKind(fork *route.Handler, identify func(ctx context.Context, authorization string) string, auth, upstream gin.HandlerFunc)`:
+- `identify` is the named function `upstreamRetrievalIdentity(userService)` in `fork_retrieval.go`, and `server.go`
+  only passes it. It returns `identity.User.ID`, or `""` on any error, and never writes; the resolvers are read-only
+  (`user.go:514-543, 758-805`).
+- `Upstream`'s third argument is therefore the `identify` func, not a resolved id. `Upstream` calls it only after
+  step 1, so a non-POST request costs no token lookup.
+- if `fork.Upstream(c.Writer, c.Request, identify)`: `auth(c)`; if `c.IsAborted()`, return; else `upstream(c)`;
+- else `gin.WrapH(fork)(c)`. The fork request carries nothing from `identify`: the fork re-authenticates with its
+  own `Authenticate`, as today.
+- Stated effect: a caller whose token upstream resolves but the fork does not, with fork-profiled ids, now has its
+  body pre-read before the fork answers its unauthenticated envelope. The answer is the same; the connection is held
+  for the body read (bounded by `BodyTimeout`) instead of being answered unread.
 
 Step 7's row-count check is live only for ids that differ only in case. `Accessible` already sends unknown ids to the
 fork, and MySQL's collation then returns one row for two spellings. The pin (D4) therefore uses a stub `Store`
@@ -426,7 +445,10 @@ merge). Tier U = unit (`bash build.sh --test ./internal/entity/models/... ./inte
 | E10 | `RuntimeModelName` = `jinaai/jina-embeddings-v4`, row `model_name` another name, base_url set | runtime, `model` = runtime name | test or send `modelName` instead | U only (the Python predicate takes the already-resolved name; config resolution is pinned by E9) |
 | E11 | fork mode off, and fork mode unset, base_url + jina-v4 | hosted path in both | gate on `forkmode.Enabled()` (unset) / drop the gate (off) | U |
 | E12 | runtime name `" JinaAI/Jina-Embeddings-V4 "` | predicate true; payload `model` sent raw, unchanged | normalise the payload name | U+Y (golden case `raw_name`) |
-| E13 | nil `APIConfig` / nil `BaseURL` / nil `ApiKey` | no panic; predicate false → hosted path (key error) | dereference without nil check | U |
+| E13a | nil `APIConfig` | no panic; predicate false → hosted path (key error) | dereference without nil check | U |
+| E13b | nil `BaseURL`, jina-v4 name, no profile | no panic; predicate false → hosted path | dereference without nil check | U |
+| E13c | nil `ApiKey`, listed runtime URL, jina-v4 name | runtime request sent, no `Authorization` header | treat nil key as an error / dereference | U |
+| E14 | model extra `"profile": 123`; model extra `"runtime_model_name": 5` (two cells) | error naming the key, no request | non-string silently ignored | U |
 | R1 | `Query=false` | `mode: passage` (golden `passage`) | constant `query` | U+Y |
 | R2 | `Query=true` | `mode: query` (golden `query`) | constant `passage` | U+Y |
 | R3 | one text | `inputs` is a one-element list | send a bare string | U+Y |
@@ -439,7 +461,7 @@ merge). Tier U = unit (`bash build.sh --test ./internal/entity/models/... ./inte
 | S4 | `Dimension=1024`, runtime returns 2048 | error | ignore `embeddingConfig.Dimension` | U |
 | S5 | 400 `Model mismatch` body | `*APIStatusError` with status 400 and body | ignore status | U |
 | S6 | `Images` non-empty; `Urls` non-empty (two cells) | refused, no request sent | drop either guard | U |
-| S7 | `usage` 3/3; `usage` with only `prompt_tokens`; only `prompt_eval_count` (three cells) | 3 / prompt / eval count recorded | drop `recordResponseUsage` / no fallback | U |
+| S7 | `usage` 3/3; `usage` with only `prompt_tokens`; no `usage` and `prompt_eval_count` 7; `usage:{}` and `prompt_eval_count` 7 (four cells) | 3 / prompt / 7 / **0** | drop `recordResponseUsage` / no fallback / read `prompt_eval_count` when `usage` is an object | U+Y (golden cases for the last two) |
 | S8 | `data` missing; `data` a string; `data` `[["a"]]` (three cells) | error, no vectors returned | accept any JSON | U |
 | S9 | empty `Texts` | empty result, no request reaches the server | post anyway | U |
 | T1 | runtime on listed `127.0.0.1:<port>` (`httptest`), `ALLOW_ANY_HOST` unset | succeeds | use `GetSSRFHTTPClient` on the branch | U |
@@ -449,19 +471,20 @@ merge). Tier U = unit (`bash build.sh --test ./internal/entity/models/... ./inte
 | T5 | listed `127.0.0.1:<p1>`, URL `127.0.0.1:<p2>` (same host, other port) | refused | match on host only | U |
 | T6 | `http://LOCALHOST.:<port>` against entry `localhost:<port>` (with `LookupHost` → 127.0.0.1) | succeeds | no case fold / no trailing-dot trim | U |
 | T7 | listed endpoint answers 302 to another `httptest` server | error "redirect refused"; the second server sees no request | follow redirects | U |
-| T8 | `https` URL without port, entry `h:443` | key `h:443` matches | default port not applied | U |
-| C1 | config: key absent / `[]` / `["Model-Egress.:18080"]` / `["model-egress"]` / `["h:0"]` / `"h:1"` (scalar) | empty / empty / `model-egress:18080` / error / error / error | drop canonicalisation or the port requirement | U (`fork_sidecar_config_test.go`) |
+| T8 | key function: `https://H.` without port → `h:443`; `http://h` → `h:80`; `http://[FE80::1%eth0]:1` → no key (strict path) | as stated | default port not applied / zone accepted | U (on the unexported key function: no unit test can bind :443) |
+| C1 | config: key absent / `[]` / `["Model-Egress.:18080"]` / `["model-egress"]` / `["h:0"]` / `"h:1"` (scalar) / `["h:018080"]` / `["[fe80::1%eth0]:1"]` | empty / empty / `model-egress:18080` / error / error / error / `h:18080` / error | drop canonicalisation, the port requirement, the type check or the zone refusal | U (`fork_sidecar_config_test.go`) |
 | C2 | `initForkMode` installs the parsed list | `SetRuntimeEndpoints` called with the config value in every mode | install not wired | U (`cmd/fork_mode_test.go`) |
 | W1 | `EmbeddingModel.Embed` over the driver, 20 texts | two driver calls (batch 16), indexes 0..19 | — (existing wrapper; one integration-of-units check) | U |
 | D1 | POST, owner API token, all ids upstream and accessible | `auth` then `SearchDatasets` with the original body bytes | always fork | U |
-| D1b | same with a Go session (access) token | upstream | identify with the fork's `Authenticate` | U |
-| D1c | same with a team member's API token (`user_id` ≠ `tenant_id`) on a dataset the member can access | upstream, access checked for the member | resolve by `tenant_id` | U |
+| D1b | same with a Go session (access) token | upstream | `upstreamRetrievalIdentity` uses the fork's `Authenticate` | U (the real `upstreamRetrievalIdentity` over a real `UserService`: SQLite + miniredis for the secret; never a stub `identify`) |
+| D1c | same with a team member's API token (`user_id` ≠ `tenant_id`) on a dataset the member can access | upstream, access checked for the member | resolve by `tenant_id` | U (as D1b) |
+| D15 | Go session token (upstream resolves it, the fork does not), all ids fork-profiled | fork unauthenticated envelope, as today | pass the upstream user id into the fork request | U (as D1b) |
 | D13 | body arrives slowly (in-limit, valid) | read deadline extended to `BodyTimeout` before the pre-read (assert the deadline set through the response controller; fork and upstream both receive the full body) | no deadline before the pre-read | U |
 | D14 | read error mid-body (reader returns a non-sticky error once) | fork answers its read-error envelope (as today) | `MultiReader(peeked, r.Body)` replay | U |
 | D2 | all ids fork | fork route, body bytes identical; existing Gate Q1 route tests and goldens unchanged | always upstream | U |
 | D3 | mixed | fork `fork_profile` answer | upstream when any id is unprofiled | U |
 | D4 | stub `Store`: all ids accessible, `KnowledgebasesByIDs` returns fewer rows than distinct ids (case-twin ids) | fork route | drop the row-count check | U (stub store) |
-| D4b | an unknown id with upstream ids (real store) | fork route | drop `Accessible` | U |
+| D4b | an unknown id with upstream ids (real store) | fork route | — (behaviour cell: without `Accessible` the row count still catches it; D5 kills the `Accessible` mutant) | U |
 | D5 | an inaccessible upstream id | fork route "You don't own …" | drop `Accessible` | U |
 | D6 | no or invalid Authorization | fork unauthenticated envelope; store not read, body not read | classify before identity | U |
 | D7 | GET | fork MethodNotAllowed | dispatch any method | U |
@@ -534,6 +557,31 @@ That review read the design before §1.5 existed. The coordinator checked every 
 | F6 D4/D8 mutants survive; missing cells | accepted | D4 stub store, D8a-c, S6, S8, S9, E12, E13; E10 unit-only |
 | F7 Python module runs only post-merge from the main checkout | accepted | §2 Python test; README list 40→41 |
 | F8 hook sent the predicate error into the runtime | accepted | §1.1 hook line |
+
+## Review r2 (sol, final round, 2026-11-17) folded
+
+Report: `review_r2_sol.md` (this directory). Verdict PASS WITH FIXES (Codex: REVISE). Every finding was checked against
+the code and folded as text or pin edits:
+- #1, usage fallback branch: §1.3, S7;
+- #2, E13 split: E13a-c;
+- #3, step 3 wording: §3.1;
+- #4, D4b mutant: now a behaviour cell;
+- #5, non-string extra: §1.2, E14;
+- #6, `identify` as a named function, pinned over the real `UserService`: §3.1, D1b/D1c;
+- #7, session token on fork ids: D15 and the stated effect in §3.1;
+- #8, T8 on the key function;
+- #9, IPv6 zone refused: §1.5, C1, T8;
+- #10, port re-rendered: §1.5, C1;
+- #11, deadline clock: §3.1.
+
+Remaining risk (binding on implementation; no third round):
+- Not observed: every pin's bite is reasoned, not run. The implementer must mutation-test each pin.
+- Pre-existing:
+  - The strict transport checks DNS separately from the dial, including proxy-side resolution. This is accepted for
+    listed names (§1.5).
+  - `CheckConnection`/`ListModels` on a runtime instance (Q4).
+  - The Python half of the golden is enforced only after merge, through the hand-run lab suite (F7).
+- Accepted effect: a session-token caller with fork ids is held through the body pre-read (§3.1).
 
 ## Coordinator decisions (2026-11-17, before review; folded into §0, §1.3, §1.5, §2, §4, §5 and §6)
 
