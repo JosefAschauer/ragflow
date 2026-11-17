@@ -31,9 +31,9 @@ type fakeForkDatasetRoutes struct {
 	// forkDatasets answers ForkDataset per trimmed id; nil answers mode.
 	forkDatasets map[string]bool
 	forkReads    []string
-	calls  []forkRouteCall
-	result map[string]interface{}
-	err    error
+	calls        []forkRouteCall
+	result       map[string]interface{}
+	err          error
 	// The embedding check: its answer, the calls, the budget and how long
 	// each call takes (deadline pins).
 	checkAnswer dataset.ForkCheckAnswer
