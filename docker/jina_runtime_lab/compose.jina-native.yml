@@ -1,0 +1,51 @@
+# The lab's second jina instance for the U0b equivalence gate (design.md section 8 U0, u0b_native_loader_design.md).
+# NOT started by default: it needs about 8.5 GB on the shared GPU, so it runs only in a GPU slot the operator
+# grants. Own project and own internal network: no route out, HF cache read-only, offline, revision pinned.
+# It serves at batch size 1, like production (JINA_NATIVE_MAX_BATCH_SIZE defaults to 1). gate/run_gate.sh runs the
+# gate at 1 (the verdict) and records a second run at 8 (padded model batches, a measurement), then stops it.
+#   stop by hand: docker compose -p ragflow-go-jina-native -f docker/jina_runtime_lab/compose.jina-native.yml down
+name: ragflow-go-jina-native
+
+networks:
+  native:
+    name: ragflow-go-jina-native-net
+    internal: true
+
+services:
+  jina-native:
+    image: ragflow-go-jina-native:local
+    pull_policy: never
+    container_name: ragflow-go-jina-native
+    restart: "no"
+    environment:
+      HF_RUNTIME_MODEL: jinaai/jina-embeddings-v4
+      HF_RUNTIME_REVISION: 853c867b65b749f3c3c72a06868140d842e04f06
+      HF_RUNTIME_DEVICE: cuda
+      HF_RUNTIME_DTYPE: bfloat16
+      HF_RUNTIME_MAX_BATCH_SIZE: "${JINA_NATIVE_MAX_BATCH_SIZE:-1}"
+      HF_HUB_OFFLINE: "1"
+      # No CPU fallback: the float32 model (~15 GB) fits neither the cap below nor the host. A GPU OOM answers 503,
+      # which the gate reports as GateError.
+      HF_RUNTIME_CPU_FALLBACK: "0"
+    volumes:
+      - type: bind
+        source: /home/jo/rf/.cache
+        target: /root/.cache/huggingface
+        read_only: true
+        bind: {create_host_path: false}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    # The load holds the bf16 weights (~7.5 GiB) in host RAM before moving them to the GPU; the cap keeps a failed
+    # load inside this container instead of the host's OOM killer (check `free -g` before starting).
+    mem_limit: 12g
+    memswap_limit: 12g
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    networks:
+      native: {}
