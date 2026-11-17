@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: U0b native jina-v4 loader merged `23dc24620` (lab copy of the runtime; not deployed anywhere)
+
+- **What:** `docker/jina_runtime_lab/` loads jina-embeddings-v4 at revision 853c867b on transformers 5.23.0 with the
+  native `Qwen2_5_VLForConditionalGeneration`, without remote code. Design
+  `audits/deprecated_colpali_20261116/u0b_native_loader_design.md` v1.1 + §5.1; sol design r1 and code r1 folded in.
+- **Gate history (evidence directories `u0b_gate_20261117`, `b`, `c`, `d`, `d_reeval`):**
+  - JinaDrift on page multivectors three times. Two loader causes were found and fixed: 5.23's windowed vision SDPA
+    against the frozen masked SDPA, and the bf16 LoRA merge, now an unmerged side path.
+  - The third cause was production's own runtime: RC-185 rotary buffers degraded after a CPU fallback.
+  - After production fixed RC-185 and restarted (16:18Z), the gate at batch 1 gave 161/161 outputs bit-identical to
+    production. Re-evaluated with runtime identity proven: PASS.
+  - Padded batch-8 drift is recorded as a measurement. Production serves at batch 1, and so does this runtime.
+- **Pins:** 62 CPU pins pass (re-run by the main agent), with mutants killed in every round.
+- **Next:** production adoption (`jina-hf-runtime` off transformers 4.x, colpali Track A) is the operator's decision via
+  the prod session. In-process adapter 1 (RC-162) can reuse the loader.
+
 ## 2026-11-17: unit 8 (`ModelTypeDecision` layout step in `--migrate`) merged `a216103db` and deployed
 
 - **Design:** `audits/unit8_modeltype_20261117/design.md` v3. Operator option (b), plus check E3 accepted by the
