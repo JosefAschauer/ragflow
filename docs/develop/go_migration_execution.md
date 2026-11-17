@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-17: units 7 and 4 merged (`06b36820d`, `7d336c266`) and deployed 19:37Z; ingestor paused
+
+- **Unit 7:**
+  - Both create forms. Upstream datasets on Qdrant go through `ChunkStore` behind a per-dataset router, with ten
+    feature gates and `?dataset_kind`.
+  - Review: astra design r1/r2, code r1 (4 regressions fixed), sol C0/v3/W1.
+  - Evidence: live Qdrant gates PASS, and the C2l live mutant was killed.
+  - P1 precheck (`p1_20261117/precheck.md`): 27/27 datasets profiled. The `trial-kb` leftover (6 points, no dataset)
+    stays by operator decision, unreachable behind the router.
+- **Unit 4:** enrichment failure handling (RC-154 lab). Review: astra design r1/r2, code r1 (F1-F6). MySQL and NATS
+  pins pass.
+- **Combined branch:** full suite rc=0, 169 ok; vendor tree verified.
+- **Deploy:**
+  - Binary `f75f2c0c521645dd`. DB backup `backups/ragflow_go_20261117T193659_pre_u7u4.sql.gz`; old binary
+    `backups/ragflow_server.pre-u7u4-20261117T193659`.
+  - `--migrate` created `fork_resource_hold` and converted 26 legacy `exhausted` verdicts. Unit 8's step ran as
+    cell A (no-op).
+  - Recreated api, admin and ingestor (the vendored `cv_model.py` changed): sha matches, 0 restarts.
+  - Smoke: 4 datasets with 30 chunks each. Log scan 0/0/0.
+- **Paused:** the 26 converted rows began their designed one-time re-run. That calls the paid VLM (OpenRouter), and
+  the operator's OK for the spend had not been asked, so the ingestor was stopped at 19:38Z. The rows were handed back
+  cleanly ("leaving for redelivery"), and all 26 are waiting at progress 0. About 1 VLM call may have run.
+- **Open:**
+  - Operator OK for the re-run spend, then restart the ingestor.
+  - Unit 7 P1 acceptance (API path: upstream create, parse, chunk operations, retrieval, mixed refusal, delete,
+    snapshot compare). It needs the ingestor.
+
 ## 2026-11-17: U0b native jina-v4 loader merged `23dc24620` (lab copy of the runtime; not deployed anywhere)
 
 - **What:** `docker/jina_runtime_lab/` loads jina-embeddings-v4 at revision 853c867b on transformers 5.23.0 with the
