@@ -34,12 +34,21 @@ import (
 // order, with the lab's refusals before any write; the fork config lives in
 // fork_dataset_profile and is written through ForkProfileDAO.UpdateConfig.
 
-// ForkSettingsMode reports whether the settings routes are the fork's: in fork
-// mode every dataset is fork-profile (rebase invariant L18), so the route is
-// chosen without a store read and the fork's validation answers (code 101)
-// come before any, as in the fork.
+// ForkSettingsMode reports whether fork mode is on: a create without
+// dataset_kind is then a fork create, the dataset list reads the fork keys and
+// the fork's model resolver is wired.
 func (d *DatasetService) ForkSettingsMode() bool {
 	return d != nil && forkmode.Enabled()
+}
+
+// ForkDataset reports whether the dataset carries a fork profile
+// (forkprofile.Config); off fork mode it reads nothing and answers false.
+func (d *DatasetService) ForkDataset(ctx context.Context, datasetID string) (bool, error) {
+	_, _, found, err := forkprofile.Config(ctx, dao.DB, datasetID)
+	if err != nil {
+		return false, fmt.Errorf("fork profile of dataset %s: %w", datasetID, err)
+	}
+	return found, nil
 }
 
 // ErrForkPipeline is the lab's write-time refusal of a pipeline on a

@@ -594,11 +594,15 @@ func requestField[T any](value *T, present bool) *T {
 
 // validateDocumentName mirrors Python's validate_document_name: length check
 // (101), then extension check (101), then duplicate check (102). The length is
-// the fork's 255 bytes on the fork-profile engine (validation_utils.py; the
+// the fork's 255 bytes for a fork dataset (validation_utils.py; the
 // sidecar's source-name check refuses longer names), upstream's 255
-// characters elsewhere.
+// characters for any other.
 func (s *DocumentService) validateDocumentName(ctx context.Context, doc *entity.Document, newName string) (common.ErrorCode, error) {
-	if s.ForkSettingsMode() {
+	fork, err := s.ForkDataset(ctx, doc.KbID)
+	if err != nil {
+		return common.CodeServerError, err
+	}
+	if fork {
 		if len(newName) > common.NameLimit255 {
 			return common.CodeArgumentError, errors.New("File name must be 255 bytes or less.")
 		}

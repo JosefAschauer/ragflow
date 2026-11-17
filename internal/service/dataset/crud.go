@@ -63,11 +63,6 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	if tenantID == "" || userID == "" {
 		return nil, common.CodeUnauthorized, errors.New("user id and tenant id are required")
 	}
-	if d.ForkSettingsMode() {
-		// On the qdrant engine every dataset is fork-profile (rebase invariant
-		// L18) and is created by the fork's route (CreateForkDataset).
-		return nil, common.CodeServerError, errors.New("fork-profile datasets are created through the fork's settings route (CreateForkDataset)")
-	}
 	if !common.IsValidString(req.Name) {
 		return nil, common.CodeDataError, errors.New("dataset name must be string")
 	}

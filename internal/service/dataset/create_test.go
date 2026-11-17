@@ -618,9 +618,9 @@ type qdrantTypedDocEngine struct{ fakeChatDocEngine }
 
 func (qdrantTypedDocEngine) GetType() string { return "qdrant" }
 
-// TestCreateDataset_QdrantEngineWritesForkProfile pins rebase invariant L18: on
-// the qdrant engine every new dataset carries the fork profile, written with
-// the dataset row; other engines write none.
+// TestCreateDataset_QdrantEngineWritesForkProfile pins the create's kinds on
+// the qdrant engine (L65): the fork's route writes the fork profile with the
+// dataset row, upstream's create writes none; other engines write none.
 func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
@@ -641,12 +641,21 @@ func TestCreateDataset_QdrantEngineWritesForkProfile(t *testing.T) {
 	forkSvc := testDatasetCreateService(t)
 	forkSvc.docEngine = qdrantTypedDocEngine{}
 	forkmodetest.On(t)
-	// On the qdrant engine the fork's route creates (Gate F F-e); the upstream
-	// create refuses.
-	// The refusal runs after upstream's identity check, so the request carries
-	// an identity and the refusal must be the fork's own (not an unauthorized).
-	if _, code, err := forkSvc.CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{Name: "x"}); err == nil || code != common.CodeServerError || !strings.Contains(err.Error(), "fork's settings route") {
-		t.Fatalf("upstream create on qdrant = %d, %v; want the refusal", code, err)
+	// On the qdrant engine in fork mode the upstream create serves an upstream
+	// dataset (unit 7 D1 site 2): no fork profile row, any parser, the table
+	// parser included (coordinator default 7, pin D1o).
+	upKB := create("ds-up", forkSvc)
+	tableMethod := "table"
+	tableResult, code, err := forkSvc.CreateDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), &service.CreateDatasetRequest{
+		Name: "ds-table", ParserID: &tableMethod, ParseType: &parseType,
+	})
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("upstream table create on qdrant = %d, %v", code, err)
+	}
+	for _, id := range []string{upKB, tableResult["id"].(string)} {
+		if profile, err := dao.NewForkProfileDAO().Get(t.Context(), db, id); err != nil || profile != nil {
+			t.Fatalf("upstream dataset %s has a fork profile %+v, %v", id, profile, err)
+		}
 	}
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{createAnswer(t, `{"name":"ds-fork"}`, `{}`)}})
 	result, err := forkSvc.CreateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "tenant-1", nil, []byte(`{"name":"ds-fork"}`))

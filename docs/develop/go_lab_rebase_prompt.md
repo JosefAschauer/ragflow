@@ -3571,3 +3571,27 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r
   engine is passed on with its gate or listed as withheld; a new upstream feature whose request shape the upstream
   store refuses gets a gate at its entry, never a fallback.
 
+
+## L65 — A dataset's kind is read per dataset; the create names it in `?dataset_kind` (unit 7 D1, 2026-11-17)
+
+Design `audits/unit7_create_form_20261117/design.md` v3.1, §4 and §5.1; coordinator defaults 2-4 and 7.
+
+- Create (`handler/dataset.go` `createDatasetKind`, before the body is read): `POST /api/v1/datasets?dataset_kind=`
+  `upstream` takes upstream's route (allow-list, `CreateDatasetRequest`, `DatasetService.CreateDataset`, no profile
+  row), `fork` the fork's route (refused with 101 off fork mode); absent is the fork route in fork mode and
+  upstream's otherwise; a repeated, empty or unknown value is 101 before anything is read or written. The kind is
+  never inferred from the body. `DatasetService.CreateDataset` no longer refuses in fork mode; any parser, the table
+  parser included, is accepted (coordinator default 7).
+- Update, `CheckEmbedding` (`DatasetService.ForkDataset`, `forkprofile.Config`) and the document PATCH, the upload
+  name rule (`DocumentService.ForkDataset`, `forkprofile.Of`) decide on the trimmed path id; the fork routes still
+  receive the raw id. An id without a profile row (unknown, malformed, whitespace-only, upstream) takes upstream's
+  route and wording (default 4). A failed kind read answers `CodeServerError`, never a route.
+  `validateDocumentName` reads `ForkDataset(doc.KbID)`. `DocumentService.ForkSettingsMode` is removed;
+  `DatasetService.ForkSettingsMode` stays for the create default, `ListDatasets` and `wireForkModels`.
+- Rule: a new path that picks fork or upstream behaviour for a dataset reads `forkprofile` for that dataset, never
+  `forkmode.Enabled()` alone; `forkmode.Enabled()` decides only defaults and process wiring.
+- Pins: `handler` `TestCreateDatasetDispatchesOnDatasetKind`, `TestUpdateDatasetDispatchesPerDataset`,
+  `TestCheckEmbeddingDispatchesPerDataset`, `TestDocumentPatchDispatchesPerDataset`,
+  `TestUploadNameRefusalFollowsTheDataset`; `service/dataset` `TestDatasetForkDatasetFollowsTheProfile`, the
+  upstream and table-parser create in the fork-mode create test, `TestDatasetKindRoundTripOnMySQL` (integration);
+  `service/document` `TestDocumentForkDatasetFollowsTheProfile`, `TestRenameNameLimitFollowsTheDataset`.

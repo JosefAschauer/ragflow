@@ -130,7 +130,10 @@ type forkPatchCall struct {
 }
 
 type fakeDocumentService struct {
-	forkMode               bool
+	forkMode bool
+	// forkDatasets answers ForkDataset per id; nil answers forkMode.
+	forkDatasets           map[string]bool
+	forkReads              []string
 	forkPatchCalls         []forkPatchCall
 	forkPatchErr           error
 	forkConfigs            map[string]map[string]any
@@ -380,7 +383,13 @@ func (f *fakeDocumentService) ForkDocumentConfigs(ctx context.Context, kbID stri
 	return out, true, nil
 }
 
-func (f *fakeDocumentService) ForkSettingsMode() bool { return f.forkMode }
+func (f *fakeDocumentService) ForkDataset(_ context.Context, datasetID string) (bool, error) {
+	f.forkReads = append(f.forkReads, datasetID)
+	if f.forkDatasets != nil {
+		return f.forkDatasets[datasetID], nil
+	}
+	return f.forkMode, nil
+}
 
 func (f *fakeDocumentService) UpdateForkDocument(ctx context.Context, tenantID, datasetID, documentID string, contentType *string, body []byte) (*document.UpdateDatasetDocumentResponse, error) {
 	f.forkPatchCalls = append(f.forkPatchCalls, forkPatchCall{tenantID: tenantID, datasetID: datasetID, documentID: documentID,
