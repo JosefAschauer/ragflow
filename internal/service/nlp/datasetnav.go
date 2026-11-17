@@ -203,6 +203,9 @@ func (s *NavService) ListClusters(ctx context.Context, tenantID, kbID, keywords 
 		pageSize = 100
 	}
 	if strings.TrimSpace(keywords) != "" {
+		if err := s.refuseKeywordSearch(ctx, kbID); err != nil {
+			return nil, 0, err
+		}
 		return s.searchNavForest(ctx, tenantID, kbID, keywords, pageSize)
 	}
 	offset := page * pageSize
@@ -228,6 +231,11 @@ func (s *NavService) ListChildren(ctx context.Context, tenantID, kbID, name, key
 	if pageSize <= 0 {
 		pageSize = 100
 	}
+	if strings.TrimSpace(keywords) != "" {
+		if err := s.refuseKeywordSearch(ctx, kbID); err != nil {
+			return nil, 0, err
+		}
+	}
 	offset := page * pageSize
 	chunks, total, err := s.navSearch(ctx, tenantID, kbID,
 		navFilter(map[string]interface{}{"parent_kwd": []string{name}}),
@@ -246,6 +254,16 @@ func (s *NavService) ListChildren(ctx context.Context, tenantID, kbID, name, key
 		nodes = append(nodes, s.nodeFromRow(c, nodeType))
 	}
 	return nodes, total, nil
+}
+
+// refuseKeywordSearch refuses a navigation keyword search the engine does not
+// serve for the dataset (its field set, navKeywordExpressions).
+func (s *NavService) refuseKeywordSearch(ctx context.Context, kbID string) error {
+	de, err := s.docEngine()
+	if err != nil {
+		return err
+	}
+	return engine.RefuseDatasetFeature(ctx, de, engine.FeatureNavKeywordSearch, []string{kbID})
 }
 
 // searchNavForest resolves a keyword search into the pruned forest the nav tree

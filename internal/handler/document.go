@@ -88,7 +88,8 @@ type documentServiceIface interface {
 	BatchUpdateDocumentStatus(ctx context.Context, datasetID, status string, DocumentIDs []string) (map[string]interface{}, common.ErrorCode, error)
 	HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error)
 	ForkDocumentConfigs(ctx context.Context, kbID string, docIDs []string) (map[string]map[string]any, bool, error)
-	ForkSettingsMode() bool
+	// ForkDataset reports whether the dataset carries a fork profile.
+	ForkDataset(ctx context.Context, datasetID string) (bool, error)
 	UpdateForkDocument(ctx context.Context, tenantID, datasetID, documentID string, contentType *string, body []byte) (*document.UpdateDatasetDocumentResponse, error)
 }
 
@@ -1061,7 +1062,12 @@ func (h *DocumentHandler) uploadLocalDocuments(c *gin.Context, kb *entity.Knowle
 			common.RespondError(c, common.CodeArgumentError, "No file selected!")
 			return
 		}
-		if message := h.uploadNameRefusal(fh.Filename); message != "" {
+		message, err := h.uploadNameRefusal(c.Request.Context(), kb.ID, fh.Filename)
+		if err != nil {
+			common.RespondError(c, common.CodeServerError, err.Error())
+			return
+		}
+		if message != "" {
 			common.RespondError(c, common.CodeArgumentError, message)
 			return
 		}
@@ -1123,7 +1129,12 @@ func (h *DocumentHandler) uploadEmptyDocument(c *gin.Context, kb *entity.Knowled
 		common.RespondError(c, common.CodeArgumentError, "File name can't be empty.")
 		return
 	}
-	if message := h.uploadNameRefusal(name); message != "" {
+	message, err := h.uploadNameRefusal(c.Request.Context(), kb.ID, name)
+	if err != nil {
+		common.RespondError(c, common.CodeServerError, err.Error())
+		return
+	}
+	if message != "" {
 		common.RespondError(c, common.CodeArgumentError, message)
 		return
 	}
@@ -1136,21 +1147,25 @@ func (h *DocumentHandler) uploadEmptyDocument(c *gin.Context, kb *entity.Knowled
 	common.RespondSuccess(c, mapDocKeysWithRunStatus(data), "success")
 }
 
-// uploadNameRefusal is the upload routes' name length check: on the
-// fork-profile engine the fork's rule (255 bytes, document_api.py; every
-// dataset there is fork-profile, rebase invariant L18), otherwise upstream's
-// 255 characters. "" when the name passes.
-func (h *DocumentHandler) uploadNameRefusal(name string) string {
-	if h.documentService.ForkSettingsMode() {
+// uploadNameRefusal is the upload routes' name length check: for a fork
+// dataset the fork's rule (255 bytes, document_api.py), otherwise upstream's
+// 255 characters. "" when the name passes; an error when the dataset's kind
+// could not be read.
+func (h *DocumentHandler) uploadNameRefusal(ctx context.Context, datasetID, name string) (string, error) {
+	fork, err := h.documentService.ForkDataset(ctx, datasetID)
+	if err != nil {
+		return "", err
+	}
+	if fork {
 		if len(name) > common.NameLimit255 {
-			return "File name must be 255 bytes or less."
+			return "File name must be 255 bytes or less.", nil
 		}
-		return ""
+		return "", nil
 	}
 	if err := common.ValidateNameRunes(name, common.NameLimit255); err != nil {
-		return "File name must be at most 255 characters."
+		return "File name must be at most 255 characters.", nil
 	}
-	return ""
+	return "", nil
 }
 
 func (h *DocumentHandler) uploadWebDocument(c *gin.Context, kb *entity.Knowledgebase) {
@@ -1164,7 +1179,12 @@ func (h *DocumentHandler) uploadWebDocument(c *gin.Context, kb *entity.Knowledge
 		common.RespondError(c, common.CodeArgumentError, `Lack of "url"`)
 		return
 	}
-	if message := h.uploadNameRefusal(name); message != "" {
+	message, err := h.uploadNameRefusal(c.Request.Context(), kb.ID, name)
+	if err != nil {
+		common.RespondError(c, common.CodeServerError, err.Error())
+		return
+	}
+	if message != "" {
 		common.RespondError(c, common.CodeArgumentError, message)
 		return
 	}
@@ -1697,12 +1717,20 @@ func (h *DocumentHandler) UpdateDatasetDocument(c *gin.Context) {
 		return
 	}
 
-	// On the fork-profile engine the fork's route updates the document:
+	// A fork dataset's document is updated by the fork's route:
 	// UpdateDocumentReq on the raw body and the raw path ids (the fork's
 	// ownership queries judge them as sent), then the fork's config path
 	// (Gate F, rebase invariant L31). Its answer projects the fork row
-	// (projectForkPatchResponse).
-	if h.documentService.ForkSettingsMode() {
+	// (projectForkPatchResponse). The kind is read on the trimmed id.
+	fork := false
+	if id := strings.TrimSpace(c.Param("dataset_id")); id != "" {
+		var err error
+		if fork, err = h.documentService.ForkDataset(c.Request.Context(), id); err != nil {
+			common.RespondError(c, common.CodeServerError, err.Error())
+			return
+		}
+	}
+	if fork {
 		contentType, body, ok := readForkSettingsBody(c)
 		if !ok {
 			return

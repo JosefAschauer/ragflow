@@ -1,6 +1,7 @@
 package dataset
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,12 @@ type visionDatasetEngine struct {
 }
 
 func (e visionDatasetEngine) VisionStore() *qdrant.Client { return e.client }
+
+func (e visionDatasetEngine) GetType() string { return "qdrant" }
+
+// DropChunkStore is the upstream store drop of a dataset without a fork
+// profile; it never reaches the vision collections.
+func (e visionDatasetEngine) DropChunkStore(context.Context, string, string) error { return nil }
 
 // legacyDeleteBody is the body of a points/delete request on the legacy collection.
 type deleteCall struct {

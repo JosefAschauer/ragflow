@@ -77,9 +77,12 @@ func InitDocEngine(ctx context.Context) error {
 			if err == nil {
 				// Ordinary text writes honour the fork's lexical-migration fence,
 				// read from the same system_settings row the forkindex gateway writes.
-				globalEngine = qdrant.NewDocEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
+				bounded := qdrant.NewDocEngine(client, forkindex.TextWriteFence(func() forkindex.StateStore {
 					return forkindex.SQLStateStore{DB: dao.DB, DAO: dao.NewSystemSettingsDAO()}
 				}))
+				// Fork-profile datasets keep the bounded engine; every other
+				// dataset goes to the upstream chunk store.
+				globalEngine = newForkQdrantRouter(bounded, pendingChunkStore{})
 			}
 		case "vastbase":
 			globalEngine, err = vastbase.NewEngine(globalConfig.GetVastbaseConfig())

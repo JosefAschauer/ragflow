@@ -15,16 +15,24 @@ import (
 	"ragflow/internal/storage"
 )
 
-// The fork's document PATCH follows fork mode alone, not the engine type
-// (design D1; §2 row 40).
-func TestDocumentForkSettingsModeFollowsForkMode(t *testing.T) {
+// ForkDataset is the per-dataset kind the PATCH, the upload name rule and
+// the rename name check read (unit 7 D1): the profile in fork mode; off fork
+// mode false without a fork-table statement.
+func TestDocumentForkDatasetFollowsTheProfile(t *testing.T) {
+	f := newReparseFixture(t)
+	f.forkDataset("kb-1")
 	forkmodetest.On(t)
-	if !(&DocumentService{}).ForkSettingsMode() {
-		t.Error("fork mode on without a qdrant engine: ForkSettingsMode = false")
+	svc := &DocumentService{}
+	if fork, err := svc.ForkDataset(t.Context(), "kb-1"); err != nil || !fork {
+		t.Errorf("fork dataset: %v, %v; want true", fork, err)
+	}
+	if fork, err := svc.ForkDataset(t.Context(), "kb-up"); err != nil || fork {
+		t.Errorf("dataset without a profile: %v, %v; want false", fork, err)
 	}
 	forkmodetest.Off(t)
-	if (&DocumentService{docEngine: &probelessQdrant{}}).ForkSettingsMode() {
-		t.Error("fork mode off with the qdrant engine type: ForkSettingsMode = true")
+	forkmodetest.ForbidForkTables(t, f.db)
+	if fork, err := svc.ForkDataset(t.Context(), "kb-1"); err != nil || fork {
+		t.Errorf("off fork mode: %v, %v; want false", fork, err)
 	}
 }
 

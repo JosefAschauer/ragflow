@@ -18,6 +18,7 @@ package nlp
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 
@@ -151,5 +152,53 @@ func TestScoreSearchResultLocalRerankOceanBaseAndVastbase(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// failingKNNDocEngine fails KNNScores.
+type failingKNNDocEngine struct {
+	localRerankDocEngine
+}
+
+func (e *failingKNNDocEngine) KNNScores(context.Context, []map[string]interface{}, []float64, int) (map[string]interface{}, error) {
+	e.knnCalls++
+	return nil, errKNNInjected
+}
+
+var errKNNInjected = errors.New("injected KNNScores failure")
+
+// F8, F8b: a failed KNNScores fails the retrieval on an engine that does not
+// select the vector column (the local fallback would rerank against zero
+// vectors), and keeps the local fallback on one that selects it.
+func TestScoreSearchResultKNNScoresFailure(t *testing.T) {
+	oldQueryBuilder := globalQueryBuilder
+	globalQueryBuilder = NewQueryBuilder()
+	defer func() { globalQueryBuilder = oldQueryBuilder }()
+	weight := 0.7
+	rankFeature := map[string]float64{}
+	result := func(withVector bool) *RetrievalSearchResult {
+		chunk := map[string]interface{}{"id": "a", "content_ltks": "alpha"}
+		if withVector {
+			chunk["q_2_vec"] = []float64{1, 0}
+		}
+		return &RetrievalSearchResult{
+			Chunks:      []map[string]interface{}{chunk},
+			Total:       1,
+			QueryVector: []float64{1, 0},
+			IDs:         []string{"a"},
+			Field:       map[string]map[string]interface{}{"a": {"content_ltks": "alpha"}},
+		}
+	}
+	req := &RetrievalRequest{Question: "alpha", VectorSimilarityWeight: &weight, RankFeature: &rankFeature}
+
+	qdrantEngine := &failingKNNDocEngine{localRerankDocEngine{engineType: "qdrant"}}
+	if _, _, _, err := NewRetrievalService(qdrantEngine, nil).scoreSearchResult(t.Context(), req, result(false)); !errors.Is(err, errKNNInjected) {
+		t.Errorf("qdrant: err = %v; want the KNNScores failure", err)
+	}
+
+	esEngine := &failingKNNDocEngine{localRerankDocEngine{engineType: string(engine.EngineElasticsearch)}}
+	_, _, vsim, err := NewRetrievalService(esEngine, nil).scoreSearchResult(t.Context(), req, result(true))
+	if err != nil || esEngine.knnCalls != 1 || len(vsim) != 1 || math.Abs(vsim[0]-1) > 1e-9 {
+		t.Errorf("elasticsearch: vsim %v, err %v, knn calls %d; want the local fallback", vsim, err, esEngine.knnCalls)
 	}
 }

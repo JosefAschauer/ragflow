@@ -63,11 +63,6 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	if tenantID == "" || userID == "" {
 		return nil, common.CodeUnauthorized, errors.New("user id and tenant id are required")
 	}
-	if d.ForkSettingsMode() {
-		// On the qdrant engine every dataset is fork-profile (rebase invariant
-		// L18) and is created by the fork's route (CreateForkDataset).
-		return nil, common.CodeServerError, errors.New("fork-profile datasets are created through the fork's settings route (CreateForkDataset)")
-	}
 	if !common.IsValidString(req.Name) {
 		return nil, common.CodeDataError, errors.New("dataset name must be string")
 	}
@@ -592,6 +587,14 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	if wiper, ok := d.docEngine.(visualGraphWiper); ok && forkProfile != nil {
 		if err := wiper.WipeVisualGraph(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
 			return fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
+		}
+	}
+	// On qdrant a dataset without a fork profile has its own store, which
+	// also holds rows not keyed by a document; it goes with the dataset,
+	// documents or not, before any row is removed.
+	if forkProfile == nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant" {
+		if err := d.docEngine.DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
+			return fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
 		}
 	}
 

@@ -275,3 +275,32 @@ func TestWikiMapActiveStateRequiresResolverOnlyWhenInfinityStoreMissing(t *testi
 		t.Fatalf("PutWikiMapActiveState() error = %v", err)
 	}
 }
+
+// F7b: on qdrant a vectorless MAP row (active state, version) pre-creates the
+// dataset's store with the embedding size first, as on Infinity: the upstream
+// store refuses a vectorless write into a missing collection.
+func TestWikiMapRowsPreCreateTheQdrantStore(t *testing.T) {
+	writes := map[string]func(ctx context.Context, store kccommon.WikiMapVersionStore) error{
+		"active state": func(ctx context.Context, store kccommon.WikiMapVersionStore) error {
+			return store.(kccommon.WikiMapActiveStateStore).PutWikiMapActiveState(ctx, kccommon.WikiMapActiveState{
+				Key: "active-a", TenantID: "tenant-1", DatasetID: "kb-1", DocumentID: "doc-1", Payload: []byte(`{}`)})
+		},
+		"version": func(ctx context.Context, store kccommon.WikiMapVersionStore) error {
+			return store.PutWikiMapVersions(ctx, []kccommon.WikiMapVersion{{Key: "version-a", TenantID: "tenant-1",
+				DatasetID: "kb-1", DocumentID: "doc-1", ChunkID: "chunk-1", Payload: []byte(`{}`)}})
+		},
+	}
+	for name, write := range writes {
+		t.Run(name, func(t *testing.T) {
+			engine := &wikiMapStoreEngine{rows: map[string]map[string]interface{}{}, engineType: "qdrant"}
+			store := NewWikiMapVersionStoreWithVectorSizeResolver(nil, engine, func(context.Context) (int, error) { return 1024, nil })
+			if err := write(t.Context(), store); err != nil {
+				t.Fatal(err)
+			}
+			if engine.createdStores != 1 || engine.createdVectorSize != 1024 || len(engine.inserted) == 0 {
+				t.Fatalf("created %d stores of size %d, inserted %d rows; want the store first, then the row",
+					engine.createdStores, engine.createdVectorSize, len(engine.inserted))
+			}
+		})
+	}
+}

@@ -3494,13 +3494,13 @@ Design `audits/seam_audit_20261114/fork_predicate_design.md` v1.2 (D1-D6, review
   `service/chunk`, `service/dataset`, `service/document`, `service/file`, `agent/tool`, `handler`,
   `ingestion/service`, `ingestion/forkrun`, `admin`, each over a database holding a fork profile with the
   `forkmodetest.ForbidForkTables` tripwire (all four fork tables) armed; `TestDatasetForkSettingsModeFollowsForkMode`,
-  `TestDocumentForkSettingsModeFollowsForkMode`, `TestForkVisionStoreProbeFollowsForkMode`,
+  `TestDocumentForkDatasetFollowsTheProfile` (L65), `TestForkVisionStoreProbeFollowsForkMode`,
   `TestEngineVisionFollowsForkMode`. The off pins run the entry, except: the chat, retrieval and navigation guards
   (the guard the real constructor installs), the run dispatch (`forkProfileOf`, shared with the delivery's lease),
   `start` (`startForkSweeps`), the skill-space delete (the same `DeleteFiles`) and the other two
   `SetVisionDocAvailability` callers (the same gate).
 - Premise amended by unit 7 (design `audits/unit7_create_form_20261117/design.md` v2.1, §4; predicate design
-  amendments to F3, D3 and D5). It takes effect with units D1 and C3; until then the bullets above describe HEAD.
+  amendments to F3, D3 and D5). It took effect with units C3 and D1 (L64, L65).
   - "Fork mode on" no longer means "every dataset profiled". With fork mode on, `forkprofile` answering "none" now
     marks a supported upstream dataset.
   - The `ForkSettingsMode` readers that decide a dataset's kind change:
@@ -3550,3 +3550,81 @@ Design `audits/unit7_create_form_20261117/design.md` v3.1 §3.1, §3.3, §3.4, �
   syntax, the default field set or a new `ExtraOptions` key must be mirrored here, or the pins
   (`chunkstore_*_test.go`, the reference evaluator `esMatches`) go red first. Integration:
   `docker/go-lab-qdrant-it.sh` against qdrant-go.
+
+## L64 — The qdrant engine is a fork-owned router per dataset kind; upstream features it cannot serve are refused at their entry (unit 7 C3, 2026-11-17)
+
+Design `audits/unit7_create_form_20261117/design.md` v3.1, §3.2-§3.4b (astra r1/r2, sol C0/v3).
+
+- `internal/engine/fork_qdrant_router.go`: `InitDocEngine`'s qdrant case builds `forkQdrantRouter` in front of the
+  bounded `*qdrant.DocEngine` and the upstream store (`qdrant.ChunkStore`, the `upstreamChunkStore` interface). It is
+  an explicit type with named fields, never an embedding: every `engine.DocEngine` method is written out, so a new
+  interface method does not compile without a routing rule, and an optional interface of the bounded engine is not
+  promoted unseen (`TestRouterCoversTheBoundedMethodSet` walks its method set).
+- Routing: the chunk methods by `forkprofile.Of(datasetID)` (profile: bounded engine, today's answers and refusals;
+  none: the store); `GetChunk` and `Search` by `forkprofile.Scope(ids)` (a mix: `ErrForkMixedRetrieval`); an empty
+  dataset id or an index that is not `ragflow_<tenant>` (memory, skill) stays on the bounded engine without a read; a
+  `Search` on a dataset index without `KbIDs` is refused (`ErrSearchWithoutDatasets`); `KNNScores` goes to the store;
+  metadata, pure helpers and engine facts to the bounded engine. A predicate read error fails the call. Creating an
+  upstream store (`CreateChunkStore`, an insert into a missing collection) needs the knowledgebase row
+  (`ErrUpstreamDatasetMissing`).
+- Optional interfaces: `DocumentChunksIndexed`, `ScrollAvailableIDs` and `DetachDocumentOwner` serve fork datasets
+  only (`ErrNotForkDataset`); `VisionStore()` and `WipeVisualGraph` are passed on without the predicate.
+  `WipeVisualGraph` deviates from the design's table: the dataset delete's second wipe and the superseded build of a
+  deleted dataset wipe after the profile row is gone, and the wipe addresses only the fork's tenant collection.
+  `chunkPagerankAdjuster`, `regexpSearchable` and `InsertChunksNoRefresh` are not implemented.
+- Until `qdrant.ChunkStore` is merged the router holds `pendingChunkStore` (`fork_qdrant_pending_store.go`), which
+  refuses every upstream-dataset call by name (`ErrChunkStoreNotBuilt`); the merge replaces it in `InitDocEngine`
+  and deletes the file.
+- Feature gate: `engine.RefuseDatasetFeature(ctx, engine, feature, kbIDs)` (the router's `RefuseDatasetFeature`;
+  other engines refuse nothing) returns `DatasetFeatureRefusal` ("<feature> is not available for dataset <id> on
+  the qdrant document engine", unwrapping to a code-102 `CodedError`) for a dataset without a fork profile. Ten
+  entries ask it before the feature starts: `ChatPipelineService.AsyncChat` (`refuseUnservedFeatures`:
+  `graph_search` with `use_kg`, `text_to_sql` when a dataset carries a field map; before the pipeline goroutine),
+  `DeepResearcher.Research` (`use_kg`), Dify retrieval (`use_kg`, after the fork dispatch), `engineWikiService.QueryPages`
+  and the `wiki_query` tool before `AvailableFor` (`wiki_search`), the `graph_explore` tool before the walk
+  (`graph_search`), `NavService.ListClusters` and `ListChildren` with keywords (`nav_keyword_search`), and
+  `DatasetArtifactService.GetWikiGraph` with keywords (`wiki_graph_keyword_search`, before any search).
+- Service-side rules: `deleteDataset` drops a profile-less dataset's store on qdrant before the row transaction, with
+  or without documents, and stops on a failed drop; `scoreSearchResult` returns a `KNNScores` failure on an engine
+  that does not select the vector column (`selectsVectorColumn`, the same predicate that selects it); the wiki MAP
+  rows pre-create the store on qdrant as on Infinity; `structureNodeLoader` names its datasets (`KbIDs`); the deep
+  read's filter path (`fetchScoped`) pages to the engine's `Total` and fails when the engine stops short;
+  `checkRename` probes only a fork dataset on qdrant (an upstream dataset takes upstream's rename).
+- Pins: `engine` `TestRouter*`, `TestRefuseDatasetFeature`; `service/nlp` `TestScoreSearchResultKNNScoresFailure`,
+  `TestNavKeywordSearchGate`; `service/dataset` `TestDeleteDatasetDropsTheUpstreamStore`,
+  `TestDeleteDatasetKeepsForkDatasetsOffTheStoreDrop`, `TestDeleteDatasetStopsOnAFailedStoreDrop`;
+  `service/document` `TestRenameOfAnUpstreamDatasetOnQdrantRewritesTitles`; `ingestion/knowledge_compile`
+  `TestWikiMapRowsPreCreateTheQdrantStore`; `agentic_rag` `TestDeepRead*`, `TestGrepWithoutRegexpStaysRefused`,
+  `TestStructureNodeLoaderScopesItsDatasets`, `TestGraphExploreRefusesUnservedGraphSearch`; `service`
+  `TestAsyncChatRefusesUnservedFeaturesBeforeAnyModel`, `TestChatFeatureGateAdmitsServedChats`,
+  `TestDeepResearchRefusesGraphSearchFirst`, `TestWikiGraphKeywordSearchGate`; `service/wikisearch`
+  `TestQueryPagesRefusesUnservedWikiSearch`; `agent/tool` `TestWikiQueryToolRefusesUnservedWikiSearch`; `handler`
+  `TestDifyRetrievalRefusesGraphSearchByName`.
+- Rule: a new `engine.DocEngine` method gets a routing rule in the router; a new optional interface of the bounded
+  engine is passed on with its gate or listed as withheld; a new upstream feature whose request shape the upstream
+  store refuses gets a gate at its entry, never a fallback.
+
+
+## L65 — A dataset's kind is read per dataset; the create names it in `?dataset_kind` (unit 7 D1, 2026-11-17)
+
+Design `audits/unit7_create_form_20261117/design.md` v3.1, §4 and §5.1; coordinator defaults 2-4 and 7.
+
+- Create (`handler/dataset.go` `createDatasetKind`, before the body is read): `POST /api/v1/datasets?dataset_kind=`
+  `upstream` takes upstream's route (allow-list, `CreateDatasetRequest`, `DatasetService.CreateDataset`, no profile
+  row), `fork` the fork's route (refused with 101 off fork mode); absent is the fork route in fork mode and
+  upstream's otherwise; a repeated, empty or unknown value is 101 before anything is read or written. The kind is
+  never inferred from the body. `DatasetService.CreateDataset` no longer refuses in fork mode; any parser, the table
+  parser included, is accepted (coordinator default 7).
+- Update, `CheckEmbedding` (`DatasetService.ForkDataset`, `forkprofile.Config`) and the document PATCH, the upload
+  name rule (`DocumentService.ForkDataset`, `forkprofile.Of`) decide on the trimmed path id; the fork routes still
+  receive the raw id. An id without a profile row (unknown, malformed, whitespace-only, upstream) takes upstream's
+  route and wording (default 4). A failed kind read answers `CodeServerError`, never a route.
+  `validateDocumentName` reads `ForkDataset(doc.KbID)`. `DocumentService.ForkSettingsMode` is removed;
+  `DatasetService.ForkSettingsMode` stays for the create default, `ListDatasets` and `wireForkModels`.
+- Rule: a new path that picks fork or upstream behaviour for a dataset reads `forkprofile` for that dataset, never
+  `forkmode.Enabled()` alone; `forkmode.Enabled()` decides only defaults and process wiring.
+- Pins: `handler` `TestCreateDatasetDispatchesOnDatasetKind`, `TestUpdateDatasetDispatchesPerDataset`,
+  `TestCheckEmbeddingDispatchesPerDataset`, `TestDocumentPatchDispatchesPerDataset`,
+  `TestUploadNameRefusalFollowsTheDataset`; `service/dataset` `TestDatasetForkDatasetFollowsTheProfile`, the
+  upstream and table-parser create in the fork-mode create test, `TestDatasetKindRoundTripOnMySQL` (integration);
+  `service/document` `TestDocumentForkDatasetFollowsTheProfile`, `TestRenameNameLimitFollowsTheDataset`.

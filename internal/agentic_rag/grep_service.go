@@ -183,9 +183,8 @@ func (g *GrepAdapter) FetchChunksByID(ctx context.Context, req runtime.GrepReque
 // can be traced to the filter-based Search rather than the regexp pushdown.
 const deepReadPathFilterSearch = "filter_search"
 
-// deepReadFetchLimit is the single-page window for one deep read. A document has
-// to fit inside the engine's max result window (10 000); a document with more
-// chunks than this is reported as truncated rather than silently cut.
+// deepReadFetchLimit is the page window of the deep read's filter path, the
+// engine's max result window (10 000).
 const deepReadFetchLimit = common.MAX_RESULT_WINDOW
 
 // fetchScoped reads the chunks of one document — optionally narrowed to a set of
@@ -286,29 +285,35 @@ func (g *GrepAdapter) fetchScoped(
 	// Path 2: a PURE METADATA FILTER. It answers the same question on every index
 	// generation, keeps chunks longer than a keyword's ignore_above limit
 	// visible, and needs no regex support from the engine. Reading order is
-	// restored in Go by toChunks.
-	res, err := g.docEngine.Search(ectx, &enginetypes.SearchRequest{
-		IndexNames:   []string{indexNameFor(req.TenantID, "")},
-		KbIDs:        req.DatasetIDs,
-		Limit:        deepReadFetchLimit,
-		Filter:       filter,
-		SelectFields: selectFields,
-		OrderBy:      sortExprFromFields(grepChunksSortFields),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list_chunks: scoped recall: %w", err)
+	// restored in Go by toChunks. It pages by deepReadFetchLimit until it holds
+	// the engine's Total: the caller's neighbor math assumes a complete index,
+	// so an engine that stops short is an error, never a short document.
+	var raws []map[string]interface{}
+	for {
+		res, err := g.docEngine.Search(ectx, &enginetypes.SearchRequest{
+			IndexNames:   []string{indexNameFor(req.TenantID, "")},
+			KbIDs:        req.DatasetIDs,
+			Offset:       len(raws),
+			Limit:        deepReadFetchLimit,
+			Filter:       filter,
+			SelectFields: selectFields,
+			OrderBy:      sortExprFromFields(grepChunksSortFields),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list_chunks: scoped recall: %w", err)
+		}
+		raws = append(raws, res.Chunks...)
+		if int64(len(raws)) >= res.Total {
+			break
+		}
+		if len(res.Chunks) == 0 {
+			common.WarnCtx(ctx, "agentic_rag: list_chunks deep read stopped short of the engine total",
+				zap.String("path", deepReadPathFilterSearch),
+				zap.Int("returned", len(raws)), zap.Int64("total", res.Total))
+			return nil, fmt.Errorf("list_chunks: scoped recall returned %d of %d chunks", len(raws), res.Total)
+		}
 	}
-	// The filter path pages at deepReadFetchLimit while the pushdown asks for
-	// everything, so a document with more chunks silently loses its tail here.
-	// Say so: the caller's neighbor math assumes a complete index, and a silent
-	// short read is indistinguishable from a short document.
-	if res.Total > int64(len(res.Chunks)) {
-		common.WarnCtx(ctx, "agentic_rag: list_chunks deep read TRUNCATED by the engine result window",
-			zap.String("path", deepReadPathFilterSearch),
-			zap.Int("returned", len(res.Chunks)), zap.Int64("total", res.Total),
-			zap.Int("limit", deepReadFetchLimit))
-	}
-	return toChunks(res.Chunks), nil
+	return toChunks(raws), nil
 }
 
 // Grep regex-matches chunk content within the given scope.
