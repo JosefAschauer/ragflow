@@ -1,0 +1,279 @@
+{
+ "native": "http://ragflow-go-jina-native:8080",
+ "reference": "http://model-egress:18080",
+ "pages": [
+  {
+   "file": "page_00.png",
+   "source": "test/benchmark/test_docs/Doc1.pdf",
+   "page": 0,
+   "scale": 1.0,
+   "crop": null,
+   "size": [
+    612,
+    792
+   ],
+   "sha256": "2cffdeb9cb3e99e3338871421d230a4fc8b6202fb23751173acfe3eb7b7d9cba"
+  },
+  {
+   "file": "page_01.png",
+   "source": "test/benchmark/test_docs/Doc2.pdf",
+   "page": 0,
+   "scale": 0.8,
+   "crop": null,
+   "size": [
+    490,
+    634
+   ],
+   "sha256": "8e58da14c578a69e9cc4562dc514163ec63556d55d8001c5234be81a7f984c00"
+  },
+  {
+   "file": "page_02.png",
+   "source": "test/benchmark/test_docs/Doc3.pdf",
+   "page": 0,
+   "scale": 1.3,
+   "crop": null,
+   "size": [
+    796,
+    1030
+   ],
+   "sha256": "d78fd7abef0108ad627fb3b186ab1b7deafae13524be0dbecde2385b6c748411"
+  },
+  {
+   "file": "page_03.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 0,
+   "scale": 2.0,
+   "crop": null,
+   "size": [
+    720,
+    1078
+   ],
+   "sha256": "3c120c843ad9639be0ca93696c9e347b5a15fd284277ffbb10ffd68f933dfd39"
+  },
+  {
+   "file": "page_04.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 1,
+   "scale": 1.0,
+   "crop": null,
+   "size": [
+    360,
+    539
+   ],
+   "sha256": "f45153e2ddd78137530e7cd1e647ab98224847db8b68e090d3d884a1f390229f"
+  },
+  {
+   "file": "page_05.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 2,
+   "scale": 0.6,
+   "crop": null,
+   "size": [
+    216,
+    324
+   ],
+   "sha256": "4b7c74338313ae9fd6efe5b3c736a7aee3fc42058d2cb8158ee1b3fb69294fb4"
+  },
+  {
+   "file": "page_06.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 3,
+   "scale": 1.5,
+   "crop": null,
+   "size": [
+    540,
+    809
+   ],
+   "sha256": "cb5b862ef03ae9ae277824ea35b2dcdc6d6d3bcf92a3879ff196d8d9cebec0bf"
+  },
+  {
+   "file": "page_07.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 4,
+   "scale": 2.0,
+   "crop": "top",
+   "size": [
+    720,
+    539
+   ],
+   "sha256": "02ccea4d3226695a2bdf7829db610d439c9795a30e0bd20925277afd0af5c4f1"
+  },
+  {
+   "file": "page_08.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 5,
+   "scale": 1.0,
+   "crop": null,
+   "size": [
+    360,
+    539
+   ],
+   "sha256": "b9896cdab6af119fe02c756b8e63c26e565e68b916ebb5fca1fa190f6c675be9"
+  },
+  {
+   "file": "page_09.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 6,
+   "scale": 0.6,
+   "crop": null,
+   "size": [
+    216,
+    324
+   ],
+   "sha256": "5e27b0d49f46389deea8332b67ba3769ef77f853c64ffd8d1d0450319829a75a"
+  },
+  {
+   "file": "page_10.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 7,
+   "scale": 1.5,
+   "crop": null,
+   "size": [
+    540,
+    809
+   ],
+   "sha256": "b3e51ef0c7b07a6f50290350d6188b64bc369afc442d00d19b65876476e6cb31"
+  },
+  {
+   "file": "page_11.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 8,
+   "scale": 2.0,
+   "crop": null,
+   "size": [
+    720,
+    1078
+   ],
+   "sha256": "9d18bff68ec87df6c79807e2b43961d984b47a3c8bacf10721c5d7b240c910e3"
+  },
+  {
+   "file": "page_12.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 9,
+   "scale": 1.0,
+   "crop": "top",
+   "size": [
+    360,
+    269
+   ],
+   "sha256": "064703e9ad773da35999a7d33d733eaf9932a6f65e2446105040995436f71b85"
+  },
+  {
+   "file": "page_13.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 10,
+   "scale": 0.6,
+   "crop": null,
+   "size": [
+    216,
+    324
+   ],
+   "sha256": "f0bcd74f3c2a4daae28ad524855994e63cc76808e4db21190187a30c828705cd"
+  },
+  {
+   "file": "page_14.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 11,
+   "scale": 1.5,
+   "crop": null,
+   "size": [
+    540,
+    809
+   ],
+   "sha256": "73a271c2f1950531363dbc0a2ab9ad2e5e9533951be30cd08cf8484f488156cc"
+  },
+  {
+   "file": "page_15.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 12,
+   "scale": 2.0,
+   "crop": null,
+   "size": [
+    720,
+    1078
+   ],
+   "sha256": "fff0ae755dd5ebb1f9bdc2d1943329a945ae128636b093473165b063ae8e4c44"
+  },
+  {
+   "file": "page_16.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 13,
+   "scale": 1.0,
+   "crop": null,
+   "size": [
+    360,
+    539
+   ],
+   "sha256": "1168a31f4181d58c0cee0adce1ce97b45923d3597ca81a7fef0e676bbb8736af"
+  },
+  {
+   "file": "page_17.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 14,
+   "scale": 0.5,
+   "crop": null,
+   "size": [
+    180,
+    270
+   ],
+   "sha256": "f3058ea7fd2864c4f53ac5230775c6845aac1c3341c2fc786e99bad77915272d"
+  },
+  {
+   "file": "page_18.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 15,
+   "scale": 1.5,
+   "crop": null,
+   "size": [
+    540,
+    809
+   ],
+   "sha256": "eabb4cdce5a0862b9151cb0510ee985827cb1d3c696947d8be4b37aedeae4f03"
+  },
+  {
+   "file": "page_19.png",
+   "source": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p4_a2/stux_p138-161.pdf",
+   "page": 16,
+   "scale": 1.2,
+   "crop": null,
+   "size": [
+    432,
+    647
+   ],
+   "sha256": "a883834f8734ec9a2e05d0cf160921d37e2960e8275f043cbb187e981cc21a1a"
+  }
+ ],
+ "queries": 20,
+ "passages": 20,
+ "production": {
+  "container": "jina-hf-runtime",
+  "started_at": "2026-11-17T16:18:18.169609683Z",
+  "refs_main": "853c867b65b749f3c3c72a06868140d842e04f06",
+  "refs_main_mtime": "2026-11-17 16:18:29.748639031 +0000",
+  "native_revision": "853c867b65b749f3c3c72a06868140d842e04f06"
+ },
+ "health": {
+  "native": {
+   "status": "ok",
+   "model": "jinaai/jina-embeddings-v4",
+   "device": "cuda",
+   "dtype": "bfloat16",
+   "batch_size": 1
+  },
+  "reference": {
+   "status": "ok",
+   "model": "jinaai/jina-embeddings-v4",
+   "device": "cuda",
+   "dtype": "bfloat16",
+   "batch_size": 1
+  }
+ },
+ "seconds": {
+  "reference": 45.9,
+  "native": 32.3
+ },
+ "verdict": "GateInvalid",
+ "problems": [
+  "every native output is bit-identical to the reference: both URLs reach one runtime"
+ ]
+}
