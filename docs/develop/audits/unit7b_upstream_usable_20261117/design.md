@@ -376,3 +376,19 @@ and `-ingestor-1`, or a one-off container on the same network.
   (§E1 row 3). Is an early refusal wanted? It is a separate unit if so.
 - **Q4.** `CheckConnection`/`ListModels` on a runtime-backed HuggingFace instance still fails (§1.4). This is a lab
   gap, out of this unit's scope; it could go to the bug register if it is wanted.
+
+## Coordinator decisions (2026-11-17, before review)
+
+1. **Dimension check:** check the model's declared 2048. The dataset's own dimension stays with Qdrant's
+   collection-size refusal (the driver does not know the dataset). Accepted as designed.
+2. **SSRF:** use the narrower option, a runtime host allow-list, not the vLLM/Ollama client.
+   - `base_url` comes from tenant-editable instance settings. The wider client would let any tenant send a jina-v4
+     model name to any private host in fork mode.
+   - The runtime branch therefore keeps the default SSRF-guarded transport, except for hosts on an explicit allow-list.
+   - The allow-list is a server config key the operator sets: lab = `model-egress`. An empty list allows no private
+     host.
+   - The design must name the key, where it is read, and how the transport's check consults it.
+   - Pins: an allowed host passes; another private host is refused; the hosted router is unchanged.
+3. **Mixed `/retrieval` wording:** keep `fork_profile`; the Gate Q1 answer is unchanged.
+4. **Add-chunk on a fork dataset:** no early refusal. One wasted encode before the existing refusal is harmless, and
+   leaving it avoids touching another site.
