@@ -129,8 +129,8 @@ export function mergeAnswerChunk(
 // bracket. Any formula may end in a letter or a command (\(\alpha\)). An
 // escaped markdown paren such as \(note\) is converted to math as well.
 //
-// An equation without a backslash is trimmed; one with a command keeps its
-// padding.
+// An equation without a backslash is trimmed; one with a backslash (a command
+// such as \alpha, or a control symbol such as \,) keeps its padding.
 
 const BLOCK_MATH_RE = /\\\[([\s\S]*?)\\\]/g;
 const INLINE_MATH_RE = /\\\(([\s\S]*?)\\\)/g;

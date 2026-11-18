@@ -43,10 +43,10 @@ const HighLightMarkdown = ({
   children: string | null | undefined;
 }) => {
   const isDarkTheme = useIsDarkTheme();
-  // IMPORTANT: preprocessLaTeX() decodes &lt;/&gt;/&amp; back to raw HTML before
-  // rehypeRaw parses the markdown. Sanitizing children *before* preprocessLaTeX
-  // would let entity-encoded payloads bypass DOMPurify and inject HTML.
-  // Sanitize the *post*-processed string instead. (Coderabbit CRITICAL #3486038798)
+  // preprocessLaTeX() decodes &lt;/&gt;/&amp; back to raw HTML, which rehypeRaw
+  // then parses. RehypeSanitizeAssistantMarkdown sanitizes the parsed tree
+  // after rehypeRaw, so decoded payloads are caught there. Do not add a
+  // string-level sanitize pass: it strips HTML shown inside code fences.
   const processed = children ? preprocessLaTeX(children) : children;
   const dir = children
     ? getDirAttribute(children.replace(citationMarkerReg, ''))

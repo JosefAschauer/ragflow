@@ -1,0 +1,7 @@
+xss_raw	live_markup=false	<p>hello <img src="x"/><b>safe</b></p>
+xss_entities	live_markup=false	<p><img src="x"/>safe</p>
+xss_iframe_svg_link	live_markup=false	<a>x</a>
+embed_fence	live_markup=false	<pre><code class="language-html">&lt;iframe src=&quot;https://x/y&quot; style=&quot;width:100%&quot;&gt;&lt;/iframe&gt;
+</code></pre>
+inline_code	live_markup=false	<p>Code: <code>a &lt; b &amp;&amp; &lt;T&gt;(y)</code></p>
+XSS_SURVIVORS=0
