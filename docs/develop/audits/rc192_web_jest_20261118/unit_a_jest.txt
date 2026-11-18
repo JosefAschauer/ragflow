@@ -1,0 +1,18 @@
+# RC-192 Unit A: one Jest run over the 8 remaining Unit A suites (edit-next/utils.test.ts deleted)
+# cmd: cd web && npx jest src/pages/user-setting/setting-model/provider-schema/field-config/local-llm-configs.test.ts src/utils/__tests__/source-locate.test.ts src/pages/agent/utils/pipeline-connection.test.ts src/utils/__tests__/file-util.test.ts src/components/__tests__/switch-fom-field.test.tsx src/pages/agent/form-sheet/title-input.test.tsx src/pages/agent/version-dialog/index.test.tsx src/components/pipeline-operator-tabs/parser-config-validation.test.ts
+# node v24.22.1, jest 29.7.0; exit=0
+PASS src/pages/agent/utils/pipeline-connection.test.ts
+PASS src/pages/user-setting/setting-model/provider-schema/field-config/local-llm-configs.test.ts
+PASS src/utils/__tests__/source-locate.test.ts
+PASS src/utils/__tests__/file-util.test.ts
+PASS src/components/__tests__/switch-fom-field.test.tsx
+PASS src/pages/agent/form-sheet/title-input.test.tsx
+PASS src/components/pipeline-operator-tabs/parser-config-validation.test.ts
+PASS src/pages/agent/version-dialog/index.test.tsx
+Test Suites: 8 passed, 8 total
+Tests:       46 passed, 46 total
+# full-suite run on the same tree (Units B and C pending):
+Test Suites: 2 failed, 214 passed, 216 total
+Tests:       5 failed, 1588 passed, 1593 total
+FAIL src/components/highlight-markdown/__tests__/index.test.tsx
+FAIL src/utils/__tests__/chat.test.ts

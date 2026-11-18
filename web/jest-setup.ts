@@ -21,6 +21,19 @@ if (typeof globalThis.TransformStream === 'undefined') {
   Object.assign(globalThis, { TransformStream });
 }
 
+// jsdom's Blob has no arrayBuffer(); file-util's decodeBlobText (and its tests)
+// read blobs through it, as browsers do.
+if (typeof Blob !== 'undefined' && !Blob.prototype.arrayBuffer) {
+  Blob.prototype.arrayBuffer = function arrayBuffer(this: Blob) {
+    return new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+}
+
 // jsdom does not implement CSS.supports; css-support.ts calls it at module scope
 if (typeof globalThis.CSS === 'undefined') {
   (globalThis as Record<string, unknown>).CSS = {};

@@ -15,6 +15,7 @@
  */
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AgentCategory, AgentQuery } from '@/constants/agent';
 import {
   fireEvent,
   render,
@@ -31,8 +32,12 @@ jest.mock('react-i18next', () => {
   };
 });
 
+// useIsPipeline reads `?category=` from the URL; it selects only the
+// delete-confirm text. `let` so the pipeline test can set the query.
+let mockSearch = '';
 jest.mock('react-router', () => ({
   useParams: () => ({ id: 'canvas-1' }),
+  useSearchParams: () => [new URLSearchParams(mockSearch)],
 }));
 
 // The component imports nodeTypes from the canvas graph, which transitively loads
@@ -222,5 +227,41 @@ describe('VersionDialog alias filter (A2/F1, T19)', () => {
     } finally {
       mockVersions = originalVersions;
     }
+  });
+});
+
+describe('VersionDialog delete confirmation text', () => {
+  const openDeleteConfirm = () => {
+    renderDialog();
+    const trash = document.querySelector('svg.lucide-trash-2');
+    expect(trash).not.toBeNull();
+    fireEvent.click(trash!.closest('button')!);
+  };
+
+  afterEach(() => {
+    mockSearch = '';
+  });
+
+  it('warns about agent version deletion on an agent canvas', () => {
+    openDeleteConfirm();
+
+    expect(
+      screen.getByText('flow.version.deleteAgentConfirmContent'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('flow.version.deleteConfirmContent'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('warns about pipeline version deletion on a pipeline canvas', () => {
+    mockSearch = `${AgentQuery.Category}=${AgentCategory.DataflowCanvas}`;
+    openDeleteConfirm();
+
+    expect(
+      screen.getByText('flow.version.deleteConfirmContent'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('flow.version.deleteAgentConfirmContent'),
+    ).not.toBeInTheDocument();
   });
 });
