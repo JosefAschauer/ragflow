@@ -3690,12 +3690,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   2026-11-17 while fixing RC-188):** `ApplyParserConfigDialog` passes no `onOpenChange` to `ConfirmDeleteDialog`, so
   Radix's Escape close is dropped and the dialog stays open. The X and No buttons work. Before #21606, Escape counted
   as No.
-  - Fix direction (not done):
-    - pass `onOpenChange` mapping close to `handleCancel`;
-    - the Yes button is an `AlertDialogAction`, which also fires `onOpenChange(false)`, so the mapping must not
-      cancel an apply that has just started (`isPending` is not yet true in that render);
-    - pin it with a test.
-  - Production: check whether the fork's dialog has the same shape before porting.
+  - **Status: fixed in the lab, merged `2abf7a4ef` 2026-11-18 (sol SHIP); not a production defect.** ragflow_p1's
+    `web/src` has no apply-parser-settings dialog.
+  - Fix:
+    - every Radix close (`onOpenChange(false)`) maps to `handleCancel`;
+    - Yes calls `preventDefault()` on its click, so Radix does not close the dialog. A pending apply is not
+      cancelled, and a failed apply stays visible for a retry.
+  - Pins in `web/src/pages/dataset/setting/index.test.tsx`:
+    - Escape counts as No;
+    - Escape after a failure counts as No and clears the error;
+    - Escape is a no-op while applying.
+  - Four mutants killed: no `onOpenChange`, no `preventDefault`, cancel without the `isPending` guard, cancel without
+    `reset()`.
 - **RC-192 (lab web: 11 Jest suites fail in the lab's node 24 + shared `node_modules` environment; found 2026-11-17
   during RC-188):**
   - Suites: chat, file-util (jsdom `Blob.arrayBuffer` missing), version-dialog, pipeline-connection,
