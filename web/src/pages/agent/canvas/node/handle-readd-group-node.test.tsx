@@ -9,10 +9,6 @@ import useGraphStore from '../../store';
 import { DropdownProvider } from '../context';
 import { CommonHandle } from './handle';
 
-// This file uses jest.mock, so it is transformed by esbuild-jest's babel
-// pass: imported bindings must not be used in type positions (type-only
-// imports break the pass), but annotations over global types are fine.
-
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
   useTranslation: () => ({ t: (key: string) => key }),

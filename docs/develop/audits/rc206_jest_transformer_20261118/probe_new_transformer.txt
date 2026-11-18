@@ -1,0 +1,10 @@
+npm notice run npx
+npm notice run 'jest' --no-cache src/rc206-probe.test.tsx
+PASS src/rc206-probe.test.tsx
+  ✓ compiles imported types in annotations and JSX under jest.mock (17 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        0.517 s
+Ran all test suites matching /src\/rc206-probe.test.tsx/i.

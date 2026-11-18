@@ -20,9 +20,6 @@ import { useForm } from 'react-hook-form';
 import { useFetchPipelineDslByPipelineId } from '../use-agent-request';
 import { useResetParserConfigOnPipelineChange } from '../use-pipeline-operator';
 
-// This file goes through the esbuild-jest babel pass, which cannot rewrite an
-// imported binding that also appears in a type position — so node fixtures
-// use this local structural type instead of importing RAGFlowNodeType.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type OperatorNode = any;
 

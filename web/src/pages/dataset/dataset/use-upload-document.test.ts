@@ -1,9 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-// NOTE: this suite uses jest.mock, so it is transformed by esbuild-jest's
-// babel pipeline, which does not strip TypeScript. Imported bindings must not
-// appear in type annotations, so shapes are declared locally and values are
-// cast at the call site.
 type Doc = {
   id: string;
   name: string;

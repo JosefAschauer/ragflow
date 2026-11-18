@@ -1,0 +1,116 @@
+npm notice run npx
+npm notice run 'jest' --no-cache src/rc206-probe.test.tsx
+FAIL src/rc206-probe.test.tsx
+  ● Test suite failed to run
+
+    Jest encountered an unexpected token
+
+    Jest failed to parse a file. This happens e.g. when your code or its dependencies use non-standard JavaScript syntax, or when Jest is not configured to support such syntax.
+
+    Out of the box Jest supports Babel, which will be used to transform your files into valid JS based on your Babel configuration.
+
+    By default "node_modules" folder is ignored by transformers.
+
+    Here's what you can do:
+     • If you are trying to use ECMAScript Modules, see https://jestjs.io/docs/ecmascript-modules for how to enable it.
+     • If you are trying to use TypeScript, see https://jestjs.io/docs/getting-started#using-typescript
+     • To have some of your "node_modules" files transformed, you can specify a custom "transformIgnorePatterns" in your config.
+     • If you need a custom transformation specify a "transform" option in your config.
+     • If you simply want to mock your non-JS modules (e.g. binary assets) you can stub them out with the "moduleNameMapper" config option.
+
+    You'll find more details and examples of these config options in the docs:
+    https://jestjs.io/docs/configuration
+    For information about custom transformations, see:
+    https://jestjs.io/docs/code-transformation
+
+    Details:
+
+    SyntaxError: /home/jo/rf/ragflow_go/web/src/rc206-probe.test.tsx: Cannot transform the imported binding "QueryClient" since it's also used in a type annotation. Please strip type annotations using @babel/preset-typescript or @babel/preset-flow.
+       7 | }));
+       8 |
+    >  9 | const client: QueryClient = new QueryClient();
+         |               ^^^^^^^^^^^
+      10 |
+      11 | function Wrapper({ children }: { children?: ReactNode }) {
+      12 |   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+      21 |       process(content, filename, config, opts) {
+      22 |         if (content.indexOf('ock(') >= 0) {
+    > 23 |           return esbuildJestTransformer.process(content, filename, config, opts);
+         |                                         ^
+      24 |         }
+      25 |         const ext = path.extname(filename).slice(1);
+      26 |         const loader = ext === 'ts' ? 'tsx' : supportedLoaders.includes(ext) ? ext : 'text';
+
+      at File.buildError [as buildCodeFrameError] (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/transformation/file/file.ts:251:12)
+      at NodePath.buildCodeFrameError (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/index.ts:159:21)
+      at Object.apply (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/helper-module-transforms/src/rewrite-live-references.ts:283:20)
+      at Object.call (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/visitors.ts:345:17)
+      at NodePath.call [as _call] (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:36:20)
+      at NodePath.call (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:21:18)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:97:31)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitSingle (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:109:19)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:184:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:104:33)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitSingle (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:109:19)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:184:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:104:33)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitSingle (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:109:19)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:184:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:104:33)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitSingle (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:109:19)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:184:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:104:33)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitMultiple (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:99:17)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:182:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:104:33)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitMultiple (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:99:17)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:182:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at traverse (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/index.ts:84:15)
+      at NodePath.traverse (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/index.ts:165:13)
+      at rewriteLiveReferences (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/helper-module-transforms/src/rewrite-live-references.ts:137:15)
+      at rewriteModuleStatementsAndPrepareHeader (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/helper-module-transforms/src/index.ts:106:24)
+      at PluginPass.call (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/plugin-transform-modules-commonjs/src/index.ts:221:76)
+      at call (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/visitors.ts:299:14)
+      at NodePath.call [as _call] (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:36:20)
+      at NodePath.call (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:21:18)
+      at NodePath.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/path/context.ts:115:8)
+      at TraversalContext.visitQueue (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:151:16)
+      at TraversalContext.visitSingle (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:109:19)
+      at TraversalContext.visit (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/context.ts:184:19)
+      at traverseNode (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/traverse-node.ts:208:17)
+      at traverse (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/traverse/src/index.ts:84:15)
+      at transformFile (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/transformation/index.ts:120:15)
+          at transformFile.next (<anonymous>)
+      at run (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/transformation/index.ts:50:12)
+          at run.next (<anonymous>)
+      at transform (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/transform.ts:29:20)
+          at transform.next (<anonymous>)
+      at evaluateSync (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/gensync/index.js:251:28)
+      at fn (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/gensync/index.js:89:14)
+      at stopHiding - secret - don't use this - v1 (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/errors/rewrite-stack-trace.ts:99:14)
+      at transformSync (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@babel/core/src/transform.ts:66:52)
+      at Object.babelTransform (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/esbuild-jest/transformer.js:24:25)
+      at Object.process (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/esbuild-jest/esbuild-jest.js:46:57)
+      at Object.process (jest-esbuild-transformer.cjs:23:41)
+      at ScriptTransformer.transformSource (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@jest/transform/build/ScriptTransformer.js:545:31)
+      at ScriptTransformer._transformAndBuildScript (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@jest/transform/build/ScriptTransformer.js:674:40)
+      at ScriptTransformer.transform (../../ragflow-go-lab/web/deps-875ab8b8/node_modules/@jest/transform/build/ScriptTransformer.js:726:19)
+
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Snapshots:   0 total
+Time:        0.425 s
+Ran all test suites matching /src\/rc206-probe.test.tsx/i.

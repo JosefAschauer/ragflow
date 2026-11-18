@@ -22,8 +22,6 @@ const mockUseModelValidIds = jest.fn();
 const mockUseCompilationTemplateGroupOptions = jest.fn();
 const mockUseCompilationTemplateGroupValidIds = jest.fn();
 
-// Untyped on purpose: files with jest.mock are transformed by esbuild-jest's
-// babel pass, which cannot strip type-only import usages.
 const mockOwnerModels = [
   {
     model_id: 'owner-model',

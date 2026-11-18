@@ -3847,3 +3847,18 @@ folded). Lab-only files: `docker/compose.go-web.yml` and `docker/nginx/ragflow.g
 - Keep `proxy_request_buffering off`; the body limit is larger than the `/tmp` tmpfs.
 - Build the bundle outside the repository, from a clean `npm ci --legacy-peer-deps=false` install. The host npm
   config skips peer dependencies, and the build copies the peer `monaco-editor`.
+
+## L70 — The web Jest transformer is ragflow_p1's: babel only for `jest.mock(` files (register RC-206, 2026-11-18)
+
+Evidence `audits/rc206_jest_transformer_20261118/README.md`.
+
+- `web/jest-esbuild-transformer.cjs` is ragflow_p1's transformer (fork `bab0de076`). Files containing `jest.mock(`
+  first go through babel (`babel-plugin-jest-hoist`, `@babel/preset-typescript`, `@babel/plugin-transform-modules-commonjs`),
+  then esbuild compiles every file with `import.meta.env` and `import.meta.glob` defined.
+- An upstream change to this file is merged onto this form. Upstream's version (`6445390c2`) routes every file
+  containing `ock(` through esbuild-jest's babel path, which has no TypeScript preset, so any suite that reaches a file with a call such as `setCurrentBlock(` and an imported
+  type in an annotation fails to compile.
+- The four babel packages resolve transitively (not declared in `web/package.json`, as in ragflow_p1). After a
+  lockfile change, check that they still resolve from `web/node_modules`.
+- Pin: `web/src/components/pipeline-operator-tabs/parser-config-validation.test.ts`. It mocks only `mermaid` and
+  reaches `src/lib/editor/plugins/floating-selection-toolbar.tsx`; it fails under the `ock(` transformer.

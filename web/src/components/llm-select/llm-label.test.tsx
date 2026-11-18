@@ -17,8 +17,6 @@
 import { render, screen } from '@testing-library/react';
 import { MissingModelLabel } from './llm-label';
 
-// Untyped on purpose: files with jest.mock are transformed by esbuild-jest's
-// babel pass, which cannot strip type-only import usages.
 const mockModels = [
   {
     model_id: 'm1',

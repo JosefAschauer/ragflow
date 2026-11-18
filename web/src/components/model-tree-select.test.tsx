@@ -30,9 +30,7 @@ jest.mock('@/hooks/use-llm-request', () => ({
 // eslint-disable-next-line import/first
 import { buildModelTree } from './model-tree-select';
 
-// Declared locally rather than imported as IAddedModel: this suite's transformer
-// rejects a type that arrives through a value import. Only the fields the tree
-// reads are modelled.
+// Only the fields the tree reads are modelled.
 function addedModel(overrides: Record<string, unknown>) {
   return {
     model_id: '',

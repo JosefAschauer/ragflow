@@ -1,0 +1,13 @@
+npm notice run npx
+npm notice run 'jest' --no-cache src/components/model-tree-select.test.tsx
+PASS src/components/model-tree-select.test.tsx
+  buildModelTree
+    ✓ selects by model type (2 ms)
+    ✓ drops decision models from providers outside the allowlist (1 ms)
+    ✓ leaves types without an allowlist unrestricted
+
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+Snapshots:   0 total
+Time:        0.939 s
+Ran all test suites matching /src\/components\/model-tree-select.test.tsx/i.

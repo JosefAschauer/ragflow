@@ -31,8 +31,6 @@ function createWrapper() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  // `any` on purpose: files with jest.mock go through esbuild-jest's babel
-  // pass, which cannot strip imported bindings used as type annotations.
   return function Wrapper({ children }: { children?: any }) {
     return (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

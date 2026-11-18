@@ -91,8 +91,7 @@ const mockList = jest.mocked(listDocument);
 const mockFilter = jest.mocked(documentFilter);
 const mockIngest = jest.mocked(kbService.documentIngest);
 
-// Declared locally: an imported binding used in a type position breaks the
-// babel pass that hoists jest.mock, and the list only reads these fields.
+// The list only reads these fields.
 interface ChainDocument {
   id: string;
   name: string;
@@ -130,9 +129,6 @@ function makeWrapper() {
       mutations: { retry: false },
     },
   });
-  // esbuild-jest loads .tsx with the plain "ts" loader here, so JSX in this
-  // test file would not transform. Build the provider element with
-  // createElement instead.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const Wrapper = (props: { children: any }) =>
     React.createElement(

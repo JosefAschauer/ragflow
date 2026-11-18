@@ -35,9 +35,6 @@ function makeWrapper() {
       queries: { retry: false },
     },
   });
-  // esbuild-jest config here loads .ts with the "tsx" loader but .tsx with the
-  // plain "ts" loader, so JSX in this test file would not transform. Build the
-  // provider element with createElement instead.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const Wrapper = (props: { children: any }) =>
     React.createElement(

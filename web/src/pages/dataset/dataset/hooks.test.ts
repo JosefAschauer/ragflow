@@ -3,10 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { IngestionTaskStatus, RunningStatus } from '@/constants/knowledge';
 
-// NOTE: this suite uses jest.mock, so it is transformed by esbuild-jest's
-// babel pipeline, which does not strip TypeScript. Imported bindings must not
-// appear in type annotations, so the document shape is declared locally and
-// the hook input is cast at the call site.
 type Doc = {
   id: string;
   name: string;

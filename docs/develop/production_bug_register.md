@@ -3809,8 +3809,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - ragflow_p1 already has the fix: its transformer (`HEAD:web/jest-esbuild-transformer.cjs:21`) uses babel only
     for files that contain `jest.mock(`, with its own config (jest-hoist and preset-typescript). A fork fix that
     never reached the lab.
-  - Not a production defect. Fix direction (open): port ragflow_p1's transformer. Then a `mermaid` mock could
-    replace the markdown-editor mock, and the full suite must stay green.
+  - Not a production defect.
+  - **Fixed in the lab 2026-11-18** (`audits/rc206_jest_transformer_20261118/`, rebase prompt L70):
+    - ragflow_p1's transformer is ported. `parser-config-validation.test.ts` now mocks only `mermaid`; it fails
+      under the old transformer with the `HeadingTagType` error and passes under the new one.
+    - The full web Jest suite stays green (217/217 suites, 1606 tests, `--no-cache`).
+    - A probe showed that the "no imported types in annotations" rationale in comments of 16 lab test files no
+      longer holds. Those comments were removed (the jest-hoist `mock`-prefix rule stays); the workaround code (local types, `any`, `createElement`) stays.
+    - Open, for the operator: the four babel packages are undeclared transitive dependencies, and `esbuild-jest`
+      is an unused devDependency (both as in ragflow_p1). Changing either changes the lockfile.
+    - Known gaps, latent in prod and lab (sol review F2–F4, evidence README): `.ts` with JSX plus `jest.mock(`
+      fails; `jest.unmock`-only files are not hoisted; preset-typescript drops bare class fields in mocked suites.
 - **RC-207 (upstream web, prod + lab, low: the markdown allow-list keeps any `className`; found 2026-11-18 by sol
   during RC-192 unit C):**
   - `MarkdownSanitizeSchema` (`web/src/constants/markdown-rehype-plugins.ts:29` in the lab; the same upstream file

@@ -6,14 +6,9 @@ import { addParserConfigIssues } from './parser-config-validation';
 // browser router at import time and crashes outside a browser.
 jest.mock('@/routes', () => ({ Routes: {} }));
 
-// The compilation form schema also reaches the compilation-template blueprint
-// section, which renders the Lexical markdown editor. The editor pulls in
-// ESM-only `mermaid` and files the Jest transform cannot compile; no
-// assertion here renders it.
-jest.mock('@/components/markdown-editor', () => ({
-  __esModule: true,
-  default: () => null,
-}));
+// The compilation form schema also reaches the Lexical markdown editor,
+// which imports ESM-only `mermaid`; no assertion here renders a diagram.
+jest.mock('mermaid', () => ({ __esModule: true, default: {} }));
 
 type CollectedIssue = {
   path: (string | number)[];

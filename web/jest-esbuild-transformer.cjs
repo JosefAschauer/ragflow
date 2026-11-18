@@ -1,17 +1,12 @@
-// Jest transformer wrapping esbuild with the same options esbuild-jest was
-// configured with, plus `define: { 'import.meta.env': '{}' }` — esbuild-jest@0.5
-// does not forward esbuild's `define` option, and source files read Vite's
-// import.meta.env at module scope, which crashes under jest's cjs runtime.
-// Files containing jest.mock still go through esbuild-jest for its babel-based
-// mock hoisting.
+// Jest transformer: esbuild compiles every file to cjs and defines
+// `import.meta.env` and `import.meta.glob`, which source files read at module
+// scope and which do not exist under jest's cjs runtime.
+// Files containing `jest.mock(` first go through babel (jest-hoist, with
+// preset-typescript stripping types) so mock calls run above the imports.
 const path = require('node:path');
 const esbuild = require('esbuild');
-const esbuildJest = require('esbuild-jest');
-
-const esbuildJestTransformer = esbuildJest.createTransformer({
-  sourcemap: true,
-  loaders: { '.ts': 'tsx' },
-});
+const babel = require('@babel/core');
+const jestHoist = require('babel-plugin-jest-hoist');
 
 const supportedLoaders = ['js', 'jsx', 'ts', 'tsx', 'json'];
 
@@ -19,12 +14,30 @@ module.exports = {
   createTransformer() {
     return {
       process(content, filename, config, opts) {
-        if (content.indexOf('ock(') >= 0) {
-          return esbuildJestTransformer.process(content, filename, config, opts);
-        }
         const ext = path.extname(filename).slice(1);
-        const loader = ext === 'ts' ? 'tsx' : supportedLoaders.includes(ext) ? ext : 'text';
-        const result = esbuild.transformSync(content, {
+        const loader =
+          ext === 'ts' ? 'tsx' : supportedLoaders.includes(ext) ? ext : 'text';
+        let source = content;
+        if (content.includes('jest.mock(')) {
+          source = babel.transformSync(content, {
+            filename,
+            plugins: [
+              jestHoist,
+              require('@babel/plugin-transform-modules-commonjs'),
+            ],
+            presets: [
+              [
+                require('@babel/preset-typescript'),
+                {
+                  allExtensions: true,
+                  isTSX: ext === 'tsx' || ext === 'jsx',
+                },
+              ],
+            ],
+            sourceType: 'module',
+          }).code;
+        }
+        const result = esbuild.transformSync(source, {
           loader,
           format: 'cjs',
           target: 'es2018',

@@ -3,8 +3,8 @@ import type { Config } from 'jest';
 const config: Config = {
   testEnvironment: 'jsdom',
   transform: {
-    // Local wrapper around esbuild-jest that also defines import.meta.env;
-    // see jest-esbuild-transformer.cjs
+    // esbuild, plus babel jest-hoist for files with jest.mock; see
+    // jest-esbuild-transformer.cjs
     '^.+\\.(ts|tsx|js|jsx)$': '<rootDir>/jest-esbuild-transformer.cjs',
   },
   moduleNameMapper: {

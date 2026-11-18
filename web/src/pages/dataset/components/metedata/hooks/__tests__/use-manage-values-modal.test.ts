@@ -6,8 +6,6 @@ import { act, renderHook } from '@testing-library/react';
 import { MetadataType, metadataValueTypeEnum } from '../../constant';
 import { useManageValues } from '../use-manage-values-modal';
 
-// Files with jest.mock go through esbuild-jest's babel pass, which rejects an
-// imported binding used only in type annotations.
 type IManageValuesProps = import('../../interface').IManageValuesProps;
 type IMetaDataTableData = import('../../interface').IMetaDataTableData;
 

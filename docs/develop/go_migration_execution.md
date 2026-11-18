@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-18: RC-206 fixed — web Jest transformer ported from ragflow_p1; full suite 217/217
+
+Evidence: `audits/rc206_jest_transformer_20261118/` (`README.md`, the run outputs). Rebase prompt L70.
+
+- `web/jest-esbuild-transformer.cjs` is ragflow_p1's: babel with jest-hoist and preset-typescript runs only for
+  files containing `jest.mock(`, then esbuild runs for every file. Upstream's `ock(` routing sent unrelated files to
+  a babel path without TypeScript support.
+- Unit A's `@/components/markdown-editor` mock in `parser-config-validation.test.ts` is replaced by a `mermaid`
+  mock. Mutation: the old transformer fails the test with the RC-206 error.
+- Stale comments: a probe with an imported type and JSX under `jest.mock` passes under the new transformer and
+  fails under the old one. The esbuild-jest rationale was removed from 16 test files and reworded in `jest.config.ts`
+  and `jest-setup.ts`. The workaround code is unchanged.
+- **Gate:** `npx jest --no-cache` on the final tree, 217/217 suites and 1606 tests. oxfmt and oxlint pass on the
+  changed files. Node modules: `deps-875ab8b8`, linked and removed afterwards.
+- **Review:** sol, SHIP WITH FIXES (`review_sol.md`).
+  - F1 (a stale comment in `model-tree-select.test.tsx`) is fixed, and that suite passes.
+  - F2–F4 are latent known gaps, identical in ragflow_p1: `.ts` with JSX under `jest.mock`, `unmock`-only hoisting,
+    and bare class fields. They are recorded in the README and in RC-206.
+- **Open, for the operator:** undeclared transitive babel packages and an unused `esbuild-jest` devDependency.
+  Fixing either changes the lockfile and needs a new deps install. Not deployed: the change is test-only.
+
 ## 2026-11-18: W6 f1 — the lab web is served on 127.0.0.1:13000; RC-191 and unit B deployed; RC-191 browser smoke PASS
 
 Evidence: `audits/w6_f1_lab_web_20261118/`: `design.md`, `review_sol.md`, `smoke_rc191.py`, and `smoke/`
