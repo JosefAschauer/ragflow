@@ -3889,6 +3889,33 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - A guard fire and a cancellation inside the attempt are deterministic.
   - Fix direction (open): `contextlib.aclosing` at each forwarding layer.
   - Production status: open.
+- **RC-212 (fork, pre-existing: a mid-body transport error in a Base stream is not retried; found by sol in the RC-144
+  post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
+  - Where: `Base._async_chat_streamly` (`rag/llm/chat_model.py:535` at fork `2e2bd628c`) reads the provider body
+    while it iterates; `Base._classify_error` (:505).
+  - Bug: a TCP reset or read timeout arrives as `httpx.ReadError("")` or `ReadTimeout("")`, with an empty message.
+    The keyword scan in `_classify_error` returns GENERIC for it, so `async_chat_streamly` does not retry.
+  - A non-stream call gets the SDK's `APIConnectionError` or `APITimeoutError` instead, and those are retried.
+  - Already fixed in prod for the guarded non-stream attempt only: `_async_chat_guarded` maps
+    `httpx.TimeoutException` to `APITimeoutError` and `TransportError` to `APIConnectionError` (pin
+    `test_mid_body_transport_error_is_retried`). The plain stream path is not fixed.
+  - Related: RC-210 (a stream retry re-sends partial text). A fix would touch the same code.
+  - Production status: open.
+- **RC-213 (fork, pre-existing: `_stream_with_think_delta` drops repeated whole-text deltas; found by sol in the
+  RC-144 post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
+  - Where: `api/db/services/dialog_service.py:4950` at fork `2e2bd628c`,
+    `if chunk.startswith(state.last_model_full)`.
+  - Bug: the adapter treats any delta that starts with the whole accumulated text as cumulative. While the
+    accumulated text still equals the first delta, every later identical delta is dropped as "no new part".
+  - Failure scenario: a delta stream whose chunks repeat whole units from the very first chunk reaches the consumer
+    as one copy.
+  - RC-144 impact: on that shape the stream sites (`answer.final.stream`, solo and ask) see no runaway, so there is
+    no trim and no notice. The visible text is already a single copy, so only the notice is missing.
+  - Scope: 5 callers, including the agent's `_drive_stream`. A fix must tell a cumulative provider from a delta
+    provider some other way.
+  - Reach: only when the leading deltas equal the whole accumulated text. Token-sized deltas after the first do not
+    hit it.
+  - Production status: open.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.
