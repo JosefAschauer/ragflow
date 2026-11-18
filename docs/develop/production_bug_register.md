@@ -3718,6 +3718,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - TEST-DRIFT means upstream changed behaviour deliberately and the test is stale.
     - Not a production defect. Upstream CI does not run web Jest.
     - Fix: units A (tests), B (chat.ts back to the fork behaviour) and C (RC-202).
+  - **Status: fixed in the lab 2026-11-18.** Unit A merged `e4a03174b`; units B and C merged `284c07a14`.
+    - Reviews: sol, unit A SHIP WITH FIXES (F1, the moved `sortSectionNames` test, folded); unit B SHIP; unit C SHIP
+      WITH FIXES (replay loads the real allow-list, folded).
+    - Full web Jest on the merged tree: 217/217 suites, 1606/1606 tests (`jest_after_summary.txt`).
+    - Rebase prompt L67 and L68. Follow-ups: RC-206 (transformer), RC-201, RC-203, RC-204, RC-207, RC-208.
 - **RC-201 (prod + lab web: inner LaTeX commands stay double-escaped; found 2026-11-18 during the RC-192 triage):**
   - `preprocessLaTeX` collapses doubled backslashes only before the delimiters.
   - A model answer `\\(\\Delta = b^2\\)` becomes `$\\Delta = b^2$`, which KaTeX renders as a row break followed by
@@ -3734,7 +3739,63 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     upstream's version without it. The rehype tree sanitizer is still in place, so no live XSS is shown.
   - The test's XSS pins fail without the pass.
   - Sibling sweep: no other lab render sink lost a DOMPurify pass (`units.md`, "Checks").
-  - Not a production defect. Fix: RC-192 unit C restores the pass.
+  - **Resolution 2026-11-18: the pass is NOT restored.** This is a deliberate deviation from ragflow_p1 (rebase
+    prompt L68).
+    - ragflow_p1 restored the pass on 2026-07-27 (`bd14c4698`). Upstream's tree sanitizer (`c7f22d49c`,
+      GHSA-jv5f-3mqh-cxwf) arrived on 2026-08-20 and closes the same gap.
+    - Running the real lab pipeline without the pass (`audits/rc192_web_jest_20261118/pipeline_replay.mjs`) gives
+      0 surviving payloads, raw or entity-encoded, and keeps code-fence text.
+    - The string pass strips HTML inside code fences (RC-205).
+    - Unit C re-pinned the test: plugin order, code text unchanged, entities decoded.
+  - Gap: no Jest suite executes the real rehype-sanitize allow-list, because react-markdown is ESM-only and every
+    suite mocks it. The replay script is the executable check.
+- **RC-205 (prod web: the embed dialog's code snippet renders empty; found 2026-11-18 during RC-192 unit C):**
+  - ragflow_p1's `HighLightMarkdown` (`web/src/components/highlight-markdown/index.tsx`, `bd14c4698`) runs
+    `DOMPurify.sanitize` on the markdown string after `preprocessLaTeX`. The pass removes HTML elements wherever
+    they appear in the text, including inside code fences and inline code.
+  - `web/src/pages/next-search/embed-app-modal.tsx:75-81,129` renders the "embed into site" snippet, a fenced
+    `<iframe …></iframe>` block, through `HighLightMarkdown`. DOMPurify turns it into an empty fence
+    (```` ```html\n\n``` ````).
+  - Inline code also loses generic types (`a < b && <T>(y)` becomes `a &lt; b &amp;&amp; (y)`).
+  - The other `HighLightMarkdown` callers (the agent log and webhook timelines, `PromptDialog`) can show the same
+    loss for code that contains HTML.
+  - Evidence: replayed at string level with jsdom and DOMPurify (`DOMPurify.sanitize` on the exact snippet). Not
+    observed in a browser.
+  - Prod fix steps: remove the string pass. Upstream's tree sanitizer (`RehypeSanitizeAssistantMarkdown` after
+    `rehypeRaw`, already present in prod) covers the payloads. Port the lab's unit C pins and run
+    `pipeline_replay.mjs` against prod's `node_modules` before removing the pass.
+  - Lab: not affected (unit C).
+- **RC-206 (lab web harness: `jest-esbuild-transformer.cjs` sends unrelated files to babel; found 2026-11-18 by sol
+  during RC-192 unit A):**
+  - `web/jest-esbuild-transformer.cjs:22` routes every file whose text contains `ock(` through esbuild-jest's babel
+    path. That includes ordinary calls such as `setCurrentBlock(` and `setCodeBlock(` in
+    `src/lib/editor/plugins/floating-selection-toolbar.tsx:68,386,392`.
+  - Babel then rejects an `import type` binding used in an annotation, so any suite whose imports reach that file
+    fails to run.
+  - RC-192 unit A worked around it in `parser-config-validation.test.ts` by mocking `@/components/markdown-editor`.
+  - ragflow_p1 already has the fix: its transformer (`HEAD:web/jest-esbuild-transformer.cjs:21`) uses babel only
+    for files that contain `jest.mock(`, with its own config (jest-hoist and preset-typescript). A fork fix that
+    never reached the lab.
+  - Not a production defect. Fix direction (open): port ragflow_p1's transformer. Then a `mermaid` mock could
+    replace the markdown-editor mock, and the full suite must stay green.
+- **RC-207 (upstream web, prod + lab, low: the markdown allow-list keeps any `className`; found 2026-11-18 by sol
+  during RC-192 unit C):**
+  - `MarkdownSanitizeSchema` (`web/src/constants/markdown-rehype-plugins.ts:29` in the lab; the same upstream file
+    in ragflow_p1, which also has `c7f22d49c`) allows `className` on every tag.
+  - Model or prompt text such as `<div class="fixed inset-0 z-50 bg-white">…</div>` survives as a full-screen
+    overlay: UI redressing, not script execution.
+  - ragflow_p1's DOMPurify string pass keeps `class` too, so it does not help either.
+  - Evidence: replayed through the real pipeline by the reviewer. Not observed in a browser.
+  - Fix direction (open): restrict `className` to the classes the renderers need (`language-*`, `math-*` and the
+    think/retrieving wrappers). An upstream PR candidate.
+- **RC-208 (upstream web, prod + lab, low: inline `data:` images never show in `HighLightMarkdown`; found 2026-11-18
+  by sol during RC-192 unit C):**
+  - The allow-list adds `data` to `protocols.src` for inline images. react-markdown's `defaultUrlTransform` empties
+    `data:` URLs before that matters.
+  - `SafeImg` then rejects the empty `src`. Reading its code suggests the tag renders as literal text; not rendered.
+  - Safe, but it contradicts the schema comment.
+  - Evidence: URL stripping verified by replay; the literal-text rendering is suspected.
+  - Fix direction (open): a `urlTransform` that allows `data:image/*` on `img` only, or drop the schema exception.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.

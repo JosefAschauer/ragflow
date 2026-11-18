@@ -40,7 +40,9 @@ Inputs:
 - local-llm-configs: expect the empty FunASR default (upstream `cd964dd70`).
 - source-locate (F6): pin docx true, epub true, html false, and an unsupported extension false. Do not pin `htm`;
   the asymmetry is RC-203.
-- edit-next/utils: delete the test. Upstream `513e2c61b` deletes it together with `utils.ts`; delete only the test.
+- edit-next/utils: upstream `513e2c61b` moved the test unchanged to
+  `components/compilation-template-group/utils.test.ts`, beside `sortSectionNames`. The original plan said "delete",
+  which was wrong (sol unit A r1, F1). Unit A deletes the stale file and adds the moved test from `513e2c61b`.
 - pipeline-connection (F5): in the old `utils/pipeline-connection.test.ts`, delete the stale Extractor assertion and
   test. Keep Agent multi-instance. `utils/__tests__/pipeline-connection.test.ts` already pins single-instance.
 - switch-fom-field (F7): invert the test, so a label click does not toggle (upstream `ac4ae3dd4`). Do not pin the
@@ -85,6 +87,18 @@ Inputs:
 - Port production's test mock, naming the real export `RehypeSanitizeAssistantMarkdown`. Do not weaken the
   assertions.
 - Mutant: remove the pass, and the XSS pins must fail.
+
+### Unit C amendment (2026-11-18, after implementation): no string pass
+
+- The restore was implemented (`lab/rc192-c-dompurify`, `99a820c82`) and then not taken. A DOMPurify string pass
+  strips HTML inside code fences: the embed dialog's `<iframe>` snippet comes out as an empty fence (RC-205,
+  production).
+- Executing the real lab pipeline without the pass (`pipeline_replay.mjs` and `.out`) leaves 0 surviving payloads.
+- Production's restore (2026-07-27) predates upstream's tree sanitizer (`c7f22d49c`, 2026-08-20).
+- Unit C is now test and comment only, in `c2c9d0151`. Pins: rehype plugin order (raw, then the allow-list, then
+  KaTeX); HTML in code reaches the parser unchanged; entities are decoded before parsing.
+- Four mutants killed: allow-list removed, allow-list before raw, DOMPurify pass re-added, `preprocessLaTeX` dropped.
+- This deviation from production is recorded in rebase prompt L68. `99a820c82` stays as the reversible alternative.
 
 ## Register entries (2026-11-18)
 

@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-18: RC-191 and RC-192 fixed in the lab web; full web Jest green (217/217 suites); not deployed
+
+- **RC-191:** Escape counts as No in the apply-parser-settings dialog. Merged `2abf7a4ef` (sol SHIP). 4 mutants
+  killed. Not a production defect.
+- **RC-192:** the 11 failing web Jest suites. Evidence: `audits/rc192_web_jest_20261118/` (`units.md`, triage, the
+  reviews, `jest_before_summary.txt`, `jest_after_summary.txt`, `pipeline_replay.mjs`/`.out`).
+  - **Classification.** The environment hypothesis is refuted. Of the 29 failing tests, 13 are FORK-LOST (ragflow_p1
+    fixed them and the lab carries upstream's version) and 16 are TEST-DRIFT.
+  - **Unit A** (`e4a03174b`): the drifted tests now follow upstream. Ported production's file-util test and
+    `jest-setup.ts` Blob polyfill. The `sortSectionNames` test moves to upstream's new location.
+  - **Unit B** (`284c07a14`): `preprocessLaTeX` is back to the fork behaviour. The lookbehind is gone, so formulas
+    ending in a letter or a command convert again. Pinned with one pin per input shape (rebase prompt L67).
+  - **Unit C** (`284c07a14`): highlight-markdown deliberately does not restore ragflow_p1's DOMPurify string pass,
+    which strips HTML inside code fences (production defect RC-205). The tree sanitizer is pinned, and
+    `pipeline_replay.mjs` runs the real allow-list: `XSS_SURVIVORS=0 CODE_TEXT_LOST=0` (rebase prompt L68).
+    - The restore stays on `lab/rc192-c-dompurify` (`99a820c82`) as the reversible alternative.
+  - **Gate:** full web Jest on the merged tree, 217/217 suites and 1606/1606 tests (before: 11 suites and 29 tests
+    failing). oxfmt and oxlint are clean on the touched files.
+  - **Run with a borrowed install:** Jest ran with `web/node_modules` linked to the `ragflow_go-u7w` install, which
+    has the identical `package-lock.json`. The link was removed after the gate.
+- **Register:**
+  - RC-192 is fixed.
+  - New: RC-201 (prod + lab, inner double escapes in LaTeX) and RC-202 (resolved by unit C).
+  - New production defect: RC-205 (the embed snippet renders empty).
+  - New lab item: RC-206 (the transformer's `ock(` heuristic, fixed in production).
+  - Suspected or low, upstream: RC-203, RC-204, RC-207 and RC-208.
+- **Not done:** the lab web image is not rebuilt, so nothing is deployed.
+
 ## 2026-11-18: ingestor recreated on unit 7b; P1 step 6 PASS; throwaway deleted; unit 7 P1 closed
 
 Evidence: `audits/unit7b_upstream_usable_20261117/p1_u7b/`: `p1_u7b_step6.sh`, `step6/p1_u7b_step6.out`,

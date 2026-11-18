@@ -3792,3 +3792,43 @@ Design `audits/unit7b_upstream_usable_20261117/design.md` §1, §1.5, §2 (sol r
 - Pins: `models` `TestHFRuntime*` (huggingface_runtime_test.go); `service`
   `TestResolveTenantModelCarriesRuntimeFields`; `config` `TestForkSidecarEmbeddingRuntimeEndpoints`; `cmd`
   `TestInitForkModeInstallsRuntimeEndpoints`; `forkmode` `TestOnIsTrueOnlyWhenDecidedOn`.
+
+## L67 — `preprocessLaTeX` keeps the fork's delimiter handling (register RC-192 unit B, 2026-11-18)
+
+Design `audits/rc192_web_jest_20261118/units.md` "Unit B" (sol SHIP).
+
+- Fork behaviour in an upstream file: `web/src/utils/chat.ts` `preprocessLaTeX` is ragflow_p1's form (fork
+  `4c682b97c`):
+  - one generic collapse `/\\{2,}([[\]()])/g` before the entity decode;
+  - lazy `BLOCK_MATH_RE` and `INLINE_MATH_RE` without upstream's `(?<![a-zA-Z])` lookbehind. The lookbehind never
+    protected `\right]` or `\big)`: their bracket follows a letter, not a backslash. It did break every formula that
+    ends in a letter or a command;
+  - `normalizeEquation`: trim only an equation without a backslash.
+- An upstream change to these lines is merged onto this form, not taken over it.
+  - Keep upstream's other helpers in the file (for example `decodeAngleBracketEntities`, #21055).
+- Known, pinned on purpose: a double-escaped formula keeps its inner commands doubled (register RC-201).
+- Pins: `web/src/utils/__tests__/chat.test.ts` `preprocessLaTeX` block, one per input shape:
+  - letter or command end;
+  - trim and padding;
+  - 3 and 4 backslashes;
+  - #13134 (`\right]`, `\big)`);
+  - multiple equations.
+
+## L68 — `HighLightMarkdown` sanitizes the parsed tree only; no string-level DOMPurify pass (register RC-202/RC-205, 2026-11-18)
+
+Design `audits/rc192_web_jest_20261118/units.md` "Unit C amendment". This deliberately deviates from ragflow_p1.
+
+- `web/src/components/highlight-markdown/index.tsx` passes `preprocessLaTeX(children)` to `Markdown` unchanged.
+  The rehype plugins are `rehypeRaw`, then `RehypeSanitizeAssistantMarkdown`, then `rehypeKatex`.
+- Do not port ragflow_p1's `DOMPurify.sanitize` string pass (`bd14c4698`):
+  - it predates upstream's tree sanitizer (`c7f22d49c`, GHSA-jv5f-3mqh-cxwf);
+  - it strips HTML inside code fences. The embed dialog's snippet renders empty (RC-205, a production defect).
+- An upstream change to the plugin list keeps the allow-list after `rehypeRaw` and before `rehypeKatex`.
+- Executable check: `node audits/rc192_web_jest_20261118/pipeline_replay.mjs <repo root> <web/node_modules>` must
+  print `XSS_SURVIVORS=0 CODE_TEXT_LOST=0` (exit 0).
+  - It loads the real `MarkdownSanitizeSchema`, `MarkdownRemarkPlugins` and `preprocessLaTeX` from `web/src`.
+  - Re-run it after any change to those files.
+  - Also re-run it after an upgrade of react-markdown, rehype-raw, rehype-sanitize, hast-util-sanitize or
+    rehype-katex.
+- Pins: `web/src/components/highlight-markdown/__tests__/index.test.tsx` (plugin order; code text unchanged;
+  entities decoded before parsing).
