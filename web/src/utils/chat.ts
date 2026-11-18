@@ -122,34 +122,37 @@ export function mergeAnswerChunk(
 // Preprocess LaTeX equations to be rendered by KaTeX
 // ref: https://github.com/remarkjs/react-markdown/issues/785
 //
-// Delimiter matching: we only treat \] and \) as block/inline endings when they
-// are not part of a LaTeX command (e.g. \right], \big), \left)). Use a negative
-// lookbehind (?<![a-zA-Z]) so that \] or \) preceded by a letter (command name)
-// is not considered the closing delimiter. Use greedy matching so we match up to
-// the last valid delimiter and avoid cutting at the first \] or \) inside the
-// equation (e.g. \frac{1}{|y|} or \right]).
+// Delimiters: a run of two or more backslashes before a bracket or paren is
+// first collapsed to one, so \\( and \\\( both become \(. The equation is then
+// captured lazily up to the first closing \] or \). A command such as \right]
+// or \big) is not a delimiter, because a letter, not a backslash, precedes its
+// bracket. Any formula may end in a letter or a command (\(\alpha\)). An
+// escaped markdown paren such as \(note\) is converted to math as well.
+//
+// An equation without a backslash is trimmed; one with a command keeps its
+// padding.
 
-const BLOCK_MATH_RE = /\\\[([\s\S]*?)(?<![a-zA-Z])\\\]/g;
-const INLINE_MATH_RE = /\\\(([\s\S]*?)(?<![a-zA-Z])\\\)/g;
+const BLOCK_MATH_RE = /\\\[([\s\S]*?)\\\]/g;
+const INLINE_MATH_RE = /\\\(([\s\S]*?)\\\)/g;
+
+const normalizeEquation = (equation: string) =>
+  equation.includes('\\') ? equation : equation.trim();
 
 export const preprocessLaTeX = (content: string) => {
   const normalizedContent = content
-    .replace(/\\\\\[/g, '\\[')
-    .replace(/\\\\\(/g, '\\(')
-    .replace(/\\\\\]/g, '\\]')
-    .replace(/\\\\\)/g, '\\)')
+    .replace(/\\{2,}([[\]()])/g, '\\$1')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
   const blockProcessedContent = normalizedContent.replace(
     BLOCK_MATH_RE,
-    (_, equation) => `$$${equation}$$`,
+    (_, equation) => `$$${normalizeEquation(equation)}$$`,
   );
 
   const inlineProcessedContent = blockProcessedContent.replace(
     INLINE_MATH_RE,
-    (_, equation) => `$${equation}$`,
+    (_, equation) => `$${normalizeEquation(equation)}$`,
   );
 
   return inlineProcessedContent;

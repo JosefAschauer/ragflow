@@ -93,8 +93,10 @@ describe('preprocessLaTeX', () => {
   });
 
   it('handles double-escaped inline LaTeX', () => {
+    // Only the delimiters are un-escaped; the command keeps its doubled
+    // backslash, which KaTeX renders as a row break (register RC-201).
     expect(preprocessLaTeX('\\\\(\\\\Delta = b^2\\\\)')).toBe(
-      '$\\Delta = b^2$',
+      '$\\\\Delta = b^2$',
     );
   });
 
@@ -112,6 +114,39 @@ describe('preprocessLaTeX', () => {
 
   it('passes through already correct single-escaped delimiters unchanged', () => {
     expect(preprocessLaTeX('\\(x = 1\\)')).toBe('$x = 1$');
+  });
+
+  it('converts an inline formula ending in a letter', () => {
+    expect(preprocessLaTeX(String.raw`\(a+b\)`)).toBe('$a+b$');
+  });
+
+  it('converts a block formula ending in a letter', () => {
+    expect(preprocessLaTeX(String.raw`\[y\]`)).toBe('$$y$$');
+  });
+
+  it('converts a formula ending in a command', () => {
+    expect(preprocessLaTeX(String.raw`\(\alpha\)`)).toBe(String.raw`$\alpha$`);
+  });
+
+  it('keeps the padding of a formula that contains a command', () => {
+    expect(preprocessLaTeX(String.raw`\( \alpha \)`)).toBe(
+      String.raw`$ \alpha $`,
+    );
+  });
+
+  it.each([
+    ['3 backslashes inline', String.raw`\\\(z\\\)`, '$z$'],
+    ['3 backslashes block', String.raw`\\\[z\\\]`, '$$z$$'],
+    ['4 backslashes inline', String.raw`\\\\(z\\\\)`, '$z$'],
+    ['4 backslashes block', String.raw`\\\\[z\\\\]`, '$$z$$'],
+  ])('collapses %s before a delimiter', (_shape, content, expected) => {
+    expect(preprocessLaTeX(content)).toBe(expected);
+  });
+
+  it('handles multiple inline equations', () => {
+    expect(preprocessLaTeX(String.raw`\( a \) and \( b \)`)).toBe(
+      '$a$ and $b$',
+    );
   });
 });
 
