@@ -29,7 +29,7 @@ class _FakeAnswerModel:
         self._verdict = verdict
         self.calls = 0
 
-    async def async_chat(self, system_prompt, history, gen_conf):
+    async def async_chat(self, system_prompt, history, gen_conf, **_kwargs):
         self.calls += 1
         return self._verdict
 
@@ -281,7 +281,7 @@ class _CapturingAnswerModel:
         self._response = response
         self.prompts: list[str] = []
 
-    async def async_chat(self, system_prompt, history, gen_conf):
+    async def async_chat(self, system_prompt, history, gen_conf, **_kwargs):
         self.prompts.append(system_prompt)
         return self._response
 

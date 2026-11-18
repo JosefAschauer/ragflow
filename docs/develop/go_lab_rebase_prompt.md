@@ -17,8 +17,9 @@ as possible. Diverge from upstream only by an operator decision recorded here.
 
 ## L1 — The vendored fork source stays byte-identical
 
-`vision_sidecar/vendor/` must match `vision_sidecar/manifest.json`, which records
-fork commit `d0cfeec38` (invariant 171; first vendored at `3ce39fb67`, then `2d3c63ea4`). Never edit a vendored algorithm to make an integration
+`vision_sidecar/vendor/` must match `vision_sidecar/manifest.json`. The manifest records the base fork commit
+(`source_head`, `22bb64331` since the r36 re-vendor; first vendored at `3ce39fb67`) and, in format 2, the fork commit of
+every file (per-file updates such as RC-135 and RC-144 sit ahead of the base; L71). Never edit a vendored algorithm to make an integration
 pass. Adapt it in `canonical_bootstrap.py` or `canonical.py` instead. Never
 re-copy from `/home/jo/rf/ragflow_p1`. Never import or mount that tree at
 runtime.
@@ -3869,3 +3870,27 @@ Evidence `audits/rc206_jest_transformer_20261118/README.md`.
     one pin.
   - `web/src/components/pipeline-operator-tabs/parser-config-validation.test.ts`: it mocks only `mermaid`, reaches
     `src/lib/editor/plugins/floating-selection-toolbar.tsx`, and fails under the `ock(` transformer.
+
+## L71 — RC-144 is in the lab as a per-file vendor closure at fork `488e7379c` (operator, 2026-11-18)
+
+Record `audits/rc144_lab_port_20261118/port.md`; review `review_sol_plan.md` (SHIP WITH FIXES, folded).
+
+- Operator decision for this fork commit (L1: each re-copied production commit needs one): "the fix needs to be
+  in". RC-144 is production's runaway-repetition stop, `5077773b8` plus its follow-up `488e7379c`.
+- 34 vendored files sit at `488e7379c` over base `22bb64331`. RC-144 builds on fork drift (call-kind labels, slices
+  A, S-B and S-C, the inv-231 evidence units), so a hand patch onto the base is not possible. The closure is the
+  set of files that `vendor_tool update --path` needed, plus what the static-import check cannot see:
+  - test-to-test imports;
+  - tests that pin a moved module's old behaviour;
+  - prompt content coupled to moved code (`vision_multimodal_grounding.md` rule 23);
+  - `follow_up.py` with `prior_section_unit_header.md`, found by a delta-debugging reduction over the full fork
+    overlay.
+- Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (all 34 at `RC144_COMMIT`), plus the vendored RC-144
+  tests: `test_chat_model_rc144_stop.py`, `test_text_repetition_rc144.py` and `test_rc144_answer_sites.py`.
+- The lab harness pins vendored line numbers. `harness/q1e_prod_retrieval.py` names the `llm_service.py` usage
+  lines (now 259/265/348/367/415), and `test_q1e_prod.py` asserts them. A vendor update that moves those lines must
+  move the pins in the same change.
+- On a re-vendor or whole-tree update, keep these 34 files at `488e7379c` or later. Moving the base past
+  `488e7379c` makes them plain base entries.
+- Only `OpenAI_APIChat` opts in to the in-attempt stop (production's limitation). The lab answer models (TCM's
+  `qwen…@OpenAI-API-Compatible`, `lab-chat-stub`) resolve to it.

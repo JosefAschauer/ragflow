@@ -67,13 +67,11 @@ from api.db.services.vision_pipeline import (
     _grounder_slots_in_range,
     _grounding_image_limit_for,
     _grounding_max_calls,
-    _group_image_specs_by_candidate,
     _multimodal_evidence_summary,
     _fallback_evidence_blocks,
     _parse_grounded_regions,
     _reassign_explicit_evidence_to_owner,
-    _partition_image_specs_into_batches,
-    _select_grounding_regions,
+    admit_units,
     _multimodal_locator_text_budget,
     _multimodal_locator_text_from_source_chunks,
     _multimodal_supporting_text,
@@ -455,6 +453,22 @@ def test_grounder_slots_in_range():
     assert _grounder_slots_in_range("", 3) is True
 
 
+def _engine_calls(specs, *, per_call_budget, region_budget=None, regions_per_batch=0):
+    """The image calls of the fragmented route (invariant 231, B2b-2a: admission by unit, fragments, packs) over
+    unit-tagged `specs`, one singleton unit per chunk index, as `[[spec, ...] per image call]`."""
+    from api.db.services.evidence_units import EvidenceUnit
+    from api.db.services.grounding_fragments import cut_fragments, pack_fragments
+
+    indices = list(dict.fromkeys(s["chunk_index"] for s in specs))
+    units = [EvidenceUnit(id=f"u{i}", kind="singleton", indices=(i,), member_ids=(f"c{i}",), expected_ids=(f"c{i}",),
+                          rank=rank, score=None, scored=False) for rank, i in enumerate(sorted(indices))]
+    tagged = [dict(s, unit_id=f"u{s['chunk_index']}", members=[s["chunk_index"]]) for s in specs]
+    admitted, _, _ = admit_units(tagged, units, region_budget=region_budget or len(units) or 1)
+    plan = cut_fragments(units, admitted, per_call_budget, float("inf"), member_text={})
+    pack_fragments(plan, regions_per_batch=regions_per_batch, per_call_budget=per_call_budget)
+    return [[admitted[s] for s, _ in f.specs] for f in plan.fragments if f.is_image]
+
+
 @pytest.mark.p2
 def test_partition_respects_candidate_boundaries_and_budget():
     # 5 images across 3 candidates: chunk 0 (2 imgs), chunk 1 (1), chunk 2 (2).
@@ -465,72 +479,43 @@ def test_partition_respects_candidate_boundaries_and_budget():
         {"chunk_index": 2, "page_num": 30},
         {"chunk_index": 2, "page_num": 31},
     ]
-    uris = [f"data:img{i}" for i in range(5)]
-    batches = _partition_image_specs_into_batches(specs, uris, per_call_budget=3)
-    # Greedy: [c0(2)+c1(1)=3], then [c2(2)]. Candidate 0 never split.
-    assert [[s["chunk_index"] for s in b[0]] for b in batches] == [[0, 0, 1], [2, 2]]
-    assert [b[1] for b in batches] == [["data:img0", "data:img1", "data:img2"], ["data:img3", "data:img4"]]
-    # Each batch's specs and uris stay 1:1 and aligned.
-    for bspecs, buris in batches:
-        assert len(bspecs) == len(buris)
+    calls = _engine_calls(specs, per_call_budget=3)
+    # Greedy by whole unit: [c0(2)+c1(1)=3], then [c2(2)]. Candidate 0 never split.
+    assert [[s["chunk_index"] for s in call] for call in calls] == [[0, 0, 1], [2, 2]]
+    assert [[s["page_num"] for s in call] for call in calls] == [[10, 11, 20], [30, 31]]
 
 
 @pytest.mark.p2
 def test_partition_groups_non_contiguous_candidate_images_before_batching():
-    """Candidate images can arrive interleaved by page.
-
-    `_build_prompt_image_specs` emits page/crop/continuation slots in prompt
-    image-stack order, which can be page-major across chunks. Batching must
-    regroup by `chunk_index` before packing, otherwise candidate 0's page and
-    continuation can be split across different VLM calls.
-    """
+    """Candidate images can arrive interleaved by page; admission regroups them by unit (rank order) before the
+    fragments are cut, so candidate 0's page and continuation never split across different VLM calls."""
     specs = [
         {"chunk_index": 0, "page_num": 10},
         {"chunk_index": 1, "page_num": 20},
         {"chunk_index": 0, "page_num": 11},
         {"chunk_index": 1, "page_num": 21},
     ]
-    uris = ["c0p10", "c1p20", "c0p11", "c1p21"]
 
-    batches = _partition_image_specs_into_batches(specs, uris, per_call_budget=2)
+    calls = _engine_calls(specs, per_call_budget=2)
 
-    assert [[s["chunk_index"] for s in b[0]] for b in batches] == [[0, 0], [1, 1]]
-    assert [b[1] for b in batches] == [["c0p10", "c0p11"], ["c1p20", "c1p21"]]
-
-
-@pytest.mark.p2
-def test_group_image_specs_by_candidate_preserves_first_seen_candidate_order():
-    specs = [
-        {"chunk_index": 2, "page_num": 30},
-        {"chunk_index": 0, "page_num": 10},
-        {"chunk_index": 2, "page_num": 31},
-        {"chunk_index": 0, "page_num": 11},
-        {"page_num": 99},  # no chunk_index: stays as its own singleton unit
-    ]
-    uris = ["c2a", "c0a", "c2b", "c0b", "free"]
-
-    grouped = _group_image_specs_by_candidate(specs, uris)
-
-    assert [[s.get("chunk_index") for s in unit_specs] for unit_specs, _ in grouped] == [
-        [2, 2],
-        [0, 0],
-        [None],
-    ]
-    assert [unit_uris for _, unit_uris in grouped] == [["c2a", "c2b"], ["c0a", "c0b"], ["free"]]
+    assert [[(s["chunk_index"], s["page_num"]) for s in call] for call in calls] == [
+        [(0, 10), (0, 11)], [(1, 20), (1, 21)]]
 
 
 @pytest.mark.p2
-def test_partition_never_splits_an_oversized_candidate():
-    # Candidate 0 alone has 3 images but budget is 2 — it must NOT be split.
-    specs = [{"chunk_index": 0}, {"chunk_index": 0}, {"chunk_index": 0}, {"chunk_index": 1}]
-    uris = ["a", "b", "c", "d"]
-    batches = _partition_image_specs_into_batches(specs, uris, per_call_budget=2)
-    assert [[s["chunk_index"] for s in b[0]] for b in batches] == [[0, 0, 0], [1]]
+def test_partition_fragments_an_oversized_candidate_within_the_cap():
+    """Invariant 231 (G18, P19; replaces "an oversized candidate gets its own over-full batch"): candidate 0 has 3
+    images and the cap is 2: it is cut into consecutive fragments at the cap, every image sent, none dropped."""
+    specs = [{"chunk_index": 0, "page_num": p} for p in (1, 2, 3)] + [{"chunk_index": 1, "page_num": 9}]
+    calls = _engine_calls(specs, per_call_budget=2)
+    assert all(len(call) <= 2 for call in calls)
+    assert sorted((s["chunk_index"], s["page_num"]) for call in calls for s in call) == [(0, 1), (0, 2), (0, 3), (1, 9)]
+    assert [[s["chunk_index"] for s in call] for call in calls] == [[0, 0], [0, 1]]
 
 
 @pytest.mark.p2
 def test_partition_empty_returns_empty():
-    assert _partition_image_specs_into_batches([], [], per_call_budget=4) == []
+    assert _engine_calls([], per_call_budget=4) == []
 
 
 @pytest.mark.p2
@@ -720,13 +705,13 @@ def test_reassign_explicit_does_not_cross_documents_on_the_same_page_number():
 def test_partition_caps_regions_per_batch():
     # Slice 3: 4 single-image candidates. With max_regions_per_batch they split by region
     # count even though they'd all fit the image budget — e.g. 1 region/batch for testing.
+    # Invariant 231 (B2b-0): `regions_per_batch` counts units per call.
     specs = [{"chunk_index": i} for i in range(4)]
-    uris = [f"u{i}" for i in range(4)]
-    one = _partition_image_specs_into_batches(specs, uris, per_call_budget=10, max_regions_per_batch=1)
-    assert len(one) == 4 and all(len(b[0]) == 1 for b in one)
-    two = _partition_image_specs_into_batches(specs, uris, per_call_budget=10, max_regions_per_batch=2)
+    one = _engine_calls(specs, per_call_budget=10, regions_per_batch=1)
+    assert len(one) == 4 and all(len(call) == 1 for call in one)
+    two = _engine_calls(specs, per_call_budget=10, regions_per_batch=2)
     assert len(two) == 2
-    auto = _partition_image_specs_into_batches(specs, uris, per_call_budget=10, max_regions_per_batch=0)
+    auto = _engine_calls(specs, per_call_budget=10, regions_per_batch=0)
     assert len(auto) == 1  # 0 = pack by image budget as before
 
 
@@ -774,22 +759,21 @@ def test_select_grounding_regions_counts_regions_not_images():
         + [{"chunk_index": 2}]
         + [{"chunk_index": 3}] * 5
     )
-    uris = [f"u{i}" for i in range(len(specs))]
-    # region_budget=3 -> top 3 REGIONS (c0,c1,c2); c3 excluded even though images remain.
-    sel_specs, sel_uris = _select_grounding_regions(specs, uris, region_budget=3, per_call_budget=4)
+    # region_budget=3 -> top 3 REGIONS (c0,c1,c2) by unit (admit_units); c3 excluded even though images remain.
+    sel_specs = [s for call in _engine_calls(specs, per_call_budget=4, region_budget=3) for s in call]
     assert sorted({s["chunk_index"] for s in sel_specs}) == [0, 1, 2]
-    assert len(sel_specs) == len(sel_uris) == 4  # c0(2)+c1(1)+c2(1); c0's page+crop kept together
+    assert len(sel_specs) == 4  # c0(2)+c1(1)+c2(1); c0's page+crop kept together
 
 
 @pytest.mark.p2
-def test_select_grounding_regions_mega_candidate_guard():
-    # c3 alone has 5 images but per_call_budget is 3 — it must be capped, not split-blocked.
-    specs = [{"chunk_index": 0}] + [{"chunk_index": 3}] * 5
-    uris = [f"u{i}" for i in range(len(specs))]
-    sel_specs, sel_uris = _select_grounding_regions(specs, uris, region_budget=4, per_call_budget=3)
-    c3 = [s for s in sel_specs if s["chunk_index"] == 3]
-    assert len(c3) == 3  # capped from 5 to per_call_budget
-    assert len(sel_specs) == len(sel_uris)  # specs/uris stay 1:1 after the cap
+def test_select_grounding_regions_admits_a_mega_candidate_whole_and_fragments_it():
+    """Invariant 231 (G17, P19; replaces the mega-candidate guard): c3 alone has 5 images and the cap is 3: it is
+    admitted whole and fragmented at the cap, no trailing image cut."""
+    specs = [{"chunk_index": 0}] + [{"chunk_index": 3, "page_num": p} for p in range(5)]
+    calls = _engine_calls(specs, per_call_budget=3, region_budget=4)
+    c3 = [s for call in calls for s in call if s["chunk_index"] == 3]
+    assert [s["page_num"] for s in c3] == [0, 1, 2, 3, 4]
+    assert all(len(call) <= 3 for call in calls)
 
 
 @pytest.mark.p2
@@ -802,15 +786,14 @@ def test_partition_keeps_a_chunks_page_and_region_crops_in_one_batch():
         {"chunk_index": 0, "page_num": 10, "scope": "region"},  # crop of same candidate
         {"chunk_index": 1, "page_num": 20, "scope": "region"},
     ]
-    uris = ["page0", "crop0", "region1"]
-    batches = _partition_image_specs_into_batches(specs, uris, per_call_budget=2)
+    batches = _engine_calls(specs, per_call_budget=2)
     # Candidate 0 (page+region) is one unit -> first batch; candidate 1 -> second.
-    assert [[s["chunk_index"] for s in b[0]] for b in batches] == [[0, 0], [1]]
+    assert [[s["chunk_index"] for s in b] for b in batches] == [[0, 0], [1]]
     # The page+region of candidate 0 are NOT split across batches.
-    first_batch_scopes = [s["scope"] for s in batches[0][0]]
+    first_batch_scopes = [s["scope"] for s in batches[0]]
     assert first_batch_scopes == ["page", "region"]
     # Region scope preserved end-to-end.
-    assert batches[1][0][0]["scope"] == "region"
+    assert batches[1][0]["scope"] == "region"
 
 
 # ---------------------------------------------------------------------------

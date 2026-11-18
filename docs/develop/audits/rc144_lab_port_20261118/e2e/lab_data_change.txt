@@ -1,0 +1,1 @@
+2026-11-18 lab data change: tenant_model 1cf6ecad1ad44b63bcb27cc5ff033f37 (lab-chat-stub, tenant 18ae692a) model_type 1 -> 9 (chat+image2text) for the RC-144 E3 stub grounding turn. Revert: set model_type=1.

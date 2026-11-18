@@ -1332,7 +1332,7 @@ def test_selected_prompt_image_ids_preserve_order_and_limit():
         {"page_num": 7, "expansion_image_id": "page-7"},
     ]
 
-    selected = dialog_service._selected_prompt_image_ids(chunks, max_images=2)
+    selected = dialog_service._selected_prompt_image_ids(chunks, max_units=2)
 
     assert selected == ["page-5", "page-6"]
 
@@ -1689,7 +1689,7 @@ def test_preserve_grounded_reference_labels_repairs_dropped_fig_label_without_in
         ledger,
     )
 
-    assert "Fig. 6 [ID:6]" in answer
+    assert "(Fig. 6) [ID:6]" in answer
     assert "Pericardium 6 [ID:6]" not in answer
 
 
@@ -1726,7 +1726,7 @@ def test_repair_grounded_citation_alignment_replaces_wrong_valid_id_before_label
     )
     answer = dialog_service._preserve_grounded_reference_labels(answer, ledger)
 
-    assert answer == "Feng Shi Pian and Feng Shi Xiao Tong Pian are listed as formulas Fig. 24 [ID:4]."
+    assert answer == "Feng Shi Pian and Feng Shi Xiao Tong Pian are listed as formulas (Fig. 24) [ID:4]."
     assert cited == {4}
 
 
@@ -1799,7 +1799,7 @@ def test_preserve_grounded_reference_labels_selects_matching_label_from_multi_la
         ledger,
     )
 
-    assert answer == "Gui Pi Wan is listed under a separate deficiency pattern Fig. 23 [ID:1]."
+    assert answer == "Gui Pi Wan is listed under a separate deficiency pattern (Fig. 23) [ID:1]."
 
 
 @pytest.mark.p2
@@ -3749,6 +3749,6 @@ def test_finalize_attributed_citations_collapses_before_restoring_artifact_label
         ledger,
     )
 
-    assert answer == "BL-15 helps sleep Table 17.1 [ID:1]."
+    assert answer == "BL-15 helps sleep (Table 17.1) [ID:1]."
     assert answer.count("Table 17.1") == 1
     assert answer.count("[ID:1]") == 1

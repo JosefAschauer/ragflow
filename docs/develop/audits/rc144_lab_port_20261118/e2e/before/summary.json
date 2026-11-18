@@ -1,0 +1,182 @@
+{
+ "phase": "before",
+ "e3_chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-18T22:54:55Z",
+ "cases": {
+  "E1_plain": {
+   "status": 200,
+   "seconds": 58.4,
+   "answer_chars": 88,
+   "loop_units_in_answer": 1,
+   "answer_tail": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps.",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps.\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \"content\": \"\\nSpleen Pi controls the digestion of food and is responsible for the intake ",
+   "stub_begin": "{\"run\": \"rc144-before-e1-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e1-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e1-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"d10d7839df9a6fe0862119153c7bf17ecf2f2ca9ee70998a786102136ce644f6\", \"seconds\": 58.6}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ]
+  },
+  "E1_stream": {
+   "status": 200,
+   "seconds": 41.0,
+   "answer_chars": 88,
+   "loop_units_in_answer": 1,
+   "answer_tail": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps.",
+   "body_tail": "roximately): 21  \\n  - Token speed: 3/s\", \"created_at\": 1795042595.478377, \"final\": true, \"audio_binary\": null, \"id\": \"8a9b9a0a2e574d2ebc0fb381766bfeaa\", \"session_id\": \"f40207c2df82439086ed704705cf29ca\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_begin": "{\"run\": \"rc144-before-e1-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e1-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e1-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"f207c1762b9946bfe11dfb7d8c525b0a9ecf25e22950b8e3e5d29d64762d2825\", \"seconds\": 41.2}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ]
+  },
+  "E2_plain": {
+   "status": 200,
+   "seconds": 39.1,
+   "answer_chars": 91,
+   "loop_units_in_answer": 0,
+   "answer_tail": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half.",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half.\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \"content\": \"\\nSpleen Pi controls the digestion of food and is responsible for the inta",
+   "stub_begin": "{\"run\": \"rc144-before-e2-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e2-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e2-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"e5fc66002ff270fc2093d210cfc645d9a405cc977a79797b11d69fac701e8515\", \"seconds\": 39.4}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ]
+  },
+  "E2_stream": {
+   "status": 200,
+   "seconds": 39.5,
+   "answer_chars": 91,
+   "loop_units_in_answer": 0,
+   "answer_tail": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half.",
+   "body_tail": "roximately): 23  \\n  - Token speed: 5/s\", \"created_at\": 1795042674.948544, \"final\": true, \"audio_binary\": null, \"id\": \"b508d62995e6445ba2feae066e07db8e\", \"session_id\": \"f489084c46c14d8cbd9ada8812698b17\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_begin": "{\"run\": \"rc144-before-e2-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e2-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e2-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"19bdd6510ec4925d2f170ffe0123eb376365ce15d1b9099054555f707accf259\", \"seconds\": 39.7}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ]
+  },
+  "E3_plain": {
+   "status": 200,
+   "seconds": 2.2,
+   "answer_chars": 59,
+   "loop_units_in_answer": 0,
+   "answer_tail": "Sorry! No relevant content was found in the knowledge base!",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"Sorry! No relevant content was found in the knowledge base!\", \"reference\": {\"total\": 100, \"chunks\": [{\"id\": \"a447227a870cb5ab\", \"content\": \"\", \"page_num\": 71, \"vision_scope\": \"region\", \"source_pdf_sha256\": \"adf7ca36c5d51a4064a6ea697e436196149a719",
+   "stub_begin": "{\"run\": \"rc144-before-e3-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e3-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e3-plain.bodies.jsonl\", \"requests\": 2, \"hits\": 2, \"misses\": 0, \"statuses\": {\"200\": 2}, \"kinds\": {\"batch\": 2}, \"distinct_hashes\": 2, \"multiset_sha256\": \"547029e6a3d202de750e18a7f5383760ab17d6815aed43fa5b659d88368a80d9\", \"seconds\": 2.4}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ]
+   ]
+  },
+  "E3_stream": {
+   "status": 200,
+   "seconds": 1.7,
+   "answer_chars": 59,
+   "loop_units_in_answer": 0,
+   "answer_tail": "Sorry! No relevant content was found in the knowledge base!",
+   "body_tail": "ndidate_window\"}, \"prompt\": \"\\n\\n### Query:\\nHow is a major scale built?\", \"audio_binary\": null, \"final\": true, \"id\": \"f0eb2bbaf82744d38b2e53ee0d3cb392\", \"session_id\": \"7dc32a4c460341169171d7de697f02d6\", \"chat_id\": \"4fd968f6552d4a44b20d842b8af51aa1\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_begin": "{\"run\": \"rc144-before-e3-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-before-e3-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-before-e3-stream.bodies.jsonl\", \"requests\": 2, \"hits\": 2, \"misses\": 0, \"statuses\": {\"200\": 2}, \"kinds\": {\"batch\": 2}, \"distinct_hashes\": 2, \"multiset_sha256\": \"547029e6a3d202de750e18a7f5383760ab17d6815aed43fa5b659d88368a80d9\", \"seconds\": 1.9}",
+   "repetition_notice": false,
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ]
+   ]
+  }
+ },
+ "ended": "2026-11-18T22:58:00Z"
+}

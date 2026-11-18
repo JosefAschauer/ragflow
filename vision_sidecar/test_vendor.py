@@ -15,6 +15,8 @@ import vendor_tool as vendor
 
 BASE_COMMIT = "22bb643314478d4399b6a19b410c611ae38dfbf5"
 RC135_COMMIT = "20f1a44f6ec4763abce955b5fe8349f37ab953a8"
+# the RC-144 port (docs/develop/audits/rc144_lab_port_20261118/port.md): its closure at the fork's follow-up commit
+RC144_COMMIT = "488e7379ca3101a80f0790d9bd8e33e500ca6735"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -131,6 +133,74 @@ class VendorTests(unittest.TestCase):
             RC135_COMMIT, "9d82d00fd61703025c30c5067db3c8af7bb4cb0a4c4655ed56b477fbc721eb0f"),
         "test/unit_test/rag/utils/test_symbol_lexicon.py": (
             RC135_COMMIT, "133c4a61e11d624721766ca8e35d0253b3f12187abc84750eff80cf64ef66544"),
+        "api/db/services/answer_faithfulness.py": (
+            RC144_COMMIT, "bcebcb5a27607b2e260bb584c3782ace899ac3bc9f3bfa39c59cd4b58731f066"),
+        "api/db/services/citation_attribution.py": (
+            RC144_COMMIT, "4713c2a7738c3ff9b85b1de191c35e46c76c089b5d34050c69b526a8bb053db4"),
+        "api/db/services/dialog_service.py": (
+            RC144_COMMIT, "2baa8fbbe9579864c8cd3ced188a8e2e20a217fb401eb43186fad665653ec58f"),
+        "api/db/services/evidence_units.py": (
+            RC144_COMMIT, "e7450743564002bfced2088c23969860eb9c27d629c5ab0a9fadc994e3fa2656"),
+        "api/db/services/follow_up.py": (
+            RC144_COMMIT, "7569affccfea7b0fd6abb374180a04b9c33032b4e2cc10aac83d38df88e68f1c"),
+        "api/db/services/grounding_fragments.py": (
+            RC144_COMMIT, "e6411f3386e8cd8986384bf638a0fb05e29675436968918c83091752daf9c0d2"),
+        "api/db/services/grounding_waves.py": (
+            RC144_COMMIT, "5148e6ac651c7647ea7d8cce3020562535364c8d435a4a81fc065b30e2f45592"),
+        "api/db/services/llm_service.py": (
+            RC144_COMMIT, "6db8166dfc32bbdaafeb5a7ec3002ebe7273748f2d42fe249f529641df783ef9"),
+        "api/db/services/section_evidence.py": (
+            RC144_COMMIT, "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"),
+        "api/db/services/vision_pipeline.py": (
+            RC144_COMMIT, "12a20edaffe89ca9aea43305969e8f42b1b2083dbc4b883c0f0710aa3ff8f1d9"),
+        "common/llm_call_kind.py": (
+            RC144_COMMIT, "629826c848c4b4c9ad329c295b34798210326de168c8c8a2d73cd756b35b6d6e"),
+        "common/text_repetition.py": (
+            RC144_COMMIT, "d910ecb7ba1facbb9d5e2e5b727e1658899f6c2b41a82b2e48f452859100d850"),
+        "common/token_utils.py": (
+            RC144_COMMIT, "a9d361b6f0438bb499e2f50aac7c1cadc0e657f40efc20dbb803845152c417f4"),
+        "rag/llm/chat_model.py": (
+            RC144_COMMIT, "17190ab8fbe20e79ece3949f6604265406beeec5a88166b1908a7de4fab91f2c"),
+        "rag/prompts/generator.py": (
+            RC144_COMMIT, "03db47c0188e8c3e39f80318af7d2b82db1227fd6f46651cf029f4929da17ce3"),
+        "rag/prompts/grounder_unit_locator.md": (
+            RC144_COMMIT, "4fc51ed8bcdc3a1576dc7572167c97d03cea5411753df7e38795959a31c6bb8f"),
+        "rag/prompts/prior_section_unit_header.md": (
+            RC144_COMMIT, "e88197d02d3161b96ede73a38af34024b207a3297f3726e824a6cae3c52e91da"),
+        "rag/prompts/section_note_units.md": (
+            RC144_COMMIT, "2b690471a4480b5e670648ebab62fac5e2c8e83ab1bd90cbdc8a4961793f674f"),
+        "rag/prompts/section_unit_block.md": (
+            RC144_COMMIT, "9399729096a820b67a9118ff7c8333ed0755eb4563d84722f1381a5b2042cfa1"),
+        "rag/prompts/vision_multimodal_grounding.md": (
+            RC144_COMMIT, "efc5300c468e4c8ac84ff702da0a1a0cf97640c0d2bacc1fa15193d5257181de"),
+        "test/unit_test/api/db/services/test_answer_faithfulness.py": (
+            RC144_COMMIT, "31b6ca9a974faf2b64ba9ee5cd966dd231ed7ca36d835fe25b91cb821615b5b7"),
+        "test/unit_test/api/db/services/test_citation_attribution.py": (
+            RC144_COMMIT, "4eaf089ddb2fd17bf2af536c331d60aae42bd275261313c903ee10ee3012376e"),
+        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
+            RC144_COMMIT, "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
+        "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
+            RC144_COMMIT, "35217e5a9d7c5f4361f0f51b81ca923c969a140baa792754c1d256787c9a7945"),
+        "test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py": (
+            RC144_COMMIT, "6ea55eb7cb1f0f5f73dd09ac63bed7c413563f22e2677c59c98bf35e40d02c52"),
+        "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py": (
+            RC144_COMMIT, "177ac05dc46b5195af3ec4e029df7267019c30c542b2ae6316c370065848184e"),
+        "test/unit_test/api/db/services/test_grounding_route_inv231.py": (
+            RC144_COMMIT, "33ef1d96eff7a1ddb7aea177beb20f6208c214fbdecb41c4e6b6b448c309a0f5"),
+        "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": (
+            RC144_COMMIT, "b19afd3f54e4a7cb849cc98a8b3374c07a6a15757e96ef2be7ecc5ed7dab4d89"),
+        "test/unit_test/api/db/services/test_rc144_answer_sites.py": (
+            RC144_COMMIT, "85bfb14dfc1aea622c85c7bcc3ea126140fea2da587b0b38f13695addca06ae5"),
+        "test/unit_test/api/db/services/test_section_evidence.py": (
+            RC144_COMMIT, "bcecc9ca64846d0f0367503eff0c7c65e66d43b8bdba08ccbecdb1077a3791a4"),
+        "test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py": (
+            RC144_COMMIT, "1ec34de89c130163960658e57dc677cee9ab544b70d68b861605fd1be430be4c"),
+        "test/unit_test/common/test_text_repetition_rc144.py": (
+            RC144_COMMIT, "d2aa91671f564b6c6414bb75f34adf12a5a94a1ebac2440273a3eadea891cb8d"),
+        "test/unit_test/rag/llm/test_chat_model_rc144_stop.py": (
+            RC144_COMMIT, "4223ae01c2567ff9c80d52426d6ad8c8861d7af4c701d57c8c05f17ce6152250"),
+        "test/unit_test/rag/prompts/test_section_groups_kb_prompt.py": (
+            RC144_COMMIT, "9a1d8e101a53f63246e45cea2fa116ed1a9cca089c26c8345d2070ac73b2d668"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
@@ -145,7 +215,8 @@ class VendorTests(unittest.TestCase):
             self.assertEqual(manifest["files"][name]["commit"], BASE_COMMIT, name)
 
     def test_per_file_commits_are_exactly_the_recorded_ones(self):
-        # design pin 18: the RC-135 pair are plain entries at 20f1a44f6; everything else sits at the base
+        # design pin 18: the RC-135 pair are plain entries at 20f1a44f6 and the RC-144 closure at 488e7379c;
+        # everything else sits at the base
         manifest = json.loads((vendor.BASE / "manifest.json").read_text())
         ahead = {n: e for n, e in manifest["files"].items() if e["commit"] != manifest["source_head"]}
         self.assertEqual(set(ahead), set(self.PER_FILE_COMMITS))

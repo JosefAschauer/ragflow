@@ -14,6 +14,7 @@
       "test/unit_test/api/apps/services/test_dataset_api_service.py",
       "test/unit_test/api/db/gaussdb_test_utils.py",
       "test/unit_test/api/db/services/conftest.py",
+      "test/unit_test/api/db/services/test_dialog_service_final_answer.py",
       "test/unit_test/api/db/services/test_file_service_upload_document.py",
       "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py",
       "test/unit_test/api/db/services/test_gaussdb_doc_metadata_service.py",
@@ -289,6 +290,7 @@
       "test_dialog_service_rag_agent_image_routing",
       "test_dialog_service_rag_agent_messages",
       "test_document_service_purge",
+      "test_grounding_route_inv231",
       "test_qdrant_conn",
       "textwrap",
       "threading",
@@ -1246,9 +1248,9 @@
       "sha256": "f5520e3892832efa6a2a31fe6de9112ca48ddf09c9eaf7975006210bdfef6160"
     },
     "api/db/services/answer_faithfulness.py": {
-      "bytes": 12728,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "c80221f1bd7461f39cc6f5986b53be03d17a3e1f2270739d05b575b392ad856c"
+      "bytes": 13206,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "bcebcb5a27607b2e260bb584c3782ace899ac3bc9f3bfa39c59cd4b58731f066"
     },
     "api/db/services/api_service.py": {
       "bytes": 6290,
@@ -1276,9 +1278,9 @@
       "sha256": "3fd538039dbc82129368c97128cccb7c0f6010101123b34caa141e3bde2824d4"
     },
     "api/db/services/citation_attribution.py": {
-      "bytes": 45934,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "76afc24ce15adb82ffbe63d3378ac17d1a741eaff1b1fe3b05839c06f6d006a8"
+      "bytes": 63023,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "4713c2a7738c3ff9b85b1de191c35e46c76c089b5d34050c69b526a8bb053db4"
     },
     "api/db/services/common_service.py": {
       "bytes": 15518,
@@ -1306,9 +1308,9 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 275047,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "1b1efc49bc57bff64ed12285d95784453d506201053d4e378a21abd6aa449505"
+      "bytes": 299417,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "2baa8fbbe9579864c8cd3ced188a8e2e20a217fb401eb43186fad665653ec58f"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -1340,6 +1342,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "58086dc136c76b0fdb5d8a5de9f59049d734dee7cde01bf96dc452bd4c67f619"
     },
+    "api/db/services/evidence_units.py": {
+      "bytes": 17696,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "e7450743564002bfced2088c23969860eb9c27d629c5ab0a9fadc994e3fa2656"
+    },
     "api/db/services/file2document_service.py": {
       "bytes": 3559,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -1356,14 +1363,24 @@
       "sha256": "80965bd8d1d7e8d3997d0b05b2ca978ba935e71f8d569950f3dfa7ffdd70f634"
     },
     "api/db/services/follow_up.py": {
-      "bytes": 93143,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "d8d79d7152d25633969687dd5834ba680a3ac312e9e906c00a9175425fa0e2c7"
+      "bytes": 106236,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "7569affccfea7b0fd6abb374180a04b9c33032b4e2cc10aac83d38df88e68f1c"
     },
     "api/db/services/gold_set_service.py": {
       "bytes": 8907,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "650f79aded26f4b4ff9c087be1f32cda3235a6cf5cbe671970545d1e36bd08eb"
+    },
+    "api/db/services/grounding_fragments.py": {
+      "bytes": 28277,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "e6411f3386e8cd8986384bf638a0fb05e29675436968918c83091752daf9c0d2"
+    },
+    "api/db/services/grounding_waves.py": {
+      "bytes": 13466,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "5148e6ac651c7647ea7d8cce3020562535364c8d435a4a81fc065b30e2f45592"
     },
     "api/db/services/knowledgebase_service.py": {
       "bytes": 27536,
@@ -1376,9 +1393,9 @@
       "sha256": "7876a0a6d938236969f47e50409637a5e0d43c9eebd59f2b0061d295b4728b3d"
     },
     "api/db/services/llm_service.py": {
-      "bytes": 34055,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "9cdb6aa6afb1fbfef492073f15d1d7fb09ab9168049b23e04d0128146d27f442"
+      "bytes": 35077,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "6db8166dfc32bbdaafeb5a7ec3002ebe7273748f2d42fe249f529641df783ef9"
     },
     "api/db/services/mcp_server_service.py": {
       "bytes": 3329,
@@ -1406,9 +1423,9 @@
       "sha256": "8bea23fa6d2e7f8e5fa6c333b69bf8edc3b066f39e591f1b5846aab850065f5a"
     },
     "api/db/services/section_evidence.py": {
-      "bytes": 28175,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "71335c05846c27333dde3250cb501a9a258d71c1a8420efb3fc0c521f58a3e99"
+      "bytes": 39579,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"
     },
     "api/db/services/storage_artifact_gc.py": {
       "bytes": 17526,
@@ -1466,9 +1483,9 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 249628,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "ca18e127dbdc2c2d843ff1371832c2da972455180adec8614a139837bed33ec4"
+      "bytes": 259513,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "12a20edaffe89ca9aea43305969e8f42b1b2083dbc4b883c0f0710aa3ff8f1d9"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,
@@ -2070,6 +2087,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "412a2e8761104f0b12b5905060434b2c726f30023a7b8439043bd6de897f856e"
     },
+    "common/llm_call_kind.py": {
+      "bytes": 3587,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "629826c848c4b4c9ad329c295b34798210326de168c8c8a2d73cd756b35b6d6e"
+    },
     "common/llm_request_context.py": {
       "bytes": 3857,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -2145,6 +2167,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "2ef3f55fd29287fca97a1a2dcf5ec6bc3e3818415ddc99e5edcf6393c299352b"
     },
+    "common/text_repetition.py": {
+      "bytes": 4335,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "d910ecb7ba1facbb9d5e2e5b727e1658899f6c2b41a82b2e48f452859100d850"
+    },
     "common/text_utils.py": {
       "bytes": 1540,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -2156,9 +2183,9 @@
       "sha256": "e0e57bb605e5f365692ac60d4a1a9bbd86a607fc1560b38b34c194e9643fafb2"
     },
     "common/token_utils.py": {
-      "bytes": 8244,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "c6ebb2bde9b766c8a123372f52f8af8eff69ab4be67bb368f4d14ea613ca7e17"
+      "bytes": 8925,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "a9d361b6f0438bb499e2f50aac7c1cadc0e657f40efc20dbb803845152c417f4"
     },
     "common/versions.py": {
       "bytes": 1483,
@@ -3163,9 +3190,9 @@
       "sha256": "0ef805440a17558f2087ab9d7864a2e4eafa68f3920bbc15c8cd3db46109ce8d"
     },
     "rag/llm/chat_model.py": {
-      "bytes": 140792,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "b24a685bd94c4a9217382a7d2391fd4e9e1c75109edb3015c04613446752ce54"
+      "bytes": 149596,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "17190ab8fbe20e79ece3949f6604265406beeec5a88166b1908a7de4fab91f2c"
     },
     "rag/llm/cv_model.py": {
       "bytes": 63847,
@@ -3436,14 +3463,19 @@
       "sha256": "745233bd279379327a9e1ff8db49271c6cc0f792298a8b2d147c112d26135e89"
     },
     "rag/prompts/generator.py": {
-      "bytes": 94871,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "bc8dd359d93574a7a0d04a2d11daac57dbc999b94bdb53a762d59488a6053ab2"
+      "bytes": 100056,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "03db47c0188e8c3e39f80318af7d2b82db1227fd6f46651cf029f4929da17ce3"
     },
     "rag/prompts/graphrag_availability_probe.md": {
       "bytes": 66,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "a41e9bd1743fb6ea480f3441c0000fa95dee874ae70bb58caaca2bc69739b541"
+    },
+    "rag/prompts/grounder_unit_locator.md": {
+      "bytes": 343,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "4fc51ed8bcdc3a1576dc7572167c97d03cea5411753df7e38795959a31c6bb8f"
     },
     "rag/prompts/keyword_prompt.md": {
       "bytes": 410,
@@ -3469,6 +3501,11 @@
       "bytes": 4916,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f8ab36457acf583c4793419b1d579624a568b9cd99ef875cbd1e4418501685a7"
+    },
+    "rag/prompts/prior_section_unit_header.md": {
+      "bytes": 119,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "e88197d02d3161b96ede73a38af34024b207a3297f3726e824a6cae3c52e91da"
     },
     "rag/prompts/question_prompt.md": {
       "bytes": 523,
@@ -3555,6 +3592,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f1b8feeb68c02585dcdd4eb8aa96173b051e0dc4395b41fc2c756bfe1ce0ccce"
     },
+    "rag/prompts/section_note_units.md": {
+      "bytes": 1705,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "2b690471a4480b5e670648ebab62fac5e2c8e83ab1bd90cbdc8a4961793f674f"
+    },
     "rag/prompts/section_reference_unresolved.md": {
       "bytes": 1138,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -3564,6 +3606,11 @@
       "bytes": 461,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "aadb0e84d50275cd186061e8a81a5b42d0e562b3e45589e1319eb2d415404c5d"
+    },
+    "rag/prompts/section_unit_block.md": {
+      "bytes": 268,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "9399729096a820b67a9118ff7c8333ed0755eb4563d84722f1381a5b2042cfa1"
     },
     "rag/prompts/structured_output_prompt.md": {
       "bytes": 666,
@@ -3671,9 +3718,9 @@
       "sha256": "75335f620be8b875fa82feb3e913bdcd655a65ea027e4928fa74234ad2cb2e30"
     },
     "rag/prompts/vision_multimodal_grounding.md": {
-      "bytes": 11787,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "081d3f1c5687a15a2356af3f34f45c39ae16fad29664219eaf6dc084482f5b60"
+      "bytes": 12262,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "efc5300c468e4c8ac84ff702da0a1a0cf97640c0d2bacc1fa15193d5257181de"
     },
     "rag/prompts/vision_symbol_formatting.md": {
       "bytes": 359,
@@ -4743,9 +4790,9 @@
       "sha256": "7b56730a3053608f49ab6dea270c75cbb0cb070fcdc7505b9efdc12156d38ced"
     },
     "test/unit_test/api/db/services/test_answer_faithfulness.py": {
-      "bytes": 15297,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "d4b69f2403c0330b4224c3010247cf2f69563a42a7f02fa6f684793d76ae466b"
+      "bytes": 15319,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "31b6ca9a974faf2b64ba9ee5cd966dd231ed7ca36d835fe25b91cb821615b5b7"
     },
     "test/unit_test/api/db/services/test_answer_shape_gate.py": {
       "bytes": 9836,
@@ -4763,9 +4810,9 @@
       "sha256": "79c2738a8d97d1bd88e513984a4eb83aa6d45dd7ccbc5064712f0a68397a700f"
     },
     "test/unit_test/api/db/services/test_citation_attribution.py": {
-      "bytes": 30623,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "9a538928aa1f4b96ed6b9e799cb36b24d79664ce2625e5943a3b72897c7bead5"
+      "bytes": 62983,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "4eaf089ddb2fd17bf2af536c331d60aae42bd275261313c903ee10ee3012376e"
     },
     "test/unit_test/api/db/services/test_connector_doc_id.py": {
       "bytes": 3474,
@@ -4803,9 +4850,9 @@
       "sha256": "bd44a57d0cd638f50ac1016d3ac3962753bf9559cee48b58e3b21fcf19e276ba"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 117598,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "3e6cf5eb35c1fa77f0acbd3b112d4d690dd023b71d01286091488773cef15929"
+      "bytes": 128536,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"
     },
     "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": {
       "bytes": 7663,
@@ -4813,9 +4860,9 @@
       "sha256": "5fafe659213d2be8e8ae8e76c604c7bb3bc7ec53a57c2660b51e347d379e7d18"
     },
     "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": {
-      "bytes": 142452,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "04878e16983cf9792772c35a077fb436043844351d579f8f6fd8c4e2f86b95f1"
+      "bytes": 142459,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "35217e5a9d7c5f4361f0f51b81ca923c969a140baa792754c1d256787c9a7945"
     },
     "test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py": {
       "bytes": 12492,
@@ -4833,9 +4880,9 @@
       "sha256": "1e8d00af22ed3388e4a396ba82ffd660fc4d7956f28caf6df1c1390af60d3f89"
     },
     "test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py": {
-      "bytes": 39507,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "095456e83e47452b781388b5868b07923fe080fa8b2397249ff8614571c1d616"
+      "bytes": 39891,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "6ea55eb7cb1f0f5f73dd09ac63bed7c413563f22e2677c59c98bf35e40d02c52"
     },
     "test/unit_test/api/db/services/test_doc_metadata_service.py": {
       "bytes": 3063,
@@ -4913,9 +4960,9 @@
       "sha256": "a71289918348fd28e55ded400067214c59446f9af058e3864e99a10fb4c11653"
     },
     "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py": {
-      "bytes": 70528,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "dfc5db04cca92b344bb5bd91212c858b87032e9e7b5a159e71d8fe0706c1a8db"
+      "bytes": 71150,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "177ac05dc46b5195af3ec4e029df7267019c30c542b2ae6316c370065848184e"
     },
     "test/unit_test/api/db/services/test_gaussdb_doc_metadata_service.py": {
       "bytes": 21210,
@@ -4941,6 +4988,11 @@
       "bytes": 9755,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "a72863de3bd9e0a4f27f6ab2e0d880147747291aed52ad012b67e70ef4e9f679"
+    },
+    "test/unit_test/api/db/services/test_grounding_route_inv231.py": {
+      "bytes": 49365,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "33ef1d96eff7a1ddb7aea177beb20f6208c214fbdecb41c4e6b6b448c309a0f5"
     },
     "test/unit_test/api/db/services/test_grounding_table_glue.py": {
       "bytes": 6333,
@@ -4998,9 +5050,9 @@
       "sha256": "6e0c337e91c2508ed52c0381e3e491f5f740c2ba329490c42a8935668413bcd1"
     },
     "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": {
-      "bytes": 85615,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "018f38d21ddcf02704415996fefea6fc1a3ea80c17c1da30a8c5d49aa9260a11"
+      "bytes": 85669,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "b19afd3f54e4a7cb849cc98a8b3374c07a6a15757e96ef2be7ecc5ed7dab4d89"
     },
     "test/unit_test/api/db/services/test_normalize_markdown_structure.py": {
       "bytes": 9292,
@@ -5016,6 +5068,11 @@
       "bytes": 2235,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "03fb7708dd7f3cd2547dc1079a8f38ad9efa03ac47202077162c480181816a99"
+    },
+    "test/unit_test/api/db/services/test_rc144_answer_sites.py": {
+      "bytes": 5948,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "85bfb14dfc1aea622c85c7bcc3ea126140fea2da587b0b38f13695addca06ae5"
     },
     "test/unit_test/api/db/services/test_reference_payload.py": {
       "bytes": 5442,
@@ -5033,9 +5090,9 @@
       "sha256": "ce433f2ee6dbe7bc61d2e4b3a3f273ca0f41a4463e25533cd891428b92381a5f"
     },
     "test/unit_test/api/db/services/test_section_evidence.py": {
-      "bytes": 28760,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "a5d15aedc80adf2e7da35e02ab6804d3bb0c04bb30d6273ca3d02ac74d9de894"
+      "bytes": 28851,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "bcecc9ca64846d0f0367503eff0c7c65e66d43b8bdba08ccbecdb1077a3791a4"
     },
     "test/unit_test/api/db/services/test_section_span_evidence.py": {
       "bytes": 17992,
@@ -5098,9 +5155,9 @@
       "sha256": "13ef86fd75206accf7b93ba53f1ec32582fadd941dc35c572a52789826ce3dd9"
     },
     "test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py": {
-      "bytes": 8028,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "dba6c47fa27de00201ca232669fe6197e5120d542adb1b2a53b920bd2ba00d00"
+      "bytes": 8983,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "1ec34de89c130163960658e57dc677cee9ab544b70d68b861605fd1be430be4c"
     },
     "test/unit_test/api/db/services/test_vision_toggles.py": {
       "bytes": 13498,
@@ -5426,6 +5483,11 @@
       "bytes": 1110,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "6225c432a8ad01daaeda8b5cd6fa742a6aa5cb31bd0b83197fedf1270c14a3b2"
+    },
+    "test/unit_test/common/test_text_repetition_rc144.py": {
+      "bytes": 3480,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "d2aa91671f564b6c6414bb75f34adf12a5a94a1ebac2440273a3eadea891cb8d"
     },
     "test/unit_test/common/test_think_stream_parser.py": {
       "bytes": 8783,
@@ -5968,6 +6030,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "2582a06767f203f20f6679d9b220d87e4c2fc5b5b6e180f56b46b9af805a1f7c"
     },
+    "test/unit_test/rag/llm/test_chat_model_rc144_stop.py": {
+      "bytes": 16356,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "4223ae01c2567ff9c80d52426d6ad8c8861d7af4c701d57c8c05f17ce6152250"
+    },
     "test/unit_test/rag/llm/test_chat_model_reasoning_stream.py": {
       "bytes": 5187,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -6354,9 +6421,9 @@
       "sha256": "2492590aad376e1540fdf197be4ecf1087b6c2b1ec400ac9df8e421657ac55c4"
     },
     "test/unit_test/rag/prompts/test_section_groups_kb_prompt.py": {
-      "bytes": 3753,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "f86e399229b062a5196ca29ece17e66b7dfcf2e32747cdd40b3f1b23bf423449"
+      "bytes": 8614,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "9a1d8e101a53f63246e45cea2fa116ed1a9cca089c26c8345d2070ac73b2d668"
     },
     "test/unit_test/rag/prompts/test_structural_metadata.py": {
       "bytes": 3106,

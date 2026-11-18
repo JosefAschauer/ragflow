@@ -1,0 +1,32 @@
+test_both_sides_get_the_same_payload_with_the_dialogs_verbatim_rerank_ref (test_q1e_driver.CasesTests.test_both_sides_get_the_same_payload_with_the_dialogs_verbatim_rerank_ref) ... ok
+test_entered_run_needs_every_enter_step_done (test_q1e_driver.CasesTests.test_entered_run_needs_every_enter_step_done) ... ok
+test_entered_run_refuses_a_window_a_leave_has_touched (test_q1e_driver.CasesTests.test_entered_run_refuses_a_window_a_leave_has_touched) ... ok
+test_gold_questions_filter_by_dataset_dedupe_and_append_managed (test_q1e_driver.CasesTests.test_gold_questions_filter_by_dataset_dedupe_and_append_managed) ... ok
+test_the_heading_rule_is_ordered_and_skips_one_word_headings (test_q1e_driver.CasesTests.test_the_heading_rule_is_ordered_and_skips_one_word_headings) ... ok
+test_a_control_timeout_raises_control_timeout (test_q1e_driver.ControlTransportTests.test_a_control_timeout_raises_control_timeout) ... ok
+test_status_and_body_come_back_through_the_client (test_q1e_driver.ControlTransportTests.test_status_and_body_come_back_through_the_client) ... ok
+test_the_driver_control_timeout_covers_the_servers_drain (test_q1e_driver.ControlTransportTests.test_the_driver_control_timeout_covers_the_servers_drain) ... ok
+test_a_non_2xx_occurrence_alone_fails_p1 (test_q1e_driver.P1AcceptanceTests.test_a_non_2xx_occurrence_alone_fails_p1) ... ok
+test_a_non_2xx_store_entry_alone_fails_p1 (test_q1e_driver.P1AcceptanceTests.test_a_non_2xx_store_entry_alone_fails_p1) ... ok
+test_clean_stores_and_occurrences_pass (test_q1e_driver.P1AcceptanceTests.test_clean_stores_and_occurrences_pass) ... ok
+test_a_clean_run_passes_writes_the_stores_and_turns_every_class_off (test_q1e_driver.PhaseContractTests.test_a_clean_run_passes_writes_the_stores_and_turns_every_class_off) ... ok
+test_a_failure_inside_a_window_fails_the_case (test_q1e_driver.PhaseContractTests.test_a_failure_inside_a_window_fails_the_case) ... ok
+test_a_request_after_the_last_end_fails_the_run_at_the_settle_read (test_q1e_driver.PhaseContractTests.test_a_request_after_the_last_end_fails_the_run_at_the_settle_read) ... ok
+test_an_api_answer_without_chunks_or_with_a_code_fails_the_case (test_q1e_driver.PhaseContractTests.test_an_api_answer_without_chunks_or_with_a_code_fails_the_case) ... ok
+test_p1_fails_on_a_non_2xx_upstream_answer (test_q1e_driver.PhaseContractTests.test_p1_fails_on_a_non_2xx_upstream_answer) ... ok
+test_store_acceptance_names_what_is_missing (test_q1e_driver.PhaseContractTests.test_store_acceptance_names_what_is_missing) ... ok
+test_store_acceptance_requires_pooling_and_points_query (test_q1e_driver.PhaseContractTests.test_store_acceptance_requires_pooling_and_points_query) ... ok
+test_the_smoke_requires_every_occurrence_2xx_and_each_route (test_q1e_driver.PhaseContractTests.test_the_smoke_requires_every_occurrence_2xx_and_each_route) ... ok
+test_the_smoke_requires_pooling_and_points_query (test_q1e_driver.PhaseContractTests.test_the_smoke_requires_pooling_and_points_query) ... ok
+test_a_control_error_aborts_without_a_retry (test_q1e_driver.ScriptedContractTests.test_a_control_error_aborts_without_a_retry) ... ok
+test_a_control_timeout_fails_the_run_and_end_is_never_resent (test_q1e_driver.ScriptedContractTests.test_a_control_timeout_fails_the_run_and_end_is_never_resent) ... ok
+test_a_counter_delta_between_end_and_the_next_begin_fails_the_run (test_q1e_driver.ScriptedContractTests.test_a_counter_delta_between_end_and_the_next_begin_fails_the_run) ... ok
+test_a_late_failure_seen_at_the_settle_read_fails_the_run (test_q1e_driver.ScriptedContractTests.test_a_late_failure_seen_at_the_settle_read_fails_the_run) ... ok
+test_a_refused_begin_aborts (test_q1e_driver.ScriptedContractTests.test_a_refused_begin_aborts) ... ok
+test_end_busy_is_never_retried (test_q1e_driver.ScriptedContractTests.test_end_busy_is_never_retried) ... ok
+test_late_failures_and_inflight_in_the_end_answer_fail_the_case (test_q1e_driver.ScriptedContractTests.test_late_failures_and_inflight_in_the_end_answer_fail_the_case) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 53.865s
+
+OK

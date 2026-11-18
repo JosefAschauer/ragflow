@@ -21,11 +21,11 @@
 - `assemble_section_groups`: a routed section first, then every selected chunk of an outlined document
   replaced — at its own rank — by the SPAN of the heading segments it intersects (invariant 201) as a GROUP of
   ordinary member chunks; a chunk an earlier group already placed still forms its span, adding only the members
-  not yet in the package. kb_prompt emits a group whole or not at all (`groups=`); completeness is reported per
-  group, and every examined selection chunk leaves an outcome record (`Evidence trace [segments]`).
+  not yet in the package. kb_prompt emits a group whole or stops (`groups=`, invariant 231 D1(b)); completeness
+  is reported per group, and every examined selection chunk leaves an outcome record (`Evidence trace [segments]`).
 Every storage error is logged and reported as a status — never silently read as "no section".
-A manifest's `anchor` is the RANKED chunk a group grew from (it competes alone when the group is over budget);
-it is unrelated to the bookmark→heading-unit anchoring in rag/utils/sections.py.
+A manifest's `anchor` is the RANKED chunk a group grew from; `ranked_score` / `ranked_by` are the group's score
+(invariant 231, RFC §3). The anchor is unrelated to the bookmark→heading-unit anchoring in rag/utils/sections.py.
 """
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from common import settings
 from common.doc_store.doc_store_base import OrderByExpr
 from common.misc_utils import thread_pool_exec
+from common.token_utils import num_tokens_from_string
+from api.db.services.evidence_units import NOT_SENT, ranked_score
 from rag.nlp.search import Dealer, index_name
 from rag.prompts.template import load_prompt
 from rag.utils.sections import (
@@ -320,6 +322,8 @@ def assemble_groups_sync(candidates: list[dict], resolutions: list[ReferenceReso
             placed.add(mid)
             group_of[mid] = gid
         manifest["members"] = [chunk_id(c) for c in members]
+        # invariant 231 (RFC §3): the unit's score is its best RANKED owned member, read from the candidates
+        manifest["ranked_score"], manifest["ranked_by"] = ranked_score(candidates, manifest["members"])
         manifests.append(manifest)
         package.extend(members)
         return gid
@@ -508,7 +512,9 @@ def unresolved_reference_items(resolutions: list[ReferenceResolution], completen
             continue
         report = by_group.get(_group_id(res.section)) if completeness is not None else None
         if completeness is None or report is None or report["status"] != "complete":
-            status = "over_budget" if (report or {}).get("emission") == "group:over_budget" else "incomplete"
+            # the worst case (completeness=None) renders the LONGEST status, so the reserve bounds every note
+            # (invariant 231 S-C review F3: "incomplete" is shorter than "over_budget")
+            status = "over_budget" if completeness is None or (report or {}).get("emission") == NOT_SENT else "incomplete"
             items.append({"reference": res.reference.text, "status": status, "candidates": res.candidates})
     return items
 
@@ -528,6 +534,195 @@ def render_unresolved_reply(items: list[dict]) -> str:
     if not items:
         return ""
     return PROMPT_JINJA_ENV.from_string(load_prompt("section_reference_unresolved_reply")).render(references=items).strip()
+
+
+_TEXT_STAGES = ("assembled", "planned", "submitted", "kept")
+_MEMBER_OVERSIZED = "unit:member_oversized"  # grounding_fragments.MEMBER_OVERSIZED
+
+
+def _unit_label(unit, package: list[dict], manifests_by_id: dict) -> str:
+    manifest = manifests_by_id.get(unit.id)
+    if manifest is not None:
+        title = manifest.get("title") or unit.id
+        return f"{title} ({manifest['number']})" if manifest.get("number") else title
+    chunk = package[unit.indices[0]] if unit.indices and unit.indices[0] < len(package) else {}
+    name = chunk.get("docnm_kwd") or chunk.get("doc_id") or unit.id
+    page = chunk_first_page(chunk)
+    page = chunk.get("page_num") if page is None else page
+    return f"{name}, page {page}" if page is not None else str(name)
+
+
+_IMAGE_STAGES = ("admitted", "submitted")
+
+
+def member_image_states(record, specs, admitted) -> dict[int, str]:
+    """Per package member, the first image coverage it missed (review F4, RFC §8: visual completeness by member):
+    `admitted` when one of its enumerated specs was not admitted (admission returns the enumerated spec objects, so
+    identity tells) or was admitted and failed to load; `submitted` when an admitted spec was planned but not sent.
+    A spec names the members it shows (`members`, else its `chunk_index`); spec ids in the record index `admitted`."""
+    out: dict[int, str] = {}
+
+    def mark(spec, stage):
+        members = spec.get("members") or ([spec["chunk_index"]] if spec.get("chunk_index") is not None else [])
+        for m in members:
+            if m not in out or _IMAGE_STAGES.index(stage) < _IMAGE_STAGES.index(out[m]):
+                out[m] = stage
+
+    kept = {id(spec) for spec in admitted or ()}
+    for spec in specs or ():
+        if isinstance(spec, dict) and id(spec) not in kept:
+            mark(spec, "admitted")
+    for unit_delivery in (record.units.values() if record is not None else ()):
+        for sid, _cause in unit_delivery.images_not_admitted:
+            if 0 <= sid < len(admitted):
+                mark(admitted[sid], "admitted")
+        for sid in unit_delivery.planned_specs - unit_delivery.submitted_specs:
+            if 0 <= sid < len(admitted):
+                mark(admitted[sid], "submitted")
+    return out
+
+
+def unit_labels(units, package: list[dict], manifests: list[dict] | None) -> dict[str, str]:
+    """How the note and the reply suffixes name a unit: a group by its title (number), a chunk by document and page."""
+    manifests_by_id = {str(m["id"]): m for m in manifests or []}
+    return {u.id: _unit_label(u, package, manifests_by_id) for u in units}
+
+
+def delivery_unit_items(record, units, package: list[dict], manifests: list[dict] | None, *,
+                        not_admitted=(), not_sent=(), partial: str | None = None,
+                        kept_status: dict[int, str] | None = None,
+                        member_images: dict[int, str] | None = None) -> list[dict]:
+    """RFC §8 T6/T7 (invariant 231, S-C C2f): one item per unit that did not reach the answer whole, read from the
+    route's `DeliveryRecord` (never a trace sink). Text is measured over the unit's expected span (the invariant 201
+    span, unioned over whichever unit delivered a member): the first coverage missed, `assembled` (an expected member
+    is not in the package) → `planned` → `submitted`; with `kept_status` (R3) the condensed prompt's kept status
+    replaces the grounder coverage (`kept`). Images: `admitted` (the unit's specs were not admitted, only partly
+    admitted — `partial`, the single call's cut unit — or some failed to load) → `submitted`; an expected member
+    another unit owns contributes its own member-level state (`member_images`, from `member_image_states`), so the
+    expected-span union holds for images as for text. Input-delivery failures carry their cause and whether stored text stands in for them (on
+    R3 the grounder's text failures are not the answer's input: only G28's `unit:not_sent` is reported)."""
+    manifests_by_id = {str(m["id"]): m for m in manifests or []}
+    position: dict[str, int] = {}
+    for index, chunk in enumerate(package):
+        position.setdefault(chunk_id(chunk), index)
+    member_delivery = {}
+    for unit_delivery in (record.units.values() if record is not None else ()):
+        member_delivery.update(unit_delivery.members)
+    not_admitted, not_sent = set(not_admitted or ()), set(not_sent or ())
+    items = []
+    for unit in units:
+        stages = []
+        for member in unit.expected_ids or unit.member_ids:
+            index = position.get(member)
+            if index is None:
+                stages.append("assembled")
+            elif kept_status is not None:
+                if kept_status.get(index) in (NOT_SENT, "in_answer_prompt_trimmed"):
+                    stages.append("kept")
+            elif record is not None:
+                md = member_delivery.get(index)
+                if md is None:
+                    stages.append("planned")
+                elif md.positions and len(md.planned) < md.positions:
+                    stages.append("planned")
+                elif md.submitted != md.planned:
+                    stages.append("submitted")
+        text = min(stages, key=_TEXT_STAGES.index) if stages else None
+        unit_delivery = record.units.get(unit.id) if record is not None else None
+        causes: dict[str, bool] = {}
+        images = None
+        if unit.id in not_admitted:
+            images = "admitted"
+            causes["unit:images_not_admitted"] = False
+        elif unit.id == partial:  # the single call admitted only part of its images (G10b; review F1)
+            images = "admitted"
+            causes["unit:images_partial"] = False
+        elif unit_delivery is not None and unit_delivery.images_not_admitted:
+            images = "admitted"
+            causes["unit:images_partial" if unit_delivery.submitted_specs else "unit:images_not_admitted"] = False
+        elif unit_delivery is not None and unit_delivery.planned_specs - unit_delivery.submitted_specs:
+            images = "submitted"
+        # review F4: an expected member another unit owns (an overlap span) brings its own image state, by member
+        foreign = [member_images[i] for i in (position.get(mid) for mid in unit.expected_ids or unit.member_ids)
+                   if i is not None and i not in unit.indices and i in (member_images or {})]
+        if foreign:
+            stage = min(foreign, key=_IMAGE_STAGES.index)
+            if images is None or _IMAGE_STAGES.index(stage) < _IMAGE_STAGES.index(images):
+                images = stage
+            causes.setdefault("unit:images_partial", False)
+        grounder_failures = record.input_delivery_failures if record is not None and kept_status is None else ()
+        for failure_unit, member, _run, cause in grounder_failures:
+            if failure_unit == unit.id:
+                md = member_delivery.get(member)
+                causes[cause] = causes.get(cause, False) or bool(md is not None and md.unplanned_runs)
+        if unit.id in not_sent or (kept_status is not None and any(
+                kept_status.get(i) == NOT_SENT for i in unit.indices)):
+            causes.setdefault(NOT_SENT, False)
+        if text is None and images is None and not causes:
+            continue
+        items.append({"unit_id": unit.id, "label": _unit_label(unit, package, manifests_by_id), "group": unit.is_group,
+                      "text": text, "images": images,
+                      "failures": [{"cause": c, "fallback": f} for c, f in sorted(causes.items())]})
+    return items
+
+
+def delivery_completeness(manifests: list[dict] | None, units, items: list[dict]) -> list[dict]:
+    """The completeness report `unresolved_reference_items` reads, from the delivery items: a group is complete iff
+    its unit is in the turn and reached the answer whole; a group with a part not sent is `unit:not_sent`."""
+    present = {u.id for u in units}
+    by_unit = {item["unit_id"]: item for item in items}
+    report = []
+    for manifest in manifests or []:
+        gid = str(manifest["id"])
+        item = by_unit.get(gid)
+        complete = gid in present and item is None
+        not_sent = item is not None and any(f["cause"] == NOT_SENT for f in item["failures"])
+        report.append({"id": gid, "status": "complete" if complete else "incomplete",
+                       "emission": NOT_SENT if not_sent else ("delivered" if gid in present else "none")})
+    return report
+
+
+def _render_units(**context) -> str:
+    from rag.prompts.generator import PROMPT_JINJA_ENV
+
+    return PROMPT_JINJA_ENV.from_string(load_prompt("section_note_units")).render(**context).strip()
+
+
+def render_delivery_note(unresolved_items: list[dict], unit_items: list[dict]) -> str:
+    """The grounded answer's note (T7): the unresolved-reference note with routed groups' status from the delivery
+    record, then one line per unit that did not reach the answer whole (`section_note_units.md`)."""
+    note = render_unresolved_note(unresolved_items)
+    if unit_items:
+        note += "\n\n" + _render_units(kind="note", units=unit_items)
+    return note
+
+
+def worst_case_delivery_note(resolutions: list[ReferenceResolution], units, package: list[dict],
+                             manifests: list[dict] | None) -> str:
+    """C2g: the longest delivery note the turn's units can produce (every reference unresolved or incomplete, every
+    unit incomplete with its longest line), reserved before the note is known, as 2119 reserves the text-path note."""
+    manifests_by_id = {str(m["id"]): m for m in manifests or []}
+    causes = [_MEMBER_OVERSIZED, NOT_SENT, "unit:images_not_admitted", "unit:images_partial"]
+    notes = []
+    for text in _TEXT_STAGES:
+        for images in ("admitted", "submitted"):
+            items = [{"unit_id": u.id, "label": _unit_label(u, package, manifests_by_id), "group": u.is_group,
+                      "text": text, "images": images, "failures": [{"cause": c, "fallback": True} for c in causes]}
+                     for u in units]
+            notes.append(render_delivery_note(unresolved_reference_items(resolutions, None), items))
+    return max(notes, key=num_tokens_from_string)
+
+
+def render_delivery_reply(kind: str, labels: list[str]) -> str:
+    """O-o / O-q: a fixed suffix of the answer naming the units a failed answer window or the extraction call did
+    not cover (`kind` = "window_failed" | "not_sent")."""
+    return _render_units(kind=kind, labels=labels) if labels else ""
+
+
+def render_repetition_notice() -> str:
+    """RC-144 U6: the fixed suffix of an answer whose runaway repetition was stopped and trimmed. Rendered on its own,
+    independent of the unit suffix, so both can appear in one turn."""
+    return _render_units(kind="repetition_stopped", labels=[])
 
 
 def group_completeness(manifests: list[dict], emission: list[dict]) -> list[dict]:

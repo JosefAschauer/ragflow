@@ -75,12 +75,20 @@ def _isolate_symbol_domain_lookup(monkeypatch):
     monkeypatch.setattr(dialog_service, "_detect_symbol_domains", lambda _kb_ids: set())
 
 
+@pytest.fixture(autouse=True)
+def _isolate_document_metadata_read(monkeypatch):
+    """RC-166: an unknown document has no metadata ({}), as the database returns for the fake ids."""
+    from api.db.services.doc_metadata_service import DocMetadataService
+
+    monkeypatch.setattr(DocMetadataService, "get_document_metadata_or_raise", classmethod(lambda cls, _doc_id: {}))
+
+
 class _StubChatModel:
     def __init__(self, outputs):
         self._outputs = outputs
         self.calls = []
 
-    async def async_chat(self, system_prompt, messages, llm_setting):
+    async def async_chat(self, system_prompt, messages, llm_setting, **_kwargs):
         idx = len(self.calls)
         if idx >= len(self._outputs):
             raise AssertionError("async_chat called more times than expected")

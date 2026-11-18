@@ -290,7 +290,7 @@ class FakeChatModel:
         self.responses = list(responses)
         self.calls = []
 
-    async def async_chat(self, sys_prompt, messages, params):
+    async def async_chat(self, sys_prompt, messages, params, **_kwargs):
         self.calls.append((sys_prompt, messages, params))
         if not self.responses:
             raise AssertionError("async_chat called more times than expected")
@@ -417,6 +417,13 @@ class ScriptedRetriever:
 def dialog_service(monkeypatch):
     _install_settings_import_stubs(monkeypatch)
     module = importlib.import_module("api.db.services.dialog_service")
+    # RC-166: the database reads a stubbed chat turn reaches, stubbed with what the database returns for this
+    # module's fake ids: an unknown dataset has no symbol domain (contract OFF), an unknown document no metadata.
+    monkeypatch.setattr(module, "_detect_symbol_domains", lambda _kb_ids: None)
+    from api.db.services.doc_metadata_service import DocMetadataService
+
+    # (`DocMetadataService` is this module's import stub when the real service could not be imported.)
+    monkeypatch.setattr(DocMetadataService, "get_document_metadata_or_raise", classmethod(lambda cls, _doc_id: {}), raising=False)
     try:
         yield module
     finally:

@@ -39,6 +39,9 @@ STOP_TOKEN = "<|STOP|>"
 COMPLETE_TASK = "complete_task"
 INPUT_UTILIZATION = 0.5
 KNOWLEDGE_SEPARATOR = "\n\n------\n\n"
+# A grounded evidence block's header (`[Evidence N, Page P | …]`), repeated on a window remainder (invariant 231).
+_EVIDENCE_HEADER_RE = re.compile(r"\[Evidence\s+\d+,[^\]]*\]")
+_LEADING_RULE_RE = re.compile(r"^-{6}\s*")  # the separator's rule a split can leave at a remainder's start
 # Same reserve vision_pipeline uses when it cannot count structured image parts.
 IMAGE_TOKEN_RESERVE = 2000
 _PROMPT_RATIO_BY_MODEL: dict[str, float] = {}
@@ -143,54 +146,99 @@ def longest_prefix_under_budget(text: str, budget: int, cost) -> tuple[str | Non
     return " ".join(kept), {"kept": len(kept), "total": total, "reduced": True, "remainder": remainder}
 
 
-def partition_evidence_windows(units: list[str], budget: int, cost) -> tuple[list[list[str]], list[str]]:
+def partition_evidence_windows(units: list[str], budget: int, cost, record_out: list | None = None) -> tuple[list[list[str]], list[str]]:
     """Pack ranked units into 1..N windows. Never skip a unit that can fit.
 
     `cost(unit_list)` is the token cost of rendering that list as one window.
     An oversized unit is split at sentence boundaries across adjacent windows.
     Units that still cannot fit any window are returned in `omitted` so the
     caller can surface overflow instead of silently dropping them.
+
+    `record_out` (invariant 231, Commit I): when a list is passed it receives one record
+    per window and per omitted unit, `{window, units, chars, tokens, omitted}`, where
+    `units` are positions in `units` (a split unit's prefix and remainder keep their source
+    position). Packing is identical with or without it.
+
+    Invariant 231 (S-C C2d): a remainder that continues in a later window starts with the
+    last `[Evidence N, …]` header of the text before it, so every window names the evidence
+    it carries; the header is counted in that window's cost. A remainder that starts at the
+    next block keeps that block's own header; when the carried header is what does not fit,
+    the remainder continues bare (the split as before). A prefix that is headers only (no
+    sentence of the evidence fits) is no progress: the unit is omitted. Text without headers
+    packs as before.
     """
     windows: list[list[str]] = []
+    window_sources: list[list[int]] = []
     omitted: list[str] = []
+    omitted_sources: list[int] = []
     current: list[str] = []
-    queue = [unit for unit in units if (unit or "").strip()]
+    current_sources: list[int] = []
+    # (position, text, the remainder without a carried header or None)
+    queue = [(pos, unit, None) for pos, unit in enumerate(units) if (unit or "").strip()]
     while queue:
-        unit = queue.pop(0)
+        pos, unit, bare = queue.pop(0)
         trial = current + [unit]
         if cost(trial) <= budget:
             current.append(unit)
+            current_sources.append(pos)
             continue
         if current:
             windows.append(current)
+            window_sources.append(current_sources)
             current = []
-            queue.insert(0, unit)
+            current_sources = []
+            queue.insert(0, (pos, unit, bare))
             continue
         prefix, info = longest_prefix_under_budget(unit, budget, lambda text: cost([text]))
-        if prefix:
+        headers_only = bool(prefix) and bool(_EVIDENCE_HEADER_RE.search(prefix)) \
+            and not re.search(r"\w", _EVIDENCE_HEADER_RE.sub("", prefix))
+        if prefix and not headers_only:
             windows.append([prefix])
+            window_sources.append([pos])
             remainder = (info.get("remainder") or "").strip()
             if remainder:
-                queue.insert(0, remainder)
+                headers = _EVIDENCE_HEADER_RE.findall(prefix)
+                at_next_block = _LEADING_RULE_RE.sub("", remainder)
+                if _EVIDENCE_HEADER_RE.match(at_next_block):
+                    queue.insert(0, (pos, at_next_block, None))  # the next block brings its own header
+                elif headers:
+                    queue.insert(0, (pos, f"{headers[-1]}\n{remainder}", remainder))
+                else:
+                    queue.insert(0, (pos, remainder, None))
+            continue
+        if bare is not None:
+            # the carried header is what does not fit: continue bare, as before the header was carried
+            queue.insert(0, (pos, bare, None))
             continue
         logging.warning("irreducible evidence unit cannot fit any answer window tokens=%s", counted_prompt_tokens(unit))
         omitted.append(unit)
+        omitted_sources.append(pos)
     if current:
         windows.append(current)
+        window_sources.append(current_sources)
+    if record_out is not None:
+        for window_i, (window, sources) in enumerate(zip(windows, window_sources)):
+            record_out.append({"window": window_i, "units": sources, "chars": sum(len(unit) for unit in window),
+                               "tokens": cost(window), "omitted": False})
+        for pos, unit in zip(omitted_sources, omitted):
+            record_out.append({"window": None, "units": [pos], "chars": len(unit), "tokens": cost([unit]), "omitted": True})
     return windows, omitted
 
 
-def merge_window_answers(parts: list[str]) -> str:
+def merge_window_answers(parts: list[str], failed_out: list | None = None) -> str:
     """Concatenate window answers. Preserve citations. Do not synthesize. A failed window (error text) is
-    left out and logged; when every window failed, the first error is the answer."""
+    left out and logged; when every window failed, the first error is the answer. `failed_out` (invariant
+    231, S-C C2e): when a list is passed it receives the position of every failed window."""
     cleaned: list[str] = []
     errors: list[str] = []
     seen: set[str] = set()
-    for part in parts:
+    for window_i, part in enumerate(parts):
         text = (part or "").strip()
         if text.startswith("**ERROR**"):
             logging.warning("answer window failed; left out of the merged answer: %s", text)
             errors.append(text)
+            if failed_out is not None:
+                failed_out.append(window_i)
             continue
         if not text or text in seen:
             continue
@@ -644,13 +692,15 @@ def kb_prompt(
     ``removed:<navigation|empty|per_doc_allowance|duplicate_text|duplicate_evidence>`` — what was ACTUALLY
     sent, since the returned chunk copies do not show trimming (invariant 158).
 
-    ``groups`` (optional, invariant 162): section groups ``{"id", "anchor"}`` whose members carry
-    ``SECTION_GROUP_KEY``. A group is ONE unit: one per-document allowance slot, no text dedupe or
-    sentence trimming inside it, every member block + separator costed together, and either every member
-    is emitted (group record status ``group:complete``) or none (``group:over_budget`` — the anchor, the
-    ranked chunk the group grew from, then competes alone at its slot as today; the rest are
-    ``dropped:group_over_budget``). The group record carries the group ``id``. Without ``groups`` the
-    behaviour is exactly the ordinary one, whatever keys the chunks carry.
+    ``groups`` (optional, invariants 162/231): section-group manifests ``{"id", "members", ...}`` whose
+    members carry ``SECTION_GROUP_KEY``. A group is ONE evidence unit (``evidence_units``): one per-document
+    allowance slot, no text dedupe or sentence trimming inside it, rendered as one block (a unit header from
+    ``section_unit_block.md``, then each member's block with its own emitted-order ``ID``), costed together.
+    Either every member is emitted (group record ``group:complete``) or emission STOPS there (D1(b)): the group
+    record is ``unit:not_sent``, its members and every later unit's chunks are ``dropped:unit_not_sent``
+    (later group records ``unit:not_sent``), each naming the unit that stopped it in ``stopped_by``; no
+    anchor-alone fallback, no lower-ranked unit takes its place. Singletons keep sentence-trim-and-continue.
+    Without ``groups`` the behaviour is exactly the ordinary one, whatever keys the chunks carry.
 
     The budget is enforced on the block that is ACTUALLY emitted — wrapper nodes,
     document metadata and the caller's `separator` included. Metering the raw chunk
@@ -669,6 +719,7 @@ def kb_prompt(
     """
     from api.db.services.document_service import DocumentService
     from api.db.services.doc_metadata_service import DocMetadataService
+    from api.db.services.evidence_units import NOT_SENT, evidence_units
     from common.metadata_utils import document_attributes
 
     from rag.utils.vision_rag import is_navigation_chunk
@@ -679,8 +730,8 @@ def kb_prompt(
     removed: list = [(ck, "navigation") for ck in kbinfos["chunks"] if is_navigation_chunk(ck)]
     if removed:
         logging.warning("kb_prompt: %d navigation chunk(s) reached prompt assembly; removed (invariant 160)", len(removed))
-    group_anchor = {str(g["id"]): g.get("anchor") for g in (groups or [])}
-    group_ids = frozenset(group_anchor)
+    group_manifest = {str(g["id"]): g for g in (groups or [])}
+    group_ids = frozenset(group_manifest)
     prompt_chunks = _dedupe_prompt_chunks([ck for ck in kbinfos["chunks"] if not is_navigation_chunk(ck)],
                                           max_chunks_per_doc=max_chunks_per_doc, removed_out=removed,
                                           group_ids=group_ids)
@@ -787,52 +838,77 @@ def kb_prompt(
         cost = _block_cost(kept_content) + (separator_tokens if knowledges else 0)
         _commit(ck, header + kept_content, cost)
 
-    def _emit_group(group_id: str, members: list[dict]) -> None:
-        # Invariant 162: all-or-none. Every member block is rendered with the ID it WILL get and costed
-        # with its separator before anything is committed; no trimming inside a section.
-        blocks = []
+    def _unit_header(group_id: str, members: list[dict]) -> str:
+        manifest = group_manifest.get(group_id) or {}
+        pages = dict.fromkeys(p for ck in members if (p := _chunk_page_num(ck)) is not None)  # reading order
+        return "\n" + PROMPT_JINJA_ENV.from_string(SECTION_UNIT_BLOCK_TEMPLATE).render(
+            title=manifest.get("title"), number=manifest.get("number"),
+            pages=", ".join(str(p) for p in pages), count=len(members)).strip()
+
+    def _not_sent(unit, stopped_by: str) -> None:
+        members = [prompt_chunks[i] for i in unit.indices]
         for ck in members:
-            content = _chunk_prompt_content(ck)
-            if not content:
+            content = _chunk_prompt_content(ck) or ""
+            dropped.append((ck, "unit_not_sent"))
+            _record(ck, "dropped:unit_not_sent", 0, len(content), stopped_by=stopped_by,
+                    **({"group": unit.id} if unit.is_group else {}))
+        if unit.is_group and emission_out is not None:
+            emission_out.append({"id": unit.id, "status": NOT_SENT, "kept_chars": 0,
+                                 "total_chars": sum(len(_chunk_prompt_content(ck) or "") for ck in members),
+                                 "members": [], "stopped_by": stopped_by})
+
+    def _emit_group(unit) -> bool:
+        # Invariant 231 (T4/T5): one block per unit, whole or stop. Every member block is rendered with the ID it
+        # WILL get and costed with its separator (the unit header rides on the first block) before anything is
+        # committed; no trimming inside a section. False → the unit does not fit: emission stops here (D1(b)).
+        group_id = unit.id
+        members = []
+        for ck in (prompt_chunks[i] for i in unit.indices):
+            if not _chunk_prompt_content(ck):
                 dropped.append((ck, "empty"))
                 _record(ck, "dropped:empty", 0, 0, group=group_id)
                 continue
-            block = _header(ck, len(knowledges) + len(blocks)) + content
+            members.append(ck)
+        if not members:
+            if emission_out is not None:
+                emission_out.append({"id": group_id, "status": "group:empty", "kept_chars": 0, "total_chars": 0,
+                                     "members": []})
+            return True
+        unit_header = _unit_header(group_id, members)
+        blocks = []
+        for ck in members:
+            content = _chunk_prompt_content(ck)
+            block = (unit_header if not blocks else "") + _header(ck, len(knowledges) + len(blocks)) + content
             cost = counted_prompt_tokens(block) + (separator_tokens if (knowledges or blocks) else 0)
             blocks.append((ck, block, cost, len(content)))
         total_cost = sum(cost for *_, cost, _n in blocks)
         chars = sum(n for *_, n in blocks)
-        if blocks and total_cost <= budget - used_token_count:
+        if total_cost <= budget - used_token_count:
             for ck, block, cost, n in blocks:
                 _record(ck, "full", n, n, group=group_id)
                 _commit(ck, block, cost)
             if emission_out is not None:
                 emission_out.append({"id": group_id, "status": "group:complete", "kept_chars": chars, "total_chars": chars,
                                      "members": [get_value(ck, "chunk_id", "id") for ck, *_ in blocks]})
-            return
-        logging.info("kb_prompt: section group %s (%d members, %d tokens) exceeds the remaining %d-token budget; "
-                     "not emitted, its anchor competes alone (invariant 162)", group_id, len(blocks), total_cost,
-                     int(budget - used_token_count))
-        if emission_out is not None:
-            emission_out.append({"id": group_id, "status": "group:over_budget" if blocks else "group:empty",
-                                 "kept_chars": 0, "total_chars": chars, "members": []})
-        anchor_id = group_anchor.get(group_id)
-        for ck, _block, _cost, n in blocks:
-            if anchor_id and str(get_value(ck, "chunk_id", "id")) == str(anchor_id):
-                _emit_single(ck)
-            else:
-                dropped.append((ck, "group_over_budget"))
-                _record(ck, "dropped:group_over_budget", 0, n, group=group_id)
+            return True
+        logging.info("kb_prompt: section unit %s (%d members, %d tokens) exceeds the remaining %d-token budget; "
+                     "emission stops, it and every later unit not sent (invariant 231, D1(b))", group_id,
+                     len(blocks), total_cost, int(budget - used_token_count))
+        return False
 
-    emitted_groups: set = set()
-    for ck in prompt_chunks:
-        group_id = ck.get(SECTION_GROUP_KEY) if group_ids else None
-        if group_id in group_ids:
-            if group_id not in emitted_groups:
-                emitted_groups.add(group_id)
-                _emit_group(group_id, [m for m in prompt_chunks if m.get(SECTION_GROUP_KEY) == group_id])
-            continue
-        _emit_single(ck)
+    if not group_manifest:
+        for ck in prompt_chunks:
+            _emit_single(ck)
+    else:
+        stopped_by = None
+        for unit in evidence_units(prompt_chunks, list(group_manifest.values())):
+            if stopped_by is not None:
+                _not_sent(unit, stopped_by)
+            elif not unit.is_group:
+                _emit_single(prompt_chunks[unit.indices[0]])
+            elif not _emit_group(unit):
+                stopped_by = unit.id
+                _not_sent(unit, stopped_by)
 
     prompt_selection = [dict(chunk) for chunk in selected_chunks]
     if dropped:
@@ -875,6 +951,8 @@ def memory_prompt(message_list, max_tokens):
 
 CITATION_PROMPT_TEMPLATE = load_prompt("citation_prompt")
 EVIDENCE_CHUNK_PROMPT_TEMPLATE = load_prompt("evidence_chunk")
+SECTION_UNIT_BLOCK_TEMPLATE = load_prompt("section_unit_block")  # invariant 231 T5: one header per section unit
+GROUNDER_UNIT_LOCATOR_TEMPLATE = load_prompt("grounder_unit_locator")  # invariant 231 B2b-1: one unit's grounder locator
 CITATION_PLUS_TEMPLATE = load_prompt("citation_plus")
 CONTENT_TAGGING_PROMPT_TEMPLATE = load_prompt("content_tagging_prompt")
 CROSS_LANGUAGES_SYS_PROMPT_TEMPLATE = load_prompt("cross_languages_sys_prompt")

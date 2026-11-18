@@ -28,7 +28,9 @@ from api.db.db_models import LLM
 from api.db.services.common_service import CommonService
 from api.db.services.tenant_llm_service import LLM4Tenant, TenantLLMService
 from common.liveness import report_liveness, reports_liveness
+from common.llm_call_kind import llm_call_kind
 from common.token_utils import langfuse_run_attrs, num_tokens_from_string, record_run_token_usage, truncate
+from rag.llm.chat_model import stop_on_repetition_supported
 
 
 LLM_SETTING_DEFAULTS = {
@@ -131,7 +133,10 @@ class LLMBundle(LLM4Tenant):
         if (prompt + completion) != total_tokens:
             # Stale or inconsistent split — keep the total, drop the unreliable split.
             prompt, completion = 0, 0
-        record_run_token_usage(prompt, completion, total_tokens)
+        # Invariant 231 (Commit I): the call kind the caller's scope set ("other" outside every scope).
+        kind = llm_call_kind.get()
+        logging.debug("LLM chat usage kind=%s prompt=%d completion=%d total=%d", kind, prompt, completion, total_tokens)
+        record_run_token_usage(prompt, completion, total_tokens, kind=kind)
         return {"input": prompt, "output": completion, "total": total_tokens}
 
     def close(self):
@@ -618,10 +623,14 @@ class LLMBundle(LLM4Tenant):
     # silent work for a streaming chat producer.
     @reports_liveness
     async def async_chat(self, system: str, history: list, gen_conf: dict = {}, **kwargs):
+        stop_on_repetition = kwargs.pop("stop_on_repetition", False)
         if self.is_tools and getattr(self.mdl, "is_tools", False) and hasattr(self.mdl, "async_chat_with_tools"):
             base_fn = self.mdl.async_chat_with_tools
         elif hasattr(self.mdl, "async_chat"):
             base_fn = self.mdl.async_chat
+            # RC-144 U4: passed on only where the model can stop inside the attempt; elsewhere today's path runs.
+            if stop_on_repetition and stop_on_repetition_supported(self.mdl, "chat"):
+                kwargs["stop_on_repetition"] = True
         else:
             raise RuntimeError(f"Model {self.mdl} does not implement async_chat or async_chat_with_tools")
 
@@ -724,10 +733,14 @@ class LLMBundle(LLM4Tenant):
     async def async_chat_streamly_delta(self, system: str, history: list, gen_conf: dict = {}, **kwargs):
         total_tokens = 0
         ans = ""
+        stop_on_repetition = kwargs.pop("stop_on_repetition", False)
         if self.is_tools and getattr(self.mdl, "is_tools", False) and hasattr(self.mdl, "async_chat_streamly_with_tools"):
             stream_fn = getattr(self.mdl, "async_chat_streamly_with_tools", None)
         elif hasattr(self.mdl, "async_chat_streamly"):
             stream_fn = getattr(self.mdl, "async_chat_streamly", None)
+            # RC-144 U4: passed on only where the model can stop inside the attempt; elsewhere today's path runs.
+            if stop_on_repetition and stop_on_repetition_supported(self.mdl, "stream"):
+                kwargs["stop_on_repetition"] = True
         else:
             raise RuntimeError(f"Model {self.mdl} does not implement async_chat or async_chat_with_tools")
 

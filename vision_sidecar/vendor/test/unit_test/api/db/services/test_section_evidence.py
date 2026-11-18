@@ -184,8 +184,9 @@ def test_completeness_is_a_union_and_drives_the_note(docs):
     report = se.group_completeness(manifests, emission)
     assert report[0]["status"] == "complete"
     assert se.unresolved_reference_items(routed, report) == []
-    emission[3] = {"id": "fact2", "status": "dropped:group_over_budget"}
-    emission[-1] = {"id": manifests[0]["id"], "status": "group:over_budget"}
+    # invariant 231 D1(b): the unit that did not fit is `unit:not_sent` (no anchor-alone fallback)
+    emission[3] = {"id": "fact2", "status": "dropped:unit_not_sent"}
+    emission[-1] = {"id": manifests[0]["id"], "status": "unit:not_sent"}
     (item,) = se.unresolved_reference_items(routed, se.group_completeness(manifests, emission))
     assert item["status"] == "over_budget"
     note = se.render_unresolved_note([item, {"reference": "9.9 Foo", "status": "no_match", "candidates": []}])
