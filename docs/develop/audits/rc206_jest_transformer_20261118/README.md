@@ -61,10 +61,45 @@ F2–F4 are known gaps. They are latent, because no current file has these shape
 A later fix belongs in both trees (`allowDeclareFields`, the TS preset only for ts/tsx, the trigger widened to the
 jest-hoist names).
 
-Not changed (left for the operator; each changes the lockfile and invalidates `deps-875ab8b8`):
-- the four babel packages the transformer requires are not declared in `web/package.json`; they resolve
-  transitively (`esbuild-jest`, `@react-router/dev`, jest's `babel-preset-jest`), in both `deps-875ab8b8` and the
-  u7w install — the same shape as ragflow_p1;
-- `esbuild-jest` is no longer referenced by code but stays in `devDependencies` (also in ragflow_p1).
-- Babel output carries no source map into esbuild, so stack-trace lines in suites with `jest.mock` can be offset
-  (as in ragflow_p1).
+Kept: babel output carries no source map into esbuild, so stack-trace lines in suites with hoisted calls can be
+offset (as in ragflow_p1).
+
+## Unit 2 (operator, 2026-11-18: "if something has no use, it goes", and every found bug gets fixed)
+
+- Dependencies: `esbuild-jest` is removed. The packages the transformer `require`s are declared as
+  devDependencies at the versions already resolved: `@babel/core` ^7.28.5,
+  `@babel/plugin-transform-modules-commonjs` ^7.27.1, `@babel/preset-typescript` ^7.28.5,
+  `babel-plugin-jest-hoist` ^29.6.3, and `esbuild` ^0.25.12 (it was undeclared too).
+  - Lockfile `875ab8b8…` → `dd5208c0…`, made with `npm install --package-lock-only --legacy-peer-deps=false`
+    in a scratch directory named `web`. `package.json` has no `name`, so npm takes the directory name. The first
+    run, in `lockgen/`, wrote `"name": "lockgen"` (`db0c7d58…`; review r2 F1); the second run is identical apart
+    from the name.
+  - Compared by package set: 147 entries removed (esbuild-jest's jest-26 tree), 0 added, and no field of any
+    remaining entry changed.
+  - New complete install: `/home/jo/rf/ragflow-go-lab/web/deps-dd5208c0/node_modules`
+    (`npm ci --legacy-peer-deps=false`, made as `deps-db0c7d58` and renamed; the name field does not change the
+    install). It has no `esbuild-jest`, and the declared packages resolve at the same versions.
+  - `vite build` on it succeeds (to a scratch directory). The served bundle is unchanged, because this is test
+    tooling only.
+- F2–F4 fixed in `web/jest-esbuild-transformer.cjs`:
+  - The trigger is every call jest-hoist hoists. The regex
+    `\bjest\s*\.\s*(mock|unmock|deepUnmock|enableAutomock|disableAutomock)\b` also covers a generic
+    `jest.mock<T>(` and a call split across lines. Over-matching only costs a babel pass.
+  - `isTSX: true`, matching esbuild's tsx loader for `.ts`.
+  - `allowDeclareFields: true`, so a bare class field stays.
+  - `onlyRemoveTypeImports` for `.js`/`.jsx`, so value imports keep their side effects.
+  - The unused `config`/`opts` parameters are dropped.
+- Pins: `web/jest-esbuild-transformer.test.ts` (node environment, because esbuild refuses jsdom's TextEncoder).
+  There are 9 cases, one per input shape:
+  - tsx with an imported type and JSX; ts with JSX;
+  - `unmock` only; a generic `jest.mock<T>(` split across lines;
+  - a bare class field with and without a mock;
+  - js with an unreferenced import; ts with a type-only import (elided);
+  - `jest.mock(` in a comment only; no jest calls.
+  - Before the fix (`u2_pins_before_fix.txt`), 4 of the first 7 fail: F2, F3, F4 field, F4 js import.
+  - The generic split-call pin fails under the first regex (`u2_pins_r2_before_regex.txt`). Final: 9 of 9
+    (`u2_pins_r2_after_regex.txt`).
+  - The sol mutation probe kills each option with exactly one pin. The type-only pin closes r2 F2
+    (`onlyRemoveTypeImports` forced on for ts). Review r2: `review_sol_u2.md`, SHIP WITH FIXES; F1–F4 are folded.
+- Gate: `npx jest --no-cache` on `deps-dd5208c0`, 218/218 suites and 1615 tests
+  (`u2_jest_full_deps_dd5208c0.txt`). oxfmt and oxlint are clean on the changed files.

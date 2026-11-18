@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-18: RC-206 unit 2 — esbuild-jest removed, transformer requires declared, F2–F4 fixed; full suite 218/218
+
+Operator: "if something has no use, it goes", and every found bug gets fixed. Evidence:
+`audits/rc206_jest_transformer_20261118/README.md` "Unit 2". Rebase prompt L70 is updated.
+
+- `web/package.json` drops `esbuild-jest` and declares `@babel/core`, `@babel/plugin-transform-modules-commonjs`,
+  `@babel/preset-typescript`, `babel-plugin-jest-hoist` and `esbuild` at the versions already resolved.
+  - The lockfile is now `dd5208c0…`: 147 packages removed, nothing else changed.
+  - New complete install `/home/jo/rf/ragflow-go-lab/web/deps-dd5208c0` (`npm ci --legacy-peer-deps=false`).
+    `vite build` passes on it. Use it from now on; `deps-875ab8b8` matches the old lockfile only.
+- The transformer now hoists every jest-hoist call (including generic and split calls), parses JSX in `.ts`,
+  keeps bare class fields, and keeps `.js` value imports. Pins: `web/jest-esbuild-transformer.test.ts`, 9 cases;
+  4 fail before the fix.
+- **Review:** sol, SHIP WITH FIXES (`review_sol_u2.md`). All findings are folded:
+  - F1: the lockfile `name` (scratch directory name) is restored to `web`;
+  - F2: a type-only import pin;
+  - F3: a pin renamed;
+  - F4: the L70 heading.
+- **Gate:** `npx jest --no-cache`, 218/218 suites and 1615 tests. oxfmt and oxlint are clean. Not deployed: test
+  tooling only, and the served bundle is unchanged.
+
 ## 2026-11-18: RC-206 fixed — web Jest transformer ported from ragflow_p1; full suite 217/217
 
 Evidence: `audits/rc206_jest_transformer_20261118/` (`README.md`, the run outputs). Rebase prompt L70.

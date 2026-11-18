@@ -3841,10 +3841,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The full web Jest suite stays green (217/217 suites, 1606 tests, `--no-cache`).
     - A probe showed that the "no imported types in annotations" rationale in comments of 16 lab test files no
       longer holds. Those comments were removed (the jest-hoist `mock`-prefix rule stays); the workaround code (local types, `any`, `createElement`) stays.
-    - Open, for the operator: the four babel packages are undeclared transitive dependencies, and `esbuild-jest`
-      is an unused devDependency (both as in ragflow_p1). Changing either changes the lockfile.
-    - Known gaps, latent in prod and lab (sol review F2–F4, evidence README): `.ts` with JSX plus `jest.mock(`
-      fails; `jest.unmock`-only files are not hoisted; preset-typescript drops bare class fields in mocked suites.
+    - Lab unit 2 (same day, operator: "if something has no use, it goes"; evidence README "Unit 2"):
+      `esbuild-jest` is removed and the transformer's requires are declared. The lockfile is now `dd5208c0…`
+      (147 packages removed, nothing else changed); the install is `deps-dd5208c0`.
+    - The latent gaps found by sol (F2–F4) are fixed in the lab, with 9 pins
+      (`web/jest-esbuild-transformer.test.ts`; 4 fail before the fix): `.ts` with JSX plus `jest.mock(`, files that
+      only call `jest.unmock`, bare class fields, `.js` value imports, and generic or split `jest.mock` calls. Full
+      suite 218/218. Review r2: sol, SHIP WITH FIXES, all folded.
+    - Production status: the same F2–F4 gaps are latent in ragflow_p1's transformer, and `esbuild-jest` is still
+      declared there. Open; test tooling only.
 - **RC-207 (upstream web, prod + lab, low: the markdown allow-list keeps any `className`; found 2026-11-18 by sol
   during RC-192 unit C):**
   - `MarkdownSanitizeSchema` (`web/src/constants/markdown-rehype-plugins.ts:29` in the lab; the same upstream file

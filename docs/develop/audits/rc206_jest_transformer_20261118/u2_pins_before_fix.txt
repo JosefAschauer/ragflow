@@ -1,0 +1,157 @@
+npm notice run npx
+npm notice run 'jest' --no-cache jest-esbuild-transformer.test.ts
+FAIL ./jest-esbuild-transformer.test.ts
+  jest-esbuild-transformer
+    ✓ tsx with jest.mock: imported type in an annotation and JSX compile; mock runs first (131 ms)
+    ✕ ts with jest.mock and JSX compiles, like the esbuild tsx loader for .ts (4 ms)
+    ✕ jest.unmock alone is hoisted above the imports (4 ms)
+    ✕ a bare class field exists with and without jest.mock (10 ms)
+    ✕ js with jest.mock keeps an import that is not referenced (side effects) (5 ms)
+    ✓ jest.mock( only inside a comment compiles and defines import.meta.env (6 ms)
+    ✓ a file without jest calls goes through esbuild alone (2 ms)
+
+  ● jest-esbuild-transformer › ts with jest.mock and JSX compiles, like the esbuild tsx loader for .ts
+
+    SyntaxError: /virtual/b.test.ts: Unterminated regular expression. (3:33)
+
+      1 | import { value } from 'dep';
+      2 | jest.mock('dep');
+    > 3 | export const el = <span>{value}</span>;
+        |                                  ^
+
+      20 |         let source = content;
+      21 |         if (content.includes('jest.mock(')) {
+    > 22 |           source = babel.transformSync(content, {
+         |                          ^
+      23 |             filename,
+      24 |             plugins: [
+      25 |               jestHoist,
+
+      at toParseError (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parse-error.ts:96:45)
+      at TypeScriptParserMixin.raise (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/tokenizer/index.ts:1504:19)
+      at TypeScriptParserMixin.readRegexp (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/tokenizer/index.ts:1082:20)
+      at TypeScriptParserMixin.parseExprAtom (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:1174:14)
+      at TypeScriptParserMixin.parseExprSubscripts (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:742:23)
+      at TypeScriptParserMixin.parseUpdate (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:721:21)
+      at TypeScriptParserMixin.parseMaybeUnary (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:683:23)
+      at TypeScriptParserMixin.parseMaybeUnary (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3893:20)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:417:14)
+      at TypeScriptParserMixin.parseExprOpBaseRightExpr (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:597:12)
+      at TypeScriptParserMixin.parseExprOpRightExpr (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:582:21)
+      at TypeScriptParserMixin.parseExprOp (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:513:27)
+      at TypeScriptParserMixin.parseExprOp (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:2872:20)
+      at TypeScriptParserMixin.parseExprOps (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:435:17)
+      at TypeScriptParserMixin.parseMaybeConditional (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:384:23)
+      at TypeScriptParserMixin.parseMaybeAssign (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:301:21)
+      at fn (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3779:28)
+      at TypeScriptParserMixin.tryParse (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/util.ts:174:20)
+      at TypeScriptParserMixin.parseMaybeAssign (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3776:26)
+      at callback (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:257:12)
+      at TypeScriptParserMixin.allowInAnd (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:3222:16)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/expression.ts:256:17)
+      at TypeScriptParserMixin.parseVar (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:1587:18)
+      at TypeScriptParserMixin.parseVarStatement (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:1251:10)
+      at TypeScriptParserMixin.parseVarStatement (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3085:33)
+      at TypeScriptParserMixin.parseStatementContent (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:612:21)
+      at TypeScriptParserMixin.parseStatementContent (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3220:20)
+      at TypeScriptParserMixin.parseStatementLike (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:482:17)
+      at TypeScriptParserMixin.parseStatementListItem (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:431:17)
+      at TypeScriptParserMixin.parseExportDeclaration (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:2635:17)
+      at TypeScriptParserMixin.parseExportDeclaration (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3447:15)
+      at TypeScriptParserMixin.maybeParseExportDeclaration (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:2551:31)
+      at TypeScriptParserMixin.parseExport (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:2432:29)
+      at TypeScriptParserMixin.parseExport (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3046:22)
+      at TypeScriptParserMixin.parseStatementContent (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:649:25)
+      at TypeScriptParserMixin.parseStatementContent (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:3220:20)
+      at TypeScriptParserMixin.parseStatementLike (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:482:17)
+      at TypeScriptParserMixin.parseModuleItem (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:419:17)
+      at TypeScriptParserMixin.parseBlockOrModuleBlockBody (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:1443:16)
+      at TypeScriptParserMixin.parseBlockBody (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:1417:10)
+      at TypeScriptParserMixin.parseProgram (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:229:10)
+      at TypeScriptParserMixin.parseTopLevel (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/statement.ts:203:25)
+      at TypeScriptParserMixin.parse (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/parser/index.ts:83:25)
+      at TypeScriptParserMixin.parse (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/plugins/typescript/index.ts:4354:20)
+      at parse (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/parser/src/index.ts:86:38)
+      at parser (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/parser/index.ts:29:19)
+          at parser.next (<anonymous>)
+      at normalizeFile (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/transformation/normalize-file.ts:50:24)
+          at normalizeFile.next (<anonymous>)
+      at run (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/transformation/index.ts:41:36)
+          at run.next (<anonymous>)
+      at transform (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/transform.ts:29:20)
+          at transform.next (<anonymous>)
+      at evaluateSync (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/gensync/index.js:251:28)
+      at fn (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/gensync/index.js:89:14)
+      at stopHiding - secret - don't use this - v1 (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/errors/rewrite-stack-trace.ts:99:14)
+      at Object.transformSync (../../ragflow-go-lab/web/deps-db0c7d58/node_modules/@babel/core/src/transform.ts:66:52)
+      at Object.process (jest-esbuild-transformer.cjs:22:26)
+      at run (jest-esbuild-transformer.test.ts:15:19)
+      at Object.<anonymous> (jest-esbuild-transformer.test.ts:54:9)
+
+  ● jest-esbuild-transformer › jest.unmock alone is hoisted above the imports
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+    -   "unmock:dep",
+        "require:dep",
+    +   "unmock:dep",
+      ]
+
+      59 |       'b.test.ts',
+      60 |     );
+    > 61 |     expect(log).toEqual(['mock:dep', 'require:dep']);
+         |                 ^
+      62 |   });
+      63 |
+      64 |   it('jest.unmock alone is hoisted above the imports', () => {
+
+      at Object.<anonymous> (jest-esbuild-transformer.test.ts:61:17)
+
+  ● jest-esbuild-transformer › a bare class field exists with and without jest.mock
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      66 |       [
+      67 |         "import { value } from 'dep';",
+    > 68 |         "jest.unmock('dep');",
+         |                               ^
+      69 |         'export const v = value;',
+      70 |       ].join('\n'),
+      71 |       'c.test.ts',
+
+      at Object.<anonymous> (jest-esbuild-transformer.test.ts:68:32)
+
+  ● jest-esbuild-transformer › js with jest.mock keeps an import that is not referenced (side effects)
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Array [
+        "mock:dep",
+    -   "require:side-effect",
+      ]
+
+      72 |     );
+      73 |     expect(log).toEqual(['unmock:dep', 'require:dep']);
+    > 74 |   });
+         |      ^
+      75 |
+      76 |   it('a bare class field exists with and without jest.mock', () => {
+      77 |     const body = [
+
+      at Object.<anonymous> (jest-esbuild-transformer.test.ts:74:17)
+
+Test Suites: 1 failed, 1 total
+Tests:       4 failed, 3 passed, 7 total
+Snapshots:   0 total
+Time:        0.551 s
+Ran all test suites matching /jest-esbuild-transformer.test.ts/i.

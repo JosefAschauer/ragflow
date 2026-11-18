@@ -3848,17 +3848,24 @@ folded). Lab-only files: `docker/compose.go-web.yml` and `docker/nginx/ragflow.g
 - Build the bundle outside the repository, from a clean `npm ci --legacy-peer-deps=false` install. The host npm
   config skips peer dependencies, and the build copies the peer `monaco-editor`.
 
-## L70 — The web Jest transformer is ragflow_p1's: babel only for `jest.mock(` files (register RC-206, 2026-11-18)
+## L70 — The web Jest transformer runs babel only for files with hoisted jest calls (register RC-206, 2026-11-18)
 
 Evidence `audits/rc206_jest_transformer_20261118/README.md`.
 
-- `web/jest-esbuild-transformer.cjs` is ragflow_p1's transformer (fork `bab0de076`). Files containing `jest.mock(`
-  first go through babel (`babel-plugin-jest-hoist`, `@babel/preset-typescript`, `@babel/plugin-transform-modules-commonjs`),
-  then esbuild compiles every file with `import.meta.env` and `import.meta.glob` defined.
+- `web/jest-esbuild-transformer.cjs` starts from ragflow_p1's transformer (fork `bab0de076`), with the lab's F2–F4
+  fixes. Files that call a method jest-hoist hoists (regex
+  `\bjest\s*\.\s*(mock|unmock|deepUnmock|enableAutomock|disableAutomock)\b`) first go through babel (`babel-plugin-jest-hoist`, `@babel/preset-typescript` with `isTSX: true`,
+  `allowDeclareFields: true` and `onlyRemoveTypeImports` for `.js`/`.jsx`, plus
+  `@babel/plugin-transform-modules-commonjs`). Then esbuild compiles every file with `import.meta.env` and
+  `import.meta.glob` defined.
 - An upstream change to this file is merged onto this form. Upstream's version (`6445390c2`) routes every file
-  containing `ock(` through esbuild-jest's babel path, which has no TypeScript preset, so any suite that reaches a file with a call such as `setCurrentBlock(` and an imported
-  type in an annotation fails to compile.
-- The four babel packages resolve transitively (not declared in `web/package.json`, as in ragflow_p1). After a
-  lockfile change, check that they still resolve from `web/node_modules`.
-- Pin: `web/src/components/pipeline-operator-tabs/parser-config-validation.test.ts`. It mocks only `mermaid` and
-  reaches `src/lib/editor/plugins/floating-selection-toolbar.tsx`; it fails under the `ock(` transformer.
+  containing `ock(` through esbuild-jest's babel path, which has no TypeScript preset. Any suite that reaches a file
+  with a call such as `setCurrentBlock(` and an imported type in an annotation then fails to compile.
+- Lab dependency decision: `esbuild-jest` is removed from `web/package.json`. The transformer's own requires
+  (`@babel/core`, `@babel/plugin-transform-modules-commonjs`, `@babel/preset-typescript`, `babel-plugin-jest-hoist`,
+  `esbuild`) are declared devDependencies. An upstream merge that re-adds `esbuild-jest` drops it again.
+- Pins:
+  - `web/jest-esbuild-transformer.test.ts`: 9 cases, one per input shape. Each babel option is killed by exactly
+    one pin.
+  - `web/src/components/pipeline-operator-tabs/parser-config-validation.test.ts`: it mocks only `mermaid`, reaches
+    `src/lib/editor/plugins/floating-selection-toolbar.tsx`, and fails under the `ock(` transformer.

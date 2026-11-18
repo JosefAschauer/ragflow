@@ -1,0 +1,42 @@
+npm notice run npx
+npm notice run 'jest' --no-cache jest-esbuild-transformer.test.ts
+FAIL ./jest-esbuild-transformer.test.ts
+  jest-esbuild-transformer
+    ✓ tsx with jest.mock: imported type in an annotation and JSX compile; mock runs first (126 ms)
+    ✓ ts with jest.mock and JSX compiles, like the esbuild tsx loader for .ts (7 ms)
+    ✓ jest.unmock alone is hoisted above the imports (5 ms)
+    ✓ a bare class field exists with and without jest.mock (8 ms)
+    ✓ js with jest.mock keeps an import that is not referenced (side effects) (3 ms)
+    ✓ ts with jest.mock drops an import used only as a type (6 ms)
+    ✕ a generic jest.mock<T>( split across lines is still hoisted (3 ms)
+    ✓ jest.mock( only inside a comment compiles and defines import.meta.env (5 ms)
+    ✓ a file without jest calls compiles and keeps its value import (1 ms)
+
+  ● jest-esbuild-transformer › a generic jest.mock<T>( split across lines is still hoisted
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+    -   "mock:dep",
+        "require:dep",
+    +   "mock:dep",
+      ]
+
+      84 |       ["import 'dep';", "jest.mock('dep');", ...body].join('\n'),
+      85 |       'e.test.ts',
+    > 86 |     );
+         |       ^
+      87 |     expect(plain.exports.has).toBe(true);
+      88 |     expect(mocked.exports.has).toBe(true);
+      89 |   });
+
+      at Object.<anonymous> (jest-esbuild-transformer.test.ts:86:17)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 8 passed, 9 total
+Snapshots:   0 total
+Time:        0.522 s
+Ran all test suites matching /jest-esbuild-transformer.test.ts/i.

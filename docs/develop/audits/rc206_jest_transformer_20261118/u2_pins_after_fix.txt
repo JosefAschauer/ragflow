@@ -1,0 +1,17 @@
+npm notice run npx
+npm notice run 'jest' --no-cache jest-esbuild-transformer.test.ts
+PASS ./jest-esbuild-transformer.test.ts
+  jest-esbuild-transformer
+    ✓ tsx with jest.mock: imported type in an annotation and JSX compile; mock runs first (126 ms)
+    ✓ ts with jest.mock and JSX compiles, like the esbuild tsx loader for .ts (7 ms)
+    ✓ jest.unmock alone is hoisted above the imports (6 ms)
+    ✓ a bare class field exists with and without jest.mock (8 ms)
+    ✓ js with jest.mock keeps an import that is not referenced (side effects) (4 ms)
+    ✓ jest.mock( only inside a comment compiles and defines import.meta.env (4 ms)
+    ✓ a file without jest calls goes through esbuild alone (2 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       7 passed, 7 total
+Snapshots:   0 total
+Time:        0.521 s
+Ran all test suites matching /jest-esbuild-transformer.test.ts/i.
