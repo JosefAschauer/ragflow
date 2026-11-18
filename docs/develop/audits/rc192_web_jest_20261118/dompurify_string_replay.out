@@ -1,0 +1,3 @@
+embed_fence	"```html\n<iframe src=\"https://x/y\" style=\"width:100%\"></iframe>\n```"	=>	"```html\n\n```"
+inline_code	"Code: `a < b && <T>(y)`"	=>	"Code: `a &lt; b &amp;&amp; (y)`"
+xss_control	"hi <img src=x onerror=alert(1)>"	=>	"hi <img src=\"x\">"

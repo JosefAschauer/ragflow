@@ -3708,7 +3708,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     highlight-markdown, local-llm-configs, switch-fom-field, title-input, compilation-templates utils,
     parser-config-validation and source-locate.
   - They fail identically on a clean unit 7 tree, so they predate RC-188.
-  - The unit 7 G1 run reported only RC-188's three suites, so the G1 environment differs. Not chased.
+  - The unit 7 G1 run reported only RC-188's three suites. Correction 2026-11-18: G1 was the wire-goldens unit
+    (`audits/unit7_create_form_20261117/design.md`), and it ran its own suites, not the full web suite. Its
+    environment does not differ; the triage found 0 ENV causes.
   - **Triage 2026-11-18 (`audits/rc192_web_jest_20261118/units.md`, sol PASS WITH FIXES, folded): the environment
     hypothesis is refuted.**
     - 29 tests: 13 FORK-LOST, 16 TEST-DRIFT, 0 ENV.
@@ -3759,8 +3761,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Inline code also loses generic types (`a < b && <T>(y)` becomes `a &lt; b &amp;&amp; (y)`).
   - The other `HighLightMarkdown` callers (the agent log and webhook timelines, `PromptDialog`) can show the same
     loss for code that contains HTML.
-  - Evidence: replayed at string level with jsdom and DOMPurify (`DOMPurify.sanitize` on the exact snippet). Not
-    observed in a browser.
+  - Evidence: replayed at string level with jsdom and DOMPurify
+    (`audits/rc192_web_jest_20261118/dompurify_string_replay.cjs` and `.out`; usage
+    `node dompurify_string_replay.cjs <web/node_modules>`). Not observed in a browser.
   - Prod fix steps: remove the string pass. Upstream's tree sanitizer (`RehypeSanitizeAssistantMarkdown` after
     `rehypeRaw`, already present in prod) covers the payloads. Port the lab's unit C pins and run
     `pipeline_replay.mjs` against prod's `node_modules` before removing the pass.
