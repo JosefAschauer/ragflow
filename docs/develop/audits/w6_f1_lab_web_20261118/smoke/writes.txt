@@ -1,0 +1,3 @@
+POST http://127.0.0.1:13000/api/v1/auth/login
+PATCH http://127.0.0.1:13000/api/v1/users/me
+PUT http://127.0.0.1:13000/api/v1/datasets/e8e9a2b6b8034231841e52f67673fc62

@@ -1,0 +1,48 @@
+# Lab web (W6 f1, operator decision D4): nginx serves a built web/ bundle on 127.0.0.1:13000 only and proxies the
+# SPA's backend prefixes to the lab api and admin (docker/nginx/ragflow.go-lab.conf). Its own project: never combine
+# with other files. The lab network is internal and cannot publish a port, so the published port sits on a separate
+# bridge (web-ingress) that only this container joins.
+#
+# The bundle is a directory outside the repository, /home/jo/rf/ragflow-go-lab/web/dist-<commit>, reached through the
+# symlink /home/jo/rf/ragflow-go-lab/web/current. Docker resolves the symlink each time the container starts; a running
+# container keeps the tree it started with. A deploy re-points the symlink and recreates this container; a rollback
+# re-points it back and recreates again.
+name: ragflow-go-web
+
+services:
+  web:
+    # The lab app image carries nginx 1.31; nothing is pulled.
+    image: ragflow-go-lab-app:local
+    pull_policy: never
+    restart: "no"
+    entrypoint: ["/usr/sbin/nginx", "-e", "stderr", "-c", "/etc/ragflow-go-web/nginx.conf", "-g", "daemon off;"]
+    init: true
+    read_only: true
+    user: "33:33"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,size=256m,mode=1777
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    networks:
+      lab: {}
+      web-ingress: {}
+    ports:
+      - "127.0.0.1:13000:8080"
+    volumes:
+      - {type: bind, source: /home/jo/rf/ragflow-go-lab/web/current, target: /usr/share/ragflow-go-web, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docker/nginx/ragflow.go-lab.conf, target: /etc/ragflow-go-web/nginx.conf, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: /home/jo/rf/ragflow_go/docker/nginx/proxy.conf, target: /etc/ragflow-go-web/proxy.conf, read_only: true, bind: {create_host_path: false}}
+
+networks:
+  lab:
+    name: ragflow-go-lab_qdrant-go-private
+    external: true
+  web-ingress:
+    name: ragflow-go-lab_web-ingress

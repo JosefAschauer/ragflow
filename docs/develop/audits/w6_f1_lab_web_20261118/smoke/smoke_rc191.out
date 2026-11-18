@@ -1,0 +1,5 @@
+PASS login leaves /login: got False want False
+PASS apply dialog opened: got True want True
+PASS dialog closed by Escape: got False want False
+PASS no apply request after Escape: got [] want []
+FAILS=0

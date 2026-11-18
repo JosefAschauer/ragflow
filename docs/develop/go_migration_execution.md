@@ -1,5 +1,50 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-18: W6 f1 — the lab web is served on 127.0.0.1:13000; RC-191 and unit B deployed; RC-191 browser smoke PASS
+
+Evidence: `audits/w6_f1_lab_web_20261118/`: `design.md`, `review_sol.md`, `smoke_rc191.py`, and `smoke/`
+(screenshots, `smoke_rc191.out`, `writes.txt`, `delete.out`).
+
+- **Premise corrected.** The handover asked for a "lab web rebuild", but there was no lab web to rebuild: nothing
+  served `web/`. This is the first build of W6 f1 (plan_v2), under operator decision D4 (nginx on 127.0.0.1 only).
+- **Topology:** its own project, `docker/compose.go-web.yml`, with config `docker/nginx/ragflow.go-lab.conf`.
+  - nginx 1.31 from `ragflow-go-lab-app:local` (nothing pulled), running as uid 33 on a read-only root with
+    `cap_drop ALL`.
+  - It joins the internal lab network to reach `ragflow-api:9380/9381`, plus a new non-internal bridge,
+    `ragflow-go-lab_web-ingress`, that carries only `127.0.0.1:13000`.
+  - No app container was recreated.
+  - Host `:9380` is production's, so the Vite dev proxy is not a lab route.
+- **Bundle:** `vite build` from HEAD `043e01aca` into `/home/jo/rf/ragflow-go-lab/web/dist-043e01aca`; the symlink
+  `current` points to it.
+  - The install is a clean `npm ci --legacy-peer-deps=false` in `/home/jo/rf/ragflow-go-lab/web/deps-875ab8b8`. The
+    borrowed u7w install lacks the peer `monaco-editor` (the host npm config sets `legacy-peer-deps=true`), so the
+    first build failed.
+  - The served bundle carries unit B's regex and not the old lookbehind.
+- **Review:** sol, SHIP WITH FIXES.
+  - F1: `proxy_request_buffering off`, because large uploads would have spooled into the tmpfs.
+  - F2: the symlink-resolution wording.
+  - Both are folded.
+- **Checks after `up`:**
+  - `/` answers 200 with `no-store`; a hashed asset answers 200 with immutable caching; a missing asset answers 404.
+  - `/api/v1/system/version` is answered by the lab api, `/api/v1/admin/ping` by admin (pong), and `/v1/…` by the
+    Go 404, not by the SPA.
+  - The port is bound on 127.0.0.1 only.
+  - Log scan: web 0×5xx; api and ingestor 0/0/0.
+- **RC-191 browser smoke PASS** (Playwright, system Chrome, `tcm-copy@lab.invalid`). On the upstream throwaway
+  `e8e9a2b6…` with one unparsed txt:
+  - the chunk size changed from 512 to 513 and was saved; the apply dialog opened;
+  - Escape closed it, and no `apply-parser-config` request was sent.
+  - The throwaway was deleted (code 0, then 404).
+  - Side effects: the UI login rotated `tcm-copy`'s session token (the scripts' API token is separate), and the SPA
+    sent `PATCH /users/me` on load.
+- **Not verified:**
+  - Unit B in a rendered chat answer. Lab conversations hold no math, and a live answer is a paid model call. Unit B
+    is covered by the Jest pins and the served-bundle check.
+  - The nginx resolver after an api recreate.
+- **Deploy and rollback:** build into a new `dist-<commit>`, re-point `current`, then
+  `docker compose -f docker/compose.go-web.yml up -d --force-recreate`. A config edit also needs a recreate, because
+  the single-file mounts keep the old inode.
+
 ## 2026-11-18: RC-191 and RC-192 fixed in the lab web; full web Jest green (217/217 suites); not deployed
 
 - **RC-191:** Escape counts as No in the apply-parser-settings dialog. Merged `2abf7a4ef` (sol SHIP). 4 mutants

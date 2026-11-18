@@ -3832,3 +3832,18 @@ Design `audits/rc192_web_jest_20261118/units.md` "Unit C amendment". This delibe
     rehype-katex.
 - Pins: `web/src/components/highlight-markdown/__tests__/index.test.tsx` (plugin order; code text unchanged;
   entities decoded before parsing).
+
+## L69 — The lab web is a separate nginx project on 127.0.0.1:13000 (W6 f1, operator decision D4, 2026-11-18)
+
+Design `audits/w6_f1_lab_web_20261118/design.md`, reviewed by sol (`review_sol.md`, SHIP WITH FIXES; both findings
+folded). Lab-only files: `docker/compose.go-web.yml` and `docker/nginx/ragflow.go-lab.conf`.
+
+- `ragflow.go-lab.conf` adapts upstream's `docker/nginx/ragflow.conf` and mounts `docker/nginx/proxy.conf` unchanged.
+  After an upstream change to either file, carry the location, caching or header change into the lab config.
+- The proxied prefixes are the SPA's: `/api/v1/admin` → `ragflow-api:9381`, `/api/` and `/v1/` → `ragflow-api:9380`
+  (`web/src/utils/api.ts`, `web/vite.config.ts`). A new prefix there needs a new `^~` location here.
+- Never point the lab web, or a host `npm run dev`, at host `:9380`/`:9381`: those ports are production's
+  (`ragflow_test`).
+- Keep `proxy_request_buffering off`; the body limit is larger than the `/tmp` tmpfs.
+- Build the bundle outside the repository, from a clean `npm ci --legacy-peer-deps=false` install. The host npm
+  config skips peer dependencies, and the build copies the peer `monaco-editor`.

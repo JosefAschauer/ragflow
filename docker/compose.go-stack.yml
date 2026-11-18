@@ -121,5 +121,6 @@ networks:
     external: true
     name: ragflow-go-lab_qdrant-go-private
 
-# No application service exists, even under a profile. Connector and ownership
-# gates must pass before adding one. Reserved future ingress: 0.0.0.0:13000/19380.
+# No application service here, even under a profile: the app runs from
+# docker/compose.go-app.yml, and the lab web publishes 127.0.0.1:13000 from
+# docker/compose.go-web.yml (W6 f1, operator decision D4).
