@@ -31,7 +31,10 @@ export function ApplyParserConfigDialog({
     onOpenChange(false);
   };
 
-  const handleApply = async () => {
+  const handleApply = async (event?: { preventDefault(): void }) => {
+    // Yes is a Radix close action: keep the dialog open until the apply
+    // succeeds, so a failure stays visible and Yes can retry.
+    event?.preventDefault();
     if (isPending) {
       return;
     }
@@ -72,6 +75,12 @@ export function ApplyParserConfigDialog({
       cancelButtonText={t('common.no')}
       onOk={handleApply}
       onCancel={handleCancel}
+      // Escape (and any other Radix close) counts as No.
+      onOpenChange={(next) => {
+        if (!next) {
+          handleCancel();
+        }
+      }}
     ></ConfirmDeleteDialog>
   );
 }
