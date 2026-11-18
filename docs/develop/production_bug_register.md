@@ -3922,6 +3922,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Reach: only when the leading deltas equal the whole accumulated text. Token-sized deltas after the first do not
     hit it.
   - Production status: open.
+- **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
+  2026-11-18 during the RC-144 lab port):**
+  - Where: `vision_sidecar/vendor_tool.py` `safe_name` allows only `.py` under the test roots, plus a fixed `EXACT`
+    list of scripts.
+  - Effect: vendored fork tests that read fixtures or scripts fail in `harness/forktest.sh`:
+    - `test/unit_test/api/db/services/inv231_stub_turn_golden.json` (2 tests; they pass 90/90 when it is added on a
+      scratch copy);
+    - `test/fixtures/term_weight_oov.json` and `test/fixtures/mineru/bmw_page_chrome_content_list.json`;
+    - `scripts/audit_vision_image_refs.py`, `scripts/purge_undeclared_metadata.py` and
+      `scripts/backfill_text_provenance.py`;
+    - `docker/jina_runtime/server.py`.
+    These are 7 baseline failures plus the 2 from the RC-144 port
+    (`audits/rc144_lab_port_20261118/forktest_default_*.txt`).
+  - The fork test suite then reports failures that are not code defects, and a real regression in those tests stays
+    invisible.
+  - Fix direction (open, lab only): allowlist test data (for example `*.json` under the test roots and
+    `test/fixtures/`), and the scripts the vendored tests execute, with a `test_vendor.py` pin. Then vendor them at
+    the commits of the tests that read them.
+  - Not a production defect.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.
