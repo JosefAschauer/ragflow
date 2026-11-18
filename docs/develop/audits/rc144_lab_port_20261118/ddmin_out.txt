@@ -1,0 +1,12 @@
+drop 50 -> 37
+drop 37 -> 26
+drop 26 -> 19
+drop 19 -> 12
+drop 12 -> 9
+drop 9 -> 6
+drop 6 -> 4
+drop 4 -> 3
+drop 3 -> 2
+minimal: 2
+api/db/services/follow_up.py
+rag/prompts/prior_section_unit_header.md

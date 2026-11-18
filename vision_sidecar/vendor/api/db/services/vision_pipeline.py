@@ -35,6 +35,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
 from io import BytesIO
+from typing import Callable
 
 from peewee import PeeweeException
 from PIL import Image
@@ -42,6 +43,7 @@ from PIL import Image
 from api.db import FileType
 from api.db.db_models import DB, Document
 from api.db.services.doc_metadata_service import DocMetadataService
+from api.db.services.evidence_units import qualifying_units, unit_key_runs
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.llm_service import LLMBundle
 from api.db.services.tenant_llm_service import TenantLLMService
@@ -55,7 +57,7 @@ from api.db.services.reference_payload import chunk_is_visual_artifact, chunk_te
 from common import settings
 from rag.nlp import rag_tokenizer
 from rag.nlp.search import index_name
-from rag.prompts.generator import chunks_format, PROMPT_JINJA_ENV, VISION_ANSWER_CONTRACT_SUFFIX_PROMPT, VISION_ANSWER_EXPANSION_PROMPT
+from rag.prompts.generator import chunks_format, GROUNDER_UNIT_LOCATOR_TEMPLATE, PROMPT_JINJA_ENV, VISION_ANSWER_CONTRACT_SUFFIX_PROMPT, VISION_ANSWER_EXPANSION_PROMPT
 from rag.utils.base64_image import id2image
 from rag.utils.sparse_vector import get_sparse_embedding_model
 from rag.utils.symbol_lexicon import get_symbol_lexicon
@@ -312,8 +314,16 @@ def _dedupe_repetitive_answer(answer: str, max_duplicate_blocks: int = 1) -> str
 
 _BULLET_LINE_RE = re.compile(r"^(?P<indent>[ \t]*)(?P<marker>[-*+]|\d+\.)\s+", re.MULTILINE)
 _HEADING_RE = re.compile(r"^(?P<hashes>#{1,6})(?P<rest>\s+\S)", re.MULTILINE)
-_INLINE_HEADING_RE = re.compile(r"(?<=\S)\s+(#{1,6}\s+[A-Z])")
-_INLINE_BULLET_AFTER_COLON_RE = re.compile(r"(:)\s+(-\s+[A-Z])")
+# The inline splitters match horizontal space only: `\s` also crosses a newline, which turned an item ending in `.`
+# followed by the next item's own line into a loose list. An item starts with a capital or with a `**bold**` name
+# (the answer contract's item-name form); digits and lowercase stay unsplit (`Score: - 5`, `approx. - 5 g`).
+# Invariant 234 (D1).
+_INLINE_ITEM_START = r"(?:[A-Z]|\*\*)"
+_INLINE_HEADING_RE = re.compile(r"(?<=\S)[ \t]+(#{1,6}[ \t]+[A-Z])")
+_INLINE_BULLET_AFTER_COLON_RE = re.compile(r"(:)[ \t]+(-[ \t]+" + _INLINE_ITEM_START + ")")
+# A heading glued to its first bold bullet (`### Heading - **Item** … [ID:3]`). Headings do not cite, so the split
+# needs a citation marker after the bullet; `### Yin - **Yang** Theory` stays a heading (invariant 234, D1).
+_HEADING_GLUED_BULLET_RE = re.compile(r"^(#{1,6}[ \t]+\S.*?)[ \t]+(-[ \t]+\*\*.*\[ID:\d+\].*)$")
 
 # Detect where a `### Heading Text Content sentence...` line ends the heading
 # and starts content. Heuristic: heading is title-cased words and connectives
@@ -339,7 +349,22 @@ _HEADING_INLINE_END_RE = re.compile(
 # Detect bullet lines that should be on their own line but the model emitted
 # them inline within a sentence (` ... text. - LU-9 Taiyuan ...`). Apply when
 # the dash is preceded by a sentence-ending mark + whitespace.
-_INLINE_BULLET_AFTER_SENTENCE_RE = re.compile(r"([.!?])\s+(-\s+[A-Z])")
+_INLINE_BULLET_AFTER_SENTENCE_RE = re.compile(r"([.!?])[ \t]+(-[ \t]+" + _INLINE_ITEM_START + ")")
+
+
+def _sub_outside_table_rows(pattern: re.Pattern, repl: str, text: str) -> str:
+    """``pattern.sub`` on every line except table rows and fenced code, so a cell such as ``| Herbs: - **A** |``
+    stays one cell and code keeps its text."""
+    out, fenced = [], False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            out.append(line)
+        elif fenced or line.lstrip().startswith("|"):
+            out.append(line)
+        else:
+            out.append(pattern.sub(repl, line))
+    return "\n".join(out)
 
 # A GFM table delimiter row, e.g. ``| :--- | ---: | --- |``. Its presence marks
 # the line directly above it as the table header row.
@@ -451,7 +476,7 @@ def _normalize_markdown_structure(answer: str) -> str:
 
     # Step 3a — inline heading: any "<sentence>. ### Heading" → split BEFORE.
     # Apply BEFORE the line-based passes so the heading lands on its own line.
-    answer = _INLINE_HEADING_RE.sub(r"\n\n\1", answer)
+    answer = _sub_outside_table_rows(_INLINE_HEADING_RE, r"\n\n\1", answer)
 
     # Step 3b — inline heading end: when a `### Heading Content sentence...`
     # runs inline, find the boundary where the heading ends and the content
@@ -463,11 +488,14 @@ def _normalize_markdown_structure(answer: str) -> str:
         prev = answer
         answer = _HEADING_INLINE_END_RE.sub(r"\1\n\n", answer, count=1)
 
+    # Step 3c — a heading glued to its first bold bullet: "### Heading - **X** … [ID:3]" → heading, then the bullet.
+    answer = _sub_outside_table_rows(_HEADING_GLUED_BULLET_RE, r"\1\n\n\2", answer)
+
     # Step 4a — inline bullet after colon: "include: - LU-9" → "include:\n\n- LU-9".
-    answer = _INLINE_BULLET_AFTER_COLON_RE.sub(r"\1\n\n\2", answer)
+    answer = _sub_outside_table_rows(_INLINE_BULLET_AFTER_COLON_RE, r"\1\n\n\2", answer)
 
     # Step 4b — inline bullet after sentence punctuation: ". - LU-9" → ".\n\n- LU-9".
-    answer = _INLINE_BULLET_AFTER_SENTENCE_RE.sub(r"\1\n\n\2", answer)
+    answer = _sub_outside_table_rows(_INLINE_BULLET_AFTER_SENTENCE_RE, r"\1\n\n\2", answer)
 
     lines = answer.split("\n")
     out: list[str] = []
@@ -1212,8 +1240,17 @@ def _mixed_locator_token_budgets(
     text_only_count: int,
     shared_token_budget: int | None,
     include_main_locator: bool,
+    prompt_unit_count: int | None = None,
+    text_only_unit_count: int | None = None,
 ) -> tuple[int | None, int | None, int | None]:
-    """Split one locator-token budget between image-attached and text-only evidence."""
+    """Split one locator-token budget between image-attached and text-only evidence.
+
+    Invariant 231 (G4): given both unit counts, the shares divide by units (a text-only unit is one with no
+    image-eligible member) instead of chunks; the image reservation is not counted here (invariant 196)."""
+    if (prompt_unit_count is None) != (text_only_unit_count is None):
+        raise ValueError("prompt_unit_count and text_only_unit_count are given together or not at all")
+    if prompt_unit_count is not None:
+        prompt_chunk_count, text_only_count = prompt_unit_count, text_only_unit_count
     if shared_token_budget is None:
         return None, None, None
     budget = max(0, int(shared_token_budget))
@@ -2535,16 +2572,25 @@ def _multimodal_locator_text_budget(
     )
 
 
-def _selected_prompt_image_ids(chunks: list[dict], max_images: int = 3) -> list[str]:
+def _selected_prompt_image_ids(chunks: list[dict], max_units: int = 3) -> list[str]:
+    """Invariant 231 (A2c, S-C C2j): the cap counts image-bearing UNITS (`unit_key_runs`: a section group's members
+    are one unit, every other chunk its own): every image id of the first `max_units` such units, in order."""
     image_ids = []
     seen = set()
-    for chunk in chunks:
-        image_id = _normalize_scalar(chunk.get("image_id")) or _normalize_scalar(chunk.get("expansion_image_id"))
-        if not image_id or image_id in seen:
-            continue
-        seen.add(image_id)
-        image_ids.append(image_id)
-        if len(image_ids) >= max_images:
+    units = 0
+    start = 0
+    for run in unit_key_runs(chunks):
+        members, start = chunks[start:start + len(run)], start + len(run)
+        added = False
+        for chunk in members:
+            image_id = _normalize_scalar(chunk.get("image_id")) or _normalize_scalar(chunk.get("expansion_image_id"))
+            if not image_id or image_id in seen:
+                continue
+            seen.add(image_id)
+            image_ids.append(image_id)
+            added = True
+        units += added
+        if units >= max_units:
             break
     return image_ids
 
@@ -3185,9 +3231,23 @@ def _resolved_prompt_image_ids(
     return image_ids
 
 
+def _page_clause_member(chunk: dict, page_image_doc_ids: set[str] | None) -> bool:
+    """Invariant 231 (RFC G1, U-P): a prose chunk whose document has stored page images (invariant 205; an unknown set
+    never qualifies) is image-eligible through its page. The one predicate the spec builder and the invariant 196
+    count share."""
+    return (
+        isinstance(chunk, dict)
+        and page_image_doc_ids is not None
+        and _chunk_visual_scope(chunk) != VISION_SCOPE_GROUP
+        and bool(_chunk_doc_id(chunk))
+        and _chunk_doc_id(chunk) in page_image_doc_ids
+        and bool(_derived_vision_page_image_id(chunk, _chunk_page_num(chunk)))
+    )
+
+
 def _build_prompt_image_specs(
     chunks: list[dict],
-    max_images: int = 3,
+    max_images: int | None = 3,
     *,
     prefer_source_chunk_crops: bool = False,
     source_chunk_payloads: dict[str, dict] | None = None,
@@ -3195,8 +3255,17 @@ def _build_prompt_image_specs(
     include_chunk_indices: bool = False,
     page_image_doc_ids: set[str] | None = None,
     page_frames: dict[str, dict] | None = None,
+    units: list | None = None,
+    page_clause: bool = False,
 ) -> list[dict]:
     """Build image specs for the grounder, preserving per-chunk fairness.
+
+    `max_images=None` enumerates every spec (invariant 231, G11: metadata only; admission and fragmentation decide
+    what is sent). `units` (`EvidenceUnit`s over `chunks`) tags every spec with its `unit_id` and `members` (the chunk
+    indices whose image it shows), keys the dedupe by unit (G12: an image shared by two members of one unit is one
+    spec with both members; shared by two units, one spec per unit) and orders the stack unit by unit in rank order,
+    members in flow order, page before crop (RFC §5). `page_clause` (U-P) makes a prose member of a document with
+    stored page images send its pages (`_page_clause_member`); off, the eligible set is B's (U-T).
 
     `page_image_doc_ids` names the documents that have page images (`_page_image_doc_ids`); None means unknown and
     keeps the derived page-context fallback for every document (invariant 205).
@@ -3215,6 +3284,21 @@ def _build_prompt_image_specs(
     points at the actual figure crop, not at a bbox over the page.
     """
     source_chunk_payloads = source_chunk_payloads or {}
+    unit_of: dict[int, object] = {}
+    member_rank: dict[int, tuple[int, int]] = {}
+    for unit_rank, unit in enumerate(units or ()):
+        for flow, index in enumerate(unit.indices):
+            unit_of[index] = unit
+            member_rank[index] = (unit_rank, flow)
+    if units is not None:
+        include_chunk_indices = True
+    page_clause_indices = {
+        idx for idx, chunk in enumerate(chunks)
+        if page_clause and not _has_image_eligible_evidence(chunk, source_chunk_payloads)
+        and _page_clause_member(chunk, page_image_doc_ids)
+    }
+    # Bounded only when a bound is given; the unit path is cut after its unit-major sort.
+    limit = float("inf") if (max_images is None or units is not None) else max_images
 
     # Filter text-only chunks (Fix B leak fix, 2026-05-21). Chunks with no
     # image_id of their own AND no source-payload image link route through
@@ -3226,7 +3310,7 @@ def _build_prompt_image_specs(
     indexed_chunks = [
         (idx, chunk)
         for idx, chunk in enumerate(chunks)
-        if _has_image_eligible_evidence(chunk, source_chunk_payloads)
+        if _has_image_eligible_evidence(chunk, source_chunk_payloads) or idx in page_clause_indices
     ]
     chunks = [chunk for _, chunk in indexed_chunks]
 
@@ -3234,6 +3318,7 @@ def _build_prompt_image_specs(
     seen = set()
 
     def spec_key(spec: dict) -> tuple:
+        unit = unit_of.get(_normalize_int(spec.get("chunk_index")))
         return (
             spec.get("kind"),
             spec.get("image_id"),
@@ -3243,10 +3328,17 @@ def _build_prompt_image_specs(
             # never changes their dedupe; for GROUP panels it keeps two distinct
             # GROUPs as two specs even if a panel image_id ever collided.
             spec.get("artifact_group_id") or "",
+            # Invariant 231 (G12): "" without units, so the dedupe without units is today's.
+            unit.id if unit is not None else "",
         )
 
+    # Invariant 231 (RFC §5): for each spec, the page round in which each of its members reached it, so a page merged
+    # by G12 sorts under the earliest member in flow order, at that member's own page position.
+    placed: dict[int, dict[int | None, int]] = {}
+    page_round = [0]
+
     def add_spec(spec: dict) -> bool:
-        if not spec or len(specs) >= max_images:
+        if not spec or len(specs) >= limit:
             return False
         key = spec_key(spec)
         if key in seen:
@@ -3255,9 +3347,16 @@ def _build_prompt_image_specs(
                 for kept in specs:
                     if spec_key(kept) == key:
                         kept["grounded"] = True
+            if "members" in spec:
+                # Invariant 231 (G12): one spec per unit, with the union of the members that reached it.
+                for kept in specs:
+                    if spec_key(kept) == key:
+                        kept["members"] = sorted(set(kept["members"]) | set(spec["members"]))
+                        placed[id(kept)].setdefault(_normalize_int(spec.get("chunk_index")), page_round[0])
             return False
         seen.add(key)
         specs.append(spec)
+        placed[id(spec)] = {_normalize_int(spec.get("chunk_index")): page_round[0]}
         return True
 
     def build_specs_for_page(
@@ -3407,9 +3506,18 @@ def _build_prompt_image_specs(
             doc_id = _chunk_doc_id(chunk)
             if doc_id:
                 spec["doc_id"] = doc_id
+        unit = unit_of.get(chunk_index)
+        if unit is not None:
+            spec["unit_id"] = unit.id
+            spec["members"] = [chunk_index]
         return spec
 
     def emit_page(chunk_index: int, chunk: dict, page_num: int | None) -> bool:
+        if chunk_index in page_clause_indices:
+            # U-P: a prose member sends its stored page only; it owns no crop.
+            page_image_id = _derived_vision_page_image_id(chunk, page_num)
+            page_spec = {"kind": "page", "image_id": page_image_id, "page_num": page_num} if page_image_id else None
+            return add_spec(with_chunk_index(page_spec, chunk_index, chunk)) if page_spec else False
         page_spec, crop_spec = build_specs_for_page(chunk, page_num)
         page_spec = with_chunk_index(page_spec, chunk_index, chunk)
         crop_spec = with_chunk_index(crop_spec, chunk_index, chunk)
@@ -3424,7 +3532,7 @@ def _build_prompt_image_specs(
                 added_any = True
         elif crop_spec is not None:
             # Reserve the last slot for the crop when budget is tight.
-            if len(specs) + 1 < max_images and page_spec is not None:
+            if len(specs) + 1 < limit and page_spec is not None:
                 if add_spec(page_spec):
                     added_any = True
             if add_spec(crop_spec):
@@ -3454,6 +3562,10 @@ def _build_prompt_image_specs(
         doc_id = _chunk_doc_id(chunk)
         if doc_id:
             spec["doc_id"] = doc_id
+        unit = unit_of.get(chunk_index)
+        if unit is not None:
+            spec["unit_id"] = unit.id
+            spec["members"] = [chunk_index]
         return add_spec(spec)
 
     if not chunks:
@@ -3467,10 +3579,11 @@ def _build_prompt_image_specs(
 
     for page_idx in range(max_pages):
         progressed = False
+        page_round[0] = page_idx
         for (chunk_index, chunk), pages in zip(indexed_chunks, pages_per_chunk):
             if page_idx >= len(pages):
                 continue
-            if len(specs) >= max_images:
+            if len(specs) >= limit:
                 break
             # RFC §7: a GROUP emits its one panel via the exclusive emitter, in ranked
             # order inside this fairness round (its pages == [None], so only page_idx 0),
@@ -3483,9 +3596,24 @@ def _build_prompt_image_specs(
                 continue
             if emit_page(chunk_index, chunk, pages[page_idx]):
                 progressed = True
-        if not progressed or len(specs) >= max_images:
+        # A round of G12 merges only adds nothing yet is not the end of the pages; the bounded path keeps today's stop.
+        if (not progressed and limit != float("inf")) or len(specs) >= limit:
             break
 
+    if units is not None:
+        # RFC §5: unit by unit in rank order, members in flow order, each member's pages in order: a spec sorts under
+        # its earliest member in flow order (a page merged by G12 included), at that member's page round, then
+        # emission order (page before crop). Specs of chunks outside every unit keep their place after the units.
+        order = {id(spec): k for k, spec in enumerate(specs)}
+
+        def unit_order(spec: dict) -> tuple:
+            marks = [(member_rank[m], rnd) for m, rnd in placed.get(id(spec), {}).items() if m in member_rank]
+            if not marks:
+                return (len(member_rank), 0, 0, order[id(spec)])
+            (unit_rank, flow), rnd = min(marks)
+            return (unit_rank, flow, rnd, order[id(spec)])
+
+        specs.sort(key=unit_order)
     return specs[:max_images]
 
 
@@ -3843,6 +3971,9 @@ def _glue_adjacent_region_crop_specs(
             page_image_id = spec_a["frame_image_id"]
             if spec_b["frame_image_id"] != page_image_id:
                 continue
+            # Invariant 231 (G13): glue only within one unit; a union across units would merge two units' images.
+            if spec_a.get("unit_id") != spec_b.get("unit_id"):
+                continue
             if not _bboxes_are_adjacent_table_fragments(box_a, box_b):
                 continue
             union = _union_pixel_bbox(box_a, box_b)
@@ -3851,6 +3982,8 @@ def _glue_adjacent_region_crop_specs(
             keep["kind"] = "page-crop"
             keep["image_id"] = page_image_id
             keep["bbox"] = union
+            if "members" in keep:
+                keep["members"] = sorted(set(spec_a.get("members") or ()) | set(spec_b.get("members") or ()))
             glued[keep_idx] = keep
             absorbed.add(drop_idx)
             logging.info(
@@ -4045,6 +4178,9 @@ def _merge_locator_text(primary: str, secondary: str, *, max_chars: int) -> str:
 def _image_eligible_chunk_indices(
     prompt_chunks: list[dict],
     source_chunk_payloads: dict[str, dict] | None = None,
+    *,
+    page_clause: bool = False,
+    page_image_doc_ids: set[str] | None = None,
 ) -> list[int]:
     """Indices of `prompt_chunks` that produce image evidence (P3, 2026-05-21).
 
@@ -4052,10 +4188,14 @@ def _image_eligible_chunk_indices(
     output back to chunk index. Must apply the same filter as
     ``_build_prompt_image_specs`` so slot S in the evidence summary maps to
     the same chunk the grounder sees as image S in the image stack.
+
+    Invariant 231 (G1, G3): with `page_clause` (U-P) a prose chunk of a document with stored page images counts
+    (`_page_clause_member`, the spec builder's predicate); off, the set is B's. Members are counted, never units.
     """
     return [
         i for i, chunk in enumerate(prompt_chunks)
         if _has_image_eligible_evidence(chunk, source_chunk_payloads)
+        or (page_clause and _page_clause_member(chunk, page_image_doc_ids))
     ]
 
 
@@ -4257,43 +4397,6 @@ def _grounder_slots_in_range(text: str, num_specs: int) -> bool:
     return True
 
 
-def _group_image_specs_by_candidate(
-    image_specs: list[dict],
-    image_data_uris: list[str],
-) -> list[tuple[list[dict], list[str]]]:
-    """Group image stack entries by evidence candidate while preserving order.
-
-    The spec builder can emit slots page-major across chunks, e.g.
-    ``c0 page, c1 page, c0 continuation``. Grounding treats every
-    ``chunk_index`` as one evidence candidate, so page/crop/continuation
-    images for the same chunk must travel together. Specs without
-    ``chunk_index`` are not mergeable and remain singleton units.
-    """
-    units_by_key: dict[tuple[object, object], tuple[list[dict], list[str]]] = {}
-    ordered_keys: list[tuple[object, object]] = []
-    for slot_index, (spec, uri) in enumerate(zip(image_specs or [], image_data_uris or [])):
-        chunk_index = _normalize_int(spec.get("chunk_index")) if isinstance(spec, dict) else None
-        key = ("chunk", chunk_index) if chunk_index is not None else ("slot", slot_index)
-        if key not in units_by_key:
-            units_by_key[key] = ([], [])
-            ordered_keys.append(key)
-        unit_specs, unit_uris = units_by_key[key]
-        unit_specs.append(spec)
-        unit_uris.append(uri)
-    return [units_by_key[key] for key in ordered_keys]
-
-
-def _flatten_image_spec_units(
-    units: list[tuple[list[dict], list[str]]],
-) -> tuple[list[dict], list[str]]:
-    specs: list[dict] = []
-    uris: list[str] = []
-    for unit_specs, unit_uris in units:
-        specs.extend(unit_specs)
-        uris.extend(unit_uris)
-    return specs, uris
-
-
 # Sentence/markup terminals: a chunk whose text ends on one of these completed
 # its last unit; anything else (a bare "Step 4", a dangling colon, a cut word)
 # was torn mid-structure by the token-budget merge and its successor chunk
@@ -4401,6 +4504,7 @@ def relevance_sized_region_budget(
     *,
     ceiling: int,
     min_relative: float,
+    units: list | None = None,
 ) -> int:
     """Size the grounding-region budget by relevance instead of a fixed fill.
 
@@ -4408,7 +4512,10 @@ def relevance_sized_region_budget(
     ``min_relative`` of the top candidate's — the same continuous dial the
     rerank gate already exposes — clamped to ``[1, ceiling]``. No candidate
     scores → ceiling (never silently starve grounding on missing telemetry).
+    Invariant 231 (G6a): given ``units``, the candidates are the evidence units (``qualifying_units``).
     """
+    if units is not None:
+        return qualifying_units(units, ceiling=ceiling, min_relative=min_relative)
     if ceiling < 1:
         ceiling = 1
     scores = []
@@ -4503,94 +4610,84 @@ def _allocate_region_budget_across_docs(
     return [units[i] for i in sorted(selected_indices)[:region_budget]]
 
 
-def _select_grounding_regions(
+def _specs_by_unit(image_specs: list[dict], units: list) -> tuple[list[str], dict[str, list[dict]]]:
+    by_unit: dict[str, list[dict]] = {}
+    for spec in image_specs or []:
+        if isinstance(spec, dict) and spec.get("unit_id"):
+            by_unit.setdefault(spec["unit_id"], []).append(spec)
+    return [unit.id for unit in units if unit.id in by_unit], by_unit
+
+
+def admit_units(
     image_specs: list[dict],
-    image_data_uris: list[str],
+    units: list,
     *,
     region_budget: int,
-    per_call_budget: int,
-) -> tuple[list[dict], list[str]]:
-    """Select the top ``region_budget`` candidate REGIONS (relevance order).
+) -> tuple[list[dict], list[str], list[str]]:
+    """Invariant 231 (G16, G17): image admission on the fragmented route, over the COMPLETE enumeration (metadata).
 
-    `vision_grounding_topk` is interpreted as a count of evidence *regions*
-    (candidate units), NOT raw images — so a region's page + crop + continuation
-    images travel together and are never cut mid-region (2026-06-20 fix). The image
-    stack is already relevance-ordered (reranked), so taking the first
-    ``region_budget`` candidate units is the top-K by relevance.
-
-    Mega-candidate guard: a single candidate whose images exceed ``per_call_budget``
-    (e.g. a table spanning many continuation pages) cannot be dispatched in one
-    provider-capped batch without being split. Cap that candidate's images to
-    ``per_call_budget``, dropping its lowest-relevance trailing (continuation) images
-    first; the candidate still grounds and still maps to its global chunk_index.
-    Returns flattened ``(specs, uris)`` in order.
-    """
-    if region_budget < 1:
-        region_budget = 1
-    if per_call_budget < 1:
-        per_call_budget = 1
-    grouped = _group_image_specs_by_candidate(image_specs, image_data_uris)
-    units = _allocate_region_budget_across_docs(grouped, region_budget)
-    if len(grouped) > region_budget:
-        kept_docs = sorted({str(s.get("doc_id") or "")[:6] for specs, _ in units for s in specs if isinstance(s, dict) and s.get("doc_id")})
-        logging.info(
-            "Grounding region budget: %d of %d candidate units selected across %d doc(s) %s",
-            len(units), len(grouped), len(kept_docs), kept_docs,
-        )
-    out_specs: list[dict] = []
-    out_uris: list[str] = []
-    for unit_specs, unit_uris in units:
-        if len(unit_specs) > per_call_budget:
-            unit_specs = unit_specs[:per_call_budget]
-            unit_uris = unit_uris[:per_call_budget]
-        out_specs.extend(unit_specs)
-        out_uris.extend(unit_uris)
-    return out_specs, out_uris
+    `vision_grounding_topk` counts image-bearing units; quotas per document are by unit count
+    (`_allocate_region_budget_across_docs`). An apportioned unit's specs are admitted whole, whatever their count:
+    no trailing-image cut (the mega-candidate guard of the former `_select_grounding_regions`); a unit larger than
+    one call is fragmented afterwards (`grounding_fragments.cut_fragments`). A unit outside the quota is
+    `unit:images_not_admitted`; image admission never decides text admission. Returns `(admitted specs in rank
+    order, admitted unit ids, not-admitted unit ids)`."""
+    bearing, by_unit = _specs_by_unit(image_specs, units)
+    candidates = [(by_unit[unit_id], []) for unit_id in bearing]
+    chosen = {id(c) for c in _allocate_region_budget_across_docs(candidates, max(1, int(region_budget)))}
+    admitted = [unit_id for unit_id, c in zip(bearing, candidates) if id(c) in chosen]
+    rejected = [unit_id for unit_id, c in zip(bearing, candidates) if id(c) not in chosen]
+    if rejected:
+        logging.info("Grounding admission (invariant 231): %d of %d image-bearing units admitted; "
+                     "unit:images_not_admitted %s", len(admitted), len(bearing), rejected)
+    return [spec for unit_id in admitted for spec in by_unit[unit_id]], admitted, rejected
 
 
-def _partition_image_specs_into_batches(
+def _crop_pairs_with_page(page: dict, crop: dict) -> bool:
+    """The ordinary crop the builder emits right after its page: same members and page, kind `page-crop` or
+    `stored`, not grounded."""
+    return (page.get("kind") == "page" and crop.get("kind") in {"page-crop", "stored"} and not crop.get("grounded")
+            and list(crop.get("members") or ()) == list(page.get("members") or ())
+            and crop.get("page_num") == page.get("page_num"))
+
+
+def admit_units_single_call(
     image_specs: list[dict],
-    image_data_uris: list[str],
+    units: list,
     *,
-    per_call_budget: int,
-    max_regions_per_batch: int | None = None,
-) -> list[tuple[list[dict], list[str]]]:
-    """Partition the image stack into sequential batches of ``<= per_call_budget``.
+    max_images: int,
+) -> tuple[list[dict], str | None, list[str]]:
+    """Invariant 231 (G10b): a single call admits images unit by unit in rank order up to `max_images`. The first
+    unit whose images do not all fit is admitted partly (`unit:images_partial`); later units' images are not admitted
+    (`unit:images_not_admitted`). Text is never decided here. Returns `(admitted specs, partial unit id,
+    not-admitted unit ids)`.
 
-    ``image_specs`` and ``image_data_uris`` are 1:1 in stack order. A candidate
-    (same ``chunk_index`` — page/crop/continuation views of one evidence unit)
-    MUST NOT be split across batches: the grounder needs the whole candidate's
-    context to extract and label it. Greedy packing accumulates whole candidate
-    units until the next would exceed the budget, then flushes. A single
-    candidate larger than the budget gets its own over-full batch rather than
-    being split.
-    """
-    if per_call_budget < 1:
-        per_call_budget = 1
-    units = _group_image_specs_by_candidate(image_specs, image_data_uris)
-    if not units:
-        return []
-
-    # Pack candidate units into budget-bounded batches. A batch closes when the next
-    # unit would exceed the per-request image budget OR the optional regions-per-batch
-    # cap (Slice 3 setting — e.g. 1 region/batch isolates each candidate for grounding).
-    region_cap = max_regions_per_batch if (max_regions_per_batch and max_regions_per_batch > 0) else None
-    batches: list[tuple[list[dict], list[str]]] = []
-    batch_specs: list[dict] = []
-    batch_uris: list[str] = []
-    batch_units = 0
-    for u_specs, u_uris in units:
-        over_images = bool(batch_specs) and len(batch_specs) + len(u_specs) > per_call_budget
-        over_regions = region_cap is not None and batch_units >= region_cap
-        if batch_specs and (over_images or over_regions):
-            batches.append((batch_specs, batch_uris))
-            batch_specs, batch_uris, batch_units = [], [], 0
-        batch_specs.extend(u_specs)
-        batch_uris.extend(u_uris)
-        batch_units += 1
-    if batch_specs:
-        batches.append((batch_specs, batch_uris))
-    return batches
+    R6 (plan §4.4c, RFC §5's reserved last slot): in the partial unit, when one slot is left and the next spec is a
+    page whose ordinary crop pairs with it, the crop takes the slot and the page is not admitted, as the bounded
+    builder does (`emit_page`). A grounded crop never takes it (invariant 207: its page is the evidence)."""
+    bearing, by_unit = _specs_by_unit(image_specs, units)
+    room = max(0, int(max_images))
+    admitted: list[dict] = []
+    partial, rejected = None, []
+    for unit_id in bearing:
+        specs = by_unit[unit_id]
+        if room <= 0:
+            rejected.append(unit_id)
+            continue
+        if len(specs) > room:
+            partial = unit_id
+            kept = specs[:room]
+            if _crop_pairs_with_page(specs[room - 1], specs[room]):
+                kept[-1] = specs[room]
+            admitted.extend(kept)
+            room = 0
+            continue
+        admitted.extend(specs)
+        room -= len(specs)
+    if partial or rejected:
+        logging.info("Grounding single-call admission (invariant 231): unit:images_partial %s, "
+                     "unit:images_not_admitted %s", partial, rejected)
+    return admitted, partial, rejected
 
 
 def _parse_grounding_image_limit(error_text: str) -> int | None:
@@ -4812,6 +4909,60 @@ def _text_only_chunk_indices(prompt_chunks: list[dict]) -> list[int]:
     ]
 
 
+def _trace_spec_keys(specs: list) -> list[str]:
+    """Stable keys for prompt image specs in the invariant 231 turn trace (telemetry only)."""
+    keys = []
+    for spec in specs or []:
+        if not isinstance(spec, dict):
+            continue
+        bbox = spec.get("bbox")
+        keys.append(":".join(str(part) for part in (
+            spec.get("chunk_index"), spec.get("kind") or "", spec.get("image_id") or "", spec.get("page_num"),
+            ",".join(str(v) for v in bbox) if isinstance(bbox, (list, tuple)) else "",
+        )))
+    return keys
+
+
+def render_unit_locator(
+    items: list[tuple[int, str]],
+    *,
+    unit_of: dict[int, str],
+    meta: dict[str, dict],
+    member_page: dict[int, int | None],
+    text_only: set[int],
+) -> str:
+    """Invariant 231 (RFC §5 "Text"): the grounder locator of one call. `items` are `(member, stored text)` pairs in
+    flow order (`grounding_fragments.fragment_text_items`); each unit present gets one `[Section unit U | title | pages]` header in
+    first-appearance (rank) order, then each member as `[Region N | page P]`, `[Region N | text-only]` or `[Region N]`.
+    Every header starts a line. `meta[unit]` holds `title`, `number` and `pages` (the unit's pages in reading order);
+    a singleton is rendered with its own header (plan §4.4c O2). Units are joined by the locator separator."""
+    template = PROMPT_JINJA_ENV.from_string(GROUNDER_UNIT_LOCATOR_TEMPLATE)
+    order: list[str] = []
+    blocks: dict[str, list[dict]] = {}
+    for m, text in items:
+        unit_id = unit_of[m]
+        if unit_id not in blocks:
+            order.append(unit_id)
+            blocks[unit_id] = []
+        blocks[unit_id].append({"region": m, "text": text, "text_only": m in text_only, "page": member_page.get(m)})
+    sections = []
+    for unit_id in order:
+        info = meta.get(unit_id) or {}
+        sections.append(template.render(
+            unit_id=unit_id, title=info.get("title"), number=info.get("number"),
+            pages=", ".join(str(p) for p in info.get("pages") or ()), blocks=blocks[unit_id]).strip())
+    return "\n\n------\n\n".join(sections)
+
+
+def unit_locator_cost(*, unit_of: dict[int, str], meta: dict[str, dict], member_page: dict[int, int | None],
+                      text_only: set[int]) -> Callable[[list[tuple[int, str]]], int]:
+    """The `locator_cost` of the fragmented route: the token count of the rendered unit locator, headers included."""
+    def cost(items: list[tuple[int, str]]) -> int:
+        return num_tokens_from_string(render_unit_locator(
+            items, unit_of=unit_of, meta=meta, member_page=member_page, text_only=text_only))
+    return cost
+
+
 def _text_only_locator_blocks(
     prompt_chunks: list[dict],
     *,
@@ -4889,6 +5040,9 @@ def _parse_grounded_regions(
     raw: str,
     valid_regions: set[int],
     prompt_chunks: list[dict],
+    *,
+    targets=None,
+    text_only: list[int] | None = None,
 ) -> str:
     """Parse the grounder's bracket output into the internal ``[Evidence I, ...]`` form.
 
@@ -4904,6 +5058,11 @@ def _parse_grounded_regions(
     encoding is deliberate: JSON output made this VLM self-limit to ``{"evidence":[]}`` and
     extract almost nothing (live 2026-06-21/22), while this transcription-style format
     extracts richly. Returns the indexed string, or "" when nothing usable was parsed.
+
+    `targets` (invariant 231, G21b parse path) restricts reassignment to the call's carried members; None searches
+    the whole package (today's rule). `text_only` (invariant 231, B2b-2a) is the turn's text-only list the grounder
+    saw, so a U-P prose member with a page spec is headed `Page P` as in its locator and its fallback; None recomputes
+    `_text_only_chunk_indices` (today's rule).
     """
     if not raw:
         return ""
@@ -4913,7 +5072,9 @@ def _parse_grounded_regions(
     matches = list(_GROUNDED_REGION_HEADER_RE.finditer(cleaned))
     if not matches:
         return ""
-    text_only_k = {idx: k for k, idx in enumerate(_text_only_chunk_indices(prompt_chunks), start=1)}
+    if text_only is None:
+        text_only = _text_only_chunk_indices(prompt_chunks)
+    text_only_k = {idx: k for k, idx in enumerate(text_only, start=1)}
     lines: list[str] = []
     dropped: list = []
     for i, m in enumerate(matches):
@@ -4948,7 +5109,7 @@ def _parse_grounded_regions(
                 header,
                 preview,
             )
-    return _reassign_explicit_evidence_to_owner("\n\n".join(lines), prompt_chunks)
+    return _reassign_explicit_evidence_to_owner("\n\n".join(lines), prompt_chunks, targets=targets)
 
 
 _INDEXED_EVIDENCE_HEADER_RE = re.compile(r"\[Evidence\s+(\d+),\s*([^\]]+)\]", flags=re.IGNORECASE)
@@ -4993,7 +5154,7 @@ def _chunk_alignment_blob(chunk: dict) -> str:
     )
 
 
-def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict]) -> str:
+def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict], targets=None) -> str:
     """Move an EXPLICIT block onto the retrieved chunk that owns that excerpt.
 
     Isolated grounding sends one region per batch but still attaches the full
@@ -5002,9 +5163,14 @@ def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict]
     current owner is a visual chunk and an ``EXPLICIT:`` name+excerpt uniquely
     matches another visual chunk on the same document page. Do not invent an
     owner, do not leave the current page, and do not steal a tied match.
+
+    `targets` (invariant 231, G21b): the indices a block may move to. The owner is found over the whole package as
+    today; when it falls outside `targets` the block stays where the parser put it (logged). None = every index.
     """
     if not indexed or not prompt_chunks:
         return indexed
+    allowed = None if targets is None else set(targets)
+    kept_outside: list[tuple[int, int, str]] = []
     matches = list(_INDEXED_EVIDENCE_HEADER_RE.finditer(indexed))
     if not matches:
         return indexed
@@ -5078,6 +5244,11 @@ def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict]
             pieces.append(match.group(0))
             cursor = match.end()
             continue
+        if allowed is not None and best_idx not in allowed:
+            kept_outside.append((current, best_idx, name[:80]))
+            pieces.append(match.group(0))
+            cursor = match.end()
+            continue
         remaps.append((current, best_idx, name[:80]))
         pieces.append(re.sub(r"^\[Evidence\s+\d+", f"[Evidence {best_idx}", match.group(0), count=1))
         cursor = match.end()
@@ -5086,6 +5257,11 @@ def _reassign_explicit_evidence_to_owner(indexed: str, prompt_chunks: list[dict]
         logging.info(
             "Reassigned EXPLICIT evidence off the batch owner: %s",
             "; ".join(f"{src}->{dst} ({label})" for src, dst, label in remaps),
+        )
+    if kept_outside:
+        logging.info(
+            "EXPLICIT evidence owner outside the call's carried members; kept on the batch owner (invariant 231): %s",
+            "; ".join(f"{src} (owner {dst}, {label})" for src, dst, label in kept_outside),
         )
     return "".join(pieces)
 
@@ -5114,22 +5290,37 @@ def _merge_grounded_parts(parts: list[str]) -> tuple[str, int]:
     by_index: dict[int, list[str]] = {}
     duplicates = 0
     for part in parts:
-        part = part or ""
-        headers = list(_INDEXED_EVIDENCE_HEADER_RE.finditer(part))
-        stray = part[:headers[0].start()] if headers else part
-        if stray.strip():
-            logging.warning("Grounded part text outside any evidence block dropped: %r", stray[:200])
-        for pos, header in enumerate(headers):
-            end = headers[pos + 1].start() if pos + 1 < len(headers) else len(part)
-            block = part[header.start():end].strip()
-            index = int(header.group(1))
-            blocks = by_index.setdefault(index, [])
-            if block in blocks:
-                duplicates += 1
-                continue
-            blocks.append(block)
+        duplicates += _collect_indexed_blocks(part, by_index)
     merged = "\n\n------\n\n".join("\n\n".join(by_index[index]) for index in sorted(by_index))
     return merged, duplicates
+
+
+def _collect_indexed_blocks(part: str, by_index: dict[int, list[str]]) -> int:
+    """Slice one grounded part at its ``[Evidence N, ...]`` headers into ``by_index`` (part order within an index,
+    an exact repeat kept once; text before the first header dropped with a warning). Returns the repeats dropped."""
+    part = part or ""
+    duplicates = 0
+    headers = list(_INDEXED_EVIDENCE_HEADER_RE.finditer(part))
+    stray = part[:headers[0].start()] if headers else part
+    if stray.strip():
+        logging.warning("Grounded part text outside any evidence block dropped: %r", stray[:200])
+    for pos, header in enumerate(headers):
+        end = headers[pos + 1].start() if pos + 1 < len(headers) else len(part)
+        block = part[header.start():end].strip()
+        blocks = by_index.setdefault(int(header.group(1)), [])
+        if block in blocks:
+            duplicates += 1
+            continue
+        blocks.append(block)
+    return duplicates
+
+
+def split_indexed_blocks(indexed: str) -> dict[int, str]:
+    """Invariant 231 (`CallOutcome.blocks`): one grounder call's parsed ``[Evidence N, ...]`` output as one block per
+    evidence index, sliced as ``_merge_grounded_parts`` slices it; a repeated index's blocks joined by a blank line."""
+    by_index: dict[int, list[str]] = {}
+    _collect_indexed_blocks(indexed, by_index)
+    return {index: "\n\n".join(blocks) for index, blocks in by_index.items()}
 
 
 def _fallback_evidence_blocks(
@@ -5158,21 +5349,47 @@ def _fallback_evidence_blocks(
         if not (0 <= idx < len(prompt_chunks)):
             continue
         chunk = prompt_chunks[idx]
-        content = (chunk.get("content_with_weight") or chunk.get("content") or "").strip()
+        content = member_stored_text(chunk)
         if not content:
             continue
-        excerpt = content
-        if idx in text_only_k:
-            header = f"[Evidence {idx}, Text {text_only_k[idx]} | Identifier: NOT_APPLICABLE]"
-        else:
-            page = _chunk_page_num(chunk)
-            header = (
-                f"[Evidence {idx}, Page {page} | Identifier: NOT_APPLICABLE]"
-                if page is not None
-                else f"[Evidence {idx}, Image 1 | Identifier: NOT_APPLICABLE]"
-            )
-        blocks.append(f"{header} {excerpt}")
+        blocks.append(f"{_fallback_header(idx, chunk, text_only_k)} {content}")
     return "\n\n".join(blocks)
+
+
+def member_stored_text(chunk: dict) -> str:
+    """A member's stored text: what the fallback renders and what the grounder's unit locator carries (invariant
+    231, `member_text`)."""
+    return (chunk.get("content_with_weight") or chunk.get("content") or "").strip()
+
+
+def _fallback_header(idx: int, chunk: dict, text_only_k: dict[int, int]) -> str:
+    if idx in text_only_k:
+        return f"[Evidence {idx}, Text {text_only_k[idx]} | Identifier: NOT_APPLICABLE]"
+    page = _chunk_page_num(chunk)
+    if page is not None:
+        return f"[Evidence {idx}, Page {page} | Identifier: NOT_APPLICABLE]"
+    return f"[Evidence {idx}, Image 1 | Identifier: NOT_APPLICABLE]"
+
+
+def fallback_run_blocks(
+    runs: list[tuple[int, tuple[int, int]]],
+    prompt_chunks: list[dict],
+    *,
+    member_text: dict[int, str],
+    spans: dict[int, list[tuple[int, int]]],
+    text_only: list[int],
+) -> dict[int, list[str]]:
+    """Invariant 231 (§6.3): the stored-text fallback of each `(member, [i, j))` position run, keyed by member and
+    never re-parsed (a body may hold a header literal). The block is `_fallback_evidence_blocks`'s with the run's
+    stored slice as its body; `text_only` is the turn's text-only list, so the header class is the one the grounder
+    saw (a U-P prose member with a page spec is not text-only there)."""
+    text_only_k = {idx: k for k, idx in enumerate(text_only, start=1)}
+    out: dict[int, list[str]] = {}
+    for m, (i, j) in runs:
+        body = member_text[m][spans[m][i][0]:spans[m][j - 1][1]] if j > i else ""
+        if body:
+            out.setdefault(m, []).append(f"{_fallback_header(m, prompt_chunks[m], text_only_k)} {body}")
+    return out
 
 
 def _index_grounded_evidence(
@@ -5307,7 +5524,8 @@ def _index_grounded_evidence(
         evidence_text,
         flags=re.IGNORECASE,
     )
-    return _reassign_explicit_evidence_to_owner(evidence_text, prompt_chunks)
+    # Invariant 231 (G21b): the index path keeps today's whole-package search, passed explicitly.
+    return _reassign_explicit_evidence_to_owner(evidence_text, prompt_chunks, targets=range(len(prompt_chunks)))
 
 
 def _multimodal_insufficient_visible_evidence(mode: str) -> str:
@@ -5420,8 +5638,7 @@ async def _fetch_source_chunk_payloads_for_specs(
     Returns the same payload dict the spec builder consumes. Empty dict when
     no chunk references a source. Caller can pass the result to both
     `_multimodal_image_budget(pages_per_chunk=...)` and
-    `_prompt_image_data_uris_with_specs(source_chunk_payloads=...)` so the
-    fetch happens once.
+    `enumerate_unit_specs(payloads=...)` so the fetch happens once.
     """
     source_chunk_ids = []
     for chunk in chunks:
@@ -5526,18 +5743,49 @@ async def _page_image_doc_ids_for_chunks(chunks: list[dict]) -> set[str] | None:
         return None
 
 
-async def _prompt_image_data_uris_with_specs(
+def enumerate_unit_specs(
     chunks: list[dict],
-    max_images: int = 3,
+    *,
+    units: list,
+    page_clause: bool,
+    payloads: dict[str, dict] | None,
+    page_image_doc_ids: set[str] | None,
+    page_frames: dict[str, dict] | None,
+    query_terms: set[str] | None,
+    prefer_source_chunk_crops: bool,
+) -> list[dict]:
+    """Invariant 231 (B2b-2a, W1): the fragmented route's complete enumeration, metadata only. Every spec is tagged
+    with its `unit_id` and `members` and ordered unit-major (RFC §5); nothing is loaded here (admission and
+    fragmentation decide what is sent, `grounding_waves.load_fragment_images` loads it)."""
+    specs = _build_prompt_image_specs(
+        chunks,
+        max_images=None,
+        prefer_source_chunk_crops=prefer_source_chunk_crops,
+        source_chunk_payloads=payloads,
+        query_terms=query_terms,
+        include_chunk_indices=True,
+        page_image_doc_ids=page_image_doc_ids,
+        page_frames=page_frames,
+        units=units,
+        page_clause=page_clause,
+    )
+    return _glue_adjacent_region_crop_specs(specs, payloads) if specs else []
+
+
+async def _prompt_image_ids(
+    chunks: list[dict],
     *,
     tenant_ids: list[str] | None = None,
     kb_ids: list[str] | None = None,
     prefer_source_chunk_crops: bool = False,
     query_terms: set[str] | None = None,
-    source_chunk_payloads: dict[str, dict] | None = None,
-    page_frames: dict[str, dict] | None = None,
-) -> tuple[list[str], list[dict]]:
-    if source_chunk_payloads is None:
+    page_clause: bool = False,
+) -> list[str]:
+    """The preflight (invariant 231, RFC P4): a pure existence check, independent of admission and of any image
+    budget. The shared enumerator stops at the first eligible spec, so a first unit larger than any budget still
+    activates the path. Returns that spec's image id, or [] when none exists; an enumeration error is logged and is
+    [] (today's text path). Invariant 205 gating applies here as at delivery; `page_clause` is delivery's (G1)."""
+    try:
         source_chunk_payloads = {}
         if prefer_source_chunk_crops:
             source_chunk_ids = []
@@ -5549,158 +5797,23 @@ async def _prompt_image_data_uris_with_specs(
                 source_chunk_ids,
                 ["img_id", "display_img_id", "display_position_int", "artifact_label", "artifact_relation", "artifact_relation_ver", "page_num_int", "position_int", "content_with_weight", "source_blocks_json"],
             )
-    if page_frames is None and prefer_source_chunk_crops:
-        page_frames = await _fetch_page_frames(
-            chunks, source_chunk_payloads, tenant_ids=tenant_ids, kb_ids=kb_ids, query_terms=query_terms,
+
+        specs = _build_prompt_image_specs(
+            chunks,
+            max_images=1,  # the short-circuit: the first eligible spec answers the question
+            prefer_source_chunk_crops=prefer_source_chunk_crops,
+            source_chunk_payloads=source_chunk_payloads,
+            query_terms=query_terms,
+            page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
+            page_frames=await _fetch_page_frames(
+                chunks, source_chunk_payloads, tenant_ids=tenant_ids, kb_ids=kb_ids, query_terms=query_terms,
+            ) if prefer_source_chunk_crops else None,
+            page_clause=page_clause,
         )
-
-    image_specs = _build_prompt_image_specs(
-        chunks,
-        max_images=max_images,
-        prefer_source_chunk_crops=prefer_source_chunk_crops,
-        source_chunk_payloads=source_chunk_payloads,
-        query_terms=query_terms,
-        include_chunk_indices=True,
-        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
-        page_frames=page_frames,
-    )
-    if image_specs:
-        image_specs = _glue_adjacent_region_crop_specs(image_specs, source_chunk_payloads)
-    if not image_specs:
-        return [], []
-    logging.info(
-        "Multimodal prompt image specs: %s",
-        [
-            {
-                "kind": spec.get("kind"),
-                "page": spec.get("page_num"),
-                "image_id": str(spec.get("image_id") or "")[:32],
-            }
-            for spec in image_specs
-        ],
-    )
-
-    def _load_image(image_id: str):
-        return id2image(image_id, partial(settings.STORAGE_IMPL.get))
-
-    uris = []
-    used_specs = []
-    loaded_images: dict[str, Image.Image | None] = {}
-    try:
-        for spec in image_specs:
-            image_id = spec.get("image_id")
-            if not image_id:
-                continue
-            if image_id not in loaded_images:
-                loaded_images[image_id] = await thread_pool_exec(_load_image, image_id)
-            image = loaded_images.get(image_id)
-            if image is None:
-                # NoSuchKey from MinIO most commonly means the indexer didn't
-                # store a page-level image for this page (only a region was
-                # indexed) AND the derived `vision::<doc_id>::<page>` page
-                # unit was either never written or was skipped by the
-                # task_executor's "page-scope unit already has img_id" branch.
-                # Log enough context to confirm the cause from a single line.
-                logging.warning(
-                    "Multimodal final answer skipped image load failure: id=%s kind=%s page=%s",
-                    image_id,
-                    spec.get("kind"),
-                    spec.get("page_num"),
-                )
-                continue
-
-            crop = None
-            try:
-                if spec.get("kind") == "page-crop":
-                    crop = await thread_pool_exec(_crop_image_by_bbox, image, spec.get("bbox"))
-                    if crop is None:
-                        continue
-                    data_uri = await thread_pool_exec(_image_to_data_uri, crop)
-                else:
-                    data_uri = await thread_pool_exec(_image_to_data_uri, image)
-            finally:
-                if crop is not None:
-                    try:
-                        crop.close()
-                    except Exception:
-                        pass
-            if data_uri:
-                uris.append(data_uri)
-                used_specs.append(deepcopy(spec))
-    finally:
-        for image in loaded_images.values():
-            if image is None:
-                continue
-            try:
-                image.close()
-            except Exception:
-                pass
-    grouped_units = _group_image_specs_by_candidate(used_specs, uris)
-    grouped_specs, grouped_uris = _flatten_image_spec_units(grouped_units)
-    return grouped_uris, grouped_specs
-
-
-async def _prompt_image_data_uris(
-    chunks: list[dict],
-    max_images: int = 3,
-    *,
-    tenant_ids: list[str] | None = None,
-    kb_ids: list[str] | None = None,
-    prefer_source_chunk_crops: bool = False,
-    query_terms: set[str] | None = None,
-) -> list[str]:
-    uris, _ = await _prompt_image_data_uris_with_specs(
-        chunks,
-        max_images=max_images,
-        tenant_ids=tenant_ids,
-        kb_ids=kb_ids,
-        prefer_source_chunk_crops=prefer_source_chunk_crops,
-        query_terms=query_terms,
-    )
-    return uris
-
-
-async def _prompt_image_ids(
-    chunks: list[dict],
-    max_images: int = 3,
-    *,
-    tenant_ids: list[str] | None = None,
-    kb_ids: list[str] | None = None,
-    prefer_source_chunk_crops: bool = False,
-    query_terms: set[str] | None = None,
-) -> list[str]:
-    source_chunk_payloads = {}
-    if prefer_source_chunk_crops:
-        source_chunk_ids = []
-        for chunk in chunks:
-            source_chunk_ids.extend(_multimodal_source_chunk_ids(chunk))
-        source_chunk_payloads = await _fetch_source_chunk_fields(
-            tenant_ids or [],
-            kb_ids or [],
-            source_chunk_ids,
-            ["img_id", "display_img_id", "display_position_int", "artifact_label", "artifact_relation", "artifact_relation_ver", "page_num_int", "position_int", "content_with_weight", "source_blocks_json"],
-        )
-
-    specs = _build_prompt_image_specs(
-        chunks,
-        max_images=max_images,
-        prefer_source_chunk_crops=prefer_source_chunk_crops,
-        source_chunk_payloads=source_chunk_payloads,
-        query_terms=query_terms,
-        page_image_doc_ids=await _page_image_doc_ids_for_chunks(chunks) if prefer_source_chunk_crops else None,
-        page_frames=await _fetch_page_frames(
-            chunks, source_chunk_payloads, tenant_ids=tenant_ids, kb_ids=kb_ids, query_terms=query_terms,
-        ) if prefer_source_chunk_crops else None,
-    )
-    image_ids = []
-    seen = set()
-    for spec in specs:
-        image_id = spec.get("image_id")
-        if not image_id or image_id in seen:
-            continue
-        seen.add(image_id)
-        image_ids.append(image_id)
-    return image_ids
+    except Exception:
+        logging.exception("multimodal preflight enumeration failed; grounding is not activated (invariant 231)")
+        return []
+    return [str(spec["image_id"]) for spec in specs if spec.get("image_id")][:1]
 
 
 def _is_vlm_capable(model) -> bool:

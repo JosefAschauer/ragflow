@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from common.text_repetition import trim_runaway
 from rag.prompts.generator import ANSWER_FAITHFULNESS_CHECK_PROMPT, ANSWER_REVISION_PROMPT, FAITHFULNESS_NOTICE_PROMPT, FAITHFULNESS_REPAIR_PROMPT, PROMPT_JINJA_ENV
 
 # Default behaviour when the toggle is unset in llm_setting. On — the user
@@ -305,6 +306,7 @@ async def revise_unfaithful_answer(
                 prompt,
                 [{"role": "user", "content": "Revise."}],
                 {"temperature": 0.0, "max_tokens": max(1, int(max_tokens or 512))},
+                stop_on_repetition=True,
             ),
             timeout=timeout,
         )
@@ -322,4 +324,9 @@ async def revise_unfaithful_answer(
         return AnswerRevisionResult(answer, False, f"revision_error: {revised}")
     if not revised:
         return AnswerRevisionResult(answer, False, "empty_revision")
+    if trim_runaway(revised)[1] is not None:
+        # RC-144: a revision that ran into a runaway repetition is not a revised answer; the original stands and
+        # the reason is persisted in the revision trace.
+        logging.warning("Answer revision ran into a runaway repetition (passing through original)")
+        return AnswerRevisionResult(answer, False, "revision_repetition")
     return AnswerRevisionResult(revised, True, "revised")

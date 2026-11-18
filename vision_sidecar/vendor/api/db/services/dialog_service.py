@@ -17,6 +17,7 @@ import asyncio
 import html
 import json
 import logging
+import math
 import re
 import time
 import uuid
@@ -45,6 +46,7 @@ from api.db.services.llm_service import LLMBundle, resolve_llm_setting
 from api.db.services.reference_payload import citation_text_for_chunk, sanitize_reference_for_persistence
 from api.db.services.user_service import TenantService
 from common.metadata_utils import apply_meta_data_filter
+from common.llm_call_kind import call_kind, call_kind_stream, trace_enabled, trace_record
 from api.utils.reference_metadata_utils import (
     enrich_chunks_with_document_metadata,
     resolve_reference_metadata_preferences,
@@ -63,14 +65,23 @@ from api.db.services.tenant_llm_service import TenantLLMService  # noqa: F401
 from api.db.services.vision_toggles import load_toggle_state
 from common.time_utils import current_timestamp, datetime_format
 from common.text_utils import normalize_arabic_digits
+from common.text_repetition import trim_runaway
 from rag.advanced_rag.knowlege_compile.mind_map_extractor import MindMapExtractor
 from rag.advanced_rag import DeepResearcher
 from rag.app.tag import label_question
 from rag.nlp.search import index_name
+from api.db.services.evidence_units import evidence_units as build_evidence_units, pack_condensed_blocks
+from api.db.services.evidence_units import (
+    close_over_units, first_units, pack_prior_units, prior_units, unit_index_map, window_units,
+)
 from api.db.services.section_evidence import (
     OutlineCatalog, assemble_section_groups, group_completeness, render_unresolved_note, render_unresolved_reply,
     resolve_section_references, unresolved_reference_items,
+    delivery_completeness, delivery_unit_items, member_image_states, render_delivery_note, render_delivery_reply,
+    render_repetition_notice, unit_labels,
+    worst_case_delivery_note,
 )
+from rag.utils.sections import SECTION_GROUP_KEY, chunk_id
 from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, is_vision_enabled  # noqa: F401 - module attribute used by tests
 from rag.utils.vision_rag import vision_grounding_budget_mode, vision_rerank_min_relative
 from rag.utils.vision_rag import vision_grounding_topk as resolve_region_budget
@@ -123,6 +134,14 @@ from api.db.services.follow_up import (  # noqa: F401 — re-exported for caller
 from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for callers
     extend_with_continuation_chunks,
     relevance_sized_region_budget,
+    admit_units,
+    admit_units_single_call,
+    enumerate_unit_specs,
+    fallback_run_blocks,
+    member_stored_text,
+    render_unit_locator,
+    split_indexed_blocks,
+    unit_locator_cost,
     GROUNDING_TIMEOUT_ERROR_PREFIX,
     _assess_prompt_evidence,
     _async_multimodal_chat,
@@ -149,7 +168,6 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _fallback_answer_markers,
     _hydrate_group_members,
     _format_domain_symbols,
-    _fallback_evidence_blocks,
     _fuse_retrieval_chunks,
     _has_image_eligible_evidence,
     _image_eligible_chunk_indices,
@@ -159,7 +177,6 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _is_passage_extraction_query,
     _join_locator_sections_preserving_secondary,
     _llm_generation_config,
-    _locator_blocks_within,
     _locator_sections_within_budget,
     _locator_text_for_grounder,
     _merge_grounded_parts,
@@ -179,9 +196,7 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _mixed_locator_token_budgets,
     _grounding_image_limit_for,
     _parse_grounding_image_limit,
-    _partition_image_specs_into_batches,
     _record_grounding_image_limit,
-    _select_grounding_regions,
     _MULTIMODAL_MAX_PAGES_PER_CHUNK,
     _GROUNDING_BATCH_RETRY_ATTEMPTS,
     _GROUNDING_COLD_START_IMAGE_CAP,
@@ -192,11 +207,11 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _multimodal_source_chunk_ids,
     _multimodal_supporting_text,
     _needs_symbol_sensitive_expansion,
+    _page_image_doc_ids_for_chunks,
     _pages_per_chunk,
     _prior_anchor_pages,
     _prior_doc_ids,
     _prior_reference_chunks,
-    _prompt_image_data_uris_with_specs,
     _prompt_image_ids,
     _query_terms,
     _resolve_answer_model,
@@ -216,12 +231,43 @@ from api.db.services.vision_pipeline import (  # noqa: F401 — re-exported for 
     _strip_fallback_answer_text,
     _text_only_chunk_indices,
     _text_only_locator_blocks,
+    _trace_spec_keys,
     _structural_prompt_selection_mode,
     _topic_page_cluster,
     _top_visual_hits_for_expansion,
     _visual_hit_key,
     _visual_hits,
 )
+from api.db.services.grounding_fragments import (
+    ERROR as FRAGMENT_ERROR,
+    IMAGE_LIMIT as FRAGMENT_IMAGE_LIMIT,
+    NO_IMAGES as FRAGMENT_NO_IMAGES,
+    OK as FRAGMENT_OK,
+    PARSE_EMPTY as FRAGMENT_PARSE_EMPTY,
+    TIMEOUT as FRAGMENT_TIMEOUT,
+    CallOutcome,
+    RouteError,
+    RouteMachine,
+    aggregate,
+    cut_fragments,
+    fragment_text_items,
+    pack_fragments,
+    single_fits,
+    single_fragment,
+    units_within_budget,
+)
+from api.db.services.grounding_waves import load_fragment_images, run_frag
+
+# Invariant 231 (B2b-2a, W0): the fragmented route's page clause. True = U-P: a prose member of a document with stored
+# page images sends its pages (`_page_clause_member`); the evaluation harness patches it to False for U-T.
+GROUNDING_PAGE_CLAUSE = True
+
+
+async def _load_fragment(fragment, admitted_specs: list[dict]):
+    """Invariant 231 (B2b-2a, W3): one fragment's images, loaded inside its wave slot (a module name, so a test
+    replaces the storage read)."""
+    return await load_fragment_images([(spec_id, admitted_specs[spec_id]) for spec_id, _ in fragment.specs])
+
 
 
 
@@ -500,30 +546,45 @@ async def async_chat_solo(dialog, messages, stream=True, session_id=None):
     gen_conf = _llm_generation_config(dialog.llm_setting)
     if stream:
         if "chat" in llm_types:
-            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf)
+            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf,
+                                                             stop_on_repetition=True)
         elif image_files and chat_mdl and _multimodal_model_uses_chat_messages(chat_mdl):
             chat_msg = deepcopy(msg)
             factory = ((getattr(chat_mdl, "model_config", {}) or {}).get("llm_factory", "") or "")
             convert_last_user_msg_to_multimodal(chat_msg, image_files, factory)
-            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), chat_msg, gen_conf)
+            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), chat_msg, gen_conf,
+                                                             stop_on_repetition=True)
         else:
-            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf, images=image_files)
+            stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf,
+                                                             images=image_files, stop_on_repetition=True)
+        last_state = None
         async for kind, value, state in _stream_with_think_delta(stream_iter):
+            last_state = state
             if kind == "marker":
                 flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
                 yield {"answer": "", "reference": {}, "audio_binary": None, "prompt": "", "created_at": time.time(), "final": False, **flags}
                 continue
             yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "prompt": "", "created_at": time.time(), "final": False}
+        # RC-144 U6: this stream has no final replacing event, so a stopped runaway is surfaced as a trailing delta.
+        if last_state is not None and _trim_runaway_answer(last_state.full_text)[1] is not None:
+            notice = f"\n\n{render_repetition_notice()}"
+            yield {"answer": notice, "reference": {}, "audio_binary": None, "prompt": "", "created_at": time.time(), "final": False}
     else:
         if "chat" in llm_types:
-            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf)
+            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf,
+                                               stop_on_repetition=True)
         elif image_files and chat_mdl and _multimodal_model_uses_chat_messages(chat_mdl):
             chat_msg = deepcopy(msg)
             factory = ((getattr(chat_mdl, "model_config", {}) or {}).get("llm_factory", "") or "")
             convert_last_user_msg_to_multimodal(chat_msg, image_files, factory)
-            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), chat_msg, gen_conf)
+            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), chat_msg, gen_conf,
+                                               stop_on_repetition=True)
         else:
-            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf, images=image_files)
+            answer = await chat_mdl.async_chat(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf,
+                                               images=image_files, stop_on_repetition=True)
+        answer, runaway = _trim_runaway_answer(answer)
+        if runaway is not None:
+            answer = f"{answer.rstrip()}\n\n{render_repetition_notice()}"
         user_content = msg[-1].get("content", "[content not available]")
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
         yield {"answer": answer, "reference": {}, "audio_binary": tts(tts_mdl, answer), "prompt": "", "created_at": time.time()}
@@ -1000,7 +1061,11 @@ def _evidence_allocation_trace_for_chunks(chunks: list[dict] | None, token_budge
             )
         )
     allocation = allocate_evidence(candidates, token_budget=token_budget)
-    return [trace.__dict__ for trace in allocation.trace]
+    # Invariant 231 (S-C C2k, A2d): each record names its unit (the section group, else the chunk); keys only added.
+    return [
+        {**trace.__dict__, "unit_id": chunks[trace.index].get(SECTION_GROUP_KEY) or chunk_id(chunks[trace.index])}
+        for trace in allocation.trace
+    ]
 
 
 def _compute_retrieval_gate(
@@ -1281,15 +1346,16 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     if "doc_ids" in messages[-1]:
         scoped_doc_ids = [doc_id for doc_id in messages[-1]["doc_ids"] if doc_id]
     if dialog.meta_data_filter:
-        scoped_doc_ids = await apply_meta_data_filter(
-            dialog.meta_data_filter,
-            None,
-            questions[-1],
-            chat_mdl,
-            scoped_doc_ids,
-            kb_ids=dialog.kb_ids,
-            metas_loader=lambda: DocMetadataService.get_flatted_meta_by_kbs(dialog.kb_ids),
-        )
+        with call_kind("meta.filter"):
+            scoped_doc_ids = await apply_meta_data_filter(
+                dialog.meta_data_filter,
+                None,
+                questions[-1],
+                chat_mdl,
+                scoped_doc_ids,
+                kb_ids=dialog.kb_ids,
+                metas_loader=lambda: DocMetadataService.get_flatted_meta_by_kbs(dialog.kb_ids),
+            )
 
     # Get chat attachments
     text_attachments_content, image_attachments, image_files = get_files_content(messages[-1], llm_model_config["model_type"])
@@ -1327,7 +1393,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             sql_tenant_id = sql_kbs[0].tenant_id if sql_kbs else dialog.tenant_id
             sql_kb_ids = [kb.id for kb in sql_kbs] if sql_kbs else dialog.kb_ids
             logging.debug("Use SQL to retrieval:{}".format(questions[-1]))
-            ans = await use_sql(questions[-1], field_map, sql_tenant_id, chat_mdl, prompt_config.get("quote", True), sql_kb_ids, doc_ids=scoped_doc_ids)
+            with call_kind("sql"):
+                ans = await use_sql(questions[-1], field_map, sql_tenant_id, chat_mdl, prompt_config.get("quote", True), sql_kb_ids, doc_ids=scoped_doc_ids)
             # For aggregate queries (COUNT, SUM, etc.), chunks may be empty but answer is still valid
             if ans and (ans.get("reference", {}).get("chunks") or ans.get("answer")):
                 if include_reference_metadata and ans.get("reference", {}).get("chunks"):
@@ -1374,17 +1441,18 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         except Exception:
             pass
 
-    follow_up_plan = await build_follow_up_plan(
-        tenant_id=dialog.tenant_id,
-        llm_id=dialog.llm_id,
-        messages=messages,
-        prior_reference=prior_reference,
-        latest_question=latest_query,
-        refine_multiturn=toggle_state.refine_multiturn_enabled,
-        chat_mdl=chat_mdl,
-        conversation_topic=conversation_topic,
-        conversation_memory_context_size=toggle_state.conversation_memory_context_size,
-    )
+    with call_kind("plan.follow_up"):
+        follow_up_plan = await build_follow_up_plan(
+            tenant_id=dialog.tenant_id,
+            llm_id=dialog.llm_id,
+            messages=messages,
+            prior_reference=prior_reference,
+            latest_question=latest_query,
+            refine_multiturn=toggle_state.refine_multiturn_enabled,
+            chat_mdl=chat_mdl,
+            conversation_topic=conversation_topic,
+            conversation_memory_context_size=toggle_state.conversation_memory_context_size,
+        )
     # Carry capacity follows the operator's evidence budget (top_n), not the
     # module's fallback literal: a fixed carry cap here silently starves
     # pinning on dialogs tuned for wide evidence (contract: no hard caps).
@@ -1444,13 +1512,15 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # for the answer prompt.
     pre_translation_question = " ".join(questions)
     if prompt_config.get("cross_languages"):
-        questions = [await cross_languages(dialog.tenant_id, dialog.llm_id, questions[0], prompt_config["cross_languages"])]
+        with call_kind("query.translate"):
+            questions = [await cross_languages(dialog.tenant_id, dialog.llm_id, questions[0], prompt_config["cross_languages"])]
 
     # Resolve symbol domains once: meta_fields "domain" first, vocabulary fallback later.
     symbol_domains = _detect_symbol_domains(dialog.kb_ids)
 
     if prompt_config.get("keyword", False):
-        questions[-1] = questions[-1] + "," + await keyword_extraction(chat_mdl, questions[-1])
+        with call_kind("query.keywords"):
+            questions[-1] = questions[-1] + "," + await keyword_extraction(chat_mdl, questions[-1])
     refine_question_ts = timer()
 
     thought = ""
@@ -1514,7 +1584,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 await queue.put(msg + "<br/>")
 
             await callback("<START_DEEP_RESEARCH>")
-            task = asyncio.create_task(reasoner.research(kbinfos, questions[-1], questions[-1], callback=callback))
+            # The task copies the context at creation, so the label covers every call it makes.
+            with call_kind("deep_research"):
+                task = asyncio.create_task(reasoner.research(kbinfos, questions[-1], questions[-1], callback=callback))
             # invariant 203: the progress events go to a stream only; a non-stream consumer keeps the first event
             while True:
                 msg = await queue.get()
@@ -1746,7 +1818,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # section whose heading matches number + whole title exactly; resolved before evidence selection and
     # also when retrieval returned nothing. None or several → not routed, and the answer says so.
     section_catalog = OutlineCatalog(tenant_ids=tenant_ids, kb_ids=list(dialog.kb_ids or []))
-    section_resolutions = await resolve_section_references([latest_query, question_text], section_catalog, scoped_doc_ids)
+    with call_kind("section.resolve"):
+        section_resolutions = await resolve_section_references([latest_query, question_text], section_catalog, scoped_doc_ids)
     section_routed = any(res.routed for res in section_resolutions)
     # Invariant 158: candidate → classify → select once. A scattered result shape only makes the
     # turn a catalog CANDIDATE; the latest request's answer shape decides. Classified at most once
@@ -1777,7 +1850,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             f"{m['role'].upper()}: {m.get('content', '')}"
             for m in [m for m in messages if m.get("role") in ("user", "assistant")][:-1]
         ]
-        shape, info = await classify_answer_shape(latest_query, prior_turns, chat_mdl)
+        with call_kind("shape.classify"):
+            shape, info = await classify_answer_shape(latest_query, prior_turns, chat_mdl)
         answer_shape_state["shape"] = shape
         logging.info(
             "Answer-shape classification (invariant 158): shape=%s outcome=%s attempts=%s cache_hit=%s turns=%s/%s elapsed_s=%s deadline_s=%s",
@@ -2001,9 +2075,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 prompt_chunk_count=len(multimodal_prompt_candidates),
                 prefer_source_chunk_crops=multimodal_prefers_source_chunk_crops,
             )
+            # Invariant 231 (P4): an existence check with no image bound; the budget is kept for the log line.
             multimodal_preflight_image_ids = await _prompt_image_ids(
                 multimodal_prompt_candidates,
-                max_images=preflight_image_budget.final_limit,
                 tenant_ids=tenant_ids,
                 kb_ids=dialog.kb_ids,
                 prefer_source_chunk_crops=multimodal_prefers_source_chunk_crops,
@@ -2179,6 +2253,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     if _contains_domain_symbols(kwargs["knowledge"]):
         style_suffix += f"\n\n{VISION_SYMBOL_FORMATTING_PROMPT}"
     style_suffix += _domain_professional_style_suffix(question_text, symbol_domains)
+    style_suffix_without_note = style_suffix  # invariant 231 (S-C C2f'): R3 carries the delivery note instead
     style_suffix += section_note  # invariant 162 (reserved above; also carried by the condensed fallbacks)
 
     system_content = prompt_config["system"].format(**kwargs) + style_suffix + attachments_
@@ -2242,12 +2317,24 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         multimodal_prompt_chunks = multimodal_prompt_candidates
     else:
         multimodal_prompt_chunks = prompt_chunks
+        trace_record("route", route="R0")
     direct_final_answer = None
     multimodal_evidence_indices: set[int] = set()
     # Default so the closure-captured reference in decorate_answer is always
     # bound; only the grounded branch at ~1517 actually populates it.
     evidence_for_prompt: str = ""
     grounded_answer_windows: list[tuple[str, str]] = []
+    # Invariant 231 (S-C C2e/C2f): the delivery record of the route that exited to STAGE2/R3/R2x/R2y (with its
+    # not-admitted and not-sent units), the units each answer window carries, and the units a reply suffix names.
+    turn_delivery = None
+    turn_not_admitted: list[str] = []
+    turn_partial: str | None = None  # the single call's partly admitted unit (unit:images_partial)
+    turn_member_images: dict[int, str] = {}  # package member → first image coverage missed (review F4)
+    turn_not_sent: tuple = ()
+    window_unit_ids: list[list[str]] = []
+    unanswered_units: list[str] = []
+    reply_suffix_kind = ""
+    repetition_stopped = False  # RC-144 U5/U6: a generated answer (or answer window) was trimmed of a runaway tail
     multimodal_images_count: int = 0
     multimodal_prompt_image_specs: list[dict] = []
     grounded_visual_evidence: str = ""
@@ -2320,17 +2407,44 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         )
         base_grounding_prompt_tokens = num_tokens_from_string(base_grounding_prompt) if vlm_max_tokens else 0
         text_only_indices = _text_only_chunk_indices(multimodal_prompt_chunks)
+        # Invariant 231 (B2b-2a, W0): the turn's evidence units (singletons included) and the page clause, once per
+        # grounded turn before ROUTE. The page-image documents are read as the single-call spec builder reads them.
+        grounding_units = build_evidence_units(multimodal_prompt_chunks, section_manifests)
+        # S-C C2g: the grounded answer's note is the delivery note (C2f), known only after grounding; every budget
+        # measured before it (FRAG(R1)'s answer overhead, R3's condensed packing) reserves its worst case.
+        reserved_delivery_note = worst_case_delivery_note(
+            section_resolutions, grounding_units, multimodal_prompt_chunks, section_manifests,
+        )
+        page_clause = GROUNDING_PAGE_CLAUSE
+        page_image_doc_ids = (
+            await _page_image_doc_ids_for_chunks(multimodal_prompt_chunks) if prefer_source_chunk_crops else None
+        )
+        image_eligible_indices = _image_eligible_chunk_indices(
+            multimodal_prompt_chunks, multimodal_source_chunk_payloads, page_clause=page_clause,
+            page_image_doc_ids=page_image_doc_ids,
+        )
+        image_eligible_index_set = set(image_eligible_indices)
+        # The text-only list the grounder sees: a prose member that gets a page spec under the clause is not text-only
+        # in its locator, its parsed block or its fallback.
+        page_clause_indices = {
+            idx for idx in image_eligible_indices
+            if not _has_image_eligible_evidence(multimodal_prompt_chunks[idx], multimodal_source_chunk_payloads)
+        }
+        text_only_turn = [idx for idx in text_only_indices if idx not in page_clause_indices]
+        # G4: a text-only unit is one with no image-eligible member.
+        text_only_unit_count = sum(
+            1 for unit in grounding_units if not image_eligible_index_set.intersection(unit.indices)
+        )
         # P7 (2026-05-21): give the locator-budget the image-eligible chunk
         # count, NOT the total. Otherwise the budget reserves image-token
         # protection for text-only chunks (which won't render any images),
         # starving the locator text and silently dropping `[Text K | text-only]`
         # blocks before the grounder sees them. Invariant 196: the count uses the
-        # predicate the evidence summary, the spec builder and `sendable_chunk_count`
+        # predicate the evidence summary and the spec builder
         # use, so a source-routed artifact (no image of its own, an image in its
-        # source payload) is counted as the image it sends.
-        image_eligible_chunk_count = len(
-            _image_eligible_chunk_indices(multimodal_prompt_chunks, multimodal_source_chunk_payloads)
-        )
+        # source payload) is counted as the image it sends. Invariant 231 (P10): under
+        # the page clause a prose member with a page spec reserves before admission.
+        image_eligible_chunk_count = len(image_eligible_indices)
         locator_text_budget = _multimodal_locator_text_budget(
             multimodal_answer_mode,
             prompt_chunk_count=len(multimodal_prompt_chunks),
@@ -2345,6 +2459,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             text_only_count=len(text_only_indices),
             shared_token_budget=locator_text_budget.token_limit,
             include_main_locator=should_build_locator_text,
+            prompt_unit_count=len(grounding_units),
+            text_only_unit_count=text_only_unit_count,
         )
         text_only_index_set = set(text_only_indices)
         image_locator_chunks = [
@@ -2352,10 +2468,6 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             for idx, chunk in enumerate(multimodal_prompt_chunks)
             if idx not in text_only_index_set
         ]
-        # Main-locator blocks per prompt chunk, from the one build below. A grounding
-        # batch is handed only its own chunks' blocks (grounding_dup_design.md, RC-25),
-        # so no chunk's excerpt reaches another chunk's batch.
-        main_locator_chunk_blocks: dict[int, list[str]] = {}
         if should_build_locator_text:
             locator_text = _multimodal_locator_text_from_source_chunks(
                 multimodal_prompt_chunks,
@@ -2363,7 +2475,6 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 query_terms=question_terms,
                 max_matches_per_chunk=2 if passage_extraction_query else 1,
                 max_tokens=main_locator_budget,
-                chunk_blocks=main_locator_chunk_blocks,
             )
             if not locator_text:
                 locator_text = _multimodal_supporting_text(
@@ -2391,19 +2502,13 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         #   whole budget can silently trim `[Text K]` blocks back out.
         # - If the combined locator is still tight, trim the main locator
         #   first so text-only evidence remains represented.
-        # The main-locator blocks and the text-only blocks as they survive the budget
-        # trims below (the joined locator_text keeps its other readers unchanged).
-        main_locator_kept_blocks: dict[int, list[str]] = dict(main_locator_chunk_blocks)
-        text_only_kept_blocks: dict[int, list[str]] = {}
         text_only_kept_section = ""
         if text_only_indices:
-            text_only_block_pairs: list[tuple[int, str]] = []
             text_only_locator_section = _text_only_locator_blocks(
                 multimodal_prompt_chunks,
                 query_terms=question_terms,
                 max_tokens_per_block=text_only_per_block_tokens,
                 region_anchor=True,
-                chunk_blocks=text_only_block_pairs,
             )
             if text_only_locator_section:
                 if text_only_budget is not None:
@@ -2420,63 +2525,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 locator_text = "\n\n------\n\n".join(
                     section for section in (main_kept_section, text_only_kept_section) if section
                 )
-                main_locator_kept_blocks = _locator_blocks_within(
-                    [(idx, block) for idx, blocks in main_locator_chunk_blocks.items() for block in blocks],
-                    main_kept_section,
-                )
-                text_only_kept_blocks = _locator_blocks_within(text_only_block_pairs, text_only_kept_section)
         grounder_locator_text = _locator_text_for_grounder(locator_text or "[no locator text provided]")
-        # The per-chunk share of the main-locator budget, for a call whose chunks
-        # produced no main-locator block (None = unbounded, as for the whole build). It
-        # is shared over every chunk a call can send, source-routed text-only chunks
-        # included, and a call's fallback never exceeds the main budget.
-        sendable_chunk_count = sum(
-            1
-            for idx, chunk in enumerate(multimodal_prompt_chunks)
-            if idx not in text_only_index_set
-            or _has_image_eligible_evidence(chunk, multimodal_source_chunk_payloads)
-        )
-        main_locator_share = (
-            None
-            if main_locator_budget is None
-            else main_locator_budget // max(1, sendable_chunk_count or len(multimodal_prompt_chunks))
-        )
-
-        def _grounder_locator_for(chunk_indices, *, with_text_only_section: bool) -> str:
-            """The grounder locator of one call: the main-locator blocks of its own
-            chunks (budget-trimmed as in the joined locator), else supporting text over
-            those chunks, plus the text-only section when the call may cite it."""
-            own = sorted({idx for idx in chunk_indices if 0 <= idx < len(multimodal_prompt_chunks)})
-            main = ""
-            if should_build_locator_text:
-                if any(main_locator_chunk_blocks.get(idx) for idx in own):
-                    main = "\n\n------\n\n".join(
-                        block for idx in own for block in main_locator_kept_blocks.get(idx, [])
-                    )
-                else:
-                    own_chunks = [multimodal_prompt_chunks[idx] for idx in own]
-                    main = _multimodal_supporting_text(
-                        own_chunks,
-                        query_terms=question_terms,
-                        max_tokens=(
-                            None
-                            if main_locator_share is None or main_locator_budget is None
-                            else min(main_locator_budget, main_locator_share * len(own_chunks))
-                        ),
-                    )
-                main = main or "[no locator text available]"
-            if with_text_only_section and text_only_kept_section:
-                # Same shared cap as the joined locator: trim the main part first.
-                main = "\n\n------\n\n".join(
-                    section
-                    for section in _locator_sections_within_budget(
-                        main if main != "[no locator text available]" else "",
-                        text_only_kept_section,
-                        max_tokens=locator_text_budget.token_limit,
-                    )
-                    if section
-                )
-            return _locator_text_for_grounder(main or "[no locator text provided]")
         grounding_prompt = PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
             mode=grounding_mode,
             question=question_text,
@@ -2541,7 +2590,6 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # (token-aware stop below), not a magic call count. Only focused queries (top-K
         # regions fit one call) take the single-call loop. See audit 2026-06-20 / invariant 20.
         pre_indexed_evidence: str | None = None
-        grounding_gaps: list[dict] = []
         per_call_budget = max(1, attempt_max_images)
         region_budget = resolve_region_budget(dialog.llm_setting)
         if vision_grounding_budget_mode(dialog.llm_setting) == "relevance":
@@ -2550,6 +2598,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 multimodal_prompt_chunks,
                 ceiling=fixed_budget,
                 min_relative=vision_rerank_min_relative(dialog.llm_setting),
+                units=grounding_units,
             )
             logging.info(
                 "Grounding region budget mode=relevance: %d of ceiling %d (min_relative=%.2f)",
@@ -2591,33 +2640,251 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             request_image_limit,
             multimodal_image_budget.final_limit,
         )
+        if trace_enabled():
+            trace_record(
+                "route",
+                route=(
+                    "R1" if grounding_batched
+                    else "R0" if not multimodal_mdl
+                    else "R2X" if multimodal_answer_mode == "extraction" else "R2"
+                ),
+                text_only_indices=list(text_only_indices),
+                image_eligible_chunk_count=image_eligible_chunk_count,
+            )
+        # Invariant 231 (B2b-2a, W0): what the fragmented route plans with. Every member's stored text is planned
+        # (RFC F1), in every mode; the unit locator's rendered token count is the cost, the shared locator budget the
+        # bound (None = unbounded).
+        unit_of = {idx: unit.id for unit in grounding_units for idx in unit.indices}
+        manifest_of = {str(manifest.get("id")): manifest for manifest in section_manifests}
+        unit_meta = {}
+        for unit in grounding_units:
+            manifest = manifest_of.get(unit.id) if unit.is_group else None
+            unit_pages = dict.fromkeys(  # reading order, as the Stage-2 unit header
+                page for idx in unit.indices if (page := _chunk_page_num(multimodal_prompt_chunks[idx])) is not None
+            )
+            unit_meta[unit.id] = {
+                "title": (manifest or {}).get("title"),
+                "number": (manifest or {}).get("number"),
+                "pages": list(unit_pages),
+            }
+        member_page = {idx: _chunk_page_num(chunk) for idx, chunk in enumerate(multimodal_prompt_chunks)}
+        member_text = {idx: member_stored_text(chunk) for idx, chunk in enumerate(multimodal_prompt_chunks)}
+        text_only_turn_set = set(text_only_turn)
+        locator_cost = unit_locator_cost(
+            unit_of=unit_of, meta=unit_meta, member_page=member_page, text_only=text_only_turn_set,
+        )
+        locator_budget = math.inf if locator_text_budget.token_limit is None else locator_text_budget.token_limit
         evidence_token_budget = 0
-        image_batch_evidence = False
-        if grounding_batched:
-          try:
-            all_uris, all_specs = await _prompt_image_data_uris_with_specs(
+        # Invariant 231 (B2b-2a, O-c): True iff grounding submitted an image, FRAG(R1) through AGG or the single call
+        # with images loaded. FRAG(R1) releases each fragment's images after its call, so `multimodal_images` stays [].
+        grounding_delivered = False
+        grounding_history = [
+            {
+                "role": "user",
+                "content": "Extract the relevant visible evidence from the provided images. Do not answer yet.",
+            }
+        ]
+        text_only_grounding_history = [
+            {
+                "role": "user",
+                "content": "Extract the relevant evidence from the text-only locator blocks. Do not answer yet.",
+            }
+        ]
+        # Grounding is an extraction task — force temperature 0 for
+        # determinism regardless of any dialog temperature (which is meant for
+        # the creative final-answer step). multimodal_gen_conf only
+        # setdefaults temperature, so a dialog that explicitly sets one would
+        # otherwise make grounding non-deterministic. The final-answer config
+        # is intentionally left respecting the dialog temperature.
+        grounding_gen_conf = _without_answer_penalties(_bound_grounding_gen_conf(
+            {**multimodal_gen_conf, "temperature": 0.0},
+            max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
+        ))
+        grounding_timeout_seconds = vision_grounding_request_timeout_seconds(dialog.llm_setting)
+
+        def _unit_locator_of(fragment, plan) -> str:
+            """A call's locator: the rendered unit locator of the text it carries, the stored text as stored: never
+            `_locator_text_for_grounder`, whose rewrite would alter a member body (invariant 231, B2b-2a/B2b-2b)."""
+            return render_unit_locator(
+                fragment_text_items(fragment.text, plan),
+                unit_of=unit_of,
+                meta=unit_meta,
+                member_page=member_page,
+                text_only=text_only_turn_set,
+            )
+
+        def _grounding_prompt_of(specs, locator, *, text_only_call: bool = False) -> str:
+            return PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
+                mode=grounding_mode,
+                question=question_text,
+                evidence_summary=_multimodal_evidence_summary(
+                    multimodal_prompt_chunks,
+                    source_chunk_payloads=multimodal_source_chunk_payloads,
+                    image_specs=specs,
+                ),
+                locator_text=locator or "[no locator text provided]",
+                text_only_call=text_only_call,
+                unit_locator=True,
+            )
+
+        def _grounder_outcome(raw, carried, *, extraction_locator: str | None = None) -> CallOutcome:
+            """Status of one grounder reply (C9), one mapping for W2 and the single call (X3): a timeout, an image-count
+            error ("X > N", its cap disclosed), any other error; else the parse: the region blocks of the carried
+            members (valid regions = the carried set, G21b reassignment inside it), or an extraction call's cleaned
+            transcription against the locator it was sent."""
+            errored = bool(raw and raw.lstrip().startswith("**ERROR**"))
+            if errored and raw.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX):
+                return CallOutcome(status=FRAGMENT_TIMEOUT)
+            if errored:
+                image_limit = _parse_grounding_image_limit(raw)
+                if image_limit is not None:
+                    return CallOutcome(status=FRAGMENT_IMAGE_LIMIT, image_limit=image_limit)
+                return CallOutcome(status=FRAGMENT_ERROR)
+            if extraction_locator is not None:
+                text = _clean_multimodal_grounded_text(raw, locator_text=extraction_locator)
+                return CallOutcome(status=FRAGMENT_OK, text=text) if text else CallOutcome(status=FRAGMENT_PARSE_EMPTY)
+            indexed = _parse_grounded_regions(
+                raw, set(carried), multimodal_prompt_chunks, targets=carried, text_only=text_only_turn,
+            )
+            blocks = {m: block for m, block in split_indexed_blocks(indexed).items() if m in carried and block}
+            return CallOutcome(status=FRAGMENT_OK, blocks=blocks) if blocks else CallOutcome(status=FRAGMENT_PARSE_EMPTY)
+
+        def _fragment_caller(route_label: str, plan, admitted: list[dict]):
+            """W2 for FRAG(R1 | R2 | R2REDO): one fragment's grounder call, an image fragment (its loaded images) or a
+            text fragment (none). It may cite its carried members only."""
+            async def _ground_fragment(fragment, uris_b: list[str]) -> CallOutcome:
+                text_only_call = not uris_b
+                carried = fragment.carried_members()
+                specs_b = [admitted[s] for s, _ in fragment.specs if s not in fragment.failed_specs] if uris_b else []
+                grounding_prompt_b = _grounding_prompt_of(
+                    specs_b, _unit_locator_of(fragment, plan), text_only_call=text_only_call,
+                )
+                # Slice 2: retry a transient grounder error (provider hiccup / 429) so the
+                # batch's reranker-approved evidence isn't lost to it. An image-count error
+                # ("X > N") can't recover by re-sending the same batch — record + stop. A
+                # timeout is not retried: its wait already spans the client's own retries.
+                raw_b = None
+                for _b_attempt in range(_GROUNDING_BATCH_RETRY_ATTEMPTS):
+                    with call_kind("grounder.text_only" if text_only_call else "grounder.image_batch", attempt=_b_attempt):
+                        raw_b = await _async_multimodal_chat(
+                            multimodal_mdl,
+                            grounding_prompt_b,
+                            text_only_grounding_history if text_only_call else grounding_history,
+                            grounding_gen_conf,
+                            uris_b,
+                            llm_type=llm_type,
+                            timeout_seconds=grounding_timeout_seconds,
+                        )
+                    if not (raw_b and raw_b.lstrip().startswith("**ERROR**")):
+                        break
+                    if raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX):
+                        break
+                    discovered = _parse_grounding_image_limit(raw_b)
+                    if discovered is not None:
+                        _record_grounding_image_limit(model_image_key, discovered)
+                        break
+                    if _b_attempt + 1 < _GROUNDING_BATCH_RETRY_ATTEMPTS:
+                        logging.warning("Grounding fragment %s transient error; retry %d/%d", fragment.fid, _b_attempt + 1, _GROUNDING_BATCH_RETRY_ATTEMPTS)
+                        await asyncio.sleep(1.0 * (_b_attempt + 1))
+                # Status (C9): a timeout is not retried; an image-count error ("X > N") is recorded and re-cut at
+                # the learned cap in wave 2; any other error after the retries takes the fallback.
+                outcome = _grounder_outcome(raw_b, carried)
+                if trace_enabled():
+                    trace_record(
+                        "grounder.call", route=route_label, call_i=fragment.fid,
+                        kind="grounder.text_only" if text_only_call else "grounder.image_batch",
+                        attempts=_b_attempt + 1, regions=sorted(carried), spec_keys=_trace_spec_keys(specs_b),
+                        images=len(uris_b), status=outcome.status,
+                    )
+                return outcome
+            return _ground_fragment
+
+        def _aggregated_evidence(plan, record, outcomes) -> tuple[str, int]:
+            """W5 (STAGE2 / R3 of FRAG and of the single call): every grounded block of the members each OK call
+            carried, plus the stored-text fallback of every planned-but-ungrounded or never-planned run
+            (`DeliveryRecord.fallback`, the one owner of fallback), in one merge that feeds Stage 2 and the persisted
+            used_excerpts alike. Answer-window overflow is handled later by partition_evidence_windows."""
+            parts: list[str] = []
+            for fragment in plan.fragments:
+                outcome = outcomes.get(fragment.fid)
+                if fragment.status != FRAGMENT_OK or outcome is None:
+                    continue
+                carried = fragment.carried_members()
+                part = "\n\n".join(outcome.blocks[m] for m in sorted(outcome.blocks) if m in carried)
+                if part:
+                    parts.append(part)
+            fallback_blocks = fallback_run_blocks(
+                [(m, run) for _unit_id, m, run in record.fallback()],
                 multimodal_prompt_chunks,
-                max_images=est_region_images,
-                tenant_ids=tenant_ids,
-                kb_ids=dialog.kb_ids,
-                prefer_source_chunk_crops=prefer_source_chunk_crops,
-                query_terms=question_terms,
-                source_chunk_payloads=multimodal_source_chunk_payloads,
-                page_frames=multimodal_page_frames,
+                member_text=plan.member_text,
+                spans=plan.spans,
+                text_only=text_only_turn,
             )
-            multimodal_prompt_image_specs, multimodal_images = _select_grounding_regions(
-                all_specs,
-                all_uris,
-                region_budget=region_budget,
-                per_call_budget=per_call_budget,
+            parts.extend("\n\n".join(blocks) for blocks in fallback_blocks.values())
+            return _merge_grounded_parts(parts)
+
+        def _frag_exit(plan, record, outcomes, admitted: list[dict]) -> tuple[list[dict], str, str | None]:
+            """W4 for FRAG(R1 | R2 | R2REDO) exiting STAGE2 / R3: the submitted specs in admitted order, the merged
+            evidence and the pre-indexed evidence (STAGE2 only; R3 takes the condensed path, G28). Each fragment's
+            images were released after its call, so `multimodal_images` stays [] (O-c)."""
+            submitted = sorted({s for unit in record.units.values() for s in unit.submitted_specs})
+            specs = [admitted[s] for s in submitted]
+            merged, duplicate_blocks = _aggregated_evidence(plan, record, outcomes)
+            logging.info(
+                "Grounding map-reduce: mode=%s region_budget=%d images=%d per_call=%d fragments=%d grounded_fragments=%d fallback_runs=%d duplicate_blocks=%d evidence_token_budget=%d exit=%s",
+                multimodal_answer_mode,
+                region_budget,
+                len(specs),
+                per_call_budget,
+                len(plan.fragments),
+                sum(1 for f in plan.fragments if f.status == FRAGMENT_OK),
+                len(record.fallback()),
+                duplicate_blocks,
+                evidence_token_budget,
+                record.exit,
             )
-            multimodal_images_count = len(multimodal_images)
-            grounding_batches = _partition_image_specs_into_batches(
-                multimodal_prompt_image_specs,
-                multimodal_images,
-                per_call_budget=per_call_budget,
-                max_regions_per_batch=regions_per_batch,
-            )
+            return specs, merged, (merged if record.exit == "STAGE2" else None)
+
+        def _log_delivery(record, not_admitted, not_sent=(), partial=None, specs=(), admitted=()) -> None:
+            # Surface every unit's delivery structurally; never fabricate citations for ungrounded evidence.
+            # Invariant 231 (S-C C2f): every route's record passes here; the one that exits to an answer (an R2REDO
+            # turn: the redo's) is kept past grounding for the §8 note. R4 answers from the text path's note.
+            nonlocal turn_delivery, turn_not_admitted, turn_not_sent, turn_partial, turn_member_images
+            if record.exit in ("STAGE2", "R3", "R2x", "R2y"):
+                turn_delivery, turn_not_admitted, turn_not_sent = record, list(not_admitted), tuple(not_sent)
+                turn_partial = partial
+                turn_member_images = member_image_states(record, specs, admitted)
+            logging.info("Evidence trace [groups]: %s", {
+                "route": record.route,
+                "exit": record.exit,
+                "gate_fired": record.gate_fired,
+                "states": list(record.states),
+                "fragments": [list(f) for f in record.fragments],
+                "units_not_admitted": list(not_admitted),
+                "not_sent": list(not_sent),
+                "units": {
+                    unit_id: {
+                        "fallback_runs": {
+                            m: [list(run) for run in sorted(md.fallback_runs + md.unplanned_runs)]
+                            for m, md in unit.members.items() if md.fallback_runs or md.unplanned_runs
+                        },
+                        "images_not_admitted": [list(item) for item in unit.images_not_admitted],
+                    }
+                    for unit_id, unit in record.units.items()
+                },
+                "input_delivery_failures": [list(item) for item in record.input_delivery_failures],
+            })
+
+        grounding_redo = False
+        if grounding_batched:
+          # Invariant 231 (B2b-2a, W3): R1 = FRAG(R1), entered before its preparation, so an exception in the
+          # preparation or the engine takes today's single-call redo (`RouteMachine.fail`).
+          grounding_route = RouteMachine()
+          grounding_route.enter("FRAG(R1)")
+          grounding_record = None
+          grounding_outcomes: dict = {}
+          not_admitted_units: list[str] = []
+          try:
             # Token-aware stop: derive the answer model's evidence budget so a large
             # region set can't re-trigger Stage-2 context overflow ("no answer"). No
             # magic ceiling — the answer model's real context is the bound.
@@ -2634,232 +2901,178 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             # the grounding prompt's overhead (a different template) bounds the budget
             # against the wrong context and can still overfill Stage-2. Render the answer
             # template with empty evidence/domain to measure its evidence-independent base.
+            # Invariant 231 (S-C C2g): the note is the delivery note, known only after grounding; its worst case.
             base_answer_prompt = PROMPT_JINJA_ENV.from_string(VISION_GROUNDED_ANSWER_PROMPT).render(
                 mode=multimodal_answer_mode,
                 question=question_text,
                 grounded_evidence="",
                 domain_context="",
                 claim_anchor_mode=structured_citation_attribution,
-                section_note=section_note.strip(),
+                section_note=reserved_delivery_note.strip(),
             )
             base_answer_prompt_tokens = num_tokens_from_string(base_answer_prompt)
             evidence_token_budget = max(1, grounded_answer_ctx - grounding_output_reserve - base_answer_prompt_tokens)
-            grounding_history = [
-                {
-                    "role": "user",
-                    "content": "Extract the relevant visible evidence from the provided images. Do not answer yet.",
-                }
-            ]
-            text_only_grounding_history = [
-                {
-                    "role": "user",
-                    "content": "Extract the relevant evidence from the text-only locator blocks. Do not answer yet.",
-                }
-            ]
-            grounding_gen_conf = _without_answer_penalties(_bound_grounding_gen_conf(
-                {**multimodal_gen_conf, "temperature": 0.0},
-                max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
-            ))
-            grounding_timeout_seconds = vision_grounding_request_timeout_seconds(dialog.llm_setting)
-
-            async def _ground_one_batch(batch_i: int, specs_b: list, uris_b: list, regions_b: list[int], locator_b: str):
-                """Ground one call: an image batch (its specs and images) or a text-only call
-                (no images). `regions_b` = the regions it may cite and fall back to;
-                `locator_b` = its own locator text."""
-                text_only_call = not uris_b
-                evidence_summary_b = _multimodal_evidence_summary(
-                    multimodal_prompt_chunks,
-                    source_chunk_payloads=multimodal_source_chunk_payloads,
-                    image_specs=specs_b,
-                )
-                grounding_prompt_b = PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
-                    mode=grounding_mode,
-                    question=question_text,
-                    evidence_summary=evidence_summary_b,
-                    locator_text=locator_b,
-                    text_only_call=text_only_call,
-                )
-                # Slice 2: retry a transient grounder error (provider hiccup / 429) so the
-                # batch's reranker-approved evidence isn't lost to it. An image-count error
-                # ("X > N") can't recover by re-sending the same batch — record + stop. A
-                # timeout is not retried: its wait already spans the client's own retries.
-                raw_b = None
-                for _b_attempt in range(_GROUNDING_BATCH_RETRY_ATTEMPTS):
-                    raw_b = await _async_multimodal_chat(
-                        multimodal_mdl,
-                        grounding_prompt_b,
-                        text_only_grounding_history if text_only_call else grounding_history,
-                        grounding_gen_conf,
-                        uris_b,
-                        llm_type=llm_type,
-                        timeout_seconds=grounding_timeout_seconds,
-                    )
-                    if not (raw_b and raw_b.lstrip().startswith("**ERROR**")):
-                        break
-                    if raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX):
-                        break
-                    discovered = _parse_grounding_image_limit(raw_b)
-                    if discovered is not None:
-                        _record_grounding_image_limit(model_image_key, discovered)
-                        break
-                    if _b_attempt + 1 < _GROUNDING_BATCH_RETRY_ATTEMPTS:
-                        logging.warning("Grounding batch %d transient error; retry %d/%d", batch_i, _b_attempt + 1, _GROUNDING_BATCH_RETRY_ATTEMPTS)
-                        await asyncio.sleep(1.0 * (_b_attempt + 1))
-                # Region-anchor brackets (Slice 1): the grounder echoes region=chunk_index, so
-                # there is no positional slot to miscount. Valid regions = this call's own
-                # regions only (Slice 1 spec); the parser drops any block citing a region not
-                # sent here (logged), never guessing.
-                batch_chunk_indices = sorted(set(regions_b))
-                gap = {"batch": batch_i, "chunks": batch_chunk_indices}
-                grounder_errored = bool(raw_b and raw_b.lstrip().startswith("**ERROR**"))
-                grounder_timed_out = bool(raw_b and raw_b.lstrip().startswith(GROUNDING_TIMEOUT_ERROR_PREFIX))
-                indexed_b = "" if grounder_errored else _parse_grounded_regions(raw_b, set(batch_chunk_indices), multimodal_prompt_chunks)
-                if not indexed_b:
-                    # Slice 2: never silently drop reranker-approved evidence — fall back to the
-                    # batch chunks' retrieved text so the approved content still reaches the answer.
-                    if grounder_timed_out:
-                        reason = "grounder_timeout"
-                    else:
-                        reason = "grounder_error" if grounder_errored else "no_usable_evidence"
-                    fallback_b = _fallback_evidence_blocks(batch_chunk_indices, multimodal_prompt_chunks, query_terms=question_terms)
-                    if fallback_b:
-                        return fallback_b, [{**gap, "reason": f"{reason}_text_fallback"}]
-                    return "", [{**gap, "reason": reason}]
-                # The same rule per region: a region the reply omits gets its retrieved text.
-                gaps_b = []
-                cited = {int(m.group(1)) for m in _INDEXED_EVIDENCE_HEADER_RE.finditer(indexed_b)}
-                for cidx in batch_chunk_indices:
-                    if cidx in cited:
-                        continue
-                    fallback_r = _fallback_evidence_blocks([cidx], multimodal_prompt_chunks, query_terms=question_terms)
-                    if fallback_r:
-                        indexed_b = f"{indexed_b}\n\n{fallback_r}"
-                        gaps_b.append({"batch": batch_i, "chunks": [cidx], "reason": "region_omitted_text_fallback"})
-                    else:
-                        gaps_b.append({"batch": batch_i, "chunks": [cidx], "reason": "region_omitted"})
-                return indexed_b, gaps_b
-
-            # Slice 3: run batches with bounded concurrency (vision_grounding_parallel_batches).
-            # asyncio.gather preserves submission order, so the merge stays deterministic.
-            _grounding_sem = asyncio.Semaphore(grounding_parallel)
-
-            async def _bounded_ground(batch_i, specs_b, uris_b, regions_b, locator_b):
-                async with _grounding_sem:
-                    return await _ground_one_batch(batch_i, specs_b, uris_b, regions_b, locator_b)
-
-            # Each call carries only its own regions' locator text (grounding_dup_design.md,
-            # RC-25). Text-only chunks are grounded per region in image-free calls,
-            # partitioned like the image regions, and only alongside image batches. A
-            # text-only chunk that an image batch already carries (a source-routed
-            # artifact) is grounded there, with its image.
-            ground_calls = []
-            image_batch_regions: set[int] = set()
-            for specs_b, uris_b in grounding_batches:
-                regions_b = sorted({
-                    cidx for spec in specs_b
-                    if isinstance(spec, dict) and (cidx := _normalize_int(spec.get("chunk_index"))) is not None
-                })
-                image_batch_regions.update(regions_b)
-                ground_calls.append((specs_b, uris_b, regions_b, _grounder_locator_for(regions_b, with_text_only_section=False)))
-            text_only_regions = [
-                idx for idx in text_only_indices
-                if text_only_kept_blocks.get(idx) and idx not in image_batch_regions
-            ] if grounding_batches else []
-            text_only_group = regions_per_batch if regions_per_batch > 0 else max(1, len(text_only_regions))
-            for start in range(0, len(text_only_regions), text_only_group):
-                regions_t = text_only_regions[start:start + text_only_group]
-                locator_t = "\n\n------\n\n".join(block for idx in regions_t for block in text_only_kept_blocks[idx])
-                ground_calls.append(([], [], regions_t, _locator_text_for_grounder(locator_t)))
-            batch_results = await asyncio.gather(*[
-                _bounded_ground(i, specs_b, uris_b, regions_b, locator_b)
-                for i, (specs_b, uris_b, regions_b, locator_b) in enumerate(ground_calls)
-            ])
-            # Keep every successfully grounded call. Answer-window overflow is
-            # handled later by partition_evidence_windows (1..N Stage-2 calls).
-            indexed_parts: list[str] = []
-            for call_i, (part, gaps_b) in enumerate(batch_results):
-                grounding_gaps.extend(gaps_b)
-                if not part:
-                    continue
-                indexed_parts.append(part)
-                if call_i < len(grounding_batches):
-                    image_batch_evidence = True
-            # One merge feeds Stage 2 and the persisted used_excerpts alike.
-            merged_evidence, duplicate_blocks = _merge_grounded_parts(indexed_parts)
-            grounded_visual_evidence = merged_evidence
-            pre_indexed_evidence = merged_evidence
-            logging.info(
-                "Grounding map-reduce: mode=%s region_budget=%d images=%d per_call=%d batches=%d text_only_calls=%d grounded_batches=%d duplicate_blocks=%d evidence_token_budget=%d gaps=%d",
-                multimodal_answer_mode,
-                region_budget,
-                multimodal_images_count,
-                per_call_budget,
-                len(grounding_batches),
-                len(ground_calls) - len(grounding_batches),
-                len(indexed_parts),
-                duplicate_blocks,
-                evidence_token_budget,
-                len(grounding_gaps),
+            # W1: the complete enumeration on metadata (no image is loaded before admission, P8), then admission by
+            # unit, then the fragments (every unit's member text planned, F1) and the packs of `regions_per_batch`.
+            all_specs = enumerate_unit_specs(
+                multimodal_prompt_chunks,
+                units=grounding_units,
+                page_clause=page_clause,
+                payloads=multimodal_source_chunk_payloads,
+                page_image_doc_ids=page_image_doc_ids,
+                page_frames=multimodal_page_frames,
+                query_terms=question_terms,
+                prefer_source_chunk_crops=prefer_source_chunk_crops,
             )
-            if grounding_gaps:
-                # Surface dropped batches structurally; never fabricate citations
-                # for ungrounded evidence (those chunk indices simply never enter
-                # the EvidenceLedger). See invariant 20.
-                logging.warning("Grounding gaps (ungrounded batches dropped): %s", grounding_gaps)
+            admitted_specs, _admitted_units, not_admitted_units = admit_units(
+                all_specs, grounding_units, region_budget=region_budget,
+            )
+            grounding_plan = cut_fragments(
+                grounding_units,
+                admitted_specs,
+                per_call_budget,
+                locator_budget,
+                member_text=member_text,
+                locator_cost=locator_cost,
+                origin="R1",
+            )
+            pack_fragments(grounding_plan, regions_per_batch=regions_per_batch, per_call_budget=per_call_budget)
+            if trace_enabled():
+                trace_record("grounder.enumerated", route="R1", spec_keys=_trace_spec_keys(all_specs))
+                trace_record("grounder.selected", route="R1", spec_keys=_trace_spec_keys(admitted_specs))
+                trace_record("grounder.partition", route="R1", fragments=[
+                    {"fid": f.fid, "units": list(f.unit_ids),
+                     "spec_keys": _trace_spec_keys([admitted_specs[s] for s, _ in f.specs])}
+                    for f in grounding_plan.fragments
+                ])
+
+            # Slice 3: the wave runner holds `vision_grounding_parallel_batches` slots; text fragments wait for an
+            # image fragment's first loaded image (no text call beside zero image calls).
+            grounding_record, grounding_outcomes = await run_frag(
+                grounding_route,
+                "R1",
+                grounding_plan,
+                call=_fragment_caller("R1", grounding_plan, admitted_specs),
+                load=lambda fragment: _load_fragment(fragment, admitted_specs),
+                parallel=grounding_parallel,
+                entered=True,
+            )
+          except RouteError:
+            raise  # a route wiring bug, never a redo
           except Exception:
             logging.exception("Batched grounding failed; falling back to single-call grounding")
-            grounding_batched = False
-            pre_indexed_evidence = None
-            grounded_visual_evidence = ""
-            grounding_gaps = []
-        if grounding_batched and not image_batch_evidence:
-            # No image batch yielded evidence (grounded or fallback) — never leave the turn
-            # empty; let the proven single-call path redo everything (it re-discovers the cap
-            # on 400). Text-only call results are discarded with it.
-            logging.warning("Batched grounding produced no evidence; falling back to single-call grounding")
-            grounding_batched = False
-            pre_indexed_evidence = None
-            grounded_visual_evidence = ""
-        for _grounding_attempt in range(0 if grounding_batched else _GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS):
-            multimodal_images, multimodal_prompt_image_specs = await _prompt_image_data_uris_with_specs(
-                multimodal_prompt_chunks,
-                max_images=attempt_max_images,
-                tenant_ids=tenant_ids,
-                kb_ids=dialog.kb_ids,
-                prefer_source_chunk_crops=prefer_source_chunk_crops,
-                query_terms=question_terms,
-                source_chunk_payloads=multimodal_source_chunk_payloads,
-                page_frames=multimodal_page_frames,
+            grounding_route.fail("batched_exception")
+            trace_record("route", route="R2REDO", reason="batched_exception")
+            grounding_record = None
+          # W4/W5: STAGE2 (and R3, its evidence empty) take the aggregated evidence; R2REDO takes today's single call.
+          if grounding_record is not None and grounding_record.exit in ("STAGE2", "R3"):
+            multimodal_prompt_image_specs, grounded_visual_evidence, pre_indexed_evidence = _frag_exit(
+                grounding_plan, grounding_record, grounding_outcomes, admitted_specs,
             )
-            if multimodal_prompt_image_specs:
-                # The VLM sees the actual image stack, not one abstract slot per
-                # prompt chunk. Re-render the grounder prompt after image loading
-                # so `[Image S]` labels line up with the exact page/crop sequence
-                # that reaches the model.
-                evidence_summary = _multimodal_evidence_summary(
+            multimodal_images_count = len(multimodal_prompt_image_specs)
+            grounding_delivered = True
+          if grounding_record is not None:
+            _log_delivery(grounding_record, not_admitted_units, specs=all_specs, admitted=admitted_specs)
+          if grounding_record is None or grounding_record.exit == "R2REDO":
+            if grounding_record is not None:
+                # The gate fired (no image call produced a block or carried stored text) or no image loaded: never
+                # leave the turn empty; the proven single-call path redoes everything (it re-discovers the cap on
+                # 400). Text-fragment results are discarded with it.
+                redo_reason = "no_images" if "NO_IMAGES" in grounding_record.states else "no_image_batch_evidence"
+                logging.warning("Batched grounding produced no evidence; falling back to single-call grounding")
+                trace_record("route", route="R2REDO", reason=redo_reason)
+            grounding_batched = False
+            grounding_redo = True
+            pre_indexed_evidence = None
+            grounded_visual_evidence = ""
+            grounding_delivered = False
+            multimodal_prompt_image_specs = []
+            multimodal_images_count = 0
+        # Invariant 231 (B2b-2b, plan §4.4e): the single-call routes R2 / R2REDO / R2X. R0 (no grounder model) never
+        # enumerates, loads or calls (X1, O-i). Each attempt admits images by unit at the attempt cap (G10b) and plans
+        # ONE fragment carrying every unit's text (X0); a limit error re-admits at the learned cap (unit boundaries
+        # move), at most `_GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS` attempts. Text over the locator budget enters
+        # FRAG(R2 | R2REDO) (R8); R2X sends the units that fit and records the rest `unit:not_sent` (X6).
+        single_call_routes = not grounding_batched and bool(multimodal_mdl)
+        for _grounding_attempt in range(_GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS if single_call_routes else 0):
+            if _grounding_attempt == 0:
+                single_origin = "R2REDO" if grounding_redo else ("R2X" if multimodal_answer_mode == "extraction" else "R2")
+                single_route = grounding_route if grounding_redo else RouteMachine()
+                if not grounding_redo:
+                    single_route.enter(single_origin)
+                # O-j: R2REDO enumerates again (metadata, deterministic; R1 may have failed inside its enumeration).
+                single_specs = enumerate_unit_specs(
                     multimodal_prompt_chunks,
-                    source_chunk_payloads=multimodal_source_chunk_payloads,
-                    image_specs=multimodal_prompt_image_specs,
+                    units=grounding_units,
+                    page_clause=page_clause,
+                    payloads=multimodal_source_chunk_payloads,
+                    page_image_doc_ids=page_image_doc_ids,
+                    page_frames=multimodal_page_frames,
+                    query_terms=question_terms,
+                    prefer_source_chunk_crops=prefer_source_chunk_crops,
                 )
-                # The call's locator = the main-locator blocks of the chunks it sends plus the
-                # text-only section (RC-25); extraction keeps the whole locator.
-                if multimodal_answer_mode == "extraction":
-                    single_call_locator = grounder_locator_text
-                else:
-                    single_call_locator = _grounder_locator_for(
-                        [
-                            cidx for spec in multimodal_prompt_image_specs
-                            if isinstance(spec, dict) and (cidx := _normalize_int(spec.get("chunk_index"))) is not None
-                        ],
-                        with_text_only_section=True,
+            single_admitted, single_partial_unit, single_not_admitted = admit_units_single_call(
+                single_specs, grounding_units, max_images=attempt_max_images,
+            )
+            single_plan = single_fragment(
+                grounding_units, single_admitted, member_text=member_text, locator_budget=locator_budget,
+                locator_cost=locator_cost, origin=single_origin,
+            )
+            if single_origin == "R2X":
+                # X6 (D1(b), O-h): whole units in rank order; at the first that does not fit it and every later unit
+                # are not sent (R2X never enters FRAG).
+                single_plan = single_fragment(
+                    grounding_units, single_admitted, member_text=member_text, locator_budget=locator_budget,
+                    locator_cost=locator_cost, origin=single_origin, units_sent=units_within_budget(single_plan),
+                )
+            elif not single_fits(single_plan):
+                # X5 (R8): the text is never trimmed (G9): FRAG(R2 | R2REDO), gate off; its fragments release their
+                # images after their calls (W4), so `multimodal_images` stays [].
+                frag_plan = cut_fragments(
+                    grounding_units, single_admitted, per_call_budget, locator_budget,
+                    member_text=member_text, locator_cost=locator_cost, origin=single_origin,
+                )
+                pack_fragments(frag_plan, regions_per_batch=regions_per_batch, per_call_budget=per_call_budget)
+                frag_record, frag_outcomes = await run_frag(
+                    single_route,
+                    single_origin,
+                    frag_plan,
+                    call=_fragment_caller(single_origin, frag_plan, single_admitted),
+                    load=lambda fragment: _load_fragment(fragment, single_admitted),
+                    parallel=grounding_parallel,
+                )
+                if frag_record.exit in ("STAGE2", "R3"):
+                    multimodal_prompt_image_specs, grounded_visual_evidence, pre_indexed_evidence = _frag_exit(
+                        frag_plan, frag_record, frag_outcomes, single_admitted,
                     )
-                grounding_prompt = PROMPT_JINJA_ENV.from_string(VISION_MULTIMODAL_GROUNDING_PROMPT).render(
-                    mode=grounding_mode,
-                    question=question_text,
-                    evidence_summary=evidence_summary,
-                    locator_text=single_call_locator,
-                )
-                grounding_prompt_tokens = num_tokens_from_string(grounding_prompt) if vlm_max_tokens else 0
+                    multimodal_images_count = len(multimodal_prompt_image_specs)
+                    grounding_delivered = True
+                _log_delivery(frag_record, single_not_admitted, partial=single_partial_unit,
+                              specs=single_specs, admitted=single_admitted)
+                break
+            single_call = single_plan.fragments[0]
+            # X2 (O-l): the one loader, §2.5 order; the URIs are strings and outlive the call (R2x Stage 2 reads them).
+            loaded = await _load_fragment(single_call, single_admitted)
+            single_call.failed_specs = tuple(loaded.failed)
+            if not loaded.uris:
+                # Zero loaded (or none admitted): NO_IMAGES → R4, no call, no fallback.
+                single_call.status = FRAGMENT_NO_IMAGES
+                multimodal_images_count = 0  # a re-admission after a limit error may load nothing
+                single_route.enter("NO_IMAGES")
+                single_record = aggregate(single_plan.fragments, {}, plan=single_plan, gate_armed=False,
+                                          route=single_origin)
+                single_route.enter(single_record.exit)
+                single_record.states = tuple(single_route.states)
+                _log_delivery(single_record, single_not_admitted, single_plan.not_sent, partial=single_partial_unit,
+                          specs=single_specs, admitted=single_admitted)
+                trace_record("route", route="NO_IMAGES", attempt=_grounding_attempt)
+                break
+            multimodal_images = list(loaded.uris)
+            loaded_specs = [single_admitted[s] for s in loaded.specs]
+            # X3: the locator is the rendered unit locator of every unit's stored text (G10b; R2X: the units that fit).
+            single_call_locator = _unit_locator_of(single_call, single_plan)
+            grounding_prompt = _grounding_prompt_of(loaded_specs, single_call_locator)
+            grounding_prompt_tokens = num_tokens_from_string(grounding_prompt) if vlm_max_tokens else 0
             logging.info(
                 "Multimodal final answer gate: enabled=%s mode=%s prompt_images=%d attempt_max_images=%d prompt_chunks=%d prefer_source_chunk_crops=%s mode_cap=%d budget_cap=%s final_limit=%d trimmed_by_budget=%s vlm_max_tokens=%d base_grounding_prompt_tokens=%d grounding_prompt_tokens=%d locator_tokens=%d locator_token_budget=%s locator_trimmed_by_budget=%s protected_image_slots=%d model=%s@%s transport=%s",
                 _multimodal_final_answer_enabled(dialog),
@@ -2884,64 +3097,79 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 "chat-messages" if multimodal_mdl and _multimodal_model_uses_chat_messages(multimodal_mdl, llm_type=llm_type) else "images-kwarg",
             )
             multimodal_images_count = len(multimodal_images)
-            if not (multimodal_mdl and multimodal_images):
-                break
-            grounding_history = [
-                {
-                    "role": "user",
-                    "content": "Extract the relevant visible evidence from the provided images. Do not answer yet.",
-                }
-            ]
-            # Grounding is an extraction task — force temperature 0 for
-            # determinism regardless of any dialog temperature (which is meant for
-            # the creative final-answer step). multimodal_gen_conf only
-            # setdefaults temperature, so a dialog that explicitly sets one would
-            # otherwise make grounding non-deterministic. The final-answer config
-            # is intentionally left respecting the dialog temperature.
-            grounding_gen_conf = _without_answer_penalties(_bound_grounding_gen_conf(
-                {**multimodal_gen_conf, "temperature": 0.0},
-                max_completion_tokens=vision_grounding_max_completion_tokens(dialog.llm_setting),
-            ))
-            # A timeout is no image-limit error: it takes the mode's no-evidence route below.
-            raw_grounded = await _async_multimodal_chat(
-                multimodal_mdl,
-                grounding_prompt,
-                grounding_history,
-                grounding_gen_conf,
-                multimodal_images,
-                llm_type=llm_type,
-                timeout_seconds=vision_grounding_request_timeout_seconds(dialog.llm_setting),
+            # A timeout is no image-limit error: it takes the stored-text fallback below (C9/C11).
+            single_call_kind = "grounder.extraction" if single_origin == "R2X" else "grounder.single"
+            with call_kind(single_call_kind, attempt=_grounding_attempt):
+                raw_grounded = await _async_multimodal_chat(
+                    multimodal_mdl,
+                    grounding_prompt,
+                    grounding_history,
+                    grounding_gen_conf,
+                    multimodal_images,
+                    llm_type=llm_type,
+                    timeout_seconds=grounding_timeout_seconds,
+                )
+            # O-g: valid regions = the carried members (every admitted unit's members and every text member, G20/G21).
+            single_outcome = _grounder_outcome(
+                raw_grounded,
+                single_call.carried_members(),
+                extraction_locator=single_call_locator if single_origin == "R2X" else None,
             )
-            if raw_grounded and raw_grounded.lstrip().startswith("**ERROR**"):
-                discovered_limit = _parse_grounding_image_limit(raw_grounded)
-                if discovered_limit is not None and discovered_limit < multimodal_images_count:
+            if single_outcome.status == FRAGMENT_IMAGE_LIMIT:
+                discovered_limit = single_outcome.image_limit
+                if discovered_limit < multimodal_images_count:
                     _record_grounding_image_limit(model_image_key, discovered_limit)
+                if discovered_limit < multimodal_images_count and _grounding_attempt + 1 < _GROUNDING_IMAGE_LIMIT_MAX_ATTEMPTS:
+                    if trace_enabled():  # every attempt is a call record (Commit I), the rejected ones too
+                        trace_record(
+                            "grounder.call", route=single_origin, call_i=single_call.fid,
+                            kind=single_call_kind, attempts=_grounding_attempt + 1,
+                            regions=sorted(single_call.carried_members()), spec_keys=_trace_spec_keys(loaded_specs),
+                            images=len(multimodal_images), status=single_outcome.status,
+                        )
                     logging.warning(
-                        "Grounder rejected %d images (provider per-request cap %d); right-sizing and retrying",
+                        "Grounder rejected %d images (provider per-request cap %d); re-admitting by unit and retrying",
                         multimodal_images_count,
                         discovered_limit,
                     )
                     attempt_max_images = discovered_limit
+                    multimodal_images = []
                     continue
-            if multimodal_answer_mode == "extraction":
-                grounded_visual_evidence = _clean_multimodal_grounded_text(
-                    raw_grounded,
-                    locator_text=locator_text or "",
+                # The single call has no wave 2: a limit error it cannot retry is an error (X3).
+                single_outcome = CallOutcome(status=FRAGMENT_ERROR)
+            single_call.status = single_outcome.status
+            single_outcomes = {single_call.fid: single_outcome}
+            if trace_enabled():
+                trace_record(
+                    "grounder.call", route=single_origin, call_i=single_call.fid,
+                    kind=single_call_kind, attempts=_grounding_attempt + 1,
+                    regions=sorted(single_call.carried_members()), spec_keys=_trace_spec_keys(loaded_specs),
+                    images=len(multimodal_images), status=single_outcome.status,
                 )
-            else:
-                # Region-anchor JSON (Slice 1): parse the echoed region=chunk_index anchors
-                # straight to the indexed [Evidence I] form. Valid regions = the image
-                # specs we sent plus the text-only chunks. Setting pre_indexed_evidence
-                # makes the downstream consume it as-is (no positional [Image S] re-index).
-                valid_regions = {
-                    cidx for s in (multimodal_prompt_image_specs or [])
-                    if isinstance(s, dict) and (cidx := _normalize_int(s.get("chunk_index"))) is not None
-                }
-                valid_regions.update(text_only_indices)
-                grounded_visual_evidence = _parse_grounded_regions(raw_grounded, valid_regions, multimodal_prompt_chunks)
-                pre_indexed_evidence = grounded_visual_evidence or None
+            # X4: AGG with the gate off (R2X decides R2x / R2y from the transcription, no AGG state).
+            if single_origin != "R2X":
+                single_route.enter("AGG")
+            single_record = aggregate(single_plan.fragments, single_outcomes, plan=single_plan, gate_armed=False,
+                                      route=single_origin)
+            single_route.enter(single_record.exit)
+            single_record.states = tuple(single_route.states)
+            submitted = sorted({s for unit in single_record.units.values() for s in unit.submitted_specs})
+            multimodal_prompt_image_specs = [single_admitted[s] for s in submitted]
+            grounding_delivered = True
+            if single_origin == "R2X":
+                grounded_visual_evidence = single_outcome.text if single_record.exit == "R2x" else ""
+            elif single_record.exit == "STAGE2":
+                grounded_visual_evidence, _duplicate_blocks = _aggregated_evidence(
+                    single_plan, single_record, single_outcomes,
+                )
+                pre_indexed_evidence = grounded_visual_evidence
+            else:  # R3: no grounded block and no stored text → the condensed path (G28)
+                grounded_visual_evidence = ""
+                pre_indexed_evidence = None
+            _log_delivery(single_record, single_not_admitted, single_plan.not_sent, partial=single_partial_unit,
+                          specs=single_specs, admitted=single_admitted)
             break
-        if multimodal_mdl and multimodal_images:
+        if multimodal_mdl and grounding_delivered:
             if not grounded_visual_evidence:
                 condensed_fallback_prompt = None
                 condensed_kept_status: dict[int, str] = {}  # chunk index → what the fallback prompt kept (inv-158 trace)
@@ -2976,49 +3204,52 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                             output_reserve=output_reserve,
                             observed_ratio=observed_prompt_ratio(model_key),
                         )
-                        kept_fallback: list[str] = []
-                        for unit in [block for block in citeable_knowledge.split(KNOWLEDGE_SEPARATOR) if block.strip()]:
-                            def _fallback_cost(body: str, _kept=kept_fallback) -> int:
-                                fallback_kwargs = dict(kwargs)
-                                fallback_kwargs["knowledge"] = KNOWLEDGE_SEPARATOR + KNOWLEDGE_SEPARATOR.join(_kept + [body])
-                                try:
-                                    condensed_system_prompt = prompt_config["system"].format(**fallback_kwargs) + style_suffix + attachments_
-                                except Exception:
-                                    condensed_system_prompt = (prompt_config.get("system") or "") + style_suffix + attachments_
-                                candidate_prompt = _sanitize_system_prompt(condensed_system_prompt, prompt_config) + prompt4citation
-                                return prompt_payload_tokens(
-                                    candidate_prompt,
-                                    text_answer_history,
-                                    len(image_attachments or []),
-                                    tool_schema_tokens,
-                                )
+                        # S-C C2f'/C2g: R3's prompt carries the delivery note, rendered after packing; packing
+                        # measures the worst case so the rendered note always fits.
+                        reserved_style_suffix = style_suffix_without_note + reserved_delivery_note
 
-                            unit_index = re.match(r"\s*ID:\s*(\d+)", unit)
-                            if _fallback_cost(unit) <= condensed_limit:
-                                kept_fallback.append(unit)
-                                if unit_index:
-                                    condensed_kept_status[int(unit_index.group(1))] = "in_answer_prompt"
-                                continue
-                            prefix, reduction = longest_prefix_under_budget(unit, condensed_limit, _fallback_cost)
-                            if prefix:
-                                kept_fallback.append(prefix)
-                                if unit_index:
-                                    condensed_kept_status.setdefault(int(unit_index.group(1)), "in_answer_prompt_trimmed")
-                                logging.info(
-                                    "kept %s/%s leading sentences of a condensed fallback unit",
-                                    reduction.get("kept"),
-                                    reduction.get("total"),
-                                )
-                                continue
-                            logging.info(
-                                "condensed fallback unit still irreducible tokens=%s remaining=%s",
-                                counted_prompt_tokens(unit),
-                                len(citeable_knowledge.split(KNOWLEDGE_SEPARATOR)) - len(kept_fallback) - 1,
+                        def _fallback_cost(kept: list[str], body: str) -> int:
+                            fallback_kwargs = dict(kwargs)
+                            fallback_kwargs["knowledge"] = KNOWLEDGE_SEPARATOR + KNOWLEDGE_SEPARATOR.join(kept + [body])
+                            try:
+                                condensed_system_prompt = prompt_config["system"].format(**fallback_kwargs) + reserved_style_suffix + attachments_
+                            except Exception:
+                                condensed_system_prompt = (prompt_config.get("system") or "") + reserved_style_suffix + attachments_
+                            candidate_prompt = _sanitize_system_prompt(condensed_system_prompt, prompt_config) + prompt4citation
+                            return prompt_payload_tokens(
+                                candidate_prompt,
+                                text_answer_history,
+                                len(image_attachments or []),
+                                tool_schema_tokens,
                             )
+
+                        # invariant 231 (G28): packed by unit — a section group whole or packing stops (D1(b));
+                        # singletons keep today's whole-else-leading-sentences rule
+                        kept_fallback, condensed_kept_status = pack_condensed_blocks(
+                            [block for block in citeable_knowledge.split(KNOWLEDGE_SEPARATOR) if block.strip()],
+                            build_evidence_units(multimodal_prompt_chunks, section_manifests),
+                            limit=condensed_limit,
+                            cost=_fallback_cost,
+                            trim=lambda kept, body: longest_prefix_under_budget(
+                                body, condensed_limit, lambda b: _fallback_cost(kept, b)),
+                        )
                         if kept_fallback:
                             fallback_kwargs = dict(kwargs)
                             fallback_kwargs["knowledge"] = KNOWLEDGE_SEPARATOR + KNOWLEDGE_SEPARATOR.join(kept_fallback)
-                            condensed_system_prompt = prompt_config["system"].format(**fallback_kwargs) + style_suffix + attachments_
+                            condensed_note = section_note
+                            if turn_delivery is not None:
+                                condensed_items = delivery_unit_items(
+                                    turn_delivery, grounding_units, multimodal_prompt_chunks, section_manifests,
+                                    not_admitted=turn_not_admitted, not_sent=turn_not_sent, partial=turn_partial,
+                                    member_images=turn_member_images,
+                                    kept_status=condensed_kept_status,
+                                )
+                                condensed_note = render_delivery_note(
+                                    unresolved_reference_items(section_resolutions, delivery_completeness(
+                                        section_manifests, grounding_units, condensed_items)),
+                                    condensed_items,
+                                )
+                            condensed_system_prompt = prompt_config["system"].format(**fallback_kwargs) + style_suffix_without_note + condensed_note + attachments_
                             condensed_fallback_prompt = _sanitize_system_prompt(condensed_system_prompt, prompt_config) + prompt4citation
                 direct_final_answer = _multimodal_grounding_failure_answer(multimodal_answer_mode)
                 if direct_final_answer is None:
@@ -3038,7 +3269,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     logging.info(
                         "Multimodal grounding produced no usable evidence: mode=%s images=%d prefer_source_chunk_crops=%s; falling back to %s answer",
                         multimodal_answer_mode,
-                        len(multimodal_images),
+                        multimodal_images_count,
                         prefer_source_chunk_crops,
                         "condensed retrieved-text" if condensed_fallback_prompt else "text-only",
                     )
@@ -3047,7 +3278,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     logging.info(
                         "Multimodal grounding produced no usable evidence: mode=%s images=%d prefer_source_chunk_crops=%s",
                         multimodal_answer_mode,
-                        len(multimodal_images),
+                        multimodal_images_count,
                         prefer_source_chunk_crops,
                     )
             elif passage_extraction_query:
@@ -3063,6 +3294,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 final_answer_mdl = _resolve_answer_model(chat_mdl)
                 final_gen_conf = multimodal_gen_conf
                 direct_final_answer = grounded_visual_evidence
+                # O-q (S-C): the extraction call is the answer; the units R2X did not send are named in its suffix.
+                unanswered_units, reply_suffix_kind = list(turn_not_sent), "not_sent"
                 logging.info(
                     "Using grounded multimodal extraction: mode=%s images=%d chars=%d prefer_source_chunk_crops=%s",
                     multimodal_answer_mode,
@@ -3113,15 +3346,39 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     for m in re.finditer(r"\[Evidence\s+(\d+)", indexed_evidence)
                     if int(m.group(1)) < len(prompt_chunks)
                 }
-                if multimodal_answer_mode == "catalog" and len(multimodal_evidence_indices) < 2:
+                # Invariant 231 (S-C C2b, G24b; amends invariant 158): demotion counts distinct UNITS, so one section
+                # group with several evidence blocks counts once.
+                unit_of_index = unit_index_map(grounding_units)
+                grounded_unit_count = len({unit_of_index.get(i, f"index:{i}") for i in multimodal_evidence_indices})
+                if multimodal_answer_mode == "catalog" and grounded_unit_count < 2:
                     logging.info(
-                        "Demoting catalog → ranked: grounded evidence has %d distinct page block(s)",
-                        len(multimodal_evidence_indices),
+                        "Demoting catalog → ranked: grounded evidence has %d distinct unit(s)",
+                        grounded_unit_count,
                     )
                     multimodal_answer_mode = "ranked"
                 prior_excerpts = ""
+                prior_excerpt_units: list[tuple[str, list[str]]] = []
                 if follow_up_plan.carry_prior_to_prompt:
                     prior_excerpts = (prior_turn_state.get("used_excerpts") or "").strip()
+                    # S-C C2c (G25): the prior excerpt as units, joined through the prior ledger, never by position.
+                    prior_excerpt_units = prior_units(
+                        prior_excerpts, EvidenceLedger.from_turn_state(prior_turn_state),
+                        prior_turn_state.get("selected_chunks") or [],
+                    )
+                # S-C C2f (T6/T7): the note reports the grounder's delivery (the record that exited to Stage 2),
+                # not the text prompt this turn did not send.
+                grounded_section_note = section_note
+                if turn_delivery is not None:
+                    delivery_items = delivery_unit_items(
+                        turn_delivery, grounding_units, prompt_chunks, section_manifests,
+                        not_admitted=turn_not_admitted, not_sent=turn_not_sent, partial=turn_partial,
+                        member_images=turn_member_images,
+                    )
+                    grounded_section_note = render_delivery_note(
+                        unresolved_reference_items(section_resolutions, delivery_completeness(
+                            section_manifests, grounding_units, delivery_items)),
+                        delivery_items,
+                    )
                 answer_guidance = _domain_answer_guidance(question_text, symbol_domains)
                 final_answer_history = [
                     {
@@ -3132,11 +3389,12 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 final_answer_images = None
                 final_answer_mdl = _resolve_answer_model(chat_mdl)
 
-                def _compose_grounded_evidence(include_prior: bool, current: str) -> str:
-                    if include_prior and prior_excerpts:
+                def _compose_grounded_evidence(include_prior: bool, current: str, prior_text: str | None = None) -> str:
+                    prior_text = prior_excerpts if prior_text is None else prior_text
+                    if include_prior and prior_text:
                         return (
                             "[Prior turn excerpt — context only, do not cite; use it to recognise continuation or comparison]\n"
-                            f"{prior_excerpts}\n\n"
+                            f"{prior_text}\n\n"
                             "[Current turn grounded evidence — cite with [ID:N] markers]\n"
                             f"{current}"
                         )
@@ -3149,7 +3407,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         grounded_evidence=evidence_text,
                         domain_context=answer_guidance["domain_context"],
                         claim_anchor_mode=structured_citation_attribution,
-                        section_note=section_note.strip(),
+                        section_note=grounded_section_note.strip(),
                     )
 
                 grounded_window = int(getattr(final_answer_mdl, "max_length", 0) or max_tokens)
@@ -3159,22 +3417,16 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     output_reserve=output_reserve,
                     observed_ratio=observed_prompt_ratio(model_key),
                 )
-                include_prior = bool(prior_excerpts)
-                if include_prior and prompt_payload_tokens(
-                    _render_grounded(_compose_grounded_evidence(True, indexed_evidence)),
-                    final_answer_history,
-                    tool_tokens=tool_schema_tokens,
-                ) > grounded_limit:
-                    include_prior = False
-                    logging.info(
-                        "dropped prior-turn excerpts tokens=%s to fit the grounded answer prompt",
-                        counted_prompt_tokens(prior_excerpts),
-                    )
-                evidence_units = [unit for unit in (indexed_evidence or "").split(KNOWLEDGE_SEPARATOR) if unit.strip()]
+                # S-C C2d (G26): a unit's blocks are ONE partition unit (joined with the knowledge separator, so the
+                # text is W5's when nothing splits); a unit too large for a window continues in the next.
+                evidence_units, evidence_unit_ids = window_units(
+                    [block for block in (indexed_evidence or "").split(KNOWLEDGE_SEPARATOR) if block.strip()],
+                    unit_of_index,
+                )
 
-                def _window_cost(unit_list: list[str], *, with_prior: bool) -> int:
+                def _window_cost(unit_list: list[str], *, with_prior: bool, prior_text: str | None = None) -> int:
                     candidate = _compose_grounded_evidence(
-                        with_prior, KNOWLEDGE_SEPARATOR.join(unit_list)
+                        with_prior, KNOWLEDGE_SEPARATOR.join(unit_list), prior_text
                     )
                     return prompt_payload_tokens(
                         _render_grounded(candidate),
@@ -3182,15 +3434,27 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         tool_tokens=tool_schema_tokens,
                     )
 
+                # Invariant 231: the per-window record is always kept (S-C C2e reads which units each window
+                # carries); packing is identical with or without it (Commit I). The trace copy needs a turn trace.
+                window_records: list[dict] = []
                 packed_windows, omitted_units = partition_evidence_windows(
                     evidence_units,
                     grounded_limit,
                     lambda unit_list: _window_cost(unit_list, with_prior=False),
+                    record_out=window_records,
                 )
+                for window_record in window_records:
+                    window_record["unit_ids"] = [evidence_unit_ids[pos] for pos in window_record["units"]]
+                if trace_enabled():
+                    trace_record("answer.partition", budget=grounded_limit, windows=window_records)
+                window_unit_ids = [
+                    list(dict.fromkeys(r["unit_ids"])) for r in window_records if not r["omitted"]
+                ]
                 if omitted_units:
                     logging.warning(
-                        "irreducible grounded units=%s cannot fit any answer window",
+                        "irreducible grounded units=%s cannot fit any answer window: %s",
                         len(omitted_units),
+                        [uid for r in window_records if r["omitted"] for uid in r["unit_ids"]],
                     )
                     overflow = (
                         "This turn cannot fit retrieved evidence in the model's context "
@@ -3203,16 +3467,30 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     return
                 if not packed_windows:
                     packed_windows = [[]]
+                # S-C C2c (G25): the prior excerpt's units go whole, in stored order, into window 0 while the actual
+                # window-0 prompt fits; at the first that does not, it and every later unit are `prior:not_sent`.
+                all_prior_excerpts = prior_excerpts
+                kept_prior, prior_not_sent = pack_prior_units(
+                    prior_excerpt_units,
+                    lambda blocks: _window_cost(
+                        packed_windows[0], with_prior=True, prior_text=KNOWLEDGE_SEPARATOR.join(blocks),
+                    ) <= grounded_limit,
+                )
+                prior_excerpts = KNOWLEDGE_SEPARATOR.join(kept_prior)
+                include_prior = bool(prior_excerpts)
+                if prior_not_sent:
+                    logging.info(
+                        "dropped prior-turn excerpts tokens=%s to fit the grounded answer prompt (prior:not_sent %s)",
+                        counted_prompt_tokens(all_prior_excerpts) - counted_prompt_tokens(prior_excerpts),
+                        prior_not_sent,
+                    )
                 grounded_answer_windows = []
                 union_units: list[str] = []
-                for window_i, window_units in enumerate(packed_windows):
+                for window_i, window_units_text in enumerate(packed_windows):
                     use_prior = include_prior and window_i == 0
-                    evidence_text = _compose_grounded_evidence(use_prior, KNOWLEDGE_SEPARATOR.join(window_units))
-                    if use_prior and _window_cost(window_units, with_prior=True) > grounded_limit:
-                        use_prior = False
-                        evidence_text = _compose_grounded_evidence(False, KNOWLEDGE_SEPARATOR.join(window_units))
+                    evidence_text = _compose_grounded_evidence(use_prior, KNOWLEDGE_SEPARATOR.join(window_units_text))
                     grounded_answer_windows.append((_render_grounded(evidence_text), evidence_text))
-                    union_units.extend(window_units)
+                    union_units.extend(window_units_text)
                 evidence_for_prompt = _compose_grounded_evidence(
                     include_prior, KNOWLEDGE_SEPARATOR.join(union_units)
                 )
@@ -3236,10 +3514,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 logging.info(
                     "Using grounded multimodal final answer: mode=%s images=%d chars=%d prefer_source_chunk_crops=%s pages=%s",
                     multimodal_answer_mode,
-                    len(multimodal_images),
+                    multimodal_images_count,
                     len(grounded_visual_evidence),
                     prefer_source_chunk_crops,
-                    [_chunk_page_num(chunk) for chunk in prompt_chunks[: len(multimodal_images)]],
+                    [_chunk_page_num(chunk) for chunk in prompt_chunks[:multimodal_images_count]],
                 )
                 logging.info(
                     "Grounded multimodal evidence preview: %s",
@@ -3307,6 +3585,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         citation_attribution_trace = {}
         citation_vocabulary_trace = None
         figure_binding_trace = None
+        # Invariant 231 (S-C C2a): the units of the package the answer cites (after every `prompt_chunks`
+        # reassignment), once: A1d packs a section group's records whole by them (evidence index -> unit id), A1a caps
+        # by them, A2a/A2b close the persisted selection over them.
+        decoration_units = build_evidence_units(prompt_chunks or [], section_manifests)
+        unit_of_record = unit_index_map(decoration_units)
         if citation_enabled:
             # Rewrite grounder locators ([Page M]/[Text K]/[Image S]) the VLM
             # cited by into canonical [ID:N] FIRST, so they flow through the
@@ -3355,19 +3638,18 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     _MARKER_FALLBACK_CAP = 3
                 short_refusal = len(answer.strip()) < 30 or bool(_REFUSAL_PATTERN.search(answer))
                 if not short_refusal:
-                    candidate_count = 0
+                    # Invariant 231 (S-C C2h, A1a): the cap counts units; each kept unit brings every member
+                    # marker among the candidates.
                     if multimodal_evidence_indices:
-                        candidate_count = len(multimodal_evidence_indices)
-                        idx = set(sorted(multimodal_evidence_indices)[:_MARKER_FALLBACK_CAP])
+                        candidates = sorted(multimodal_evidence_indices)
                     elif multimodal_images_count > 0:
-                        candidate_count = min(len(prompt_chunks), multimodal_images_count)
-                        idx = set(range(min(candidate_count, _MARKER_FALLBACK_CAP)))
+                        candidates = list(range(min(len(prompt_chunks), multimodal_images_count)))
                     else:
-                        candidate_count = len(prompt_chunks)
-                        idx = set(range(min(candidate_count, _MARKER_FALLBACK_CAP)))
+                        candidates = list(range(len(prompt_chunks)))
+                    idx, candidate_count = first_units(candidates, unit_of_record, _MARKER_FALLBACK_CAP)
                     if candidate_count > _MARKER_FALLBACK_CAP:
                         logging.info(
-                            "Citation fallback cap applied: capped %d candidates → %d markers (citation_fallback_max=%d)",
+                            "Citation fallback cap applied: capped %d candidate units → %d markers (citation_fallback_max=%d)",
                             candidate_count,
                             len(idx),
                             _MARKER_FALLBACK_CAP,
@@ -3394,13 +3676,15 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         idx.add(i)
 
             answer, idx = repair_bad_citation_formats(answer, prompt_refs, idx)
-            attribution = await attribute_answer_claims(
-                answer=answer,
-                evidence_ledger=evidence_ledger,
-                chat_mdl=final_answer_mdl,
-                max_tokens=max_tokens,
-                require_attribution=structured_citation_attribution,
-            )
+            with call_kind("attribution.initial"):
+                attribution = await attribute_answer_claims(
+                    answer=answer,
+                    evidence_ledger=evidence_ledger,
+                    chat_mdl=final_answer_mdl,
+                    max_tokens=max_tokens,
+                    require_attribution=structured_citation_attribution,
+                    unit_of_record=unit_of_record,
+                )
             answer = finalize_attributed_citations(attribution.answer, evidence_ledger)
             idx = attribution.cited_indices
             citation_attribution_trace = {
@@ -3478,7 +3762,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             # image-bearing chunks); otherwise a reuse follow-up pins only the
             # cited text chunks and the prior turn's images never rehydrate.
             grounded_indices = {int(i) for i in multimodal_evidence_indices if int(i) < len(prompt_chunks)}
-            selected_indices = sorted({int(i) for i in idx if int(i) < len(prompt_chunks)} | grounded_indices)
+            # Invariant 231 (S-C C2i, A2a): unit closure — a retained member pulls its whole unit; remap after.
+            selected_indices = close_over_units(
+                {int(i) for i in idx if int(i) < len(prompt_chunks)} | grounded_indices, decoration_units, len(prompt_chunks),
+            )
             selected_chunks = [deepcopy(prompt_chunks[int(i)]) for i in selected_indices] if selected_indices else deepcopy(prompt_chunks)
             # turn_state's chunk list is `selected_chunks`, so the cited
             # indices stored alongside it must address THAT list, not the
@@ -3560,7 +3847,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 selected_doc_aggs=selected_doc_aggs or deepcopy(kbinfos.get("doc_aggs", [])),
                 prompt_image_ids=_selected_prompt_image_ids(
                     selected_chunks or prompt_chunks,
-                    max_images=max(1, multimodal_images_count or 3),
+                    max_units=max(1, multimodal_images_count or 3),
                 ),
                 prompt_image_specs=multimodal_prompt_image_specs,
                 used_excerpts=grounded_visual_evidence,
@@ -3617,13 +3904,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
 
         if toggle_state.faithfulness_check_enabled:
             faithfulness_evidence = evidence_for_prompt or "\n\n".join(str(k) for k in knowledges)
-            faithfulness_verdict = await verify_answer_faithfulness(
-                answer_mdl=final_answer_mdl,
-                question=question_text,
-                evidence=faithfulness_evidence,
-                answer=answer_before_annotation,
-                llm_setting={"answer_faithfulness_check": True},
-            )
+            with call_kind("faithfulness.verify"):
+                faithfulness_verdict = await verify_answer_faithfulness(
+                    answer_mdl=final_answer_mdl,
+                    question=question_text,
+                    evidence=faithfulness_evidence,
+                    answer=answer_before_annotation,
+                    llm_setting={"answer_faithfulness_check": True},
+                )
             # P14 (2026-05-22): the P6 repair-then-silently-swap behavior was
             # removed. It violated the no-hiding contract:
             #
@@ -3661,13 +3949,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     "faithfulness_verdict": faithfulness_verdict.to_trace(),
                 }
                 if answer_revision_enabled:
-                    revision = await revise_unfaithful_answer(
-                        answer=answer_before_annotation,
-                        evidence=faithfulness_evidence,
-                        verdict=faithfulness_verdict,
-                        chat_mdl=final_answer_mdl,
-                        max_tokens=max_tokens,
-                    )
+                    with call_kind("faithfulness.revise"):
+                        revision = await revise_unfaithful_answer(
+                            answer=answer_before_annotation,
+                            evidence=faithfulness_evidence,
+                            verdict=faithfulness_verdict,
+                            chat_mdl=final_answer_mdl,
+                            max_tokens=max_tokens,
+                        )
                     revision_trace.update(
                         {
                             "revised": revision.revised,
@@ -3676,13 +3965,15 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         }
                     )
                     if revision.revised:
-                        attribution = await attribute_answer_claims(
-                            answer=revision.revised_answer,
-                            evidence_ledger=evidence_ledger,
-                            chat_mdl=final_answer_mdl,
-                            max_tokens=max_tokens,
-                            require_attribution=structured_citation_attribution,
-                        )
+                        with call_kind("attribution.revision"):
+                            attribution = await attribute_answer_claims(
+                                answer=revision.revised_answer,
+                                evidence_ledger=evidence_ledger,
+                                chat_mdl=final_answer_mdl,
+                                max_tokens=max_tokens,
+                                require_attribution=structured_citation_attribution,
+                                unit_of_record=unit_of_record,
+                            )
                         answer = preserve_artifact_labels(attribution.answer, evidence_ledger)
                         cited_indices = set(attribution.cited_indices)
                         citation_attribution_trace = {
@@ -3713,7 +4004,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                                 if str(i).strip().isdigit() and int(i) < len(prompt_chunks)
                             }
                         )
-                        selected_indices = revised_indices or list(range(len(prompt_chunks)))
+                        # S-C C2i (A2b): the same closure; still no grounded union on the revision writer.
+                        selected_indices = (
+                            close_over_units(revised_indices, decoration_units, len(prompt_chunks))
+                            or list(range(len(prompt_chunks)))
+                        )
                         selected_chunks = [deepcopy(prompt_chunks[int(i)]) for i in selected_indices]
                         prompt_to_selected_index = {orig: pos for pos, orig in enumerate(selected_indices)}
                         cited_indices_in_selected = sorted(
@@ -3759,7 +4054,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                             selected_doc_aggs=selected_doc_aggs,
                             prompt_image_ids=_selected_prompt_image_ids(
                                 selected_chunks,
-                                max_images=max(1, multimodal_images_count or 3),
+                                max_units=max(1, multimodal_images_count or 3),
                             ),
                             prompt_image_specs=multimodal_prompt_image_specs,
                             used_excerpts=grounded_visual_evidence,
@@ -3777,6 +4072,17 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     )
                     if notice:
                         answer = f"{answer.rstrip()}\n\n{notice}" if streaming_final else f"{notice}\n\n{answer.lstrip()}"
+
+        # Invariant 231 (S-C, O-o / O-q): units a failed answer window or the extraction call did not cover are named
+        # in a fixed suffix, after every pass that reads the model's text (attribution, faithfulness, dedupe).
+        if unanswered_units:
+            label_of = unit_labels(decoration_units, prompt_chunks or [], section_manifests)
+            suffix = render_delivery_reply(reply_suffix_kind, [label_of.get(uid, uid) for uid in unanswered_units])
+            if suffix:
+                answer = f"{answer.rstrip()}\n\n{suffix}"
+        # RC-144 U6: its own suffix, independent of the unit suffix above (both can apply in one turn).
+        if repetition_stopped:
+            answer = f"{answer.rstrip()}\n\n{render_repetition_notice()}"
 
         if answer.lower().find("invalid key") >= 0 or answer.lower().find("invalid api") >= 0:
             answer += " Please set LLM API-Key in 'User Setting -> Model providers -> API-Key'"
@@ -3888,16 +4194,22 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         or structured_citation_attribution
         or len(grounded_answer_windows) > 1
     )
+    trace_record("route.final", evidence_source=final_evidence_source, windows=len(grounded_answer_windows))
     if stream and not suppress_stream_for_verifier:
         if final_answer_images is None:
-            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, final_answer_history, final_gen_conf)
+            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, final_answer_history, final_gen_conf,
+                                                                     stop_on_repetition=True)
         elif final_answer_mdl and _multimodal_model_uses_chat_messages(final_answer_mdl):
             chat_history = deepcopy(final_answer_history)
             factory = ((getattr(final_answer_mdl, "model_config", {}) or {}).get("llm_factory", "") or "")
             convert_last_user_msg_to_multimodal(chat_history, final_answer_images, factory)
-            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, chat_history, final_gen_conf)
+            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, chat_history, final_gen_conf,
+                                                                     stop_on_repetition=True)
         else:
-            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, final_answer_history, final_gen_conf, images=final_answer_images)
+            stream_iter = final_answer_mdl.async_chat_streamly_delta(final_answer_prompt, final_answer_history, final_gen_conf,
+                                                                     images=final_answer_images, stop_on_repetition=True)
+        # Invariant 231 (Commit I): the label is set per stream step only, never across this generator's yields.
+        stream_iter = call_kind_stream("answer.final.stream", stream_iter)
         last_state = None
         async for kind, value, state in _stream_with_think_delta(stream_iter):
             last_state = state
@@ -3907,6 +4219,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 continue
             yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
         full_answer = last_state.full_text if last_state else ""
+        full_answer, runaway = _trim_runaway_answer(full_answer)
+        repetition_stopped = repetition_stopped or runaway is not None
         if full_answer:
             final = await decorate_answer(thought + full_answer, streaming_final=True)
             final["final"] = True
@@ -3917,20 +4231,43 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # used to run first and be overwritten here — two LLM calls per non-stream answer.
         if len(grounded_answer_windows) > 1 and final_answer_images is None:
             window_answers = []
-            for window_prompt, _window_evidence in grounded_answer_windows:
-                window_answers.append(
-                    await final_answer_mdl.async_chat(window_prompt, final_answer_history, final_gen_conf)
-                )
-            answer = merge_window_answers(window_answers)
+            for window_i, (window_prompt, _window_evidence) in enumerate(grounded_answer_windows):
+                with call_kind("answer.window", window=window_i):
+                    window_answer = await final_answer_mdl.async_chat(window_prompt, final_answer_history, final_gen_conf,
+                                                                      stop_on_repetition=True)
+                window_answer, runaway = _trim_runaway_answer(window_answer)
+                repetition_stopped = repetition_stopped or runaway is not None
+                window_answers.append(window_answer)
+            failed_windows: list[int] = []
+            answer = merge_window_answers(window_answers, failed_out=failed_windows)
+            # S-C C2e (G27, O-o): a failed window's units are not answered: logged, traced, named in the suffix.
+            if failed_windows:
+                unanswered_units = list(dict.fromkeys(
+                    uid for w in failed_windows if w < len(window_unit_ids) for uid in window_unit_ids[w]))
+                reply_suffix_kind = "window_failed"
+                logging.warning("unit:window_failed: answer windows %s failed; units not answered: %s",
+                                failed_windows, unanswered_units)
+                for w in failed_windows:
+                    trace_record("answer.window_failed", window=w,
+                                 units=window_unit_ids[w] if w < len(window_unit_ids) else [])
         elif final_answer_images is None:
-            answer = await final_answer_mdl.async_chat(final_answer_prompt, final_answer_history, final_gen_conf)
+            with call_kind("answer.final"):
+                answer = await final_answer_mdl.async_chat(final_answer_prompt, final_answer_history, final_gen_conf,
+                                                           stop_on_repetition=True)
         elif final_answer_mdl and _multimodal_model_uses_chat_messages(final_answer_mdl):
             chat_history = deepcopy(final_answer_history)
             factory = ((getattr(final_answer_mdl, "model_config", {}) or {}).get("llm_factory", "") or "")
             convert_last_user_msg_to_multimodal(chat_history, final_answer_images, factory)
-            answer = await final_answer_mdl.async_chat(final_answer_prompt, chat_history, final_gen_conf)
+            with call_kind("answer.final"):
+                answer = await final_answer_mdl.async_chat(final_answer_prompt, chat_history, final_gen_conf,
+                                                           stop_on_repetition=True)
         else:
-            answer = await final_answer_mdl.async_chat(final_answer_prompt, final_answer_history, final_gen_conf, images=final_answer_images)
+            with call_kind("answer.final"):
+                answer = await final_answer_mdl.async_chat(final_answer_prompt, final_answer_history, final_gen_conf,
+                                                           images=final_answer_images, stop_on_repetition=True)
+        if len(grounded_answer_windows) <= 1 or final_answer_images is not None:
+            answer, runaway = _trim_runaway_answer(answer)
+            repetition_stopped = repetition_stopped or runaway is not None
         user_content = final_answer_history[-1].get("content", "[content not available]") if final_answer_history else "[content not available]"
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
         res = await decorate_answer(answer)
@@ -4175,7 +4512,8 @@ Write SQL using exact field names above. Include doc_id, docnm_kwd for data quer
             sql = row_count_override
         else:
             prompt = custom_user_prompt if custom_user_prompt is not None else user_prompt
-            sql = await chat_mdl.async_chat(sys_prompt, [{"role": "user", "content": prompt}], {"temperature": 0.06})
+            with call_kind("sql"):
+                sql = await chat_mdl.async_chat(sys_prompt, [{"role": "user", "content": prompt}], {"temperature": 0.06})
         sql = normalize_sql(sql)
         sql = add_kb_filter(sql)
         if doc_engine == "gaussdb":
@@ -4554,6 +4892,20 @@ class _ThinkStreamState:
         self.answer_buffer = ""
 
 
+def _trim_runaway_answer(text):
+    """RC-144 U5: cut a generated answer back to its kept part when its visible part (after the last ``</think>``)
+    ends in a runaway repetition. Returns ``(text, (kept, period) | None)``. Error replies pass through whole."""
+    if not isinstance(text, str) or text.startswith("**ERROR**"):
+        return text, None
+    head, sep, visible = text.rpartition("</think>")
+    trimmed, hit = trim_runaway(visible)
+    if hit is None:
+        return text, None
+    trace_record("answer.repetition_stopped", kept=hit[0], period=hit[1], raw=len(visible))
+    logging.warning("answer.repetition_stopped: kept %d of %d chars (period %d)", hit[0], len(visible), hit[1])
+    return head + sep + trimmed, hit
+
+
 def _extract_visible_answer(text: str) -> str:
     text = text or ""
     if "</think>" not in text:
@@ -4810,7 +5162,7 @@ async def async_ask(question, kb_ids, tenant_id, chat_llm_name=None, search_conf
     gen_conf = resolve_llm_setting(search_config.get("llm_setting"))
     if "parameter" in gen_conf:
         del gen_conf["parameter"]
-    stream_iter = chat_mdl.async_chat_streamly_delta(sys_prompt, msg, gen_conf)
+    stream_iter = chat_mdl.async_chat_streamly_delta(sys_prompt, msg, gen_conf, stop_on_repetition=True)
     last_state = None
     async for kind, value, state in _stream_with_think_delta(stream_iter):
         last_state = state
@@ -4820,7 +5172,10 @@ async def async_ask(question, kb_ids, tenant_id, chat_llm_name=None, search_conf
             continue
         yield {"answer": value, "reference": {}, "final": False}
     full_answer = last_state.full_text if last_state else ""
+    full_answer, runaway = _trim_runaway_answer(full_answer)
     final = await decorate_answer(_extract_visible_answer(full_answer))
+    if runaway is not None:  # RC-144 U6
+        final["answer"] = f"{final['answer'].rstrip()}\n\n{render_repetition_notice()}"
     final["final"] = True
     yield final
 

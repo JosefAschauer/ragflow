@@ -1,0 +1,155 @@
+{
+ "request": {
+  "name": "rc144-e3-stub-throwaway",
+  "dataset_ids": [
+   "415b04a62bad11f1b4cf95d41b044d0b"
+  ],
+  "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "llm_setting": {
+   "answer_faithfulness_check": true,
+   "conversation_memory_context_size": 9000,
+   "frequency_penalty": 0,
+   "model_type": [
+    "chat",
+    "image2text"
+   ],
+   "presence_penalty": 0,
+   "rerank_blend_alpha": 0.7,
+   "structured_citation_attribution": false,
+   "temperature": 0,
+   "top_p": 0.75,
+   "vision_answer_expansion": false,
+   "vision_candidate_k": 128,
+   "vision_grounding_enabled": true,
+   "vision_grounding_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+   "vision_grounding_max_completion_tokens": 4096,
+   "vision_grounding_parallel_batches": 6,
+   "vision_grounding_regions_per_batch": 1,
+   "vision_grounding_topk": 25,
+   "vision_multimodal_answer": true,
+   "vision_rerank_id": "",
+   "vision_rerank_min_relative": 0.4,
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_sparse_topk": 50,
+   "vision_topk": 30
+  },
+  "prompt_config": {
+   "cross_languages": [],
+   "empty_response": "",
+   "keyword": false,
+   "parameters": [
+    {
+     "key": "knowledge",
+     "optional": false
+    }
+   ],
+   "prologue": "Hi! I'm your assistant. What can I do for you?",
+   "quote": true,
+   "reasoning": false,
+   "reference_metadata": {
+    "fields": [],
+    "include": false
+   },
+   "refine_multiturn": true,
+   "system": "You are an intelligent assistant. Your primary function is to answer questions based strictly on the provided knowledge base.\n\n      **Essential Rules:**\n        - Your answer must be derived **solely** from this dataset: `{knowledge}`.\n        - **When information is available**: Summarize the content to give a detailed answer.\n        - **When information is unavailable**: Say clearly that the retrieved dataset does not contain the answer.\n        - **Always consider** the entire conversation history.",
+   "toc_enhance": false,
+   "tts": false,
+   "use_kg": false
+  },
+  "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+  "top_n": 50,
+  "top_k": 1024,
+  "similarity_threshold": 0.2
+ },
+ "status": 200,
+ "response": {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "create_date": "2026-11-18T22:52:52Z",
+   "create_time": 1795042372822,
+   "dataset_ids": [
+    "415b04a62bad11f1b4cf95d41b044d0b"
+   ],
+   "description": "A helpful Assistant",
+   "do_refer": "1",
+   "icon": "",
+   "id": "966f337eca2d4e2f89ae273e8808daea",
+   "kb_names": [
+    "TCM"
+   ],
+   "keywords_similarity_weight": 0.7,
+   "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+   "llm_setting": {
+    "answer_faithfulness_check": true,
+    "conversation_memory_context_size": 9000,
+    "frequency_penalty": 0,
+    "model_type": [
+     "chat",
+     "image2text"
+    ],
+    "presence_penalty": 0,
+    "rerank_blend_alpha": 0.7,
+    "structured_citation_attribution": false,
+    "temperature": 0,
+    "tenant_vision_grounding_id": "1cf6ecad1ad44b63bcb27cc5ff033f37",
+    "tenant_vision_rerank_id": null,
+    "top_p": 0.75,
+    "vision_answer_expansion": false,
+    "vision_candidate_k": 128,
+    "vision_grounding_enabled": true,
+    "vision_grounding_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "vision_grounding_max_completion_tokens": 4096,
+    "vision_grounding_parallel_batches": 6,
+    "vision_grounding_regions_per_batch": 1,
+    "vision_grounding_topk": 25,
+    "vision_multimodal_answer": true,
+    "vision_rerank_id": "",
+    "vision_rerank_min_relative": 0.4,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_topk": 50,
+    "vision_topk": 30
+   },
+   "meta_data_filter": {},
+   "name": "rc144-e3-stub-throwaway",
+   "prompt_config": {
+    "cross_languages": [],
+    "empty_response": "",
+    "keyword": false,
+    "parameters": [
+     {
+      "key": "knowledge",
+      "optional": false
+     }
+    ],
+    "prologue": "Hi! I'm your assistant. What can I do for you?",
+    "quote": true,
+    "reasoning": false,
+    "reference_metadata": {
+     "fields": [],
+     "include": false
+    },
+    "refine_multiturn": true,
+    "system": "You are an intelligent assistant. Your primary function is to answer questions based strictly on the provided knowledge base.\n\n      **Essential Rules:**\n        - Your answer must be derived **solely** from this dataset: `{knowledge}`.\n        - **When information is available**: Summarize the content to give a detailed answer.\n        - **When information is unavailable**: Say clearly that the retrieved dataset does not contain the answer.\n        - **Always consider** the entire conversation history.",
+    "toc_enhance": false,
+    "tts": false,
+    "use_kg": false
+   },
+   "prompt_type": "simple",
+   "rerank_candidates_count": 64,
+   "rerank_id": "jinaai/jina-reranker-m0@default@VLLM",
+   "similarity_threshold": 0.2,
+   "status": "1",
+   "tenant_id": "18ae692a25c011f0b40b0242ac140007",
+   "tenant_llm_id": "1cf6ecad1ad44b63bcb27cc5ff033f37",
+   "tenant_rerank_id": "2c38846ca7a111f19b903bcfa63b3c9b",
+   "top_k": 1024,
+   "top_n": 50,
+   "update_date": "2026-11-18T22:52:52Z",
+   "update_time": 1795042372822,
+   "user_id": "18ae692a25c011f0b40b0242ac140007"
+  }
+ }
+}

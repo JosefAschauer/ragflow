@@ -25,16 +25,20 @@ from copy import deepcopy
 from urllib.parse import urljoin
 
 import aiohttp
+import httpx
 import json_repair
 from json.decoder import JSONDecodeError
 import litellm
+import openai
 from openai import AsyncOpenAI, OpenAI
 from enum import StrEnum
 
 from common.aimlapi_utils import attribution_headers
 from common.misc_utils import thread_pool_exec
 from common.liveness import report_liveness
+from common.llm_call_kind import trace_record
 from common.llm_request_context import current_llm_user
+from common.text_repetition import RepetitionGuard
 from common.token_utils import num_tokens_from_string, total_token_count_from_response, usage_from_response
 from rag.llm import FACTORY_DEFAULT_BASE_URL, LITELLM_PROVIDER_PREFIX, SupportedLiteLLMProvider
 from rag.llm.key_utils import _normalize_replicate_key
@@ -107,6 +111,55 @@ def provider_reply_error(response, what: str = "no choices") -> ProviderReplyErr
         return ProviderReplyError(f"provider returned {what}")
     detail = json.dumps(error, ensure_ascii=False, default=str)
     return ProviderReplyError(f"provider returned {what}: {detail}", code=_status_code(error))
+
+
+def stream_reply_error(error: Exception) -> Exception:
+    """RC-144 R2: an error the provider sends inside a 200 stream (the SDK raises a bare ``APIError`` whose body is
+    the in-body ``error`` mapping) keeps its status code, as ``provider_reply_error`` does for a non-stream reply.
+    Any other exception is returned unchanged."""
+    if type(error) is openai.APIError and isinstance(error.body, dict):
+        detail = json.dumps(error.body, ensure_ascii=False, default=str)
+        return ProviderReplyError(f"provider returned an error in the stream: {detail}", code=_status_code(error.body))
+    return error
+
+
+def _text_tokens_of_history(history) -> int:
+    """Tokens of the text parts of a chat history (image parts are not text and are not counted)."""
+    total = 0
+    for message in history or []:
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, str):
+            total += num_tokens_from_string(content)
+        elif isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict) and isinstance(part.get("text"), str):
+                    total += num_tokens_from_string(part["text"])
+    return total
+
+
+async def _close_stream(response) -> None:
+    """Close a provider stream in the frame that owns it (RC-144: deterministic, not at a later GC tick)."""
+    close = getattr(response, "close", None)
+    if close is None:
+        return
+    try:
+        result = close()
+        if asyncio.iscoroutine(result):
+            await result
+    except Exception as exc:  # noqa: BLE001 - a failed close must not replace the answer
+        logging.warning("closing the provider stream failed: %s", exc)
+        trace_record("answer.stream_close_error", error=str(exc))
+
+
+def stop_on_repetition_supported(mdl, method: str) -> bool:
+    """RC-144 R1/R3/R4: whether ``mdl`` can stop a runaway repetition inside a generation attempt for ``method``
+    ("chat" or "stream"). Needs the class's explicit opt-in AND Base's own implementations of that method's public
+    and private halves; a class that overrides either keeps today's path."""
+    cls = type(mdl)
+    if not isinstance(mdl, Base) or not getattr(cls, "supports_stop_on_repetition", False):
+        return False
+    names = ("async_chat", "_async_chat") if method == "chat" else ("async_chat_streamly", "_async_chat_streamly")
+    return all(getattr(cls, name, None) is getattr(Base, name) for name in names)
 
 
 def classify_provider_reply(error: ProviderReplyError) -> LLMErrorCode | None:
@@ -425,6 +478,9 @@ def _terminal_tool_answer(model, results) -> str | None:
 
 
 class Base(ABC):
+    # RC-144 R4: explicit per-class opt-in to the in-attempt runaway-repetition stop (see stop_on_repetition_supported).
+    supports_stop_on_repetition = False
+
     def __init__(self, key, model_name, base_url, **kwargs):
         timeout = int(os.environ.get("LLM_TIMEOUT_SECONDS", 600))
         # RAGFlow owns retry policy below. Disable the OpenAI SDK's hidden
@@ -489,6 +545,11 @@ class Base(ABC):
             gen_conf=gen_conf,
             request_kwargs={},
         )
+        # RC-144 U3: one guard per attempt (async_chat_streamly's retry loop re-enters here). The qwq branch of
+        # _async_chat passes its own guard so it can read the fire.
+        guard = kwargs.pop("repetition_guard", None)
+        if kwargs.pop("stop_on_repetition", False) and guard is None:
+            guard = RepetitionGuard()
         request_kwargs = {"model": self.model_name, "messages": history, "stream": True, **gen_conf}
         stop = kwargs.get("stop")
         if stop:
@@ -496,50 +557,69 @@ class Base(ABC):
         request_kwargs.update(extra_request_kwargs)
 
         response = await self.async_client.chat.completions.create(**request_kwargs)
-        async for resp in response:
-            if not resp.choices:
-                continue
-            if not resp.choices[0].delta.content:
-                resp.choices[0].delta.content = ""
-            _reasoning = getattr(resp.choices[0].delta, "reasoning_content", None) or getattr(resp.choices[0].delta, "reasoning", None)
-            if kwargs.get("with_reasoning", True) and _reasoning:
-                if not reasoning_start:
-                    reasoning_start = True
-                    yield "<think>", 0
+        try:
+            async for resp in response:
+                if not resp.choices:
+                    continue
+                if not resp.choices[0].delta.content:
+                    resp.choices[0].delta.content = ""
+                _reasoning = getattr(resp.choices[0].delta, "reasoning_content", None) or getattr(resp.choices[0].delta, "reasoning", None)
+                if kwargs.get("with_reasoning", True) and _reasoning:
+                    if not reasoning_start:
+                        reasoning_start = True
+                        yield "<think>", 0
+                    tol = total_token_count_from_response(resp)
+                    if not tol:
+                        tol = num_tokens_from_string(resp.choices[0].delta.content)
+                    generated_text += _reasoning
+                    yield _reasoning, tol
+                    if resp.choices[0].delta.content:
+                        reasoning_start = False
+                        yield "</think>", 0
+                        answer += resp.choices[0].delta.content
+                        generated_text += resp.choices[0].delta.content
+                        yield resp.choices[0].delta.content, 0
+                        if guard is not None and guard.feed(answer):
+                            break
+                    if getattr(resp.choices[0], "finish_reason", "") == "length":
+                        if reasoning_start:
+                            reasoning_start = False
+                            yield "</think>", 0
+                        if guard is not None and guard.finish(answer):
+                            break
+                        yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN, 0
+                    continue
+                else:
+                    if reasoning_start and resp.choices[0].delta.content:
+                        reasoning_start = False
+                        yield "</think>", 0
+                    ans = resp.choices[0].delta.content
+                    answer += ans
                 tol = total_token_count_from_response(resp)
                 if not tol:
                     tol = num_tokens_from_string(resp.choices[0].delta.content)
-                generated_text += _reasoning
-                yield _reasoning, tol
-                if resp.choices[0].delta.content:
-                    reasoning_start = False
-                    yield "</think>", 0
-                    answer += resp.choices[0].delta.content
-                    generated_text += resp.choices[0].delta.content
-                    yield resp.choices[0].delta.content, 0
-                if getattr(resp.choices[0], "finish_reason", "") == "length":
+
+                finish_reason = resp.choices[0].finish_reason if hasattr(resp.choices[0], "finish_reason") else ""
+                yield ans, tol
+                if guard is not None and ans and guard.feed(answer):
+                    break
+                if finish_reason == "length":
                     if reasoning_start:
                         reasoning_start = False
                         yield "</think>", 0
-                    yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN, 0
-                continue
+                    if guard is not None and guard.finish(answer):
+                        break
+                    yield LENGTH_NOTIFICATION_CN if is_chinese(answer) else LENGTH_NOTIFICATION_EN, 0
             else:
-                if reasoning_start and resp.choices[0].delta.content:
-                    reasoning_start = False
-                    yield "</think>", 0
-                ans = resp.choices[0].delta.content
-                answer += ans
-            tol = total_token_count_from_response(resp)
-            if not tol:
-                tol = num_tokens_from_string(resp.choices[0].delta.content)
-
-            finish_reason = resp.choices[0].finish_reason if hasattr(resp.choices[0], "finish_reason") else ""
-            yield ans, tol
-            if finish_reason == "length":
-                if reasoning_start:
-                    reasoning_start = False
-                    yield "</think>", 0
-                yield LENGTH_NOTIFICATION_CN if is_chinese(answer) else LENGTH_NOTIFICATION_EN, 0
+                if guard is not None and answer:
+                    guard.finish(answer)
+        except openai.APIError as e:
+            converted = stream_reply_error(e)
+            if converted is e:
+                raise
+            raise converted from e
+        finally:
+            await _close_stream(response)
 
         if reasoning_start:
             yield "</think>", 0
@@ -1036,12 +1116,15 @@ class Base(ABC):
 
     async def _async_chat(self, history, gen_conf, **kwargs):
         logging.debug("[HISTORY]" + json.dumps(history, ensure_ascii=False, indent=2))
+        # RC-144: one guard per attempt; async_chat's retry loop calls this once per attempt.
+        guard = RepetitionGuard() if kwargs.pop("stop_on_repetition", False) else None
         if self.model_name.lower().find("qwq") >= 0:
             logging.info(f"[INFO] {self.model_name} detected as reasoning model, using async_chat_streamly")
 
             final_ans = ""
             tol_token = 0
-            async for delta, tol in self._async_chat_streamly(history, gen_conf, with_reasoning=False, **kwargs):
+            stream_kwargs = dict(kwargs, repetition_guard=guard) if guard is not None else kwargs
+            async for delta, tol in self._async_chat_streamly(history, gen_conf, with_reasoning=False, **stream_kwargs):
                 if delta.startswith("<think>") or delta.endswith("</think>"):
                     continue
                 final_ans += delta
@@ -1050,6 +1133,9 @@ class Base(ABC):
             if len(final_ans.strip()) == 0:
                 final_ans = "**ERROR**: Empty response from reasoning model"
 
+            # A stopped answer keeps its tail verbatim so the caller's trim_runaway reproduces the cut.
+            if guard is not None and guard.fired is not None:
+                return final_ans.lstrip(), tol_token
             return final_ans.strip(), tol_token
 
         gen_conf, kwargs = _apply_model_family_policies(
@@ -1058,6 +1144,9 @@ class Base(ABC):
             gen_conf=gen_conf,
             request_kwargs=kwargs,
         )
+
+        if guard is not None:
+            return await self._async_chat_guarded(history, gen_conf, kwargs, guard)
 
         response = await self.async_client.chat.completions.create(model=self.model_name, messages=history, **gen_conf, **kwargs)
 
@@ -1073,6 +1162,80 @@ class Base(ABC):
         elif response.choices[0].finish_reason == "length":
             ans = self._length_stop(ans)
         return ans, total_token_count_from_response(response)
+
+    async def _async_chat_guarded(self, history, gen_conf, request_kwargs, guard):
+        """RC-144 U2: the non-stream attempt above, read as a stream so a runaway repetition can stop it.
+
+        Same request (model-family policies already applied, caller kwargs kept) plus ``stream`` and a usage chunk;
+        same reply checks (no choices -> ``provider_reply_error``, empty -> ``check_empty_answer``, strip, length
+        notice). Text lives in this attempt only, so a retry starts clean. On a fire the stream is closed here and
+        the answer is returned up to the fire point with its tail verbatim (only leading whitespace stripped), so
+        the caller's ``trim_runaway`` reproduces the cut; usage is then estimated and traced as such."""
+        request = {"model": self.model_name, "messages": history, **gen_conf, **request_kwargs,
+                   "stream": True, "stream_options": {"include_usage": True}}
+        try:
+            response = await self.async_client.chat.completions.create(**request)
+        except openai.APIStatusError as e:
+            trace_record("answer.stream_request_rejected", status=e.status_code)
+            raise
+        answer = ""
+        usage_chunk = None
+        last_chunk = None
+        last_choice = None
+        finish_reason = None
+        try:
+            async for chunk in response:
+                last_chunk = chunk
+                if getattr(chunk, "usage", None) is not None:
+                    usage_chunk = chunk
+                if not chunk.choices:
+                    continue
+                last_choice = chunk.choices[0]
+                if getattr(last_choice, "finish_reason", None):
+                    finish_reason = last_choice.finish_reason
+                delta = getattr(last_choice, "delta", None)
+                text = (getattr(delta, "content", None) or "") if delta is not None else ""
+                if text:
+                    answer += text
+                    if guard.feed(answer):
+                        break
+        except openai.APIError as e:
+            converted = stream_reply_error(e)
+            if converted is e:
+                raise
+            raise converted from e
+        # Code review F2: the non-stream call read its body inside the SDK, which raised these as
+        # APITimeoutError/APIConnectionError (retried by async_chat); read here they arrive as bare httpx errors with
+        # an empty message, which the keyword classifier would call GENERIC (not retried).
+        except httpx.TimeoutException as e:
+            raise openai.APITimeoutError(request=response.response.request) from e
+        except httpx.TransportError as e:
+            raise openai.APIConnectionError(request=response.response.request) from e
+        finally:
+            await _close_stream(response)
+
+        if guard.fired is None and finish_reason is not None and answer:
+            guard.finish(answer)
+        # The provider's usage whenever it arrived (a completion-time fire comes after it); else an estimate.
+        if usage_chunk is not None:
+            self.last_usage = usage_from_response(usage_chunk)
+            total = total_token_count_from_response(usage_chunk)
+        else:
+            prompt_tokens = _text_tokens_of_history(history)
+            completion_tokens = num_tokens_from_string(answer)
+            total = prompt_tokens + completion_tokens
+            self.last_usage = {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "total_tokens": total}
+            trace_record("answer.usage_estimated", prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
+        if guard.fired is not None:
+            return answer.lstrip(), total
+        if last_choice is None:
+            raise provider_reply_error(last_chunk)
+        ans = answer.strip()
+        if not ans:
+            check_empty_answer(last_choice, self.model_name)
+        elif finish_reason == "length":
+            ans = self._length_stop(ans)
+        return ans, total
 
     async def async_chat(self, system, history, gen_conf=None, **kwargs):
         gen_conf = dict(gen_conf or {})
@@ -1392,6 +1555,8 @@ class HubrisChat(Base):
 
 class OpenAI_APIChat(Base):
     _FACTORY_NAME = ["VLLM", "OpenAI-API-Compatible"]
+    # RC-144 R4: the route the runaway loops were recorded on (OpenRouter, OpenAI-compatible streaming with usage).
+    supports_stop_on_repetition = True
 
     def __init__(self, key, model_name, base_url, **kwargs):
         if not base_url:

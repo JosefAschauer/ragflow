@@ -14,14 +14,15 @@ import re
 import json
 
 import json_repair
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from api.db.services.follow_up import EvidenceLedger
-from common.token_utils import num_tokens_from_string
+from api.db.services.evidence_contract import canonical_artifact_label
+from api.db.services.follow_up import EvidenceLedger, extract_artifact_labels
 from common.text_utils import normalize_arabic_digits
 from common.string_utils import strip_markup
-from rag.prompts.generator import CITATION_ATTRIBUTION_PROMPT, PROMPT_JINJA_ENV
+from rag.prompts.generator import CITATION_ATTRIBUTION_PROMPT, PROMPT_JINJA_ENV, _split_evidence_units, prompt_payload_tokens
 
 
 CITATION_MARKER_PATTERN = re.compile(r"\[(?:ID:)?([0-9\u0660-\u0669\u06F0-\u06F9]+)\]")
@@ -70,6 +71,10 @@ _ARTIFACT_LABEL_INLINE_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _CITATION_ATTRIBUTION_TIMEOUT_SECONDS = 30.0
+# Invariant 231 (A1d): the attribution call's own output reserve; the request (system prompt with claims and
+# evidence, plus the user message) must fit `max_tokens` minus this.
+_ATTRIBUTION_OUTPUT_TOKENS = 512
+_ATTRIBUTION_USER_MESSAGE = "Attribute claims."
 _TABLE_SEPARATOR_ROW_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 # A fenced-code-block delimiter (``` or ~~~, optionally with an info string). Lines between
 # two such delimiters are code, not prose — they must not be segmented into claims, and a
@@ -231,11 +236,32 @@ def _artifact_label_pattern(label: str) -> re.Pattern[str]:
     return re.compile(escaped, flags=re.IGNORECASE)
 
 
+def _labels_in_text(text: str) -> set[str]:
+    return {canonical_artifact_label(label) for label in extract_artifact_labels(text or "")}
+
+
+def _record_owns_label(record, label: str) -> bool:
+    """A record owns a label it is: its ``EXPLICIT`` identifier, or a caption at the start or end of its text
+    (``Appendix 4 …``, ``… Fig. 6.``). A label met only mid-body is a cross-reference, so the record does not own it.
+    Invariant 234 (D3)."""
+    canonical = canonical_artifact_label(label)
+    if str(getattr(record, "identifier_state", "") or "").upper() == "EXPLICIT":
+        if canonical in _labels_in_text(getattr(record, "identifier", "") or ""):
+            return True
+    squashed = re.sub(r"\s+", " ", strip_markup(getattr(record, "text", "") or "")).strip().lower()
+    # Markdown heading and emphasis marks around a caption (`## Appendix 4`, `**Table 3**`) are not text.
+    squashed = re.sub(r"^[#*_\s]+", "", squashed)
+    label_squashed = re.sub(r"\s+", " ", label).strip().lower().rstrip(".")
+    return bool(label_squashed) and (
+        squashed.startswith(label_squashed) or re.sub(r"[\s.:;*_]+$", "", squashed).endswith(label_squashed)
+    )
+
+
 def _select_artifact_label_for_clause(record, labels: list[str], clause: str) -> str | None:
     if not labels:
         return None
     if len(labels) == 1:
-        return labels[0]
+        return labels[0] if _record_owns_label(record, labels[0]) else None
 
     claim_tokens = _citation_alignment_tokens(clause)
     if not claim_tokens:
@@ -265,12 +291,34 @@ def _select_artifact_label_for_clause(record, labels: list[str], clause: str) ->
     return scores[0][1]
 
 
-def align_citations_to_claims(answer: str, evidence_ledger: EvidenceLedger | None) -> CitationAlignmentResult:
+def _view_records(
+    evidence_ledger: EvidenceLedger,
+    claim_ids,
+    claim_views: Mapping[str, EvidenceLedger],
+) -> tuple:
+    """The records a rendered marker's claims may search (RFC §4.5 step 4): the union of their views, in ledger
+    order; a claim without a view (no verdict) searches the whole ledger."""
+    if not claim_ids or any(claim_id not in claim_views for claim_id in claim_ids):
+        return evidence_ledger.records
+    held = {id(record) for claim_id in claim_ids for record in claim_views[claim_id].records}
+    return tuple(record for record in evidence_ledger.records if id(record) in held)
+
+
+def align_citations_to_claims(
+    answer: str,
+    evidence_ledger: EvidenceLedger | None,
+    claim_views: Mapping[str, EvidenceLedger] | None = None,
+    rendered_spans: list[dict[str, Any]] | None = None,
+) -> CitationAlignmentResult:
     """Align existing citation markers to the strongest claim-local evidence.
 
     This deterministic lexical pass never invents a citation when no unique
     stronger evidence exists. Entailment-aware attribution can call this as a
     fallback when model attribution is unavailable or malformed.
+
+    Invariant 231 (A1d): with ``claim_views`` a marker inside a rendered span searches its claims' views only
+    (records the attribution model rejected are never re-cited); a marker outside every span searches the whole
+    ledger. With ``claim_views=None`` the spans are ignored and the result is today's byte for byte.
     """
     if not answer or not isinstance(evidence_ledger, EvidenceLedger) or not evidence_ledger.records:
         return CitationAlignmentResult(answer, citation_indices_in_answer(answer))
@@ -280,12 +328,20 @@ def align_citations_to_claims(answer: str, evidence_ledger: EvidenceLedger | Non
     repaired_indices: set[int] = set()
     repairs: list[CitationRepair] = []
 
-    def _best_index_for_claim(claim: str, current_index: int) -> tuple[int, int, int] | None:
+    def _candidates_at(offset: int) -> tuple:
+        if claim_views is None:
+            return evidence_ledger.records
+        for span in rendered_spans or ():
+            if int(span["start"]) <= offset < int(span["end"]):
+                return _view_records(evidence_ledger, span["claim_ids"], claim_views)
+        return evidence_ledger.records
+
+    def _best_index_for_claim(claim: str, current_index: int, candidates: tuple) -> tuple[int, int, int] | None:
         claim_tokens = _citation_alignment_tokens(claim)
         if not claim_tokens:
             return None
         scores = []
-        for record in evidence_ledger.records:
+        for record in candidates:
             score = _alignment_overlap_score(claim_tokens, record_tokens.get(record.index, set()))
             if score > 0:
                 scores.append((score, record.index))
@@ -325,7 +381,7 @@ def align_citations_to_claims(answer: str, evidence_ledger: EvidenceLedger | Non
         if current_index not in records_by_index:
             return match.group(0)
         claim = citation_claim_window(answer, match.start())
-        replacement = _best_index_for_claim(claim, current_index)
+        replacement = _best_index_for_claim(claim, current_index, _candidates_at(match.start()))
         if replacement is None:
             repaired_indices.add(current_index)
             return f"[ID:{current_index}]"
@@ -378,10 +434,46 @@ def preserve_artifact_labels(answer: str, evidence_ledger: EvidenceLedger | None
             deduped.append(label)
         return deduped
 
-    def _replace(match: re.Match) -> str:
+    def _index_of(match: re.Match) -> int | None:
         try:
-            evidence_index = int(normalize_arabic_digits(match.group(1)) or match.group(1))
+            return int(normalize_arabic_digits(match.group(1)) or match.group(1))
         except Exception:
+            return None
+
+    markers = list(CITATION_MARKER_PATTERN.finditer(answer))
+
+    def _shown_before(start: int) -> set[str]:
+        """Canonical labels the answer already shows in front of a marker: back to the previous marker or line
+        break. Not the sentence window, which ends at the period inside ``Fig.`` or ``17.1`` (sol diff F3)."""
+        begin = answer.rfind("\n", 0, start) + 1
+        edge = start
+        for previous in reversed(markers):
+            if previous.end() > edge:
+                continue
+            if answer[previous.end():edge].strip():
+                # A marker run like `[ID:3] [ID:8]` shares its clause, so only a marker before text bounds it.
+                begin = max(begin, previous.end())
+                break
+            edge = previous.start()
+        return _labels_in_text(answer[begin:start])
+
+    # A record's label is shown once per answer: per (record index, canonical label), so another record's label never
+    # suppresses this one, and one label of a several-label record never suppresses another (invariant 234, D3).
+    labelled: set[tuple[int, str]] = set()
+    for match in markers:
+        evidence_index = _index_of(match)
+        record = records_by_index.get(evidence_index) if evidence_index is not None else None
+        if record is not None:
+            shown = _shown_before(match.start())
+            labelled.update(
+                (evidence_index, canonical_artifact_label(label))
+                for label in _labels_for_record(record)
+                if canonical_artifact_label(label) in shown
+            )
+
+    def _replace(match: re.Match) -> str:
+        evidence_index = _index_of(match)
+        if evidence_index is None:
             return match.group(0)
         record = records_by_index.get(evidence_index)
         if record is None:
@@ -389,10 +481,10 @@ def preserve_artifact_labels(answer: str, evidence_ledger: EvidenceLedger | None
         labels = _labels_for_record(record)
         if not labels:
             return match.group(0)
-        clause = citation_claim_window(answer, match.start())
-        clause_norm = re.sub(r"\s+", " ", clause).lower()
-        if any(re.sub(r"\s+", " ", label).lower() in clause_norm for label in labels):
+        shown = _shown_before(match.start())
+        if any(canonical_artifact_label(label) in shown for label in labels):
             return match.group(0)
+        clause = citation_claim_window(answer, match.start())
         label = _select_artifact_label_for_clause(record, labels, clause)
         if not label:
             logging.warning(
@@ -401,7 +493,11 @@ def preserve_artifact_labels(answer: str, evidence_ledger: EvidenceLedger | None
                 labels,
             )
             return match.group(0)
-        return f"{label} {match.group(0)}"
+        key = (evidence_index, canonical_artifact_label(label))
+        if key in labelled:
+            return match.group(0)
+        labelled.add(key)
+        return f"({label}) {match.group(0)}"
 
     return CITATION_MARKER_PATTERN.sub(_replace, answer)
 
@@ -668,23 +764,186 @@ def _evidence_records(evidence_ledger: EvidenceLedger) -> list[dict[str, Any]]:
     ]
 
 
-def _trim_evidence_for_prompt(payload: list[dict[str, Any]], *, token_budget: int) -> tuple[list[dict[str, Any]], bool]:
-    if token_budget <= 0:
-        return payload, False
-    serialized = json.dumps(payload, ensure_ascii=False)
-    if num_tokens_from_string(serialized) <= token_budget:
-        return payload, False
+def _attribution_claims_json(claims: list[dict[str, Any]]) -> str:
+    return json.dumps(
+        [
+            {
+                "claim_id": claim["claim_id"],
+                "text": claim["text"],
+                "current_citation_indices": claim["current_citation_indices"],
+            }
+            for claim in claims
+        ],
+        ensure_ascii=False,
+        indent=2,
+    )
 
-    per_record_budget = max(1, token_budget // max(1, len(payload)))
-    trimmed = []
-    for record in payload:
-        item = dict(record)
-        text = str(item.get("text") or "")
-        if num_tokens_from_string(text) > per_record_budget:
-            chars = max(64, per_record_budget * 4)
-            item["text"] = text[:chars]
-        trimmed.append(item)
-    return trimmed, True
+
+def _attribution_prompt(claims_json: str, evidence: list[dict[str, Any]]) -> str:
+    return PROMPT_JINJA_ENV.from_string(CITATION_ATTRIBUTION_PROMPT).render(
+        claims_json=claims_json,
+        evidence_json=json.dumps(evidence, ensure_ascii=False, indent=2),
+    )
+
+
+def _attribution_messages() -> list[dict[str, str]]:
+    return [{"role": "user", "content": _ATTRIBUTION_USER_MESSAGE}]
+
+
+def _attribution_request_tokens(claims_json: str, evidence: list[dict[str, Any]]) -> int:
+    """Tokens of the whole attribution request: system prompt (template, claims, evidence) plus the user message."""
+    return prompt_payload_tokens(_attribution_prompt(claims_json, evidence), _attribution_messages())
+
+
+def _attribution_units(evidence_ledger: EvidenceLedger, unit_of_record: Mapping[int, str] | None) -> list[list[int]]:
+    """Ledger positions grouped by unit, units in rank (ledger) order. ``unit_of_record`` maps a record's evidence
+    index to its unit id; ``None`` or an unmapped index makes the record its own unit."""
+    units: dict[Any, list[int]] = {}
+    for position, record in enumerate(evidence_ledger.records):
+        unit_id = unit_of_record.get(record.index) if unit_of_record is not None else None
+        units.setdefault(("unit", unit_id) if unit_id is not None else ("record", position), []).append(position)
+    return list(units.values())
+
+
+def _pack_attribution_calls(
+    units: list[list[int]],
+    payloads: list[dict[str, Any]],
+    fits,
+) -> list[list[tuple[int, dict[str, Any]]]]:
+    """Invariant 231 (A1d, RFC §4.5 step 1): pack whole records into calls in rank order, never prefix-cut.
+
+    A unit that fits the open call joins it; one that fits an empty call starts the next call; one larger than an
+    empty call goes record by record, whole, across consecutive calls. Only a record larger than an empty call is
+    split at sentence boundaries, its consecutive sentences in one entry per call; a sentence that fits no call is
+    not sent (`unit:member_oversized`). ``fits(entries)`` says whether a request carrying ``entries`` fits.
+    """
+    calls: list[list[tuple[int, dict[str, Any]]]] = []
+    open_call: list[tuple[int, dict[str, Any]]] = []
+
+    def _close() -> None:
+        nonlocal open_call
+        if open_call:
+            calls.append(open_call)
+        open_call = []
+
+    for positions in units:
+        entries = [(position, payloads[position]) for position in positions]
+        if fits(open_call + entries):
+            open_call.extend(entries)
+            continue
+        if fits(entries):
+            _close()
+            open_call = entries
+            continue
+        for entry in entries:
+            if fits(open_call + [entry]):
+                open_call.append(entry)
+                continue
+            if fits([entry]):
+                _close()
+                open_call = [entry]
+                continue
+            position, payload = entry
+            sentences = _split_evidence_units(str(payload.get("text") or ""))
+            start = 0
+            while start < len(sentences):
+                end = start
+                while end < len(sentences) and fits(
+                    open_call + [(position, {**payload, "text": " ".join(sentences[start:end + 1])})]
+                ):
+                    end += 1
+                if end > start:
+                    open_call.append((position, {**payload, "text": " ".join(sentences[start:end])}))
+                    start = end
+                elif open_call:
+                    _close()
+                else:
+                    logging.warning(
+                        "unit:member_oversized: evidence %s sentence %d of %d fits no attribution call; not sent "
+                        "(invariant 231)",
+                        payload.get("index"),
+                        start + 1,
+                        len(sentences),
+                    )
+                    start += 1
+    _close()
+    return calls
+
+
+def _reduce_attribution_verdicts(
+    per_call: list[tuple[ClaimAttributionVerdict, ...] | None],
+    call_positions: list[frozenset[int]],
+    rank_of_index: Mapping[int, int],
+    call_indices: list[frozenset[int]],
+) -> tuple[tuple[ClaimAttributionVerdict, ...], dict[str, frozenset[int]]]:
+    """Invariant 231 (A1d, RFC §4.5 steps 3-4): one verdict per ``claim_id`` across calls, and the ledger positions
+    its post-processing may search.
+
+    ``supported`` in any call wins; the winning call is the supporting one whose replacement indices hold the
+    highest-ranked unit, ties broken by the lower call ordinal, then the lower package index; its view is that
+    call's records only. Else ``ambiguous``, else ``unsupported`` (first in call order); their view is the union of
+    the records of every call that returned a verdict for the claim. A failed call (``None``) contributes nothing;
+    a claim no call answered has no verdict and no view (the whole ledger).
+
+    Replacement indices come from the supporting call: a ledger index the call did not carry (``call_indices``) is
+    dropped (`unit:attribution_out_of_call`); a supported verdict left with none counts as ``ambiguous`` for that
+    call. Indices outside the ledger are kept as today. Verdicts come back in response order (first appearance,
+    call by call); a claim id repeated within one response keeps its last verdict, the one rendering uses.
+    """
+    by_claim: dict[str, list[tuple[int, ClaimAttributionVerdict]]] = {}
+    for ordinal, verdicts in enumerate(per_call):
+        if verdicts is None:
+            continue
+        latest: dict[str, ClaimAttributionVerdict] = {}
+        for verdict in verdicts:
+            if verdict.status == "supported" and verdict.replacement_indices:
+                kept = tuple(
+                    index for index in verdict.replacement_indices
+                    if index in call_indices[ordinal] or index not in rank_of_index
+                )
+                if kept != verdict.replacement_indices:
+                    logging.warning(
+                        "unit:attribution_out_of_call: claim %s cites %s outside call %d's evidence; kept %s "
+                        "(invariant 231)",
+                        verdict.claim_id,
+                        list(verdict.replacement_indices),
+                        ordinal + 1,
+                        list(kept),
+                    )
+                    verdict = ClaimAttributionVerdict(
+                        claim_id=verdict.claim_id,
+                        status="supported" if kept else "ambiguous",
+                        replacement_indices=kept,
+                        reason=verdict.reason,
+                    )
+            latest[verdict.claim_id] = verdict
+        for claim_id, verdict in latest.items():
+            by_claim.setdefault(claim_id, []).append((ordinal, verdict))
+    missing = float("inf")
+
+    def _support_key(item: tuple[int, ClaimAttributionVerdict]) -> tuple:
+        ordinal, verdict = item
+        indices = verdict.replacement_indices
+        best_rank = min((rank_of_index.get(index, missing) for index in indices), default=missing)
+        return best_rank, ordinal, min(indices, default=missing)
+
+    reduced: list[ClaimAttributionVerdict] = []
+    views: dict[str, frozenset[int]] = {}
+    for claim_id in by_claim:
+        answered = by_claim[claim_id]
+        supporting = [item for item in answered if item[1].status == "supported"]
+        if supporting:
+            ordinal, verdict = min(supporting, key=_support_key)
+            reduced.append(verdict)
+            views[claim_id] = call_positions[ordinal]
+            continue
+        for status in ("ambiguous", "unsupported"):
+            settled = [verdict for _, verdict in answered if verdict.status == status]
+            if settled:
+                reduced.append(settled[0])
+                break
+        views[claim_id] = frozenset().union(*(call_positions[ordinal] for ordinal, _ in answered))
+    return tuple(reduced), views
 
 
 def _parse_attribution_response(raw: str) -> tuple[ClaimAttributionVerdict, ...]:
@@ -741,13 +1000,17 @@ def _apply_attribution_verdicts(
     answer: str,
     verdicts: tuple[ClaimAttributionVerdict, ...],
     claims: list[dict[str, Any]] | None = None,
+    spans_out: list[dict[str, Any]] | None = None,
 ) -> str:
+    """Render each claim's verdict at its marker position. With ``spans_out`` (invariant 231, RFC §4.5 step 4)
+    every claim walked, replaced or kept, adds a span ``{claim_ids, start, end}`` over its text in the output."""
     by_claim = {verdict.claim_id: verdict for verdict in verdicts}
     claims = claims if claims is not None else _claim_records(answer)
     if not claims:
         return answer
 
     parts = []
+    written = 0
     last = 0
     for claim in sorted(claims, key=lambda item: (int(item["marker_start"]), int(item["marker_end"]))):
         start = int(claim["marker_start"])
@@ -755,40 +1018,79 @@ def _apply_attribution_verdicts(
         if start < last:
             continue
         parts.append(answer[last:start])
+        written += start - last
         verdict = by_claim.get(str(claim["claim_id"]))
         if verdict and verdict.status == "supported" and verdict.replacement_indices:
-            parts.append(_citation_marker_text(answer, start, end, verdict.replacement_indices))
+            piece = _citation_marker_text(answer, start, end, verdict.replacement_indices)
         else:
-            parts.append(answer[start:end])
+            piece = answer[start:end]
+        parts.append(piece)
+        if spans_out is not None:
+            spans_out.append({"claim_ids": (str(claim["claim_id"]),), "start": written, "end": written + len(piece)})
+        written += len(piece)
         last = end
     parts.append(answer[last:])
     return "".join(parts)
 
 
-def render_attributed_answer(answer: str, claim_to_indices: dict[str, tuple[int, ...]]) -> str:
+def render_attributed_answer(
+    answer: str,
+    claim_to_indices: dict[str, tuple[int, ...]],
+    spans_out: list[dict[str, Any]] | None = None,
+) -> str:
     """Replace structured claim anchors with final `[ID:N]` markers.
 
     Anchors may combine ids (``{{CLAIM:c9,c10}}``); each id is resolved via
     ``claim_to_indices`` and the de-duplicated union of evidence indices (in
     first-seen order, matching single-id rendering) is emitted. The anchor is
-    dropped only when none of its ids resolve.
+    dropped only when none of its ids resolve. With ``spans_out`` (invariant 231)
+    each rendered anchor adds one span ``{claim_ids, start, end}`` over its markers
+    in the output, carrying every id of the anchor.
     """
+    shift = 0
 
     def replace(match: re.Match) -> str:
+        nonlocal shift
         lead = match.group(1)  # the captured leading space, if any
+        claim_ids = _split_claim_ids(match.group(2))
         indices: list[int] = []
         seen: set[int] = set()
-        for claim_id in _split_claim_ids(match.group(2)):
+        for claim_id in claim_ids:
             for index in claim_to_indices.get(claim_id, ()):
                 if index not in seen:
                     seen.add(index)
                     indices.append(index)
         if not indices:
             logging.warning("Dropping unresolved claim anchor %s", match.group(2))
-            return ""  # drop the anchor and its leading space (no double space)
-        return lead + " ".join(f"[ID:{index}]" for index in indices)
+            rendered = ""  # drop the anchor and its leading space (no double space)
+        else:
+            rendered = lead + " ".join(f"[ID:{index}]" for index in indices)
+            if spans_out is not None:
+                start = match.start() + shift
+                spans_out.append({"claim_ids": tuple(claim_ids), "start": start + len(lead), "end": start + len(rendered)})
+        shift += len(rendered) - (match.end() - match.start())
+        return rendered
 
     return _CLAIM_ANCHOR_STRIP_RE.sub(replace, answer)
+
+
+def _strip_residual_anchors(text: str, spans: list[dict[str, Any]]) -> str:
+    """Strip any residual ``{{CLAIM:cN}}`` anchor (same text as ``_CLAIM_ANCHOR_STRIP_RE.sub("", text)``) and move
+    ``spans`` so they index the stripped text (invariant 231: spans are computed on the final text)."""
+    removed: list[tuple[int, int]] = []
+
+    def _drop(match: re.Match) -> str:
+        removed.append((match.start(), match.end()))
+        return ""
+
+    stripped = _CLAIM_ANCHOR_STRIP_RE.sub(_drop, text)
+    if removed:
+        def _moved(offset: int) -> int:
+            return offset - sum(min(end, offset) - start for start, end in removed if start < offset)
+
+        for span in spans:
+            span["start"], span["end"] = _moved(int(span["start"])), _moved(int(span["end"]))
+    return stripped
 
 
 def _lexical_indices_for_claim_records(
@@ -893,16 +1195,20 @@ def _anchor_verdicts_to_evidence(
     verdicts: tuple[ClaimAttributionVerdict, ...],
     claims: list[dict[str, Any]],
     evidence_ledger: EvidenceLedger | None,
+    claim_views: Mapping[str, EvidenceLedger] | None = None,
 ) -> tuple[ClaimAttributionVerdict, ...]:
+    """With ``claim_views`` (invariant 231, A1d) a claim's distinctive phrase is searched in its view only."""
     if not isinstance(evidence_ledger, EvidenceLedger) or not evidence_ledger.records:
         return verdicts
-    evidence_streams = _evidence_token_streams(evidence_ledger)
-    if len(evidence_streams) < 2:
+    whole_streams = _evidence_token_streams(evidence_ledger)
+    if claim_views is None and len(whole_streams) < 2:
         return verdicts
     claim_text_by_id = {str(claim.get("claim_id")): str(claim.get("text") or "") for claim in claims}
     corrected: list[ClaimAttributionVerdict] = []
     for verdict in verdicts:
-        if verdict.status == "supported" and verdict.replacement_indices:
+        view = (claim_views or {}).get(verdict.claim_id)
+        evidence_streams = _evidence_token_streams(view) if view is not None else whole_streams
+        if verdict.status == "supported" and verdict.replacement_indices and len(evidence_streams) >= 2:
             anchor = _distinctive_anchor_index(
                 claim_text_by_id.get(verdict.claim_id, ""),
                 evidence_streams,
@@ -936,8 +1242,15 @@ async def attribute_answer_claims(
     max_tokens: int,
     timeout_seconds: float | int | str | None = None,
     require_attribution: bool = False,
+    unit_of_record: Mapping[int, str] | None = None,
 ) -> EntailmentAttributionResult:
-    """Use a model to validate claim-local citation IDs, with lexical fallback."""
+    """Use a model to validate claim-local citation IDs, with lexical fallback.
+
+    Invariant 231 (A1d, RFC §4.5): evidence records go whole, grouped by unit (``unit_of_record``: evidence index
+    → unit id; ``None`` → each record its own unit), into as many consecutive calls as the request budget
+    (``max_tokens`` minus the call's output reserve, over the whole request) needs; every call carries every
+    claim. Verdicts are reduced per claim and each claim's override and alignment search its view.
+    """
     lexical = align_citations_to_claims(answer, evidence_ledger)
     has_ledger = isinstance(evidence_ledger, EvidenceLedger) and bool(evidence_ledger.records)
 
@@ -1007,69 +1320,91 @@ async def attribute_answer_claims(
     if not claims:
         return EntailmentAttributionResult(answer, citation_indices_in_answer(answer), (), fallback_used=False)
 
-    evidence = _evidence_records(evidence_ledger)
-    evidence, trimmed = _trim_evidence_for_prompt(evidence, token_budget=max(0, int(max_tokens or 0) // 2))
-    if trimmed:
-        logging.warning("Citation attribution evidence text trimmed by token budget")
-    prompt = PROMPT_JINJA_ENV.from_string(CITATION_ATTRIBUTION_PROMPT).render(
-        claims_json=json.dumps(
-            [
-                {
-                    "claim_id": claim["claim_id"],
-                    "text": claim["text"],
-                    "current_citation_indices": claim["current_citation_indices"],
-                }
-                for claim in claims
-            ],
-            ensure_ascii=False,
-            indent=2,
-        ),
-        evidence_json=json.dumps(evidence, ensure_ascii=False, indent=2),
+    claims_json = _attribution_claims_json(claims)
+    request_budget = int(max_tokens or 0) - _ATTRIBUTION_OUTPUT_TOKENS
+    if _attribution_request_tokens(claims_json, []) > request_budget:
+        logging.warning(
+            "unit:attribution_overflow: %d claims and the attribution template exceed the request budget %d; "
+            "model not called, lexical fallback (invariant 231)",
+            len(claims),
+            request_budget,
+        )
+        return _lexical_fallback()
+
+    units = _attribution_units(evidence_ledger, unit_of_record)
+    calls = _pack_attribution_calls(
+        units,
+        _evidence_records(evidence_ledger),
+        lambda entries: _attribution_request_tokens(claims_json, [payload for _, payload in entries]) <= request_budget,
     )
+    rank_of_index: dict[int, int] = {}
+    for rank, positions in enumerate(units):
+        for position in positions:
+            rank_of_index.setdefault(evidence_ledger.records[position].index, rank)
+    if len(calls) > 1:
+        logging.info("Citation attribution: %d records in %d calls (invariant 231)", len(evidence_ledger.records), len(calls))
     timeout = _timeout_seconds(
         timeout_seconds,
         "CITATION_ATTRIBUTION_TIMEOUT_SECONDS",
         _CITATION_ATTRIBUTION_TIMEOUT_SECONDS,
     )
-    try:
-        raw = await asyncio.wait_for(
-            chat_mdl.async_chat(
-                prompt,
-                [{"role": "user", "content": "Attribute claims."}],
-                {"temperature": 0.0, "max_tokens": 512},
-            ),
-            timeout=timeout,
-        )
-        verdicts = _parse_attribution_response(raw)
-        if not verdicts:
-            raise ValueError("empty attribution verdict")
-    except (asyncio.TimeoutError, TimeoutError):
-        logging.warning("Citation attribution timed out after %ss; using lexical fallback", timeout)
+    per_call: list[tuple[ClaimAttributionVerdict, ...] | None] = []
+    for ordinal, call in enumerate(calls, start=1):
+        try:
+            raw = await asyncio.wait_for(
+                chat_mdl.async_chat(
+                    _attribution_prompt(claims_json, [payload for _, payload in call]),
+                    _attribution_messages(),
+                    {"temperature": 0.0, "max_tokens": _ATTRIBUTION_OUTPUT_TOKENS},
+                ),
+                timeout=timeout,
+            )
+            call_verdicts = _parse_attribution_response(raw)
+            if not call_verdicts:
+                raise ValueError("empty attribution verdict")
+            per_call.append(call_verdicts)
+        except (asyncio.TimeoutError, TimeoutError):
+            logging.warning("Citation attribution call %d/%d timed out after %ss", ordinal, len(calls), timeout)
+            per_call.append(None)
+        except Exception as exc:
+            logging.warning("Citation attribution call %d/%d failed: %s", ordinal, len(calls), exc)
+            per_call.append(None)
+    if all(call_verdicts is None for call_verdicts in per_call):
+        logging.warning("Citation attribution: every call failed; using lexical fallback")
         return _lexical_fallback()
-    except Exception as exc:
-        logging.warning("Citation attribution failed; using lexical fallback: %s", exc)
-        return _lexical_fallback()
+
+    verdicts, view_positions = _reduce_attribution_verdicts(
+        per_call,
+        [frozenset(position for position, _ in call) for call in calls],
+        rank_of_index,
+        [frozenset(evidence_ledger.records[position].index for position, _ in call) for call in calls],
+    )
+    claim_views = {
+        claim_id: EvidenceLedger(tuple(evidence_ledger.records[position] for position in sorted(positions)))
+        for claim_id, positions in view_positions.items()
+    }
 
     # Respect the grounder's visual association: if the entailment mis-mapped a claim
     # whose distinctive phrase uniquely lives in another evidence record, correct it.
     # Defensive: a flaw in the lexical anchor must never crash attribution (which would
     # blank the whole answer) — fall back to the entailment verdicts as-is.
     try:
-        verdicts = _anchor_verdicts_to_evidence(verdicts, claims, evidence_ledger)
+        verdicts = _anchor_verdicts_to_evidence(verdicts, claims, evidence_ledger, claim_views)
     except Exception:
         logging.exception("Lexical-anchor verdict override failed; using entailment verdicts as-is")
 
+    rendered_spans: list[dict[str, Any]] = []
     if anchor_mode:
         claim_to_indices = {
             verdict.claim_id: verdict.replacement_indices
             for verdict in verdicts
             if verdict.status == "supported" and verdict.replacement_indices
         }
-        attributed_answer = render_attributed_answer(answer, claim_to_indices)
+        attributed_answer = render_attributed_answer(answer, claim_to_indices, spans_out=rendered_spans)
     elif derived_mode:
-        attributed_answer = _apply_attribution_verdicts(answer, verdicts, claims)
+        attributed_answer = _apply_attribution_verdicts(answer, verdicts, claims, spans_out=rendered_spans)
     else:
-        attributed_answer = _apply_attribution_verdicts(answer, verdicts)
+        attributed_answer = _apply_attribution_verdicts(answer, verdicts, spans_out=rendered_spans)
     # Defensive: strip any residual ``{{CLAIM:cN}}`` anchors the answer
     # model may have emitted alongside ``[ID:N]`` markers. Rule W in the
     # answer prompt instructs the model to use anchors *instead of*
@@ -1081,11 +1416,15 @@ async def attribute_answer_claims(
     # anchors would leak into the user-visible answer text. Stripping
     # is safe in both branches: in anchor_mode the renderer already
     # replaced known anchors, so anything left is either unresolved
-    # (no supporting verdict) or a malformed anchor.
-    attributed_answer = _CLAIM_ANCHOR_STRIP_RE.sub("", attributed_answer)
+    # (no supporting verdict) or a malformed anchor. The strip moves the
+    # rendered spans so they index the final text (invariant 231).
+    attributed_answer = _strip_residual_anchors(attributed_answer, rendered_spans)
     # Unsupported claims do not get auto-deleted here. The lexical pass may
     # still repair a clearly wrong ID, while ambiguous claims remain unchanged.
-    aligned = align_citations_to_claims(attributed_answer, evidence_ledger)
+    # Each rendered marker searches its claims' views; any other marker the whole ledger.
+    aligned = align_citations_to_claims(
+        attributed_answer, evidence_ledger, claim_views=claim_views, rendered_spans=rendered_spans
+    )
     return EntailmentAttributionResult(
         aligned.answer,
         aligned.cited_indices,

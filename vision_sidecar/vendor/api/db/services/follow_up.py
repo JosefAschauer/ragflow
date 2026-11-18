@@ -29,6 +29,7 @@ import logging
 import re
 from typing import Any
 
+from api.db.services.evidence_units import SCORE_KEYS, membership_map, prior_units
 from api.db.services.reference_payload import chunk_is_visual_artifact, sanitize_chunk_for_persistence
 from common.token_utils import num_tokens_from_string
 from api.db.services.vision_pipeline import (
@@ -40,10 +41,15 @@ from api.db.services.vision_pipeline import (
     _salient_query_terms,
 )
 from rag.prompts.generator import (
+    KNOWLEDGE_SEPARATOR,
+    PROMPT_JINJA_ENV,
+    _split_evidence_units,
     classify_follow_up_intent,
     plan_follow_up_turn,
     retrieval_query_rewrite,
 )
+from rag.prompts.template import load_prompt
+from rag.utils.sections import SECTION_GROUP_KEY
 from rag.utils.sparse_vector import get_sparse_embedding_model
 from rag.utils.vision_rag import is_navigation_chunk
 
@@ -373,7 +379,12 @@ class EvidenceLedger:
         for pos, match in enumerate(matches):
             start = match.end()
             end = matches[pos + 1].start() if pos + 1 < len(matches) else len(indexed_evidence)
-            text = _normalize_text((indexed_evidence or "")[start:end])
+            body = (indexed_evidence or "")[start:end]
+            # The merge (`_merge_grounded_parts`) joins evidence units with KNOWLEDGE_SEPARATOR: it ends the slice
+            # before the next header and is no part of this record's text.
+            if body.endswith(KNOWLEDGE_SEPARATOR):
+                body = body[:-len(KNOWLEDGE_SEPARATOR)]
+            text = _normalize_text(body)
             index = int(match.group(1))
             # P13 (2026-05-22): three accepted header shapes — Image slot
             # (with optional page), Page, Text. Normalize all of them to
@@ -713,14 +724,15 @@ def _normalize_prior_entity_ref(raw_ref: Any) -> PriorEntityRef | None:
 
 def _planner_prior_turn_summary(prior_turn_state: dict | None) -> dict[str, Any]:
     prior_turn_state = prior_turn_state or {}
+    _, units_summary, excerpts = evidence_units_projection(prior_turn_state)  # S-D D7, O-x: unbudgeted (RC-111)
     summary = {
         "mode": _normalize_text(prior_turn_state.get("mode") or "fresh"),
         "selection_mode": _normalize_text(prior_turn_state.get("selection_mode") or "ranked"),
         "selected_doc_ids": _dedupe_strings(prior_turn_state.get("selected_doc_ids")),
         "selected_image_ids": _dedupe_strings(prior_turn_state.get("selected_image_ids")),
         "selected_labels": deepcopy(prior_turn_state.get("selected_labels") or []),
-        "evidence_summary": _normalize_text(prior_turn_state.get("evidence_summary")),
-        "used_excerpts": _normalize_text(prior_turn_state.get("used_excerpts")),
+        "evidence_summary": _normalize_text(units_summary),
+        "used_excerpts": _normalize_text(excerpts),
     }
     evidence_ledger = deepcopy(prior_turn_state.get("evidence_ledger") or [])
     if evidence_ledger:
@@ -728,18 +740,149 @@ def _planner_prior_turn_summary(prior_turn_state: dict | None) -> dict[str, Any]
     return summary
 
 
-def _cited_or_selected_chunks(
-    selected_chunks: list[dict],
-    cited_indices: list[int] | set[int] | tuple[int, ...] | None,
-) -> list[dict]:
-    """Chunks the answer cited, falling back to the full selected set.
+def _cited_positions(selected_chunks: list[dict], cited_indices) -> set[int]:
+    """Citation indices index into the prompt chunk order, which is the order of ``selected_chunks`` as passed to
+    ``build_turn_state``."""
+    return {int(i) for i in (cited_indices or []) if str(i).strip().isdigit() and 0 <= int(i) < len(selected_chunks)}
 
-    Citation indices index into the prompt chunk order, which is the order of
-    ``selected_chunks`` as passed to ``build_turn_state``.
-    """
-    indices = sorted({int(i) for i in (cited_indices or []) if str(i).strip().isdigit()})
-    cited = [selected_chunks[i] for i in indices if 0 <= i < len(selected_chunks)]
-    return cited or selected_chunks
+
+_PRIOR_SECTION_UNIT_HEADER = load_prompt("prior_section_unit_header")
+_EVIDENCE_BLOCK_HEADER = re.compile(r"\[Evidence\s+\d+")
+# the knowledge separator as `load_prior_turn_state`'s whitespace normalisation leaves it between persisted blocks
+_PRIOR_UNIT_JOIN = f" {_normalize_text(KNOWLEDGE_SEPARATOR)} "
+
+
+def _chunk_summary_text(chunk: dict) -> str:
+    return _normalize_text(chunk.get("vision_expansion") or chunk.get("content_with_weight") or chunk.get("content"))
+
+
+def _chunk_units(chunks: list[dict]) -> list[list[tuple[int, dict]]]:
+    """Invariant 231 (S-D): the persisted chunks as units, by `SECTION_GROUP_KEY` value (the membership map), in
+    order of each unit's first chunk; an unkeyed chunk is its own unit. Members are `(position, chunk)`."""
+    units: list[list[tuple[int, dict]]] = []
+    by_key: dict[str, list[tuple[int, dict]]] = {}
+    for pos, chunk in enumerate(chunks or []):
+        if not isinstance(chunk, dict):
+            continue
+        key = chunk.get(SECTION_GROUP_KEY)
+        if not key:
+            units.append([(pos, chunk)])
+        elif key in by_key:
+            by_key[key].append((pos, chunk))
+        else:
+            by_key[key] = [(pos, chunk)]
+            units.append(by_key[key])
+    return units
+
+
+def _is_group(members: list[tuple[int, dict]]) -> bool:
+    return bool(members) and bool(members[0][1].get(SECTION_GROUP_KEY))
+
+
+def _prior_unit_header(members: list[dict]) -> str:
+    """The persisted state keeps no section manifest, so a prior group is named by its document, pages and member
+    count (the section title is not persisted)."""
+    pages = dict.fromkeys(p for chunk in members if (p := _chunk_page_num(chunk)) is not None)  # reading order
+    first = members[0] if members else {}
+    return _normalize_text(PROMPT_JINJA_ENV.from_string(_PRIOR_SECTION_UNIT_HEADER).render(
+        document=_normalize_text(first.get("docnm_kwd") or first.get("document_name")),
+        pages=", ".join(str(p) for p in pages), count=len(members)))
+
+
+def _summarize_units(chunks: list[dict], max_chars: int = 600) -> str:
+    """Invariant 231 (S-D, D5 `summary`): `_summarize_chunks`' 600-character budget shared over the first 3 UNITS.
+    A group is named by its header and cut at a sentence boundary; a singleton keeps today's rule. With no group
+    among the first 3 units it is `_summarize_chunks(chunks)` byte for byte."""
+    units = _chunk_units(chunks)
+    if not any(_is_group(members) for members in units[:3]):
+        return _summarize_chunks(chunks, max_chars)
+    texts = []
+    remaining = max_chars
+    for members in units[:3]:
+        if not _is_group(members):
+            text = _chunk_summary_text(members[0][1])
+            if not text:
+                continue
+            if len(text) > remaining:
+                text = text[: max(remaining - 3, 0)].rstrip() + "..."
+        else:
+            parts = [t for _, chunk in members if (t := _chunk_summary_text(chunk))]
+            if not parts:
+                continue
+            header = _prior_unit_header([chunk for _, chunk in members])
+            text = f"{header} {' '.join(parts)}"
+            if len(text) > remaining:
+                text = header if len(header) <= remaining else header[: max(remaining - 3, 0)].rstrip() + "..."
+                for sentence in _split_evidence_units("\n\n".join(parts)):
+                    candidate = f"{text} {sentence}"
+                    if len(candidate) > remaining:
+                        break
+                    text = candidate
+        texts.append(text)
+        remaining -= len(text)
+        if remaining <= 0:
+            break
+    return "\n\n".join(texts)
+
+
+def _view_unit(gid: str, kind: str, members: list[dict], text: str) -> dict[str, Any]:
+    pages = dict.fromkeys(p for chunk in members if (p := _chunk_page_num(chunk)) is not None)
+    first = members[0] if members else {}
+    return {"gid": gid, "kind": kind,
+            "title": _normalize_text(first.get("docnm_kwd") or first.get("document_name")),
+            "pages": list(pages), "member_ids": [_chunk_id(chunk) or "" for chunk in members], "text": text}
+
+
+def _render_units(view: list[dict[str, Any]]) -> str:
+    return _PRIOR_UNIT_JOIN.join(unit["text"] for unit in view if unit["text"])
+
+
+def _units_projection(*, chunks: list[dict], cited_indices, used_excerpts: str, ledger) -> tuple[list | None, str]:
+    """D5's view and `excerpts` rendering. A grounded excerpt (`[Evidence N]` headers) joins its blocks to their
+    units through the ledger's chunk id (`prior_units`); uncompacted, `excerpts` IS the persisted string. A text
+    turn's view is formed from the WHOLE selection first, then the units with any cited member are kept whole (sol
+    F1); with nothing cited there is no view and the persisted string stands (O-v, sol F2)."""
+    excerpts = _normalize_text(used_excerpts)
+    if _EVIDENCE_BLOCK_HEADER.search(excerpts):
+        by_id = {cid: chunk for chunk in chunks if isinstance(chunk, dict) and (cid := _chunk_id(chunk))}
+        view = []
+        for label, blocks in prior_units(excerpts, ledger, chunks):
+            ids = [] if label.startswith("unmapped:") else label.split(",")
+            members = [by_id[i] for i in ids if i in by_id]
+            kind = "unmapped" if not ids else ("group" if any(m.get(SECTION_GROUP_KEY) for m in members) else "singleton")
+            view.append(_view_unit(label, kind, members, _normalize_text(_PRIOR_UNIT_JOIN.join(blocks))))
+        return view, excerpts
+    cited = _cited_positions(chunks, cited_indices)
+    if not cited:
+        return None, excerpts
+    view = []
+    for members in _chunk_units(chunks):
+        if not cited.intersection(pos for pos, _ in members):
+            continue
+        member_chunks = [chunk for _, chunk in members]
+        gid = str(member_chunks[0].get(SECTION_GROUP_KEY) or _chunk_id(member_chunks[0]) or f"index:{members[0][0]}")
+        text = " ".join(t for chunk in member_chunks if (t := _chunk_summary_text(chunk)))
+        view.append(_view_unit(gid, "group" if _is_group(members) else "singleton", member_chunks, text))
+    return view, _render_units(view)
+
+
+def _prior_summary(prior_turn_state: dict[str, Any]) -> str:
+    """D5 `summary`: what a summary reader read (`evidence_summary`, else a summary of the selection), with the
+    summary taken over units."""
+    return _normalize_text(prior_turn_state.get("evidence_summary")) or _summarize_units(
+        list(prior_turn_state.get("selected_chunks") or []))
+
+
+def evidence_units_projection(prior_turn_state: dict[str, Any] | None) -> tuple[list | None, str, str]:
+    """Invariant 231 (S-D, D5, O-u): the prior turn's evidence as units — `(view, summary, excerpts)`. Pure. The
+    view (`{gid, kind: group | singleton | unmapped, title, pages, member_ids, text}`) is only A5c's compaction
+    input; it is never stored in a context, a plan, a turn state or the planner summary (R4)."""
+    state = prior_turn_state or {}
+    chunks = [chunk for chunk in state.get("selected_chunks") or [] if isinstance(chunk, dict)]
+    view, excerpts = _units_projection(chunks=chunks, cited_indices=state.get("cited_indices"),
+                                       used_excerpts=state.get("used_excerpts") or "",
+                                       ledger=EvidenceLedger.from_turn_state(state))
+    return view, _prior_summary(state), excerpts
 
 
 def _summarize_chunks(chunks: list[dict], max_chars: int = 600) -> str:
@@ -815,7 +958,7 @@ def _build_legacy_turn_state(prior_reference: dict | None) -> dict[str, Any]:
         "cited_indices": [],
         "trace": {},
         "retrieval_scope": {"hard_doc_ids": [], "soft_doc_ids": []},
-        "evidence_summary": _summarize_chunks(raw_chunks),
+        "evidence_summary": _summarize_units(raw_chunks),
         "used_excerpts": "",
         "conversation_context": {},
     }
@@ -1058,17 +1201,61 @@ def _resolve_artifact_ref_chunks(artifact_refs: tuple[ArtifactRef, ...], chunks:
 
 
 def _merge_chunk_lists_local(primary: list[dict], secondary: list[dict]) -> list[dict]:
+    """First occurrence per `_chunk_identity` wins (position by the caller's order). Invariant 231 (S-D, D2): on a
+    duplicate where exactly ONE copy carries N1's `score_provenance: "prior"` mark, the kept copy takes the unmarked
+    (fresh) copy's scores, is marked `fresh` and carries the prior copy's `_carried`/`_pinned` tag. Both copies
+    marked (the reuse turn, O-w) or neither: the first occurrence, untouched."""
     merged = []
-    seen = set()
+    position: dict[Any, int] = {}
     for chunk in (primary or []) + (secondary or []):
         if not isinstance(chunk, dict):
             continue
         sig = _chunk_identity(chunk)
-        if sig in seen:
+        if sig not in position:
+            position[sig] = len(merged)
+            merged.append(deepcopy(chunk))
             continue
-        seen.add(sig)
-        merged.append(deepcopy(chunk))
+        kept = merged[position[sig]]
+        kept_prior = kept.get("score_provenance") == "prior"
+        if kept_prior == (chunk.get("score_provenance") == "prior"):
+            continue
+        fresh, prior = (chunk, kept) if kept_prior else (kept, chunk)
+        for key in SCORE_KEYS:
+            if key in fresh:
+                kept[key] = deepcopy(fresh[key])
+            else:
+                kept.pop(key, None)
+        for tag in ("_carried", "_pinned"):
+            if prior.get(tag):
+                kept[tag] = True
+        kept["score_provenance"] = "fresh"
     return merged
+
+
+def _unit_key(chunk: dict, member_of: dict[str, str]):
+    """S-D: a chunk's unit — its prior section group (membership map) or the chunk itself."""
+    cid = _chunk_id(chunk)
+    return ("unit", member_of[cid]) if cid and cid in member_of else _chunk_identity(chunk)
+
+
+def _unit_count(chunks: list[dict], member_of: dict[str, str]) -> int:
+    return len({_unit_key(chunk, member_of) for chunk in chunks if isinstance(chunk, dict)})
+
+
+def _admit_by_units(chunks: list[dict], member_of: dict[str, str], limit: int, *, prefix: int = 0) -> list[dict]:
+    """S-D (D1/D3): walking `chunks`, the count rises at a unit's first chunk; a chunk is kept iff its unit was met
+    within `limit` units; a chunk whose position lies within `prefix` (today's chunk slice) admits its unit too, so
+    the result is a superset of today's slice for every input. Nothing is cut inside an admitted unit and nothing
+    moves."""
+    admitted: set = set()
+    kept = []
+    for pos, chunk in enumerate(chunks):
+        key = _unit_key(chunk, member_of)
+        if key not in admitted and (len(admitted) < limit or pos < prefix):
+            admitted.add(key)
+        if key in admitted:
+            kept.append(chunk)
+    return kept
 
 
 def _mode_from_intent(intent: str) -> str:
@@ -1126,7 +1313,36 @@ def _conversation_context_token_count(context: dict[str, Any]) -> int:
         return num_tokens_from_string(str(context))
 
 
-def _compact_conversation_context(context: dict[str, Any], max_tokens: int) -> dict[str, Any]:
+def _pack_prior_units(units_view: list[dict[str, Any]], budget: int) -> str:
+    """Invariant 231 (S-D, D6, A5c): the prior evidence re-rendered from whole units packed in order into `budget`
+    tokens (exact fit allowed). The first GROUP unit that does not fit stops packing (D1(b)): it and every later unit
+    are `unit:not_sent`; a singleton or unmapped block that does not fit is trimmed to the remainder."""
+    kept: list[str] = []
+    for pos, unit in enumerate(units_view):
+        text = _normalize_text(unit.get("text"))
+        if not text:
+            continue
+        if num_tokens_from_string(_PRIOR_UNIT_JOIN.join(kept + [text])) <= budget:
+            kept.append(text)
+            continue
+        if unit.get("kind") == "group":
+            logging.info("prior context: section unit %s does not fit %d tokens; packing stops, %d unit(s) "
+                         "unit:not_sent (invariant 231, D1(b))", unit.get("gid"), budget, len(units_view) - pos)
+            break
+        allowance = budget - (num_tokens_from_string(_PRIOR_UNIT_JOIN.join(kept + [""])) if kept else 0)
+        while allowance > 0:  # the trim's "..." can tokenize across the cut; shrink until the whole string fits
+            trimmed = _trim_text_to_context_budget(text, allowance)
+            if not trimmed:
+                break  # nothing fits a smaller allowance either
+            if num_tokens_from_string(_PRIOR_UNIT_JOIN.join(kept + [trimmed])) <= budget:
+                kept.append(trimmed)
+                break
+            allowance -= 1
+    return _PRIOR_UNIT_JOIN.join(kept)
+
+
+def _compact_conversation_context(context: dict[str, Any], max_tokens: int, *,
+                                  units_view: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     try:
         max_tokens = int(max_tokens or _CONVERSATION_CONTEXT_DEFAULT_TOKENS)
     except (TypeError, ValueError):
@@ -1170,10 +1386,13 @@ def _compact_conversation_context(context: dict[str, Any], max_tokens: int) -> d
         compacted["running_summary"] = _trim_text_to_context_budget(summary, max_tokens // 3)
 
     if _conversation_context_token_count(compacted) > max_tokens:
-        compacted["evidence_summary"] = _trim_text_to_context_budget(
-            _normalize_text(compacted.get("evidence_summary")),
-            max(80, max_tokens // 4),
-        )
+        if units_view and any(unit["kind"] == "group" for unit in units_view):
+            compacted["evidence_summary"] = _pack_prior_units(units_view, max(80, max_tokens // 4))
+        else:
+            compacted["evidence_summary"] = _trim_text_to_context_budget(
+                _normalize_text(compacted.get("evidence_summary")),
+                max(80, max_tokens // 4),
+            )
         compacted["running_summary"] = _trim_text_to_context_budget(
             _normalize_text(compacted.get("running_summary")),
             max(120, max_tokens // 3),
@@ -1218,11 +1437,11 @@ def build_conversation_context(
             continue
         recent_messages.append({"role": role, "content": content})
 
-    evidence_summary = _normalize_text(
-        prior_turn_state.get("used_excerpts")
-        or prior_turn_state.get("evidence_summary")
-        or _summarize_chunks(list(prior_turn_state.get("selected_chunks") or []))
-    )
+    # Invariant 231 (S-D, D6/R4): the context holds only the projection's STRING; the view is compaction input.
+    units_view, units_summary, excerpts = evidence_units_projection(prior_turn_state)
+    evidence_summary = _normalize_text(excerpts or units_summary)
+    if not excerpts:
+        units_view = None
     anchor_text = " ".join(
         part
         for part in [
@@ -1242,7 +1461,7 @@ def build_conversation_context(
         "recent_messages": recent_messages,
         "active_terms": sorted(_salient_query_terms(_query_terms(anchor_text)))[:32],
     }
-    return _compact_conversation_context(context, max_tokens)
+    return _compact_conversation_context(context, max_tokens, units_view=units_view)
 
 
 def _conversation_context_anchor(context: dict[str, Any] | None) -> str:
@@ -1253,15 +1472,16 @@ def _conversation_context_anchor(context: dict[str, Any] | None) -> str:
 
 def _conversation_context_text(context: dict[str, Any] | None, prior_turn_state: dict[str, Any]) -> str:
     context = context if isinstance(context, dict) else {}
+    _, _, excerpts = evidence_units_projection(prior_turn_state)  # S-D D7: the projection, not the raw excerpt
     return _normalize_text(
         " ".join(
             [
                 _conversation_context_anchor(context),
                 _normalize_text(context.get("running_summary")),
                 _normalize_text(context.get("evidence_summary")),
-                _normalize_text(prior_turn_state.get("used_excerpts")),
+                excerpts,
                 _normalize_text(prior_turn_state.get("evidence_summary")),
-                _summarize_chunks(list(prior_turn_state.get("selected_chunks") or [])),
+                _summarize_units(list(prior_turn_state.get("selected_chunks") or [])),
             ]
         )
     )
@@ -1431,10 +1651,7 @@ def _fresh_plan_override_reason(
     previous_assistant = assistant_messages[-1] if assistant_messages else ""
     assistant_terms = _query_terms(previous_assistant)
 
-    evidence_summary = _normalize_text(
-        prior_turn_state.get("evidence_summary")
-        or _summarize_chunks(list(prior_turn_state.get("selected_chunks") or []))
-    )
+    evidence_summary = _prior_summary(prior_turn_state)  # S-D D7: summary over units
     evidence_terms = _query_terms(evidence_summary)
 
     query_overlap = max(_term_overlap_ratio(terms, previous_terms) for terms in query_variants)
@@ -1506,12 +1723,7 @@ def _short_query_introduces_new_topic(
     prior_terms: set[str] = set()
     for query in previous_queries:
         prior_terms |= _query_terms(query)
-    prior_terms |= _query_terms(
-        _normalize_text(
-            prior_turn_state.get("evidence_summary")
-            or _summarize_chunks(list(prior_turn_state.get("selected_chunks") or []))
-        )
-    )
+    prior_terms |= _query_terms(_prior_summary(prior_turn_state))  # S-D D7: summary over units
     return bool(salient_latest - prior_terms)
 
 
@@ -2025,6 +2237,7 @@ def resolve_plan_prior_chunks(
 ) -> list[dict]:
     ledger = EvidenceLedger.from_turn_state(prior_turn_state)
     selected_chunks = list(prior_turn_state.get("selected_chunks") or [])
+    _, member_of = membership_map(selected_chunks)
     stored_by_id: dict[str, dict] = {}
     for chunk in selected_chunks:
         chunk_id = _chunk_id(chunk)
@@ -2057,8 +2270,12 @@ def resolve_plan_prior_chunks(
                         matched.append(chunk)
                         if chunk_id:
                             seen.add(chunk_id)
-            cap = max(max_chunks, len(matched))
-        return [deepcopy(chunk) for chunk in matched[:cap]]
+            cap = max(max_chunks, _unit_count(matched, member_of))
+        # Invariant 231 (S-D, D1): the cap counts units, never cutting one (a superset of the first `cap` chunks);
+        # every copy is marked prior (O-s: values kept, unit readers treat it as unscored; O-w: the merge's
+        # discriminator), overwriting a persisted mark.
+        return [{**deepcopy(chunk), "score_provenance": "prior"}
+                for chunk in _admit_by_units(matched, member_of, cap)]
 
     if plan.artifact_refs and ledger.records:
         matched_records = ledger.resolve_artifact_refs(plan.artifact_refs)
@@ -2140,13 +2357,19 @@ def enforce_follow_up_prompt_candidates(
     prior_chunks = _prior_evidence_chunks(plan, prior_turn_state, max_chunks=max_chunks)
     if not prior_chunks:
         return list(prompt_candidates)
+    # Invariant 231 (S-D, D3): admission counts units (the prior turn's membership map), keeping today's chunk
+    # prefix as well (sol F3: id-less priors that collapse in the merge still count in today's limit).
+    _, member_of = membership_map(list(prior_turn_state.get("selected_chunks") or []))
+    prior_units_n = _unit_count(prior_chunks, member_of)
     if plan.carry_prior_to_prompt:
         _tag_prior_prompt_chunks(prior_chunks, pinned=False)
         merged = _merge_chunk_lists_local(list(prompt_candidates), prior_chunks)
-        return merged[: max_chunks + min(len(prior_chunks), 2)]
+        return _admit_by_units(merged, member_of, max_chunks + min(prior_units_n, 2),
+                               prefix=max_chunks + min(len(prior_chunks), 2))
     _tag_prior_prompt_chunks(prior_chunks, pinned=True)
     merged = _merge_chunk_lists_local(prior_chunks, list(prompt_candidates))
-    return merged[: max(max_chunks, len(prior_chunks))]
+    return _admit_by_units(merged, member_of, max(max_chunks, prior_units_n),
+                           prefix=max(max_chunks, len(prior_chunks)))
 
 
 def build_kbinfos_from_prior_state(
@@ -2252,14 +2475,18 @@ def build_turn_state(
             "hard_doc_ids": list(plan.hard_doc_ids),
             "soft_doc_ids": list(plan.soft_doc_ids),
         },
-        "evidence_summary": _summarize_chunks(selected_chunks),
+        "evidence_summary": _summarize_units(selected_chunks),
         # `used_excerpts` is "the evidence content this turn's answer actually
         # drew on" on EVERY answer path. The grounded path passes the refined
         # visual excerpts; when a turn answered from the text path (grounding
-        # unavailable or not requested) fall back to the chunks the answer
-        # cited so the next turn's planner still has a prior anchor instead
-        # of classifying every follow-up as `fresh`.
-        "used_excerpts": _normalize_text(used_excerpts) or _summarize_chunks(_cited_or_selected_chunks(selected_chunks, cited_indices)),
+        # unavailable or not requested) persist the whole text of the units the
+        # answer cited (invariant 231 S-D D8), or the selection's summary when
+        # nothing was cited (O-v), so the next turn's planner still has a prior
+        # anchor instead of classifying every follow-up as `fresh`.
+        "used_excerpts": _normalize_text(used_excerpts) or _normalize_text(
+            _units_projection(chunks=selected_chunks, cited_indices=cited_indices, used_excerpts="",
+                              ledger=ledger_obj)[1]
+            or _summarize_units(selected_chunks)),
         "reason": plan.reason,
         "conversation_context": deepcopy(conversation_context or plan.conversation_context or {}),
     }

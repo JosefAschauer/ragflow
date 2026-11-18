@@ -1,0 +1,103 @@
+test_the_bound_is_the_vendored_one (test_q1e3_prodbug.Fq19BoundTests.test_the_bound_is_the_vendored_one) ... /sidecar/test_q1e3_prodbug.py:1036: ResourceWarning: unclosed file <_io.TextIOWrapper name='/sidecar/vendor/rag/llm/rerank_model.py' mode='r' encoding='utf-8'>
+  source = open(os.path.join(HERE, "vendor", "rag", "llm", "rerank_model.py")).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_the_transformed_body_is_the_key_and_the_audit_is_served (test_q1e3_prodbug.Fq19ReplayTests.test_the_transformed_body_is_the_key_and_the_audit_is_served) ... ok
+test_without_the_flag_or_an_over_bound_image_nothing_is_transformed (test_q1e3_prodbug.Fq19ReplayTests.test_without_the_flag_or_an_over_bound_image_nothing_is_transformed) ... ok
+test_an_incomparable_case_counts_against_the_verdict (test_q1e3_prodbug.Fq19RowTests.test_an_incomparable_case_counts_against_the_verdict) ... ok
+test_apply_exemption_discounts_one_occurrence_per_qualifying_entry (test_q1e3_prodbug.Fq19RowTests.test_apply_exemption_discounts_one_occurrence_per_qualifying_entry) ... ok
+test_rows (test_q1e3_prodbug.Fq19RowTests.test_rows) ... ok
+test_the_p2_exemption_is_judged_on_r_alone (test_q1e3_prodbug.Fq19RowTests.test_the_p2_exemption_is_judged_on_r_alone) ... ok
+test_a_refused_image_without_text_drops_the_document_and_maps_indices (test_q1e3_prodbug.Fq19TransformTests.test_a_refused_image_without_text_drops_the_document_and_maps_indices) ... ok
+test_fq19_is_only_for_rerank_replay (test_q1e3_prodbug.Fq19TransformTests.test_fq19_is_only_for_rerank_replay) ... ok
+test_image_sizes_come_from_the_header (test_q1e3_prodbug.Fq19TransformTests.test_image_sizes_come_from_the_header) ... ok
+test_only_images_over_the_bound_are_removed (test_q1e3_prodbug.Fq19TransformTests.test_only_images_over_the_bound_are_removed) ... ok
+test_f20_1_a_reproduced_difference_is_reclassified (test_q1e3_prodbug.Fq20RowTests.test_f20_1_a_reproduced_difference_is_reclassified) ... ok
+test_f20_2_an_unexplained_difference_fails (test_q1e3_prodbug.Fq20RowTests.test_f20_2_an_unexplained_difference_fails) ... ok
+test_f20_3_a_content_difference_fails (test_q1e3_prodbug.Fq20RowTests.test_f20_3_a_content_difference_fails) ... ok
+test_f20_4_a_seed_probe_mismatch_fails (test_q1e3_prodbug.Fq20RowTests.test_f20_4_a_seed_probe_mismatch_fails) ... ok
+test_f20_5_a_non_highlight_difference_fails (test_q1e3_prodbug.Fq20RowTests.test_f20_5_a_non_highlight_difference_fails) ... ok
+test_f20_6_diagnostics_alone_never_pass (test_q1e3_prodbug.Fq20RowTests.test_f20_6_diagnostics_alone_never_pass) ... ok
+test_a_later_edit_of_any_copied_file_is_never_served_stale (test_q1e3_prodbug.OracleTests.test_a_later_edit_of_any_copied_file_is_never_served_stale) ... ok
+test_a_manifest_metadata_change_is_never_served_stale (test_q1e3_prodbug.OracleTests.test_a_manifest_metadata_change_is_never_served_stale) ... /sidecar/test_q1e3_prodbug.py:831: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-repo-959h9lcs/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  manifest = json.load(open(path))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/sidecar/test_q1e3_prodbug.py:837: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-out-jnv6jfe4/777759ddc4d61c7b/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  self.assertEqual(json.load(open(os.path.join(tree2, "manifest.json")))["source_head"], "f" * 40)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/sidecar/test_q1e3_prodbug.py:838: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-out-jnv6jfe4/777759ddc4d61c7b/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  stale = json.load(open(os.path.join(tree2, "manifest.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/sidecar/test_q1e3_prodbug.py:844: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-out-jnv6jfe4/777759ddc4d61c7b/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  self.assertEqual(json.load(open(os.path.join(tree3, "manifest.json")))["source_head"], "f" * 40)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_a_missing_fork_blob_refuses (test_q1e3_prodbug.OracleTests.test_a_missing_fork_blob_refuses) ... /sidecar/test_q1e3_prodbug.py:849: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-repo-fgmqmjh5/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  manifest = json.load(open(path))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_the_oracle_is_the_current_tree_with_the_fork_blobs (test_q1e3_prodbug.OracleTests.test_the_oracle_is_the_current_tree_with_the_fork_blobs) ... /sidecar/test_q1e3_prodbug.py:795: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/oracle-out-hoz3iq87/cbd450ebfe60a167/vision_sidecar/manifest.json' mode='r' encoding='utf-8'>
+  manifest = json.load(open(os.path.join(tree, "manifest.json")))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_the_production_harness_mounts_the_oracle_with_the_seed (test_q1e3_prodbug.OracleTests.test_the_production_harness_mounts_the_oracle_with_the_seed) ... ok
+test_a_split_label_reads_the_prod_rerun (test_q1e3_prodbug.P4ResultTests.test_a_split_label_reads_the_prod_rerun) ... ok
+test_one_label_reads_the_windowed_prod_side (test_q1e3_prodbug.P4ResultTests.test_one_label_reads_the_windowed_prod_side) ... ok
+test_n4a_equal_sets_pass (test_q1e3_prodbug.Pb3DataGateTests.test_n4a_equal_sets_pass) ... ok
+test_n4b_a_selected_row_with_a_vector_or_a_count_off_stops (test_q1e3_prodbug.Pb3DataGateTests.test_n4b_a_selected_row_with_a_vector_or_a_count_off_stops) ... ok
+test_n4c_set_differences_stop (test_q1e3_prodbug.Pb3DataGateTests.test_n4c_set_differences_stop) ... ok
+test_n4d_n3_failures_stop (test_q1e3_prodbug.Pb3DataGateTests.test_n4d_n3_failures_stop) ... ok
+test_n4e_a_per_phase_change_is_reported (test_q1e3_prodbug.Pb3DataGateTests.test_n4e_a_per_phase_change_is_reported) ... ok
+test_n4f_a_question_kwd_that_is_no_list_stops (test_q1e3_prodbug.Pb3DataGateTests.test_n4f_a_question_kwd_that_is_no_list_stops) ... ok
+test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected (test_q1e3_prodbug.Pb3DataGateTests.test_pb4_the_s2_scan_reads_compile_kwd_so_a_compiled_row_is_not_selected) ... ok
+test_the_counts_query_both_sides (test_q1e3_prodbug.Pb3DataGateTests.test_the_counts_query_both_sides) ... ok
+test_the_scan_uses_the_vendored_predicate (test_q1e3_prodbug.Pb3DataGateTests.test_the_scan_uses_the_vendored_predicate) ... ok
+test_n1a_equal_bodies_pass_and_an_extra_must_not_member_fails (test_q1e3_prodbug.Pb3GateATests.test_n1a_equal_bodies_pass_and_an_extra_must_not_member_fails) ... ok
+test_n1b_f_keeps_the_lab_keys (test_q1e3_prodbug.Pb3GateATests.test_n1b_f_keeps_the_lab_keys) ... ok
+test_n5a_text_dense_needs_exact_ids_and_scores (test_q1e3_prodbug.Pb3GateBTests.test_n5a_text_dense_needs_exact_ids_and_scores) ... ok
+test_n5b_routing (test_q1e3_prodbug.Pb3GateBTests.test_n5b_routing) ... ok
+test_n5c_s14_is_unclassified_drift (test_q1e3_prodbug.Pb3GateBTests.test_n5c_s14_is_unclassified_drift) ... ok
+test_n5d_the_boundary_rule (test_q1e3_prodbug.Pb3GateBTests.test_n5d_the_boundary_rule) ... ok
+test_n9a_a_proxy_without_a_selection_refuses_pb3 (test_q1e3_prodbug.Pb3LabProxyTests.test_n9a_a_proxy_without_a_selection_refuses_pb3) ... ok
+test_n9c_serve_refuses_a_selection_whose_sha256_differs (test_q1e3_prodbug.Pb3LabProxyTests.test_n9c_serve_refuses_a_selection_whose_sha256_differs) ... {"refused": "selection /tmp/q1e-test-1khckx3v/sel.json: sha256 f43a8f1e8860bae5deeb56266d55909d0247d282c836eab6b62c7fe6ef060eda, expected 0000000000000000000000000000000000000000000000000000000000000000"}
+ok
+test_n9d_p3_sets_pb3_only_on_production (test_q1e3_prodbug.Pb3LabProxyTests.test_n9d_p3_sets_pb3_only_on_production) ... ok
+test_n7a_the_clause_goes_into_the_leafs_own_must_not (test_q1e3_prodbug.Pb3ProxyTests.test_n7a_the_clause_goes_into_the_leafs_own_must_not) ... ok
+test_n7b_keys_stay_the_untouched_bodys (test_q1e3_prodbug.Pb3ProxyTests.test_n7b_keys_stay_the_untouched_bodys) ... ok
+test_n7c_every_kb_scope_gets_the_whole_selection (test_q1e3_prodbug.Pb3ProxyTests.test_n7c_every_kb_scope_gets_the_whole_selection) ... ok
+test_n7e_a_fusion_body_touches_only_the_dense_prefetch_and_s14_gets_it (test_q1e3_prodbug.Pb3ProxyTests.test_n7e_a_fusion_body_touches_only_the_dense_prefetch_and_s14_gets_it) ... ok
+test_n7g_other_bodies_are_untouched (test_q1e3_prodbug.Pb3ProxyTests.test_n7g_other_bodies_are_untouched) ... ok
+test_n9b_pb3_is_only_for_qdrant_record_with_exact (test_q1e3_prodbug.Pb3ProxyTests.test_n9b_pb3_is_only_for_qdrant_record_with_exact) ... ok
+test_n3_r1_different_p4_text_bodies_fail (test_q1e3_prodbug.Pb3RowTests.test_n3_r1_different_p4_text_bodies_fail) ... ok
+test_n3a_exercised_and_clean_is_an_asserted_deviation (test_q1e3_prodbug.Pb3RowTests.test_n3a_exercised_and_clean_is_an_asserted_deviation) ... ok
+test_n3c_a_lab_answer_holding_such_a_row_fails (test_q1e3_prodbug.Pb3RowTests.test_n3c_a_lab_answer_holding_such_a_row_fails) ... ok
+test_n3d_r4_recomputes_every_forwarded_body (test_q1e3_prodbug.Pb3RowTests.test_n3d_r4_recomputes_every_forwarded_body) ... ok
+test_n3e_nothing_exercised_passes (test_q1e3_prodbug.Pb3RowTests.test_n3e_nothing_exercised_passes) ... ok
+test_n3f_no_p4_text_query_is_unexercised (test_q1e3_prodbug.Pb3RowTests.test_n3f_no_p4_text_query_is_unexercised) ... ok
+test_n3g_a_correct_clause_plus_another_change_fails (test_q1e3_prodbug.Pb3RowTests.test_n3g_a_correct_clause_plus_another_change_fails) ... ok
+test_n8a_the_digests_reproduce_the_go_golden (test_q1e3_prodbug.Pb3SelectionTests.test_n8a_the_digests_reproduce_the_go_golden) ... /sidecar/test_q1e3_prodbug.py:438: ResourceWarning: unclosed file <_io.TextIOWrapper name='/internal/forkquery/labdata/textvectors_test.go' mode='r' encoding='utf-8'>
+  source = open(path, encoding="utf-8").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_n8b_a_bad_selection_refuses (test_q1e3_prodbug.Pb3SelectionTests.test_n8b_a_bad_selection_refuses) ... ok
+test_n8c_the_predicate_digest_follows_the_predicate_only (test_q1e3_prodbug.Pb3SelectionTests.test_n8c_the_predicate_digest_follows_the_predicate_only) ... /sidecar/test_q1e3_prodbug.py:481: ResourceWarning: unclosed file <_io.TextIOWrapper name='/sidecar/vendor/common/string_utils.py' mode='r' encoding='utf-8'>
+  source = open(pb.STRING_UTILS, encoding="utf-8").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_n8d_a_derived_selection_is_the_q6_schema_with_its_causes (test_q1e3_prodbug.Pb3SelectionTests.test_n8d_a_derived_selection_is_the_q6_schema_with_its_causes) ... ok
+test_n2a_a_bound_lab_only_document_scroll_is_downstream (test_q1e3_prodbug.S16Tests.test_n2a_a_bound_lab_only_document_scroll_is_downstream) ... ok
+test_n2a_a_markup_only_production_row_qualifies (test_q1e3_prodbug.S16Tests.test_n2a_a_markup_only_production_row_qualifies) ... ok
+test_n2a_aggregation_counts_the_s16_as_downstream (test_q1e3_prodbug.S16Tests.test_n2a_aggregation_counts_the_s16_as_downstream) ... ok
+test_n2a_the_scroll_leaves_before_positional_pairing (test_q1e3_prodbug.S16Tests.test_n2a_the_scroll_leaves_before_positional_pairing) ... ok
+test_n2b_variants_fail (test_q1e3_prodbug.S16Tests.test_n2b_variants_fail) ... ok
+test_v3_counts_compare_the_keys_as_recorded (test_q1e3_prodbug.S16Tests.test_v3_counts_compare_the_keys_as_recorded) ... ok
+test_the_harness_ready_frame_reports_the_seed_probe (test_q1e3_prodbug.SeedTests.test_the_harness_ready_frame_reports_the_seed_probe) ... /sidecar/test_q1e3_prodbug.py:890: ResourceWarning: unclosed file <_io.TextIOWrapper name='/sidecar/harness/q1e_prod_retrieval.py' mode='r' encoding='utf-8'>
+  source = open(os.path.join(HERE, "harness", "q1e_prod_retrieval.py")).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_the_startup_record_carries_the_seed_probe (test_q1e3_prodbug.SeedTests.test_the_startup_record_carries_the_seed_probe) ... ok
+
+----------------------------------------------------------------------
+Ran 67 tests in 10.725s
+
+OK

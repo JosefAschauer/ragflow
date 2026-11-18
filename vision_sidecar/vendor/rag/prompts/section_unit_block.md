@@ -1,0 +1,1 @@
+Section unit{% if title %}: {{ title }}{% endif %}{% if number %} ({{ number }}){% endif %}{% if pages %}, pages {{ pages }}{% endif %}. The {{ count }} evidence blocks that follow are this one section of the document, in reading order; cite each block by its own ID.

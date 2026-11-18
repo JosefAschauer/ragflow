@@ -141,7 +141,23 @@ def test_h1_only_pdf_and_visual_documents_have_page_images(monkeypatch):
 
 # ---- the production callers pass the set ----
 
-@pytest.mark.parametrize("caller", ["_prompt_image_ids", "_prompt_image_data_uris_with_specs"])
+def test_c1_unit_enumeration_passes_the_documents_with_page_images(monkeypatch):
+    """The delivery caller (invariant 231, B2b-2b: every grounding route enumerates through `enumerate_unit_specs`;
+    `async_chat` reads the set once per turn with `_page_image_doc_ids_for_chunks`) hands the set to the builder."""
+    seen = {}
+
+    def build(chunks, **kwargs):
+        seen["page_image_doc_ids"] = kwargs.get("page_image_doc_ids")
+        return []
+
+    monkeypatch.setattr(vp, "_build_prompt_image_specs", build)
+    chunks = [_region("epub-1", 360, "epub-crop-360"), _region("pdf-1", 288, "pdf-crop-288")]
+    vp.enumerate_unit_specs(chunks, units=[], page_clause=True, payloads={}, page_image_doc_ids={"pdf-1"},
+                            page_frames={}, query_terms=None, prefer_source_chunk_crops=True)
+    assert seen == {"page_image_doc_ids": {"pdf-1"}}
+
+
+@pytest.mark.parametrize("caller", ["_prompt_image_ids"])
 def test_c1_callers_pass_the_documents_with_page_images(monkeypatch, caller):
     seen = {}
 
@@ -160,7 +176,9 @@ def test_c1_callers_pass_the_documents_with_page_images(monkeypatch, caller):
     monkeypatch.setattr(vp, "_page_image_doc_ids", page_docs)
     monkeypatch.setattr(vp, "_build_prompt_image_specs", build)
     chunks = [_region("epub-1", 360, "epub-crop-360"), _region("pdf-1", 288, "pdf-crop-288")]
-    asyncio.run(getattr(vp, caller)(chunks, max_images=2, tenant_ids=["t"], kb_ids=["kb-1"],
+    # Invariant 231 (P4): the preflight takes no image bound.
+    bound = {} if caller == "_prompt_image_ids" else {"max_images": 2}
+    asyncio.run(getattr(vp, caller)(chunks, **bound, tenant_ids=["t"], kb_ids=["kb-1"],
                                     prefer_source_chunk_crops=True))
     assert seen == {"doc_ids": ["epub-1", "pdf-1"], "page_image_doc_ids": {"pdf-1"}}
 

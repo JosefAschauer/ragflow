@@ -1,0 +1,18 @@
+test_chunk_mode_tokenises_the_title_in_the_task_language (test_canonical_index_language.ChunkModeLanguageTests.test_chunk_mode_tokenises_the_title_in_the_task_language) ... ok
+test_a_fresh_index_process_is_english (test_canonical_index_language.LanguageAdapterTests.test_a_fresh_index_process_is_english) ... ok
+test_an_absent_language_resets_to_english_as_the_fork (test_canonical_index_language.LanguageAdapterTests.test_an_absent_language_resets_to_english_as_the_fork) ... ok
+test_an_unsupported_language_tokenises_in_english (test_canonical_index_language.LanguageAdapterTests.test_an_unsupported_language_tokenises_in_english) ... ok
+test_sparse_follows_the_task_language (test_canonical_index_language.LanguageAdapterTests.test_sparse_follows_the_task_language) ... ok
+test_text_lexical_follows_the_task_language (test_canonical_index_language.LanguageAdapterTests.test_text_lexical_follows_the_task_language) ... ok
+test_the_fixture_is_german_and_its_vectors_differ_by_language (test_canonical_index_language.LanguageAdapterTests.test_the_fixture_is_german_and_its_vectors_differ_by_language) ... ok
+test_the_language_is_set_before_embedding (test_canonical_index_language.LanguageAdapterTests.test_the_language_is_set_before_embedding) ... ok
+test_an_empty_range_sets_no_language (test_canonical_index_language.SetterTests.test_an_empty_range_sets_no_language) ... ok
+test_the_refactored_executor_tokenises_with_a_language_only_in_artifact_enrichment (test_canonical_index_language.SetterTests.test_the_refactored_executor_tokenises_with_a_language_only_in_artifact_enrichment) ... ok
+test_the_task_language_is_set_once_before_embedding (test_canonical_index_language.SetterTests.test_the_task_language_is_set_once_before_embedding) ... ok
+test_the_task_setters_are_index_mode_and_chunk_mode (test_canonical_index_language.SetterTests.test_the_task_setters_are_index_mode_and_chunk_mode) ... ok
+test_the_vendored_setters_are_the_forks_known_ones (test_canonical_index_language.SetterTests.test_the_vendored_setters_are_the_forks_known_ones) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 157.762s
+
+OK
