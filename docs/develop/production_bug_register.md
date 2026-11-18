@@ -2906,7 +2906,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - The 11 answers over 15k chars are not loops: zlib 0.117-0.41, against 0.029-0.038 for the known loops.
       - Not covered: abandoned turns and the deltas users saw live.
   - Lab relevance: the lab's answer path (vision sidecar) carries the same functions.
-  - Production status: open. Design is next, under the no-numeric-cap rule.
+  - **Production status: fixed and deployed 2026-11-18** (fork `5077773b8`, invariant 242; reported by the ragflow_p1
+    session):
+    - Deploy: `ragflow_test` restarted 21:02:42Z and healthz answered 200 at 21:03:10Z. The visual_graph executor
+      was restarted. The server log has 0 ERROR or Traceback lines since then. A read-only smoke shows dialog
+      `844279ca` resolving to `OpenAI_APIChat`, with the guard active on the chat and stream paths.
+    - Fix: a structural detector stops the answer inside the model attempt. It looks for consecutive verbatim
+      copies, where the redundant part is at least the kept part and the primitive root passes the dedupe word floor.
+      There is no length cap.
+      - Only `OpenAI_APIChat` opts in, through a per-method capability check.
+      - 14 answer sites trim the answer and add a notice (`rag/prompts/section_note_units.md`, kind
+        `repetition_stopped`). A revision that loops is rejected as `revision_repetition`.
+      - Every Base stream now keeps the provider's status code for an error sent inside the stream
+        (`stream_reply_error`).
+    - Evidence: design `docs/develop/audits/prodbug_round4_20261025/design_RC144.md` in ragflow_p1 (sol r1 and r2
+      REJECT; R1-R9 binding; the operator chose option 1).
+      - Free control: 4 of 4 recorded loops fire (3.6k-13k kept of 57k-107k raw), and 0 of 1,147 stored messages
+        fire.
+      - 40 pins, 11 of 11 mutants killed, verify gate EXIT=0.
+    - Named limitations:
+      - The other adapters (CV, MWS, Google, Replicate, Baidu, LiteLLM) still run to the provider limit. The site
+        trim still applies to an exact repeated tail.
+      - The agent/tools path is not guarded.
+      - A runaway list of distinct items is not a repetition, so nothing stops it.
+    - Follow-ups found during the fix: RC-209, RC-210 and RC-211. RC-189 was observed again.
+  - Lab status: open. The lab answer path inherits the same functions (`Base._async_chat`/`_async_chat_streamly`,
+    `LLMBundle`, the dialog_service answer sites). Port the fork fix when the lab chooses to.
 - **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;
   fork answer path; pre-existing; not fixed):** the answer attributes a use or a link to an item that its cited evidence
   does not support. Examples, checked against the frozen prompt:
@@ -3838,6 +3863,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Safe, but it contradicts the schema comment.
   - Evidence: URL stripping verified by replay; the literal-text rendering is suspected.
   - Fix direction (open): a `urlTransform` that allows `data:image/*` on `img` only, or drop the schema exception.
+- **RC-209 (fork, pre-existing: the OpenAI-compatible SSE adapter drops decorate-time notices; found by sol (r1 F12)
+  during RC-144; reported by the ragflow_p1 session 2026-11-18):**
+  - Where: `api/apps/restful_apis/openai_api.py:150-202`.
+  - Bug: the adapter never sends the final decorated answer as `delta.content`. That answer appears only as
+    `final_content`, and only when references are requested.
+  - Failure scenario: with references off, every decorate-time notice is lost. That covers the faithfulness notice,
+    the unit suffix, and now `repetition_stopped`. Deltas already sent cannot be retracted.
+  - Production status: open.
+- **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
+  by the ragflow_p1 session 2026-11-18):**
+  - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
+  - Bug: the loop yields partial deltas, retries from the start without retracting them, then appends the error as a
+    delta.
+  - Failure scenario: the stream branch of dialog_service (`answer.final.stream`, solo and ask) shows partial text,
+    then the partial text again, then `**ERROR**`.
+  - The non-stream guarded attempt is not affected.
+  - Production status: open.
+- **RC-211 (fork, pre-existing: an outer-yield close finalizes the provider stream late; found by sol (r2 R8) during
+  RC-144; reported by the ragflow_p1 session 2026-11-18):**
+  - Where: `LLMBundle.async_chat_streamly_delta` and the inner `_async_chat_streamly`.
+  - Bug: a consumer, for example a client disconnect, can close the outer generator while it is suspended at an
+    outer yield. The inner generator owns the provider stream, and it finalizes only on a later event-loop tick.
+    Nothing waits for that close.
+  - A guard fire and a cancellation inside the attempt are deterministic.
+  - Fix direction (open): `contextlib.aclosing` at each forwarding layer.
+  - Production status: open.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.
@@ -3895,7 +3946,9 @@ ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
   cannot be imported from `api.db.services.document_service`; reported by the ragflow_p1 session 2026-11-17):** stub
   drift, the same with and without the RC-166 guard. Fix direction: point the test at the current module, or delete it
   if the behaviour moved. (Also fixed, for the record: the `_make_pkg_stub` dunder answer that stubbed torch for every
-  later test.)
+  later test.) Observed again by the ragflow_p1 session on 2026-11-18, during RC-144, with the same error
+  (`(unknown location)`). It is identical on a clean HEAD worktree, run alone or in a suite, and was not caused by
+  RC-144. Production status: open.
 - **RC-190 (fork data: the TCM Test dataset's `knowledgebase.embd_id` (2c388462…) points to a `tenant_llm` row of type
   `ocr` (MinerU), not an embedding model; reported by the ragflow_p1 session 2026-11-17; not chased):** Fix direction:
   trace how the id was written, and which embedding model the dataset's chunks were actually encoded with.
