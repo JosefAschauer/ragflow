@@ -2869,14 +2869,44 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Seen with the production prompt and no added block: 57,045 characters on the "Insomnia with moxibustion?" fixture
     (fork RFC `docs/develop/rfc_answer_scope_and_postprocessing.md` §12.5). More often under the unit T block: 4 of 21
     runs, 22k-107k characters (§13.4).
-  - RC-26 (penalties) does not explain it: the recorded `gen_conf` carries no penalty.
+  - RC-26 (penalties): the recorded `gen_conf` carries no penalty, but see the 2026-11-18 correction below. The
+    penalties are stripped, not absent.
   - Evidence: `ragflow_test:/tmp/eu_smoke/inv235/T_answers.json` (blinded ids A5823, A4097, A3045, A9097, key in
     `T_key.json`) and `R_answers.json` (the §12.5 no-block run).
   - Production reach unverified: the A/B harness calls the model directly (`LLMBundle.async_chat`), bypassing the
     streaming path, the post-processing, the faithfulness check and any dialog-level completion cap; the §12.5 57k
     loop came from the same harness. Whether a looped answer reaches a user in production is not measured.
-  - Open questions: completion cap or stop behaviour, provider route.
-  - Production status: open, not investigated.
+  - **Production reach, step 1 enumeration (reported by the ragflow_p1 session 2026-11-18):**
+    - Source: fork commit `2ba9a1147`, `docs/develop/audits/prodbug_round4_20261025/rc144_enumeration_20261118.md`.
+      Read-only probes, no model call. Sol r1 APPROVE WITH CHANGES, applied.
+    - **No completion cap is sent.**
+      - TCM Test uses `OpenAI_APIChat` (factory OpenAI-API-Compatible, OpenRouter base URL). Its `_clean_conf`
+        (`rag/llm/chat_model.py:1401-1417`) sends `max_tokens` only when `gen_conf` has one, and the dialog stores
+        none.
+      - Every recorded loop ends with `LENGTH_NOTIFICATION`, that is, the provider's `finish_reason=length`.
+      - Side note, not measured: on LiteLLMBase factories other than DeepSeek, `_clean_conf` (`:2361`) drops a
+        dialog's `max_tokens`.
+    - **Correction to the penalty line above.** The recorded `gen_conf` has no penalty because `strip_answer_penalties`
+      (`dialog_service.py:478`, RC-26) removes them for cited answers. The dialog stores frequency 0.5 and presence
+      0.5. That the strip raises loop risk is an untested hypothesis.
+    - **The production dedupe** (`_dedupe_repetitive_answer` plus `_sentences`, run in isolation) does not stop the
+      loops:
+      - The only production-prompt loop (§12.5 R #35, 57,045 chars, one item group repeated inline on a single line)
+        comes out unchanged (ratio 1.000).
+      - The T-block loops A5823, A4097 and A3045 shrink to 10-13% but keep 9k-13k chars.
+      - A9097 is a runaway list of distinct items, not exact repetition (zlib 0.177, no length notice, dedupe ratio
+        0.917).
+      - The faithfulness check judges the answer before dedupe (`answer_before_annotation`,
+        `dialog_service.py:3873`).
+    - **Delivery.** Streaming is suppressed only on multimodal turns that have the faithfulness check (or structured
+      attribution, or multiple windows) enabled (`:4172-4178`). Every other turn streams the raw deltas live until
+      the final event replaces them (web `logic-hooks.ts:375-381`). No live turn was traced.
+    - **Stored history** (prod DB, read-only):
+      - 0 of 1,147 assistant messages carry the length notice (875 in Conversation, 272 in API4Conversation).
+      - The 11 answers over 15k chars are not loops: zlib 0.117-0.41, against 0.029-0.038 for the known loops.
+      - Not covered: abandoned turns and the deltas users saw live.
+  - Lab relevance: the lab's answer path (vision sidecar) carries the same functions.
+  - Production status: open. Design is next, under the no-numeric-cap rule.
 - **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;
   fork answer path; pre-existing; not fixed):** the answer attributes a use or a link to an item that its cited evidence
   does not support. Examples, checked against the frozen prompt:
