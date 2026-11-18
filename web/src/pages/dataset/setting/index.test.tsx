@@ -314,6 +314,31 @@ it('treats Escape as No', async () => {
   expect(mockApply).not.toHaveBeenCalled();
 });
 
+it('treats Escape after a failure as No and clears the error', async () => {
+  mockApply.mockResolvedValueOnce(
+    response({ code: 409, message: 'Stop parsing first' }),
+  );
+  setup();
+  saveParserChanges();
+  const dialog = await screen.findByRole('alertdialog');
+  fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
+  await screen.findByRole('alert');
+  pressEscape(dialog);
+  await waitFor(() =>
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+  );
+  expect(mockApply).toHaveBeenCalledTimes(1);
+  // Reopen with another parser change (2 is now the saved value).
+  fireEvent.change(screen.getByLabelText('parser value'), {
+    target: { value: '3' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'knowledgeConfiguration.save' }),
+  );
+  await screen.findByRole('alertdialog');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
 it('applies once and keeps the dialog open while applying settings', async () => {
   let finishApply!: (value: ReturnType<typeof response>) => void;
   mockApply.mockReturnValue(
