@@ -1,0 +1,6 @@
+delete: {'code': 0, 'message': 'success'}
+list after: (404, 'Resource not found', 0)
+qdrant chunks_ collection: 404
+kb	0	NULL
+doc	0
+task	0

@@ -1,0 +1,23 @@
+PASS upload the PDF (0)
+pdf id: 842ef09c486a4347a72a868532d016a5
+parse: {'code': 0, 'message': 'success'}
+PASS parse accepted (0)
+doc 30f9d8d2bdf141f18270a0be36bf5835: ('COMPLETED', 1, 'Task completed.')
+PASS parse of 30f9d8d2bdf141f18270a0be36bf5835 succeeded (COMPLETED)
+PASS parse of 30f9d8d2bdf141f18270a0be36bf5835 has chunks (True)
+doc 842ef09c486a4347a72a868532d016a5: ('COMPLETED', 1, 'Task completed.')
+PASS parse of 842ef09c486a4347a72a868532d016a5 succeeded (COMPLETED)
+PASS parse of 842ef09c486a4347a72a868532d016a5 has chunks (True)
+query for 30f9d8d2bdf141f18270a0be36bf5835: The Zusanli point lies four finger-widths below the kneecap, one finger-width lateral
+PASS dataset search answers (30f9d8d2bdf141f18270a0be36bf5835) (0)
+PASS dataset search finds a chunk of 30f9d8d2bdf141f18270a0be36bf5835 (True)
+query for 842ef09c486a4347a72a868532d016a5: PDF 1: Purpose of RAGFlow RAGFlow is an open source Retrieval-Augmented Generation
+PASS dataset search answers (842ef09c486a4347a72a868532d016a5) (0)
+PASS dataset search finds a chunk of 842ef09c486a4347a72a868532d016a5 (True)
+--- snapshot diff (before -> after)
+1c1
+< chunks_ragflow_18ae692a25c011f0b40b0242ac140007_6c2e070eb49f4c1393a4b40569206f17	2	693f70dbae7fbf1d
+---
+> chunks_ragflow_18ae692a25c011f0b40b0242ac140007_6c2e070eb49f4c1393a4b40569206f17	4	693f70dbae7fbf1d
+pdf_id=842ef09c486a4347a72a868532d016a5
+FAILS=0

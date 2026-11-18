@@ -1,5 +1,30 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-18: ingestor recreated on unit 7b; P1 step 6 PASS; throwaway deleted; unit 7 P1 closed
+
+Evidence: `audits/unit7b_upstream_usable_20261117/p1_u7b/`: `p1_u7b_step6.sh`, `step6/p1_u7b_step6.out`,
+`step6/smoke.out`, `step6/delete.out`.
+
+- **Preflight (07:24Z):**
+  - The 15 `artifact_enrichment` rows had drained, so the operator's wait-or-recreate question no longer applied.
+  - Active `task` rows other than the 3 idle `visual_graph_due` markers: 0. Active `ingestion_task` rows: 0.
+- **Ingestor recreated:** it now runs binary `2d963c73…` with config md5 `c758612c…`, the same as api and admin.
+  Restarts 0.
+- **The queued txt `30f9d8d2…` had already failed on the pre-7b ingestor** at 01:41Z, with
+  `Tokenizer: encode title: api key is required`. That is the gap the 7b runtime seam closes.
+- **P1 step 6, FAILS=0:**
+  - the txt and one 2-page text PDF (`test/benchmark/test_docs/Doc1.pdf`) were parsed with the naive pipeline;
+  - both reached `COMPLETED` with chunks;
+  - `/datasets/:id/search`, queried with each document's first chunk text, returns a chunk of that document.
+  - Snapshot: only the throwaway's `chunks_` collection changed (2→4 points; config hash unchanged).
+- **Step 8:** smoke ready 5; TCM, Psychology, music and TCM-rerank each answer HTTP 200 with 30 chunks. Log scan 0/0/0.
+- **Throwaway `6c2e070e…` deleted:**
+  - code 0, and the list answers 404;
+  - the `chunks_…_6c2e070e…` collection answers 404;
+  - 0 knowledgebase, document and active task rows remain.
+- **Unit 7 P1 is closed.** Next: register items RC-191 and RC-192, then per-field lexical indexing for upstream
+  datasets.
+
 ## 2026-11-17: unit 7b merged (`0975ff3dc`, `51b52bb19`) and deployed to api and admin 22:50Z; P1 steps 2-5 PASS; ingestor not yet recreated
 
 Evidence: `audits/unit7b_upstream_usable_20261117/`:
