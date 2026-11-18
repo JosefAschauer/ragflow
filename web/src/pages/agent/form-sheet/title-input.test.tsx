@@ -1,3 +1,4 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { TitleInput } from './title-input';
 
@@ -25,9 +26,18 @@ const baseNode: any = {
   data: { label: 'Parser', name: 'My Parser' },
 };
 
+// The name tooltip (RAGFlowTooltip) needs the TooltipProvider that the app
+// root supplies in production.
+const renderTitle = (readOnly?: boolean) =>
+  render(
+    <TooltipProvider>
+      <TitleInput node={baseNode} readOnly={readOnly} />
+    </TooltipProvider>,
+  );
+
 describe('TitleInput', () => {
   it('renders an edit button that switches to editing mode when editable', () => {
-    render(<TitleInput node={baseNode} />);
+    renderTitle();
 
     expect(screen.getByText('My Parser')).toBeInTheDocument();
     const editButton = screen.getByRole('button');
@@ -36,7 +46,7 @@ describe('TitleInput', () => {
   });
 
   it('renders plain text without an edit button on a read-only canvas', () => {
-    render(<TitleInput node={baseNode} readOnly />);
+    renderTitle(true);
 
     expect(screen.getByText('My Parser')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
