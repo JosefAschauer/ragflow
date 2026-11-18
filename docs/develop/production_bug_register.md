@@ -2907,7 +2907,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Not covered: abandoned turns and the deltas users saw live.
   - Lab relevance: the lab's answer path (vision sidecar) carries the same functions.
   - **Production status: fixed and deployed 2026-11-18** (fork `5077773b8`, invariant 242; reported by the ragflow_p1
-    session):
+    session). Follow-up `488e7379c`, deployed 21:45:22Z: inside `_async_chat_guarded` only, a mid-body httpx
+    `ReadError`/`ReadTimeout` is retried, and a fire at completion keeps the usage chunk.
     - Deploy: `ragflow_test` restarted 21:02:42Z and healthz answered 200 at 21:03:10Z. The visual_graph executor
       was restarted. The server log has 0 ERROR or Traceback lines since then. A read-only smoke shows dialog
       `844279ca` resolving to `OpenAI_APIChat`, with the guard active on the chat and stream paths.
