@@ -3709,8 +3709,43 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     parser-config-validation and source-locate.
   - They fail identically on a clean unit 7 tree, so they predate RC-188.
   - The unit 7 G1 run reported only RC-188's three suites, so the G1 environment differs. Not chased.
-  - Fix direction: pin the jest/jsdom environment (node version, `jest-environment-jsdom` version) that the web
-    suite gates on, then triage what still fails.
+  - **Triage 2026-11-18 (`audits/rc192_web_jest_20261118/units.md`, sol PASS WITH FIXES, folded): the environment
+    hypothesis is refuted.**
+    - 29 tests: 13 FORK-LOST, 16 TEST-DRIFT, 0 ENV.
+    - FORK-LOST means ragflow_p1 fixed the source, test or harness and the lab carries upstream's version: chat.ts
+      `preprocessLaTeX` (fork `4c682b97c`), the file-util test with the `jest-setup.ts` Blob polyfill, and the
+      highlight-markdown DOMPurify pass (RC-202).
+    - TEST-DRIFT means upstream changed behaviour deliberately and the test is stale.
+    - Not a production defect. Upstream CI does not run web Jest.
+    - Fix: units A (tests), B (chat.ts back to the fork behaviour) and C (RC-202).
+- **RC-201 (prod + lab web: inner LaTeX commands stay double-escaped; found 2026-11-18 during the RC-192 triage):**
+  - `preprocessLaTeX` collapses doubled backslashes only before the delimiters.
+  - A model answer `\\(\\Delta = b^2\\)` becomes `$\\Delta = b^2$`, which KaTeX renders as a row break followed by
+    "Delta".
+  - Same in ragflow_p1 (`web/src/utils/chat.ts`, generic de-escape at :79) and in the lab.
+  - A related defect shared by both: `\\[2pt]` (a row break with spacing) collapses to `\[2pt]`.
+  - Fix direction (not done): de-escape command backslashes (`\\` followed by a letter) inside a formula that was
+    double-escaped as a whole. Do not touch a bare `\\`: it is a real row break in `aligned`, `matrix` and `cases`.
+  - The lab test `chat.test.ts` "handles double-escaped inline LaTeX" pins the current doubled output and cites
+    this entry.
+- **RC-202 (lab web: highlight-markdown lost the fork's DOMPurify pass; found 2026-11-18 during the RC-192 triage):**
+  - ragflow_p1 restored `DOMPurify.sanitize` after `preprocessLaTeX` on top of upstream #16449 (`ca17808f1`), which
+    had removed it while keeping `rehypeRaw`. The lab's `web/src/components/highlight-markdown/index.tsx` carries
+    upstream's version without it. The rehype tree sanitizer is still in place, so no live XSS is shown.
+  - The test's XSS pins fail without the pass.
+  - Sibling sweep: no other lab render sink lost a DOMPurify pass (`units.md`, "Checks").
+  - Not a production defect. Fix: RC-192 unit C restores the pass.
+- **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
+  - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
+    (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.
+  - Read, not run in a browser. Production's list predates this code.
+  - Fix direction: filter both, or decide that `htm` is locatable. An upstream PR candidate.
+- **RC-204 (upstream web, suspected: the Switch `useId` hides `FormLabel htmlFor`; found 2026-11-18):**
+  - Upstream `ac4ae3dd4` (#18945) gives `ui/switch.tsx` its own `useId()` id. The `FormLabel` `htmlFor`
+    (`ui/form.tsx:109`) then points at no element, so a switch in a form field loses its accessible name.
+  - Read, not run. Production predates `ac4ae3dd4`.
+  - Fix direction: keep the label from toggling (the purpose of #18945) without breaking the association, for example
+    with `aria-labelledby`. An upstream PR candidate.
 
 RC-193 to RC-200 are the gaps the ragflow_p1 fork unit for RC-149/156/157 records (invariant 241; reported by the
 ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:

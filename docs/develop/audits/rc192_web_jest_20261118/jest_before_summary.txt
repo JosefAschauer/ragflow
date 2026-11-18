@@ -1,0 +1,44 @@
+FAIL src/pages/user-setting/setting-model/provider-schema/field-config/local-llm-configs.test.ts
+  ● FunASR local provider configuration › registers an optional-key local endpoint with the FunASR default URL
+FAIL src/utils/__tests__/source-locate.test.ts
+  ● supportsSourceLocate › rejects unsupported or missing extensions
+FAIL src/utils/__tests__/chat.test.ts
+  ● preprocessLaTeX › converts block \[ \] to $$ $$
+  ● preprocessLaTeX › converts inline \( \) to $ $
+  ● preprocessLaTeX › handles multiple block equations
+  ● preprocessLaTeX › handles double-escaped inline LaTeX
+  ● preprocessLaTeX › handles mixed double-escaped delimiters with HTML entities
+FAIL src/pages/user-setting/compilation-templates/edit-next/utils.test.ts
+  ● sortSectionNames › prioritizes known sections and preserves remaining order and duplicates
+FAIL src/pages/agent/utils/pipeline-connection.test.ts
+  ● isSingleInstanceOperator › leaves multi-instance operators unchecked
+  ● buildPipelineNextOperators › always offers Extractor, which is multi-instance
+FAIL src/utils/__tests__/file-util.test.ts
+  ● decodeBlobText › decodes UTF-8 with BOM and strips the leading U+FEFF
+  ● decodeBlobText › decodes UTF-16LE with BOM (0xff 0xfe)
+  ● decodeBlobText › decodes UTF-16BE with BOM (0xfe 0xff)
+  ● decodeBlobText › decodes plain UTF-8 without a BOM
+  ● decodeBlobText › falls back to GBK when strict UTF-8 throws (GB2312 Chinese text)
+  ● decodeBlobText › returns an empty string for an empty buffer
+  ● decodeBlobText › decodes a 1-byte buffer without a false BOM match
+  ● decodeBlobText › falls through to GBK on a truncated UTF-8 BOM prefix
+FAIL src/components/__tests__/switch-fom-field.test.tsx
+  ● SwitchFormField › toggles the switch when the label text is clicked
+FAIL src/pages/agent/form-sheet/title-input.test.tsx
+  ● Console
+  ● TitleInput › renders an edit button that switches to editing mode when editable
+FAIL src/pages/agent/version-dialog/index.test.tsx
+  ● VersionDialog release marker › lists unpublished legacy versions alongside released ones
+  ● VersionDialog release marker › marks only released rows with the accent dot
+  ● VersionDialog alias edit entry (G2/section 4.4, T35) › renders an edit-alias button for every version
+  ● VersionDialog alias edit entry (G2/section 4.4, T35) › opens the alias dialog with the current alias when the button is clicked
+  ● VersionDialog alias edit entry (G2/section 4.4, T35) › PATCHes the trimmed new alias on confirm
+  ● VersionDialog alias edit entry (G2/section 4.4, T35) › does not PATCH when the dialog is cancelled
+  ● VersionDialog alias filter (A2/F1, T19) › narrows the list to aliases matching the query
+  ● VersionDialog alias filter (A2/F1, T19) › shows every version when the alias filter is cleared
+  ● VersionDialog alias filter (A2/F1, T19) › jumps back to page 1 when filtering shrinks the list
+FAIL src/components/highlight-markdown/__tests__/index.test.tsx
+  ● Test suite failed to run
+FAIL src/components/pipeline-operator-tabs/parser-config-validation.test.ts
+Test Suites: 11 failed, 206 passed, 217 total
+Tests:       29 failed, 1559 passed, 1588 total
