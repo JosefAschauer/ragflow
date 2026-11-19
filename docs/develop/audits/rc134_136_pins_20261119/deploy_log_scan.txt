@@ -1,0 +1,3 @@
+api drift/tb/panic=0 errors=0 canonical_invalid=0
+ingestor drift/tb/panic=0 errors=0 canonical_invalid=0
+admin drift/tb/panic=0 errors=0 canonical_invalid=0

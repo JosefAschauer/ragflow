@@ -2,7 +2,8 @@
 
 ## 2026-11-19: RC-134/RC-136 re-check — fixed since the RC-144 port; five stale pin files moved to `488e7379c`
 
-Record `audits/rc134_136_pins_20261119/README.md`. Rebase prompt L73. Branch `lab/rc134-136-pins`.
+Record `audits/rc134_136_pins_20261119/README.md`. Rebase prompt L73. Branch `lab/rc134-136-pins` (`0e43f57ab`,
+`b9329c6a0`), merged as `4bc1af13b`.
 
 - The fix `20f1a44f6` is already in the lab: RC-144's closure moved `vision_pipeline.py` and
   `citation_attribution.py` to `488e7379c`, which contains it. RC-136's pins came with it; RC-134's pin file had
@@ -13,6 +14,10 @@ Record `audits/rc134_136_pins_20261119/README.md`. Rebase prompt L73. Branch `la
   that the lab lacks.
 - Review: sol diff review SHIP WITH FIXES (`review_sol_diff.md`); F1–F3 (wording, the per-hunk rule) folded, F1's
   14 files and F4 recorded as RC-216.
+- Deploy 08:04Z: preflight 0 active ingestion tasks (3 idle `visual_graph_due` markers), the stub idle; api,
+  ingestor and admin recreated right after the merge. In each container `verify` passes and the manifest digest
+  equals the repo's (`cc15e869…`). Retrieval smoke 3/3 (30 chunks each), logs 0 drift/traceback/panic and 0 error
+  lines, `/system/version` 200 through `:13000`.
 - Checks: fork tests on the 5 files plus `test_citation_attribution.py`, 194 passed and 19 failed before, 224/224
   after. `verify` and `provenance` pass; host pytest 102 passed, 8 skipped; pyright 0/0; lab-image `test_vendor`
   56 OK and `test_vendored_inv171` OK; `PER_FILE_COMMITS` mutants 3/3 killed.

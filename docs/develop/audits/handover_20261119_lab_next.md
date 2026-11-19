@@ -47,8 +47,11 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
    pollution) is open. The original item follows: allowlist the fork's test data in `vendor_tool.safe_name` (`*.json` under the test roots and
    `test/fixtures/`, plus the scripts the vendored tests run). Add a `test_vendor.py` pin, then vendor the fixtures
    at their tests' commits. This removes 9 fork-test failures; it needs a design and a review.
-2. **RC-134/RC-136:** re-check them. They were "not taken" because the inv-231 evidence-unit slice was missing,
-   and it is now vendored (`evidence_units.py`).
+2. **RC-134/RC-136: DONE 2026-11-19, deployed** (merge `4bc1af13b`, rebase prompt L73, record
+   `audits/rc134_136_pins_20261119/`). The fix was already in through RC-144; five stale pin files moved to
+   `488e7379c`. RC-134 passed live on the stub; RC-136 is pins only. New lab follow-up: **RC-216** (fork tests of
+   moved code missing or stale in the vendor: 14 RC-166-only base tests, 23 added unit tests), one unit with a
+   design and a review. New prod entries from the ragflow_p1 session: RC-217 to RC-219; RC-210/RC-212 amended.
 3. **Open register items,** each needing a design and a review:
    - RC-201 (inner LaTeX de-escape);
    - RC-203 (`htm`/`html` source-locate asymmetry; upstream);

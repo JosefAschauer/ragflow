@@ -2814,6 +2814,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Live, stub only: RC-134 passes. A glued `- **bold**` item and a heading glued to a cited bold item come
         out split, non-stream and stream (chat `966f337e`). RC-136 is not verified live: the stub turn has no
         one-label record.
+      - Merged `4bc1af13b` and deployed 2026-11-19 08:04Z (recreate; verify in all 3 containers, smoke 3/3, logs
+        clean). Follow-up RC-216 (fork tests of moved code still missing or stale in the vendor).
   - Operator decision on RC-132 for Q2 (relayed by the ragflow_p1 session, 2026-11-17): the short tail of non-point
     adjunct items is acceptable. Answers lead with point methods; the tail is median 4 items, mostly framed "with
     acupuncture". No leakage unit will be opened.
@@ -3907,7 +3909,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Failure scenario: the stream branch of dialog_service (`answer.final.stream`, solo and ask) shows partial text,
     then the partial text again, then `**ERROR**`.
   - The non-stream guarded attempt is not affected.
-  - Production status: open.
+  - Enumeration (ragflow_p1, 2026-11-19, record `audits/prodbug_round4_20261025/enum_RC210_212.md` in the fork,
+    commit `018418b1e`, sol r1 APPROVE WITH CHANGES applied): four retry loops write the deltas,
+    `Base.async_chat_streamly` (`chat_model.py:627`), `Base.async_chat_streamly_with_tools` (`:924`),
+    `LiteLLMBase.async_chat_streamly` (`:2592`) and `LiteLLMBase.async_chat_streamly_with_tools` (`:2934`). 11
+    readers concatenate them (list in the record, E4).
+  - The LiteLLM route already shows the bug on every mid-body reset, without an RC-212 fix: see RC-212.
+  - Production status: open; design next.
 - **RC-211 (fork, pre-existing: an outer-yield close finalizes the provider stream late; found by sol (r2 R8) during
   RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `LLMBundle.async_chat_streamly_delta` and the inner `_async_chat_streamly`.
@@ -3928,7 +3936,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `httpx.TimeoutException` to `APITimeoutError` and `TransportError` to `APIConnectionError` (pin
     `test_mid_body_transport_error_is_retried`). The plain stream path is not fixed.
   - Related: RC-210 (a stream retry re-sends partial text). A fix would touch the same code.
-  - Production status: open.
+  - Narrowed by the RC-210/212 enumeration (ragflow_p1, 2026-11-19, fork record `enum_RC210_212.md`, `018418b1e`;
+    probe: `_classify_error` on constructed exceptions in `ragflow_test`):
+    - OpenAI-SDK paths: an empty-message `httpx.ReadTimeout`, `ReadError` or `WriteError`, or an
+      `asyncio.TimeoutError` mid-body, is GENERIC (not retried). `httpx.RemoteProtocolError` "incomplete chunked
+      read" is CONNECTION and already retried.
+    - aiohttp (`MWSChat`): `ClientPayloadError` is GENERIC, `ServerDisconnectedError` is SERVER.
+    - LiteLLM: `CustomStreamWrapper` raises `MidStreamFallbackError` whose message is the mapped
+      "litellm.APIConnectionError: …", so the keyword scan says CONNECTION and it is retried today. So RC-210's
+      duplicated partial text already occurs on every LiteLLM mid-body reset (`LiteLLMBase.async_chat_streamly` and
+      `async_chat_streamly_with_tools`).
+    - `Base.async_chat_streamly_with_tools` does not run `stream_reply_error` on an in-body SSE error
+      (`chat_model.py:1107`), so an in-stream `{"code": 408}` is GENERIC there, while `Base.async_chat_streamly`
+      (`:616-620`) classifies it by status code.
+  - Production status: open; design next.
 - **RC-213 (fork, pre-existing: `_stream_with_think_delta` drops repeated whole-text deltas; found by sol in the
   RC-144 post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/db/services/dialog_service.py:4950` at fork `2e2bd628c`,
@@ -3943,6 +3964,30 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     provider some other way.
   - Reach: only when the leading deltas equal the whole accumulated text. Token-sized deltas after the first do not
     hit it.
+  - Production status: open.
+- **RC-217 (fork, pre-existing: a tools-stream retry can re-run tools; found 2026-11-19 during the RC-210/212
+  enumeration; reported by the ragflow_p1 session):**
+  - Where: `Base.async_chat_streamly_with_tools` (`rag/llm/chat_model.py:957-1072`) and
+    `LiteLLMBase.async_chat_streamly_with_tools` (`:2959` onward).
+  - Bug: a retryable error in round k > 1 restarts from the original history (`:958`) with fresh model decisions, so
+    tools that already ran can run again. A tool with side effects can run twice. The failed attempt's progress
+    lines and `<tool_call>` blocks were already yielded.
+  - Production status: open.
+- **RC-218 (fork, pre-existing: the LiteLLM stream carries state across retry attempts; found 2026-11-19 during the
+  RC-210/212 enumeration; reported by the ragflow_p1 session):**
+  - Where: `LiteLLMBase.async_chat_streamly` (`rag/llm/chat_model.py:2597-2600`): `answer`, `generated_text`,
+    `reasoning_start` and `total_tokens` are set once, before the retry loop at `:2612`.
+  - Bug: a retry after reasoning started keeps `reasoning_start=True`, so the next attempt's first content delta
+    emits a stray `</think>`. `answer` keeps the failed attempt's text, which affects the language the length notice
+    is chosen for. There is also no `finally` that closes the stream (Base has `_close_stream` at `:621-622`);
+    whether litellm closes it on an exception is unverified.
+  - Production status: open.
+- **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
+  enumeration; reported by the ragflow_p1 session):**
+  - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),
+    `GeminiCV` (`:1139`) and `AnthropicCV` (`:1290`); `GoogleCV` (`:1403`) delegates.
+  - Bug: one attempt. Any mid-body error ends the answer with an error delta (`ans + "\n**ERROR**: ..."`;
+    `AnthropicCV` sends the error only). This is the RC-212 class on the vision models, outside the RC-210/212 scope.
   - Production status: open.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
