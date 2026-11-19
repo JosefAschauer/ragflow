@@ -27,7 +27,10 @@ const resolves = (fullKey: string) =>
     ) !== undefined;
 
 const KEY = `'([A-Za-z0-9_.]+)'`;
-const dir = path.join(__dirname, '..', 'configuration');
+// RC-227: components/ holds shared fork fields (LLMModelItem) that render
+// their own fallback labels.
+const root = path.join(__dirname, '..');
+const dirs = ['configuration', 'components'];
 
 const unresolvedKeys = (source: string) => {
   const starts = [
@@ -42,7 +45,12 @@ const unresolvedKeys = (source: string) => {
   for (let i = 0; i < starts.length - 1; i += 1) {
     const body = source.slice(starts[i], starts[i + 1]);
     const prefix = body.match(new RegExp(`useTranslate\\(\\s*${KEY}`))?.[1];
-    for (const m of body.matchAll(new RegExp(`\\bt\\(\\s*${KEY}`, 'g'))) {
+    // A string default (`t('key', 'Default')`) renders instead of the raw
+    // key, so only calls without one must resolve.
+    for (const m of body.matchAll(
+      new RegExp(`\\bt\\(\\s*${KEY}(\\s*,\\s*['"\`])?`, 'g'),
+    )) {
+      if (m[2]) continue;
       wanted.push(prefix ? `${prefix}.${m[1]}` : m[1]);
     }
     for (const m of body.matchAll(new RegExp(`\\btCommon\\(\\s*${KEY}`, 'g'))) {
@@ -56,10 +64,14 @@ const unresolvedKeys = (source: string) => {
 };
 
 describe('fork dataset form locale keys (RC-225)', () => {
-  const files = readdirSync(dir).filter((f) => /\.tsx?$/.test(f));
+  const files = dirs.flatMap((dir) =>
+    readdirSync(path.join(root, dir))
+      .filter((f) => /\.tsx?$/.test(f))
+      .map((f) => path.join(dir, f)),
+  );
 
   it.each(files)('%s translates only existing keys', (file) => {
-    expect(unresolvedKeys(readFileSync(path.join(dir, file), 'utf8'))).toEqual(
+    expect(unresolvedKeys(readFileSync(path.join(root, file), 'utf8'))).toEqual(
       [],
     );
   });
@@ -78,6 +90,16 @@ describe('fork dataset form locale keys (RC-225)', () => {
     [
       'labelKey under the file prefix',
       "const { t } = useTranslate('knowledgeConfiguration');\nconst O = [{ labelKey: 'nope' }];",
+      1,
+    ],
+    [
+      'missing key with a string default',
+      "export function X() { t('knowledgeConfiguration.nope', 'Nope'); }",
+      0,
+    ],
+    [
+      'missing key with an options argument',
+      "export function X() { t('knowledgeConfiguration.nope', { n: 1 }); }",
       1,
     ],
   ])('the checker resolves a %s', (_shape, source, missing) => {

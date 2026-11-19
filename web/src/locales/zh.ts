@@ -691,6 +691,7 @@ export default {
       baseInfo: '基础信息',
       globalIndex: '全局索引',
       globalIndexModel: '索引模型',
+      llmModel: '大语言模型',
       globalIndexModelTip:
         '用于生成自动元数据、自动关键词和自动问题。模型性能会影响生成质量。',
       dataSource: '数据源',
