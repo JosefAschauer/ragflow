@@ -3915,7 +3915,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `LiteLLMBase.async_chat_streamly` (`:2592`) and `LiteLLMBase.async_chat_streamly_with_tools` (`:2934`). 11
     readers concatenate them (list in the record, E4).
   - The LiteLLM route already shows the bug on every mid-body reset, without an RC-212 fix: see RC-212.
-  - Production status: open; design next.
+  - Production status (ragflow_p1, 2026-11-19): fixed in code, fork `4fba706e6` (invariant 243), NOT deployed (the
+    restart awaits the operator's OK).
+    - Contract (operator decision 2026-11-19, fork `design_RC210_212.md` v2): a stream attempt is retried only while
+      the call has sent no visible output (a non-empty string) and run no tool. After that, a failure ends the stream
+      with an envelope carrying the real error class (no MAX_RETRIES relabel).
+    - All four writers: `Base.async_chat_streamly` (inline flag); `Base`/`LiteLLMBase.async_chat_streamly_with_tools`
+      and `LiteLLMBase.async_chat_streamly` (a public `_committing` wrapper over new private `_retrying_*`
+      generators).
+    - Pins `test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py` (28), 7+1 mutants killed; sol code r1
+      SHIP.
+    - Lab: port needed when convenient (`rag/llm/chat_model.py` and the pin file).
 - **RC-211 (fork, pre-existing: an outer-yield close finalizes the provider stream late; found by sol (r2 R8) during
   RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `LLMBundle.async_chat_streamly_delta` and the inner `_async_chat_streamly`.
@@ -3949,7 +3959,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - `Base.async_chat_streamly_with_tools` does not run `stream_reply_error` on an in-body SSE error
       (`chat_model.py:1107`), so an in-stream `{"code": 408}` is GENERIC there, while `Base.async_chat_streamly`
       (`:616-620`) classifies it by status code.
-  - Production status: open; design next.
+  - Production status (ragflow_p1, 2026-11-19): fixed before the first output only, by operator decision (after
+    output no stream is retried, RC-210's contract). Fork `4fba706e6` (invariant 243), NOT deployed.
+    - `_stream_body_error` / `_sdk_stream_chunks` convert a body-read `httpx.TimeoutException` or `TransportError`
+      to `openai.APITimeoutError` or `APIConnectionError`: Base stream, the guarded path, the Base tools stream rounds
+      and fallback.
+    - `_transport_error_code` classifies those two SDK types by type in `Base._classify_error` only.
+      `litellm.APIConnectionError` subclasses the SDK one but is litellm's catch-all, so `LiteLLMBase` keeps the
+      keyword scan.
+    - The Base tools stream now also classifies an in-body SSE error by status code (the `:1107` gap).
+    - Verified (probe in `ragflow_test`): a real litellm `MidStreamFallbackError` wrapping a mapped connection error
+      classifies as CONNECTION_ERROR.
+    - Lab: port with RC-210.
+    - Remainder: RC-220 (MWS and native Google streams).
 - **RC-213 (fork, pre-existing: `_stream_with_think_delta` drops repeated whole-text deltas; found by sol in the
   RC-144 post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/db/services/dialog_service.py:4950` at fork `2e2bd628c`,
@@ -3972,7 +3994,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Bug: a retryable error in round k > 1 restarts from the original history (`:958`) with fresh model decisions, so
     tools that already ran can run again. A tool with side effects can run twice. The failed attempt's progress
     lines and `<tool_call>` blocks were already yielded.
-  - Production status: open.
+  - Production status (2026-11-19): fixed by RC-210's contract (a tool run commits the call; no retry after it),
+    fork `4fba706e6`, NOT deployed.
 - **RC-218 (fork, pre-existing: the LiteLLM stream carries state across retry attempts; found 2026-11-19 during the
   RC-210/212 enumeration; reported by the ragflow_p1 session):**
   - Where: `LiteLLMBase.async_chat_streamly` (`rag/llm/chat_model.py:2597-2600`): `answer`, `generated_text`,
@@ -3981,13 +4004,47 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     emits a stray `</think>`. `answer` keeps the failed attempt's text, which affects the language the length notice
     is chosen for. There is also no `finally` that closes the stream (Base has `_close_stream` at `:621-622`);
     whether litellm closes it on an exception is unverified.
-  - Production status: open.
+  - Production status (2026-11-19, fork `4fba706e6`, NOT deployed):
+    - The stray `</think>` and the `answer` carry-over are neutralised: the state now only changes with a visible
+      yield, which commits the call (pin `test_w3_error_before_output_is_retried_and_starts_clean`).
+    - The missing `finally` that closes the stream is STILL OPEN.
 - **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),
     `GeminiCV` (`:1139`) and `AnthropicCV` (`:1290`); `GoogleCV` (`:1403`) delegates.
   - Bug: one attempt. Any mid-body error ends the answer with an error delta (`ans + "\n**ERROR**: ..."`;
     `AnthropicCV` sends the error only). This is the RC-212 class on the vision models, outside the RC-210/212 scope.
+  - Production status: open.
+- **RC-220 (fork, pre-existing: MWS and native Google stream body errors are not type-mapped; found 2026-11-19
+  during the RC-210/212 fix; reported by the ragflow_p1 session):**
+  - Where: `MWSChat._async_chat_streamly` (`rag/llm/chat_model.py`, about `:1700` after `4fba706e6`) and
+    `GoogleChat._async_chat_streamly` (google-genai).
+  - Bug: aiohttp `ClientPayloadError` and `asyncio.TimeoutError` classify as GENERIC, so they are not retried. The
+    google-genai body error classes are unverified.
+  - Both do get the retry-before-output rule through `Base.async_chat_streamly`.
+  - Production status: open.
+- **RC-221 (fork, pre-existing: the provider test-chat SSE reports a truncated reply as complete; found 2026-11-19;
+  reported by the ragflow_p1 session):**
+  - Where: `api/apps/restful_apis/provider_api.py:1222` and `api/apps/services/provider_api_service.py:1056`.
+  - Bug:
+    - `provider_api.py` drops every chunk that contains `**ERROR**`, then sends `data: [DONE]`. C1 yields cumulative
+      text, so every chunk after the error contains it.
+    - `provider_api_service.py` returns success on the first non-error chunk, so a later failure is never seen.
+  - Production status: open.
+- **RC-222 (fork, pre-existing, suspected: `dialog_service._drive_stream` can suppress outer text after tool answer
+  deltas; found by sol r1 of the RC-210/212 design; reported by the ragflow_p1 session, 2026-11-19):**
+  - Where: `api/db/services/dialog_service.py:5623` and `:5657`.
+  - Bug: after a tool has supplied answer deltas, outer text can be suppressed, an error envelope included.
+  - Not verified further by prod. Production status: open.
+- **RC-223 (fork test isolation: two `test_structure_task_anchor_inv230.py` tests fail only in a combined run; found
+  2026-11-19 by the ragflow_p1 session):**
+  - `test_end_to_end_first_anchor_deleted_another_enabled_document_remains` and `test_end_to_end_all_anchors_deleted`
+    fail with `ImportError: cannot import name '_struct_to_doc_storage_doc'`.
+    - This happens only in the combined run of `test/unit_test/rag`, `agent` and `api/db/services`: 2 failed, 6460
+      passed, also without the new RC-210 pin file.
+    - The file alone passes 39/39. The symbol exists at `rag/advanced_rag/knowlege_compile/structure.py:953`.
+  - Likely cause: another test stubs that module in `sys.modules`.
+  - Lab note: in the lab's full vendored tree this file had 19 failures before RC-216 and none after.
   - Production status: open.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
