@@ -3,6 +3,7 @@
 import * as SwitchPrimitives from '@radix-ui/react-switch';
 import * as React from 'react';
 
+import { useFormItemLabelId } from '@/components/ui/form';
 import { cn } from '@/lib/utils';
 
 const Switch = React.forwardRef<
@@ -10,6 +11,8 @@ const Switch = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
 >(({ className, ...props }, ref) => {
   const switchId = React.useId();
+  const formLabelId = useFormItemLabelId();
+  const named = props['aria-label'] != null || props['aria-labelledby'] != null;
 
   return (
     <SwitchPrimitives.Root
@@ -22,11 +25,17 @@ const Switch = React.forwardRef<
         className,
       )}
       {...props}
-      // Own the switch id, like `SelectWithSearch` does. Radix's Slot lets
-      // child props win, so this keeps shadcn's `FormControl` from putting the
-      // form item id here — otherwise a `FormLabel` (`<label htmlFor>`) would
-      // forward its clicks to this switch, making the whole label row toggle it.
-      id={switchId}
+      // Inside a FormItem, own the switch id, like `SelectWithSearch` does.
+      // Radix's Slot lets child props win, so this keeps shadcn's `FormControl`
+      // from putting the form item id here — otherwise the `FormLabel`
+      // (`<label htmlFor>`) would forward its clicks to this switch, making the
+      // whole label row toggle it. The label still names the switch through
+      // `aria-labelledby`. Outside a FormItem a caller's id is kept, so its own
+      // `<Label htmlFor>` keeps working.
+      id={formLabelId ? switchId : (props.id ?? switchId)}
+      aria-labelledby={
+        formLabelId && !named ? formLabelId : props['aria-labelledby']
+      }
       ref={ref}
     >
       <SwitchPrimitives.Thumb
