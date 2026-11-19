@@ -9,4 +9,5 @@ KILLED M8 drop interior whitespace text | Tests:       2 failed, 16 passed, 18 t
 KILLED M9 omit data | Tests:       12 failed, 6 passed, 18 total
 KILLED M10 empty paragraph | Tests:       7 failed, 11 passed, 18 total
 KILLED M11 ignore BOM | Tests:       2 failed, 16 passed, 18 total
+KILLED M13 optional-chained offset, no number check | Tests:       1 failed, 17 passed, 18 total
 KILLED M12 split with raw html | Tests:       1 failed, 17 passed, 18 total

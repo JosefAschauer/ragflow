@@ -20,7 +20,8 @@ type MdNode = {
   value?: string;
   children?: MdNode[];
   position?: { start: { offset?: number } };
-  [key: string]: unknown;
+  meta?: string | null;
+  data?: unknown;
 };
 
 type SourceFile = { value?: unknown };

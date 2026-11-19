@@ -3976,7 +3976,7 @@ Record: `audits/rc226_display_math_20261119/` (design, sol design review folded,
 - An upstream change to `markdown-remark-plugins.ts` is merged around this entry, not taken over it. If upstream
   moves to a remark-math that renders `$$` inline math in display mode itself, re-run the replay and drop the plugin
   only if it stays 0 bad.
-- Pins: `web/src/constants/__tests__/remark-display-math.test.ts` D1–D19 (12/12 mutants killed). Runtime:
+- Pins: `web/src/constants/__tests__/remark-display-math.test.ts` D1–D19 (13/13 mutants killed). Runtime:
   `audits/rc226_display_math_20261119/render_replay_rc226.mjs` (23 shapes). The record's copies of
   `pipeline_replay.mjs` and `render_replay_rc201.mjs` load the sibling module; the originals reject relative imports
   and no longer run against this tree.
