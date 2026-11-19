@@ -1,0 +1,22 @@
+{
+ "bodies": "ic-20261119-a.bodies.jsonl",
+ "distinct_hashes": 11,
+ "fail": [],
+ "fixtures": [
+  "o1-toc-vision"
+ ],
+ "hits": 11,
+ "kinds": {
+  "batch": 10,
+  "levels": 1
+ },
+ "misses": 0,
+ "mode": "strict",
+ "multiset_sha256": "ccc2edc5c95ae45f4d7f5d7cde796082233bc6bfad897f300eb1e21e54b9bfe9",
+ "requests": 11,
+ "run": "ic-20261119-a",
+ "seconds": 128.8,
+ "statuses": {
+  "200": 11
+ }
+}

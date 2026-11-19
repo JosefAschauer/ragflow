@@ -1,0 +1,1 @@
+{"exit": 2, "names": [], "stderr": "ls: cannot access '/data/ragflow-go/313ae3a30ba245e4b3fb8440308eff9a': No such file or directory"}

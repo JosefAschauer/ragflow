@@ -1,0 +1,208 @@
+{
+ "checks": [
+  {
+   "check": "no active ingestion task lab-wide",
+   "detail": "0",
+   "ok": true
+  },
+  {
+   "check": "stub idle",
+   "detail": {
+    "active": null,
+    "requests": 0,
+    "unscoped": 0
+   },
+   "ok": true
+  },
+  {
+   "check": "M3: no chunking key differs from run (c) beyond the default-equivalent ocr/ocr_override/tag_kb_ids",
+   "detail": {},
+   "ok": true
+  },
+  {
+   "check": "two file rows behind A and B",
+   "detail": [
+    "3bf86b99f2b04f6e9817a3b45c9895e2",
+    "a48a97bb33c4435cadedbfde7fba58ed"
+   ],
+   "ok": true
+  },
+  {
+   "check": "forkllm:* flushed",
+   "detail": {
+    "after": 0,
+    "before": 0
+   },
+   "ok": true
+  },
+  {
+   "check": "strict stub run begun with the o1-toc-vision fixtures",
+   "detail": {
+    "fixtures": 11,
+    "mode": "strict",
+    "run": "ic-20261119-a"
+   },
+   "ok": true
+  }
+ ],
+ "chunking_keys_differing": [],
+ "config_diff": {
+  "entity_types": {
+   "lab": "<absent>",
+   "run_c": []
+  },
+  "llm_id": {
+   "lab": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+   "run_c": "<absent>"
+  },
+  "tenant_vision_retrieval_id": {
+   "lab": "371717c02542458ca50210d9aa19a190",
+   "run_c": null
+  },
+  "vision_adaptive_scope": {
+   "lab": false,
+   "run_c": "<absent>"
+  }
+ },
+ "flush": {
+  "after": 0,
+  "before": 0
+ },
+ "sql_before": {
+  "configs": {
+   "685a84b73b9243aa923cf4bac5b7a5a7": {
+    "md5": "dd5da878ffd9a06c4d1a9a6ec4665f56",
+    "update_time": "1795071858936"
+   },
+   "68f6241f9f934085befd3ca54d06b28b": {
+    "md5": "dd5da878ffd9a06c4d1a9a6ec4665f56",
+    "update_time": "1795071858964"
+   }
+  },
+  "docs": {
+   "685a84b73b9243aa923cf4bac5b7a5a7": {
+    "chunk_num": "0",
+    "progress": "0",
+    "token_num": "0"
+   },
+   "68f6241f9f934085befd3ca54d06b28b": {
+    "chunk_num": "0",
+    "progress": "0",
+    "token_num": "0"
+   }
+  },
+  "ingestion_tasks": [],
+  "inventory": {},
+  "kb": {
+   "chunk_num": 0,
+   "doc_num": 2,
+   "token_num": 0
+  },
+  "ledger": [],
+  "profile": {
+   "generation": 0,
+   "md5": "dd5da878ffd9a06c4d1a9a6ec4665f56",
+   "parser_config": {
+    "artifact_enrichment_enabled": false,
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 513,
+    "delimiter": "\n",
+    "enable_children": false,
+    "enable_metadata": false,
+    "enable_vision_rag": true,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": false
+    },
+    "html4excel": false,
+    "image_context_size": 60,
+    "image_table_context_window": 60,
+    "layout_recognize": "Docling",
+    "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+    "metadata": [],
+    "mineru_formula_enable": true,
+    "mineru_lang": "English",
+    "mineru_parse_method": "auto",
+    "mineru_table_enable": true,
+    "pages": [
+     [
+      1,
+      13
+     ]
+    ],
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": false
+    },
+    "table_context_size": 60,
+    "task_page_size": 121,
+    "tenant_vision_retrieval_id": "371717c02542458ca50210d9aa19a190",
+    "toc_extraction": true,
+    "topn_tags": 3,
+    "vision_adaptive_scope": false,
+    "vision_answer_expansion": false,
+    "vision_autocrop": true,
+    "vision_autocrop_threshold": 0.95,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_global_prefetch_k": 512,
+    "vision_iou_threshold": 0.3,
+    "vision_page_dpi": 144,
+    "vision_patch_percentile": 75,
+    "vision_pool_max_rows": 32,
+    "vision_pool_strategy": "auto",
+    "vision_quantization": "int8",
+    "vision_retrieval_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_score_threshold": 0.0,
+    "vision_search_stages": 2,
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_token_pool": "none",
+    "vision_topk": 20,
+    "vision_use_toolkit": true,
+    "visual_graph_enabled": false
+   },
+   "update_time": "1795071858330",
+   "vision_settings": null
+  }
+ },
+ "step": "preflight-A",
+ "stub_begin": {
+  "fixtures": 11,
+  "mode": "strict",
+  "run": "ic-20261119-a"
+ },
+ "unexplained_chunking_diff": {},
+ "verdict": "PASS"
+}

@@ -27,11 +27,10 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
 
 ## Open, not verified
 
-- **Ingest on the new vendor.** No fork ingest, enrichment or index task has run since the RC-144 deploy. The
-  ingestor loads moved modules (`chat_model`, `llm_service`, `generator`, `vision_pipeline`, `token_utils`).
-  - Run one throwaway fork-path ingest first: a new throwaway fork dataset under the ingest-check tenant `b6d5c4fe…`
-    with one small txt. It costs Jina encodes only, which are allowed. Check COMPLETED, chunks > 0, and 0
-    `byte drift|traceback|panic`; then delete it.
+- **Ingest on the new vendor: CLOSED 2026-11-19, PASS** (`audits/ingest_check_20261119/README.md`). The F-h driver
+  ran O1 pages 1–13 with vision and TOC through the strict stub, with run (c)'s exact counts and multiset. A txt would
+  have been refused, since the fork admits only PDF and EPUB. The ledger digest check did not run (driver drift since
+  rc3).
 - **The grounding success path.** The new grounding waves and evidence units have not run live with usable regions.
   The stub answers grounding with plain text, so only the failure path ran.
   - Options: a stub `replies` entry in the region-block format (`harness/answer_stub.py` shows the shape), or a

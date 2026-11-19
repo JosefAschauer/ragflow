@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: first fork-path ingest on the RC-144 vendor — PASS (record `audits/ingest_check_20261119/README.md`)
+
+- The F-h driver was run unchanged as ingest-check: O1 pages 1–13 with Docling, vision and TOC, the chat stub in
+  strict mode, no paid call. The throwaway dataset is deleted.
+- It COMPLETED in about 120 s with run (c)'s exact counts: 16 chunks, 4624 tokens, 16 text points, 1 TOC point and
+  21 vision points.
+- The stub saw 11 requests with 11 hits, 0 misses and run (c)'s multiset. The delete left no rows, points or objects.
+- api, ingestor and admin logs: 0 drift, traceback or panic lines, and 0 error lines.
+- Driver drift, not defects:
+  - `run-done` stopped at its first SQL query, because `tenant.img2txt_id` no longer exists since rc3. So the ledger
+    digest check did not run.
+  - The deleted dataset's GET now answers 404, where the driver expects 102.
+  - Only A was parsed, so the survivor check names A.
+
 ## 2026-11-19: RC-144 ported to the lab (vendor closure at fork 488e7379c) and deployed; live stub check PASS
 
 Operator, 2026-11-18: "the fix needs to be in". Record: `audits/rc144_lab_port_20261118/port.md` (closure table,
