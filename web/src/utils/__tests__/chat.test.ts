@@ -93,11 +93,86 @@ describe('preprocessLaTeX', () => {
   });
 
   it('handles double-escaped inline LaTeX', () => {
-    // Only the delimiters are un-escaped; the command keeps its doubled
-    // backslash, which KaTeX renders as a row break (register RC-201).
+    // The whole formula was escaped, so its command is de-escaped (RC-201).
     expect(preprocessLaTeX('\\\\(\\\\Delta = b^2\\\\)')).toBe(
-      '$\\\\Delta = b^2$',
+      '$\\Delta = b^2$',
     );
+  });
+
+  // RC-201: one pin per input shape of unescapeEquation
+  // (audits/rc201_latex_20261119/design.md, P2-P17).
+  it.each([
+    [
+      'P2 doubled block command',
+      String.raw`\\[\\frac{a}{b}\\]`,
+      String.raw`$$\frac{a}{b}$$`,
+    ],
+    [
+      'P3 doubled row break',
+      String.raw`\\[\\begin{aligned} a \\\\ b \\end{aligned}\\]`,
+      String.raw`$$\begin{aligned} a \\ b \end{aligned}$$`,
+    ],
+    [
+      'P4 block row break before a space stays',
+      String.raw`\\[\\begin{aligned} a \\ b \\end{aligned}\\]`,
+      String.raw`$$\begin{aligned} a \\ b \end{aligned}$$`,
+    ],
+    [
+      'P5 block row break before [ stays',
+      String.raw`\\[\\begin{matrix} a \\[2pt] b \\end{matrix}\\]`,
+      String.raw`$$\begin{matrix} a \\[2pt] b \end{matrix}$$`,
+    ],
+    [
+      'P6 control symbol with evidence',
+      String.raw`\\(\\alpha\\,x\\)`,
+      String.raw`$\alpha\,x$`,
+    ],
+    ['P6b control symbol only', String.raw`\\(\\,x\\)`, String.raw`$\\,x$`],
+    ['P7 mixed odd run', String.raw`\\( \alpha \\)`, String.raw`$ \alpha $`],
+    ['P8 no command', String.raw`\\[ a \\ b \\]`, String.raw`$$ a \\ b $$`],
+    [
+      'P9 single-escaped row break before [',
+      String.raw`\[ \begin{matrix} a \\[2pt] b \end{matrix} \]`,
+      String.raw`$$ \begin{matrix} a \\[2pt] b \end{matrix} $$`,
+    ],
+    ['P10 quadruple', String.raw`\\\\(\\\\Delta\\\\)`, String.raw`$\Delta$`],
+    [
+      'P11 unmatched opener',
+      String.raw`\\( no closer`,
+      String.raw`\\( no closer`,
+    ],
+    [
+      'P12 single-escaped row break',
+      String.raw`\[ a \\ b \]`,
+      String.raw`$$ a \\ b $$`,
+    ],
+    [
+      'P13 one letter is no evidence',
+      String.raw`\\[ a\\b \\]`,
+      String.raw`$$ a\\b $$`,
+    ],
+    [
+      'P14 inline control space',
+      String.raw`\\(\\alpha\\ x\\)`,
+      String.raw`$\alpha\ x$`,
+    ],
+    [
+      'P15 accepted residual',
+      String.raw`\\[ a \\xy \\]`,
+      String.raw`$$ a \xy $$`,
+    ],
+    [
+      'P16 code fence',
+      '```py\nre.compile(r"\\\\(")\n```',
+      '```py\nre.compile(r"\\\\(")\n```',
+    ],
+    [
+      'P17 row break in $$ math',
+      String.raw`$$a \\[2pt] b$$`,
+      String.raw`$$a \\[2pt] b$$`,
+    ],
+  ])('RC-201 %s', (_shape, content, expected) => {
+    expect(preprocessLaTeX(content)).toBe(expected);
   });
 
   it('handles double-escaped block LaTeX', () => {

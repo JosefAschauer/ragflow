@@ -44,6 +44,8 @@ const pick = (re) => {
 const latexSrc = [
   pick(/const BLOCK_MATH_RE = [^\n]+/),
   pick(/const INLINE_MATH_RE = [^\n]+/),
+  pick(/const BACKSLASH_RUN_RE = [^\n]+/),
+  pick(/const unescapeEquation = [\s\S]*?\n};/),
   pick(/const normalizeEquation = [\s\S]*?;\n/),
   pick(/export const preprocessLaTeX = [\s\S]*?\n};/),
 ].join('\n');
