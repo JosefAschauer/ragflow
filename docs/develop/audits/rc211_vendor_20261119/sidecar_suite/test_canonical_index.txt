@@ -1,0 +1,36 @@
+test_a_peer_outside_the_allowlist_still_cannot_connect (test_canonical_index.ConnectedSendmsgTests.test_a_peer_outside_the_allowlist_still_cannot_connect) ... ok
+test_a_reset_connection_is_denied (test_canonical_index.ConnectedSendmsgTests.test_a_reset_connection_is_denied) ... ok
+test_an_ipv6_peer (test_canonical_index.ConnectedSendmsgTests.test_an_ipv6_peer) ... ok
+test_asyncio_writes_queued_buffers_to_an_admitted_peer_under_the_hook (test_canonical_index.ConnectedSendmsgTests.test_asyncio_writes_queued_buffers_to_an_admitted_peer_under_the_hook)
+The path that failed in step 1: the transport's write callback sends the rest with sendmsg(None). ... ok
+test_the_openai_client_sends_a_large_body_under_the_hook (test_canonical_index.ConnectedSendmsgTests.test_the_openai_client_sends_a_large_body_under_the_hook)
+The real client stack (openai -> httpx -> anyio -> asyncio) with a request body larger than the socket ... ok
+test_the_peer_decides (test_canonical_index.ConnectedSendmsgTests.test_the_peer_decides) ... ok
+test_attempts_do_not_share_credit (test_canonical_index.CreditLedgerTests.test_attempts_do_not_share_credit) ... ok
+test_nothing_is_reported_until_something_is_credited (test_canonical_index.CreditLedgerTests.test_nothing_is_reported_until_something_is_credited) ... ok
+test_refuses_foreign_ids (test_canonical_index.CreditLedgerTests.test_refuses_foreign_ids) ... ok
+test_refuses_malformed_values (test_canonical_index.CreditLedgerTests.test_refuses_malformed_values) ... ok
+test_refuses_phases_the_path_does_not_use (test_canonical_index.CreditLedgerTests.test_refuses_phases_the_path_does_not_use) ... ok
+test_result_carries_the_totals_and_rejects_anything_else (test_canonical_index.CreditLedgerTests.test_result_carries_the_totals_and_rejects_anything_else) ... ok
+test_returns_the_difference_to_the_phase_total (test_canonical_index.CreditLedgerTests.test_returns_the_difference_to_the_phase_total) ... ok
+test_null_is_none_and_the_id_is_quoted (test_canonical_index.GatewayCheckpointReadTests.test_null_is_none_and_the_id_is_quoted) ... ok
+test_reads_the_attempts_ids_by_task_id (test_canonical_index.GatewayCheckpointReadTests.test_reads_the_attempts_ids_by_task_id) ... ok
+test_refusals_and_odd_replies_fail_closed (test_canonical_index.GatewayCheckpointReadTests.test_refusals_and_odd_replies_fail_closed) ... ok
+test_audit_hook_decides_datagram_and_name_lookup_events (test_canonical_index.IndexBoundaryTests.test_audit_hook_decides_datagram_and_name_lookup_events) ... ok
+test_embedding_events_record_without_changing_results (test_canonical_index.IndexBoundaryTests.test_embedding_events_record_without_changing_results) ... ok
+test_endpoint_allowlist_admits_a_name_httpx_resolves_as_bytes (test_canonical_index.IndexBoundaryTests.test_endpoint_allowlist_admits_a_name_httpx_resolves_as_bytes) ... ok
+test_endpoint_allowlist_admits_only_resolved_trusted_endpoints (test_canonical_index.IndexBoundaryTests.test_endpoint_allowlist_admits_only_resolved_trusted_endpoints) ... ok
+test_model_endpoint_must_be_plain_http_host (test_canonical_index.IndexBoundaryTests.test_model_endpoint_must_be_plain_http_host) ... ok
+test_rejections (test_canonical_index.IndexBoundaryTests.test_rejections) ... ok
+test_result_shape (test_canonical_index.IndexBoundaryTests.test_result_shape) ... ok
+test_valid_request (test_canonical_index.IndexBoundaryTests.test_valid_request) ... ok
+test_both_modes_call_the_one_validator (test_canonical_index.TextSparseSettingsTests.test_both_modes_call_the_one_validator) ... ok
+test_go_sends_the_triple_in_the_index_request (test_canonical_index.TextSparseSettingsTests.test_go_sends_the_triple_in_the_index_request) ... ok
+test_index_mode_admits_only_the_triple (test_canonical_index.TextSparseSettingsTests.test_index_mode_admits_only_the_triple) ... ok
+test_query_mode_admits_only_the_triple (test_canonical_index.TextSparseSettingsTests.test_query_mode_admits_only_the_triple) ... ok
+test_the_constant_is_productions_triple (test_canonical_index.TextSparseSettingsTests.test_the_constant_is_productions_triple) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 7.248s
+
+OK

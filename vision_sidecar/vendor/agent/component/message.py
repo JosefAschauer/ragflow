@@ -21,6 +21,7 @@ import random
 import re
 import logging
 import tempfile
+from contextlib import aclosing
 from functools import partial
 from typing import Any
 
@@ -241,13 +242,14 @@ class Message(ComponentBase):
                 cnt = ""
                 iter_obj = v()
                 if inspect.isasyncgen(iter_obj):
-                    async for t in iter_obj:
-                        if self.check_if_canceled("Message streaming"):
-                            return
+                    async with aclosing(iter_obj):  # invariant 245: the cancel return closes the upstream LLM stream
+                        async for t in iter_obj:
+                            if self.check_if_canceled("Message streaming"):
+                                return
 
-                        all_content += t
-                        cnt += t
-                        yield t
+                            all_content += t
+                            cnt += t
+                            yield t
                 else:
                     for t in iter_obj:
                         if self.check_if_canceled("Message streaming"):

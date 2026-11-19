@@ -17,6 +17,7 @@ import os
 import json
 import logging
 import asyncio
+from contextlib import aclosing
 from urllib.parse import urlparse, urlunparse
 
 from common.constants import LLMType, ActiveStatusEnum, ModelVerifyStatusEnum
@@ -1048,13 +1049,15 @@ async def verify_api_key(provider_id_or_name: str, api_key: str | dict, base_url
                 temperature = 1 if llm["llm_name"] in ("kimi-k3", "kimi-k2.7-code") else 0.9
 
                 async def check_streamly():
-                    async for chunk in mdl.async_chat_streamly(
+                    # Invariant 245: returning on the first good chunk closes the provider stream at once.
+                    async with aclosing(mdl.async_chat_streamly(
                         None,
                         [{"role": "user", "content": "Hi"}],
                         {"temperature": temperature},
-                    ):
-                        if chunk and isinstance(chunk, str) and chunk.find("**ERROR**") < 0:
-                            return True
+                    )) as stream:
+                        async for chunk in stream:
+                            if chunk and isinstance(chunk, str) and chunk.find("**ERROR**") < 0:
+                                return True
                     return False
 
                 ok, result = await _run_verification(label, check_streamly(), timeout_seconds)

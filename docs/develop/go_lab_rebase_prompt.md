@@ -3891,10 +3891,12 @@ Record `audits/rc144_lab_port_20261118/port.md`; review `review_sol_plan.md` (SH
   - prompt content coupled to moved code (`vision_multimodal_grounding.md` rule 23);
   - `follow_up.py` with `prior_section_unit_header.md`, found by a delta-debugging reduction over the full fork
     overlay.
-- Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (all 34 at `RC144_COMMIT`), plus the vendored RC-144
-  tests: `test_chat_model_rc144_stop.py`, `test_text_repetition_rc144.py` and `test_rc144_answer_sites.py`.
+- Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (the 34 at `RC144_COMMIT`, less those moved on later:
+  `vision_pipeline.py` to `3aad236e8` by RC-224, `chat_model.py`, `llm_service.py` and `dialog_service.py` to
+  `1d2360ebc` by L76), plus the vendored RC-144 tests: `test_chat_model_rc144_stop.py`,
+  `test_text_repetition_rc144.py` and `test_rc144_answer_sites.py`.
 - The lab harness pins vendored line numbers. `harness/q1e_prod_retrieval.py` names the `llm_service.py` usage
-  lines (now 259/265/348/367/415), and `test_q1e_prod.py` asserts them. A vendor update that moves those lines must
+  lines (now 260/266/349/368/416, since L76), and `test_q1e_prod.py` and `q1e_driver.py` assert or cite them. A vendor update that moves those lines must
   move the pins in the same change.
 - On a re-vendor or whole-tree update, keep these 34 files at `488e7379c` or later. Moving the base past
   `488e7379c` makes them plain base entries.
@@ -3980,3 +3982,25 @@ Record: `audits/rc226_display_math_20261119/` (design, sol design review folded,
   `audits/rc226_display_math_20261119/render_replay_rc226.mjs` (23 shapes). The record's copies of
   `pipeline_replay.mjs` and `render_replay_rc201.mjs` load the sibling module; the originals reject relative imports
   and no longer run against this tree.
+
+## L76 — Provider streams are closed by their owner; a stream retries only before visible output (register RC-210, RC-211, RC-212, RC-218; 2026-11-19)
+
+Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pass, forktest before/after).
+
+- 11 files sit at fork `1d2360ebc` (`RC211_COMMIT` in `PER_FILE_COMMITS`): `rag/llm/chat_model.py`,
+  `api/db/services/{llm_service,dialog_service}.py`, `rag/advanced_rag/harness/stats.py`,
+  `agent/component/{llm,agent_with_tools,message}.py`, `api/apps/services/provider_api_service.py`, and the pin files
+  `test_chat_model_rc211_stream_close.py` (35), `test_stream_close_rc211.py` (6), `test_chat_model_rc210_stream_retry.py`
+  (28). They carry production invariants 243 (`4fba706e6`) and 245 (`26fd52c1b`, `1d2360ebc`); the fork has no other
+  change to the 8 code files since `488e7379c` (the RC-210 pin file also carries `16c045cda`, an ancestor).
+- Authority: the operator's standing rule of 2026-10-12 (fix production bugs in the lab) and the queued handover
+  unit, as for RC-224 (L1 asks for a decision per re-copied commit).
+- The lab has no `verify_vision_rebase.sh`. Production's gate literals for invariants 243/245 (`aclosing(_committing(`,
+  `committed=` at 24 spaces) are covered here by the digests in `PER_FILE_COMMITS` and the vendored pins run by
+  `forktest.sh`.
+- Lab seam: `canonical_answer.py`'s route copy still leaves the non-stream `rag_agent` generator to the finalizer's
+  `aclose` task after its `break` (the fork route is unchanged); `drain()` and `TurnTasks.unclean` judge it as before.
+  `harness/w2a_step0.py`'s `LLMBundle` wrappers forward with a plain `async for … yield`, and its `wait_for` turn
+  deadline is the only lab cancel (harness only, not runtime).
+- On a re-vendor or whole-tree update, keep these 11 files at `1d2360ebc` or later; a later change to the
+  `llm_service.py` import block moves the q1e usage-line pins (L71).

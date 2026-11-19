@@ -12,7 +12,7 @@ emitted to the log when each ``rag`` call finishes.
 import logging
 import time
 from collections import defaultdict
-from contextlib import contextmanager
+from contextlib import aclosing, contextmanager
 from contextvars import ContextVar
 from functools import wraps
 from inspect import iscoroutinefunction
@@ -426,8 +426,9 @@ class CountingChatModel:
         phase_name = _CURRENT_PHASE.get()
         stats.record_call(phase_name)
         try:
-            async for txt in self._chat_mdl.async_chat_streamly(system, history, gen_conf or {}, **kwargs):
-                yield txt
+            async with aclosing(self._chat_mdl.async_chat_streamly(system, history, gen_conf or {}, **kwargs)) as stream:
+                async for txt in stream:  # invariant 245: a consumer's close reaches the model stream at once
+                    yield txt
         except Exception:
             stats.record_failed(phase_name)
             raise
@@ -439,8 +440,9 @@ class CountingChatModel:
         phase_name = _CURRENT_PHASE.get()
         stats.record_call(phase_name)
         try:
-            async for txt in self._chat_mdl.async_chat_streamly_delta(system, history, gen_conf or {}, **kwargs):
-                yield txt
+            async with aclosing(self._chat_mdl.async_chat_streamly_delta(system, history, gen_conf or {}, **kwargs)) as stream:
+                async for txt in stream:  # invariant 245: a consumer's close reaches the model stream at once
+                    yield txt
         except Exception:
             stats.record_failed(phase_name)
             raise
