@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-227 fixed and deployed — `knowledgeConfiguration.llmModel` in en/zh (lab web `dist-8c871ebcb`)
+
+Branch `lab/rc227-llmmodel` (`4dc19132e`, worktree `/home/jo/rf/ragflow_go-rc227`), merged as `8c871ebcb`. Rebase
+prompt L77. No separate record: the evidence is below and in the register.
+
+- `LLMModelItem`'s fallback label `t('llmModel')` had no key. en/zh now have it, with prod's values (`91cb0cd9b`).
+- The RC-225 locale-key pin now also scans `fork-profile/components/` and skips `t()` calls that pass a string default.
+  Without that skip, the widened scan flagged 13 OCR labels that render their English default (registered as RC-228).
+- Gates: the widened pin failed only on `llmModel` before the fix and passes 33/33 after. 2 mutants killed. Jest
+  `fork-profile` + `locales` 16/121, oxfmt clean, tsc 61 = baseline.
+- Review: in-model fallback (Codex spend cap; work-account token refresh), SHIP, 1 Low (RC-228).
+- Deploy: `vite build` (deps-dd5208c0) to `dist-8c871ebcb`, `current` re-pointed (rollback `dist-2d6ede1e7`),
+  `ragflow-go-web` recreated. `/` 200, `/api/v1/system/version` 200, missing asset 404, nginx log 0 errors; the served
+  en locale chunk carries `llmModel:"LLM"`. No browser check: the fallback is unreachable (both callers pass `label`).
+
 ## 2026-11-19: RC-210/212 + RC-211/218 vendored and deployed — fork `1d2360ebc` (invariants 243, 245)
 
 Record `audits/rc211_vendor_20261119/README.md` (design, reviews, forktest, sidecar suite, deploy). Rebase prompt L76

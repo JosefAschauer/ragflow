@@ -4004,3 +4004,12 @@ Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pas
   deadline is the only lab cancel (harness only, not runtime).
 - On a re-vendor or whole-tree update, keep these 11 files at `1d2360ebc` or later; a later change to the
   `llm_service.py` import block moves the q1e usage-line pins (L71).
+
+## L77 — Fork dataset forms translate only existing keys (register RC-225, RC-227; 2026-11-19)
+
+- Lab-added keys sit in upstream locale files: `knowledgeConfiguration.llmModel` (en 'LLM', zh '大语言模型'), and from
+  RC-225 the restored `tocExtraction`/`tocExtractionTip`. An upstream merge of `web/src/locales/*.ts` can drop them.
+- The guard is `web/src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts`. It scans `configuration/`
+  and `components/`, and resolves keys against en. Run it after every merge that touches the locales or the fork
+  forms, and restore a dropped key rather than editing the pin.
+- The pin skips `t('key', '<string default>')`: the default renders, not the key. The OCR labels rely on this (RC-228).

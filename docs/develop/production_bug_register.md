@@ -4646,4 +4646,21 @@ Checked and not registered (2026-11-01):
     `components/`.
   - Production status: fixed in code with RC-225 (`91cb0cd9b`: `llmModel` added to en 'LLM' and zh '大语言模型'), not
     deployed (web/dist rebuild waits for the operator's OK).
-  - Lab: open. Fix direction: the same two locale lines, and widen the pin's scan to `components/`.
+  - **Fixed in the lab, 2026-11-19** (merge `8c871ebcb`, lab web `dist-8c871ebcb`, rebase prompt L77; review in-model
+    fallback because Codex was unavailable, SHIP):
+    - `llmModel` added to en ('LLM') and zh ('大语言模型'), the same values as prod;
+    - the pin now scans `configuration/` and `components/`. It skips `t('key', '<string default>')`: i18next renders
+      the default, not the key. A call with an options argument must still resolve. Two shape pins cover this;
+    - evidence: before the locale lines the widened pin failed only on `llm-model-item.tsx`
+      (`knowledgeConfiguration.llmModel`); after, 33/33. Mutants killed: en key removed, default skip removed. Jest
+      `fork-profile` + `locales` 16 suites/121 tests, oxfmt clean, tsc 61 = baseline. The served bundle's en locale
+      carries the key.
+- **RC-228 (fork web, pre-existing, prod + lab: the Docling OCR options have no locale keys; found 2026-11-19 by the
+  RC-227 review):**
+  - Where: lab `web/src/pages/dataset/setting/fork-profile/components/ocr-options-form-field.tsx:93-180`, prod
+    `web/src/components/ocr-options-form-field.tsx`. The 13 `knowledgeConfiguration.ocr*` labels and tips
+    (`ocrModeInherit` … `ocrScanPolicyTip`) are in no locale. Each call passes an English default, so every language
+    shows English; no raw key is shown.
+  - Impact: cosmetic, zh and other non-en users only, and only when the layout parser is Docling.
+  - Fix direction (prod and lab): add the 13 keys to en and zh, then make the RC-225/227 pin treat a string default as
+    resolved only when the key exists in en.

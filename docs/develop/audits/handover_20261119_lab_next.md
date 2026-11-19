@@ -69,10 +69,15 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      `audits/rc211_vendor_20261119/`). Both reviews were in-model fallbacks because Codex was unavailable (spend cap
      on the default account, token refresh on the work account); a real gpt-6-astra pass is optional once Codex works.
      Prod also has RC-226 deployed (`7cfe0ab28`), and RC-201/RC-224 deployed.
-   - **RC-227 (new, lab open):** `LLMModelItem` falls back to the never-existing `knowledgeConfiguration.llmModel`
-     (unreachable today). Lab fix: `llmModel` in en/zh as prod did (`91cb0cd9b`) and widen the locale-key pin to
-     `fork-profile/components/`. Prod ported RC-207/208/225/227 in code (`91cb0cd9b`), web/dist not rebuilt yet.
+   - **RC-227: DONE 2026-11-19, deployed** (merge `8c871ebcb`, lab web `dist-8c871ebcb`, rebase prompt L77). New
+     RC-228 (Docling OCR labels have no locale keys; prod + lab, cosmetic). Prod ported RC-207/208/225/227 in code
+     (`91cb0cd9b`), web/dist not rebuilt yet.
 4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier
    reviews because it crosses the wire.
+   - Most of f2 already landed as D24 slices A and B (deployed 2026-10-28 `3274618ec` and 2026-10-30 `b9c4011d0`;
+     ledger :1058-1116): the fork settings form, create body, chunk-method dialog, and request goldens on both halves of
+     the wire. Still open: the browser pass (possible since f1), the TCM-copy first save (operator decision), and the
+     slice C items deferred by name (Build now, generate buttons, corpus coverage, tag table, pipelines). Start f2
+     with a gap enumeration against plan_v2 §W6 f2, and review it before any code.
 5. Later, unchanged: per-field lexical indexing for upstream datasets; the text-to-SQL and GraphRAG units; WP17 at
    the next upstream GA tag. Mythos: nothing before 2026-11-21.
