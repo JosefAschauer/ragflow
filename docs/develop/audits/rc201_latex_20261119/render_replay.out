@@ -1,0 +1,20 @@
+== before (HEAD~1)
+BAD	P1 doubled inline command	errors=0	mtr=0	D e l t a = b 2
+BAD	P2 doubled block frac	errors=0	mtr=0	f r a c a b
+BAD	P3 doubled aligned row break	errors=1	mtr=0	
+BAD	P5 row break with spacing, doubled	errors=0	mtr=0	b e g i n m a t r i x a \[ 2 p t ] b e n d m a t r i x
+BAD	P9 row break with spacing, single	errors=0	mtr=1	a \[ 2 p t ] b
+OK 	P12 single row break	errors=0	mtr=2	a b
+OK 	P13 row break before one letter	errors=0	mtr=2	a b
+BAD	P14 inline control space	errors=0	mtr=0	a l p h a x
+BAD=6/8
+== after (HEAD)
+OK 	P1 doubled inline command	errors=0	mtr=0	Δ = b 2
+OK 	P2 doubled block frac	errors=0	mtr=0	a b
+OK 	P3 doubled aligned row break	errors=0	mtr=2	a = 1 b = 2
+OK 	P5 row break with spacing, doubled	errors=0	mtr=2	a b
+OK 	P9 row break with spacing, single	errors=0	mtr=2	a b
+OK 	P12 single row break	errors=0	mtr=2	a b
+OK 	P13 row break before one letter	errors=0	mtr=2	a b
+OK 	P14 inline control space	errors=0	mtr=0	α x
+BAD=0/8
