@@ -173,6 +173,7 @@ export default {
     },
     knowledgeConfiguration: {
       parsingMode: 'Mode parsing',
+      chunkMethodTip: 'Instruksi ada di sebelah kanan.',
       builtInSuffix: ' (built in)',
       imageTableContextWindow: 'Jendela konteks gambar & tabel',
       imageTableContextWindowTip:

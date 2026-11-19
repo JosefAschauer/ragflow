@@ -233,6 +233,7 @@ export default {
         "Se definido como 'Equipe', todos os membros da equipe poderão gerenciar a base de conhecimento.",
       chunkTokenNumberTip:
         'Define o limite de tokens para um fragmento. Um parágrafo com menos tokens que esse limite será combinado com o próximo parágrafo até que a contagem de tokens ultrapasse o limite, momento em que um fragmento será criado. Nenhum novo bloco será criado a menos que um delimitador seja encontrado, mesmo que esse limite seja excedido.',
+      chunkMethodTip: 'Veja as dicas à direita.',
       upload: 'Enviar',
       english: 'Inglês',
       chinese: 'Chinês',
