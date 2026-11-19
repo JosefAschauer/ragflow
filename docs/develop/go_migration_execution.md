@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: upstream web RC-203/204/207/208 and RC-225 fixed and deployed (lab web `dist-03b3c7791`)
+
+Records `audits/web_upstream_small_20261119/` and `audits/rc225_locale_keys_20261119/`. Merges `26f6b8fcf`
+(`lab/web-small-20261119`: one branch per unit) and `03b3c7791` (`lab/rc225-toc-locale`).
+
+- RC-203: `htm` is handled like `html` (locate excluded, viewer opens it); url-less html/htm citations open the viewer
+  through one shared `openCitedDocument`.
+- RC-208: one `assistantUrlTransform` (upstream #15212's base64 image pattern, `img src` only) in all 5 assistant
+  renderers; replay 2/2 data images kept (0 before), 4 unsafe shapes stripped.
+- RC-207: `className` only `think`/`retrieving` on `details` beyond the defaults; replay: 9 legitimate shapes
+  byte-identical, 4 attack shapes stripped.
+- RC-204: the Switch drops only `FormControl`'s injected id, keeps caller ids, and is named by a mounted `FormLabel`.
+- RC-225 (new, FORK-LOST, prod + lab): locale keys upstream removed but the fork forms render (`tocExtraction`,
+  `chunkMethodTip`) restored; five `common.pleaseSelect` placeholders on a prefixed `t` fixed; scope-aware key pin.
+- Reviews: sol on the four units (SHIP ×3, RC-204 SHIP WITH FIXES; F1–F3 folded) and on RC-225 (SHIP WITH FIXES,
+  pin coverage; folded, which found the placeholder defect). Mutants killed: 4+4+3+5 units, 6 fold, 4 RC-225.
+- Gates: full web Jest 223/223 suites, 1683 tests; tsc 61 = baseline; oxfmt/oxlint clean; RC-192 XSS replay 0
+  survivors; RC-201 render replay 0/8.
+- Deploy: `dist-26f6b8fcf`, then `dist-03b3c7791` (rollback target `dist-c91758fe2`); `/` 200 no-store, missing asset
+  404, `/api/v1/system/version` 200, nginx log clean. Browser: stub-chat LaTeX render PASS; TCM settings page 18/18
+  switches named, 0 dangling `aria-labelledby`; 0 raw locale keys.
+
 ## 2026-11-19: RC-224 root-caused — `_strip_fallback_answer_text` flattens paragraph breaks (fork defect, prod + lab)
 
 - `vision_pipeline.py:6350` `re.sub(r"\s{2,}", " ", …)` turns every `\n\n` of a referenced answer into a space

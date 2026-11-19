@@ -3896,8 +3896,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     overlay: UI redressing, not script execution.
   - ragflow_p1's DOMPurify string pass keeps `class` too, so it does not help either.
   - Evidence: replayed through the real pipeline by the reviewer. Not observed in a browser.
-  - Fix direction (open): restrict `className` to the classes the renderers need (`language-*`, `math-*` and the
-    think/retrieving wrappers). An upstream PR candidate.
+  - Fix direction: restrict `className` to the classes the renderers need. An upstream PR candidate.
+  - **Lab: fixed and deployed 2026-11-19** (merge `26f6b8fcf`, lab web `dist-26f6b8fcf`, record
+    `audits/web_upstream_small_20261119/`): the wildcard is gone; `details` allows `think`|`retrieving`; the default
+    `language-*` on `code` covers fences and rehype-katex (`math-*` proved unnecessary by replay). Replay: 9 legitimate
+    shapes byte-identical, 4 attack shapes stripped. Sol SHIP.
+  - Production steps: ragflow_p1 has the same upstream schema (`c7f22d49c`); apply the same `attributes` change and
+    the replay. Production status: open.
 - **RC-208 (upstream web, prod + lab, low: inline `data:` images never show in `HighLightMarkdown`; found 2026-11-18
   by sol during RC-192 unit C):**
   - The allow-list adds `data` to `protocols.src` for inline images. react-markdown's `defaultUrlTransform` empties
@@ -3905,7 +3910,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - `SafeImg` then rejects the empty `src`. Reading its code suggests the tag renders as literal text; not rendered.
   - Safe, but it contradicts the schema comment.
   - Evidence: URL stripping verified by replay; the literal-text rendering is suspected.
-  - Fix direction (open): a `urlTransform` that allows `data:image/*` on `img` only, or drop the schema exception.
+  - Fix direction: a `urlTransform` that allows `data:image/*` on `img` only.
+  - **Lab: fixed and deployed 2026-11-19** (merge `26f6b8fcf`): one `assistantUrlTransform` next to the allow-list
+    keeps `data:image/(png|jpe?g|gif|webp|svg+xml);base64,` on `img src` only (upstream #15212's pattern, which only
+    `next-markdown-content` had inline; that copy is removed) and is wired into all 5 assistant renderers. Replay: 2 of
+    2 data images kept (0 before), 4 unsafe shapes stripped. Sol SHIP.
+  - Production steps: the same transform and wiring in ragflow_p1's renderers. Production status: open.
 - **RC-209 (fork, pre-existing: the OpenAI-compatible SSE adapter drops decorate-time notices; found by sol (r1 F12)
   during RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/apps/restful_apis/openai_api.py:150-202`.
@@ -4125,6 +4135,26 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `audits/prodbug_round4_20261025/fix_RC224.md`. 4 mutants killed; `api/db/services` tree 1753 passed.
     - Lab: vendor `cdc76e8fb` (plus any review follow-up commit) as one unit.
   - Prod invariant numbers (2026-11-19): 244 = RC-201, 245 = reserved for the RC-211/218 design, 246 = RC-224.
+- **RC-225 (fork web, FORK-LOST, prod + lab: the fork dataset forms show raw `knowledgeConfiguration.*` keys; found
+  2026-11-19 by the RC-204 browser check):**
+  - The fork forms (`fork-profile/configuration/common-item.tsx`; prod `pages/dataset/setting/python/configuration/
+    common-item.tsx`) translate keys upstream removed: `tocExtraction`/`tocExtractionTip` (the TOC switch label, removed
+    with PageIndex in #18429 `cd8b33602`) and `chunkMethodTip` (`ChunkMethodItem` tooltip, removed by the "parsing
+    mode" rewording #21408 `4cb2e5abf`).
+  - Prod: its locales lack `tocExtraction` too (checked `ragflow_p1/web/src/locales/en.ts`), so the TOC switch label
+    shows the raw key there; `chunkMethodTip` is still present in prod.
+  - `enableAutoGenerateTip` exists in neither tree, but `EnableAutoGenerateItem` is never rendered (dead code, kept; a
+    source-anchor test refers to it).
+  - Also: `SymbolDomainItem` and `VisionRagSettings` call `t('common.pleaseSelect')` on the
+    `knowledgeConfiguration`-prefixed `t`; i18next 23 returns the literal `knowledgeConfiguration.common.pleaseSelect`,
+    so five select placeholders show it. Prod has the same calls (`python/configuration/common-item.tsx:257,364,408`…).
+  - **Lab: fixed and deployed 2026-11-19** (branch `lab/rc225-toc-locale`, record `audits/rc225_locale_keys_20261119/`):
+    the removed lines are restored verbatim in every locale; the placeholders use `useCommonTranslation`; pin
+    `fork-profile/__tests__/locale-keys.test.ts` resolves every key the fork form files translate in its scope. Sol
+    SHIP WITH FIXES (pin coverage), folded.
+  - Production steps: restore `tocExtraction`/`tocExtractionTip` in prod's `knowledgeConfiguration` locales (text from
+    upstream `cd8b33602^`), switch the `common.pleaseSelect` placeholders to `useCommonTranslation`, and add the same
+    key pin over `pages/dataset/setting/python/configuration/`. Production status: open.
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
@@ -4222,12 +4252,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.
   - Read, not run in a browser. Production's list predates this code.
   - Fix direction: filter both, or decide that `htm` is locatable. An upstream PR candidate.
+  - **Lab: fixed and deployed 2026-11-19** (merge `26f6b8fcf`, record `audits/web_upstream_small_20261119/`): the
+    locate drawer renders neither type, so `HtmlExtensions = ['html','htm']` are excluded from locate; the document
+    viewer opens both (it was blank for `htm`); review F3: `markdown-content` and `next-markdown-content` did nothing
+    for an url-less html/htm citation, now `openCitedDocument` (one shared helper) opens it in the viewer. Sol SHIP.
+  - Production: the locate code postdates prod's tree; not applicable until the upstream merge brings it.
 - **RC-204 (upstream web, suspected: the Switch `useId` hides `FormLabel htmlFor`; found 2026-11-18):**
   - Upstream `ac4ae3dd4` (#18945) gives `ui/switch.tsx` its own `useId()` id. The `FormLabel` `htmlFor`
     (`ui/form.tsx:109`) then points at no element, so a switch in a form field loses its accessible name.
   - Read, not run. Production predates `ac4ae3dd4`.
   - Fix direction: keep the label from toggling (the purpose of #18945) without breaking the association, for example
     with `aria-labelledby`. An upstream PR candidate.
+  - Also found: the forced id dropped every caller id, so `<Switch id><Label htmlFor>` pairs outside and inside forms
+    (jsonjoy `boolean-editor`/`array-editor`, `agent-form` `airplane-mode`) lost name and label toggling.
+  - **Lab: fixed and deployed 2026-11-19** (merge `26f6b8fcf`): `FormItem` records a mounted `FormLabel`;
+    `useFormItemControl()` gives `controlId`/`labelId`; the Switch drops only the `FormControl`-injected id, keeps any
+    caller id, and is named by a mounted FormLabel through `aria-labelledby` unless the caller named it. Sol SHIP WITH
+    FIXES (F1 dangling IDREF, F2 caller id in forms), folded. Browser: 18/18 switches on the TCM settings page named,
+    0 dangling.
+  - Production: predates `ac4ae3dd4`; not applicable until the upstream merge brings it.
 
 RC-193 to RC-200 are the gaps the ragflow_p1 fork unit for RC-149/156/157 records (invariant 241; reported by the
 ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:

@@ -58,10 +58,11 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
    - RC-224: root-caused 2026-11-19 (`_strip_fallback_answer_text` `\s{2,}`, fork defect, prod + lab). Waits for the
      fork fix from the ragflow_p1 session; then vendor that commit (one unit, sol review), recreate, re-run
      `audits/rc201_latex_20261119/smoke_render.py` and expect the block formulas on their own lines;
-   - RC-203 (`htm`/`html` source-locate asymmetry; upstream);
-   - RC-204 (Switch `useId` vs `FormLabel htmlFor`; upstream);
-   - RC-207 (the allow-list keeps any className);
-   - RC-208 (`data:` images in HighLightMarkdown).
+   - RC-203, RC-204, RC-207, RC-208: DONE 2026-11-19, deployed (merge `26f6b8fcf`, record
+     `audits/web_upstream_small_20261119/`); new RC-225 (raw locale keys in the fork forms) DONE and deployed (merge
+     `03b3c7791`). Lab web now `dist-03b3c7791`.
+   - Open from this session: RC-215 (fork test isolation, needs a fork fix); `EnableAutoGenerateItem` is dead code
+     (never rendered; a source-anchor test refers to it).
 4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier
    reviews because it crosses the wire.
 5. Later, unchanged: per-field lexical indexing for upstream datasets; the text-to-SQL and GraphRAG units; WP17 at
