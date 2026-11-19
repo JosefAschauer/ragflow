@@ -17,6 +17,8 @@ BASE_COMMIT = "22bb643314478d4399b6a19b410c611ae38dfbf5"
 RC135_COMMIT = "20f1a44f6ec4763abce955b5fe8349f37ab953a8"
 # the RC-144 port (docs/develop/audits/rc144_lab_port_20261118/port.md): its closure at the fork's follow-up commit
 RC144_COMMIT = "488e7379ca3101a80f0790d9bd8e33e500ca6735"
+# RC-224 (fork invariant 246): referenced answers keep their paragraph breaks (audits/rc224_vendor_20261119/)
+RC224_COMMIT = "3aad236e8a8ac00a1caf285d2b42f11b8c697169"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -152,7 +154,7 @@ class VendorTests(unittest.TestCase):
         "api/db/services/section_evidence.py": (
             RC144_COMMIT, "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"),
         "api/db/services/vision_pipeline.py": (
-            RC144_COMMIT, "12a20edaffe89ca9aea43305969e8f42b1b2083dbc4b883c0f0710aa3ff8f1d9"),
+            RC224_COMMIT, "11025f84895066b47446bde49ba1230166479b4fb9628389eb64020880d090dd"),
         "common/llm_call_kind.py": (
             RC144_COMMIT, "629826c848c4b4c9ad329c295b34798210326de168c8c8a2d73cd756b35b6d6e"),
         "common/text_repetition.py": (
@@ -262,6 +264,8 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "86d008b4d2bf913c4e86fc5647049a7ffe93de5913c45e3c2745d907cbe11b69"),
         "test/unit_test/test_db_isolation_rc166.py": (
             RC144_COMMIT, "1c3ade577c2d4bbb67acc1b605703f7701def7e3d06671053af984d45f765455"),
+        "test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py": (
+            RC224_COMMIT, "35559fc4dbf91d180963ac60bf3e878a2d1ead8f4c7b29000189d45566d294ca"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
