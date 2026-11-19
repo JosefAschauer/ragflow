@@ -1,0 +1,44 @@
+# Lab handover 2026-11-19 → next lab session
+
+Read this file, then the top ledger entries of `docs/develop/go_migration_execution.md`. The standing rules are in
+`.claude/CLAUDE.md`, `AGENTS.md` and the memory index. This session is the only writer of the production bug
+register. This file supersedes `handover_20261118b_lab_next.md`.
+
+## State
+
+- Branch `spike/go-qdrant-rc1`, head `c56d9d338` (not pushed).
+- **RC-144 is in the lab and deployed** (merge `3de45dbf8`).
+  - Record `audits/rc144_lab_port_20261118/port.md`, rebase prompt L71.
+  - 34 vendored files sit at fork `488e7379c` over base `22bb64331`.
+  - The live stub check passed: a looping answer gets the repetition notice, and 0 gateway refusals.
+  - The handover's open nginx check is closed: `:13000` `/api/v1/system/version` returns 200 after the api
+    recreate.
+- **RC-206 is closed** (`6dc9dced2` and `7b19f55a2`):
+  - The web Jest transformer is ported and its F2–F4 gaps are fixed, with 9 pins.
+  - `esbuild-jest` is removed, and the transformer's requires are declared.
+  - Lockfile `dd5208c0…`. Install `/home/jo/rf/ragflow-go-lab/web/deps-dd5208c0/node_modules`: Jest 218/218 and
+    `vite build` pass on it. `deps-875ab8b8` and u7w no longer match.
+- Register this session: RC-144 (prod and lab fixed), RC-206 (fixed), RC-209 to RC-213 (prod, open, from the prod
+  session), RC-214 (new, lab), RC-189 re-observed.
+- **Lab data kept for re-runs:** the throwaway chat `966f337e…` (`rc144-e3-stub-throwaway`, TCM, every model id
+  on the stub), and `tenant_model` `1cf6ecad…` at `model_type` 9 (revert: 1).
+  - Script: `audits/rc144_lab_port_20261118/e2e/e2e_rc144.py`. It runs the E-turns through `:13000` with the stub
+    in script mode, and nothing is paid for.
+
+## Next
+
+1. **RC-214:** allowlist the fork's test data in `vendor_tool.safe_name` (`*.json` under the test roots and
+   `test/fixtures/`, plus the scripts the vendored tests run). Add a `test_vendor.py` pin, then vendor the fixtures
+   at their tests' commits. This removes 9 fork-test failures; it needs a design and a review.
+2. **RC-134/RC-136:** re-check them. They were "not taken" because the inv-231 evidence-unit slice was missing,
+   and it is now vendored (`evidence_units.py`).
+3. **Open register items,** each needing a design and a review:
+   - RC-201 (inner LaTeX de-escape);
+   - RC-203 (`htm`/`html` source-locate asymmetry; upstream);
+   - RC-204 (Switch `useId` vs `FormLabel htmlFor`; upstream);
+   - RC-207 (the allow-list keeps any className);
+   - RC-208 (`data:` images in HighLightMarkdown).
+4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier
+   reviews because it crosses the wire.
+5. Later, unchanged: per-field lexical indexing for upstream datasets; the text-to-SQL and GraphRAG units; WP17 at
+   the next upstream GA tag. Mythos: nothing before 2026-11-21.
