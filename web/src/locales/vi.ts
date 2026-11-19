@@ -192,6 +192,7 @@ export default {
     },
     knowledgeConfiguration: {
       parsingMode: 'Chế độ phân tích',
+      chunkMethodTip: 'Mẹo ở bên phải.',
       builtInSuffix: ' (built in)',
       imageTableContextWindow: 'Cửa sổ ngữ cảnh hình ảnh & bảng',
       imageTableContextWindowTip:

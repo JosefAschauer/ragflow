@@ -218,6 +218,7 @@ export default {
     },
     knowledgeConfiguration: {
       parsingMode: '解析方式',
+      chunkMethodTip: '說明位於右側。',
       builtInSuffix: ' (built in)',
       settings: '設置',
       autoMetadataTip:

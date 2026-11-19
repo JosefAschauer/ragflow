@@ -767,6 +767,7 @@ Nümunə: 1024 ölçülü vektor təsviri olan 1 KB-lıq mesaj ~9 KB yer tutur. 
       buildItFromScratch: 'Sıfırdan qur',
       dataFlow: 'Konveyer',
       parsingMode: 'Təhlil rejimi',
+      chunkMethodTip: 'Sağdakı məsləhətlərə baxın.',
       manualSetup: 'Fərdi verilənlərin qəbulu konveyeri',
       builtIn: 'Daxili təhlil şablonu',
       noConfigChunkerHint:

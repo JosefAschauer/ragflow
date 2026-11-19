@@ -749,6 +749,7 @@ export default {
       buildItFromScratch: 'Noldan qurish',
       dataFlow: 'Pipeline',
       parsingMode: 'Tahlil rejimi',
+      chunkMethodTip: 'O‘ng tomondagi maslahatlarni ko‘ring.',
       manualSetup: 'Maxsus ingestsiya pipeline',
       builtIn: 'Ichki tahlil shabloni',
       noConfigChunkerHint:
