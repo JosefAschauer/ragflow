@@ -237,8 +237,9 @@ by `manifest_sha256`. Hashes are of selected code/public resources, never creden
 Design: `docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit_design.md`.
 The vendored selection is conservative: complete tracked Python packages under `rag`, `deepdoc`,
 `api`, `common`, `agent`, `memory` and `admin`, their selected unit tests, all
-tracked prompt Markdown, static symbol dictionaries and three script dependencies
-of copied tests. This preserves fusion, model/settings resolution, reranking,
+tracked prompt Markdown, static symbol dictionaries, the JSON test data under the
+test roots and `test/fixtures/`, and the named scripts (plus `docker/jina_runtime/server.py`)
+that copied tests read. This preserves fusion, model/settings resolution, reranking,
 grounding, citation attribution, references and follow-up implementations rather
 than copying only files named `vision`. The standalone nested sandbox server and
 its tests are excluded because they have a separate top-level package namespace.
@@ -250,7 +251,7 @@ and reviews dependency URLs and the public model catalog for sensitive fields.
 It reports static local imports missing from the source, external import roots,
 and dynamic import sites. The static checks (below) cannot prove dynamic resolution,
 native dependencies, runtime resources or behavioral parity.
-The copied tests have not all been run; fixture data outside the allowlist is
+The copied tests have not all been run. Test data in other formats (not JSON) is
 not copied. Review those prerequisites before running any copied suite.
 
 From the repository root, without installing dependencies:

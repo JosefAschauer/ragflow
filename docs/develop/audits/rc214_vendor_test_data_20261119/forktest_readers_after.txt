@@ -1,0 +1,289 @@
+collected 90 test/unit_test/api/db/services/test_dialog_service_final_answer.py
+collected 4 test/unit_test/rag/nlp/test_term_weight_oov.py
+collected 41 test/unit_test/deepdoc/parser/test_mineru_parser.py
+collected 40 test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py
+collected 7 test/unit_test/rag/svr/test_purge_undeclared_metadata.py
+collected 16 test/unit_test/rag/svr/test_metadata_write_path.py
+collected 9 test/unit_test/api/db/services/test_task_service_reuse.py
+collected 9 test/unit_test/deepdoc/test_text_provenance.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 260 items
+
+test/unit_test/api/db/services/test_dialog_service_final_answer.py ..... [  1%]
+........................................................................ [ 29%]
+.............                                                            [ 34%]
+test/unit_test/rag/nlp/test_term_weight_oov.py ....                      [ 36%]
+test/unit_test/deepdoc/parser/test_mineru_parser.py .................... [ 43%]
+........F............                                                    [ 51%]
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py ... [ 53%]
+.....................................                                    [ 67%]
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py FFFFFF.         [ 70%]
+test/unit_test/rag/svr/test_metadata_write_path.py F.F..........F..      [ 76%]
+test/unit_test/api/db/services/test_task_service_reuse.py .........      [ 79%]
+test/unit_test/deepdoc/test_text_provenance.py .....s...                 [ 83%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 91%]
+......................                                                   [100%]
+
+=================================== FAILURES ===================================
+_______________ test_media_context_preserves_image_payload_type ________________
+test/unit_test/deepdoc/parser/test_mineru_parser.py:535: in test_media_context_preserves_image_payload_type
+    ???
+rag/nlp/__init__.py:1527: in append_context2table_image4pdf
+    ???
+E   AttributeError: type object '_StubPdfParser' has no attribute 'extract_positions'
+__________ test_built_ins_count_as_declared_for_a_list_shaped_config ___________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:29: in test_built_ins_count_as_declared_for_a_list_shaped_config
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+scripts/purge_undeclared_metadata.py:44: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_______ test_built_ins_count_as_declared_for_a_json_schema_shaped_config _______
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:41: in test_built_ins_count_as_declared_for_a_json_schema_shaped_config
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+scripts/purge_undeclared_metadata.py:44: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+___________ test_a_dataset_declaring_nothing_yields_no_declared_keys ___________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:48: in test_a_dataset_declaring_nothing_yields_no_declared_keys
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+scripts/purge_undeclared_metadata.py:44: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_____________ test_the_outline_is_never_treated_as_an_invented_key _____________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:53: in test_the_outline_is_never_treated_as_an_invented_key
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+scripts/purge_undeclared_metadata.py:44: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_____________ test_this_repo_s_own_structural_fields_are_protected _____________
+common/doc_store/es_conn_pool.py:38: in __init__
+    ???
+common/doc_store/es_conn_pool.py:73: in _connect
+    ???
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:61: in test_this_repo_s_own_structural_fields_are_protected
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+scripts/purge_undeclared_metadata.py:44: in <module>
+    ???
+common/settings.py:433: in init_settings
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_base.py:39: in __init__
+    ???
+common/doc_store/es_conn_pool.py:101: in <module>
+    ???
+common/decorator.py:29: in _singleton
+    ???
+common/doc_store/es_conn_pool.py:43: in __init__
+    ???
+E   KeyError: 'hosts'
+_____________ test_deleting_requires_the_operator_to_name_the_keys _____________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:79: in test_deleting_requires_the_operator_to_name_the_keys
+    ???
+E   assert '--keys' in ('' + 'Traceback (most recent call last):\n  File "/ragflow/common/config_utils.py", line 32, in load_yaml_conf\n    with op...b-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n')
+E    +  where '' = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n').stdout
+E    +  and   'Traceback (most recent call last):\n  File "/ragflow/common/config_utils.py", line 32, in load_yaml_conf\n    with op...b-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n' = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n').stderr
+_____________________ test_a_clean_extraction_is_persisted _____________________
+test/unit_test/rag/svr/test_metadata_write_path.py:82: in test_a_clean_extraction_is_persisted
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_______________ test_undeclared_stored_fields_survive_the_write ________________
+test/unit_test/rag/svr/test_metadata_write_path.py:96: in test_undeclared_stored_fields_survive_the_write
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_______ test_the_locked_merge_still_writes_when_the_lock_is_unavailable ________
+test/unit_test/rag/svr/test_metadata_write_path.py:307: in test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+=========================== short test summary info ============================
+FAILED test/unit_test/deepdoc/parser/test_mineru_parser.py::test_media_context_preserves_image_payload_type
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_built_ins_count_as_declared_for_a_list_shaped_config
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_built_ins_count_as_declared_for_a_json_schema_shaped_config
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_a_dataset_declaring_nothing_yields_no_declared_keys
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_the_outline_is_never_treated_as_an_invented_key
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_this_repo_s_own_structural_fields_are_protected
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_deleting_requires_the_operator_to_name_the_keys
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_a_clean_extraction_is_persisted
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_undeclared_stored_fields_survive_the_write
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+================== 10 failed, 249 passed, 1 skipped in 20.44s ==================

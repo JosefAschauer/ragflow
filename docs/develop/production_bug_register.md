@@ -3953,6 +3953,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `test/fixtures/`), and the scripts the vendored tests execute, with a `test_vendor.py` pin. Then vendor them at
     the commits of the tests that read them.
   - Not a production defect.
+  - **Fixed in the lab, 2026-11-19** (rebase prompt L72; record `audits/rc214_vendor_test_data_20261119/`):
+    - The JSON test-data rule and 4 `EXACT` names are in.
+    - The 7 files are vendored at their readers' commits: 6 at the base, and the golden at `488e7379c`.
+    - In the 9 reader files, the default no-network run drops from 22 failures to 10.
+    - The remaining 10 are not about missing files:
+      - 3 need Redis, which the harness leaves unconfigured;
+      - 6 need a config: with `--lab-services`, 5 of them pass, and 1 runs the script in a subprocess that cannot
+        see the harness config;
+      - 1 is RC-215.
+- **RC-215 (fork test isolation: `test/unit_test/rag/conftest.py`'s `_StubPdfParser` breaks a deepdoc test in a
+  combined run; found 2026-11-19 in the lab; pre-existing; open):**
+  - `test_mineru_parser.py::test_media_context_preserves_image_payload_type` fails with `AttributeError: type object
+    '_StubPdfParser' has no attribute 'extract_positions'` (`rag/nlp/__init__.py:1527`). That happens when it runs in
+    one pytest session with the `rag/` tests.
+  - Run alone, the file passes 41/41.
+  - Both files are base blobs (`22bb64331`), so the fork has the same order dependency. Not run in production.
+  - Effect: test-only. A combined fork test run reports a failure that is not a code defect.
+  - Fix direction: the conftest stub gets `extract_positions` (a staticmethod with the real parser's contract), or
+    is scoped to the `rag/` tests.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.

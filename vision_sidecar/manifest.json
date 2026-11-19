@@ -114,6 +114,7 @@
       "enum",
       "exceptiongroup",
       "extract_msg",
+      "fastapi",
       "fastembed",
       "faulthandler",
       "fcntl",
@@ -316,6 +317,7 @@
       "urllib3",
       "user",
       "uuid",
+      "uvicorn",
       "valkey",
       "visual_rag",
       "voyageai",
@@ -2506,6 +2508,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f0c08fae2da8bc5f0daec706694bb43b27921eb8cf17ad1c15f4e03648e1dc94"
     },
+    "docker/jina_runtime/server.py": {
+      "bytes": 19008,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "2a087c778a0cbd97aeb66aaf50ddff111fe9d22c7552a5d6bbe3d2d7c72207f6"
+    },
     "memory/__init__.py": {
       "bytes": 0,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -4219,6 +4226,16 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "83ec9e909486bb3e1f8fd5a25305b1115ea717a43e441aff5d367cc23b68246a"
     },
+    "scripts/audit_vision_image_refs.py": {
+      "bytes": 5992,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "3675fec78ec88434faab503c13c916ee989aa0f79d8f1ae332665d1bfd2eef9b"
+    },
+    "scripts/backfill_text_provenance.py": {
+      "bytes": 7032,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "5bf04bfe7665202071384322d544ba7b430898583fac73729760215d7044baf5"
+    },
     "scripts/backfill_vision_frames.py": {
       "bytes": 20023,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -4259,6 +4276,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "2bbcbfb9a39eee0b9d90a9a097818c62e34e8cda7e2a5ff214410fec4ee17b6d"
     },
+    "scripts/purge_undeclared_metadata.py": {
+      "bytes": 8844,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "5d5463de74f48115db2530783905c25b5a396229a4a326f0ffd076dc8df0d80e"
+    },
     "scripts/reconcile_heading_prefix_sparse.py": {
       "bytes": 5069,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -4268,6 +4290,16 @@
       "bytes": 0,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "test/fixtures/mineru/bmw_page_chrome_content_list.json": {
+      "bytes": 832,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "199ccc0f82f35383ac3029c818f4be6a90f493024505a9b8bbb9748617a5bc70"
+    },
+    "test/fixtures/term_weight_oov.json": {
+      "bytes": 629,
+      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+      "sha256": "8bd677fcf8fb6e7e63ea27312ff70e12942290c1881454d39ff1f863e3f16bb7"
     },
     "test/unit_test/admin/conftest.py": {
       "bytes": 1241,
@@ -4783,6 +4815,11 @@
       "bytes": 5172,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "891469cd9bf89c6726fd3cff0cb9f4061b421bc72185bd6f435ec68b9679454f"
+    },
+    "test/unit_test/api/db/services/inv231_stub_turn_golden.json": {
+      "bytes": 5868,
+      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
+      "sha256": "c8c3c8b1935159dfb9ba552985dd6a1104b4ea9e46c532a528aebd1de5393490"
     },
     "test/unit_test/api/db/services/test_abstain_eval_service.py": {
       "bytes": 5207,

@@ -1,0 +1,9 @@
+KILLED drop json rule passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED drop test/fixtures passed[0m, [33m52 deselected[0m[31m in 0.18s[0m[31m ==================[0m
+KILLED drop EXACT server.py passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED drop EXACT a script passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED any suffix passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED A broad unit_test/ passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED B no slash fixtures passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED rule above FORBIDDEN passed[0m, [33m52 deselected[0m[31m in 0.19s[0m[31m ==================[0m
+KILLED subset of roots passed[0m, [33m52 deselected[0m[31m in 0.18s[0m[31m ==================[0m

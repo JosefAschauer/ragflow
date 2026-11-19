@@ -1,0 +1,258 @@
+{
+ "answer": "Answer.",
+ "grounding_calls": 1,
+ "reference": {
+  "chunks": [
+   {
+    "chunk_id": "ck-0",
+    "content_with_weight": "Passage 0.",
+    "doc_id": "doc-v",
+    "docnm_kwd": "vision.pdf",
+    "image_id": "img-0",
+    "img_id": "img-0",
+    "page_num": 1,
+    "similarity": 1.0,
+    "source_branch": "vision+text",
+    "vision_hit": true
+   },
+   {
+    "chunk_id": "ck-1",
+    "content_with_weight": "Passage 1.",
+    "doc_id": "doc-v",
+    "docnm_kwd": "vision.pdf",
+    "image_id": "img-1",
+    "img_id": "img-1",
+    "page_num": 2,
+    "similarity": 0.9,
+    "source_branch": "vision+text",
+    "vision_hit": true
+   },
+   {
+    "chunk_id": "ck-2",
+    "content_with_weight": "Passage 2.",
+    "doc_id": "doc-v",
+    "docnm_kwd": "vision.pdf",
+    "image_id": "img-2",
+    "img_id": "img-2",
+    "page_num": 3,
+    "similarity": 0.8,
+    "source_branch": "vision+text",
+    "vision_hit": true
+   }
+  ],
+  "citation_attribution": {
+   "fallback_used": true,
+   "verdicts": []
+  },
+  "citation_vocabulary": {
+   "dropped": [],
+   "vocabulary": [
+    0,
+    1,
+    2
+   ]
+  },
+  "doc_aggs": [
+   {
+    "count": 3,
+    "doc_id": "doc-v",
+    "doc_name": "vision.pdf"
+   }
+  ],
+  "evidence_allocation_trace": [
+   {
+    "decision": "selected",
+    "index": 0,
+    "reason": "within_budget uncertainty=0.0000",
+    "score": 1.0,
+    "tokens": 5,
+    "uncertainty": 0.0,
+    "unit_id": "ck-0"
+   },
+   {
+    "decision": "selected",
+    "index": 1,
+    "reason": "within_budget uncertainty=0.0000",
+    "score": 0.9,
+    "tokens": 5,
+    "uncertainty": 0.0,
+    "unit_id": "ck-1"
+   },
+   {
+    "decision": "selected",
+    "index": 2,
+    "reason": "within_budget uncertainty=0.0000",
+    "score": 0.8,
+    "tokens": 5,
+    "uncertainty": 0.0,
+    "unit_id": "ck-2"
+   }
+  ],
+  "figure_binding": [],
+  "intent": {
+   "gate_reason": "no_prior_anchor",
+   "ledger_resolved_refs": [],
+   "ledger_unresolved_refs": [],
+   "mode": "fresh",
+   "need_multimodal": false,
+   "passage_extraction_query": false,
+   "reason": "single_turn",
+   "retrieval_gate": "fresh_only",
+   "selection_mode": "ranked",
+   "skip_retrieval": false,
+   "symbol_sensitive_query": false
+  },
+  "multimodal_prompt_image_specs": [],
+  "total": 3,
+  "turn_state": {
+   "cited_indices": [],
+   "conversation_context": {
+    "active_terms": [
+     "imag",
+     "say"
+    ],
+    "active_topic": "What do the images say?",
+    "evidence_summary": "",
+    "recent_messages": [
+     {
+      "content": "What do the images say?",
+      "role": "user"
+     }
+    ],
+    "root_user_query": "What do the images say?",
+    "running_summary": ""
+   },
+   "evidence_ledger": [
+    {
+     "artifact_labels": [],
+     "chunk_id": "ck-0",
+     "doc_id": "doc-v",
+     "identifier": null,
+     "identifier_state": "NOT_APPLICABLE",
+     "image_id": null,
+     "index": 0,
+     "page_num": 1,
+     "text": "Passage 0."
+    },
+    {
+     "artifact_labels": [],
+     "chunk_id": "ck-1",
+     "doc_id": "doc-v",
+     "identifier": null,
+     "identifier_state": "NOT_APPLICABLE",
+     "image_id": null,
+     "index": 1,
+     "page_num": 2,
+     "text": "Passage 1."
+    },
+    {
+     "artifact_labels": [],
+     "chunk_id": "ck-2",
+     "doc_id": "doc-v",
+     "identifier": null,
+     "identifier_state": "NOT_APPLICABLE",
+     "image_id": null,
+     "index": 2,
+     "page_num": 3,
+     "text": "Passage 2."
+    }
+   ],
+   "evidence_summary": "Passage 0.\n\nPassage 1.\n\nPassage 2.",
+   "grounding": [],
+   "mode": "fresh",
+   "prior_entity_ref": null,
+   "prompt_image_specs": [],
+   "reason": "single_turn",
+   "referenced_prior_evidence": [],
+   "retrieval_query": "What do the images say?",
+   "retrieval_scope": {
+    "hard_doc_ids": [],
+    "soft_doc_ids": []
+   },
+   "selected_chunk_ids": [
+    "ck-0",
+    "ck-1",
+    "ck-2"
+   ],
+   "selected_chunks": [
+    {
+     "chunk_id": "ck-0",
+     "content_with_weight": "Passage 0.",
+     "doc_id": "doc-v",
+     "docnm_kwd": "vision.pdf",
+     "image_id": "img-0",
+     "img_id": "img-0",
+     "page_num": 1,
+     "similarity": 1.0,
+     "source_branch": "vision+text",
+     "vision_hit": true
+    },
+    {
+     "chunk_id": "ck-1",
+     "content_with_weight": "Passage 1.",
+     "doc_id": "doc-v",
+     "docnm_kwd": "vision.pdf",
+     "image_id": "img-1",
+     "img_id": "img-1",
+     "page_num": 2,
+     "similarity": 0.9,
+     "source_branch": "vision+text",
+     "vision_hit": true
+    },
+    {
+     "chunk_id": "ck-2",
+     "content_with_weight": "Passage 2.",
+     "doc_id": "doc-v",
+     "docnm_kwd": "vision.pdf",
+     "image_id": "img-2",
+     "img_id": "img-2",
+     "page_num": 3,
+     "similarity": 0.8,
+     "source_branch": "vision+text",
+     "vision_hit": true
+    }
+   ],
+   "selected_doc_aggs": [
+    {
+     "count": 3,
+     "doc_id": "doc-v",
+     "doc_name": "vision.pdf"
+    }
+   ],
+   "selected_doc_ids": [
+    "doc-v"
+   ],
+   "selected_image_ids": [
+    "img-0",
+    "img-1",
+    "img-2"
+   ],
+   "selected_labels": [],
+   "selected_page_keys": [
+    "doc-v::1",
+    "doc-v::2",
+    "doc-v::3"
+   ],
+   "selected_region_ids": [],
+   "selection_mode": "ranked",
+   "topic_anchor": "",
+   "topic_continuation": "",
+   "trace": {
+    "conversation_memory_context_size": 8000,
+    "conversation_memory_enabled": true,
+    "faithfulness_check_enabled": false,
+    "gate_reason": "no_prior_anchor",
+    "grounding_enabled": true,
+    "ledger_resolved_refs": [],
+    "ledger_unresolved_refs": [],
+    "referenced_prior_evidence": [],
+    "refine_multiturn_enabled": false,
+    "retrieval_gate": "fresh_only",
+    "topic_anchor": "",
+    "topic_continuation": ""
+   },
+   "used_excerpts": "[Evidence 0, Text 1 | Identifier: NOT_APPLICABLE] Passage 0. ------ [Evidence 1, Text 2 | Identifier: NOT_APPLICABLE] Passage 1. ------ [Evidence 2, Text 3 | Identifier: NOT_APPLICABLE] Passage 2.",
+   "user_query": "What do the images say?"
+  }
+ }
+}
