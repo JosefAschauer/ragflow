@@ -1,0 +1,12 @@
+KILLED M1 lift single dollar | Tests:       2 failed, 16 passed, 18 total
+KILLED M2 no position check | Tests:       1 failed, 17 passed, 18 total
+KILLED M3 split phrasing/heading/cell parents | Tests:       2 failed, 16 passed, 18 total
+KILLED M4 no recursion | Tests:       3 failed, 15 passed, 18 total
+KILLED M5 no edge trim | Tests:       3 failed, 15 passed, 18 total
+KILLED M6 keep edge breaks | Tests:       1 failed, 17 passed, 18 total
+KILLED M7 drop interior breaks | Tests:       1 failed, 17 passed, 18 total
+KILLED M8 drop interior whitespace text | Tests:       2 failed, 16 passed, 18 total
+KILLED M9 omit data | Tests:       12 failed, 6 passed, 18 total
+KILLED M10 empty paragraph | Tests:       7 failed, 11 passed, 18 total
+KILLED M11 ignore BOM | Tests:       2 failed, 16 passed, 18 total
+KILLED M12 split with raw html | Tests:       1 failed, 17 passed, 18 total

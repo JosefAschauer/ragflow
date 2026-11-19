@@ -1,0 +1,24 @@
+OK 	bracket alone	display=1/1	katex=1/1	errors=0/0	emptyP=false
+OK 	model one-line $$	display=1/1	katex=1/1	errors=0/0	emptyP=false
+OK 	mid sentence	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	mid sentence, newlines	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	two in a paragraph	display=2/2	katex=2/2	errors=0/0	emptyP=false
+OK 	tight list item	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	loose list item	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	blockquote	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	table cell (stays inline)	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	heading (stays inline)	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	emphasis (stays inline)	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	link (stays inline)	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	single dollar	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	inline paren	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	already fenced	display=1/1	katex=1/1	errors=0/0	emptyP=false
+OK 	hard breaks	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	three dollars	display=1/1	katex=1/1	errors=0/0	emptyP=false
+OK 	trailing period (F2)	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	trailing citation (F2)	display=1/1	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	raw html sup (F3, stays inline)	display=0/0	katex=1/1	errors=0/0	emptyP=false	extra=true
+OK 	leading BOM (F1)	display=1/1	katex=1/1	errors=0/0	emptyP=false
+OK 	leading BOM, single dollar (F1)	display=0/0	katex=1/1	errors=0/0	emptyP=false
+OK 	old markers (accepted: error before and after)	display=0/0	katex=0/0	errors=1/1	emptyP=false
+BAD=0/23

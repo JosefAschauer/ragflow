@@ -17,6 +17,7 @@
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import { remarkDisplayMath } from './remark-display-math';
 
 /**
  * GFM + line breaks only (no TeX). For surfaces that do not wire rehype-katex
@@ -28,6 +29,12 @@ export const MarkdownRemarkPluginsLite = [remarkGfm, remarkBreaks];
  * Shared Markdown pipeline for assistant-style content:
  * - remark-gfm: GFM tables, task lists, strikethrough, autolinks, etc.
  * - remark-math: TeX ($...$ / $$...$$); pair with rehype-katex on render.
+ * - remarkDisplayMath: `$$...$$` inside a paragraph renders as display math.
  * - remark-breaks: treat single newlines as hard breaks (common in LLM chat).
  */
-export const MarkdownRemarkPlugins = [remarkGfm, remarkMath, remarkBreaks];
+export const MarkdownRemarkPlugins = [
+  remarkGfm,
+  remarkMath,
+  remarkDisplayMath,
+  remarkBreaks,
+];

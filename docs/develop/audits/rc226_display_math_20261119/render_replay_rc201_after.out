@@ -1,0 +1,9 @@
+OK 	P1 doubled inline command	errors=0	mtr=0	Δ = b 2
+OK 	P2 doubled block frac	errors=0	mtr=0	a b
+OK 	P3 doubled aligned row break	errors=0	mtr=2	a = 1 b = 2
+OK 	P5 row break with spacing, doubled	errors=0	mtr=2	a b
+OK 	P9 row break with spacing, single	errors=0	mtr=2	a b
+OK 	P12 single row break	errors=0	mtr=2	a b
+OK 	P13 row break before one letter	errors=0	mtr=2	a b
+OK 	P14 inline control space	errors=0	mtr=0	α x
+BAD=0/8

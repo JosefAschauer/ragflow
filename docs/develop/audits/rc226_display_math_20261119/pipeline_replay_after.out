@@ -1,0 +1,15 @@
+xss_raw	live=false	<p>hello <img src="x"/><b>safe</b></p>
+xss_entities	live=false	<p><img src="x"/>safe</p>
+xss_iframe_svg_link	live=false	<a>x</a>
+xss_encoded_js_href	live=false	<p><a>a</a><a>b</a></p>
+xss_data_href	live=false	<p><a>d</a></p>
+xss_md_js_link	live=false	<p><a>x</a> <img alt="y"/></p>
+xss_wrapper_handlers	live=false	<details open=""><summary>s</summary></details><think>t</think><section>u</section>
+xss_embed_tags	live=false	*{}<input disabled="" type="checkbox"/>
+xss_mxss	live=false	<p>&lt;img src=x onerror=alert(1)&gt;<table></table></p>
+xss_katex_href	live=false	<p><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle mathcolor="#cc0000"><mtext>\href</mtext></mstyle></mrow><annotation encoding="application/x-tex">\href{javascript:alert(1)}{x}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em"></span><span class="mord text" style="color:#cc0000"><span class="mord" style="color:#cc0000">\href</span></span></span></span></span></p>
+<span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mstyle mathcolor="#cc0000"><mtext>\url</mtext></mstyle></mrow><annotation encoding="application/x-tex">\url{javascript:alert(1)}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1em;vertical-align:-0.25em"></span><span class="mord text" style="color:#cc0000"><span class="mord" style="color:#cc0000">\url</span></span></span></span></span></span>
+code_embed_fence	kept=true	<pre><code class="language-html">&lt;iframe src=&quot;https://x/y&quot; style=&quot;width:100%&quot;&gt;&lt;/iframe&gt;
+</code></pre>
+code_inline_code	kept=true	<p>Code: <code>a &lt; b &amp;&amp; &lt;T&gt;(y)</code></p>
+XSS_SURVIVORS=0 CODE_TEXT_LOST=0

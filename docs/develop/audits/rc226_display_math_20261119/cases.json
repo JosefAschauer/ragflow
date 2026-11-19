@@ -1,0 +1,10 @@
+[["oneline", "$$\\frac{a}{b}$$"],
+ ["fenced", "$$\n\\frac{a}{b}\n$$"],
+ ["midtext oneline", "See $$\\frac{a}{b}$$ here."],
+ ["midtext fenced", "See\n$$\n\\frac{a}{b}\n$$\nhere."],
+ ["midtext fenced blanklines", "See\n\n$$\n\\frac{a}{b}\n$$\n\nhere."],
+ ["list fenced unindented", "- item\n$$\n\\frac{a}{b}\n$$\n- next"],
+ ["list fenced indented", "- item\n  $$\n  \\frac{a}{b}\n  $$\n- next"],
+ ["table oneline", "| a | b |\n|---|---|\n| $$x^2$$ | y |"],
+ ["fence open with content", "$$\\frac{a}{b}\n$$"],
+ ["quote fenced", "> q\n> $$\n> x\n> $$"]]

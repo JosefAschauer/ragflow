@@ -1,0 +1,44 @@
+remark plugins: [ 'remarkGfm', 'remarkMath', 'remarkBreaks' ]
+oneline	display=0	katex=1	err=0
+   <p><span class="katex"><span class="katex-mathml">M</span></span></span></span></p>
+fenced	display=1	katex=1	err=0
+   <span class="katex-display"><span class="katex"><span class="katex-mathml">M</span></span></span></span>
+midtext oneline	display=0	katex=1	err=0
+   <p>See <span class="katex"><span class="katex-mathml">M</span></span></span></span> here.</p>
+midtext fenced	display=1	katex=1	err=0
+   <p>See</p>
+<span class="katex-display"><span class="katex"><span class="katex-mathml">M</span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.7936em;vertical-align:-0.686em"></span><span class="mord"><span class="mopen nulldelimiter"></span><span cl
+midtext fenced blanklines	display=1	katex=1	err=0
+   <p>See</p>
+<span class="katex-display"><span class="katex"><span class="katex-mathml">M</span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.7936em;vertical-align:-0.686em"></span><span class="mord"><span class="mopen nulldelimiter"></span><span cl
+list fenced unindented	display=1	katex=1	err=0
+   <ul>
+<li>item</li>
+</ul>
+<span class="katex-display"><span class="katex"><span class="katex-mathml">M</span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.7936em;vertical-align:-0.686em"></span><span class="mord"><span class="mopen nulldelimiter"><
+list fenced indented	display=1	katex=1	err=0
+   <ul>
+<li>item
+<span class="katex-display"><span class="katex"><span class="katex-mathml">M</span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:1.7936em;vertical-align:-0.686em"></span><span class="mord"><span class="mopen nulldelimiter"></span><span
+table oneline	display=0	katex=1	err=0
+   
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td><span class="katex"><span class="katex-mathml">M</span></span></span></span></td><td>y</td></tr></tbody></table>
+fence open with content	display=1	katex=1	err=0
+   <span class="katex-display"><span class="katex"><span class="katex-mathml">M</span></span></span></span>
+quote fenced	display=1	katex=1	err=0
+   <blockquote>
+<p>q</p>
+<span class="katex-display"><span class="katex"><span class="katex-mathml">M</span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.4306em"></span><span class="mord mathnormal">x</span></span></span></span></span>
+</blockquote>

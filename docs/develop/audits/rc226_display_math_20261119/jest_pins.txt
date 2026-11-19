@@ -1,0 +1,20 @@
+    ✓ D1/D11 replaces a paragraph holding only $$x$$ by one flow math node (2 ms)
+    ✓ D2 splits a sentence around the formula and trims the edges (1 ms)
+    ✓ D3 lifts several formulas in one paragraph
+    ✓ D4 leaves single-dollar math inline (1 ms)
+    ✓ D5 leaves math without a position inline
+    ✓ D6 leaves math nested in emphasis inline
+    ✓ D7 leaves math in a table cell and in a heading inline (1 ms)
+    ✓ D8 lifts inside a list item
+    ✓ D9 lifts inside a blockquote
+    ✓ D10 drops breaks and whitespace text at run edges (1 ms)
+    ✓ D12 lifts three-dollar math
+    ✓ D13 keeps interior breaks and newlines of a run
+    ✓ D14 lifts inside a footnote definition (1 ms)
+    ✓ D15 keeps interior whitespace-only text
+    ✓ D16 lifts behind a leading BOM (offsets skip it)
+    ✓ D17 keeps single-dollar math inline behind a leading BOM
+    ✓ D18 does not split a paragraph holding raw HTML
+    ✓ D19 keeps a trailing run as its own paragraph
+Test Suites: 1 passed, 1 total
+Tests:       18 passed, 18 total
