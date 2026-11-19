@@ -1,5 +1,37 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-214 deployed — the vendor carries the fork's JSON test data and the scripts its tests read
+
+Record `audits/rc214_vendor_test_data_20261119/` (design, sol plan review SHIP WITH FIXES F1–F4 folded, sol diff
+review SHIP with 2 Lows fixed). Rebase prompt L72. Branch `lab/rc214-vendor-test-data` (`1f4437833`, `e56560a08`),
+merged as `23470cdb8`.
+
+- `safe_name`:
+  - admits `.json` under each `TEST_ROOTS` entry and under `test/fixtures/`, after the FORBIDDEN check;
+  - `EXACT` gains `scripts/audit_vision_image_refs.py`, `purge_undeclared_metadata.py`,
+    `backfill_text_provenance.py` and `docker/jina_runtime/server.py`.
+- 7 files are vendored by `update --path`, each at its reader's commit: 6 at the base `22bb64331`, and the inv231
+  golden at `488e7379c`. The closure gained no violation. `verify` and `provenance` pass, with 1351 files.
+- Checks:
+  - host pytest 102 passed, 8 skipped; pyright 0/0;
+  - lab-image `test_vendor` 56 OK and `test_vendored_inv171` OK;
+  - mutation check 9/9 killed.
+- Fork tests on the 9 reader files: 22 → 10 failures. Of the remaining 10:
+  - 3 need Redis;
+  - 6 need a config: with `--lab-services`, 5 pass, and 1 runs the script in a subprocess that cannot see the
+    harness config;
+  - 1 is the new RC-215, `rag/conftest.py` stub pollution. That file alone passes 41/41.
+- Deploy 07:31Z:
+  - preflight: 0 active tasks, the stub idle;
+  - api, ingestor and admin recreated together;
+  - in each container, `verify` passes and the manifest digest equals the repo's;
+  - the api's fork workers are ready.
+- Smoke:
+  - retrieval 3/3 (Psychology, music, TCM: 30 chunks each, through the tcm-copy API token);
+  - throwaway F-h ingest on the new manifest: COMPLETED with run (c)'s exact counts and the stub's 11/11 multiset;
+  - logs: 0 drift, traceback or panic lines, 0 error lines, 0 `invalid result`.
+- Note: fork `/retrieval` answers 401 to a session token; it needs the API token, as in production.
+
 ## 2026-11-19: first fork-path ingest on the RC-144 vendor — PASS (record `audits/ingest_check_20261119/README.md`)
 
 - The F-h driver was run unchanged as ingest-check: O1 pages 1–13 with Docling, vision and TOC, the chat stub in

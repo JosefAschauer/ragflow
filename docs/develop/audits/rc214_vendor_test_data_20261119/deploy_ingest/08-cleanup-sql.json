@@ -1,0 +1,62 @@
+{
+ "checks": [
+  {
+   "check": "no row of the dataset in the eight tables",
+   "detail": {
+    "document": 0,
+    "file": 0,
+    "file2document": 0,
+    "fork_dataset_profile": 0,
+    "fork_document_config": 0,
+    "fork_object_inventory": 0,
+    "knowledgebase": 0,
+    "task (ledger)": 0
+   },
+   "ok": true
+  },
+  {
+   "check": "expected survivor only: B's COMPLETED ingestion_task (M2)",
+   "detail": [
+    {
+     "document_id": "a2842ab7105a447884c224f2721c79f5",
+     "id": "387f3c018d544a6684f606ab71c3ff8f",
+     "status": "COMPLETED"
+    }
+   ],
+   "ok": false
+  },
+  {
+   "check": "MinIO: the dataset prefix is gone (ls: No such file or directory)",
+   "detail": {
+    "exit": 2,
+    "names": [],
+    "stderr": "ls: cannot access '/data/ragflow-go/5b20f9c06fc84f9ea88506e5a47a0e9d': No such file or directory"
+   },
+   "ok": true
+  }
+ ],
+ "counts": {
+  "document": 0,
+  "file": 0,
+  "file2document": 0,
+  "fork_dataset_profile": 0,
+  "fork_document_config": 0,
+  "fork_object_inventory": 0,
+  "knowledgebase": 0,
+  "task (ledger)": 0
+ },
+ "ingestion_task_survivors": [
+  {
+   "document_id": "a2842ab7105a447884c224f2721c79f5",
+   "id": "387f3c018d544a6684f606ab71c3ff8f",
+   "status": "COMPLETED"
+  }
+ ],
+ "minio": {
+  "exit": 2,
+  "names": [],
+  "stderr": "ls: cannot access '/data/ragflow-go/5b20f9c06fc84f9ea88506e5a47a0e9d': No such file or directory"
+ },
+ "step": "08-cleanup-sql",
+ "verdict": "FAIL"
+}

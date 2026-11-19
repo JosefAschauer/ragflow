@@ -43,7 +43,8 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
 
 ## Next
 
-1. **RC-214:** allowlist the fork's test data in `vendor_tool.safe_name` (`*.json` under the test roots and
+1. **RC-214: DONE 2026-11-19, deployed** (merge `23470cdb8`, rebase prompt L72). New RC-215 (fork test-order
+   pollution) is open. The original item follows: allowlist the fork's test data in `vendor_tool.safe_name` (`*.json` under the test roots and
    `test/fixtures/`, plus the scripts the vendored tests run). Add a `test_vendor.py` pin, then vendor the fixtures
    at their tests' commits. This removes 9 fork-test failures; it needs a design and a review.
 2. **RC-134/RC-136:** re-check them. They were "not taken" because the inv-231 evidence-unit slice was missing,

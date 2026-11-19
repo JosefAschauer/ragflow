@@ -1,0 +1,68 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": "success"
+ },
+ "checks": [
+  {
+   "check": "DELETE answers code 0, one dataset deleted",
+   "detail": {
+    "errors": [],
+    "success_count": 1
+   },
+   "ok": true
+  },
+  {
+   "check": "no text point of the dataset, A or B",
+   "detail": {
+    "dataset_get": {
+     "code": 404,
+     "http": 200,
+     "message": "Resource not found"
+    },
+    "text_points_A": 0,
+    "text_points_B": 0,
+    "text_points_of_dataset": 0,
+    "vision_collection_http": 404
+   },
+   "ok": true
+  },
+  {
+   "check": "vision collection dropped (404)",
+   "detail": 404,
+   "ok": true
+  },
+  {
+   "check": "dataset no longer readable (code 102)",
+   "detail": {
+    "code": 404,
+    "http": 200,
+    "message": "Resource not found"
+   },
+   "ok": false
+  }
+ ],
+ "data": {
+  "errors": [],
+  "success_count": 1
+ },
+ "leftovers": {
+  "dataset_get": {
+   "code": 404,
+   "http": 200,
+   "message": "Resource not found"
+  },
+  "text_points_A": 0,
+  "text_points_B": 0,
+  "text_points_of_dataset": 0,
+  "vision_collection_http": 404
+ },
+ "request": {
+  "ids": [
+   "5b20f9c06fc84f9ea88506e5a47a0e9d"
+  ]
+ },
+ "step": "08-cleanup",
+ "verdict": "FAIL"
+}

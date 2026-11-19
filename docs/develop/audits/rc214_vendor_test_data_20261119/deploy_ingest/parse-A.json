@@ -1,0 +1,28 @@
+{
+ "answer": {
+  "code": 0,
+  "http": 200,
+  "message": "success"
+ },
+ "checks": [
+  {
+   "check": "ingest answers code 0",
+   "detail": {
+    "code": 0,
+    "http": 200,
+    "message": "success"
+   },
+   "ok": true
+  }
+ ],
+ "data": null,
+ "request": {
+  "doc_ids": [
+   "a2842ab7105a447884c224f2721c79f5"
+  ],
+  "run": 1
+ },
+ "step": "parse-A",
+ "t": 1795073628.7794933,
+ "verdict": "PASS"
+}
