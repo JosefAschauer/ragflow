@@ -183,3 +183,35 @@ Tree identity of the test runs (review r1 F7): the final vendor tree has `manife
 Its last vendor write was at 22:37:21Z (`follow_up.py`, `prior_section_unit_header.md`, the manifest). The recorded
 default fork-test run (`forktest_default_port.txt`, about 5 min) ended at 22:44:26Z, so it ran on the final tree.
 The vendor has not changed since then; later edits touched only lab-owned files (`test_vendor.py`, `harness/`).
+
+## Deploy result (2026-11-18/19)
+
+- Preflight just before the merge: 0 active `ingestion_task` rows, and 0 active `task` rows besides the idle
+  `visual_graph_due` markers.
+- Merge `3de45dbf8` (branch commit `fb747ce9b`). api, ingestor and admin were recreated back to back
+  (`docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --force-recreate --no-deps api ingestor
+  admin`), and `vendor_tool.py verify` passes on the merged tree.
+- `fork worker ready` for all pools; `canonical-answer` import took 25.5 s.
+- E-turns after the deploy (`e2e/after/summary.json` against `e2e/before/summary.json`, `api_turns.txt`):
+  - All 6 turns end `outcome final` with `refusals []`, as before, so the gateway refuses no new shape.
+  - Every TCM-chat turn still sends the grounding request with 7 page images (stub request 3), as before.
+  - **E1 (loop)**, non-stream and stream:
+    - before: one copy (the existing sentence dedupe), no notice;
+    - after: one copy, then "The answer was stopped because it began repeating the same text; it may be
+      incomplete."
+    - RC-144 is live in the lab answer path.
+  - **E2 (plain):** the answer text is identical. After the deploy, citation markers `[ID:0] … [ID:4]` follow it,
+    which the before-run lacked.
+    - The source is fork slice S-C C2 (`4b969adc8`), which the closure carries. An uncited answer now reaches the
+      citation fallback (`dialog_service.py:3640-3658`), and the fallback caps per unit (3 units, every member's
+      marker).
+    - This is production's behaviour at `488e7379c`, not RC-144.
+  - **E3 (music, plain):** identical: "no relevant content" before the answer call, in both runs.
+- Retrieval smoke through `:13000`: TCM, Psychology and music each answer code 0 with 30 chunks, and the top scores
+  equal the S33 smoke (TCM 0.0107/0.0105/0.0103).
+- `/api/v1/system/version` through `:13000` after the api recreate: 200. This closes the handover's open
+  nginx-resolver check.
+- Logs since the recreate: 0 `byte drift|traceback|panic` in api, ingestor and admin.
+- Kept for re-runs:
+  - the throwaway chat `966f337e…` (`rc144-e3-stub-throwaway`);
+  - `tenant_model` `1cf6ecad…` at `model_type` 9 (`e2e/lab_data_change.txt`; revert by setting 1).

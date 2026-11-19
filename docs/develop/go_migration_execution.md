@@ -1,5 +1,40 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-144 ported to the lab (vendor closure at fork 488e7379c) and deployed; live stub check PASS
+
+Operator, 2026-11-18: "the fix needs to be in". Record: `audits/rc144_lab_port_20261118/port.md` (closure table,
+tests, review, E-turns before and after). Rebase prompt L71; L1's base wording corrected.
+
+- **Why a closure:** the lab vendor sits at base `22bb64331`. RC-144 (`5077773b8` plus follow-up `488e7379c`) uses
+  symbols from 7 fork commits in between (call-kind labels, slices A, S-B and S-C, the inv-231 evidence units).
+  - So 34 files moved by `vendor_tool update --path` at `488e7379c`, with no hand edit of vendored bytes.
+  - Found beyond the name-level closure (25): test-to-test imports, tests pinning moved behaviour, the coupled
+    grounding prompt, and `follow_up.py` with its prompt (a ddmin reduction).
+- **Lab-owned edits:**
+  - `test_vendor.py` `PER_FILE_COMMITS`;
+  - the q1e harness's `llm_service` line pins, 254/260/343/362/410 → 259/265/348/367/415 (review r1 F1, the only
+    regression).
+- **Checks:**
+  - Fork `tests_required` (243), port against baseline: only 2 new failures, a golden JSON the vendor cannot carry
+    (RC-214). They pass 90/90 with it.
+  - 4 baseline failures are fixed, and the RC-144 pins pass (43).
+  - Sidecar suite 40/41: `test_q1e_window` needs docker and passes 75/75 on the host.
+  - Host pytest/unittest, pyright 0/0 and `verify` pass.
+- **Review:** sol plan review, SHIP WITH FIXES; all 8 findings folded.
+- **Deploy:** the preflight was clean, then merge `3de45dbf8` and the api/ingestor/admin recreate back to back.
+  `verify` passes, and all fork workers are ready.
+- **Live (stub only; reranker and embedding are lab services):**
+  - Loop turn: one copy plus the notice "The answer was stopped because it began repeating the same text; it may be
+    incomplete." Non-stream and stream.
+  - Plain turn: the text is unchanged, plus the fork's S-C C2 citation-fallback markers (production's behaviour).
+  - All turns end `final` with 0 gateway refusals, and the grounding request still carries 7 page images.
+  - Retrieval smoke 3/3 (30 chunks each, scores as in S33). `:13000` `/system/version` returns 200 after the api
+    recreate (the handover's open check). 0 `byte drift|traceback|panic`.
+- **Lab data:** throwaway chat `966f337e…`; `tenant_model` `1cf6ecad…` (`lab-chat-stub`) `model_type` 1 → 9, so the
+  stub can stand in as the grounding model. Both are kept for re-runs.
+- **Register:** RC-144 lab status fixed; new RC-214 (vendor allowlist for test fixtures and scripts).
+- **Open:** RC-214; re-check RC-134/RC-136 (their evidence-unit prerequisite is now vendored).
+
 ## 2026-11-18: RC-206 unit 2 — esbuild-jest removed, transformer requires declared, F2–F4 fixed; full suite 218/218
 
 Operator: "if something has no use, it goes", and every found bug gets fixed. Evidence:

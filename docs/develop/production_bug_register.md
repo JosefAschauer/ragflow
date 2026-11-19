@@ -2931,8 +2931,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - The agent/tools path is not guarded.
       - A runaway list of distinct items is not a repetition, so nothing stops it.
     - Follow-ups found during the fix: RC-209, RC-210 and RC-211. RC-189 was observed again.
-  - Lab status: open. The lab answer path inherits the same functions (`Base._async_chat`/`_async_chat_streamly`,
-    `LLMBundle`, the dialog_service answer sites). Port the fork fix when the lab chooses to.
+  - **Lab status: fixed and deployed 2026-11-19** (merge `3de45dbf8`; record
+    `audits/rc144_lab_port_20261118/port.md`; rebase prompt L71):
+    - What moved: 34 vendored files at fork `488e7379c`, a per-file closure over base `22bb64331`. It includes
+      the drift RC-144 builds on: call-kind labels, slices A, S-B and S-C, and the inv-231 evidence units.
+    - Live check (chat stub only, no paid call): a looping answer now ends with "The answer was stopped because it
+      began repeating the same text; it may be incomplete." Non-stream and stream, 0 gateway refusals.
+    - Side effect, production's behaviour: an uncited answer now gets the fork's per-unit citation fallback
+      markers (S-C C2).
+    - Lab follow-ups: RC-214 (fixtures the vendor tool cannot carry). Re-check RC-134/RC-136, whose prerequisite
+      evidence-unit slice is now vendored.
 - **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;
   fork answer path; pre-existing; not fixed):** the answer attributes a use or a link to an item that its cited evidence
   does not support. Examples, checked against the frozen prompt:
