@@ -6,7 +6,7 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
 
 ## State
 
-- Branch `spike/go-qdrant-rc1`, head `c56d9d338` (not pushed).
+- Branch `spike/go-qdrant-rc1`, head `8166656f1` (not pushed).
 - **RC-144 is in the lab and deployed** (merge `3de45dbf8`).
   - Record `audits/rc144_lab_port_20261118/port.md`, rebase prompt L71.
   - 34 vendored files sit at fork `488e7379c` over base `22bb64331`.
@@ -62,7 +62,7 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      record `audits/rc226_display_math_20261119/`). Prod open: design and prod steps sent to the ragflow_p1 session;
    - RC-203, RC-204, RC-207, RC-208: DONE 2026-11-19, deployed (merge `26f6b8fcf`, record
      `audits/web_upstream_small_20261119/`); new RC-225 (raw locale keys in the fork forms) DONE and deployed (merge
-     `03b3c7791`). Lab web now `dist-03b3c7791`.
+     `03b3c7791`). Lab web was `dist-03b3c7791`; now `dist-2d6ede1e7` (RC-226).
    - Open from this session: RC-215 (fork test isolation, needs a fork fix); `EnableAutoGenerateItem` is dead code
      (never rendered; a source-anchor test refers to it).
 4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier

@@ -28,8 +28,8 @@ on extra cases, plus an mdast offset probe (unified + remark-parse + remark-gfm 
 - REASON: micromark's preprocess skips a leading U+FEFF (micromark/lib/preprocess.js:52-55). react-markdown keeps it in
   `file.value` (react-markdown/lib/index.js:265-270). Every offset therefore points one character too early in the
   source string.
-- EVIDENCE: `﻿$$x$$` gives inlineMath@0, where the source holds the BOM. It is not lifted (false negative,
-  display 0). `﻿\$$x$ y` (single-dollar math) is reported @2, where the source reads `$$x`. It is lifted to display
+- EVIDENCE: `\uFEFF$$x$$` gives inlineMath@0, where the source holds the BOM. It is not lifted (false negative,
+  display 0). `\uFEFF\$$x$ y` (single-dollar math) is reported @2, where the source reads `$$x`. It is lifted to display
   (false positive; prototype output `<p>$</p>[D]<p>y</p>`).
 - SCOPE: plugin. Add 1 to the offset when `source.charCodeAt(0) === 0xFEFF`, or strip exactly that BOM from the lookup
   string. Add one pin for each failure.
