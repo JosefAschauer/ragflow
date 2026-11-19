@@ -3907,6 +3907,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     shapes byte-identical, 4 attack shapes stripped. Sol SHIP.
   - Production steps: ragflow_p1 has the same upstream schema (`c7f22d49c`); apply the same `attributes` change and
     the replay. Production status: open.
+  - **Production status: ported in code 2026-11-19, NOT deployed** (fork `91cb0cd9b`, invariant 248 with RC-208; record
+    `audits/prodbug_round4_20261025/web_ports_20261119/`; reported by the ragflow_p1 session): `markdown-rehype-plugins.ts`
+    and its 2 pin files byte-identical to lab `26f6b8fcf`; the RC-203/204 hunks not ported. Replays on prod's tree as
+    in the lab: classname BAD=0, RC-226 replay BAD=0/23. Web Jest 109 suites / 685 tests; 5/5 mutants killed. Live
+    after the web/dist rebuild, which waits for the operator's OK.
 - **RC-208 (upstream web, prod + lab, low: inline `data:` images never show in `HighLightMarkdown`; found 2026-11-18
   by sol during RC-192 unit C):**
   - The allow-list adds `data` to `protocols.src` for inline images. react-markdown's `defaultUrlTransform` empties
@@ -3920,6 +3925,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `next-markdown-content` had inline; that copy is removed) and is wired into all 5 assistant renderers. Replay: 2 of
     2 data images kept (0 before), 4 unsafe shapes stripped. Sol SHIP.
   - Production steps: the same transform and wiring in ragflow_p1's renderers. Production status: open.
+  - **Production status: ported in code 2026-11-19, NOT deployed** (fork `91cb0cd9b`, with RC-207; reported by the
+    ragflow_p1 session): the transform wired by hand into prod's 5 renderers; data_img replay BAD=0/6. Live after the
+    web/dist rebuild (operator OK pending).
 - **RC-209 (fork, pre-existing: the OpenAI-compatible SSE adapter drops decorate-time notices; found by sol (r1 F12)
   during RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/apps/restful_apis/openai_api.py:150-202`.
@@ -4221,6 +4229,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production steps: restore `tocExtraction`/`tocExtractionTip` in prod's `knowledgeConfiguration` locales (text from
     upstream `cd8b33602^`), switch the `common.pleaseSelect` placeholders to `useCommonTranslation`, and add the same
     key pin over `pages/dataset/setting/python/configuration/`. Production status: open.
+  - **Production status: ported in code 2026-11-19, NOT deployed** (fork `91cb0cd9b`, invariant 249; reported by the
+    ragflow_p1 session): TOC keys restored in 11 locales, placeholders on `useCommonTranslation`, the pin
+    byte-identical to the lab's (`python/__tests__/locale-keys.test.ts`). Prod's pin also caught `llmModel` (RC-227);
+    prod adds it to en/zh. Live after the web/dist rebuild (operator OK pending).
 - **RC-226 (fork web, pre-existing, prod + lab: block math renders at inline size; found 2026-11-19 during the RC-224
   browser check; confirmed in prod by the ragflow_p1 session):**
   - `preprocessLaTeX` (`web/src/utils/chat.ts`; prod `:117`, byte-identical since the RC-201 port `91a3ad1de`) turns
@@ -4613,3 +4625,15 @@ Checked and not registered (2026-11-01):
   without a valid `crop_member_ids` is refused (U11c, 1bd56996f; U11f, 3130eda12). Pins AX-6 (export record), AB-5 (A/B sends the
   crop-order ids). The field name may diverge from a later fork fix (rebase reconciles it, U12 L43). The production
   fix steps above are unchanged.
+- **RC-227 (upstream web, latent, prod + lab: `LLMModelItem` falls back to a locale key that never existed; found
+  2026-11-19 by the ragflow_p1 session's RC-225 pin):**
+  - Where: lab `web/src/pages/dataset/setting/fork-profile/components/llm-model-item.tsx:76` `label ??
+    t('llmModel')` under the `knowledgeConfiguration` prefix (`:54`); `knowledgeConfiguration.llmModel` is in no
+    locale (upstream `591ea7a96`). Prod has the same component.
+  - Unreachable today: both callers pass `label` (`graph-rag-form-fields.tsx:167`,
+    `configuration/common-item.tsx:1910`). A caller without one would show the raw key.
+  - The lab pin `fork-profile/__tests__/locale-keys.test.ts` scans `configuration/` only (`:30`), so it cannot see
+    `components/`.
+  - Production status: fixed in code with RC-225 (`91cb0cd9b`: `llmModel` added to en 'LLM' and zh '大语言模型'), not
+    deployed (web/dist rebuild waits for the operator's OK).
+  - Lab: open. Fix direction: the same two locale lines, and widen the pin's scan to `components/`.
