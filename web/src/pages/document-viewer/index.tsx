@@ -1,4 +1,4 @@
-import { Images } from '@/constants/common';
+import { HtmlExtensions, Images } from '@/constants/common';
 import { restAPIv1 } from '@/utils/api';
 import { useParams, useSearchParams } from 'react-router';
 // import Docx from './docx';
@@ -34,7 +34,7 @@ const DocumentViewer = () => {
       : `${restAPIv1}/documents/${documentId}/preview`;
   // request.head
 
-  if (ext === 'html' && documentId) {
+  if (ext && HtmlExtensions.includes(ext.toLowerCase()) && documentId) {
     previewHtmlFile(documentId, resource);
     return;
   }
