@@ -3981,6 +3981,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       nothing calls it.
   - Production status: open, enumeration done. Next in prod: a one-page design (Q1–Q6 in the record), sol review,
     operator OK.
+  - Design v2 (fork `379231125`, RC-211/218; ragflow_p1 session 2026-11-19) names what it does not cover:
+    - a follow-up enumeration of stream close in the canvas and agent-route layers (U14, U14a, U14b, U19; the canvas
+      keeps `stream` in an outer closure, `canvas.py:798-826`);
+    - U8a: `run_agentic_rag`'s `finally: await task` (`agentic_rag_graph.py:1719-1741`) waits for the graph task
+      instead of cancelling it on close; whether that is intended is an operator decision.
 - **RC-212 (fork, pre-existing: a mid-body transport error in a Base stream is not retried; found by sol in the RC-144
   post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `Base._async_chat_streamly` (`rag/llm/chat_model.py:535` at fork `2e2bd628c`) reads the provider body
@@ -4070,6 +4075,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `GeminiCV` (`:1139`) and `AnthropicCV` (`:1290`); `GoogleCV` (`:1403`) delegates.
   - Bug: one attempt. Any mid-body error ends the answer with an error delta (`ans + "\n**ERROR**: ..."`;
     `AnthropicCV` sends the error only). This is the RC-212 class on the vision models, outside the RC-210/212 scope.
+  - Note from the RC-211/218 design v2 (fork `379231125`): `GoogleCV`'s `async_chat_streamly` wrapper
+    (`cv_model.py:1403-1409`) forwards without a close (the RC-211 class).
   - Production status: open.
 - **RC-220 (fork, pre-existing: MWS and native Google stream body errors are not type-mapped; found 2026-11-19
   during the RC-210/212 fix; reported by the ragflow_p1 session):**
@@ -4134,6 +4141,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       15 failed before); gate block in `scripts/verify_vision_rebase.sh`; record
       `audits/prodbug_round4_20261025/fix_RC224.md`. 4 mutants killed; `api/db/services` tree 1753 passed.
     - Lab: vendor `cdc76e8fb` (plus any review follow-up commit) as one unit.
+    - Final fork commit `3aad236e8` (chain `cdc76e8fb` → `061b6b9dc` sol r1 → `3aad236e8` sol r2 closure; review cap
+      reached; 34 pins, 15 mutants killed, `api/db/services` 1771 passed). It also changed `_dedupe_repetitive_answer`
+      (drops only a substantive, non-heading, non-fence block; before, with breaks restored, it deleted a repeated
+      `#### Dosage`, `**Indications:**`, `---` and a closing fence), `_dedupe_repetitive_sentences` (fences, table rows
+      and headings verbatim; indentation and hard breaks kept) and `_is_fence_line`.
+    - Remaining risk named in invariant 246 (all pre-existing):
+      - the dedupes do not track `~~~` fences or fences of another backtick count (sol r2 reproduced text deletion;
+        the parent commit has it too);
+      - sentence dedupe drops a list line's `- ` bullet with a dropped first sentence;
+      - sentence dedupe collapses repeated inner spaces;
+      - a short custom `empty_response` (e.g. "not found") is removed from ordinary prose: markers match anywhere;
+      - `_sub_outside_table_rows` (`vision_pipeline.py` ~:384) keeps the old `startswith("```")` fence test.
   - Prod invariant numbers (2026-11-19): 244 = RC-201, 245 = reserved for the RC-211/218 design, 246 = RC-224.
 - **RC-225 (fork web, FORK-LOST, prod + lab: the fork dataset forms show raw `knowledgeConfiguration.*` keys; found
   2026-11-19 by the RC-204 browser check):**
