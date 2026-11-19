@@ -57,7 +57,9 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
    - RC-201: DONE 2026-11-19, deployed (merge `c91758fe2`, lab web `dist-c91758fe2`, rebase prompt L67 amended);
    - RC-224: DONE 2026-11-19, vendored at fork `3aad236e8` and deployed (merge `916a35230`, record
      `audits/rc224_vendor_20261119/`). Follow-up registered as RC-226 (block math at inline size; prod + lab, prod
-     confirmed; one unit, not started on either side);
+     confirmed);
+   - RC-226: DONE 2026-11-19 in the lab, deployed (merge `2d6ede1e7`, lab web `dist-2d6ede1e7`, rebase prompt L75,
+     record `audits/rc226_display_math_20261119/`). Prod open: design and prod steps sent to the ragflow_p1 session;
    - RC-203, RC-204, RC-207, RC-208: DONE 2026-11-19, deployed (merge `26f6b8fcf`, record
      `audits/web_upstream_small_20261119/`); new RC-225 (raw locale keys in the fork forms) DONE and deployed (merge
      `03b3c7791`). Lab web now `dist-03b3c7791`.

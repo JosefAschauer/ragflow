@@ -1,0 +1,13 @@
+{
+ "katex": 5,
+ "errors": 0,
+ "display": 4,
+ "listDisplay": 1,
+ "annotations": [
+  "\\frac{a}{b}",
+  "x^2",
+  "E=mc^2",
+  "y^2",
+  "z"
+ ]
+}

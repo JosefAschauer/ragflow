@@ -1,0 +1,8 @@
+stub begin: {"run": "rc226-render", "mode": "script", "fixtures": 0}
+PASS katex errors: got 0 want 0
+PASS katex formulas: got 5 want 5
+PASS display formulas: got 4 want 4
+PASS display formula inside the list item: got 1 want 1
+annotations: ['\\frac{a}{b}', 'x^2', 'E=mc^2', 'y^2', 'z']
+stub end: {"run": "rc226-render", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc226-render.bodies.jsonl", "requests": 3, "hits": 3, "misses": 0, "statuses": {"200": 3}, "kinds": {"batch": 3}, "di
+FAILS=0

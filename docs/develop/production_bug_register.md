@@ -4184,9 +4184,27 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     renders it in display mode: the formula is not centred and is set at text size.
   - Evidence (real pipeline, lab sources): `\[\frac{a}{b}\]` → `$$\frac{a}{b}$$` → no `katex-display`; `$$` on its own
     lines → `katex-display`. Browser: `audits/rc224_vendor_20261119/smoke/answer.png`.
-  - Fix direction (open): emit block math as `\n$$\n…\n$$\n` (own lines) without breaking inline text around it,
-    tables or lists; pins per shape plus the render replay. One unit; prod queued it in its handover (fork
-    `125ef9594`), not started. Lab: not started. Production status: open.
+  - First fix direction (superseded): emit block math as `\n$$\n…\n$$\n` (own lines). Rejected in the design: a `$$`
+    fence without the list indent closes the `<ul>`, and model-written one-line `$$…$$` stays inline.
+  - **Fixed in the lab, 2026-11-19** (merge `2d6ede1e7`, lab web `dist-2d6ede1e7`, rebase prompt L75, record
+    `audits/rc226_display_math_20261119/`; sol design and diff reviews SHIP WITH FIXES, folded):
+    - root cause in full: the sanitizer keeps only `language-*` on `code`, so rehype-katex renders display mode only
+      for `pre > code.language-math`, which remark-math emits only for `$$` on its own lines;
+    - new `web/src/constants/remark-display-math.ts` `remarkDisplayMath`, in `MarkdownRemarkPlugins` between
+      `remarkMath` and `remarkBreaks`: a double-dollar `inlineMath` that is a direct child of a paragraph becomes a
+      flow `math` node by splitting the paragraph. Math in phrasing, headings, table cells and paragraphs holding raw
+      HTML stays inline; a leading BOM shifts the offsets by 1. `preprocessLaTeX` and the sanitizer are unchanged;
+    - evidence: pins D1–D19, 13/13 mutants killed; full web Jest 224/224 suites; tsc 61 = baseline; render replay
+      13/23 → 0/23 bad; RC-201 replay 0/8; XSS replay 0 survivors; browser (stub chat, free): 4 display + 1 inline
+      formula, 0 KaTeX errors, the list-item formula stays in its `<li>`.
+  - **Production steps** (the ragflow_p1 session owns them; `markdown-remark-plugins.ts` is byte-identical in prod):
+    1. copy `web/src/constants/remark-display-math.ts` and `web/src/constants/__tests__/remark-display-math.test.ts`
+       from lab `2d6ede1e7`;
+    2. apply the same `MarkdownRemarkPlugins` change (`remarkDisplayMath` after `remarkMath`);
+    3. run the pins and the full web Jest; run `render_replay_rc226.mjs` from the record against prod's tree (args:
+       repo, node_modules, `web/src/utils/chat.ts`): expect `BAD=0/23`;
+    4. build and deploy the prod web; check one answer holding `\[…\]` in the browser.
+  - Production status: open (design sent to the ragflow_p1 session before implementation).
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one

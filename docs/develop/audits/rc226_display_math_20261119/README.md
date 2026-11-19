@@ -43,4 +43,11 @@ cells, headings, emphasis, links and raw-HTML paragraphs stays inline; two old `
 
 ## Deploy and browser check
 
-Pending: see the ledger entry.
+- Merge `2d6ede1e7` into `spike/go-qdrant-rc1`. `vite build` (deps-dd5208c0) to
+  `/home/jo/rf/ragflow-go-lab/web/dist-2d6ede1e7`; the plugin code is in the bundle. `current` re-pointed (previous
+  `dist-03b3c7791`, the rollback target); `ragflow-go-web` recreated.
+- `/` 200 `no-store`, hashed entry 200 `immutable`, missing asset 404, `/api/v1/system/version` 200, nginx log clean.
+- Browser (`smoke_render.py`, headless Chrome, stub chat `966f337e…` in script mode, nothing paid): PASS
+  (`smoke/smoke_render.out`, `smoke/dom.json`, `smoke/answer.png`). 5 KaTeX formulas, 4 in display mode, 1 of them
+  inside the list item, 0 errors; inline `\(z\)` stays inline. Run with `/usr/bin/python3 -B` (Playwright is in the
+  user site, which `-I` hides).

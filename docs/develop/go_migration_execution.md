@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-226 fixed and deployed — `$$…$$` inside a paragraph renders as display math (lab web `dist-2d6ede1e7`)
+
+Record `audits/rc226_display_math_20261119/README.md`. Rebase prompt L75. Branch `lab/rc226-display-math`
+(`e2d86a9aa`, `a13649c00`), merged as `2d6ede1e7`.
+
+- Root cause: the sanitizer keeps only `language-*` on `code`, so rehype-katex renders display mode only for
+  `pre > code.language-math`; remark-math gives that only to `$$` on its own lines. One-line `$$…$$`, from
+  `preprocessLaTeX`'s `\[…\]` or from the model, was inline math.
+- Fix: `remarkDisplayMath` (new `web/src/constants/remark-display-math.ts`, in `MarkdownRemarkPlugins` after
+  `remarkMath`) lifts a paragraph-level double-dollar `inlineMath` into a flow `math` node. The register's text-rewrite
+  direction was rejected after a probe: a `$$` fence without the list indent closes the list.
+- Reviews: sol design SHIP WITH FIXES (F1 BOM offset, F3 raw-HTML skip, F2 accepted, F4–F6 pins); sol diff SHIP WITH
+  FIXES (R1 type without index signature, R2 13th mutant recorded). Both folded.
+- Gates: pins 18/18, mutants 13/13, full web Jest 224/224 suites 1701 tests, tsc 61 = baseline, oxfmt/oxlint clean,
+  render replay 13/23 → 0/23 bad, RC-201 replay 0/8, XSS replay 0 survivors.
+- Deploy: `dist-2d6ede1e7` (rollback `dist-03b3c7791`); `/` 200 no-store, asset immutable, missing 404, version 200,
+  nginx log clean. Browser smoke (stub chat, free): PASS, 4 display + 1 inline formula, 0 errors.
+- Design sent to the ragflow_p1 session before implementation; register has the prod steps.
+
 ## 2026-11-19: RC-224 vendored and deployed — fork `3aad236e8` (invariant 246)
 
 Record `audits/rc224_vendor_20261119/README.md`. Branch `lab/rc224-vendor` (worktree `/home/jo/rf/ragflow_go-rc224`),
