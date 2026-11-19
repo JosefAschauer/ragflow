@@ -23,6 +23,10 @@ def test_vision_point_ids_use_structural_markers_only():
 def test_push_never_raises_and_returns_zero_on_any_failure(monkeypatch):
     # No KB service, no redis, nothing importable in this env path — the
     # helper must swallow everything and report 0.
+    # RC-166: "kb1" has no dataset row ((False, None)), as the database answered, so no dataset opted in.
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    monkeypatch.setattr(KnowledgebaseService, "get_by_id", classmethod(lambda cls, _kb_id: (False, None)))
     assert maybe_push_harvest(kb_ids=["kb1"], question="q", cited_chunks=[{"chunk_id": "v1", "img_id": "i"}]) == 0
     assert maybe_push_harvest(kb_ids=[], question="q", cited_chunks=[]) == 0
 

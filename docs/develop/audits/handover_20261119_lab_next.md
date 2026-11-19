@@ -52,6 +52,8 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
    `488e7379c`. RC-134 passed live on the stub; RC-136 is pins only. New lab follow-up: **RC-216** (fork tests of
    moved code missing or stale in the vendor: 14 RC-166-only base tests, 23 added unit tests), one unit with a
    design and a review. New prod entries from the ragflow_p1 session: RC-217 to RC-219; RC-210/RC-212 amended.
+   - **RC-216: DONE 2026-11-19** (rebase prompt L74, record `audits/rc216_fork_tests_20261119/`). The tests of
+     code still at the base remain; they move with that code.
 3. **Open register items,** each needing a design and a review:
    - RC-201 (inner LaTeX de-escape);
    - RC-203 (`htm`/`html` source-locate asymmetry; upstream);

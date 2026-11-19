@@ -54,7 +54,11 @@ class TestPostProcessorProcessTableParserMetadata:
         ctx.raw_task = {}
         service = PostProcessor(ctx=ctx)
 
-        with patch("rag.svr.task_executor_refactor.post_processor.merge_table_parser_config_from_kb") as mock_merge:
+        with (
+            patch("rag.svr.task_executor_refactor.post_processor.merge_table_parser_config_from_kb") as mock_merge,
+            # RC-166: "doc_1" has no document row, so it has no metadata ({}), as the database answered.
+            patch("rag.svr.task_executor_refactor.post_processor.DocMetadataService.get_document_metadata_or_raise", return_value={}),
+        ):
             mock_merge.return_value = {"table_column_mode": "auto"}
             await service.process_table_parser_metadata("doc_1", [])
 

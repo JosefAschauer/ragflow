@@ -213,6 +213,55 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "4223ae01c2567ff9c80d52426d6ad8c8861d7af4c701d57c8c05f17ce6152250"),
         "test/unit_test/rag/prompts/test_section_groups_kb_prompt.py": (
             RC144_COMMIT, "9a1d8e101a53f63246e45cea2fa116ed1a9cca089c26c8345d2070ac73b2d668"),
+        # RC-216: the fork tests of code already at 488e7379c, and RC-166's unit-tree isolation (design.md).
+        "test/unit_test/_db_isolation.py": (
+            RC144_COMMIT, "a0a2a377de1cf3ff83d90b866e1580d1fc0cadb2293e0552fecdd6a3f39a95a7"),
+        "test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py": (
+            RC144_COMMIT, "94b122515678753969edf537d8a708aa63e5e4fb194e77f7a89464487f57a25d"),
+        "test/unit_test/api/db/services/conftest.py": (
+            RC144_COMMIT, "1dd160470dd688bd4f21b64856fa1f711c02bbf88e40dccc9df29e38ace09534"),
+        "test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py": (
+            RC144_COMMIT, "0a58cdd5eb7c0f6725217367215529d344f73cd94c32a06526f8eff6377042c7"),
+        "test/unit_test/api/db/services/test_evidence_units_inv231.py": (
+            RC144_COMMIT, "4187cfc22830c54d500aacad0dae67bc1f2458f2f333c6e6456eb7bf960e34a8"),
+        "test/unit_test/api/db/services/test_follow_up_units_inv231.py": (
+            RC144_COMMIT, "370f36013011bd1968d65331ea774f55c89535c699e77765083ac53641d355a0"),
+        "test/unit_test/api/db/services/test_grounding_admission_inv231.py": (
+            RC144_COMMIT, "72fffa92e6a0bb7d559ede5222e106d7367df6b75a6b7187c776c2a6b7fcb4fa"),
+        "test/unit_test/api/db/services/test_grounding_fragments_inv231.py": (
+            RC144_COMMIT, "3878ed8363d36dad7fbc315d2726f4019074696c93245cd6e6f2da3fc862a223"),
+        "test/unit_test/api/db/services/test_grounding_packing_inv231.py": (
+            RC144_COMMIT, "67c694791e6825ac60b14a5053c45cc1129b8d9b1928932e6453446eb288e81b"),
+        "test/unit_test/api/db/services/test_grounding_waves_inv231.py": (
+            RC144_COMMIT, "bad921511b551113106a24d1882047fd790878b799c9e8b939803461aba820d9"),
+        "test/unit_test/api/db/services/test_llm_call_kind_inv231.py": (
+            RC144_COMMIT, "eb02bd8eb9c8a1f371da290a7d2625639859099824124edc4f83b052f1740e1f"),
+        "test/unit_test/api/db/services/test_task_service_queue_tasks.py": (
+            RC144_COMMIT, "4ae9106336205455b80f15092bdd8836b137f4e77e35b60e181fa4b4aa5c9b36"),
+        "test/unit_test/api/utils/test_tenant_utils.py": (
+            RC144_COMMIT, "b5df8eb36a79d9354e346641299d0eace57d2c82f7dafad20326481bb1ef1bb5"),
+        "test/unit_test/conftest.py": (
+            RC144_COMMIT, "04896531db8e5c490dda71c2a54dd7a31c22d1864a1e0304c7e6ec02409eca5c"),
+        "test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py": (
+            RC144_COMMIT, "1e21e6a3ed77af66d1d1869403f1a4351bd68e1b1ea91d8318212941f75bedb8"),
+        "test/unit_test/rag/graphrag/test_extractor_reliability.py": (
+            RC144_COMMIT, "9b5b6143d911e8e9cd59b561494d31d4025266501a194c5e5c86038a7916f758"),
+        "test/unit_test/rag/prompts/test_kb_prompt_metadata.py": (
+            RC144_COMMIT, "7d82b4e1d528515fb199a226f328c28ebccc2f13e25ea39a193d163db940aa68"),
+        "test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py": (
+            RC144_COMMIT, "584aa853b62ba63e936d995493dc60353dec122eae817fc902c347e124d7fa21"),
+        "test/unit_test/rag/svr/task_executor_refactor/test_post_processor.py": (
+            RC144_COMMIT, "584042904332100707815a8fb08c8feed5502a84fbd3b36e3ef75fedac97ca53"),
+        "test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py": (
+            RC144_COMMIT, "f3266a715d02d1ad8e183e08d152f6354c5af1872dbde107c71de1027272bc18"),
+        "test/unit_test/rag/test_visual_graph_harvest.py": (
+            RC144_COMMIT, "13e549eb20dde8ea829e192983edbf945f91ea1c1b7de8030af0ad2bbf182b45"),
+        "test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py": (
+            RC144_COMMIT, "66e76b71ce49cf9d49ecb50772f16ee738796a99911938db871da4aae64e02f2"),
+        "test/unit_test/rag/utils/test_text_sparse_migration.py": (
+            RC144_COMMIT, "86d008b4d2bf913c4e86fc5647049a7ffe93de5913c45e3c2745d907cbe11b69"),
+        "test/unit_test/test_db_isolation_rc166.py": (
+            RC144_COMMIT, "1c3ade577c2d4bbb67acc1b605703f7701def7e3d06671053af984d45f765455"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
@@ -359,6 +408,21 @@ class VendorTests(unittest.TestCase):
                      "test/benchmark/eval_floors.json", "test/fixtures/secrets/a.json", "rag/a.json", "docker/x.py",
                      "docker/jina_runtime/other.py", "docker/jina_runtime/server.py.bak"):
             self.assertFalse(vendor.safe_name(name), name)
+
+    def test_unit_tree_isolation_allowlist(self):
+        """RC-216: RC-166's isolation module and its pins, by name; the rest of test/unit_test/ stays closed."""
+        for name in ("test/unit_test/_db_isolation.py", "test/unit_test/test_db_isolation_rc166.py"):
+            self.assertTrue(vendor.safe_name(name), name)
+        for name in ("test/unit_test/other.py", "test/unit_test/benchmark/test_x.py",
+                     "test/unit_test/jina_runtime/test_x.py", "test/unit_test/_db_isolation.py.bak",
+                     "test/benchmark/eu_harness/checks.py"):
+            self.assertFalse(vendor.safe_name(name), name)
+
+    def test_unit_conftest_and_its_isolation_module_move_together(self):
+        """RC-216: the root conftest loads _db_isolation.py by path, which neither the closure nor `dependencies` sees."""
+        files = json.loads((vendor.BASE / "manifest.json").read_text())["files"]
+        conftest, isolation = files["test/unit_test/conftest.py"], files["test/unit_test/_db_isolation.py"]
+        self.assertEqual(conftest["commit"], isolation["commit"])
 
     def test_metadata_sensitive_urls_and_catalog(self):
         for blob in (b'url="https://user:password@example.org/p"', b'url="https://example.org/?token=x"'):

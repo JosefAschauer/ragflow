@@ -4046,6 +4046,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: one unit that vendors the tests whose code is at `488e7379c` (per hunk), with `_db_isolation.py`
     and RC-166's conftest hunks, and a fork test run before and after. Tests of code still at the base move with
     that code.
+  - Lab status (2026-11-19): fixed for the eligible files (record `audits/rc216_fork_tests_20261119/`, rebase prompt
+    L74). 24 files at `488e7379c`; the full vendored tree goes from 182 failed, 7869 passed and 5 errors to 81
+    failed and 8181 passed: 0 new failures, 107 fixed, 0 isolation refusals.
+    - Remaining, by design: the tests of code still at the base (`c05eedf06`, `563608d33`, `1904b91e6`,
+      `c4ac83413`), `test_grounding_unit_locator_inv231.py`, the benchmark harness, and the RC-185 jina test.
+    - Pre-existing and unchanged: 15 files fail collection (mostly `KeyError: 'hosts'`, RC-142's shape) and 81
+      tests fail.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.

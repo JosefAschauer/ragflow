@@ -3935,3 +3935,24 @@ Record: `audits/rc134_136_pins_20261119/README.md`.
   `test/unit_test/conftest.py` needs the unvendored `test/unit_test/_db_isolation.py`.
 - On a per-file update: list the base tests whose blob differs at the target commit, and the fork tests added up to
   it, and move each one whose code is already there (per hunk).
+
+## L74 — RC-166's unit-tree isolation and the fork tests of code at `488e7379c` are in the vendor (register RC-216, 2026-11-19)
+
+Record: `audits/rc216_fork_tests_20261119/` (design, sol plan review folded, full-tree runs).
+
+- `EXACT` admits `test/unit_test/_db_isolation.py` and `test/unit_test/test_db_isolation_rc166.py` by name. The rest
+  of `test/unit_test/` stays closed, and so do `test/unit_test/benchmark/`, `test/unit_test/jina_runtime/` and
+  `test/benchmark/`.
+- 24 files are at `488e7379c` (`PER_FILE_COMMITS`):
+  - the 14 base tests whose only fork change is RC-166, both conftests among them;
+  - the isolation module and its pins;
+  - 8 inv-231 tests.
+- The fork's `test/unit_test/conftest.py` now refuses every database connection in a pytest run over the vendored
+  tree. That covers `forktest.sh` in both modes and `test_vendored_inv171`. A vendored test that reads a database
+  fails, as it does in the fork. `--lab-services` still serves Qdrant and `init_settings`, and its throwaway MySQL
+  is used only for the schema creation outside pytest.
+- Pin `test_unit_conftest_and_its_isolation_module_move_together`: the conftest loads `_db_isolation.py` by path,
+  which the closure check does not see. Move the two together.
+- Still at the base, moving with their code: the tests of `c05eedf06`, `563608d33`, `1904b91e6` and `c4ac83413`;
+  `test_grounding_unit_locator_inv231.py` (needs `test.benchmark.eu_harness`); the RC-185 jina runtime test (L72).
+- Before an inclusion, check each test's imports, including `test.*` ones; the closure check skips them.

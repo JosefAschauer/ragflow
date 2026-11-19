@@ -30,6 +30,8 @@ def _queue_tasks(monkeypatch, parser_id, parser_config):
     monkeypatch.setattr(task_service.DocumentService, "update_by_id", lambda *_args: None)
     monkeypatch.setattr(task_service, "bulk_insert_into_db", lambda _model, tasks, _replace: queued_tasks.extend(tasks))
     monkeypatch.setattr(task_service.DocumentService, "begin2parse", lambda *_args: None)
+    # RC-166: an unknown document has no row to reset (False), as the database returns for "doc-id".
+    monkeypatch.setattr(task_service.DocumentService, "reset_chunk_counts", lambda *_args: False)
     monkeypatch.setattr(task_service, "seed_doc_chunking_counter", lambda *_args: True)
     monkeypatch.setattr(task_service.REDIS_CONN, "queue_product", lambda *_args, **_kwargs: True)
 

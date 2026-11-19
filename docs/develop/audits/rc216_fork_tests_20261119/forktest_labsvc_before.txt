@@ -1,0 +1,174 @@
+Grants for forktest_20261119082246_2822407@%
+GRANT USAGE ON *.* TO `forktest_20261119082246_2822407`@`%`
+GRANT ALL PRIVILEGES ON `forktest\\_20261119082246\\_2822407`.* TO `forktest_20261119082246_2822407`@`%`
+lab services: database forktest_20261119082246_2822407, qdrant forktest_20261119082246_2822407_qdrant on forktest_20261119082246_2822407, lab network ragflow-go-lab_qdrant-go-private (MySQL)
+lab services: fork schema created in forktest_20261119082246_2822407
+collected 7 test/unit_test/rag/svr/test_purge_undeclared_metadata.py
+collected 16 test/unit_test/rag/svr/test_metadata_write_path.py
+collected 28 test/unit_test/rag/test_structure_rows_excluded_inv229.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+collected 11 test/unit_test/api/db/services/test_llm_setting_penalties_round3.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 106 items
+
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py .....F.         [  6%]
+test/unit_test/rag/svr/test_metadata_write_path.py F.F..........F..      [ 21%]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py ............F. [ 34%]
+..............                                                           [ 48%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 68%]
+......................                                                   [ 89%]
+test/unit_test/api/db/services/test_llm_setting_penalties_round3.py .... [ 93%]
+.......                                                                  [100%]
+
+=================================== FAILURES ===================================
+_____________ test_deleting_requires_the_operator_to_name_the_keys _____________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:79: in test_deleting_requires_the_operator_to_name_the_keys
+    ???
+E   assert '--keys' in ('' + 'Traceback (most recent call last):\n  File "/ragflow/common/config_utils.py", line 32, in load_yaml_conf\n    with op...b-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n')
+E    +  where '' = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n').stdout
+E    +  and   'Traceback (most recent call last):\n  File "/ragflow/common/config_utils.py", line 32, in load_yaml_conf\n    with op...b-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n' = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...-assets/conf/service_conf.yaml failed:] [Errno 2] No such file or directory: \'/lab-assets/conf/service_conf.yaml\'\n').stderr
+_____________________ test_a_clean_extraction_is_persisted _____________________
+test/unit_test/rag/svr/test_metadata_write_path.py:82: in test_a_clean_extraction_is_persisted
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_______________ test_undeclared_stored_fields_survive_the_write ________________
+test/unit_test/rag/svr/test_metadata_write_path.py:96: in test_undeclared_stored_fields_survive_the_write
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_______ test_the_locked_merge_still_writes_when_the_lock_is_unavailable ________
+test/unit_test/rag/svr/test_metadata_write_path.py:307: in test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+___ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant] ___
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    ???
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    ???
+api/apps/__init__.py:383: in <module>
+    ???
+api/apps/__init__.py:367: in register_page
+    ???
+api/apps/restful_apis/evaluation_api.py:25: in <module>
+    ???
+api/apps/restful_apis/chunk_api.py:312: in <module>
+    ???
+E   NameError: name 'manager' is not defined
+----------------------------- Captured stderr call -----------------------------
+Use Qdrant http://forktest-qdrant:6333 as the doc engine.
+Realtime synonym is disabled, since no redis connection.
+Realtime synonym is disabled, since no redis connection.
+------------------------------ Captured log call -------------------------------
+INFO     ragflow.qdrant_conn:qdrant_conn.py:114 Use Qdrant http://forktest-qdrant:6333 as the doc engine.
+WARNING  root:synonym.py:51 Realtime synonym is disabled, since no redis connection.
+WARNING  root:synonym.py:51 Realtime synonym is disabled, since no redis connection.
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_deleting_requires_the_operator_to_name_the_keys
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_a_clean_extraction_is_persisted
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_undeclared_stored_fields_survive_the_write
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant]
+======================== 5 failed, 101 passed in 15.03s ========================
+--- Logging error ---
+Traceback (most recent call last):
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+    stream.write(msg + self.terminator)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.
+Call stack:
+  File "/lab-python/lib/python3.13/site-packages/torch/_subclasses/fake_tensor.py", line 3466, in dump_cache_stats
+    log.info("FakeTensor cache stats:")
+Message: 'FakeTensor cache stats:'
+Arguments: ()
+--- Logging error ---
+Traceback (most recent call last):
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+    stream.write(msg + self.terminator)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.
+Call stack:
+  File "/lab-python/lib/python3.13/site-packages/torch/_subclasses/fake_tensor.py", line 3467, in dump_cache_stats
+    log.info("  cache_hits: %s", FakeTensorMode.cache_hits)
+Message: '  cache_hits: %s'
+Arguments: (0,)
+--- Logging error ---
+Traceback (most recent call last):
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+    stream.write(msg + self.terminator)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.
+Call stack:
+  File "/lab-python/lib/python3.13/site-packages/torch/_subclasses/fake_tensor.py", line 3468, in dump_cache_stats
+    log.info("  cache_misses: %s", FakeTensorMode.cache_misses)
+Message: '  cache_misses: %s'
+Arguments: (0,)
+lab services: removed what the run created (database 1, user 1, network 1, qdrant 1)

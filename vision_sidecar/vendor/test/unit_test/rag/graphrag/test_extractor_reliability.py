@@ -147,6 +147,11 @@ def test_subgraph_checkpoint_write_reuses_pause_generation_and_rejects_late_rebu
     monkeypatch.setattr(index_module, "_has_cancel_and_exit", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(index_module.settings, "docStoreConn", _Store())
     monkeypatch.setattr(index_module.search, "index_name", lambda tenant_id: f"index_{tenant_id}")
+    # RC-166: "kb-1" has no dataset row and no domain metadata, so no symbol domain (contract OFF, None), as the
+    # database answered.
+    from api.db.services import vision_pipeline
+
+    monkeypatch.setattr(vision_pipeline, "detect_symbol_domains", lambda _kb_ids: None)
 
     kwargs = dict(
         extractor=_Extractor,

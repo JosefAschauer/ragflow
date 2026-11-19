@@ -25,6 +25,17 @@ from rag.utils.text_sparse_migration import TextSparseSpaceMigrator, sparse_sour
 TARGET = 2**32
 
 
+@pytest.fixture(autouse=True)
+def _isolate_dataset_language(monkeypatch):
+    """RC-166: the points' dataset "kb" has no dataset row ((False, None)), so it has no language (None), as the
+    database answered. A per-test language cache keeps the lookup exercised and the answer from leaking."""
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+    from rag.utils import dataset_language
+
+    monkeypatch.setattr(dataset_language, "_LANGUAGES", {})
+    monkeypatch.setattr(KnowledgebaseService, "get_by_id", classmethod(lambda cls, _kb_id: (False, None)))
+
+
 class _FakeQdrant:
     def __init__(self, points):
         # id -> {"payload": dict, "sparse": object | None}

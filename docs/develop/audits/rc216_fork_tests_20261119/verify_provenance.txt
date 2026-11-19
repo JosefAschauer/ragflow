@@ -1,0 +1,4 @@
+{"files": 1361, "bytes": 20307784, "verified": true, "static_dependency_complete": false, "missing_local_imports": ["deepdoc/vision/layout_recognizer.py: deepdoc.vision.dla_cli", "rag/llm/chat_model.py: rag.svr.jina_server"]}
+verify=0
+{"checked": 1361, "lab_changes": 14, "commits": {"20f1a44f6ec4763abce955b5fe8349f37ab953a8": 2, "22bb643314478d4399b6a19b410c611ae38dfbf5": 1295, "488e7379ca3101a80f0790d9bd8e33e500ca6735": 64}}
+provenance=0

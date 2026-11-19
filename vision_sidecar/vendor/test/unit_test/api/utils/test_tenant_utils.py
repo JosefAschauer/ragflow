@@ -119,6 +119,19 @@ _stub_missing_modules()
 
 from api.utils.tenant_utils import ensure_tenant_model_id_for_params
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate_llm_type_lookup(monkeypatch):
+    """RC-166: these fake chat model names are in no model table (no `llm` or `tenant_llm` row), as the database
+    answered for them, so `llm_id2llm_type` resolves from the factory registry alone."""
+    from api.db.services.llm_service import LLMService
+    from api.db.services.tenant_llm_service import TenantLLMService
+
+    monkeypatch.setattr(LLMService, "query", classmethod(lambda cls, *_a, **_kw: []))
+    monkeypatch.setattr(TenantLLMService, "query", classmethod(lambda cls, *_a, **_kw: []))
+
 
 def test_ensure_tenant_model_id_for_params_recurses_into_nested_model_fields(monkeypatch):
     calls = []

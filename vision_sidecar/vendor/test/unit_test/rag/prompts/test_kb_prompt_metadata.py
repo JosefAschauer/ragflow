@@ -18,6 +18,15 @@ import pytest
 from rag.prompts.generator import kb_prompt
 
 
+@pytest.fixture(autouse=True)
+def _isolate_document_lookup(monkeypatch):
+    """RC-166: these chunks carry no document id, so kb_prompt's document lookup finds no document row ([]), as
+    the database answered; no per-document metadata is then read."""
+    from api.db.services.document_service import DocumentService
+
+    monkeypatch.setattr(DocumentService, "get_by_ids", classmethod(lambda cls, _ids: []))
+
+
 @pytest.mark.p1
 class TestKbPromptDocumentMetadata:
     """Regression tests for kb_prompt's handling of `document_metadata` on chunks."""

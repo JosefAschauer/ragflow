@@ -65,3 +65,39 @@ for _name, _find_path in _REQUIRED_NLTK_DATA:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             nltk.download(_name, download_dir=_LOCAL_NLTK_DATA, quiet=True)
+
+
+# Fork (RC-166): the unit tree runs where the configured MySQL is production, so every database connection of this
+# process is refused (driver layer) or offline (peewee layer). Installed at import, before any test module is
+# collected. Design: docs/develop/audits/rc166_test_isolation_20261117/design.md.
+import importlib.util  # noqa: E402
+import sys  # noqa: E402
+
+import pytest  # noqa: E402
+
+_ISOLATION_NAME = "_rc166_db_isolation"
+if _ISOLATION_NAME not in sys.modules:
+    _spec = importlib.util.spec_from_file_location(_ISOLATION_NAME, os.path.join(os.path.dirname(__file__), "_db_isolation.py"))
+    _isolation = importlib.util.module_from_spec(_spec)
+    sys.modules[_ISOLATION_NAME] = _isolation
+    _spec.loader.exec_module(_isolation)
+_isolation = sys.modules[_ISOLATION_NAME]
+_isolation.install()
+
+
+@pytest.fixture(autouse=True)
+def _rc166_no_database_access():
+    """Fail the test that reached a database, even when application code swallowed the refusal."""
+    before = len(_isolation.VIOLATIONS)
+    yield
+    new = _isolation.VIOLATIONS[before:]
+    if new:
+        pytest.fail("RC-166: this test reached a database (refused): " + "; ".join(new), pytrace=False)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Any refusal, including one during collection, fails the whole run."""
+    if _isolation.VIOLATIONS:
+        print("\nRC-166 database refusals:\n  " + "\n  ".join(_isolation.VIOLATIONS))
+        if session.exitstatus == 0:
+            session.exitstatus = 1

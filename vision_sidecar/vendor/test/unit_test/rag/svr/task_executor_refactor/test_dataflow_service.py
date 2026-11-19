@@ -92,6 +92,9 @@ class TestDataflowServiceRunDataflow:
             patch.object(DataflowService, "_update_document_metadata"),
             patch.object(DataflowService, "_record_pipeline_log"),
             patch("api.db.services.document_service.DocumentService.increment_chunk_num"),
+            # RC-166: the fake task has no task row, so crediting raises LookupError (caught, logged), as the
+            # database answered for it.
+            patch("api.db.services.document_service.DocumentService.credit_task_chunks", side_effect=LookupError("Task not found")),
         ):
             service = DataflowService(ctx=task_context)
             await service.run_dataflow()
@@ -157,6 +160,9 @@ class TestDataflowServiceRunDataflow:
             patch.object(DataflowService, "_update_document_metadata"),
             patch.object(DataflowService, "_record_pipeline_log"),
             patch("api.db.services.document_service.DocumentService.increment_chunk_num"),
+            # RC-166: the fake task has no task row, so crediting raises LookupError (caught, logged), as the
+            # database answered for it.
+            patch("api.db.services.document_service.DocumentService.credit_task_chunks", side_effect=LookupError("Task not found")),
         ):
             service = DataflowService(ctx=task_context, billing_hook=billing_hook)
             await service.run_dataflow()
