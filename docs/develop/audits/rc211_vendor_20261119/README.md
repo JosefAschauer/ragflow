@@ -46,3 +46,21 @@ reviewer agent's in-model fallback, not gpt-6.1-sol / gpt-6-astra.
   (non-stream `rag_agent … break`) no changed generator is alive; `_close_stream`'s cancel re-raise turns a swallowed
   timeout cancel into the same `TimeoutError` as before. Gap noted: the `test_a19b_*` pins drive a scripted fake, not
   the vendored close chain.
+
+## Deploy (2026-11-19 16:53Z)
+
+- Preflight: 0 active `ingestion_task` rows; `task` rows only the 3 idle `visual_graph_due` markers.
+- Merge `d04d36fdf` into the main checkout, then at once `docker compose -f docker/compose.go-app.yml up -d
+  --force-recreate api ingestor admin`.
+- In each container `vendor_tool.py verify` → verified; `/sidecar/manifest.json` sha256 equals the repo's
+  (`b1ee36b9c754…`); 0 restarts.
+- Retrieval smoke 3/3 (Psychology, TCM, music: code 0, 30 chunks each; `deploy/retrieval_smoke.txt`).
+- Stub end-to-end turns (`rc144_lab_port_20261118/e2e/e2e_rc144.py … after`, nothing paid; `deploy/e2e/`): all six
+  cases (E1–E3, plain and stream) equal to the RC-144 run: status 200, the repetition notice on E1 only, the same
+  answer lengths, the same stub request shapes, 0 stub misses.
+- Logs since the recreate (raw, not RTK-summarised; `deploy/logs_*.txt`, passwords redacted by the app): 0
+  `byte drift|traceback|panic`, 0 error lines in api, ingestor, admin. pyright (main checkout) 0/0
+  (`deploy/pyright_main.txt`).
+- Not verified live: a consumer close mid-stream, a mid-stream retry, the LiteLLM, Google and tool-stream owners, and
+  the agent/provider early exits. The stub path does not reach them; the vendored pins and production's mutants cover
+  them.

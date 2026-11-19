@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-210/212 + RC-211/218 vendored and deployed — fork `1d2360ebc` (invariants 243, 245)
+
+Record `audits/rc211_vendor_20261119/README.md` (design, reviews, forktest, sidecar suite, deploy). Rebase prompt L76
+(L71 amended). Branch `lab/rc211-vendor` (`37751217c`, worktree `/home/jo/rf/ragflow_go-rc211`), merged as `d04d36fdf`.
+
+- 8 code files (`chat_model.py`, `llm_service.py`, `dialog_service.py`, `stats.py`, agent `llm`/`agent_with_tools`/
+  `message`, `provider_api_service.py`) and 3 pin files at `1d2360ebc`; `chat_model.py` brings RC-210/212 too.
+  Closure introduced 0. q1e `llm_service.py` usage-line pins +1.
+- Gates: verify, provenance (11 at `1d2360ebc`), host pytest 104 passed, forktest 3150 → 3219 passed (+69 = the new
+  pins) with the same 26 pre-existing failures, sidecar suite equal to the RC-144 run, pyright 0/0 in the main checkout.
+- Reviews: Codex unavailable on both accounts (spend cap; token refresh), so both passes were the reviewer agent's
+  in-model fallback. Diff SHIP WITH FIXES (3 wording findings, folded); lab-seam pass SHIP (no TurnTasks/drain
+  outcome change).
+- Deploy 16:53Z: preflight clean; api/ingestor/admin recreated at once; verify ×3, manifest digest equal, 0 restarts;
+  retrieval 3/3; RC-144 stub turns 6/6 unchanged; logs 0 drift/traceback/panic/error.
+
 ## 2026-11-19: RC-226 fixed and deployed — `$$…$$` inside a paragraph renders as display math (lab web `dist-2d6ede1e7`)
 
 Record `audits/rc226_display_math_20261119/README.md`. Rebase prompt L75. Branch `lab/rc226-display-math`

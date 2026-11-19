@@ -3965,7 +3965,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       generators).
     - Pins `test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py` (28), 7+1 mutants killed; sol code r1
       SHIP.
-    - Lab: port needed when convenient (`rag/llm/chat_model.py` and the pin file).
+    - **Lab: fixed and deployed 2026-11-19** (merge `d04d36fdf`, fork `1d2360ebc` vendored with RC-211/218, rebase prompt L76, record `audits/rc211_vendor_20261119/`): `chat_model.py` and the 28-test pin file at `1d2360ebc`.
 - **RC-211 (fork, pre-existing: an outer-yield close finalizes the provider stream late; found by sol (r2 R8) during
   RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `LLMBundle.async_chat_streamly_delta` and the inner `_async_chat_streamly`.
@@ -4016,6 +4016,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `api/apps/services/provider_api_service.py`; pins `test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py`
       (35) and `test/unit_test/agent/component/test_stream_close_rc211.py` (6); the lab's equivalent of the gate
       literals (invariant 243 `aclosing(_committing(` and `committed=` at 24 spaces, new invariant 245 block).
+  - **Lab: fixed and deployed 2026-11-19** (merge `d04d36fdf`, branch `lab/rc211-vendor`, rebase prompt L76, record
+    `audits/rc211_vendor_20261119/`): the 8 code files and 3 pin files at `1d2360ebc` (`PER_FILE_COMMITS`; with
+    RC-210/212). The lab has no gate script: the digests and the vendored pins stand in for the gate literals.
+    - Gates: closure introduced 0; forktest +69 passed (the 35 + 6 + 28 pins), failure set identical (26 pre-existing);
+      sidecar suite equal to the RC-144 run; q1e `llm_service.py` line pins +1.
+    - Reviews were the reviewer agent's in-model fallback (Codex unavailable on both accounts): diff SHIP WITH FIXES
+      (wording, folded); lab seam (`canonical_answer.py` TurnTasks/drain) SHIP, no outcome change.
+    - Deploy: verify ×3, retrieval 3/3, the RC-144 stub turns unchanged (6/6), logs clean. Not live: consumer close,
+      mid-stream retry, LiteLLM/Google/tools owners, agent and provider exits (pins only).
   - Earlier status (2026-11-19): fixed in code at fork `26fd52c1b`, not deployed (design v2 operator-approved):
     - `_owned_stream` closes the six owners on every exit (Base tools round and fallback, Google, LiteLLM stream,
       LiteLLM tools round and fallback); the creation call stays outside the try. `_close_stream` prefers `aclose`.
@@ -4064,7 +4073,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The Base tools stream now also classifies an in-body SSE error by status code (the `:1107` gap).
     - Verified (probe in `ragflow_test`): a real litellm `MidStreamFallbackError` wrapping a mapped connection error
       classifies as CONNECTION_ERROR.
-    - Lab: port with RC-210.
+    - **Lab: fixed and deployed 2026-11-19** (merge `d04d36fdf`, fork `1d2360ebc` vendored with RC-211/218, rebase prompt L76, record `audits/rc211_vendor_20261119/`).
     - Remainder: RC-220 (MWS and native Google streams).
 - **RC-213 (fork, pre-existing: `_stream_with_think_delta` drops repeated whole-text deltas; found by sol in the
   RC-144 post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
@@ -4114,6 +4123,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status: fully deployed 2026-11-19** (carry-over and stream close; invariant 245, code `26fd52c1b` +
     `1d2360ebc`, deploy record `9d4ee29b7`). LiteLLM streams now get `aclose` through `_owned_stream`. Details and the
     lab follow-up (vendor from `1d2360ebc`) are under RC-211.
+  - **Lab: fixed and deployed 2026-11-19** (merge `d04d36fdf`, fork `1d2360ebc` vendored with RC-211/218, rebase prompt L76, record `audits/rc211_vendor_20261119/`).
 - **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),

@@ -65,11 +65,13 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      `03b3c7791`). Lab web was `dist-03b3c7791`; now `dist-2d6ede1e7` (RC-226).
    - Open from this session: RC-215 (fork test isolation, needs a fork fix); `EnableAutoGenerateItem` is dead code
      (never rendered; a source-anchor test refers to it).
-   - **RC-211/218 lab follow-up, ready:** prod deployed it 2026-11-19 (invariant 245). Vendor from fork `1d2360ebc`
-     (code `26fd52c1b` + astra F1 `1d2360ebc`): 8 Python files, 2 pin files (35 + 6), and the lab equivalent of the
-     invariant 243 gate literals' new shape plus the invariant 245 block. One unit with a design and a review (the
-     async-close code is the strong-reviewer kind: one narrow astra diff pass). File list in the register under RC-211.
+   - **RC-211/218 (with RC-210/212): DONE 2026-11-19, deployed** (merge `d04d36fdf`, rebase prompt L76, record
+     `audits/rc211_vendor_20261119/`). Both reviews were in-model fallbacks because Codex was unavailable (spend cap
+     on the default account, token refresh on the work account); a real gpt-6-astra pass is optional once Codex works.
      Prod also has RC-226 deployed (`7cfe0ab28`), and RC-201/RC-224 deployed.
+   - **RC-227 (new, lab open):** `LLMModelItem` falls back to the never-existing `knowledgeConfiguration.llmModel`
+     (unreachable today). Lab fix: `llmModel` in en/zh as prod did (`91cb0cd9b`) and widen the locale-key pin to
+     `fork-profile/components/`. Prod ported RC-207/208/225/227 in code (`91cb0cd9b`), web/dist not rebuilt yet.
 4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier
    reviews because it crosses the wire.
 5. Later, unchanged: per-field lexical indexing for upstream datasets; the text-to-SQL and GraphRAG units; WP17 at
