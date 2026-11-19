@@ -3990,6 +3990,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       keeps `stream` in an outer closure, `canvas.py:798-826`);
     - U8a: `run_agentic_rag`'s `finally: await task` (`agentic_rag_graph.py:1719-1741`) waits for the graph task
       instead of cancelling it on close; whether that is intended is an operator decision.
+  - **Production status (2026-11-19): fixed in code together with RC-218's remainder, fork `26fd52c1b` (invariant
+    245), NOT deployed** (reported by the ragflow_p1 session; design v2 operator-approved):
+    - `_owned_stream` closes the six owners on every exit (Base tools round and fallback, Google, LiteLLM stream,
+      LiteLLM tools round and fallback); the creation call stays outside the try. `_close_stream` prefers `aclose`.
+    - `aclosing` at `_committing`, the Base stream per attempt, the three committing wrappers, the Google claude
+      branch, both `LLMBundle` stream methods (inside the BaseException try, invariant 189) and both harness wrappers;
+      `_stream_with_think_delta` closes its `stream_iter` under the call-kind label.
+    - Early-exit closes in agent `llm.py` (U9/U10), `agent_with_tools` (draft, citation loop,
+      `_gen_citations_async`), `message.py`, provider `check_streamly` and the `dialog_service` creators.
+    - 40 pins; 26 mutants killed (one per site); suites green apart from pre-existing RC-189. A gpt-6-astra async
+      review was running at the report; a full gate and restart follow if it ships.
+    - Lab follow-up: vendor the 8 Python files and 2 pin files at the final fork commit; the invariant 243 gate
+      literals changed shape (`aclosing(_committing…)`, `committed=` at 24 spaces).
 - **RC-212 (fork, pre-existing: a mid-body transport error in a Base stream is not retried; found by sol in the RC-144
   post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `Base._async_chat_streamly` (`rag/llm/chat_model.py:535` at fork `2e2bd628c`) reads the provider body
@@ -4073,6 +4086,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `GoogleChat._async_chat_streamly` (`:2327`), the LiteLLM tools rounds and fallback (`:3065`, `:3212`).
     - Their `except` handlers yield the error plus the int sentinel without closing, so after the bundle's sentinel
       `break` the owner can still hold an open stream.
+  - Production status (2026-11-19): the remainder is fixed in code with RC-211, fork `26fd52c1b` (invariant 245), NOT
+    deployed; LiteLLM streams now get `aclose` through `_owned_stream`. Details and the lab follow-up are under RC-211.
 - **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),
@@ -4215,7 +4230,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     3. run the pins and the full web Jest; run `render_replay_rc226.mjs` from the record against prod's tree (args:
        repo, node_modules, `web/src/utils/chat.ts`): expect `BAD=0/23`;
     4. build and deploy the prod web; check one answer holding `\[…\]` in the browser.
-  - Production status: open (design sent to the ragflow_p1 session before implementation).
+  - **Production status: deployed 2026-11-19** (fork `7cfe0ab28`, invariant 247; reported by the ragflow_p1 session).
+    The port is byte-identical to lab `2d6ede1e7` (the three files `cmp`-checked by both sessions); pins 18/18; the
+    lift-disabled mutant fails 12; `render_replay_rc226.mjs` on prod's tree `BAD=0/23`; full web Jest 106 suites, 653
+    tests. Built inside `ragflow_test` at 12:38:09Z; the served `chunk/js/txt-preview-*.js` carries `remarkDisplayMath`
+    and its `math-display` node. Not checked in a prod browser. Prod note: a host `npm run build` fails with EACCES
+    (`web/dist` is root-owned after the gate's container build); build inside the container.
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
