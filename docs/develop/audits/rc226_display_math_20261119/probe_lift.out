@@ -1,0 +1,58 @@
+== bracket alone
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  [D]<span style="top:-3.23em"><span class="pstrut" style="height:3em"></span><span class="frac-line" style="border-bottom-width:0.04em"></span></span><span style="top:-3.677em"><span class="pstrut" style="height:3em"></span><span class="mord"><span class="mord mathnormal">a</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686e
+== model oneline
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  [D]<span style="top:-3.23em"><span class="pstrut" style="height:3em"></span><span class="frac-line" style="border-bottom-width:0.04em"></span></span><span style="top:-3.677em"><span class="pstrut" style="height:3em"></span><span class="mord"><span class="mord mathnormal">a</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.686e
+== mid sentence
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <p>See</p>⏎[D]</span></span></span></span></span></span></span></span>⏎<p>here.</p>
+== mid sentence newline
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <p>See</p>⏎[D]</span></span></span></span></span></span></span></span>⏎<p>here.</p>
+== two in para
+  before disp=0 kat=2 err=0
+  after  disp=2 kat=2 err=0  <p>A</p>⏎[D]</span>⏎<p>and</p>⏎[D]</span>⏎<p>end</p>
+== tight list
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <ul>⏎<li>item⏎[D]</span></span></span></span></span></span></span></span>⏎</li>⏎<li>next</li>⏎</ul>
+== loose list
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <ul>⏎<li>⏎<p>item</p>⏎[D]</span></span></span></span></span></span></span></span>⏎</li>⏎<li>⏎<p>next</p>⏎</li>⏎</ul>
+== blockquote
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <blockquote>⏎<p>q</p>⏎[D]</span></span></span></span></span></span></span></span>⏎<p>r</p>⏎</blockquote>
+== table cell
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  ⏎⏎⏎⏎⏎⏎⏎⏎⏎⏎⏎⏎⏎<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>[I]</span></span></span></span></span></span></span></td><td>y</td></tr></tbody></table>
+== heading
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  <h2>H [I]</span></span></span></span></span></span></span></h2>
+== emphasis
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  <p><em>see [I]</span></span></span></span></span></span></span></em></p>
+== link
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  <p><a href="http://a.b">[I]</span></span></span></span></span></span></span></a></p>
+== single dollar
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  <p>a [I] b</p>
+== inline paren
+  before disp=0 kat=1 err=0
+  after  disp=0 kat=1 err=0  <p>a [I] b</p>
+== fenced already
+  before disp=1 kat=1 err=0
+  after  disp=1 kat=1 err=0  [D]</span>
+== old markers
+  before disp=0 kat=0 err=1
+  after  disp=0 kat=0 err=1  <p>fact ##1</p>⏎<span class="katex-error" title="ParseError: KaTeX parse error: Expected &#x27;EOF&#x27;, got &#x27;#&#x27; at position 7:  more #̲#2" style="color:#cc0000"> more ##2</span>⏎<p>end</p>
+== hard break
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <p>a</p>⏎[D]</span>⏎<p>b</p>
+== three dollars
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  [D]</span>
+== entity before
+  before disp=0 kat=1 err=0
+  after  disp=1 kat=1 err=0  <p><b></b></p><b>⏎[D]</span></b>
+file.value available: true 19

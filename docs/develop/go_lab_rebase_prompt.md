@@ -3962,3 +3962,21 @@ Record: `audits/rc216_fork_tests_20261119/` (design, sol plan review folded, ful
 - Still at the base, moving with their code: the tests of `c05eedf06`, `563608d33`, `1904b91e6` and `c4ac83413`;
   `test_grounding_unit_locator_inv231.py` (needs `test.benchmark.eu_harness`); the RC-185 jina runtime test (L72).
 - Before an inclusion, check each test's imports, including `test.*` ones; the closure check skips them.
+
+## L75 — `$$…$$` inside a paragraph renders as display math (register RC-226, 2026-11-19)
+
+Record: `audits/rc226_display_math_20261119/` (design, sol design review folded, replays).
+
+- `web/src/constants/remark-display-math.ts` `remarkDisplayMath` sits in `MarkdownRemarkPlugins` between
+  `remarkMath` and `remarkBreaks`. It turns a double-dollar `inlineMath` that is a direct child of a paragraph into
+  a flow `math` node (mdast-util-math's `pre > code.language-math` shape) by splitting the paragraph. Math in
+  phrasing, headings, table cells and paragraphs holding raw HTML stays inline. A leading BOM shifts the offsets by 1.
+- `preprocessLaTeX` (L67) still emits `$$…$$` on one line for `\[…\]`; the plugin is what makes it display math.
+  The sanitizer (L68) is unchanged and must keep passing `pre > code.language-*`.
+- An upstream change to `markdown-remark-plugins.ts` is merged around this entry, not taken over it. If upstream
+  moves to a remark-math that renders `$$` inline math in display mode itself, re-run the replay and drop the plugin
+  only if it stays 0 bad.
+- Pins: `web/src/constants/__tests__/remark-display-math.test.ts` D1–D19 (13/13 mutants killed). Runtime:
+  `audits/rc226_display_math_20261119/render_replay_rc226.mjs` (23 shapes). The record's copies of
+  `pipeline_replay.mjs` and `render_replay_rc201.mjs` load the sibling module; the originals reject relative imports
+  and no longer run against this tree.
