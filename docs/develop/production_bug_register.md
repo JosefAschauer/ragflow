@@ -4101,6 +4101,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Not yet located: the TTS cleaner (`dialog_service.py:4868`) collapses whitespace but is not on this path. Next:
     find the stage (sidecar answer post-processing, citation insertion, or the Go stream relay), then compare with
     ragflow_p1 (FORK-LOST check) before any fix.
+  - Prod check (ragflow_p1 session, 2026-11-19, read-only, Peewee read of the last 40 conversations, assistant answers
+    of at least 400 characters, no content printed): 36 contain `\n\n`, 0 only a single `\n`, 4 none. The 4 flat ones
+    (588–1265 characters) show no collapse marks (0 inline ` ## `, 0 inline numbered items, 0 double spaces, 1 weak
+    inline-bullet hit), so they read as genuine single paragraphs. Caveat: which of the 40 took the vision answer path
+    is not established. So prod generally keeps `\n\n`; the prod vision path specifically is unconfirmed. The lab
+    defect is not shown to exist in prod.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
   - Where: `vision_sidecar/vendor_tool.py` `safe_name` allows only `.py` under the test roots, plus a fixed `EXACT`
