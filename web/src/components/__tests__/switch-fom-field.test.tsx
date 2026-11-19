@@ -57,6 +57,14 @@ describe('SwitchFormField', () => {
     expect(switchEl).toHaveAttribute('data-state', 'unchecked');
   });
 
+  it('names the switch by its label (RC-204)', () => {
+    render(<Harness />);
+
+    expect(
+      screen.getByRole('switch', { name: 'Enable feature' }),
+    ).toBeInTheDocument();
+  });
+
   it('renders the field error message', () => {
     render(<ErrorHarness />);
 

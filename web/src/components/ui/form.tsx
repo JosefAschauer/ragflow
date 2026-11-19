@@ -73,6 +73,16 @@ const useFormField = () => {
   };
 };
 
+/**
+ * The id `FormLabel` carries inside a `FormItem`, or undefined outside one.
+ * A control that must not be the label's `htmlFor` target (`Switch`) names
+ * itself with it through `aria-labelledby`.
+ */
+const useFormItemLabelId = () => {
+  const { id } = React.useContext(FormItemContext);
+  return id ? `${id}-form-item-label` : undefined;
+};
+
 const InnerFormItem = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -98,10 +108,12 @@ const FormLabel = React.forwardRef<
   }
 >(({ className, tooltip, required = false, ...props }, ref) => {
   const { formItemId } = useFormField();
+  const labelId = useFormItemLabelId();
 
   return (
     <Label
       ref={ref}
+      id={labelId}
       className={cn(
         className,
         required && 'before:content-["*"] before:text-state-error',
@@ -189,4 +201,5 @@ export {
   FormLabel,
   FormMessage,
   useFormField,
+  useFormItemLabelId,
 };
