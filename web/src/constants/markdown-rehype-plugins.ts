@@ -26,9 +26,14 @@ export const MarkdownSanitizeSchema = {
     'details',
     'summary',
   ],
+  // Only the classes the pipeline itself emits: a class on any tag would let
+  // model or prompt text restyle the page (a full-screen overlay). The
+  // default already keeps `language-*` on code, which fences and rehype-katex
+  // (`language-math`) need.
   attributes: {
     ...defaultSchema.attributes,
-    '*': [...(defaultSchema.attributes?.['*'] ?? []), 'className'],
+    // replaceThinkToSection / replaceRetrievingToSection wrappers.
+    details: [['className', 'think', 'retrieving']],
   },
   protocols: {
     ...defaultSchema.protocols,
