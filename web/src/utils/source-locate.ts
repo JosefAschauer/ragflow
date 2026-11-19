@@ -17,12 +17,17 @@
 import {
   AudioExtensions,
   ExceptiveType,
+  HtmlExtensions,
   VideoExtensions,
 } from '@/constants/common';
 
 /** True when the citation should open the in-app preview locate drawer. */
 export const supportsSourceLocate = (ext?: string) => {
-  const filteredExceptiveType = ExceptiveType.filter((item) => item !== 'html');
+  // The locate drawer has no HTML previewer; such citations open the
+  // document viewer, which renders the page itself.
+  const filteredExceptiveType = ExceptiveType.filter(
+    (item) => !HtmlExtensions.includes(item),
+  );
 
   return (
     !!ext &&

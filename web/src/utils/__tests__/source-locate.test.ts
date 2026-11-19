@@ -14,6 +14,9 @@ describe('supportsSourceLocate', () => {
 
   it('rejects html, unsupported and missing extensions', () => {
     expect(supportsSourceLocate('html')).toBe(false);
+    // RC-203: htm is the same web page type; the drawer cannot render either.
+    expect(supportsSourceLocate('htm')).toBe(false);
+    expect(supportsSourceLocate('HTM')).toBe(false);
     expect(supportsSourceLocate('exe')).toBe(false);
     expect(supportsSourceLocate(undefined)).toBe(false);
   });
