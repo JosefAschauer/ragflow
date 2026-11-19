@@ -65,6 +65,10 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      `03b3c7791`). Lab web was `dist-03b3c7791`; now `dist-2d6ede1e7` (RC-226).
    - Open from this session: RC-215 (fork test isolation, needs a fork fix); `EnableAutoGenerateItem` is dead code
      (never rendered; a source-anchor test refers to it).
+   - RC-211/218 lab follow-up (prod fixed in code at fork `26fd52c1b`, invariant 245; astra review and prod deploy
+     pending): once prod reports the final fork commit, vendor its 8 Python files and 2 pin files, and carry the
+     invariant 243 gate literals' new shape. One unit with a design and a review; details in the register under RC-211.
+     Prod also has RC-226 deployed (`7cfe0ab28`), and RC-201/RC-224 deployed.
 4. **W6 f2:** the fork dataset create/edit forms in the lab web. See plan_v2 §W6: 16–28 h, and two complex-tier
    reviews because it crosses the wire.
 5. Later, unchanged: per-field lexical indexing for upstream datasets; the text-to-SQL and GraphRAG units; WP17 at
