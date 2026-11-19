@@ -56,8 +56,8 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
 3. **Open register items,** each needing a design and a review:
    - RC-201: DONE 2026-11-19, deployed (merge `c91758fe2`, lab web `dist-c91758fe2`, rebase prompt L67 amended);
    - RC-224: DONE 2026-11-19, vendored at fork `3aad236e8` and deployed (merge `916a35230`, record
-     `audits/rc224_vendor_20261119/`). Candidate follow-up (pre-existing, not registered yet): `preprocessLaTeX` emits
-     `$$…$$` on one line, so remark-math renders display formulas inline-size; check against ragflow_p1 first;
+     `audits/rc224_vendor_20261119/`). Follow-up registered as RC-226 (block math at inline size; prod + lab, prod
+     confirmed; one unit, not started on either side);
    - RC-203, RC-204, RC-207, RC-208: DONE 2026-11-19, deployed (merge `26f6b8fcf`, record
      `audits/web_upstream_small_20261119/`); new RC-225 (raw locale keys in the fork forms) DONE and deployed (merge
      `03b3c7791`). Lab web now `dist-03b3c7791`.
