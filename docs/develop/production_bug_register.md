@@ -2937,8 +2937,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the drift RC-144 builds on: call-kind labels, slices A, S-B and S-C, and the inv-231 evidence units.
     - Live check (chat stub only, no paid call): a looping answer now ends with "The answer was stopped because it
       began repeating the same text; it may be incomplete." Non-stream and stream, 0 gateway refusals.
-    - Side effect, production's behaviour: an uncited answer now gets the fork's per-unit citation fallback
-      markers (S-C C2).
+    - The guarded attempt is engaged: the non-stream answer call now reaches the model as a stream. Where the stop
+      fired (in the attempt, or only the answer-site trim) is not observable with the stub; the vendored pins
+      cover the in-attempt fire.
+    - Side effect, production's behaviour: when grounding fails, the turn now stays multimodal on stored-text
+      fallback evidence (S-B B2b-2a, `6165e7991`), so an uncited answer gets citation-fallback markers.
+    - Not exercised live: the grounding success path and ingest after the deploy (record "Deploy result").
     - Lab follow-ups: RC-214 (fixtures the vendor tool cannot carry). Re-check RC-134/RC-136, whose prerequisite
       evidence-unit slice is now vendored.
 - **RC-145 (claims the cited evidence does not make; fork unit T A/B, 2026-11-14, reported by the ragflow_p1 session;

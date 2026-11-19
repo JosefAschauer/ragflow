@@ -25,6 +25,23 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
   - Script: `audits/rc144_lab_port_20261118/e2e/e2e_rc144.py`. It runs the E-turns through `:13000` with the stub
     in script mode, and nothing is paid for.
 
+## Open, not verified
+
+- **Ingest on the new vendor.** No fork ingest, enrichment or index task has run since the RC-144 deploy. The
+  ingestor loads moved modules (`chat_model`, `llm_service`, `generator`, `vision_pipeline`, `token_utils`).
+  - Run one throwaway fork-path ingest first: a new throwaway fork dataset under the ingest-check tenant `b6d5c4fe…`
+    with one small txt. It costs Jina encodes only, which are allowed. Check COMPLETED, chunks > 0, and 0
+    `byte drift|traceback|panic`; then delete it.
+- **The grounding success path.** The new grounding waves and evidence units have not run live with usable regions.
+  The stub answers grounding with plain text, so only the failure path ran.
+  - Options: a stub `replies` entry in the region-block format (`harness/answer_stub.py` shows the shape), or a
+    real VLM turn, which is paid and needs the operator's OK.
+- **RC-144's in-attempt fire point.** The guard is engaged (the answer call arrives as a stream), but the stub
+  cannot show whether the stop fired in the attempt or only at the site trim. The vendored pins cover it.
+- **Carried over from 20261118b:** RC-192 unit B is not verified in a rendered chat answer.
+  - The stub chat `966f337e…` now makes that free: script a LaTeX answer and look at it in the lab web
+    (`:13000`).
+
 ## Next
 
 1. **RC-214:** allowlist the fork's test data in `vendor_tool.safe_name` (`*.json` under the test roots and

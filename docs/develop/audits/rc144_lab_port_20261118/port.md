@@ -191,7 +191,9 @@ The vendor has not changed since then; later edits touched only lab-owned files 
 - Merge `3de45dbf8` (branch commit `fb747ce9b`). api, ingestor and admin were recreated back to back
   (`docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --force-recreate --no-deps api ingestor
   admin`), and `vendor_tool.py verify` passes on the merged tree.
-- `fork worker ready` for all pools; `canonical-answer` import took 25.5 s.
+- The api's fork pools logged `fork worker ready`, including `canonical-answer` (import 25.5 s). The ingestor and
+  admin start their fork workers on first use, and none started: the ingestor only acked two redelivered
+  duplicate enrichment rows.
 - E-turns after the deploy (`e2e/after/summary.json` against `e2e/before/summary.json`, `api_turns.txt`):
   - All 6 turns end `outcome final` with `refusals []`, as before, so the gateway refuses no new shape.
   - Every TCM-chat turn still sends the grounding request with 7 page images (stub request 3), as before.
@@ -199,13 +201,30 @@ The vendor has not changed since then; later edits touched only lab-owned files 
     - before: one copy (the existing sentence dedupe), no notice;
     - after: one copy, then "The answer was stopped because it began repeating the same text; it may be
       incomplete."
-    - RC-144 is live in the lab answer path.
+    - The guarded attempt is engaged. On the non-stream turn, the answer call (stub request 4) now arrives with
+      `stream: true`, where before it was `false`. Only RC-144's `_async_chat_guarded` (U2) sends a non-stream answer
+      as a stream.
+    - Not observable: whether the stop fired inside the attempt or only the answer-site trim acted. The stub writes
+      all its pieces at once, so its byte count is the same either way, and the site trim alone also yields one copy
+      plus the notice on an exact repeated tail. The in-attempt fire is pinned by the vendored
+      `test_chat_model_rc144_stop.py`.
   - **E2 (plain):** the answer text is identical. After the deploy, citation markers `[ID:0] … [ID:4]` follow it,
     which the before-run lacked.
-    - The source is fork slice S-C C2 (`4b969adc8`), which the closure carries. An uncited answer now reaches the
-      citation fallback (`dialog_service.py:3640-3658`), and the fallback caps per unit (3 units, every member's
-      marker).
-    - This is production's behaviour at `488e7379c`, not RC-144.
+    - The cause is the evidence path, not the fallback code. The fallback condition
+      (`multimodal_final_answer_active and prompt_chunks`) is byte-identical before and after.
+    - Before, the stub's unusable grounding reply counted as a grounding failure, so the turn took the condensed
+      text fallback and `multimodal_final_answer_active` was false. The answer call's system prompt carried 0
+      `[Evidence` blocks.
+    - After, the fork's W5 stage (slice S-B B2b-2a, `6165e7991`; `_aggregated_evidence`,
+      `dialog_service.py:2802-2824`) feeds the ungrounded runs' stored-text fallback into Stage 2. The turn stays
+      multimodal: 149 `[Evidence` blocks in the answer call's prompt, and the citation fallback appends markers
+      (cap counted per unit since S-C C2, `4b969adc8`).
+    - Both files are in the closure at `488e7379c`, so this is production's behaviour at that commit, not RC-144.
+  - Not exercised live: the grounding success path (new grounding waves and evidence units with usable regions).
+    The stub answers the grounding call with plain text, so only the grounding-failure path ran. A usable grounding
+    reply needs a stub reply in the region-block format (cf. `harness/answer_stub.py`) or a real VLM turn (paid; an
+    operator decision).
+  - Not exercised after the deploy: ingest. No fork ingest, enrichment or index task ran on the new vendor.
   - **E3 (music, plain):** identical: "no relevant content" before the answer call, in both runs.
 - Retrieval smoke through `:13000`: TCM, Psychology and music each answer code 0 with 30 chunks, and the top scores
   equal the S33 smoke (TCM 0.0107/0.0105/0.0103).

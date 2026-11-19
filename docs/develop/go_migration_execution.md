@@ -22,11 +22,18 @@ tests, review, E-turns before and after). Rebase prompt L71; L1's base wording c
   - Host pytest/unittest, pyright 0/0 and `verify` pass.
 - **Review:** sol plan review, SHIP WITH FIXES; all 8 findings folded.
 - **Deploy:** the preflight was clean, then merge `3de45dbf8` and the api/ingestor/admin recreate back to back.
-  `verify` passes, and all fork workers are ready.
+  `verify` passes, and the api's fork workers are ready. The ingestor's and admin's workers start on first use;
+  none started.
 - **Live (stub only; reranker and embedding are lab services):**
   - Loop turn: one copy plus the notice "The answer was stopped because it began repeating the same text; it may be
     incomplete." Non-stream and stream.
-  - Plain turn: the text is unchanged, plus the fork's S-C C2 citation-fallback markers (production's behaviour).
+    - The guarded attempt is engaged: the non-stream answer call now reaches the stub as `stream: true`.
+    - Whether the stop fired in the attempt or only at the site trim is not observable with the stub.
+  - Plain turn: the text is unchanged, plus citation-fallback markers. The cause is production's behaviour at
+    `488e7379c`: on a grounding failure, the turn now stays multimodal on stored-text fallback evidence (S-B
+    B2b-2a, `6165e7991`), shown by 0 → 149 `[Evidence` blocks in the answer prompt.
+  - **Not exercised:** the grounding success path (the stub's grounding reply is unusable), and ingest after the
+    deploy.
   - All turns end `final` with 0 gateway refusals, and the grounding request still carries 7 page images.
   - Retrieval smoke 3/3 (30 chunks each, scores as in S33). `:13000` `/system/version` returns 200 after the api
     recreate (the handover's open check). 0 `byte drift|traceback|panic`.
