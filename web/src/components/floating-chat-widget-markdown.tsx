@@ -58,7 +58,10 @@ import {
 } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
-import { RehypeSanitizeAssistantMarkdown } from '@/constants/markdown-rehype-plugins';
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
 import { visitParents } from 'unist-util-visit-parents';
 import styles from './floating-chat-widget-markdown.module.less';
 import { useIsDarkTheme } from './theme-provider';
@@ -346,6 +349,7 @@ const FloatingChatWidgetMarkdown = ({
   return (
     <div className={styles['floating-chat-widget']} dir={dir}>
       <Markdown
+        urlTransform={assistantUrlTransform}
         rehypePlugins={[
           rehypeRaw,
           RehypeSanitizeAssistantMarkdown,

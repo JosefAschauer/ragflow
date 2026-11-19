@@ -1,0 +1,7 @@
+OK 	md image	before_kept=false	after_kept=true	<p><img src="data:image/png;base64,iVBORw0KGgo=" alt="chart"/></p>
+OK 	raw img	before_kept=false	after_kept=true	<img src="data:image/png;base64,iVBORw0KGgo=" alt="c"/>
+OK 	raw img data:text/html	before_kept=false	after_kept=false	<img src=""/>
+OK 	link to data:image	before_kept=false	after_kept=false	<p><a>x</a></p>
+OK 	raw a href data:image	before_kept=false	after_kept=false	<p><a>x</a></p>
+OK 	img javascript:	before_kept=false	after_kept=false	<img/>
+BAD=0/6
