@@ -3990,8 +3990,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       keeps `stream` in an outer closure, `canvas.py:798-826`);
     - U8a: `run_agentic_rag`'s `finally: await task` (`agentic_rag_graph.py:1719-1741`) waits for the graph task
       instead of cancelling it on close; whether that is intended is an operator decision.
-  - **Production status (2026-11-19): fixed in code together with RC-218's remainder, fork `26fd52c1b` (invariant
-    245), NOT deployed** (reported by the ragflow_p1 session; design v2 operator-approved):
+  - **Production status: deployed 2026-11-19** together with RC-218's remainder (invariant 245; code `26fd52c1b` +
+    `1d2360ebc`, deploy record `9d4ee29b7`; reported by the ragflow_p1 session):
+    - `1d2360ebc` is astra r1 F1: litellm 1.84's `CustomStreamWrapper.aclose` runs shielded with `except
+      BaseException` and swallowed a `task.cancel()` during the close, so the cancelled task reported success or
+      retried. `_close_stream` now compares `current_task().cancelling()` before and after the close and re-raises
+      `CancelledError`; new pin `test_p7_a_cancel_swallowed_by_the_sdk_close_is_restored` (failed before the fix).
+      Astra on its other questions: no "already running" aclose, no other swallowed exception, no early close, no hang
+      (the Google tick residue is the documented limit).
+    - Deploy: gate EXIT=0; preflight 0 running docs; restart 13:47:23Z, healthz 200 at 13:47:39Z; executors common,
+      graphrag and visual_graph running; md5 match; log clean. Smoke on TCM Test (OpenAI_APIChat): full stream 3 deltas,
+      0 error envelopes; consumer close after the first delta: `aclose` in 0.2 ms, no exception. Not verified live: the
+      LiteLLM, Google and tools owners, and the agent and provider early exits (pins and mutants only).
+    - **Lab follow-up: vendor from fork `1d2360ebc`** (`git diff --name-only 26fd52c1b~1 1d2360ebc`): the 8 code files
+      `rag/llm/chat_model.py`, `api/db/services/llm_service.py`, `api/db/services/dialog_service.py`,
+      `rag/advanced_rag/harness/stats.py`, `agent/component/{llm,agent_with_tools,message}.py`,
+      `api/apps/services/provider_api_service.py`; pins `test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py`
+      (35) and `test/unit_test/agent/component/test_stream_close_rc211.py` (6); the lab's equivalent of the gate
+      literals (invariant 243 `aclosing(_committing(` and `committed=` at 24 spaces, new invariant 245 block).
+  - Earlier status (2026-11-19): fixed in code at fork `26fd52c1b`, not deployed (design v2 operator-approved):
     - `_owned_stream` closes the six owners on every exit (Base tools round and fallback, Google, LiteLLM stream,
       LiteLLM tools round and fallback); the creation call stays outside the try. `_close_stream` prefers `aclose`.
     - `aclosing` at `_committing`, the Base stream per attempt, the three committing wrappers, the Google claude
@@ -4086,8 +4103,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `GoogleChat._async_chat_streamly` (`:2327`), the LiteLLM tools rounds and fallback (`:3065`, `:3212`).
     - Their `except` handlers yield the error plus the int sentinel without closing, so after the bundle's sentinel
       `break` the owner can still hold an open stream.
-  - Production status (2026-11-19): the remainder is fixed in code with RC-211, fork `26fd52c1b` (invariant 245), NOT
-    deployed; LiteLLM streams now get `aclose` through `_owned_stream`. Details and the lab follow-up are under RC-211.
+  - **Production status: fully deployed 2026-11-19** (carry-over and stream close; invariant 245, code `26fd52c1b` +
+    `1d2360ebc`, deploy record `9d4ee29b7`). LiteLLM streams now get `aclose` through `_owned_stream`. Details and the
+    lab follow-up (vendor from `1d2360ebc`) are under RC-211.
 - **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),
