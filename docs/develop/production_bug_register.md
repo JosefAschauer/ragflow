@@ -4105,8 +4105,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     of at least 400 characters, no content printed): 36 contain `\n\n`, 0 only a single `\n`, 4 none. The 4 flat ones
     (588–1265 characters) show no collapse marks (0 inline ` ## `, 0 inline numbered items, 0 double spaces, 1 weak
     inline-bullet hit), so they read as genuine single paragraphs. Caveat: which of the 40 took the vision answer path
-    is not established. So prod generally keeps `\n\n`; the prod vision path specifically is unconfirmed. The lab
-    defect is not shown to exist in prod.
+    is not established. So prod generally keeps `\n\n`; the prod vision path specifically is unconfirmed.
+  - Prod vision-path check (same session and method; the 11 dialogs over the 9 KBs with
+    `parser_config.enable_vision_rag`): the collapse **did occur in prod, historically**. TCM long/flat answers by
+    month: 2026-04 30/25, 05 45/25, 06 33/1, 07 36/5, 08 24/2, 09 15/0. `test_qdrant` 2026-03/04 heavily flat with
+    inline structure marks (88). Since June the flat answers are few and mostly unmarked. Lead from prod (unverified):
+    the drop lines up with claim-anchor attribution going default OFF on 2026-06-20 (fork `0b7099e5b`, `1ac111d14`,
+    `84ac43121`).
+  - Lab check of that lead (2026-11-19): ruled out as the lab cause. All three commits are ancestors of `488e7379c`;
+    the vendored `citation_attribution.py` and `dialog_service.py` are byte-identical to `488e7379c`; and the stub chat
+    `966f337e…` has `structured_citation_attribution = False` (`dialog_service.py:2268`). So the lab collapse comes
+    from another stage, possibly one prod never runs (the Go relay or a lab-only path), or from a prod-side cause that
+    persists only for some shapes. Still open; locate the stage first.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
   - Where: `vision_sidecar/vendor_tool.py` `safe_name` allows only `.py` under the test roots, plus a fixed `EXACT`
