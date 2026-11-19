@@ -277,14 +277,13 @@ def test_overlapping_spans_report_completeness_as_a_union(store):
     full = [{"id": i, "status": "full"} for i in ("hA", "a1", "x", "y", "z")]
     both = full + [{"id": "section:d:0-2", "status": "group:complete"}, {"id": "section:d:2-3", "status": "group:complete"}]
     assert [r["status"] for r in se.group_completeness(manifests, both)] == ["complete", "complete"]
-    # (b) the first group is over budget: its members are dropped and its anchor x competes alone; the residual
-    # group is emitted whole and is still INCOMPLETE — y never reached the prompt (the note is unchanged: it covers
-    # routed references only)
-    first_over = ([{"id": i, "status": "dropped:group_over_budget"} for i in ("hA", "a1", "y")] +
-                  [{"id": "x", "status": "full"}, {"id": "z", "status": "full"},
-                   {"id": "section:d:0-2", "status": "group:over_budget"}, {"id": "section:d:2-3", "status": "group:complete"}])
+    # (b) the first group does not fit: emission stops there (invariant 231 D1(b)), so it and the later residual
+    # group are `unit:not_sent` and both are INCOMPLETE (the note is unchanged: it covers routed references only)
+    first_over = ([{"id": i, "status": "dropped:unit_not_sent"} for i in ("hA", "a1", "x", "y", "z")] +
+                  [{"id": "section:d:0-2", "status": "unit:not_sent"}, {"id": "section:d:2-3", "status": "unit:not_sent"}])
     report = se.group_completeness(manifests, first_over)
-    assert [(r["status"], r["missing"]) for r in report] == [("incomplete", ["hA", "a1", "y"]), ("incomplete", ["y"])]
+    assert [(r["status"], r["missing"]) for r in report] == [("incomplete", ["hA", "a1", "x", "y"]),
+                                                              ("incomplete", ["x", "y", "z"])]
     assert se.unresolved_reference_items([], report) == []
 
 

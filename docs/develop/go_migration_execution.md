@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-134/RC-136 re-check — fixed since the RC-144 port; five stale pin files moved to `488e7379c`
+
+Record `audits/rc134_136_pins_20261119/README.md`. Rebase prompt L73. Branch `lab/rc134-136-pins`.
+
+- The fix `20f1a44f6` is already in the lab: RC-144's closure moved `vision_pipeline.py` and
+  `citation_attribution.py` to `488e7379c`, which contains it. RC-136's pins came with it; RC-134's pin file had
+  stayed at the base.
+- Enumeration: 22 base test files differ at `488e7379c`. 5 have all their code there (or byte-identical) and are
+  vendored now (`update --path`, closure: nothing introduced). Of the other 17, 3 follow code still at the base and
+  14 carry only RC-166's test isolation: a separate unit, RC-216, with the 34 fork tests added up to `488e7379c`
+  that the lab lacks.
+- Review: sol diff review SHIP WITH FIXES (`review_sol_diff.md`); F1–F3 (wording, the per-hunk rule) folded, F1's
+  14 files and F4 recorded as RC-216.
+- Checks: fork tests on the 5 files plus `test_citation_attribution.py`, 194 passed and 19 failed before, 224/224
+  after. `verify` and `provenance` pass; host pytest 102 passed, 8 skipped; pyright 0/0; lab-image `test_vendor`
+  56 OK and `test_vendored_inv171` OK; `PER_FILE_COMMITS` mutants 3/3 killed.
+- Live, stub only: RC-134 PASS non-stream and stream (glued bold bullet and glued heading split). RC-136 is not
+  verified live: no one-label record in the stub turn.
+
 ## 2026-11-19: RC-214 deployed — the vendor carries the fork's JSON test data and the scripts its tests read
 
 Record `audits/rc214_vendor_test_data_20261119/` (design, sol plan review SHIP WITH FIXES F1–F4 folded, sol diff

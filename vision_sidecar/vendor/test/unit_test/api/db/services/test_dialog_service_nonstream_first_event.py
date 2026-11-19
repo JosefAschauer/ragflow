@@ -31,6 +31,15 @@ from api.db.services import dialog_service
 
 pytestmark = pytest.mark.p1
 
+
+@pytest.fixture(autouse=True)
+def _isolate_turn_database_reads(monkeypatch):
+    """RC-166: the turn's database reads, stubbed with what the database returns for the fake ids."""
+    fa.isolate_turn_database_reads(monkeypatch)
+    # An unknown dataset has no configured symbol domain and no domain metadata: contract OFF (None).
+    monkeypatch.setattr(dialog_service, "_detect_symbol_domains", lambda _kb_ids: None)
+
+
 _EMPTY = "Nothing relevant was found."
 
 
@@ -117,7 +126,7 @@ def _grounded_overflow_events(monkeypatch, *, stream):
     # The grounding harness always streams; force the requested mode.
     monkeypatch.setattr(dialog_service, "async_chat",
                         lambda dialog, messages, stream=True, **kw: real_chat(dialog, messages, forced, **kw))
-    monkeypatch.setattr(dialog_service, "partition_evidence_windows", lambda units, _limit, _cost: ([], list(units)))
+    monkeypatch.setattr(dialog_service, "partition_evidence_windows", lambda units, _limit, _cost, **_kw: ([], list(units)))
     grounder = fa._ScriptedGrounder(lambda regions, attempt: fa._region_reply(regions))
     fa._rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=True)
     return events

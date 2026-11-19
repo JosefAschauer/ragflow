@@ -3913,3 +3913,25 @@ folded, runs).
   - A new fork fixture in another format (`.pdf`, `.txt`) needs its own allowlist decision.
   - A new script a test reads needs its own `EXACT` entry.
 - Pin: `test_vendor.py` `test_test_data_allowlist`. All 9 mutants are killed (`mutation.txt`).
+
+## L73 — The tests of moved code move with it: five stale pin files at `488e7379c` (register RC-134/RC-136, 2026-11-19)
+
+Record: `audits/rc134_136_pins_20261119/README.md`.
+
+- RC-144's closure (L71) moved the code of RC-134/RC-136 (`vision_pipeline.py`, `citation_attribution.py`) to
+  `488e7379c`, which contains the fork fix `20f1a44f6`. Its closure did not list the base tests whose blob differs
+  at the target commit, so those tests stayed behind, passing (lacking newer pins) or failing.
+- Enumeration (`stale_test_enumeration.txt`): 22 test files at the base differ at `488e7379c`. Five have every
+  touching fork commit's code at `488e7379c` already (or byte-identical to it), judged per hunk, and are now plain `PER_FILE_COMMITS` entries at
+  `RC144_COMMIT`:
+  - `test_normalize_markdown_structure.py` (RC-134's pins, `20f1a44f6`);
+  - `test_follow_up_policy.py` (`ccd7aeb1a`);
+  - `test_section_span_evidence.py` (slice A, `348ecb09f`);
+  - `test_dialog_service_chat_tail_round3.py` and `test_dialog_service_nonstream_first_event.py` (slice S-C
+    `4b969adc8`, plus the RC-166 fixture that calls `test_dialog_service_final_answer.isolate_turn_database_reads`,
+    also at `488e7379c`).
+- The other 17: 3 track fork code still at the base (RC-146/147 `c05eedf06`, inv-224 `1904b91e6`) and move with
+  it. 14 carry only RC-166's test-isolation hunks (`d68f3aa18`); they are a separate unit (register RC-216), since
+  `test/unit_test/conftest.py` needs the unvendored `test/unit_test/_db_isolation.py`.
+- On a per-file update: list the base tests whose blob differs at the target commit, and the fork tests added up to
+  it, and move each one whose code is already there (per hunk).

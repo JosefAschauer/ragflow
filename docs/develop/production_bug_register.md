@@ -2804,6 +2804,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.
+    - Lab, RC-134/RC-136 (2026-11-19, re-check): fixed in the lab since the RC-144 port (merge `3de45dbf8`, deployed
+      2026-11-18). That closure moved `vision_pipeline.py` and `citation_attribution.py` to fork `488e7379c`, which
+      contains `20f1a44f6`. RC-134's pin file `test_normalize_markdown_structure.py` had stayed at the base. It is
+      now vendored at `488e7379c` with four other stale pin files (record `audits/rc134_136_pins_20261119/`, rebase
+      prompt L73).
+      - Fork tests on the six files: 224/224 pass (before: 194 passed, 19 failed in the two stale dialog tests).
+        RC-136's pins (`test_one_label_*` in `test_citation_attribution.py`) were already at `488e7379c` and pass.
+      - Live, stub only: RC-134 passes. A glued `- **bold**` item and a heading glued to a cited bold item come
+        out split, non-stream and stream (chat `966f337e`). RC-136 is not verified live: the stub turn has no
+        one-label record.
   - Operator decision on RC-132 for Q2 (relayed by the ragflow_p1 session, 2026-11-17): the short tail of non-point
     adjunct items is acceptable. Answers lead with point methods; the tail is median 4 items, mostly framed "with
     acupuncture". No leakage unit will be opened.
@@ -3972,6 +3982,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Effect: test-only. A combined fork test run reports a failure that is not a code defect.
   - Fix direction: the conftest stub gets `extract_positions` (a staticmethod with the real parser's contract), or
     is scoped to the `rag/` tests.
+- **RC-216 (lab vendor coverage: fork tests of moved code are missing or stale in the vendor; found 2026-11-19 by the
+  RC-134/RC-136 re-check and its sol diff review (F1, F4); lab only; open):**
+  - Where: `vision_sidecar/manifest.json`. Per-file updates (RC-135, RC-144, RC-214, L73) move code to fork
+    `488e7379c` but carry only the tests their closure names.
+  - Stale: 14 base test files whose only fork change up to `488e7379c` is RC-166's test isolation (`d68f3aa18`),
+    listed in `audits/rc134_136_pins_20261119/stale_test_enumeration.txt`. Most hunks are self-contained monkeypatch
+    fixtures; `test/unit_test/conftest.py` needs `test/unit_test/_db_isolation.py`, which is not vendored. Without
+    them a fork test run reaches for MySQL (the 19 `connection refused` failures in that record's
+    `forktest_before.txt` were this shape).
+  - Missing: 23 test files under `test/unit_test/` added by the fork up to `488e7379c` are not vendored, among them
+    the inv-231 units (`test_evidence_units_inv231.py`, `test_grounding_{admission,fragments,packing,unit_locator,
+    waves}_inv231.py`, `test_follow_up_units_inv231.py`, `test_llm_call_kind_inv231.py`), `test_db_isolation_rc166.py`,
+    `_db_isolation.py` and tests of code still at the base (RC-146, RC-149, RC-156, RC-120, RC-185). Command:
+    `git diff --name-only --diff-filter=A 22bb64331 488e7379c -- test/` against the manifest (35 absent, 12 of them
+    `test/benchmark/eu_harness/`, outside the allowlist).
+  - Effect: test-only. Vendored code at `488e7379c` runs in the lab without the fork's pins for it.
+  - Fix direction: one unit that vendors the tests whose code is at `488e7379c` (per hunk), with `_db_isolation.py`
+    and RC-166's conftest hunks, and a fork test run before and after. Tests of code still at the base move with
+    that code.
 - **RC-203 (upstream web, suspected: `supportsSourceLocate` treats `htm` and `html` differently; found 2026-11-18):**
   - `web/src/utils/source-locate.ts:25` filters out only `'html'`, while `ExceptiveType`
     (`constants/common.ts:211-225`) also contains `'htm'`. So `htm` returns true and `html` returns false.

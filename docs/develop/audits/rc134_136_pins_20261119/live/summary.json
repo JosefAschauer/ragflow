@@ -1,0 +1,80 @@
+{
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "stub_text": "The spleen governs the following functions: - **Transformation** of food and fluids [ID:0]\n- **Containment** of the blood in the vessels [ID:1]\n\n### Clinical Notes - **Spleen Qi deficiency** shows as poor appetite [ID:0].",
+ "started": "2026-11-19T07:56:30Z",
+ "cases": {
+  "rc134-live-plain": {
+   "status": 200,
+   "expect_found": [
+    true,
+    true
+   ],
+   "glue_left": [
+    false,
+    false
+   ],
+   "answer": "The spleen governs the following functions:\n\n- **Transformation** of food and fluids [ID:0]\n- **Containment** of the blood in the vessels [ID:1]\n\n### Clinical Notes\n\n- **Spleen Qi deficiency** shows as poor appetite [ID:3].",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc134-live-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc134-live-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc134-live-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"554b93ee3040b9b98ac608933fd286c3eaca9dd0f8c7e4df34be3ff269ec4ce4\", \"seconds\": 46.6}"
+  },
+  "rc134-live-stream": {
+   "status": 200,
+   "expect_found": [
+    true,
+    true
+   ],
+   "glue_left": [
+    false,
+    false
+   ],
+   "answer": "The spleen governs the following functions:\n\n- **Transformation** of food and fluids [ID:0]\n- **Containment** of the blood in the vessels [ID:1]\n\n### Clinical Notes\n\n- **Spleen Qi deficiency** shows as poor appetite [ID:3].",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc134-live-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc134-live-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc134-live-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"e81cce37b0d65994ce331ce907aa50adb3de430531f8e43fc1715ef4eb5d7ce8\", \"seconds\": 39.2}"
+  }
+ },
+ "ended": "2026-11-19T07:57:56Z"
+}
