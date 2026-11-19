@@ -2,7 +2,8 @@
 
 ## 2026-11-19: RC-216 — RC-166's unit-tree isolation and the fork tests of code at `488e7379c` are vendored
 
-Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `lab/rc216-fork-tests`.
+Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `lab/rc216-fork-tests` (`5bc664fe7`,
+`6feacbb55`), merged as `2a551f098`.
 
 - Design reviewed by sol (SHIP WITH FIXES; F1 dropped `test_grounding_unit_locator_inv231.py`, which imports the
   unvendored benchmark harness; the other fixes are wording and predictions).
@@ -12,6 +13,12 @@ Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `
   182 failed, 7869 passed and 5 errors before; 81 failed and 8181 passed after. Unique failing ids 186 → 81: 0 new,
   105 fixed, 0 refusals.
 - Sol diff review SHIP WITH FIXES (`review_sol_diff.md`); F1–F3 (counts and wording) folded.
+- Deploy 08:39Z:
+  - preflight: 0 active ingestion tasks (3 idle `visual_graph_due` markers), the stub idle;
+  - api, ingestor and admin recreated right after the merge;
+  - in each container, `verify` passes and the manifest digest equals the repo's (`fb1e1aea…`);
+  - retrieval smoke 3/3, 30 chunks each;
+  - logs: 0 drift, traceback, panic or error lines; `/system/version` returns 200.
 - `--lab-services` set unchanged (5 failed, 101 passed). `verify`, `provenance`, host pytest 104 passed, pyright
   0/0, lab-image `test_vendor` 58 OK and `test_vendored_inv171` OK.
 

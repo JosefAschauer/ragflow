@@ -4103,7 +4103,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: one unit that vendors the tests whose code is at `488e7379c` (per hunk), with `_db_isolation.py`
     and RC-166's conftest hunks, and a fork test run before and after. Tests of code still at the base move with
     that code.
-  - Lab status (2026-11-19): fixed for the eligible files (record `audits/rc216_fork_tests_20261119/`, rebase prompt
+  - Lab status (2026-11-19, merged `2a551f098`, deployed 08:39Z): fixed for the eligible files (record `audits/rc216_fork_tests_20261119/`, rebase prompt
     L74). 24 files at `488e7379c`; the full vendored tree goes from 182 failed, 7869 passed and 5 errors to 81
     failed and 8181 passed: unique failing ids 186 → 81, 0 new, 105 fixed, 0 isolation refusals.
     - Remaining, by design: the tests of code still at the base (`c05eedf06`, `563608d33`, `1904b91e6`,
