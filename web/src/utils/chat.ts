@@ -122,37 +122,66 @@ export function mergeAnswerChunk(
 // Preprocess LaTeX equations to be rendered by KaTeX
 // ref: https://github.com/remarkjs/react-markdown/issues/785
 //
-// Delimiters: a run of two or more backslashes before a bracket or paren is
-// first collapsed to one, so \\( and \\\( both become \(. The equation is then
-// captured lazily up to the first closing \] or \). A command such as \right]
-// or \big) is not a delimiter, because a letter, not a backslash, precedes its
-// bracket. Any formula may end in a letter or a command (\(\alpha\)). An
-// escaped markdown paren such as \(note\) is converted to math as well.
+// Delimiters: a run of one or more backslashes before a bracket or paren opens
+// or closes, so \(, \\( and \\\( all open. The equation is captured lazily up
+// to the first closing run. A command such as \right] or \big) is not a
+// delimiter, because a letter, not a backslash, precedes its bracket. Any
+// formula may end in a letter or a command (\(\alpha\)). An escaped markdown
+// paren such as \(note\) is converted to math as well. Backslash runs inside
+// an equation are not collapsed, so a row break \\[2pt] stays one.
+//
+// A formula escaped as a whole (\\(\\Delta\\)) is de-escaped: see
+// unescapeEquation.
 //
 // An equation without a backslash is trimmed; one with a backslash (a command
 // such as \alpha, or a control symbol such as \,) keeps its padding.
 
-const BLOCK_MATH_RE = /\\\[([\s\S]*?)\\\]/g;
-const INLINE_MATH_RE = /\\\(([\s\S]*?)\\\)/g;
+const BLOCK_MATH_RE = /(\\+)\[([\s\S]*?)\\+\]/g;
+const INLINE_MATH_RE = /(\\+)\(([\s\S]*?)\\+\)/g;
+const BACKSLASH_RUN_RE = /\\+/g;
+
+// n is the length of the opening delimiter's backslash run. The equation
+// counts as escaped as a whole only when n >= 2, every backslash run in it is
+// a multiple of n, and some run precedes a command name of two or more
+// letters (one letter is no evidence: a\\b is a row break before b). Then
+// every run is divided by n, except that in block math a run of exactly n
+// before whitespace or [ stays: it is a row break the model wrote unescaped.
+const unescapeEquation = (equation: string, n: number, block: boolean) => {
+  if (n < 2) return equation;
+  const runs = [...equation.matchAll(BACKSLASH_RUN_RE)];
+  if (runs.some(([run]) => run.length % n !== 0)) return equation;
+  const hasCommand = runs.some(({ 0: run, index }) =>
+    /^[A-Za-z]{2}/.test(equation.slice(index! + run.length)),
+  );
+  if (!hasCommand) return equation;
+  return equation.replace(BACKSLASH_RUN_RE, (run, offset: number) => {
+    const next = equation.charAt(offset + run.length);
+    if (block && run.length === n && (/\s/.test(next) || next === '[')) {
+      return run;
+    }
+    return '\\'.repeat(run.length / n);
+  });
+};
 
 const normalizeEquation = (equation: string) =>
   equation.includes('\\') ? equation : equation.trim();
 
 export const preprocessLaTeX = (content: string) => {
   const normalizedContent = content
-    .replace(/\\{2,}([[\]()])/g, '\\$1')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
   const blockProcessedContent = normalizedContent.replace(
     BLOCK_MATH_RE,
-    (_, equation) => `$$${normalizeEquation(equation)}$$`,
+    (_, opener: string, equation: string) =>
+      `$$${normalizeEquation(unescapeEquation(equation, opener.length, true))}$$`,
   );
 
   const inlineProcessedContent = blockProcessedContent.replace(
     INLINE_MATH_RE,
-    (_, equation) => `$${normalizeEquation(equation)}$`,
+    (_, opener: string, equation: string) =>
+      `$${normalizeEquation(unescapeEquation(equation, opener.length, false))}$`,
   );
 
   return inlineProcessedContent;
