@@ -3828,6 +3828,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     function there is the same fork form (`4c682b97c`). Production status (2026-11-19): **fixed in code, fork
     `91a3ad1de` (invariant 244), NOT deployed** (web/dist not rebuilt; needs the operator's OK). Prod's `chat.ts`
     region is byte-identical to lab `c91758fe2`; pins P2–P17; full web Jest 635/635.
+  - **Production status: deployed 2026-11-19** (operator OK; deploy record fork `3683072f4`, reported by the ragflow_p1
+    session). The gate's frontend build wrote `web/dist` at 12:09:46Z; the served `chunk/js/navigate-hooks-*.js`
+    carries the new `(\\+)\[([\s\S]*?)\\+\]` regex and not the old `\\{2,}(` collapse. `verify_vision_rebase.sh` EXIT=0
+    (invariant 244 block included). Not checked live in a browser.
 - **RC-202 (lab web: highlight-markdown lost the fork's DOMPurify pass; found 2026-11-18 during the RC-192 triage):**
   - ragflow_p1 restored `DOMPurify.sanitize` after `preprocessLaTeX` on top of upstream #16449 (`ca17808f1`), which
     had removed it while keeping `rehypeRaw`. The lab's `web/src/components/highlight-markdown/index.tsx` carries
@@ -4130,7 +4134,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     left by a removed marker to 2). Pins: paragraph breaks kept; a removed fallback marker still leaves single spaces;
     a display-math block keeps its own lines; a marker-only answer still strips to empty. Lab: vendor the fork commit
     (one unit, sol review), recreate api/ingestor/admin, re-run `audits/rc201_latex_20261119/smoke_render.py`.
-  - **Production status (2026-11-19): fixed in code, fork `cdc76e8fb` (invariant 246), NOT deployed** (restart needs
+  - **Production status: deployed 2026-11-19** at fork `3aad236e8` (operator OK; deploy record fork `3683072f4`,
+    reported by the ragflow_p1 session): `docker restart ragflow_test` 12:32:17Z, healthz 200 at 12:32:33Z; the
+    visual_graph typed executor restarted (server, common, graphrag, visual_graph running); the container's
+    `vision_pipeline.py` md5 matches the repo; no ERROR or Traceback since the restart; `verify_vision_rebase.sh`
+    EXIT=0 (invariant 246 block included); preflight 0 running docs. Smoke without a model call: the live decorate
+    chain gives the expected text (marker removed, paragraph breaks kept, code fence intact). Not verified live: a
+    real answer turn stored with `\n\n`. Answers stored before the deploy stay flat.
+  - Earlier status (2026-11-19): fixed in code, fork `cdc76e8fb` (invariant 246), NOT deployed (restart needs
     the operator's OK; sol diff review r1 running). Scope correction from prod: the strip runs for every answer with
     reference chunks or knowledges (`dialog_service.py:3862`), not only on the vision path.
     - The fix differs from the suggestion above, which would still flatten code indentation and two-space hard breaks:
