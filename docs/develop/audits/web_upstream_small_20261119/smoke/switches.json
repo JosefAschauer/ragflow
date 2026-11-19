@@ -1,0 +1,186 @@
+{
+ "rows": [
+  {
+   "id": ":r1i:",
+   "labelledby": [
+    ":r1g:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r1n:",
+   "labelledby": [
+    ":r1l:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r1t:",
+   "labelledby": [
+    ":r1s:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r27:",
+   "labelledby": [
+    ":r25:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r69:",
+   "labelledby": [
+    ":r67:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r6q:",
+   "labelledby": [
+    ":r6o:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r6t:",
+   "labelledby": [
+    ":r6r:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r7e:",
+   "labelledby": [
+    ":r7c:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r7j:",
+   "labelledby": [
+    ":r7h:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r86:",
+   "labelledby": [
+    ":r84:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r8d:",
+   "labelledby": [
+    ":r8b:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r2a:",
+   "labelledby": [
+    ":r28:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r2d:",
+   "labelledby": [
+    ":r2b:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r2g:",
+   "labelledby": [
+    ":r2e:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r2m:",
+   "labelledby": [
+    ":r2k:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r49:",
+   "labelledby": [
+    ":r47:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r4i:",
+   "labelledby": [
+    ":r4g:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  },
+  {
+   "id": ":r4l:",
+   "labelledby": [
+    ":r4j:-form-item-label"
+   ],
+   "dangling": [],
+   "aria_label": null,
+   "for_label": false
+  }
+ ],
+ "names": [
+  "Element grouping (figures, tables & text)",
+  "knowledgeConfiguration.tocExtraction",
+  "Child chunk are used for retrieval",
+  "Vision RAG",
+  "Visual Graph",
+  "Visual Clusters",
+  "Grounding Harvest",
+  "Autocrop",
+  "Use Toolkit",
+  "Answer Expansion",
+  "Snap to Parser Regions",
+  "Artifact grouping",
+  "Heading-aware retrieval",
+  "Excel to HTML",
+  "Auto metadata",
+  "Stream extraction responses",
+  "Entity resolution",
+  "Community reports"
+ ]
+}
