@@ -3894,3 +3894,22 @@ Record `audits/rc144_lab_port_20261118/port.md`; review `review_sol_plan.md` (SH
   `488e7379c` makes them plain base entries.
 - Only `OpenAI_APIChat` opts in to the in-attempt stop (production's limitation). The lab answer models (TCM's
   `qwen…@OpenAI-API-Compatible`, `lab-chat-stub`) resolve to it.
+
+## L72 — The vendor carries the fork's JSON test data and the scripts its tests read (register RC-214, 2026-11-19)
+
+Record: `audits/rc214_vendor_test_data_20261119/` (design, sol plan review SHIP WITH FIXES with all four findings
+folded, runs).
+
+- `vendor_tool.safe_name` admits `.json` under each `TEST_ROOTS` entry and under `test/fixtures/` (`TEST_DATA_ROOTS`),
+  after the FORBIDDEN check.
+- Code outside `ROOTS` stays in `EXACT`, name by name. New entries: `scripts/audit_vision_image_refs.py`,
+  `scripts/purge_undeclared_metadata.py`, `scripts/backfill_text_provenance.py` and `docker/jina_runtime/server.py`.
+- Each file is vendored at its reader's commit:
+  - at the base `22bb64331`: the two `test/fixtures/` JSONs, the three scripts and `server.py`. `server.py` differs at
+    `488e7379c`, and all three of its readers are base entries.
+  - at `488e7379c`: `test/unit_test/api/db/services/inv231_stub_turn_golden.json` (`PER_FILE_COMMITS`), the golden
+    of `test_dialog_service_final_answer.py`.
+- On a re-vendor, move each of these files together with its reader.
+  - A new fork fixture in another format (`.pdf`, `.txt`) needs its own allowlist decision.
+  - A new script a test reads needs its own `EXACT` entry.
+- Pin: `test_vendor.py` `test_test_data_allowlist`. All 9 mutants are killed (`mutation.txt`).

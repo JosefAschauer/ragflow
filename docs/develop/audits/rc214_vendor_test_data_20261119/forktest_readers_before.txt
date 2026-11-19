@@ -1,0 +1,372 @@
+collected 90 test/unit_test/api/db/services/test_dialog_service_final_answer.py
+collected 4 test/unit_test/rag/nlp/test_term_weight_oov.py
+collected 41 test/unit_test/deepdoc/parser/test_mineru_parser.py
+collected 40 test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py
+collected 7 test/unit_test/rag/svr/test_purge_undeclared_metadata.py
+collected 16 test/unit_test/rag/svr/test_metadata_write_path.py
+collected 9 test/unit_test/api/db/services/test_task_service_reuse.py
+collected 9 test/unit_test/deepdoc/test_text_provenance.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 260 items
+
+test/unit_test/api/db/services/test_dialog_service_final_answer.py ..... [  1%]
+.......FF............................................................... [ 29%]
+.............                                                            [ 34%]
+test/unit_test/rag/nlp/test_term_weight_oov.py F...                      [ 36%]
+test/unit_test/deepdoc/parser/test_mineru_parser.py .................... [ 43%]
+F.......F............                                                    [ 51%]
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py ... [ 53%]
+.......................F.......F.....                                    [ 67%]
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py FFFFFFF         [ 70%]
+test/unit_test/rag/svr/test_metadata_write_path.py F.F........F.F.F      [ 76%]
+test/unit_test/api/db/services/test_task_service_reuse.py .......F.      [ 79%]
+test/unit_test/deepdoc/test_text_provenance.py .....s..F                 [ 83%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 91%]
+.........F............                                                   [100%]
+
+=================================== FAILURES ===================================
+_____________ test_golden_stub_turn_unchanged_under_commit_i[True] _____________
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1058: in test_golden_stub_turn_unchanged_under_commit_i
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/test/unit_test/api/db/services/inv231_stub_turn_golden.json'
+------------------------------ Captured log call -------------------------------
+WARNING  root:vision_pipeline.py:2927 Multimodal source chunk image lookup skipped: retriever dataStore unavailable
+WARNING  root:vision_pipeline.py:2927 Multimodal source chunk image lookup skipped: retriever dataStore unavailable
+____________ test_golden_stub_turn_unchanged_under_commit_i[False] _____________
+test/unit_test/api/db/services/test_dialog_service_final_answer.py:1058: in test_golden_stub_turn_unchanged_under_commit_i
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/test/unit_test/api/db/services/inv231_stub_turn_golden.json'
+------------------------------ Captured log call -------------------------------
+WARNING  root:vision_pipeline.py:2927 Multimodal source chunk image lookup skipped: retriever dataStore unavailable
+WARNING  root:vision_pipeline.py:2927 Multimodal source chunk image lookup skipped: retriever dataStore unavailable
+_____________ test_alphabetic_oov_frequency_matches_shared_fixture _____________
+test/unit_test/rag/nlp/test_term_weight_oov.py:28: in test_alphabetic_oov_frequency_matches_shared_fixture
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/test/fixtures/term_weight_oov.json'
+_____ test_transfer_to_sections_skips_page_chrome_without_duplicating_text _____
+test/unit_test/deepdoc/parser/test_mineru_parser.py:310: in test_transfer_to_sections_skips_page_chrome_without_duplicating_text
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/test/fixtures/mineru/bmw_page_chrome_content_list.json'
+_______________ test_media_context_preserves_image_payload_type ________________
+test/unit_test/deepdoc/parser/test_mineru_parser.py:535: in test_media_context_preserves_image_payload_type
+    ???
+rag/nlp/__init__.py:1527: in append_context2table_image4pdf
+    ???
+E   AttributeError: type object '_StubPdfParser' has no attribute 'extract_positions'
+_ test_step_a_precedes_every_mutation_and_is_refused_on_false[8 audit --requeue] _
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py:315: in test_step_a_precedes_every_mutation_and_is_refused_on_false
+    ???
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py:307: in _site
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/audit_vision_image_refs.py'
+_______ test_step_b_replaces_the_bare_task_row_delete[8 audit --requeue] _______
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py:342: in test_step_b_replaces_the_bare_task_row_delete
+    ???
+test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py:307: in _site
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/audit_vision_image_refs.py'
+__________ test_built_ins_count_as_declared_for_a_list_shaped_config ___________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:29: in test_built_ins_count_as_declared_for_a_list_shaped_config
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1019: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1156: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1214: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/purge_undeclared_metadata.py'
+_______ test_built_ins_count_as_declared_for_a_json_schema_shaped_config _______
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:41: in test_built_ins_count_as_declared_for_a_json_schema_shaped_config
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1019: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1156: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1214: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/purge_undeclared_metadata.py'
+___________ test_a_dataset_declaring_nothing_yields_no_declared_keys ___________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:48: in test_a_dataset_declaring_nothing_yields_no_declared_keys
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1019: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1156: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1214: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/purge_undeclared_metadata.py'
+_____________ test_the_outline_is_never_treated_as_an_invented_key _____________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:53: in test_the_outline_is_never_treated_as_an_invented_key
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1019: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1156: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1214: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/purge_undeclared_metadata.py'
+_____________ test_this_repo_s_own_structural_fields_are_protected _____________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:61: in test_this_repo_s_own_structural_fields_are_protected
+    ???
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:24: in _module
+    ???
+<frozen importlib._bootstrap_external>:1019: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1156: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1214: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/scripts/purge_undeclared_metadata.py'
+_____________ test_deleting_requires_the_operator_to_name_the_keys _____________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:79: in test_deleting_requires_the_operator_to_name_the_keys
+    ???
+E   assert '--keys' in ('' + "/lab-python/bin/python: can't open file '/tmp/v/scripts/purge_undeclared_metadata.py': [Errno 2] No such file or directory\n")
+E    +  where '' = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...thon/bin/python: can't open file '/tmp/v/scripts/purge_undeclared_metadata.py': [Errno 2] No such file or directory\n").stdout
+E    +  and   "/lab-python/bin/python: can't open file '/tmp/v/scripts/purge_undeclared_metadata.py': [Errno 2] No such file or directory\n" = CompletedProcess(args=['/lab-python/bin/python', 'scripts/purge_undeclared_metadata.py', '--kb-id', 'x', '--apply'], r...thon/bin/python: can't open file '/tmp/v/scripts/purge_undeclared_metadata.py': [Errno 2] No such file or directory\n").stderr
+___________ test_the_purge_fails_closed_when_it_cannot_hold_the_lock ___________
+test/unit_test/rag/svr/test_purge_undeclared_metadata.py:91: in test_the_purge_fails_closed_when_it_cannot_hold_the_lock
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: 'scripts/purge_undeclared_metadata.py'
+_____________________ test_a_clean_extraction_is_persisted _____________________
+test/unit_test/rag/svr/test_metadata_write_path.py:82: in test_a_clean_extraction_is_persisted
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_______________ test_undeclared_stored_fields_survive_the_write ________________
+test/unit_test/rag/svr/test_metadata_write_path.py:96: in test_undeclared_stored_fields_survive_the_write
+    ???
+test/unit_test/rag/svr/test_metadata_write_path.py:74: in _run_refactored
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/svr/task_executor_refactor/chunk_post_processor.py:279: in generate_metadata
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+______________ test_every_document_metadata_writer_holds_the_lock ______________
+test/unit_test/rag/svr/test_metadata_write_path.py:245: in test_every_document_metadata_writer_holds_the_lock
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: 'scripts/backfill_text_provenance.py'
+_______ test_the_locked_merge_still_writes_when_the_lock_is_unavailable ________
+test/unit_test/rag/svr/test_metadata_write_path.py:307: in test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+    ???
+api/db/services/doc_metadata_service.py:562: in merge_extracted_metadata
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:141: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+api/db/services/doc_metadata_service.py:531: in document_metadata_lock
+    ???
+rag/utils/redis_conn.py:595: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    ???
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    ???
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_________________ test_every_metadata_write_result_is_checked __________________
+test/unit_test/rag/svr/test_metadata_write_path.py:344: in test_every_metadata_write_result_is_checked
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: 'scripts/purge_undeclared_metadata.py'
+______ test_the_jina_runtime_refuses_inference_when_its_device_is_unknown ______
+test/unit_test/api/db/services/test_task_service_reuse.py:255: in test_the_jina_runtime_refuses_inference_when_its_device_is_unknown
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docker/jina_runtime/server.py'
+_____________ test_the_hf_runtime_passes_its_dtype_on_every_device _____________
+test/unit_test/deepdoc/test_text_provenance.py:180: in test_the_hf_runtime_passes_its_dtype_on_every_device
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docker/jina_runtime/server.py'
+____ test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes ____
+test/unit_test/rag/nlp/test_cross_modal_rerank.py:1104: in test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes
+    ???
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/docker/jina_runtime/server.py'
+=========================== short test summary info ============================
+FAILED test/unit_test/api/db/services/test_dialog_service_final_answer.py::test_golden_stub_turn_unchanged_under_commit_i[True]
+FAILED test/unit_test/api/db/services/test_dialog_service_final_answer.py::test_golden_stub_turn_unchanged_under_commit_i[False]
+FAILED test/unit_test/rag/nlp/test_term_weight_oov.py::test_alphabetic_oov_frequency_matches_shared_fixture
+FAILED test/unit_test/deepdoc/parser/test_mineru_parser.py::test_transfer_to_sections_skips_page_chrome_without_duplicating_text
+FAILED test/unit_test/deepdoc/parser/test_mineru_parser.py::test_media_context_preserves_image_payload_type
+FAILED test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py::test_step_a_precedes_every_mutation_and_is_refused_on_false[8 audit --requeue]
+FAILED test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py::test_step_b_replaces_the_bare_task_row_delete[8 audit --requeue]
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_built_ins_count_as_declared_for_a_list_shaped_config
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_built_ins_count_as_declared_for_a_json_schema_shaped_config
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_a_dataset_declaring_nothing_yields_no_declared_keys
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_the_outline_is_never_treated_as_an_invented_key
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_this_repo_s_own_structural_fields_are_protected
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_deleting_requires_the_operator_to_name_the_keys
+FAILED test/unit_test/rag/svr/test_purge_undeclared_metadata.py::test_the_purge_fails_closed_when_it_cannot_hold_the_lock
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_a_clean_extraction_is_persisted
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_undeclared_stored_fields_survive_the_write
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_every_document_metadata_writer_holds_the_lock
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_the_locked_merge_still_writes_when_the_lock_is_unavailable
+FAILED test/unit_test/rag/svr/test_metadata_write_path.py::test_every_metadata_write_result_is_checked
+FAILED test/unit_test/api/db/services/test_task_service_reuse.py::test_the_jina_runtime_refuses_inference_when_its_device_is_unknown
+FAILED test/unit_test/deepdoc/test_text_provenance.py::test_the_hf_runtime_passes_its_dtype_on_every_device
+FAILED test/unit_test/rag/nlp/test_cross_modal_rerank.py::test_local_jina_runtime_score_endpoint_preserves_submitted_doc_indexes
+================== 22 failed, 237 passed, 1 skipped in 20.35s ==================

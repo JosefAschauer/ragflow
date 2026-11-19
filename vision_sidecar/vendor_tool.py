@@ -23,7 +23,11 @@ EXACT = {"LICENSE", "pyproject.toml", "uv.lock", "conf/llm_factories.json",
          "scripts/migrate_qdrant_text_lexical.py", "scripts/backfill_vision_page_sizes.py",
          "scripts/migrate_pb3_text_vectors.py", "scripts/ensure_qdrant_filter_indexes.py",
          "scripts/reconcile_heading_prefix_sparse.py", "scripts/backfill_vision_frames.py",
-         "scripts/backfill_vision_structural.py"}
+         "scripts/backfill_vision_structural.py", "scripts/audit_vision_image_refs.py",
+         "scripts/purge_undeclared_metadata.py", "scripts/backfill_text_provenance.py",
+         "docker/jina_runtime/server.py"}
+# JSON test data the vendored tests read (RC-214). Code outside ROOTS stays in EXACT, one name at a time.
+TEST_DATA_ROOTS = (*TEST_ROOTS, "test/fixtures")
 FORBIDDEN = {".git", ".venv", "__pycache__", ".env", "logs", "credentials",
              "secrets", "node_modules"}
 FORMAT = 2
@@ -43,6 +47,8 @@ def safe_name(name):
         return True
     if path.suffix == ".py" and (path.parts[0] in ROOTS or any(
             name.startswith(p + "/") for p in TEST_ROOTS)):
+        return True
+    if path.suffix == ".json" and any(name.startswith(p + "/") for p in TEST_DATA_ROOTS):
         return True
     return (name.startswith("rag/prompts/") and path.suffix in {".md", ".jinja", ".jinja2"}
             or name.startswith("rag/res/symbol_maps/") and path.suffix == ".json")

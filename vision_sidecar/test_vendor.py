@@ -177,6 +177,8 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "31b6ca9a974faf2b64ba9ee5cd966dd231ed7ca36d835fe25b91cb821615b5b7"),
         "test/unit_test/api/db/services/test_citation_attribution.py": (
             RC144_COMMIT, "4eaf089ddb2fd17bf2af536c331d60aae42bd275261313c903ee10ee3012376e"),
+        "test/unit_test/api/db/services/inv231_stub_turn_golden.json": (  # RC-214, at its reader's commit
+            RC144_COMMIT, "c8c3c8b1935159dfb9ba552985dd6a1104b4ea9e46c532a528aebd1de5393490"),
         "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
             RC144_COMMIT, "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
         "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
@@ -333,6 +335,20 @@ class VendorTests(unittest.TestCase):
         for name in ("../rag/a.py", "/rag/a.py"):
             with self.assertRaises(ValueError):
                 vendor.safe_name(name)
+
+    def test_test_data_allowlist(self):
+        """RC-214: JSON test data under the test roots and test/fixtures/, and the scripts the vendored tests read."""
+        for name in ("test/unit_test/api/db/services/inv231_stub_turn_golden.json", "test/fixtures/term_weight_oov.json",
+                     "test/fixtures/mineru/bmw_page_chrome_content_list.json", "test/fixtures/a/b.json",
+                     "scripts/audit_vision_image_refs.py", "scripts/purge_undeclared_metadata.py",
+                     "scripts/backfill_text_provenance.py", "docker/jina_runtime/server.py",
+                     *(root + "/x.json" for root in vendor.TEST_ROOTS)):
+            self.assertTrue(vendor.safe_name(name), name)
+        for name in ("test/fixtures/a.pdf", "test/unit_test/rag/a.txt", "test/x.json", "test/unit_test_x/a.json",
+                     "test/unit_test/a.json", "test/unit_test/unlisted/a.json", "test/fixtures_x/a.json",
+                     "test/benchmark/eval_floors.json", "test/fixtures/secrets/a.json", "rag/a.json", "docker/x.py",
+                     "docker/jina_runtime/other.py", "docker/jina_runtime/server.py.bak"):
+            self.assertFalse(vendor.safe_name(name), name)
 
     def test_metadata_sensitive_urls_and_catalog(self):
         for blob in (b'url="https://user:password@example.org/p"', b'url="https://example.org/?token=x"'):
