@@ -3915,8 +3915,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `LiteLLMBase.async_chat_streamly` (`:2592`) and `LiteLLMBase.async_chat_streamly_with_tools` (`:2934`). 11
     readers concatenate them (list in the record, E4).
   - The LiteLLM route already shows the bug on every mid-body reset, without an RC-212 fix: see RC-212.
-  - Production status (ragflow_p1, 2026-11-19): fixed in code, fork `4fba706e6` (invariant 243), NOT deployed (the
-    restart awaits the operator's OK).
+  - Production status (ragflow_p1, 2026-11-19): fixed in code, fork `4fba706e6` (invariant 243). **Deployed 2026-11-19**
+    (fork `4fba706e6` + `16c045cda`, deploy record `5e3bec2bb`): `ragflow_test` restarted 09:46:45Z, healthz 200 at
+    09:47:12Z, executors common/graphrag/visual_graph running, no server ERROR since. Smoke: one streamed answer on
+    TCM Test (OpenAI_APIChat) through `LLMBundle.async_chat_streamly_delta`, 0 error envelopes. The failure paths are
+    verified by pins only (28 tests, 8 mutants killed), not live. Gate `verify_vision_rebase.sh` EXIT=0 (invariant
+    243 block added). `16c045cda`: C11 reader pins (the give-up envelope passes graphrag
+    `is_transient_provider_error`).
     - Contract (operator decision 2026-11-19, fork `design_RC210_212.md` v2): a stream attempt is retried only while
       the call has sent no visible output (a non-empty string) and run no tool. After that, a failure ends the stream
       with an envelope carrying the real error class (no MAX_RETRIES relabel).
@@ -3960,7 +3965,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (`chat_model.py:1107`), so an in-stream `{"code": 408}` is GENERIC there, while `Base.async_chat_streamly`
       (`:616-620`) classifies it by status code.
   - Production status (ragflow_p1, 2026-11-19): fixed before the first output only, by operator decision (after
-    output no stream is retried, RC-210's contract). Fork `4fba706e6` (invariant 243), NOT deployed.
+    output no stream is retried, RC-210's contract). Fork `4fba706e6` (invariant 243), **deployed 2026-11-19** with RC-210
+    (deploy record `5e3bec2bb`; failure paths pins only).
     - `_stream_body_error` / `_sdk_stream_chunks` convert a body-read `httpx.TimeoutException` or `TransportError`
       to `openai.APITimeoutError` or `APIConnectionError`: Base stream, the guarded path, the Base tools stream rounds
       and fallback.
@@ -3995,7 +4001,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     tools that already ran can run again. A tool with side effects can run twice. The failed attempt's progress
     lines and `<tool_call>` blocks were already yielded.
   - Production status (2026-11-19): fixed by RC-210's contract (a tool run commits the call; no retry after it),
-    fork `4fba706e6`, NOT deployed.
+    fork `4fba706e6`, **deployed 2026-11-19** with RC-210 (deploy record `5e3bec2bb`; pins only, not live).
 - **RC-218 (fork, pre-existing: the LiteLLM stream carries state across retry attempts; found 2026-11-19 during the
   RC-210/212 enumeration; reported by the ragflow_p1 session):**
   - Where: `LiteLLMBase.async_chat_streamly` (`rag/llm/chat_model.py:2597-2600`): `answer`, `generated_text`,
@@ -4004,7 +4010,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     emits a stray `</think>`. `answer` keeps the failed attempt's text, which affects the language the length notice
     is chosen for. There is also no `finally` that closes the stream (Base has `_close_stream` at `:621-622`);
     whether litellm closes it on an exception is unverified.
-  - Production status (2026-11-19, fork `4fba706e6`, NOT deployed):
+  - Production status (2026-11-19, fork `4fba706e6`, **carry-over part deployed 2026-11-19** with RC-210, deploy
+    record `5e3bec2bb`; the stream close remains open):
     - The stray `</think>` and the `answer` carry-over are neutralised: the state now only changes with a visible
       yield, which commits the call (pin `test_w3_error_before_output_is_retried_and_starts_clean`).
     - The missing `finally` that closes the stream is STILL OPEN.
