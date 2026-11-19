@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-224 vendored and deployed — fork `3aad236e8` (invariant 246)
+
+Record `audits/rc224_vendor_20261119/README.md`. Branch `lab/rc224-vendor` (worktree `/home/jo/rf/ragflow_go-rc224`),
+merged as `916a35230`.
+
+- `vision_pipeline.py` and its 34-case pin file at `3aad236e8` (`PER_FILE_COMMITS`); closure introduced 0; no
+  companion file needed (`dialog_service.py` unchanged in the fork range).
+- Gates: verify, provenance (2 files at `3aad236e8`), host pytest 104 passed, lab-image `test_vendor` 58 OK, forktest
+  on `tests_required` (53 of 55 runnable) 1554 → 1588 passed with the same 2 pre-existing failures, pyright 0/0.
+- Sol SHIP WITH FIXES (record wording), folded. Deploy 11:54Z: preflight clean; api/ingestor/admin recreated right after
+  the merge; verify ×3 with the repo's manifest digest; smoke 3/3; logs clean.
+- Browser: the stub-chat answer is stored with its paragraph breaks and the block formulas render on their own lines.
+  Pre-existing, noted: `$$…$$` on one line renders as inline-size math (not centred).
+
 ## 2026-11-19: upstream web RC-203/204/207/208 and RC-225 fixed and deployed (lab web `dist-03b3c7791`)
 
 Records `audits/web_upstream_small_20261119/` and `audits/rc225_locale_keys_20261119/`. Merges `26f6b8fcf`

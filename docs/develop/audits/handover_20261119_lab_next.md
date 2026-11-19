@@ -55,9 +55,9 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      code still at the base remain; they move with that code.
 3. **Open register items,** each needing a design and a review:
    - RC-201: DONE 2026-11-19, deployed (merge `c91758fe2`, lab web `dist-c91758fe2`, rebase prompt L67 amended);
-   - RC-224: root-caused 2026-11-19 (`_strip_fallback_answer_text` `\s{2,}`, fork defect, prod + lab). Waits for the
-     fork fix from the ragflow_p1 session; then vendor that commit (one unit, sol review), recreate, re-run
-     `audits/rc201_latex_20261119/smoke_render.py` and expect the block formulas on their own lines;
+   - RC-224: DONE 2026-11-19, vendored at fork `3aad236e8` and deployed (merge `916a35230`, record
+     `audits/rc224_vendor_20261119/`). Candidate follow-up (pre-existing, not registered yet): `preprocessLaTeX` emits
+     `$$…$$` on one line, so remark-math renders display formulas inline-size; check against ragflow_p1 first;
    - RC-203, RC-204, RC-207, RC-208: DONE 2026-11-19, deployed (merge `26f6b8fcf`, record
      `audits/web_upstream_small_20261119/`); new RC-225 (raw locale keys in the fork forms) DONE and deployed (merge
      `03b3c7791`). Lab web now `dist-03b3c7791`.

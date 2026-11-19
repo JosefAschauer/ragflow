@@ -4146,6 +4146,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (drops only a substantive, non-heading, non-fence block; before, with breaks restored, it deleted a repeated
       `#### Dosage`, `**Indications:**`, `---` and a closing fence), `_dedupe_repetitive_sentences` (fences, table rows
       and headings verbatim; indentation and hard breaks kept) and `_is_fence_line`.
+    - **Lab: vendored and deployed 2026-11-19** (merge `916a35230`, record `audits/rc224_vendor_20261119/`; sol SHIP
+      WITH FIXES, record wording only, folded): verify ×3, smoke 3/3, logs clean; the stub-chat answer is stored with
+      its `\n\n` breaks and the block formulas render on their own lines.
     - Remaining risk named in invariant 246 (all pre-existing):
       - the dedupes do not track `~~~` fences or fences of another backtick count (sol r2 reproduced text deletion;
         the parent commit has it too);
