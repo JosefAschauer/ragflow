@@ -1,0 +1,7 @@
+stub begin: {"run": "rc201-render", "mode": "script", "fixtures": 0}
+PASS katex errors: got 0 want 0
+PASS Delta glyph rendered: got True want True
+PASS aligned and matrix rows: got [2, 2] want [2, 2]
+annotations: ['\\Delta = b^2 - 4ac', '\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}', '\\begin{matrix} p \\\\[2pt] q \\end{matrix}']
+stub end: {"run": "rc201-render", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc201-render.bodies.jsonl", "requests": 71, "hits": 71, "misses": 0, "statuses": {"200": 71}, "kinds": {"batch": 71},
+FAILS=0

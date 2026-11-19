@@ -1,0 +1,1 @@
+blank_lines= 2 'Inline: \\\\(\\\\Delta = b^2 - 4ac\\\\) holds.\n\n\\\\[\\\\begin{aligned} x &= 1 \\\\\\\\ y &= 2 \\\\end{aligned}\\\\]\n\n\\[ \\begin{matrix} p \\\\[2pt] q \\end{matrix} \\] [ID:0] [ID:1] [ID:2]'

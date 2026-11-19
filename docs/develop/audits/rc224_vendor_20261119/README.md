@@ -36,3 +36,18 @@ bind-mounted live; a vendor byte change before the recreate would kill workers).
 Sol diff review (`review_sol_diff.md`): SHIP WITH FIXES — vendored bytes, manifest and `test_vendor.py` consistent;
 no companion file needed (`dialog_service.py` is unchanged in the fork range); three record wording fixes (the
 `tests_required` count, the pyright error kinds, the range's other changes), folded here.
+
+## Deploy (2026-11-19 11:54Z)
+
+- Preflight: 0 active ingestion tasks; `task` rows only the 3 idle `visual_graph_due` markers.
+- Merge `916a35230` into the main checkout, then at once `docker compose -f docker/compose.go-app.yml up -d
+  --force-recreate api ingestor admin`.
+- In each container `vendor_tool.py verify` → verified; `/sidecar/manifest.json` sha256 equals the repo's
+  (`67830214ef76…`); 0 restarts.
+- Retrieval smoke 3/3 (Psychology, TCM, music: code 0, 30 chunks each). Logs (raw, not RTK-summarised) since the
+  recreate: 0 `byte drift|traceback|panic` lines in api, ingestor, admin. pyright (main checkout) 0/0.
+- Browser (`rc201_latex_20261119/smoke_render.py`, stub chat, nothing paid): PASS (0 KaTeX errors, Δ, 2+2 rows). The
+  stored answer now keeps its two `\n\n` breaks (`smoke/stored_answer.txt`, before: 0); the screenshot shows the
+  aligned and matrix blocks on their own lines (`smoke/answer.png`).
+- Observed, pre-existing, not RC-224: `preprocessLaTeX` emits `$$…$$` on one line, which remark-math renders as
+  inline-size math, so a display formula is not centred. Recorded in the handover as a candidate.
