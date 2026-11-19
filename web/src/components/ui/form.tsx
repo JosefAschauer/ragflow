@@ -20,6 +20,9 @@ const Form = FormProvider;
 
 type FormItemContextValue = {
   id: string;
+  // Whether a FormLabel is mounted in this item (it registers itself).
+  hasLabel?: boolean;
+  setHasLabel?: (hasLabel: boolean) => void;
 };
 
 const FormItemContext = React.createContext<FormItemContextValue>(
@@ -74,13 +77,18 @@ const useFormField = () => {
 };
 
 /**
- * The id `FormLabel` carries inside a `FormItem`, or undefined outside one.
- * A control that must not be the label's `htmlFor` target (`Switch`) names
- * itself with it through `aria-labelledby`.
+ * Inside a `FormItem`: the id `FormControl` gives its child (`controlId`) and,
+ * when a `FormLabel` is mounted, that label's id (`labelId`). Undefined outside
+ * a `FormItem`. A control that must not be the label's `htmlFor` target
+ * (`Switch`) names itself with `labelId` through `aria-labelledby`.
  */
-const useFormItemLabelId = () => {
-  const { id } = React.useContext(FormItemContext);
-  return id ? `${id}-form-item-label` : undefined;
+const useFormItemControl = () => {
+  const { id, hasLabel } = React.useContext(FormItemContext);
+  if (!id) return undefined;
+  return {
+    controlId: `${id}-form-item`,
+    labelId: hasLabel ? `${id}-form-item-label` : undefined,
+  };
 };
 
 const InnerFormItem = React.forwardRef<
@@ -88,9 +96,14 @@ const InnerFormItem = React.forwardRef<
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => {
   const id = React.useId();
+  const [hasLabel, setHasLabel] = React.useState(false);
+  const value = React.useMemo(
+    () => ({ id, hasLabel, setHasLabel }),
+    [id, hasLabel],
+  );
 
   return (
-    <FormItemContext.Provider value={{ id }}>
+    <FormItemContext.Provider value={value}>
       <div ref={ref} className={cn('space-y-2', className)} {...props} />
     </FormItemContext.Provider>
   );
@@ -107,13 +120,17 @@ const FormLabel = React.forwardRef<
     required?: boolean;
   }
 >(({ className, tooltip, required = false, ...props }, ref) => {
-  const { formItemId } = useFormField();
-  const labelId = useFormItemLabelId();
+  const { id, formItemId } = useFormField();
+  const { setHasLabel } = React.useContext(FormItemContext);
+  React.useLayoutEffect(() => {
+    setHasLabel?.(true);
+    return () => setHasLabel?.(false);
+  }, [setHasLabel]);
 
   return (
     <Label
       ref={ref}
-      id={labelId}
+      id={id ? `${id}-form-item-label` : undefined}
       className={cn(
         className,
         required && 'before:content-["*"] before:text-state-error',
@@ -201,5 +218,5 @@ export {
   FormLabel,
   FormMessage,
   useFormField,
-  useFormItemLabelId,
+  useFormItemControl,
 };

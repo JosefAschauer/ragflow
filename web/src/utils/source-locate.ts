@@ -21,6 +21,32 @@ import {
   VideoExtensions,
 } from '@/constants/common';
 
+/**
+ * Open a cited document that the locate drawer does not handle: a web page
+ * document at its own url, anything else with a url in the document viewer,
+ * and an uploaded html/htm file (no url) in the viewer too, which renders it.
+ * Anything else without a url has nowhere to open.
+ */
+export const openCitedDocument = (
+  documentId: string,
+  fileExtension: string,
+  documentUrl?: string,
+) => {
+  if (!documentUrl && !HtmlExtensions.includes(fileExtension.toLowerCase())) {
+    return;
+  }
+  // Web page documents carry their own url; opening the internal /document
+  // route for them lands on an empty page.
+  if (documentUrl && /^https?:\/\//i.test(documentUrl)) {
+    window.open(documentUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  window.open(
+    `/document/${documentId}?ext=${fileExtension}&resource=document`,
+    '_blank',
+  );
+};
+
 /** True when the citation should open the in-app preview locate drawer. */
 export const supportsSourceLocate = (ext?: string) => {
   // The locate drawer has no HTML previewer; such citations open the

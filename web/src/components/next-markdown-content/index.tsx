@@ -23,7 +23,7 @@ import {
 } from '@/constants/markdown-remark-plugins';
 import { IReferenceChunk, IReferenceObject } from '@/interfaces/database/chat';
 import { getExtension } from '@/utils/document-util';
-import { supportsSourceLocate } from '@/utils/source-locate';
+import { openCitedDocument, supportsSourceLocate } from '@/utils/source-locate';
 import { downloadFileFromBlob } from '@/utils/file-util';
 import request from '@/utils/request';
 import DOMPurify from 'dompurify';
@@ -280,17 +280,7 @@ function MarkdownContent({
           clickDocumentButton(documentId, chunk);
           return;
         }
-        if (!documentUrl) return;
-        // Web page documents carry their own url; opening the internal
-        // /document route for them lands on an empty page.
-        if (/^https?:\/\//i.test(documentUrl)) {
-          window.open(documentUrl, '_blank', 'noopener,noreferrer');
-          return;
-        }
-        window.open(
-          `/document/${documentId}?ext=${fileExtension}&resource=${'document'}`,
-          '_blank',
-        );
+        openCitedDocument(documentId, fileExtension, documentUrl);
       },
     [clickDocumentButton],
   );

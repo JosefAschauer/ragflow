@@ -12,7 +12,15 @@ import { useForm } from 'react-hook-form';
 
 // RC-204: one pin per context × naming input of the Switch id/label wiring.
 
-function InForm({ ariaLabel }: { ariaLabel?: string }) {
+function InForm({
+  ariaLabel,
+  withFormLabel = true,
+  id,
+}: {
+  ariaLabel?: string;
+  withFormLabel?: boolean;
+  id?: string;
+}) {
   const form = useForm({ defaultValues: { flag: false } });
   return (
     <Form {...form}>
@@ -21,14 +29,16 @@ function InForm({ ariaLabel }: { ariaLabel?: string }) {
         name="flag"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Form label</FormLabel>
+            {withFormLabel && <FormLabel>Form label</FormLabel>}
             <FormControl>
               <Switch
+                id={id}
                 aria-label={ariaLabel}
                 checked={field.value}
                 onCheckedChange={field.onChange}
               />
             </FormControl>
+            {id && <Label htmlFor={id}>Own label</Label>}
           </FormItem>
         )}
       />
@@ -60,6 +70,19 @@ describe('Switch labelling (RC-204)', () => {
     const el = screen.getByRole('switch', { name: 'Form label' });
     fireEvent.click(screen.getByText('Form label'));
     expect(el).toHaveAttribute('data-state', 'unchecked');
+  });
+
+  it('inside a form item without a FormLabel has no dangling aria-labelledby (review F1)', () => {
+    render(<InForm withFormLabel={false} />);
+    expect(screen.getByRole('switch')).not.toHaveAttribute('aria-labelledby');
+  });
+
+  it('inside a form item keeps a caller id, so its own Label toggles it (review F2)', () => {
+    render(<InForm withFormLabel={false} id="airplane-mode" />);
+    const el = screen.getByRole('switch', { name: 'Own label' });
+    expect(el).toHaveAttribute('id', 'airplane-mode');
+    fireEvent.click(screen.getByText('Own label'));
+    expect(el).toHaveAttribute('data-state', 'checked');
   });
 
   it('inside a form item keeps a caller aria-label', () => {

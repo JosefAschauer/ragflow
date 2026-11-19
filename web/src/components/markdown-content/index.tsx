@@ -23,7 +23,7 @@ import {
 import { IReference, IReferenceChunk } from '@/interfaces/database/chat';
 import { citationMarkerReg } from '@/utils/citation-utils';
 import { getExtension } from '@/utils/document-util';
-import { supportsSourceLocate } from '@/utils/source-locate';
+import { openCitedDocument, supportsSourceLocate } from '@/utils/source-locate';
 import { getDirAttribute } from '@/utils/text-direction';
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card';
 import DOMPurify from 'dompurify';
@@ -202,17 +202,7 @@ const MarkdownContent = ({
           clickDocumentButton(documentId, chunk);
           return;
         }
-        if (!documentUrl) return;
-        // Web page documents carry their own url; opening the internal
-        // /document route for them lands on an empty page.
-        if (/^https?:\/\//i.test(documentUrl)) {
-          window.open(documentUrl, '_blank', 'noopener,noreferrer');
-          return;
-        }
-        window.open(
-          `/document/${documentId}?ext=${fileExtension}&resource=${'document'}`,
-          '_blank',
-        );
+        openCitedDocument(documentId, fileExtension, documentUrl);
       },
     [clickDocumentButton],
   );

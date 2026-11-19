@@ -81,3 +81,19 @@ Change:
 Pins: `ui/__tests__/switch.test.tsx` (outside a form: the caller id names and toggles; no id still gets one; inside a
 form: named by the label, not toggled; a caller `aria-label` wins) and `switch-fom-field.test.tsx` (named by its label).
 Mutants 5/5 killed. Full web Jest 219/219 suites, 1637/1637 tests (this branch alone).
+
+## Sol diff review (`review_sol_diff.md`) and fold
+
+RC-203, RC-207, RC-208 SHIP; RC-204 SHIP WITH FIXES. All three Low findings are fixed (none parked):
+- F1 (new): a Switch in a FormItem without a FormLabel pointed `aria-labelledby` at no element. `FormItem` now records
+  whether a `FormLabel` is mounted (`hasLabel`, set by the label in a layout effect); `useFormItemControl()` returns
+  `{controlId, labelId}` with `labelId` only when the label is mounted. Pin: no `aria-labelledby` without a FormLabel.
+- F2 (pre-existing): inside a FormItem a caller's own `id` was still dropped (`agent-form` `airplane-mode`). The Switch
+  now drops only the id `FormControl` injects (`controlId`) and keeps any other caller id. Pin: a caller id with its own
+  `<Label htmlFor>` inside a FormItem names and toggles the switch.
+- F3 (pre-existing for html): `markdown-content` and `next-markdown-content` did nothing for an html/htm citation
+  without a url. Their identical open-document code is collapsed into `openCitedDocument` (`utils/source-locate.ts`),
+  which opens an url-less html/htm document in the viewer. Pins: `source-locate.test.ts` (5 shapes) and
+  `next-markdown-content` (htm, HTML open; zip does not).
+
+Mutants for the fold 6/6 killed. Full web Jest 222/222 suites, 1663/1663 tests; oxfmt/oxlint clean; tsc 61 = baseline.

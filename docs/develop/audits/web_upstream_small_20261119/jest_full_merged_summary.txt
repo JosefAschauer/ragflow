@@ -1,3 +1,2 @@
 Test Suites: 222 passed, 222 total
-Tests:       1653 passed, 1653 total
-Time:        9.834 s, estimated 10 s
+Tests:       1663 passed, 1663 total
