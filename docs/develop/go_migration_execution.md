@@ -8,8 +8,10 @@ Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `
   unvendored benchmark harness; the other fixes are wording and predictions).
 - `EXACT` gains the isolation module and its pins. 24 files are at `488e7379c` (14 updated, 10 new; closure: nothing
   introduced). `test_vendor` gains 24 `PER_FILE_COMMITS` entries and 2 pins; 4/4 mutants killed.
-- Full vendored tree (`forktest.sh`, 16 pre-existing collection failures excluded in both runs): 182 failed, 7869
-  passed and 5 errors before; 81 failed and 8181 passed after. 0 new failures, 107 fixed, 0 refusals.
+- Full vendored tree (`forktest.sh`; 15 files failing collection and 1 collecting nothing, excluded in both runs):
+  182 failed, 7869 passed and 5 errors before; 81 failed and 8181 passed after. Unique failing ids 186 → 81: 0 new,
+  105 fixed, 0 refusals.
+- Sol diff review SHIP WITH FIXES (`review_sol_diff.md`); F1–F3 (counts and wording) folded.
 - `--lab-services` set unchanged (5 failed, 101 passed). `verify`, `provenance`, host pytest 104 passed, pyright
   0/0, lab-image `test_vendor` 58 OK and `test_vendored_inv171` OK.
 

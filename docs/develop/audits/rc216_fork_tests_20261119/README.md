@@ -24,7 +24,7 @@ Branch `lab/rc216-fork-tests`, worktree `/home/jo/rf/ragflow_go-rc216`. Rebase p
 | --- | --- | --- |
 | Full vendored unit tree (`forktest.sh` default), before: 542 files | 182 failed, 7869 passed, 29 skipped, 5 errors | `forktest_tree_before.txt` |
 | The same, after: 551 files (the 9 new runnable ones added) | 81 failed, 8181 passed, 29 skipped, 0 errors | `forktest_tree_after.txt` |
-| Failing node ids, after vs before | 0 new, 107 fixed; 0 RC-166 refusals | `fail_before.txt`, `fail_after.txt` |
+| Failing node ids, after vs before (unique ids: 186 before, 81 after) | 0 new, 105 fixed; 0 RC-166 refusals | `fail_*_ids.txt` |
 | `forktest.sh --lab-services` on the RC-214/RC-135 set | before and after identical: 5 failed, 101 passed, no refusal | `forktest_labsvc_*.txt` |
 | `verify` / `provenance` | pass; 1361 files, 64 at `488e7379c` | `verify_provenance.txt` |
 | Host pytest `test_canonical.py test_vendor.py` | 104 passed, 8 skipped | `host_pytest.txt` |
@@ -40,7 +40,11 @@ Notes:
   - 1 collects nothing (`collect_zero_before.txt`).
   - `forktest.sh` aborts the whole run on a collection error, and the first file to import `api.apps` takes the
     error, so the set was found by repeating the run.
-- Most of the 107 fixed failures are in files this change did not touch (largest: `test_structure_task_anchor_inv230.py`
+  - The excluded files were not re-collected after the change. The reasons were read from the first baseline run's
+    summary lines; no tracebacks are saved for them.
+  - `test_ingest_prodbug_fixes.py`, one of the 14 updated files, is in the excluded set, so neither tree run executed
+    it. Only `verify` and `provenance` cover its bytes (review F3).
+- Most of the 105 fixed failures are in files this change did not touch (largest: `test_structure_task_anchor_inv230.py`
   19, `test_settle_additive_rc45.py` 10, `test_enrichment_decisions_cleanup_inv216.py` 10). The likely cause is the
   services conftest dunder fix in `d68f3aa18`: its stub no longer answers dunder lookups, which had replaced torch
   for every later test in the process. This is inferred from the fork's commit message, not traced test by test.
