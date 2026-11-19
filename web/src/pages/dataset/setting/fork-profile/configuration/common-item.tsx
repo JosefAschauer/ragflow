@@ -26,7 +26,7 @@ import {
   isElementGroupingActive,
 } from './element-grouping';
 import { LlmModelType } from '@/constants/knowledge';
-import { useTranslate } from '@/hooks/common-hooks';
+import { useCommonTranslation, useTranslate } from '@/hooks/common-hooks';
 import { useSelectLlmOptionsByModelType } from '@/hooks/use-llm-request';
 import { cn } from '@/lib/utils';
 import { history } from '@/utils/simple-history-util';
@@ -244,7 +244,7 @@ export function EmbeddingModelItem({
 }
 
 export function SymbolDomainItem({ line = 1 }: IProps) {
-  const { t } = useTranslate('knowledgeConfiguration');
+  const { t: tCommon } = useCommonTranslation();
   const form = useFormContext();
   const { symbolMaps } = useSymbolMaps();
 
@@ -269,7 +269,7 @@ export function SymbolDomainItem({ line = 1 }: IProps) {
                   {...field}
                   value={field.value ?? ''}
                   options={symbolDomainOptions(symbolMaps, field.value)}
-                  placeholder={t('common.pleaseSelect')}
+                  placeholder={tCommon('pleaseSelect')}
                 />
               </FormControl>
             </div>
@@ -285,7 +285,7 @@ export function SymbolDomainItem({ line = 1 }: IProps) {
 }
 
 export function VisionRagSettings({ line = 1 }: IProps) {
-  const { t } = useTranslate('knowledgeConfiguration');
+  const { t: tCommon } = useCommonTranslation();
   const form = useFormContext();
   const { knowledgeDetails } = useContext(DataSetContext);
   const hasChunks = (knowledgeDetails?.chunk_count ?? 0) > 0;
@@ -361,7 +361,7 @@ export function VisionRagSettings({ line = 1 }: IProps) {
                         options={
                           visionRetrievalOptions as SelectWithSearchFlagOptionType[]
                         }
-                        placeholder={t('common.pleaseSelect')}
+                        placeholder={tCommon('pleaseSelect')}
                         disabled={hasChunks}
                       />
                     </FormControl>
@@ -405,7 +405,7 @@ export function VisionRagSettings({ line = 1 }: IProps) {
                             value: 'minicoil',
                           },
                         ]}
-                        placeholder={t('common.pleaseSelect')}
+                        placeholder={tCommon('pleaseSelect')}
                       />
                     </FormControl>
                   </div>
@@ -441,7 +441,7 @@ export function VisionRagSettings({ line = 1 }: IProps) {
                           { label: 'int8 (~4x)', value: 'int8' },
                           { label: 'binary (~32x)', value: 'binary' },
                         ]}
-                        placeholder={t('common.pleaseSelect')}
+                        placeholder={tCommon('pleaseSelect')}
                       />
                     </FormControl>
                   </div>
@@ -477,7 +477,7 @@ export function VisionRagSettings({ line = 1 }: IProps) {
                           { label: 'mean_2 (~2x fewer)', value: 'mean_2' },
                           { label: 'mean_4 (~4x fewer)', value: 'mean_4' },
                         ]}
-                        placeholder={t('common.pleaseSelect')}
+                        placeholder={tCommon('pleaseSelect')}
                       />
                     </FormControl>
                   </div>

@@ -20,3 +20,18 @@ locales #18429 touched (zh had only the tip), `chunkMethodTip` in `knowledgeConf
 Pin: `fork-profile/__tests__/locale-keys.test.ts` checks every `t('…')` key in the fork form files against
 `en.knowledgeConfiguration` (17 files). Reverting `en.ts` fails it. Full web Jest 223/223 suites, 1680 tests; tsc 61 =
 baseline.
+
+## Sol review (`review_sol_diff.md`) and fold
+
+SHIP WITH FIXES: the restored lines are correct (38 properties, 17 locales, inside `knowledgeConfiguration`,
+byte-identical, no duplicates); finding 1: the pin missed dotted keys and `labelKey` constants. Folded:
+- The pin now resolves each top-level declaration by the translator in its scope (`useTranslate('<prefix>')`,
+  `useCommonTranslation` as `tCommon`, else the module-level i18next `t`), plus `labelKey` literals under the file
+  prefix; three self-tests pin the checker (prefixed dotted key, module `t` dotted key, labelKey).
+- It found a further defect: `SymbolDomainItem` and `VisionRagSettings` call `t('common.pleaseSelect')` on the
+  `knowledgeConfiguration`-prefixed `t`, which i18next 23 resolves to the literal
+  `knowledgeConfiguration.common.pleaseSelect` (checked with `getFixedT`). Five select placeholders showed that text;
+  prod has the same calls. Fixed with `useCommonTranslation` (`tCommon('pleaseSelect')`); the prefixed `t` in both
+  components is no longer used and is removed.
+- Mutants: placeholder back to the prefixed key, `tocExtraction`, `chunkMethodTip`, `tableColumnRoleBoth` dropped
+  from `en` — 4/4 killed. Full web Jest 223/223 suites, 1683 tests; tsc 61 = baseline; oxlint clean.
