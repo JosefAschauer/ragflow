@@ -207,6 +207,8 @@ export const VideoExtensions = [
   'rmvb',
 ];
 
+export const HtmlExtensions: readonly string[] = ['html', 'htm'];
+
 // Without FileViewer
 export const ExceptiveType = [
   'xlsx',

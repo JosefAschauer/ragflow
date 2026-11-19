@@ -1,0 +1,14 @@
+OK 	legit_code_fence	identical=true	katex_errors=false
+OK 	legit_mermaid_fence	identical=true	katex_errors=false
+OK 	legit_inline_math	identical=true	katex_errors=false
+OK 	legit_display_math	identical=true	katex_errors=false
+OK 	legit_think	identical=true	katex_errors=false
+OK 	legit_retrieving	identical=true	katex_errors=false
+OK 	legit_task_list	identical=true	katex_errors=false
+OK 	legit_footnote	identical=true	katex_errors=false
+OK 	legit_table	identical=true	katex_errors=false
+OK 	attack_overlay_div	before=<div class="fixed inset-0 z-50 bg-white">covered</div>	after=<div>covered</div>
+OK 	attack_span_class	before=<p><span class="hidden">x</span></p>	after=<p><span>x</span></p>
+OK 	attack_details_other_class	before=<details class="fixed inset-0"><summary>s</summary>t</details>	after=<details class=""><summary>s</summary>t</details>
+OK 	attack_code_other_class	before=<p><code class="">c</code></p>	after=<p><code class="">c</code></p>
+BAD=0

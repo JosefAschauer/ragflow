@@ -227,6 +227,39 @@ describe('MarkdownContent citations', () => {
     expect(screen.queryByTestId('popover')).toBeNull();
   });
 
+  // RC-203 (review F3): an uploaded web page has no url; the viewer renders it.
+  it.each([
+    ['page.htm', true],
+    ['page.HTML', true],
+    ['archive.zip', false],
+  ])('opens a %s citation without url in the viewer: %s', (docName, opens) => {
+    const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      const reference = buildReference();
+      reference.doc_aggs['doc-nightingale'].doc_name = docName;
+      render(
+        <MarkdownContent
+          content={'Cited [ID:b3e178620da1fc42].'}
+          loading={false}
+          reference={reference}
+          clickDocumentButton={jest.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByText(docName));
+      const ext = docName.split('.').pop()!.toLowerCase();
+      if (opens) {
+        expect(open).toHaveBeenCalledWith(
+          `/document/doc-nightingale?ext=${ext}&resource=document`,
+          '_blank',
+        );
+      } else {
+        expect(open).not.toHaveBeenCalled();
+      }
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('downloads artifacts marked as attachments instead of opening their blob', async () => {
     const request = jest.requireMock('@/utils/request').default as jest.Mock;
     const { downloadFileFromBlob } = jest.requireMock('@/utils/file-util');

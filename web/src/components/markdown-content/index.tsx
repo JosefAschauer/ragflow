@@ -23,7 +23,7 @@ import {
 import { IReference, IReferenceChunk } from '@/interfaces/database/chat';
 import { citationMarkerReg } from '@/utils/citation-utils';
 import { getExtension } from '@/utils/document-util';
-import { supportsSourceLocate } from '@/utils/source-locate';
+import { openCitedDocument, supportsSourceLocate } from '@/utils/source-locate';
 import { getDirAttribute } from '@/utils/text-direction';
 import * as HoverCardPrimitive from '@radix-ui/react-hover-card';
 import DOMPurify from 'dompurify';
@@ -32,7 +32,10 @@ import Markdown from 'react-markdown';
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
-import { RehypeSanitizeAssistantMarkdown } from '@/constants/markdown-rehype-plugins';
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
 import { visitParents } from 'unist-util-visit-parents';
 
 import { useTranslation } from 'react-i18next';
@@ -199,17 +202,7 @@ const MarkdownContent = ({
           clickDocumentButton(documentId, chunk);
           return;
         }
-        if (!documentUrl) return;
-        // Web page documents carry their own url; opening the internal
-        // /document route for them lands on an empty page.
-        if (/^https?:\/\//i.test(documentUrl)) {
-          window.open(documentUrl, '_blank', 'noopener,noreferrer');
-          return;
-        }
-        window.open(
-          `/document/${documentId}?ext=${fileExtension}&resource=${'document'}`,
-          '_blank',
-        );
+        openCitedDocument(documentId, fileExtension, documentUrl);
       },
     [clickDocumentButton],
   );
@@ -373,6 +366,7 @@ const MarkdownContent = ({
   return (
     <div dir={dir} className={styles.markdownContentWrapper}>
       <Markdown
+        urlTransform={assistantUrlTransform}
         rehypePlugins={
           disableMath
             ? MarkdownRehypePlugins.filter((p) => p !== rehypeKatex)
