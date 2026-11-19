@@ -27,6 +27,7 @@ from rag.advanced_rag.agentic_rag import RAGTools
 
 logger = logging.getLogger(__name__)
 from datetime import datetime, timezone
+from contextlib import aclosing
 from functools import partial
 from timeit import default_timer as timer
 from langfuse import Langfuse, propagate_attributes
@@ -558,13 +559,14 @@ async def async_chat_solo(dialog, messages, stream=True, session_id=None):
             stream_iter = chat_mdl.async_chat_streamly_delta(_sanitize_system_prompt(prompt_config.get("system", ""), prompt_config), msg, gen_conf,
                                                              images=image_files, stop_on_repetition=True)
         last_state = None
-        async for kind, value, state in _stream_with_think_delta(stream_iter):
-            last_state = state
-            if kind == "marker":
-                flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
-                yield {"answer": "", "reference": {}, "audio_binary": None, "prompt": "", "created_at": time.time(), "final": False, **flags}
-                continue
-            yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "prompt": "", "created_at": time.time(), "final": False}
+        async with aclosing(_stream_with_think_delta(stream_iter)) as think_stream:  # invariant 245
+            async for kind, value, state in think_stream:
+                last_state = state
+                if kind == "marker":
+                    flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
+                    yield {"answer": "", "reference": {}, "audio_binary": None, "prompt": "", "created_at": time.time(), "final": False, **flags}
+                    continue
+                yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "prompt": "", "created_at": time.time(), "final": False}
         # RC-144 U6: this stream has no final replacing event, so a stopped runaway is surfaced as a trailing delta.
         if last_state is not None and _trim_runaway_answer(last_state.full_text)[1] is not None:
             notice = f"\n\n{render_repetition_notice()}"
@@ -4211,13 +4213,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # Invariant 231 (Commit I): the label is set per stream step only, never across this generator's yields.
         stream_iter = call_kind_stream("answer.final.stream", stream_iter)
         last_state = None
-        async for kind, value, state in _stream_with_think_delta(stream_iter):
-            last_state = state
-            if kind == "marker":
-                flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
-                yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, **flags}
-                continue
-            yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
+        async with aclosing(_stream_with_think_delta(stream_iter)) as think_stream:  # invariant 245
+            async for kind, value, state in think_stream:
+                last_state = state
+                if kind == "marker":
+                    flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
+                    yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, **flags}
+                    continue
+                yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
         full_answer = last_state.full_text if last_state else ""
         full_answer, runaway = _trim_runaway_answer(full_answer)
         repetition_stopped = repetition_stopped or runaway is not None
@@ -4923,6 +4926,20 @@ def _extract_visible_answer(text: str) -> str:
 
 
 async def _stream_with_think_delta(stream_iter, min_tokens: int = 16):
+    """The events of ``_think_delta_events``; ``stream_iter`` (a fresh model stream every caller hands over) is closed
+    when this stops, so a consumer's close reaches the provider at once and under the stream's call-kind label
+    (``_KindScopedStream.aclose``; invariant 245)."""
+    try:
+        async with aclosing(_think_delta_events(stream_iter, min_tokens)) as events:
+            async for event in events:
+                yield event
+    finally:
+        close = getattr(stream_iter, "aclose", None)
+        if close is not None:
+            await close()
+
+
+async def _think_delta_events(stream_iter, min_tokens: int):
     state = _ThinkStreamState()
 
     def _emit_text(section: str, text: str):
@@ -5164,13 +5181,14 @@ async def async_ask(question, kb_ids, tenant_id, chat_llm_name=None, search_conf
         del gen_conf["parameter"]
     stream_iter = chat_mdl.async_chat_streamly_delta(sys_prompt, msg, gen_conf, stop_on_repetition=True)
     last_state = None
-    async for kind, value, state in _stream_with_think_delta(stream_iter):
-        last_state = state
-        if kind == "marker":
-            flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
-            yield {"answer": "", "reference": {}, "final": False, **flags}
-            continue
-        yield {"answer": value, "reference": {}, "final": False}
+    async with aclosing(_stream_with_think_delta(stream_iter)) as think_stream:  # invariant 245
+        async for kind, value, state in think_stream:
+            last_state = state
+            if kind == "marker":
+                flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
+                yield {"answer": "", "reference": {}, "final": False, **flags}
+                continue
+            yield {"answer": value, "reference": {}, "final": False}
     full_answer = last_state.full_text if last_state else ""
     full_answer, runaway = _trim_runaway_answer(full_answer)
     final = await decorate_answer(_extract_visible_answer(full_answer))

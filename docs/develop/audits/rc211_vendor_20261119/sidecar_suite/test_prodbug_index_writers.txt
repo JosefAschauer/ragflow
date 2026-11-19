@@ -1,0 +1,212 @@
+test_b10_rows_without_evidence_text_are_counted_apart (test_prodbug_index_writers.B10RaptorTests.test_b10_rows_without_evidence_text_are_counted_apart) ... /sidecar/vendor/common/doc_store/es_conn_base.py:27: DeprecationWarning: Importing from the 'elasticsearch.client' module is deprecated. Instead use 'elasticsearch' module for importing the client.
+  from elasticsearch.client import IndicesClient
+/sidecar/vendor/rag/utils/azure_spn_conn.py:29: DeprecationWarning: AZURE_GERMANY is deprecated. Microsoft Cloud Germany was closed on October 29th, 2021.
+  "germany": AzureAuthorityHosts.AZURE_GERMANY,
+/lab-python/lib/python3.13/site-packages/peewee.py:281: DeprecationWarning: "db_table" has been deprecated in favor of "table_name" for Models.
+  warnings.warn(s, DeprecationWarning)
+[92m16:43:43 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('ruamel')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('sphinxcontrib')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.mineru_parser.MinerUParser._run_mineru() parameter "callback" PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:86: BeartypeDecorHintPep585DeprecationWarning: Generator factory function deepdoc.parser.opendataloader_parser._iter_elements() return PEP 484 type hint typing.Iterable[dict] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  def _iter_elements(node: Any) -> Iterable[dict]:
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:331: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class OpenDataLoaderParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "layout_unclip_ratio" PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "markdown_ignore_labels" PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRParser.parse_pdf() parameter "callback" PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+WARNING:root:Redis can't be connected. Error: 'host'
+/lab-python/lib/python3.13/site-packages/scholarly/_scholarly.py:312: SyntaxWarning: invalid escape sequence '\d'
+  m = re.search("cites=[\d+,]*", object["citedby_url"])
+/sidecar/vendor/deepdoc/parser/ocr_language.py:362: BeartypeDecorHintPep585DeprecationWarning: Function deepdoc.parser.ocr_language._run_tesseract() parameter "arguments" PEP 484 type hint typing.Iterable[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  def _run_tesseract(image: Image.Image, arguments: Iterable[str]) -> tuple[str, str]:
+/sidecar/vendor/deepdoc/parser/docling_parser.py:535: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class DoclingParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/docling_parser.py:535: BeartypeDecorHintPep585DeprecationWarning: Generator factory method deepdoc.parser.docling_parser.DoclingParser._iter_doc_items() return PEP 484 type hint typing.Iterable[tuple[str, typing.Any, typing.Optional[deepdoc.parser.docling_parser._BBox], str, str]] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class DoclingParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/docling_parser.py:535: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class DoclingParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/docling_parser.py:535: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class DoclingParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/tcadp_parser.py:200: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class TCADPParser(RAGFlowPdfParser):
+/lab-python/lib/python3.13/site-packages/graspologic/align/seedless_procrustes.py:125: SyntaxWarning: invalid escape sequence '\i'
+  are represented with matrices :math:`X \in M_{n, d}` and
+/lab-python/lib/python3.13/site-packages/hyppo/independence/hhg.py:3: DeprecationWarning: Please import `random` from the `scipy.sparse` namespace; the `scipy.sparse.construct` namespace is deprecated and will be removed in SciPy 2.0.0.
+  from scipy.sparse.construct import random
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:90: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:129: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(x, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:264: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/umap/__init__.py:9: ImportWarning: Tensorflow not installed; ParametricUMAP will be unavailable
+  warn(
+/lab-python/lib/python3.13/site-packages/numba/core/decorators.py:159: NumbaDeprecationWarning: The keyword argument 'nopython=False' was supplied. From Numba 0.59.0 the default is True and supplying this argument has no effect.
+  warnings.warn(msg, NumbaDeprecationWarning)
+/lab-python/lib/python3.13/site-packages/graspologic/match/wrappers.py:227: SyntaxWarning: invalid escape sequence '\s'
+  .. math:: f(P) = - \sum_{k=1}^K \|A^{(k)} - PB^{(k)}P^T\|_F^2 - \sum_{k=1}^K \|(AB)^{(k)}P^T - P(BA)^{(k)}\|_F^2 + trace(SP^T)
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/adjacency_spectral_embedding.py:123: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/laplacian_spectral_embedding.py:127: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+ok
+test_b11_retrieval_by_children_gives_a_parent_without_vector_an_empty_one_and_dim_is_real (test_prodbug_index_writers.B11PlaceholderTests.test_b11_retrieval_by_children_gives_a_parent_without_vector_an_empty_one_and_dim_is_real) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_b11_retrieval_by_toc_gives_a_chunk_without_vector_an_empty_one (test_prodbug_index_writers.B11PlaceholderTests.test_b11_retrieval_by_toc_gives_a_chunk_without_vector_an_empty_one) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:764: ResourceWarning: unclosed event loop <_UnixSelectorEventLoop running=False closed=False debug=False>
+  _warn(f"unclosed event loop {self!r}", ResourceWarning, source=self)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_b12_rechunk_partitions_merged_rows_and_inserts_the_batch (test_prodbug_index_writers.B12UploadAndRechunkTests.test_b12_rechunk_partitions_merged_rows_and_inserts_the_batch) ... ok
+test_b12_upload_encodes_only_chunks_with_evidence_text (test_prodbug_index_writers.B12UploadAndRechunkTests.test_b12_upload_encodes_only_chunks_with_evidence_text) ... ok
+test_b13_preservation_a_child_whose_evidence_is_its_questions_stays_a_target (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_preservation_a_child_whose_evidence_is_its_questions_stays_a_target) ... ok
+test_b13_preservation_apply_embeds_the_heading_and_the_content (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_preservation_apply_embeds_the_heading_and_the_content) ... ok
+test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_rollback_reembeds_a_child_whose_evidence_is_its_questions_or_label) ... ok
+test_b13_rollback_with_questions_and_label_embeds_ingestions_text (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_rollback_with_questions_and_label_embeds_ingestions_text) ... ok
+test_b13_targets_require_evidence_text (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_targets_require_evidence_text) ... ok
+test_b13_the_enrichment_select_fields_carry_the_questions (test_prodbug_index_writers.B13HeadingPrefixTests.test_b13_the_enrichment_select_fields_carry_the_questions) ... ok
+test_b14_a_hydrated_chunk_without_vectors_is_cited_by_its_text (test_prodbug_index_writers.B14CitationTests.test_b14_a_hydrated_chunk_without_vectors_is_cited_by_its_text) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_b14_without_overlap_it_is_not_cited (test_prodbug_index_writers.B14CitationTests.test_b14_without_overlap_it_is_not_cited) ... WARNING:root:Realtime synonym is disabled, since no redis connection.
+ok
+test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for (test_prodbug_index_writers.B15DataflowTests.test_b15_embed_chunks_encodes_exactly_the_chunks_the_store_keeps_vectors_for) ... ok
+test_b15_the_flow_tokenizer_embeds_only_chunks_the_store_keeps_vectors_for (test_prodbug_index_writers.B15DataflowTests.test_b15_the_flow_tokenizer_embeds_only_chunks_the_store_keeps_vectors_for) ... ok
+test_b15_the_legacy_dataflow_path_takes_the_same_rule (test_prodbug_index_writers.B15DataflowTests.test_b15_the_legacy_dataflow_path_takes_the_same_rule) ... /root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:764: ResourceWarning: unclosed event loop <_UnixSelectorEventLoop running=False closed=False debug=False>
+  _warn(f"unclosed event loop {self!r}", ResourceWarning, source=self)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_b15_the_stored_view_is_what_processing_stores (test_prodbug_index_writers.B15DataflowTests.test_b15_the_stored_view_is_what_processing_stores) ... ok
+test_rc22_the_stored_view_carries_compile_kwd (test_prodbug_index_writers.B15DataflowTests.test_rc22_the_stored_view_carries_compile_kwd) ... ok
+test_b16_a_summary_without_evidence_text_is_not_embedded (test_prodbug_index_writers.B16RaptorTests.test_b16_a_summary_without_evidence_text_is_not_embedded) ... WARNING:root:[RAPTOR] Skip cluster (2 chunks): the summary has no evidence text
+WARNING:root:[RAPTOR] Skip cluster (2 chunks): the summary has no evidence text
+WARNING:root:[RAPTOR] Skip cluster (2 chunks): the summary has no evidence text
+ok
+test_b16_the_live_raptor_input_counts_rows_without_evidence_text_apart (test_prodbug_index_writers.B16RaptorTests.test_b16_the_live_raptor_input_counts_rows_without_evidence_text_apart) ... WARNING:root:RAPTOR: Chunk missing vector field 'q_4_vec' in doc d1, skipping
+ok
+test_b17_legacy_fills_every_row_the_tokenizer_skipped (test_prodbug_index_writers.B17DataflowFillTests.test_b17_legacy_fills_every_row_the_tokenizer_skipped) ... ok
+test_b17_legacy_s5_a_chunk_without_questions_summary_or_text (test_prodbug_index_writers.B17DataflowFillTests.test_b17_legacy_s5_a_chunk_without_questions_summary_or_text) ... ok
+test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text (test_prodbug_index_writers.B17DataflowFillTests.test_b17_legacy_s5b_an_empty_questions_or_summary_takes_the_text) ... ok
+test_b17_legacy_s6_nothing_to_fill_builds_no_model (test_prodbug_index_writers.B17DataflowFillTests.test_b17_legacy_s6_nothing_to_fill_builds_no_model) ... ok
+test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error (test_prodbug_index_writers.B17DataflowFillTests.test_b17_legacy_s9_an_unreadable_chunk_is_a_caught_embedding_error) ... ok
+test_b17_refactored_fills_every_row_the_tokenizer_skipped (test_prodbug_index_writers.B17DataflowFillTests.test_b17_refactored_fills_every_row_the_tokenizer_skipped) ... ok
+test_b17_refactored_s5_a_chunk_without_questions_summary_or_text (test_prodbug_index_writers.B17DataflowFillTests.test_b17_refactored_s5_a_chunk_without_questions_summary_or_text) ... ok
+test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text (test_prodbug_index_writers.B17DataflowFillTests.test_b17_refactored_s5b_an_empty_questions_or_summary_takes_the_text) ... ok
+test_b17_refactored_s6_nothing_to_fill_builds_no_model (test_prodbug_index_writers.B17DataflowFillTests.test_b17_refactored_s6_nothing_to_fill_builds_no_model) ... ok
+test_b17_refactored_s9_an_unreadable_chunk_is_a_caught_embedding_error (test_prodbug_index_writers.B17DataflowFillTests.test_b17_refactored_s9_an_unreadable_chunk_is_a_caught_embedding_error) ... ok
+test_b17_s7_a_vector_on_a_row_without_evidence_text_still_fails_the_insert (test_prodbug_index_writers.B17DataflowFillTests.test_b17_s7_a_vector_on_a_row_without_evidence_text_still_fails_the_insert) ... ok
+test_b17_s8_a_vector_of_another_dimension_is_kept_and_not_re_encoded (test_prodbug_index_writers.B17DataflowFillTests.test_b17_s8_a_vector_of_another_dimension_is_kept_and_not_re_encoded) ... ok
+test_b18_e1_a_msg_html_bytes_body_is_decoded (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e1_a_msg_html_bytes_body_is_decoded) ... ok
+test_b18_e2_a_msg_html_bytes_body_is_in_the_text_output (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e2_a_msg_html_bytes_body_is_in_the_text_output) ... ok
+test_b18_e3_a_msg_str_body_is_unchanged (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e3_a_msg_str_body_is_unchanged) ... ok
+test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e4_a_text_plain_eml_with_a_declared_charset_is_decoded) ... ok
+test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e5_a_text_html_eml_without_a_charset_is_decoded_by_the_fallback) ... ok
+test_b18_e6_a_multipart_alternative_eml_reads_its_parts (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e6_a_multipart_alternative_eml_reads_its_parts) ... ok
+test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_e7_a_multipart_mixed_eml_reads_its_nested_alternative) ... ok
+test_b18_legacy_e1_a_msg_html_body_is_encoded_and_inserted (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_legacy_e1_a_msg_html_body_is_encoded_and_inserted) ... ok
+test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_legacy_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string) ... ok
+test_b18_legacy_n4_an_empty_scalar_output_is_no_chunk (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_legacy_n4_an_empty_scalar_output_is_no_chunk) ... ok
+test_b18_legacy_q1_q6_q7_end_to_end (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_legacy_q1_q6_q7_end_to_end) ... ok
+test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_q1_q8_the_selector_takes_the_first_field_with_evidence_text) ... ok
+test_b18_refactored_e1_a_msg_html_body_is_encoded_and_inserted (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_refactored_e1_a_msg_html_body_is_encoded_and_inserted) ... ok
+test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_refactored_n1_n3_a_scalar_output_is_one_chunk_of_the_payload_string) ... ok
+test_b18_refactored_n4_an_empty_scalar_output_is_no_chunk (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_refactored_n4_an_empty_scalar_output_is_no_chunk) ... ok
+test_b18_refactored_q1_q6_q7_end_to_end (test_prodbug_index_writers.B18DataflowTextShapeTests.test_b18_refactored_q1_q6_q7_end_to_end) ... ok
+test_b19_a1_an_eml_text_attachment_with_a_declared_charset_is_decoded (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a1_an_eml_text_attachment_with_a_declared_charset_is_decoded) ... ok
+test_b19_a2_an_eml_text_attachment_without_a_charset_is_decoded (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a2_an_eml_text_attachment_without_a_charset_is_decoded) ... ok
+test_b19_a3_an_eml_binary_attachment_keeps_its_filename_with_an_empty_payload (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a3_an_eml_binary_attachment_keeps_its_filename_with_an_empty_payload) ... ok
+test_b19_a4_a_msg_utf8_attachment_is_decoded (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a4_a_msg_utf8_attachment_is_decoded) ... ok
+test_b19_a5_a_msg_binary_attachment_keeps_its_filename_with_an_empty_payload (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a5_a_msg_binary_attachment_keeps_its_filename_with_an_empty_payload) ... ok
+test_b19_a6_a_msg_attachment_whose_data_is_not_bytes_has_an_empty_payload (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a6_a_msg_attachment_whose_data_is_not_bytes_has_an_empty_payload) ... ok
+test_b19_a7_an_eml_message_attachment_has_an_empty_payload (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a7_an_eml_message_attachment_has_an_empty_payload) ... ok
+test_b19_a8_a_msg_web_attachment_keeps_its_filename_with_an_empty_payload (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_a8_a_msg_web_attachment_keeps_its_filename_with_an_empty_payload) ... ok
+test_b19_d1_an_empty_eml_body_is_an_empty_text (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_d1_an_empty_eml_body_is_an_empty_text) ... ok
+test_b19_legacy_t1_an_extractor_last_without_toc_inserts (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_legacy_t1_an_extractor_last_without_toc_inserts) ... ok
+test_b19_m1_a_msg_date_is_rfc_2822_through_pipeline_run (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_m1_a_msg_date_is_rfc_2822_through_pipeline_run) ... ok
+test_b19_m2_a_msg_date_is_in_the_text_output (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_m2_a_msg_date_is_in_the_text_output) ... ok
+test_b19_m3_a_msg_without_a_date_keeps_none (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_m3_a_msg_without_a_date_keeps_none) ... ok
+test_b19_refactored_t1_an_extractor_last_without_toc_inserts (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_refactored_t1_an_extractor_last_without_toc_inserts) ... ok
+test_b19_t1_an_empty_toc_appends_no_chunk (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_t1_an_empty_toc_appends_no_chunk) ... ok
+test_b19_t2_a_toc_is_appended (test_prodbug_index_writers.B19ExtractorEmailTests.test_b19_t2_a_toc_is_appended) ... ok
+test_b2_only_chunks_with_evidence_text_are_encoded_and_carry_vectors (test_prodbug_index_writers.B2EmbedChunksTests.test_b2_only_chunks_with_evidence_text_are_encoded_and_carry_vectors) ... ok
+test_b2_without_any_evidence_text_the_size_is_the_titles (test_prodbug_index_writers.B2EmbedChunksTests.test_b2_without_any_evidence_text_the_size_is_the_titles) ... ok
+test_b3_legacy_embedding_partitions_like_embed_chunks (test_prodbug_index_writers.B3LegacyEmbeddingTests.test_b3_legacy_embedding_partitions_like_embed_chunks) ... ok
+test_b3_without_any_evidence_text_the_size_is_the_titles (test_prodbug_index_writers.B3LegacyEmbeddingTests.test_b3_without_any_evidence_text_the_size_is_the_titles) ... ok
+test_b4_attach_skips_rows_without_source_text (test_prodbug_index_writers.B4SparseTests.test_b4_attach_skips_rows_without_source_text) ... ok
+test_b4_both_executors_take_the_toc_row_by_one_rule (test_prodbug_index_writers.B4SparseTests.test_b4_both_executors_take_the_toc_row_by_one_rule) ... ok
+test_b4_sparse_source_text_is_empty_without_evidence_text (test_prodbug_index_writers.B4SparseTests.test_b4_sparse_source_text_is_empty_without_evidence_text) ... ok
+test_b4_the_toc_row_copies_the_last_chunk_with_vectors_and_keeps_its_sparse (test_prodbug_index_writers.B4SparseTests.test_b4_the_toc_row_copies_the_last_chunk_with_vectors_and_keeps_its_sparse) ... ok
+test_b8_both_routes_go_through_the_helper (test_prodbug_index_writers.B8ChunkApiTests.test_b8_both_routes_go_through_the_helper) ... ok
+test_b8_markup_only_chunks_get_no_encode_and_no_vector_keys (test_prodbug_index_writers.B8ChunkApiTests.test_b8_markup_only_chunks_get_no_encode_and_no_vector_keys) ... ok
+test_b9_reencode_empties_without_evidence_text_and_never_recreates (test_prodbug_index_writers.B9MigrationTests.test_b9_reencode_empties_without_evidence_text_and_never_recreates) ... ok
+test_b9_verify_expects_no_sparse_vector_without_evidence_text (test_prodbug_index_writers.B9MigrationTests.test_b9_verify_expects_no_sparse_vector_without_evidence_text) ... ok
+test_b9b_lexical_backfill_stamps_only_the_marker_without_evidence_text (test_prodbug_index_writers.B9MigrationTests.test_b9b_lexical_backfill_stamps_only_the_marker_without_evidence_text) ... ok
+test_join_member_ocr_is_empty_or_has_evidence_text (test_prodbug_index_writers.ClassBTests.test_join_member_ocr_is_empty_or_has_evidence_text) ... ok
+test_json_content_always_has_evidence_text (test_prodbug_index_writers.ClassBTests.test_json_content_always_has_evidence_text) ... ok
+
+----------------------------------------------------------------------
+Ran 79 tests in 34.373s
+
+OK

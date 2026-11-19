@@ -279,10 +279,10 @@ class VendoredAssertionTests(unittest.TestCase):
                 stream.write("\n".join(lines))
             os.remove(os.path.join(tmp, "rag/utils/redis_conn.py"))
             failures = h.vendored_assertion_failures(tmp)
-            self.assertTrue(any("llm_service.py:348" in f for f in failures), failures)
-            self.assertTrue(any("llm_service.py:367" in f for f in failures), failures)
+            self.assertTrue(any("llm_service.py:349" in f for f in failures), failures)
+            self.assertTrue(any("llm_service.py:368" in f for f in failures), failures)
             self.assertTrue(any("redis_conn.py unreadable" in f for f in failures), failures)
-            self.assertFalse(any(":259" in f or ":265" in f for f in failures), failures)
+            self.assertFalse(any(":260" in f or ":266" in f for f in failures), failures)
         finally:
             shutil.rmtree(tmp)
 

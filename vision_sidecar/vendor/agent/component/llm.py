@@ -20,6 +20,7 @@ import os
 import re
 from collections.abc import AsyncGenerator
 from copy import deepcopy
+from contextlib import aclosing
 from functools import partial
 from typing import Any
 
@@ -407,8 +408,10 @@ class LLM(ComponentBase):
         stream_kwargs = {"images": self.imgs} if self.imgs else {}
         stream_kwargs.update(kwargs)
         stream = self.chat_mdl.async_chat_streamly_delta(msg[0]["content"], msg[1:], self._request_gen_conf(cites), **stream_kwargs)
-        async for _, value, _ in _stream_with_think_delta(stream, min_tokens=0):
-            yield value
+        # Invariant 245: a caller that stops early (a cancel, an error delta) closes the model stream at once.
+        async with aclosing(_stream_with_think_delta(stream, min_tokens=0)) as deltas:
+            async for _, value, _ in deltas:
+                yield value
 
     async def _stream_output_async(self, prompt, msg, cites: bool = False):
         msg_fit, fit_error = self.fit_messages(prompt, msg, self.chat_mdl.max_length)
@@ -427,20 +430,22 @@ class LLM(ComponentBase):
         extra_chat_kwargs = self._get_chat_template_kwargs()
         stream_kwargs.update(extra_chat_kwargs)
         stream = self.chat_mdl.async_chat_streamly_delta(msg_fit[0]["content"], msg_fit[1:], self._request_gen_conf(cites), **stream_kwargs)
-        async for _, ans, _ in _stream_with_think_delta(stream, min_tokens=0):
-            if self.check_if_canceled("LLM streaming"):
-                return
+        # Invariant 245: the returns below (a cancel, an error delta) close the model stream at once.
+        async with aclosing(_stream_with_think_delta(stream, min_tokens=0)) as deltas:
+            async for _, ans, _ in deltas:
+                if self.check_if_canceled("LLM streaming"):
+                    return
 
-            if ans.find("**ERROR**") >= 0:
-                if self.get_exception_default_value():
-                    self.set_output("content", self.get_exception_default_value())
-                    yield self.get_exception_default_value()
-                else:
-                    self.set_output("_ERROR", ans)
-                return
+                if ans.find("**ERROR**") >= 0:
+                    if self.get_exception_default_value():
+                        self.set_output("content", self.get_exception_default_value())
+                        yield self.get_exception_default_value()
+                    else:
+                        self.set_output("_ERROR", ans)
+                    return
 
-            answer += ans
-            yield ans
+                answer += ans
+                yield ans
 
         self.set_output("content", answer)
 

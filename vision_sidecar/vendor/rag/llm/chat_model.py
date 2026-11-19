@@ -14,6 +14,7 @@
 #  limitations under the License.
 #
 import asyncio
+from contextlib import aclosing, asynccontextmanager
 import json
 import logging
 import os
@@ -123,6 +124,72 @@ def stream_reply_error(error: Exception) -> Exception:
     return error
 
 
+def _stream_body_error(error: Exception, response) -> Exception:
+    """RC-212 (invariant 243): an error raised while an SDK stream's body is read, as the SDK raises it for a request.
+
+    The in-body ``error`` mapping keeps its status code (``stream_reply_error``). A transport failure of the body read
+    arrives as a bare httpx error, often with an empty message; it becomes the SDK's own ``APITimeoutError`` /
+    ``APIConnectionError``, as the request phase raises it, and is classified by that type. Anything else is
+    returned unchanged."""
+    if isinstance(error, openai.APIError):
+        return stream_reply_error(error)
+    if isinstance(error, httpx.TimeoutException):
+        return openai.APITimeoutError(request=response.response.request)
+    if isinstance(error, httpx.TransportError):
+        return openai.APIConnectionError(request=response.response.request)
+    return error
+
+
+async def _sdk_stream_chunks(response):
+    """The chunks of an SDK stream, with body-read errors converted by ``_stream_body_error``."""
+    try:
+        async for chunk in response:
+            yield chunk
+    except (openai.APIError, httpx.TransportError) as e:
+        converted = _stream_body_error(e, response)
+        if converted is e:
+            raise
+        raise converted from e
+
+
+def _transport_error_code(error: Exception) -> LLMErrorCode | None:
+    """The SDK's transport failure types, by type; None for anything else (invariant 243)."""
+    if isinstance(error, openai.APITimeoutError):
+        return LLMErrorCode.ERROR_TIMEOUT
+    if isinstance(error, openai.APIConnectionError):
+        return LLMErrorCode.ERROR_CONNECTION
+    return None
+
+
+async def _committing(stream, call: dict):
+    """Pass a stream through and mark ``call["committed"]`` at its first visible item, a non-empty string.
+
+    The marking runs before the item is handed on, so when the stream's own body later raises, the flag already
+    covers everything it yielded. Every caller hands it a fresh generator, which it closes when it stops
+    (invariant 245)."""
+    async with aclosing(stream):
+        async for item in stream:
+            if isinstance(item, str) and item:
+                call["committed"] = True
+            yield item
+
+
+async def _stream_give_up(model, error: Exception, attempt: int, committed: bool):
+    """RC-210 (invariant 243): the retry decision of a stream attempt that failed.
+
+    Before the call has committed anything (visible output, or a tool run), this is the model's ordinary retry policy
+    (``_exceptions_async``: None means retry). After, a retry would send the output again with nothing to retract it,
+    so the stream ends here with the envelope carrying the real class of the error (no MAX_RETRIES relabel: nothing
+    was retried)."""
+    if not committed:
+        return await model._exceptions_async(error, attempt)
+    logging.exception("stream failed after visible output; not retried (RC-210)")
+    msg = model._give_up_message(error, model._classify_error(error))
+    logging.error(f"stream giving up after output: {msg}")
+    report_liveness()
+    return msg
+
+
 def _text_tokens_of_history(history) -> int:
     """Tokens of the text parts of a chat history (image parts are not text and are not counted)."""
     total = 0
@@ -138,10 +205,18 @@ def _text_tokens_of_history(history) -> int:
 
 
 async def _close_stream(response) -> None:
-    """Close a provider stream in the frame that owns it (RC-144: deterministic, not at a later GC tick)."""
-    close = getattr(response, "close", None)
+    """Close a provider stream in the frame that owns it (RC-144: deterministic, not at a later GC tick).
+
+    ``aclose`` first (litellm's ``CustomStreamWrapper`` and google-genai streams have only that), then ``close`` (the
+    openai ``AsyncStream``). A failed close is traced, never raised; a cancellation propagates (invariant 245).
+
+    litellm's ``aclose`` runs shielded and catches ``BaseException``, so a cancel that lands during the close is consumed
+    there; it is raised again here, or the cancelled task would report success or retry (astra r1 F1)."""
+    close = getattr(response, "aclose", None) or getattr(response, "close", None)
     if close is None:
         return
+    task = asyncio.current_task()
+    cancels_before = task.cancelling() if task is not None else 0
     try:
         result = close()
         if asyncio.iscoroutine(result):
@@ -149,6 +224,19 @@ async def _close_stream(response) -> None:
     except Exception as exc:  # noqa: BLE001 - a failed close must not replace the answer
         logging.warning("closing the provider stream failed: %s", exc)
         trace_record("answer.stream_close_error", error=str(exc))
+    if task is not None and task.cancelling() > cancels_before:
+        raise asyncio.CancelledError()
+
+
+@asynccontextmanager
+async def _owned_stream(stream):
+    """Own a provider stream for one attempt, round or fallback: it is closed on every exit (exhaustion, an exception
+    before the retry handler yields, a consumer's close). Created by the caller, so a failed creation closes nothing
+    (invariant 245, RC-218)."""
+    try:
+        yield stream
+    finally:
+        await _close_stream(stream)
 
 
 def stop_on_repetition_supported(mdl, method: str) -> bool:
@@ -506,6 +594,10 @@ class Base(ABC):
     def _classify_error(self, error):
         if isinstance(error, ProviderReplyError) and (code := classify_provider_reply(error)) is not None:
             return code
+        # Invariant 243: the SDK's transport types decide by type, never by their message text. Base only: litellm's
+        # APIConnectionError subclasses the SDK's but is its catch-all, so LiteLLMBase keeps its keyword verdict.
+        if (code := _transport_error_code(error)) is not None:
+            return code
         error_str = str(error).lower()
 
         keywords_mapping = [
@@ -525,6 +617,9 @@ class Base(ABC):
                 return code
 
         return LLMErrorCode.ERROR_GENERIC
+
+    def _give_up_message(self, error, error_code) -> str:
+        return f"{ERROR_PREFIX}: {error_code} - {str(error)}"
 
     def _clean_conf(self, gen_conf):
         if "max_tokens" in gen_conf:
@@ -613,8 +708,8 @@ class Base(ABC):
             else:
                 if guard is not None and answer:
                     guard.finish(answer)
-        except openai.APIError as e:
-            converted = stream_reply_error(e)
+        except (openai.APIError, httpx.TransportError) as e:
+            converted = _stream_body_error(e, response)
             if converted is e:
                 raise
             raise converted from e
@@ -634,17 +729,22 @@ class Base(ABC):
         # Reset so a stale split from a previous call can't leak into this one.
         self.last_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 
+        # RC-210 (invariant 243): retried only while nothing visible has been sent.
+        committed = False
         for attempt in range(self.max_retries + 1):
             try:
-                async for delta_ans, tol in self._async_chat_streamly(history, gen_conf, **kwargs):
-                    ans = delta_ans
-                    total_tokens += tol
-                    yield ans
+                # Invariant 245: a consumer's close reaches the attempt (which closes its provider stream) at once.
+                async with aclosing(self._async_chat_streamly(history, gen_conf, **kwargs)) as attempt_stream:
+                    async for delta_ans, tol in attempt_stream:
+                        ans = delta_ans
+                        total_tokens += tol
+                        committed = committed or bool(ans)
+                        yield ans
 
                 yield total_tokens
                 return
             except Exception as e:
-                e = await self._exceptions_async(e, attempt)
+                e = await _stream_give_up(self, e, attempt, committed)
                 if e:
                     yield e
                     yield total_tokens
@@ -701,7 +801,7 @@ class Base(ABC):
             report_liveness()
             return None
 
-        msg = f"{ERROR_PREFIX}: {error_code} - {str(e)}"
+        msg = self._give_up_message(e, error_code)
         logging.error(f"async base giving up: {msg}")
         report_liveness()
         return msg
@@ -922,6 +1022,14 @@ class Base(ABC):
         assert False, "Shouldn't be here."
 
     async def async_chat_streamly_with_tools(self, system: str, history: list, gen_conf: dict | None = None):
+        # RC-210 (invariant 243): the retry inside runs only while the call has committed nothing.
+        call = {"committed": False}
+        # Invariant 245: a consumer's close reaches the retrying owner, which closes its provider stream.
+        async with aclosing(_committing(self._retrying_chat_streamly_with_tools(system, history, gen_conf, call), call)) as stream:
+            async for item in stream:
+                yield item
+
+    async def _retrying_chat_streamly_with_tools(self, system: str, history: list, gen_conf: dict | None, call: dict):
         gen_conf = dict(gen_conf or {})
         gen_conf = self._clean_conf(gen_conf)
         gen_conf, extra_request_kwargs = _apply_model_family_policies(
@@ -961,68 +1069,67 @@ class Base(ABC):
                     reasoning_start = False
                     logging.info(f"[Tool loop] Deciding what to do next (step {_round + 1}); available tools: {', '.join(t['function']['name'] for t in tools)}")
 
-                    response = await self.async_client.chat.completions.create(
-                        model=self.model_name, messages=history, stream=True, **self._tool_request_kwargs(tools), **gen_conf, **extra_request_kwargs
-                    )
-
                     final_tool_calls = {}
                     answer = ""
                     generated_text = ""
                     round_estimate = 0
                     round_usage = None
 
-                    async for resp in response:
-                        _u = usage_from_response(resp)
-                        if _u["total_tokens"]:
-                            round_usage = _u
+                    async with _owned_stream(await self.async_client.chat.completions.create(
+                        model=self.model_name, messages=history, stream=True, **self._tool_request_kwargs(tools), **gen_conf, **extra_request_kwargs
+                    )) as response:
+                        async for resp in _sdk_stream_chunks(response):
+                            _u = usage_from_response(resp)
+                            if _u["total_tokens"]:
+                                round_usage = _u
 
-                        if not hasattr(resp, "choices") or not resp.choices:
-                            continue
+                            if not hasattr(resp, "choices") or not resp.choices:
+                                continue
 
-                        delta = resp.choices[0].delta
+                            delta = resp.choices[0].delta
 
-                        if hasattr(delta, "tool_calls") and delta.tool_calls:
-                            for tool_call in delta.tool_calls:
-                                index = tool_call.index
-                                if index not in final_tool_calls:
-                                    if not tool_call.function.arguments:
-                                        tool_call.function.arguments = ""
-                                    final_tool_calls[index] = tool_call
-                                else:
-                                    final_tool_calls[index].function.arguments += tool_call.function.arguments or ""
-                            continue
+                            if hasattr(delta, "tool_calls") and delta.tool_calls:
+                                for tool_call in delta.tool_calls:
+                                    index = tool_call.index
+                                    if index not in final_tool_calls:
+                                        if not tool_call.function.arguments:
+                                            tool_call.function.arguments = ""
+                                        final_tool_calls[index] = tool_call
+                                    else:
+                                        final_tool_calls[index].function.arguments += tool_call.function.arguments or ""
+                                continue
 
-                        if not hasattr(delta, "content") or delta.content is None:
-                            delta.content = ""
+                            if not hasattr(delta, "content") or delta.content is None:
+                                delta.content = ""
 
-                        _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
-                        if _reasoning:
-                            generated_text += _reasoning
-                            if not reasoning_start:
-                                reasoning_start = True
-                                yield "<think>"
-                            yield _reasoning
-                            if delta.content:
-                                reasoning_start = False
-                                yield "</think>"
+                            _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                            if _reasoning:
+                                generated_text += _reasoning
+                                if not reasoning_start:
+                                    reasoning_start = True
+                                    yield "<think>"
+                                yield _reasoning
+                                if delta.content:
+                                    reasoning_start = False
+                                    yield "</think>"
+                                    answer += delta.content
+                                    yield delta.content
+                            else:
+                                if reasoning_start and delta.content:
+                                    reasoning_start = False
+                                    yield "</think>"
                                 answer += delta.content
                                 yield delta.content
-                        else:
-                            if reasoning_start and delta.content:
-                                reasoning_start = False
-                                yield "</think>"
-                            answer += delta.content
-                            yield delta.content
 
-                        if not _u["total_tokens"]:
-                            round_estimate += num_tokens_from_string(delta.content)
+                            if not _u["total_tokens"]:
+                                round_estimate += num_tokens_from_string(delta.content)
 
-                        finish_reason = getattr(resp.choices[0], "finish_reason", "")
-                        if finish_reason == "length":
-                            if reasoning_start:
-                                reasoning_start = False
-                                yield "</think>"
-                            yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
+                            finish_reason = getattr(resp.choices[0], "finish_reason", "")
+                            if finish_reason == "length":
+                                if reasoning_start:
+                                    reasoning_start = False
+                                    yield "</think>"
+                                yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
 
                     if reasoning_start:
                         yield "</think>"
@@ -1061,6 +1168,8 @@ class Base(ABC):
                         yield "<think>"
                         yield f"Running the {tc.function.name} tool..."
                         yield "</think>"
+                    # A tool's effects cannot be taken back: no retry may run it again (invariant 243).
+                    call["committed"] = call["committed"] or bool(tcs)
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
 
                     terminal_answer = _terminal_tool_answer(self, results)
@@ -1076,36 +1185,35 @@ class Base(ABC):
                 logging.warning(f"Exceed max rounds: {self.max_rounds}")
                 history.append({"role": "user", "content": f"Exceed max rounds: {self.max_rounds}"})
 
-                response = await self.async_client.chat.completions.create(
+                fb_estimate = 0
+                fb_usage = None
+                async with _owned_stream(await self.async_client.chat.completions.create(
                     model=self.model_name,
                     messages=history,
                     stream=True,
                     **self._tool_request_kwargs(tools),
                     **gen_conf,
                     **extra_request_kwargs,
-                )
-
-                fb_estimate = 0
-                fb_usage = None
-                async for resp in response:
-                    _u = usage_from_response(resp)
-                    if _u["total_tokens"]:
-                        fb_usage = _u
-                    if not hasattr(resp, "choices") or not resp.choices:
-                        continue
-                    delta = resp.choices[0].delta
-                    if not hasattr(delta, "content") or delta.content is None:
-                        continue
-                    if not _u["total_tokens"]:
-                        fb_estimate += num_tokens_from_string(delta.content)
-                    yield delta.content
+                )) as response:
+                    async for resp in _sdk_stream_chunks(response):
+                        _u = usage_from_response(resp)
+                        if _u["total_tokens"]:
+                            fb_usage = _u
+                        if not hasattr(resp, "choices") or not resp.choices:
+                            continue
+                        delta = resp.choices[0].delta
+                        if not hasattr(delta, "content") or delta.content is None:
+                            continue
+                        if not _u["total_tokens"]:
+                            fb_estimate += num_tokens_from_string(delta.content)
+                        yield delta.content
 
                 _commit_round(fb_usage, fb_estimate)
                 yield total_tokens
                 return
 
             except Exception as e:
-                e = await self._exceptions_async(e, attempt)
+                e = await _stream_give_up(self, e, attempt, call["committed"])
                 if e:
                     logging.error(f"async_chat_streamly failed: {e}")
                     yield e
@@ -1199,18 +1307,14 @@ class Base(ABC):
                     answer += text
                     if guard.feed(answer):
                         break
-        except openai.APIError as e:
-            converted = stream_reply_error(e)
+        # Code review F2: the non-stream call read its body inside the SDK, which raised these as
+        # APITimeoutError/APIConnectionError (retried by async_chat); read here they arrive as bare httpx errors with
+        # an empty message. `_stream_body_error` (invariant 243) converts them, and the in-body error mapping.
+        except (openai.APIError, httpx.TransportError) as e:
+            converted = _stream_body_error(e, response)
             if converted is e:
                 raise
             raise converted from e
-        # Code review F2: the non-stream call read its body inside the SDK, which raised these as
-        # APITimeoutError/APIConnectionError (retried by async_chat); read here they arrive as bare httpx errors with
-        # an empty message, which the keyword classifier would call GENERIC (not retried).
-        except httpx.TimeoutException as e:
-            raise openai.APITimeoutError(request=response.response.request) from e
-        except httpx.TransportError as e:
-            raise openai.APIConnectionError(request=response.response.request) from e
         finally:
             await _close_stream(response)
 
@@ -2210,8 +2314,9 @@ class GoogleChat(Base):
 
     async def _async_chat_streamly(self, history, gen_conf, **kwargs):
         if "claude" in self.model_name:
-            async for delta_ans, tol in super()._async_chat_streamly(history, gen_conf, **kwargs):
-                yield delta_ans, tol
+            async with aclosing(super()._async_chat_streamly(history, gen_conf, **kwargs)) as inner:  # invariant 245
+                async for delta_ans, tol in inner:
+                    yield delta_ans, tol
             return
 
         gen_conf = dict(gen_conf or {})
@@ -2246,15 +2351,16 @@ class GoogleChat(Base):
             role = "model" if item["role"] == "assistant" else item["role"]
             contents.append(Content(role=role, parts=[Part(text=item["content"])]))
 
-        stream = await self.client.aio.models.generate_content_stream(
+        # Invariant 245: closed by this frame on every exit; the SDK's own generators then finish its HTTP close.
+        async with _owned_stream(await self.client.aio.models.generate_content_stream(
             model=self.model_name,
             contents=contents,
             config=config,
-        )
-        async for chunk in stream:
-            text = chunk.text
-            if text:
-                yield text, num_tokens_from_string(text)
+        )) as stream:
+            async for chunk in stream:
+                text = chunk.text
+                if text:
+                    yield text, num_tokens_from_string(text)
 
 
 class TokenPonyChat(Base):
@@ -2501,6 +2607,13 @@ class LiteLLMBase(ABC):
 
         return LLMErrorCode.ERROR_GENERIC
 
+    def _give_up_message(self, error, error_code) -> str:
+        error_detail = str(error)
+        if self.provider == SupportedLiteLLMProvider.Nvidia and "function" in error_detail.lower() and "not found for account" in error_detail.lower():
+            model_name = self.model_name.removeprefix(self.prefix)
+            error_detail = f"NVIDIA hosted endpoint '{model_name}' is unavailable or deprecated; refresh the provider model list and select an active Free Endpoint. Original error: {error_detail}"
+        return f"{ERROR_PREFIX}: {error_code} - {error_detail}"
+
     def _clean_conf(self, gen_conf):
         """Copy and filter generation settings before final request construction."""
         gen_conf = deepcopy(gen_conf) if gen_conf else {}
@@ -2590,6 +2703,14 @@ class LiteLLMBase(ABC):
         assert False, "Shouldn't be here."
 
     async def async_chat_streamly(self, system, history, gen_conf, **kwargs):
+        # RC-210 (invariant 243): the retry inside runs only while nothing visible has been sent.
+        call = {"committed": False}
+        # Invariant 245: a consumer's close reaches the retrying owner, which closes its provider stream.
+        async with aclosing(_committing(self._retrying_chat_streamly(system, history, gen_conf, call, **kwargs), call)) as stream:
+            async for item in stream:
+                yield item
+
+    async def _retrying_chat_streamly(self, system, history, gen_conf, call, **kwargs):
         if system and history and history[0].get("role") != "system":
             history.insert(0, {"role": "system", "content": system})
         logging.debug("[HISTORY STREAMLY]" + json.dumps(history, ensure_ascii=False, indent=4))
@@ -2611,71 +2732,73 @@ class LiteLLMBase(ABC):
 
         for attempt in range(self.max_retries + 1):
             try:
-                stream = await litellm.acompletion(
+                # RC-218 (invariant 245): litellm never closes its stream on an error; this frame does, on every exit.
+                async with _owned_stream(await litellm.acompletion(
                     **completion_args,
                     drop_params=True,
                     timeout=self.timeout,
-                )
+                )) as stream:
+                    async for resp in stream:
+                        # Authoritative usage may arrive on a usage-only final chunk that
+                        # carries no choices (OpenAI/OpenRouter with include_usage). Read it
+                        # before the choices guard so the prompt/completion split is captured.
+                        _usage = usage_from_response(resp)
+                        if _usage["total_tokens"]:
+                            total_tokens = _usage["total_tokens"]
+                            self.last_usage = _usage
 
-                async for resp in stream:
-                    # Authoritative usage may arrive on a usage-only final chunk that
-                    # carries no choices (OpenAI/OpenRouter with include_usage). Read it
-                    # before the choices guard so the prompt/completion split is captured.
-                    _usage = usage_from_response(resp)
-                    if _usage["total_tokens"]:
-                        total_tokens = _usage["total_tokens"]
-                        self.last_usage = _usage
+                        if not hasattr(resp, "choices") or not resp.choices:
+                            continue
 
-                    if not hasattr(resp, "choices") or not resp.choices:
-                        continue
+                        delta = resp.choices[0].delta
+                        if not hasattr(delta, "content") or delta.content is None:
+                            delta.content = ""
 
-                    delta = resp.choices[0].delta
-                    if not hasattr(delta, "content") or delta.content is None:
-                        delta.content = ""
+                        _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                        if kwargs.get("with_reasoning", True) and _reasoning:
+                            if not reasoning_start:
+                                reasoning_start = True
+                                yield "<think>"
+                            yield _reasoning
+                            generated_text += _reasoning
+                            if delta.content:
+                                reasoning_start = False
+                                yield "</think>"
+                                yield delta.content
+                                answer += delta.content
+                                generated_text += delta.content
+                            if getattr(resp.choices[0], "finish_reason", "") == "length":
+                                if reasoning_start:
+                                    reasoning_start = False
+                                    yield "</think>"
+                                yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
+                            continue
+                        else:
+                            if reasoning_start and delta.content:
+                                reasoning_start = False
+                                yield "</think>"
+                            ans = delta.content
+                            answer += ans
 
-                    _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
-                    if kwargs.get("with_reasoning", True) and _reasoning:
-                        if not reasoning_start:
-                            reasoning_start = True
-                            yield "<think>"
-                        yield _reasoning
-                        generated_text += _reasoning
-                        if delta.content:
-                            reasoning_start = False
-                            yield "</think>"
-                            yield delta.content
-                            answer += delta.content
-                            generated_text += delta.content
-                        if getattr(resp.choices[0], "finish_reason", "") == "length":
+                        if not _usage["total_tokens"]:
+                            # No authoritative usage yet: keep a running estimate as fallback.
+                            total_tokens += num_tokens_from_string(delta.content)
+
+                        finish_reason = resp.choices[0].finish_reason if hasattr(resp.choices[0], "finish_reason") else ""
+                        yield ans
+                        if finish_reason == "length":
                             if reasoning_start:
                                 reasoning_start = False
                                 yield "</think>"
-                            yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
-                        continue
-                    else:
-                        if reasoning_start and delta.content:
-                            reasoning_start = False
-                            yield "</think>"
-                        ans = delta.content
-                        answer += ans
-
-                    if not _usage["total_tokens"]:
-                        # No authoritative usage yet: keep a running estimate as fallback.
-                        total_tokens += num_tokens_from_string(delta.content)
-
-                    finish_reason = resp.choices[0].finish_reason if hasattr(resp.choices[0], "finish_reason") else ""
-                    yield ans
-                    if finish_reason == "length":
-                        if reasoning_start:
-                            reasoning_start = False
-                            yield "</think>"
-                        yield LENGTH_NOTIFICATION_CN if is_chinese(answer) else LENGTH_NOTIFICATION_EN
+                            yield LENGTH_NOTIFICATION_CN if is_chinese(answer) else LENGTH_NOTIFICATION_EN
                 if reasoning_start:
                     yield "</think>"
                 yield total_tokens
                 return
             except Exception as e:
-                e = await self._exceptions_async(e, attempt)
+                # The attempt's state (answer, reasoning_start, generated_text) only changes along with a visible
+                # yield, so an attempt that may be retried left it as the call began.
+                e = await _stream_give_up(self, e, attempt, call["committed"])
                 if e:
                     yield e
                     yield total_tokens
@@ -2711,11 +2834,7 @@ class LiteLLMBase(ABC):
             await asyncio.sleep(delay)
             report_liveness()
             return None
-        error_detail = str(e)
-        if self.provider == SupportedLiteLLMProvider.Nvidia and "function" in error_detail.lower() and "not found for account" in error_detail.lower():
-            model_name = self.model_name.removeprefix(self.prefix)
-            error_detail = f"NVIDIA hosted endpoint '{model_name}' is unavailable or deprecated; refresh the provider model list and select an active Free Endpoint. Original error: {error_detail}"
-        msg = f"{ERROR_PREFIX}: {error_code} - {error_detail}"
+        msg = self._give_up_message(e, error_code)
         logging.error(f"async_chat_streamly giving up: {msg}")
         report_liveness()
         return msg
@@ -2932,6 +3051,14 @@ class LiteLLMBase(ABC):
         assert False, "Shouldn't be here."
 
     async def async_chat_streamly_with_tools(self, system: str, history: list, gen_conf: dict | None = None):
+        # RC-210 (invariant 243): the retry inside runs only while the call has committed nothing.
+        call = {"committed": False}
+        # Invariant 245: a consumer's close reaches the retrying owner, which closes its provider stream.
+        async with aclosing(_committing(self._retrying_chat_streamly_with_tools(system, history, gen_conf, call), call)) as stream:
+            async for item in stream:
+                yield item
+
+    async def _retrying_chat_streamly_with_tools(self, system: str, history: list, gen_conf: dict | None, call: dict):
         gen_conf = dict(gen_conf or {})
         gen_conf = self._clean_conf(gen_conf)
         tools = self.tools
@@ -2967,12 +3094,6 @@ class LiteLLMBase(ABC):
                     completion_args = self._construct_completion_args(history=history, stream=True, tools=True, **gen_conf)
                     # Request authoritative usage on the final streaming chunk.
                     completion_args.setdefault("stream_options", {})["include_usage"] = True
-                    response = await litellm.acompletion(
-                        **completion_args,
-                        drop_params=True,
-                        timeout=self.timeout,
-                    )
-
                     final_tool_calls = {}
                     answer = ""
                     generated_text = ""
@@ -2982,72 +3103,78 @@ class LiteLLMBase(ABC):
                     # leak into content split across deltas; None for others.
                     _sanitizer = self._content_stream_sanitizer()
 
-                    async for resp in response:
-                        # Usage-only final chunk may carry no choices — read it first.
-                        _u = usage_from_response(resp)
-                        if _u["total_tokens"]:
-                            round_usage = _u
+                    # RC-218 (invariant 245): this frame closes the round's stream on every exit.
+                    async with _owned_stream(await litellm.acompletion(
+                        **completion_args,
+                        drop_params=True,
+                        timeout=self.timeout,
+                    )) as response:
+                        async for resp in response:
+                            # Usage-only final chunk may carry no choices — read it first.
+                            _u = usage_from_response(resp)
+                            if _u["total_tokens"]:
+                                round_usage = _u
 
-                        if not hasattr(resp, "choices") or not resp.choices:
-                            continue
+                            if not hasattr(resp, "choices") or not resp.choices:
+                                continue
 
-                        delta = resp.choices[0].delta
+                            delta = resp.choices[0].delta
 
-                        if hasattr(delta, "tool_calls") and delta.tool_calls:
-                            for tool_call in delta.tool_calls:
-                                index = tool_call.index
-                                if index not in final_tool_calls:
-                                    if not tool_call.function.arguments:
-                                        tool_call.function.arguments = ""
-                                    final_tool_calls[index] = tool_call
-                                else:
-                                    final_tool_calls[index].function.arguments += tool_call.function.arguments or ""
-                            continue
+                            if hasattr(delta, "tool_calls") and delta.tool_calls:
+                                for tool_call in delta.tool_calls:
+                                    index = tool_call.index
+                                    if index not in final_tool_calls:
+                                        if not tool_call.function.arguments:
+                                            tool_call.function.arguments = ""
+                                        final_tool_calls[index] = tool_call
+                                    else:
+                                        final_tool_calls[index].function.arguments += tool_call.function.arguments or ""
+                                continue
 
-                        if not hasattr(delta, "content") or delta.content is None:
-                            delta.content = ""
+                            if not hasattr(delta, "content") or delta.content is None:
+                                delta.content = ""
 
-                        _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
-                        if _reasoning:
-                            generated_text += _reasoning
-                            if self._need_reasoning_content_back():
-                                reasoning_content += _reasoning
-                            if not reasoning_start:
-                                reasoning_start = True
-                                yield "<think>"
-                            yield _reasoning
-                            if delta.content:
-                                reasoning_start = False
-                                yield "</think>"
+                            _reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                            if _reasoning:
+                                generated_text += _reasoning
+                                if self._need_reasoning_content_back():
+                                    reasoning_content += _reasoning
+                                if not reasoning_start:
+                                    reasoning_start = True
+                                    yield "<think>"
+                                yield _reasoning
+                                if delta.content:
+                                    reasoning_start = False
+                                    yield "</think>"
+                                    answer += delta.content
+                                    generated_text += delta.content
+                                    if _sanitizer is not None:
+                                        emitted = _sanitizer.feed(delta.content)
+                                        if emitted:
+                                            yield emitted
+                                    else:
+                                        yield delta.content
+                            else:
+                                if reasoning_start and delta.content:
+                                    reasoning_start = False
+                                    yield "</think>"
                                 answer += delta.content
-                                generated_text += delta.content
                                 if _sanitizer is not None:
                                     emitted = _sanitizer.feed(delta.content)
                                     if emitted:
                                         yield emitted
                                 else:
                                     yield delta.content
-                        else:
-                            if reasoning_start and delta.content:
-                                reasoning_start = False
-                                yield "</think>"
-                            answer += delta.content
-                            if _sanitizer is not None:
-                                emitted = _sanitizer.feed(delta.content)
-                                if emitted:
-                                    yield emitted
-                            else:
-                                yield delta.content
 
-                        if not _u["total_tokens"]:
-                            round_estimate += num_tokens_from_string(delta.content)
+                            if not _u["total_tokens"]:
+                                round_estimate += num_tokens_from_string(delta.content)
 
-                        finish_reason = getattr(resp.choices[0], "finish_reason", "")
-                        if finish_reason == "length":
-                            if reasoning_start:
-                                reasoning_start = False
-                                yield "</think>"
-                            yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
+                            finish_reason = getattr(resp.choices[0], "finish_reason", "")
+                            if finish_reason == "length":
+                                if reasoning_start:
+                                    reasoning_start = False
+                                    yield "</think>"
+                                yield LENGTH_NOTIFICATION_CN if is_chinese(answer or generated_text) else LENGTH_NOTIFICATION_EN
 
                     if reasoning_start:
                         yield "</think>"
@@ -3091,6 +3218,8 @@ class LiteLLMBase(ABC):
                         yield "<think>"
                         yield f"Running the {tc.function.name} tool..."
                         yield "</think>"
+                    # A tool's effects cannot be taken back: no retry may run it again (invariant 243).
+                    call["committed"] = call["committed"] or bool(tcs)
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
 
                     terminal_answer = _terminal_tool_answer(self, results)
@@ -3112,33 +3241,32 @@ class LiteLLMBase(ABC):
 
                 completion_args = self._construct_completion_args(history=history, stream=True, tools=True, **gen_conf)
                 completion_args.setdefault("stream_options", {})["include_usage"] = True
-                response = await litellm.acompletion(
+                fb_usage = None
+                fb_estimate = 0
+                async with _owned_stream(await litellm.acompletion(
                     **completion_args,
                     drop_params=True,
                     timeout=self.timeout,
-                )
-
-                fb_usage = None
-                fb_estimate = 0
-                async for resp in response:
-                    _u = usage_from_response(resp)
-                    if _u["total_tokens"]:
-                        fb_usage = _u
-                    if not hasattr(resp, "choices") or not resp.choices:
-                        continue
-                    delta = resp.choices[0].delta
-                    if not hasattr(delta, "content") or delta.content is None:
-                        continue
-                    if not _u["total_tokens"]:
-                        fb_estimate += num_tokens_from_string(delta.content)
-                    yield delta.content
+                )) as response:
+                    async for resp in response:
+                        _u = usage_from_response(resp)
+                        if _u["total_tokens"]:
+                            fb_usage = _u
+                        if not hasattr(resp, "choices") or not resp.choices:
+                            continue
+                        delta = resp.choices[0].delta
+                        if not hasattr(delta, "content") or delta.content is None:
+                            continue
+                        if not _u["total_tokens"]:
+                            fb_estimate += num_tokens_from_string(delta.content)
+                        yield delta.content
 
                 _commit_round(fb_usage, fb_estimate)
                 yield total_tokens
                 return
 
             except Exception as e:
-                e = await self._exceptions_async(e, attempt)
+                e = await _stream_give_up(self, e, attempt, call["committed"])
                 if e:
                     yield e
                     yield total_tokens

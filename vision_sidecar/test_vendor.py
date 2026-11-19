@@ -19,6 +19,9 @@ RC135_COMMIT = "20f1a44f6ec4763abce955b5fe8349f37ab953a8"
 RC144_COMMIT = "488e7379ca3101a80f0790d9bd8e33e500ca6735"
 # RC-224 (fork invariant 246): referenced answers keep their paragraph breaks (audits/rc224_vendor_20261119/)
 RC224_COMMIT = "3aad236e8a8ac00a1caf285d2b42f11b8c697169"
+# RC-210/212 and RC-211/218 (fork invariants 243, 245): a stream is retried only before visible output, and every
+# provider stream is closed by its owner (audits/rc211_vendor_20261119/)
+RC211_COMMIT = "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -140,7 +143,7 @@ class VendorTests(unittest.TestCase):
         "api/db/services/citation_attribution.py": (
             RC144_COMMIT, "4713c2a7738c3ff9b85b1de191c35e46c76c089b5d34050c69b526a8bb053db4"),
         "api/db/services/dialog_service.py": (
-            RC144_COMMIT, "2baa8fbbe9579864c8cd3ced188a8e2e20a217fb401eb43186fad665653ec58f"),
+            RC211_COMMIT, "4f7eea6d57a6334b82782972848288d05acfafc8283307faa2943e68bdc7325a"),
         "api/db/services/evidence_units.py": (
             RC144_COMMIT, "e7450743564002bfced2088c23969860eb9c27d629c5ab0a9fadc994e3fa2656"),
         "api/db/services/follow_up.py": (
@@ -150,7 +153,7 @@ class VendorTests(unittest.TestCase):
         "api/db/services/grounding_waves.py": (
             RC144_COMMIT, "5148e6ac651c7647ea7d8cce3020562535364c8d435a4a81fc065b30e2f45592"),
         "api/db/services/llm_service.py": (
-            RC144_COMMIT, "6db8166dfc32bbdaafeb5a7ec3002ebe7273748f2d42fe249f529641df783ef9"),
+            RC211_COMMIT, "a9ce0495ef79813196ae5de98677a8f4f779bda8e40eb71c5d9ed60f8873877b"),
         "api/db/services/section_evidence.py": (
             RC144_COMMIT, "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"),
         "api/db/services/vision_pipeline.py": (
@@ -162,7 +165,7 @@ class VendorTests(unittest.TestCase):
         "common/token_utils.py": (
             RC144_COMMIT, "a9d361b6f0438bb499e2f50aac7c1cadc0e657f40efc20dbb803845152c417f4"),
         "rag/llm/chat_model.py": (
-            RC144_COMMIT, "17190ab8fbe20e79ece3949f6604265406beeec5a88166b1908a7de4fab91f2c"),
+            RC211_COMMIT, "53625afa0a5c50491d5324c399c757c483ca859a105a2c1c479e984257241c31"),
         "rag/prompts/generator.py": (
             RC144_COMMIT, "03db47c0188e8c3e39f80318af7d2b82db1227fd6f46651cf029f4929da17ce3"),
         "rag/prompts/grounder_unit_locator.md": (
@@ -266,6 +269,22 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "1c3ade577c2d4bbb67acc1b605703f7701def7e3d06671053af984d45f765455"),
         "test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py": (
             RC224_COMMIT, "35559fc4dbf91d180963ac60bf3e878a2d1ead8f4c7b29000189d45566d294ca"),
+        "agent/component/agent_with_tools.py": (
+            RC211_COMMIT, "680ccb7201096cb0f3e3405b9071589444575cf699e65db7472259a612d71744"),
+        "agent/component/llm.py": (
+            RC211_COMMIT, "79a7fa96253e9640495d280146d6709be583fe237b3d9cb5d2ba133cee5fbd42"),
+        "agent/component/message.py": (
+            RC211_COMMIT, "99af6c247a6d9f6e6269fef58d1e5d80de3dd988586f5c00d461da9de0345446"),
+        "api/apps/services/provider_api_service.py": (
+            RC211_COMMIT, "461a2f7cbf1c8a1d190a1367c4c0b37659662ce5270d5c585d7680a368454227"),
+        "rag/advanced_rag/harness/stats.py": (
+            RC211_COMMIT, "2e01d9e204ef93a92b7dd778a20896a0260467c5a801e14dd09a72f5858fc068"),
+        "test/unit_test/agent/component/test_stream_close_rc211.py": (
+            RC211_COMMIT, "511a34fe49f970fa512c43b823bc3ea676845a3095c4fc38b1640686c81fe044"),
+        "test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py": (
+            RC211_COMMIT, "e47f38cd60eab0687eb0ff94469f95b7edbf3f55d3b3fa06ddd75eda5160ec10"),
+        "test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py": (
+            RC211_COMMIT, "3d19a102d5af5a0da965124d188762aa4d220d7089466905f4b81db4431fda7f"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

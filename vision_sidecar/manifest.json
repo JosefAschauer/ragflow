@@ -443,9 +443,9 @@
       "sha256": "5c5a0747da44acd02e93fee7df7106947991c4d6ed1e52a24b3b7927ea328a55"
     },
     "agent/component/agent_with_tools.py": {
-      "bytes": 18290,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "51ecd622d550caa8f13d3e65434748c6f2e7377a9e90d05e15b9c9ddfcdf79a5"
+      "bytes": 18731,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "680ccb7201096cb0f3e3405b9071589444575cf699e65db7472259a612d71744"
     },
     "agent/component/base.py": {
       "bytes": 29351,
@@ -513,9 +513,9 @@
       "sha256": "c5df50410173844f5e12839b4b858ddfe3b8de6b8787b001c5d13cdf6029e4b5"
     },
     "agent/component/llm.py": {
-      "bytes": 23921,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "12a8f1610d0f61f110ceb53d92ec72a5e7af47357f068f018a36308d3beb67bb"
+      "bytes": 24316,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "79a7fa96253e9640495d280146d6709be583fe237b3d9cb5d2ba133cee5fbd42"
     },
     "agent/component/loop.py": {
       "bytes": 3536,
@@ -528,9 +528,9 @@
       "sha256": "8dcd1d3103bdfccae9db205fc56bed42b609842bddbbe07344bdc945b4288422"
     },
     "agent/component/message.py": {
-      "bytes": 25198,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "7a266ffcf13d30c6cd919f3e6d8421961b3f29d2c4c0a45144f435b26275f6bf"
+      "bytes": 25372,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "99af6c247a6d9f6e6269fef58d1e5d80de3dd988586f5c00d461da9de0345446"
     },
     "agent/component/string_transform.py": {
       "bytes": 3711,
@@ -1036,9 +1036,9 @@
       "sha256": "d0286027114152f7214c302a387d7db8d307ed76888de2d6a1ff498915aee2f1"
     },
     "api/apps/services/provider_api_service.py": {
-      "bytes": 87026,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "6cf0ca6fcf9f173afdbc61789409849d6c29915fd2ba3a320e43e61a12459a1c"
+      "bytes": 87236,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "461a2f7cbf1c8a1d190a1367c4c0b37659662ce5270d5c585d7680a368454227"
     },
     "api/apps/services/structure_graph_common.py": {
       "bytes": 26114,
@@ -1311,9 +1311,9 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 299417,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "2baa8fbbe9579864c8cd3ced188a8e2e20a217fb401eb43186fad665653ec58f"
+      "bytes": 300387,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "4f7eea6d57a6334b82782972848288d05acfafc8283307faa2943e68bdc7325a"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -1396,9 +1396,9 @@
       "sha256": "7876a0a6d938236969f47e50409637a5e0d43c9eebd59f2b0061d295b4728b3d"
     },
     "api/db/services/llm_service.py": {
-      "bytes": 35077,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "6db8166dfc32bbdaafeb5a7ec3002ebe7273748f2d42fe249f529641df783ef9"
+      "bytes": 35617,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "a9ce0495ef79813196ae5de98677a8f4f779bda8e40eb71c5d9ed60f8873877b"
     },
     "api/db/services/mcp_server_service.py": {
       "bytes": 3329,
@@ -2675,9 +2675,9 @@
       "sha256": "f06a7403961eb14a1709cd1f13424418d692956c4e79a0d0fecc95ce83f6f805"
     },
     "rag/advanced_rag/harness/stats.py": {
-      "bytes": 19444,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "1fec7e15bc3bfe7ba57a7ba00a434b2eac8cdaf4f49a782a492ce9b735bbe274"
+      "bytes": 19712,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "2e01d9e204ef93a92b7dd778a20896a0260467c5a801e14dd09a72f5858fc068"
     },
     "rag/advanced_rag/harness/structure_qa.py": {
       "bytes": 4547,
@@ -3198,9 +3198,9 @@
       "sha256": "0ef805440a17558f2087ab9d7864a2e4eafa68f3920bbc15c8cd3db46109ce8d"
     },
     "rag/llm/chat_model.py": {
-      "bytes": 149596,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "17190ab8fbe20e79ece3949f6604265406beeec5a88166b1908a7de4fab91f2c"
+      "bytes": 158195,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "53625afa0a5c50491d5324c399c757c483ca859a105a2c1c479e984257241c31"
     },
     "rag/llm/cv_model.py": {
       "bytes": 63847,
@@ -4396,6 +4396,11 @@
       "bytes": 3705,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "444ebabdeaceee3f06f4fda1fb731765a93cdd5d9d4a64ace1689a94d7f09837"
+    },
+    "test/unit_test/agent/component/test_stream_close_rc211.py": {
+      "bytes": 7936,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "511a34fe49f970fa512c43b823bc3ea676845a3095c4fc38b1640686c81fe044"
     },
     "test/unit_test/agent/component/test_switch.py": {
       "bytes": 2519,
@@ -6122,6 +6127,16 @@
       "bytes": 16356,
       "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
       "sha256": "4223ae01c2567ff9c80d52426d6ad8c8861d7af4c701d57c8c05f17ce6152250"
+    },
+    "test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py": {
+      "bytes": 16543,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "e47f38cd60eab0687eb0ff94469f95b7edbf3f55d3b3fa06ddd75eda5160ec10"
+    },
+    "test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py": {
+      "bytes": 17472,
+      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
+      "sha256": "3d19a102d5af5a0da965124d188762aa4d220d7089466905f4b81db4431fda7f"
     },
     "test/unit_test/rag/llm/test_chat_model_reasoning_stream.py": {
       "bytes": 5187,

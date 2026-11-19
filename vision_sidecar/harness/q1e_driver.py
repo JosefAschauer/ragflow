@@ -3640,7 +3640,7 @@ def deviation_rows(cases, merged, usage, lab_digest, pre_p1, env_record, step0):
                      "harness_usage_calls": usage["calls"], "harness_usage_sites": usage["sites"],
                      "lab_d_after_equals_d_before": lab_ok,
                      "reason": "the provider-instance config carries no id (tenant_model_service.py:580-607), so "
-                               "llm_service.py:348 never writes"})
+                               "llm_service.py:349 never writes"})
     fq = merged["fq16"]
     counts = {}
     for r in fq:

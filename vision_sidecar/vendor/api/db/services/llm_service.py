@@ -19,6 +19,7 @@ import logging
 import queue
 import re
 import threading
+from contextlib import aclosing
 from functools import partial
 from typing import Generator
 
@@ -691,20 +692,23 @@ class LLMBundle(LLM4Tenant):
             use_kwargs = self._clean_param(chat_partial, **kwargs)
             self._reset_last_usage()
             try:
-                async for txt in chat_partial(**use_kwargs):
-                    if isinstance(txt, int):
-                        total_tokens = txt
-                        break
+                # Invariant 245: the model stream is closed when this generator stops (the sentinel break, a consumer's
+                # close), inside the try so a close-time error still ends the generation (invariant 189).
+                async with aclosing(chat_partial(**use_kwargs)) as model_stream:
+                    async for txt in model_stream:
+                        if isinstance(txt, int):
+                            total_tokens = txt
+                            break
 
-                    if txt.endswith("</think>") and ans.endswith("</think>"):
-                        ans = ans[: -len("</think>")]
+                        if txt.endswith("</think>") and ans.endswith("</think>"):
+                            ans = ans[: -len("</think>")]
 
-                    if not self.verbose_tool_use:
-                        txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
+                        if not self.verbose_tool_use:
+                            txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
 
-                    ans += txt
-                    report_liveness()  # invariant 199: a stream the relay does not see still shows progress
-                    yield ans
+                        ans += txt
+                        report_liveness()  # invariant 199: a stream the relay does not see still shows progress
+                        yield ans
             # BaseException: a cancelled or closed stream (GeneratorExit at the yield) must
             # end its generation too (invariant 189).
             except BaseException as e:
@@ -755,20 +759,22 @@ class LLMBundle(LLM4Tenant):
             use_kwargs = self._clean_param(chat_partial, **kwargs)
             self._reset_last_usage()
             try:
-                async for txt in chat_partial(**use_kwargs):
-                    if isinstance(txt, int):
-                        total_tokens = txt
-                        break
+                # Invariant 245: as in async_chat_streamly.
+                async with aclosing(chat_partial(**use_kwargs)) as model_stream:
+                    async for txt in model_stream:
+                        if isinstance(txt, int):
+                            total_tokens = txt
+                            break
 
-                    if txt.endswith("</think>") and ans.endswith("</think>"):
-                        ans = ans[: -len("</think>")]
+                        if txt.endswith("</think>") and ans.endswith("</think>"):
+                            ans = ans[: -len("</think>")]
 
-                    if not self.verbose_tool_use:
-                        txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
+                        if not self.verbose_tool_use:
+                            txt = re.sub(r"<tool_call>.*?</tool_call>", "", txt, flags=re.DOTALL)
 
-                    ans += txt
-                    report_liveness()  # invariant 199: a stream the relay does not see still shows progress
-                    yield txt
+                        ans += txt
+                        report_liveness()  # invariant 199: a stream the relay does not see still shows progress
+                        yield txt
             # BaseException: a cancelled or closed stream (GeneratorExit at the yield) must
             # end its generation too (invariant 189).
             except BaseException as e:

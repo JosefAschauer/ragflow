@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+from contextlib import aclosing
 from copy import deepcopy
 from functools import partial
 from timeit import default_timer as timer
@@ -314,22 +315,24 @@ class Agent(LLM, ToolBase):
         answer = ""
         # The prompt from `_prepare_prompt_variables` already carries `citation_prompt` whenever the run cites,
         # so the draft is a citing request even when the history is too long for the `cited` append above.
-        async for delta in self._generate_streamly(msg, cites=self._answer_cites()):
-            if self.check_if_canceled("Agent streaming"):
-                return
-            if delta.find("**ERROR**") >= 0:
-                if self.get_exception_default_value():
-                    fallback = self.get_exception_default_value()
-                    self.set_output("content", fallback)
-                    yield fallback
-                else:
-                    self.set_output("_ERROR", delta)
-                    self.set_output("content", delta)
+        # Invariant 245: the returns below close the draft's model stream at once.
+        async with aclosing(self._generate_streamly(msg, cites=self._answer_cites())) as draft:
+            async for delta in draft:
+                if self.check_if_canceled("Agent streaming"):
+                    return
+                if delta.find("**ERROR**") >= 0:
+                    if self.get_exception_default_value():
+                        fallback = self.get_exception_default_value()
+                        self.set_output("content", fallback)
+                        yield fallback
+                    else:
+                        self.set_output("_ERROR", delta)
+                        self.set_output("content", delta)
+                        yield delta
+                    return
+                if not need2cite or cited:
                     yield delta
-                return
-            if not need2cite or cited:
-                yield delta
-            answer += delta
+                answer += delta
 
         if not need2cite or cited:
             artifact_md = self._collect_tool_artifact_markdown(existing_text=answer)
@@ -341,11 +344,12 @@ class Agent(LLM, ToolBase):
 
         st = timer()
         cited_answer = ""
-        async for delta in self._gen_citations_async(answer):
-            if self.check_if_canceled("Agent streaming"):
-                return
-            yield delta
-            cited_answer += delta
+        async with aclosing(self._gen_citations_async(answer)) as rewrite:  # invariant 245: the cancel return closes it
+            async for delta in rewrite:
+                if self.check_if_canceled("Agent streaming"):
+                    return
+                yield delta
+                cited_answer += delta
         artifact_md = self._collect_tool_artifact_markdown(existing_text=cited_answer)
         if artifact_md:
             yield "\n\n" + artifact_md
@@ -366,8 +370,10 @@ class Agent(LLM, ToolBase):
             budget_is_exact=True,
         )
         # The rewrite copies the answer verbatim and adds markers: a citing request (invariant 194).
-        async for delta_ans in self._generate_streamly([{"role": "system", "content": citation_plus("\n\n".join(formated_refer))}, {"role": "user", "content": text}], cites=True):
-            yield delta_ans
+        messages = [{"role": "system", "content": citation_plus("\n\n".join(formated_refer))}, {"role": "user", "content": text}]
+        async with aclosing(self._generate_streamly(messages, cites=True)) as rewrite:  # invariant 245
+            async for delta_ans in rewrite:
+                yield delta_ans
 
     def _collect_tool_artifact_markdown(self, existing_text: str = "") -> str:
         md_parts = []
