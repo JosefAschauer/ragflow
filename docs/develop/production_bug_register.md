@@ -4177,6 +4177,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production steps: restore `tocExtraction`/`tocExtractionTip` in prod's `knowledgeConfiguration` locales (text from
     upstream `cd8b33602^`), switch the `common.pleaseSelect` placeholders to `useCommonTranslation`, and add the same
     key pin over `pages/dataset/setting/python/configuration/`. Production status: open.
+- **RC-226 (fork web, pre-existing, prod + lab: block math renders at inline size; found 2026-11-19 during the RC-224
+  browser check; confirmed in prod by the ragflow_p1 session):**
+  - `preprocessLaTeX` (`web/src/utils/chat.ts`; prod `:117`, byte-identical since the RC-201 port `91a3ad1de`) turns
+    `\[…\]` into `$$…$$` on one line. remark-math 6 reads `$$` math on one line as inline math, so rehype-katex never
+    renders it in display mode: the formula is not centred and is set at text size.
+  - Evidence (real pipeline, lab sources): `\[\frac{a}{b}\]` → `$$\frac{a}{b}$$` → no `katex-display`; `$$` on its own
+    lines → `katex-display`. Browser: `audits/rc224_vendor_20261119/smoke/answer.png`.
+  - Fix direction (open): emit block math as `\n$$\n…\n$$\n` (own lines) without breaking inline text around it,
+    tables or lists; pins per shape plus the render replay. One unit; prod queued it in its handover (fork
+    `125ef9594`), not started. Lab: not started. Production status: open.
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
