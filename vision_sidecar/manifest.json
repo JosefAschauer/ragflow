@@ -1486,9 +1486,9 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 259513,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "12a20edaffe89ca9aea43305969e8f42b1b2083dbc4b883c0f0710aa3ff8f1d9"
+      "bytes": 263229,
+      "commit": "3aad236e8a8ac00a1caf285d2b42f11b8c697169",
+      "sha256": "11025f84895066b47446bde49ba1230166479b4fb9628389eb64020880d090dd"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4381,
@@ -5191,6 +5191,11 @@
       "bytes": 17676,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f44325d25ab899fd072d2f98c287c95b04eb08bba3e6610faa3c92dda76841af"
+    },
+    "test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py": {
+      "bytes": 7078,
+      "commit": "3aad236e8a8ac00a1caf285d2b42f11b8c697169",
+      "sha256": "35559fc4dbf91d180963ac60bf3e878a2d1ead8f4c7b29000189d45566d294ca"
     },
     "test/unit_test/api/db/services/test_structure_task_anchor_inv230.py": {
       "bytes": 21869,

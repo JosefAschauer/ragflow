@@ -291,25 +291,49 @@ def _normalize_answer_block(text: str) -> str:
     return re.sub(r"\s+", " ", text or "").strip().lower()
 
 
+def _is_fence_line(line: str) -> bool:
+    """A line that opens or closes a backtick code fence. A line that also closes a backtick run later (inline code
+    such as ```x``` at the start of prose) is not a fence (sol r2 F3)."""
+    stripped = line.lstrip()
+    return stripped.startswith("```") and "```" not in stripped.lstrip("`")
+
+
+def _is_heading_block(block: str) -> bool:
+    return "\n" not in block.strip() and _HEADING_RE.match(block.strip()) is not None
+
+
 def _dedupe_repetitive_answer(answer: str, max_duplicate_blocks: int = 1) -> str:
+    """Drop a paragraph the model repeated verbatim; everything else is kept byte for byte (RC-224 follow-up).
+
+    Only a substantive block (``_is_dedupable_sentence``: 4+ words) that is not a heading and not inside fenced code
+    can be dropped. A repeated sub-heading, label or rule under different sections is structure, not repetition. The
+    block's own text and the separators between kept blocks are not rewritten."""
     if not answer:
         return answer
 
-    blocks = [block.strip() for block in re.split(r"\n{2,}", answer) if block.strip()]
-    if len(blocks) <= 1:
-        return answer
-
-    kept = []
-    seen = {}
-    for block in blocks:
-        normalized = _normalize_answer_block(block)
-        count = seen.get(normalized, 0)
-        if count >= max_duplicate_blocks:
-            continue
-        seen[normalized] = count + 1
+    parts = re.split(r"(\n{2,})", answer)  # [block, separator, block, ...]
+    kept: list[str] = []
+    seen: dict[str, int] = {}
+    fenced = False
+    dropped = False
+    for i in range(0, len(parts), 2):
+        block = parts[i]
+        fence_lines = sum(1 for line in block.split("\n") if _is_fence_line(line))
+        droppable = not fenced and not fence_lines and _is_dedupable_sentence(block) and not _is_heading_block(block)
+        if fence_lines % 2:
+            fenced = not fenced
+        if droppable:
+            normalized = _normalize_answer_block(block)
+            count = seen.get(normalized, 0)
+            if count >= max_duplicate_blocks:
+                dropped = True
+                continue
+            seen[normalized] = count + 1
+        if kept:
+            kept.append(parts[i - 1])
         kept.append(block)
 
-    return "\n\n".join(kept).strip()
+    return "".join(kept).strip() if dropped else answer
 
 
 _BULLET_LINE_RE = re.compile(r"^(?P<indent>[ \t]*)(?P<marker>[-*+]|\d+\.)\s+", re.MULTILINE)
@@ -602,9 +626,15 @@ def _dedupe_repetitive_sentences(answer: str, max_duplicate_sentences: int = 1) 
     lines = answer.split("\n")
     seen: dict[str, int] = {}
     deduped_lines: list[str] = []
+    fenced = False
     for line in lines:
-        if not line.strip():
-            # Preserve blank lines so paragraph + heading boundaries survive.
+        # RC-224 follow-up: fenced code and table rows pass through verbatim (the `_sub_outside_table_rows` rule).
+        if _is_fence_line(line):
+            fenced = not fenced
+            deduped_lines.append(line)
+            continue
+        if fenced or line.lstrip().startswith("|") or _HEADING_RE.match(line) or not line.strip():
+            # Blank lines are preserved so paragraph + heading boundaries survive; a repeated heading is structure.
             deduped_lines.append(line)
             continue
         sentences = re.split(r"(?<=[.!?])\s+", line)
@@ -624,7 +654,11 @@ def _dedupe_repetitive_sentences(answer: str, max_duplicate_sentences: int = 1) 
             # because it shares a citation suffix with an earlier line.
             kept.append(sentence.strip())
         if kept:
-            deduped_lines.append(" ".join(kept))
+            # RC-224 follow-up: the line keeps its indentation (nested lists) and trailing spaces (a hard break).
+            stripped = line.strip()
+            indent, trail = line[: len(line) - len(line.lstrip())], line[len(line.rstrip()) :]
+            joined = " ".join(kept)
+            deduped_lines.append(line if joined == stripped else indent + joined + trail)
     return "\n".join(deduped_lines).strip()
 
 
@@ -6340,12 +6374,38 @@ def _llm_generation_config(llm_setting: dict | None) -> dict:
     return filtered
 
 
+def _marker_gap(match: re.Match, placeholder: str) -> str:
+    """What replaces a run of removed fallback markers and the whitespace around it (RC-224, invariant 246).
+
+    The strongest break of the whitespace segments in the match (before, between and after the markers) stays: a
+    paragraph break, else a line break, else one space (at the start or end of the answer the caller's strip removes
+    it). The indentation of the line after the run belongs to that line and is not part of the match."""
+    newlines = max(segment.count("\n") for segment in match.group(0).split(placeholder))
+    return "\n\n" if newlines >= 2 else "\n" if newlines else " "
+
+
+def _marker_placeholder(text: str) -> str:
+    """A private-use character absent from ``text``: a removed marker becomes it, so adjacent markers collapse into
+    one gap and no character of the answer is mistaken for a marker (sol r2 F2)."""
+    return next(ch for ch in map(chr, range(0xE000, 0xF900)) if ch not in text)
+
+
+def _marker_gap_re(placeholder: str) -> re.Pattern:
+    """One run of placeholders with the whitespace around it. ``(?<!\\s)`` starts the lead at the beginning of a
+    whitespace run only, so the scan stays linear on long runs (sol r1 F1: a bare leading ``\\s*`` was quadratic)."""
+    ph = re.escape(placeholder)
+    return re.compile(r"(?P<lead>(?<!\s)\s+|)" + ph + r"(?:\s*" + ph + r")*" + r"(?P<trail>(?:[^\S\n]*\n)+|[^\S\n]*)")
+
+
 def _strip_fallback_answer_text(answer: str, prompt_config: dict | None) -> str:
+    """Remove fallback markers; the answer's own whitespace (paragraphs, indentation, hard breaks) is kept."""
     cleaned = answer or ""
+    placeholder = _marker_placeholder(cleaned)
     for marker in _fallback_answer_markers(prompt_config):
         parts = [re.escape(part) for part in re.split(r"\s+", marker.strip()) if part]
         if not parts:
             continue
-        cleaned = re.sub(r"\s*".join(parts), " ", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
-    return cleaned
+        cleaned = re.sub(r"\s*".join(parts), placeholder, cleaned, flags=re.IGNORECASE)
+    if placeholder in cleaned:
+        cleaned = _marker_gap_re(placeholder).sub(lambda match: _marker_gap(match, placeholder), cleaned)
+    return cleaned.strip()
