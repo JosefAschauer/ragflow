@@ -11,8 +11,8 @@ evidence-unit slice was missing; it is now vendored." Branch `lab/rc134-136-pins
   `20f1a44f6` (the fix) is an ancestor of `488e7379c`. Neither file changes on fork HEAD after `488e7379c`.
 - RC-136's pins (`test_one_label_*` in `test_citation_attribution.py`) came with RC-144 at `488e7379c`.
 - RC-134's pins did not. `test/unit_test/api/db/services/test_normalize_markdown_structure.py` stayed at the base
-  `22bb64331`. The RC-144 closure moved only tests that failed, and the base file passes against the new code; it
-  simply lacks the 10 new pins. Its blob is the same at `20f1a44f6` and `488e7379c` (`7ff8ba39`).
+  `22bb64331`. The RC-144 closure did not list the base tests whose blob differs at its target commit; this base
+  file passes against the new code and simply lacks the 10 new pins. Its blob is the same at `20f1a44f6` and `488e7379c` (`7ff8ba39`).
 
 ## Enumeration of the class (`stale_test_enumeration.txt`)
 
@@ -20,16 +20,21 @@ Manifest entries under `test/` at the base, not lab changes, whose fork blob dif
 the fork commits between the base and `488e7379c` that touch it, with the vendored commit of every code file
 those commits touch:
 
-- 5 have all their code at `488e7379c` already. These are vendored now, at `488e7379c`:
+- 5 have all their code at `488e7379c` already, or byte-identical to it (`symbol_lexicon.py` is recorded at
+  `20f1a44f6`, with no change up to `488e7379c`). Judged per hunk. These are vendored now, at `488e7379c`:
   - `test_normalize_markdown_structure.py` (`20f1a44f6`, RC-134);
   - `test_follow_up_policy.py` (`ccd7aeb1a`, `follow_up.py`);
   - `test_section_span_evidence.py` (`348ecb09f`, slice A);
   - `test_dialog_service_chat_tail_round3.py` and `test_dialog_service_nonstream_first_event.py` (`4b969adc8`,
     slice S-C; plus `d68f3aa18`'s RC-166 fixture, which only calls `isolate_turn_database_reads` from
     `test_dialog_service_final_answer.py`, already at `488e7379c`).
-- 17 stay at the base, because their code does: `1904b91e6` (inv-224 PATCH retry, 1 test), `c05eedf06`
-  (RC-146/147 linked files, 2 tests), and 14 touched only by `d68f3aa18` (RC-166 test isolation: `_db_isolation.py`
-  is not vendored, and `docker/jina_runtime/server.py` stays at the base by L72).
+- 17 stay at the base:
+  - 3 because their code does: `1904b91e6` (inv-224 PATCH retry, 1 test) and `c05eedf06` (RC-146/147 linked files,
+    2 tests).
+  - 14 touched only by `d68f3aa18` (RC-166 test isolation). Review F1: judged per hunk, most of these hunks are
+    self-contained monkeypatch fixtures whose targets are vendored; only `test/unit_test/conftest.py` needs
+    `test/unit_test/_db_isolation.py`, which is not vendored. They are left out of this unit as a separate one
+    with its own test run (register RC-216), not because their code is missing.
 - `scripts/verify_vision_rebase.sh` (also touched by `20f1a44f6`) is not vendored; it is the fork's gate script.
 
 ## Change
