@@ -1,4 +1,5 @@
 import { defaultSchema } from 'hast-util-sanitize';
+import { defaultUrlTransform, type UrlTransform } from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import type { PluggableList } from 'unified';
 
@@ -39,6 +40,20 @@ export const MarkdownSanitizeSchema = {
     src: [...(defaultSchema.protocols?.src ?? []), 'data'],
   },
 };
+
+// Base64 raster images and SVG, as #15212 first allowed for agent messages.
+const DATA_IMAGE_URL = /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/;
+
+/**
+ * react-markdown's `urlTransform` for every assistant markdown renderer. Its
+ * default empties every `data:` URL after the rehype plugins ran, which would
+ * undo the allow-list's `data` exception above; this keeps base64 image data
+ * on `img src` only and leaves every other URL to the default.
+ */
+export const assistantUrlTransform: UrlTransform = (url, key, node) =>
+  key === 'src' && node.tagName === 'img' && DATA_IMAGE_URL.test(url)
+    ? url
+    : defaultUrlTransform(url);
 
 /**
  * Apply the allow-list to the parsed tree. Keep this after `rehype-raw` and

@@ -32,7 +32,10 @@ import Markdown from 'react-markdown';
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
-import { RehypeSanitizeAssistantMarkdown } from '@/constants/markdown-rehype-plugins';
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
 import { visitParents } from 'unist-util-visit-parents';
 
 import { useTranslation } from 'react-i18next';
@@ -373,6 +376,7 @@ const MarkdownContent = ({
   return (
     <div dir={dir} className={styles.markdownContentWrapper}>
       <Markdown
+        urlTransform={assistantUrlTransform}
         rehypePlugins={
           disableMath
             ? MarkdownRehypePlugins.filter((p) => p !== rehypeKatex)
