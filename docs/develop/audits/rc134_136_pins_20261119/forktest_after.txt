@@ -1,0 +1,29 @@
+collected 22 test/unit_test/api/db/services/test_normalize_markdown_structure.py
+collected 92 test/unit_test/api/db/services/test_follow_up_policy.py
+collected 13 test/unit_test/api/db/services/test_section_span_evidence.py
+collected 12 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py
+collected 9 test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py
+collected 76 test/unit_test/api/db/services/test_citation_attribution.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 224 items
+
+test/unit_test/api/db/services/test_normalize_markdown_structure.py .... [  1%]
+..................                                                       [  9%]
+test/unit_test/api/db/services/test_follow_up_policy.py ................ [ 16%]
+........................................................................ [ 49%]
+....                                                                     [ 50%]
+test/unit_test/api/db/services/test_section_span_evidence.py ........... [ 55%]
+..                                                                       [ 56%]
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py . [ 57%]
+...........                                                              [ 62%]
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py . [ 62%]
+........                                                                 [ 66%]
+test/unit_test/api/db/services/test_citation_attribution.py ............ [ 71%]
+................................................................         [100%]
+
+============================= 224 passed in 12.04s =============================

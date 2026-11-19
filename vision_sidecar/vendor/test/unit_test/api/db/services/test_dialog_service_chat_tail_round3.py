@@ -36,6 +36,15 @@ from api.db.services import dialog_service
 pytestmark = pytest.mark.p1
 
 
+@pytest.fixture(autouse=True)
+def _isolate_turn_database_reads(monkeypatch):
+    """RC-166: the turn's database reads, stubbed with what the database returns for the fake ids."""
+    fa.isolate_turn_database_reads(monkeypatch)
+    # An unknown dataset has no configured symbol domain and no domain metadata: contract OFF (None).
+    monkeypatch.setattr(dialog_service, "_detect_symbol_domains", lambda _kb_ids: None)
+
+
+
 class _CallCountingChatModel(fa._RecordingAnswerModel):
     """Records a streaming request when it is CREATED, not when it is iterated: an unconsumed iterator counts."""
 
@@ -92,7 +101,7 @@ def _grounded_events(monkeypatch, grounder, **kwargs):
 
 def _two_windows(monkeypatch):
     monkeypatch.setattr(dialog_service, "partition_evidence_windows",
-                        lambda units, _limit, _cost: ([[unit] for unit in units], []))
+                        lambda units, _limit, _cost, **_kw: ([[unit] for unit in units], []))
 
 
 def _delta_then_final(events, text):

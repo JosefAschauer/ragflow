@@ -179,8 +179,16 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "4eaf089ddb2fd17bf2af536c331d60aae42bd275261313c903ee10ee3012376e"),
         "test/unit_test/api/db/services/inv231_stub_turn_golden.json": (  # RC-214, at its reader's commit
             RC144_COMMIT, "c8c3c8b1935159dfb9ba552985dd6a1104b4ea9e46c532a528aebd1de5393490"),
+        "test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py": (
+            RC144_COMMIT, "62da1a44d28f52f5613a62cb426af93f3a65e153dc3b79354eec2273877f6677"),
         "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
             RC144_COMMIT, "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
+        "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": (
+            RC144_COMMIT, "d26987e52b193a832c9ba4054ada9c4feccdd9e233a46fe3cefac6ae5e3f1420"),
+        "test/unit_test/api/db/services/test_follow_up_policy.py": (
+            RC144_COMMIT, "61a2a0e5df4ea97cc00459c9d5554df23bde936f1dcea7e326a410399cb8e670"),
+        "test/unit_test/api/db/services/test_normalize_markdown_structure.py": (  # RC-134's pins (fork 20f1a44f6)
+            RC144_COMMIT, "e4a48450221c656a2d236738601d77d73b4db9f760fbbc4f53e3629ae1b1f355"),
         "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
             RC144_COMMIT, "35217e5a9d7c5f4361f0f51b81ca923c969a140baa792754c1d256787c9a7945"),
         "test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py": (
@@ -195,6 +203,8 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "85bfb14dfc1aea622c85c7bcc3ea126140fea2da587b0b38f13695addca06ae5"),
         "test/unit_test/api/db/services/test_section_evidence.py": (
             RC144_COMMIT, "bcecc9ca64846d0f0367503eff0c7c65e66d43b8bdba08ccbecdb1077a3791a4"),
+        "test/unit_test/api/db/services/test_section_span_evidence.py": (
+            RC144_COMMIT, "10e2ecb5840687a08e2effd302df3f4a066e0e51c66e07cba62124b8532ab3c5"),
         "test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py": (
             RC144_COMMIT, "1ec34de89c130163960658e57dc677cee9ab544b70d68b861605fd1be430be4c"),
         "test/unit_test/common/test_text_repetition_rc144.py": (

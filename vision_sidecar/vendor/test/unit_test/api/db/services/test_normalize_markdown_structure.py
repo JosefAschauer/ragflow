@@ -230,3 +230,71 @@ def test_normalize_folds_multiline_table_cell_with_br():
     assert table_rows and all(r.strip().endswith("|") for r in table_rows)
     # Idempotent.
     assert _normalize_markdown_structure(out) == out
+
+
+# --- invariant 234 (D1; docs/develop/rfc_answer_scope_and_postprocessing.md §4, §6) ------------------------------
+
+
+@pytest.mark.p2
+def test_normalize_splits_bold_bullet_glued_to_intro_line():
+    """Production 2026-11-12: the first `- **bold**` item glued to the intro line got its blank line AFTER it."""
+    answer = (
+        "The formula is composed of the following four herbs: - **Bai Tou Weng** (Radix Pulsatillae) — 15 g [ID:18]\n"
+        "- **Huang Lian** (Rhizoma Coptidis) — 4–6 g [ID:18]\n"
+        "- **Qin Pi** (Cortex Fraxini) — 12 g [ID:18]"
+    )
+    out = _normalize_markdown_structure(answer)
+    assert out.startswith("The formula is composed of the following four herbs:\n\n- **Bai Tou Weng**")
+    assert "15 g [ID:18]\n- **Huang Lian**" in out
+    assert _normalize_markdown_structure(out) == out
+
+
+@pytest.mark.p2
+def test_normalize_splits_bold_bullets_glued_after_sentences():
+    answer = "Intro sentence [ID:1]. - **Suan Zao Ren** calms the shen [ID:1]. - **He Huan Pi** eases constraint [ID:3]."
+    out = _normalize_markdown_structure(answer)
+    assert "[ID:1].\n\n- **Suan Zao Ren** calms the shen [ID:1].\n\n- **He Huan Pi**" in out
+
+
+@pytest.mark.p2
+def test_normalize_splits_heading_glued_to_cited_bold_bullet():
+    answer = "### Herbal Interventions for Insomnia - **Suan Zao Ren** — nourishes the Heart [ID:1]."
+    out = _normalize_markdown_structure(answer)
+    assert out == "### Herbal Interventions for Insomnia\n\n- **Suan Zao Ren** — nourishes the Heart [ID:1]."
+
+
+@pytest.mark.p2
+def test_normalize_keeps_heading_with_uncited_bold_dash():
+    assert _normalize_markdown_structure("### Yin - **Yang** Theory") == "### Yin - **Yang** Theory"
+
+
+@pytest.mark.p2
+@pytest.mark.parametrize("tight", [
+    "- **Item 1** first [ID:1].\n- **Item 2** second [ID:2].",
+    "- Alpha x.\n- Beta y.",
+])
+def test_normalize_keeps_tight_lists_tight(tight):
+    assert _normalize_markdown_structure(tight) == tight
+
+
+@pytest.mark.p2
+@pytest.mark.parametrize("prose", [
+    "Score: - 5 points on the scale.",
+    "Use approx. - 5 g in the evening.",
+])
+def test_normalize_does_not_split_dash_numbers(prose):
+    assert _normalize_markdown_structure(prose) == prose
+
+
+@pytest.mark.p2
+def test_normalize_leaves_fenced_code_alone():
+    """Sol diff F6: the inline splitters skip fenced code."""
+    code = "```\ncode: - **x** stays\n```"
+    assert "code: - **x** stays" in _normalize_markdown_structure(code)
+
+
+@pytest.mark.p2
+def test_normalize_keeps_glued_bullet_inside_table_cell():
+    table = "| Formula | Herbs |\n| --- | --- |\n| A | Herbs: - **Bai Tou Weng** 15 g |"
+    out = _normalize_markdown_structure(table)
+    assert "| A | Herbs: - **Bai Tou Weng** 15 g |" in out

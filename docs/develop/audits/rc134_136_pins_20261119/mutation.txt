@@ -1,0 +1,6 @@
+test: test_per_file_commits_are_exactly_the_recorded_ones
+unmutated: [32m======================= [32m[1m1 passed[0m, [33m55 deselected[0m[32m in 0.12s[0m[32m =======================[0m
+M1 drop normalize entry: [31m======================= [31m[1m1 failed[0m, [33m55 deselected[0m[31m in 0.15s[0m[31m =======================[0m
+M2 corrupt follow_up digest: [31m======================= [31m[1m1 failed[0m, [33m55 deselected[0m[31m in 0.15s[0m[31m =======================[0m
+M3 wrong commit section_span: [31m======================= [31m[1m1 failed[0m, [33m55 deselected[0m[31m in 0.15s[0m[31m =======================[0m
+restored: [32m======================= [32m[1m1 passed[0m, [33m55 deselected[0m[32m in 0.12s[0m[32m =======================[0m

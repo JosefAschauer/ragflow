@@ -1802,6 +1802,22 @@ def test_evidence_ledger_round_trips_and_resolves_artifact_refs():
 
 
 @pytest.mark.p2
+def test_evidence_ledger_record_text_excludes_the_merge_separator():
+    """The merged Stage-2 evidence joins units with KNOWLEDGE_SEPARATOR (`_merge_grounded_parts`); a ledger record's
+    text ends before it, and a separator inside a block body is kept. Mutation: slice header to header as before →
+    "Alpha. ------" → fails."""
+    from api.db.services.vision_pipeline import _merge_grounded_parts
+
+    merged, _ = _merge_grounded_parts([
+        "[Evidence 0, Page 1 | Identifier: NOT_APPLICABLE] Alpha.",
+        "[Evidence 1, Page 2 | Identifier: NOT_APPLICABLE] Beta.\n\n------\n\nGamma.",
+        "[Evidence 2, Page 3 | Identifier: NOT_APPLICABLE] Delta.",
+    ])
+    ledger = EvidenceLedger.from_indexed_evidence(merged, [{"chunk_id": f"c{i}"} for i in range(3)])
+    assert [record.text for record in ledger.records] == ["Alpha.", "Beta. ------ Gamma.", "Delta."]
+
+
+@pytest.mark.p2
 def test_evidence_ledger_resolves_conversation_local_fig_index():
     ledger = EvidenceLedger.from_indexed_evidence(
         "[Evidence 6, Page 72 | Identifier: EXPLICIT:Pericardium 6] "

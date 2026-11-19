@@ -1,0 +1,70 @@
+== test/unit_test/api/apps/restful_apis/test_patch_backfill_skip_inv224.py
+   1904b91e6 fix(docs-api): a document PATCH whose reset fails can be completed by a retry (i
+      code: api/apps/restful_apis/document_api.py@22bb643, api/apps/services/document_api_service.py@22bb643, api/db/services/document_service.py@22bb643
+== test/unit_test/api/apps/services/test_delete_datasets.py
+   c05eedf06 fix(rc-146/147): linked dataset file is a copy with its own File row; deletes ke
+      code: api/apps/restful_apis/file2document_api.py@22bb643, api/apps/services/dataset_api_service.py@22bb643, api/db/joint_services/user_account_service.py@22bb643, api/db/services/document_service.py@22bb643, api/db/services/file_service.py@22bb643, scripts/repair_linked_files.py@notvendored
+== test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/api/db/services/conftest.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+   4b969adc8 feat(eu): slice S-C C2 — Stage 2, decoration and the delivery note by unit (inva
+      code: api/db/services/dialog_service.py@488e737, api/db/services/evidence_units.py@488e737, api/db/services/section_evidence.py@488e737, api/db/services/vision_pipeline.py@488e737, rag/prompts/generator.py@488e737, rag/prompts/section_note_units.md@488e737
+== test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+   4b969adc8 feat(eu): slice S-C C2 — Stage 2, decoration and the delivery note by unit (inva
+      code: api/db/services/dialog_service.py@488e737, api/db/services/evidence_units.py@488e737, api/db/services/section_evidence.py@488e737, api/db/services/vision_pipeline.py@488e737, rag/prompts/generator.py@488e737, rag/prompts/section_note_units.md@488e737
+== test/unit_test/api/db/services/test_file_service_upload_document.py
+   c05eedf06 fix(rc-146/147): linked dataset file is a copy with its own File row; deletes ke
+      code: api/apps/restful_apis/file2document_api.py@22bb643, api/apps/services/dataset_api_service.py@22bb643, api/db/joint_services/user_account_service.py@22bb643, api/db/services/document_service.py@22bb643, api/db/services/file_service.py@22bb643, scripts/repair_linked_files.py@notvendored
+== test/unit_test/api/db/services/test_follow_up_policy.py
+   ccd7aeb1a fix(ledger): an evidence-ledger record's text ends before the merge separator (i
+      code: api/db/services/follow_up.py@488e737
+== test/unit_test/api/db/services/test_normalize_markdown_structure.py
+   20f1a44f6 fix(inv-234): answer post-processing — bold list items unglued, no repeated/nest
+      code: api/db/services/citation_attribution.py@488e737, api/db/services/vision_pipeline.py@488e737, rag/utils/symbol_lexicon.py@20f1a44
+== test/unit_test/api/db/services/test_section_span_evidence.py
+   348ecb09f feat(eu): slice A — a section group is one unit on the text path; whole or stop
+      code: api/db/services/dialog_service.py@488e737, api/db/services/evidence_units.py@488e737, api/db/services/section_evidence.py@488e737, rag/prompts/generator.py@488e737, rag/prompts/section_unit_block.md@488e737
+== test/unit_test/api/db/services/test_task_service_queue_tasks.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/api/utils/test_tenant_utils.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/conftest.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/graphrag/test_extractor_reliability.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/prompts/test_kb_prompt_metadata.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/svr/task_executor_refactor/test_post_processor.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/test_visual_graph_harvest.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643
+== test/unit_test/rag/utils/test_text_sparse_migration.py
+   d68f3aa18 fix(rc-166, rc-185): unit tests cannot reach the production DB; jina runtime fal
+      code: docker/jina_runtime/server.py@22bb643

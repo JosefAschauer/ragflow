@@ -2804,6 +2804,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Lab, RC-134/RC-136: not taken. The static-import closure names the inv-231 evidence-unit slice as their
       prerequisite (`vendor_per_file_commit_design.md` §4.2 worked example); per-file update or the next whole-tree
       re-vendor is the operator's decision.
+    - Lab, RC-134/RC-136 (2026-11-19, re-check): fixed in the lab since the RC-144 port (merge `3de45dbf8`, deployed
+      2026-11-18). That closure moved `vision_pipeline.py` and `citation_attribution.py` to fork `488e7379c`, which
+      contains `20f1a44f6`. RC-134's pin file `test_normalize_markdown_structure.py` had stayed at the base. It is
+      now vendored at `488e7379c` with four other stale pin files (record `audits/rc134_136_pins_20261119/`, rebase
+      prompt L73).
+      - Fork tests on the six files: 224/224 pass (before: 194 passed, 19 failed in the two stale dialog tests).
+        RC-136's pins (`test_one_label_*` in `test_citation_attribution.py`) were already at `488e7379c` and pass.
+      - Live, stub only: RC-134 passes. A glued `- **bold**` item and a heading glued to a cited bold item come
+        out split, non-stream and stream (chat `966f337e`). RC-136 is not verified live: the stub turn has no
+        one-label record.
   - Operator decision on RC-132 for Q2 (relayed by the ragflow_p1 session, 2026-11-17): the short tail of non-point
     adjunct items is acceptable. Answers lead with point methods; the tail is median 4 items, mostly framed "with
     acupuncture". No leakage unit will be opened.
