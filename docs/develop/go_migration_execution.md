@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-216 — RC-166's unit-tree isolation and the fork tests of code at `488e7379c` are vendored
+
+Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `lab/rc216-fork-tests`.
+
+- Design reviewed by sol (SHIP WITH FIXES; F1 dropped `test_grounding_unit_locator_inv231.py`, which imports the
+  unvendored benchmark harness; the other fixes are wording and predictions).
+- `EXACT` gains the isolation module and its pins. 24 files are at `488e7379c` (14 updated, 10 new; closure: nothing
+  introduced). `test_vendor` gains 24 `PER_FILE_COMMITS` entries and 2 pins; 4/4 mutants killed.
+- Full vendored tree (`forktest.sh`; 15 files failing collection and 1 collecting nothing, excluded in both runs):
+  182 failed, 7869 passed and 5 errors before; 81 failed and 8181 passed after. Unique failing ids 186 → 81: 0 new,
+  105 fixed, 0 refusals.
+- Sol diff review SHIP WITH FIXES (`review_sol_diff.md`); F1–F3 (counts and wording) folded.
+- `--lab-services` set unchanged (5 failed, 101 passed). `verify`, `provenance`, host pytest 104 passed, pyright
+  0/0, lab-image `test_vendor` 58 OK and `test_vendored_inv171` OK.
+
 ## 2026-11-19: RC-134/RC-136 re-check — fixed since the RC-144 port; five stale pin files moved to `488e7379c`
 
 Record `audits/rc134_136_pins_20261119/README.md`. Rebase prompt L73. Branch `lab/rc134-136-pins` (`0e43f57ab`,

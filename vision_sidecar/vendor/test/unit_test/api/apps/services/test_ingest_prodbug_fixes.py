@@ -80,6 +80,8 @@ def test_the_delete_message_names_settling_or_failure(monkeypatch, unfinished, e
 
     progress = 0.5 if unfinished else 1.0
     monkeypatch.setattr(task_service.TaskService, "query", lambda **_k: [SimpleNamespace(progress=progress)])
+    # RC-166: "d1" has no document row (None), as the database answered, so no enrichment lease is read.
+    monkeypatch.setattr(document_service.DocumentService.model, "get_or_none", classmethod(lambda cls, *_a, **_k: None))
     assert expected in document_service.DocumentService.removal_failure_reason("d1")
 
 

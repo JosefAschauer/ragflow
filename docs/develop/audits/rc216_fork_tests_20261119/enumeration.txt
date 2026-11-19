@@ -1,0 +1,123 @@
+ADDED allow=False test/benchmark/eu_harness/__init__.py
+   commits=e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/__main__.py
+   commits=bdb931053 2c0556ebe 1df72e905 c0884815a 6bb600dfa e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/arms.py
+   commits=bdb931053 1df72e905 99afa6ad9 c0884815a 6165e7991 6bb600dfa e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/arms_ua.py
+   commits=bdb931053 6bb600dfa
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/capture.py
+   commits=f3581ae9d bdb931053 1df72e905 e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/checks.py
+   commits=f3581ae9d bdb931053 1df72e905 99afa6ad9 52113c46d e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/cost.py
+   commits=a5af8a8a0 e6eb63bfc e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/harness_commits.json
+   commits=6bb600dfa e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/manifest.py
+   commits=e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/panels.py
+   commits=e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/replay.py
+   commits=bdb931053 1df72e905 e547c50e0
+   not-at-488: -
+ADDED allow=False test/benchmark/eu_harness/seams.py
+   commits=e547c50e0
+   not-at-488: -
+ADDED allow=False test/unit_test/_db_isolation.py
+   commits=d68f3aa18
+   not-at-488: {'docker/jina_runtime/server.py': 'DIFFERS'}
+ADDED allow=True test/unit_test/api/apps/services/test_file_manager_container_rc156.py
+   commits=563608d33
+   not-at-488: {'api/apps/restful_apis/file_commit_api.py': 'DIFFERS', 'api/apps/services/file_api_service.py': 'DIFFERS', 'api/common/check_team_permission.py': 'DIFFERS', 'api/db/services/file_commit_service.py': 'DIFFERS'}
+ADDED allow=True test/unit_test/api/apps/services/test_reset_retry_rc120_inv232.py
+   commits=1904b91e6
+   not-at-488: {'api/apps/restful_apis/document_api.py': 'DIFFERS', 'api/apps/services/document_api_service.py': 'DIFFERS', 'api/db/services/document_service.py': 'DIFFERS'}
+ADDED allow=True test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py
+   commits=d68f3aa18 4b969adc8
+   not-at-488: {'docker/jina_runtime/server.py': 'DIFFERS'}
+ADDED allow=True test/unit_test/api/db/services/test_evidence_units_inv231.py
+   commits=348ecb09f
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_file_commit_authz_rc149.py
+   commits=563608d33
+   not-at-488: {'api/apps/restful_apis/file_commit_api.py': 'DIFFERS', 'api/apps/services/file_api_service.py': 'DIFFERS', 'api/common/check_team_permission.py': 'DIFFERS', 'api/db/services/file_commit_service.py': 'DIFFERS'}
+ADDED allow=True test/unit_test/api/db/services/test_follow_up_units_inv231.py
+   commits=d2cf7f198
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_grounding_admission_inv231.py
+   commits=4981c9c21 dbac0db8d
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_grounding_fragments_inv231.py
+   commits=4981c9c21 2396d2ea7
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_grounding_packing_inv231.py
+   commits=6165e7991 ce793f873
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_grounding_unit_locator_inv231.py
+   commits=6165e7991 52113c46d
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_grounding_waves_inv231.py
+   commits=2396d2ea7
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_linked_files_rc146.py
+   commits=c05eedf06
+   not-at-488: {'api/apps/restful_apis/file2document_api.py': 'DIFFERS', 'api/apps/services/dataset_api_service.py': 'DIFFERS', 'api/db/joint_services/user_account_service.py': 'DIFFERS', 'api/db/services/document_service.py': 'DIFFERS', 'api/db/services/file_service.py': 'DIFFERS', 'scripts/repair_linked_files.py': 'NOTVENDORED'}
+ADDED allow=True test/unit_test/api/db/services/test_llm_call_kind_inv231.py
+   commits=6165e7991 0a0cdf448
+   not-at-488: -
+ADDED allow=True test/unit_test/api/db/services/test_section_panel_setting_inv231.py
+   commits=c4ac83413
+   not-at-488: {'api/apps/restful_apis/chat_api.py': 'DIFFERS', 'rag/utils/vision_rag.py': 'DIFFERS'}
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_inv231.py
+   commits=d68f3aa18 a5af8a8a0 e6eb63bfc bdb931053 1df72e905 c0884815a c4ac83413 6165e7991 dbac0db8d 348ecb09f e547c50e0
+   not-at-488: {'docker/jina_runtime/server.py': 'DIFFERS', 'api/apps/restful_apis/chat_api.py': 'DIFFERS', 'rag/utils/vision_rag.py': 'DIFFERS'}
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_life_dispatch_inv231.py
+   commits=f3581ae9d bdb931053
+   not-at-488: -
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_life_inv231.py
+   commits=f3581ae9d bdb931053
+   not-at-488: -
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_lifecycle_inv231.py
+   commits=99afa6ad9
+   not-at-488: -
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_ua_inv231.py
+   commits=6165e7991 6bb600dfa
+   not-at-488: -
+ADDED allow=False test/unit_test/benchmark/test_eu_harness_x_inv231.py
+   commits=2c0556ebe 1df72e905
+   not-at-488: -
+ADDED allow=False test/unit_test/jina_runtime/test_dtype_restore_rc185.py
+   commits=9d657566c d68f3aa18
+   not-at-488: {'docker/jina_runtime/Dockerfile': 'NOTVENDORED', 'docker/jina_runtime/README.md': 'NOTVENDORED', 'docker/jina_runtime/build.sh': 'NOTVENDORED', 'docker/jina_runtime/jina_v4_native.py': 'NOTVENDORED', 'docker/jina_runtime/requirements.txt': 'NOTVENDORED', 'docker/jina_runtime/server.py': 'DIFFERS'}
+ADDED allow=False test/unit_test/test_db_isolation_rc166.py
+   commits=d68f3aa18
+   not-at-488: {'docker/jina_runtime/server.py': 'DIFFERS'}
+TEST_ROOTS ('test/unit_test/api', 'test/unit_test/rag', 'test/unit_test/deepdoc', 'test/unit_test/common', 'test/unit_test/agent', 'test/unit_test/memory', 'test/unit_test/admin', 'test/unit_test/wiring')
+STALE True test/unit_test/api/apps/restful_apis/test_patch_backfill_skip_inv224.py ['1904b91e6']
+STALE True test/unit_test/api/apps/services/test_delete_datasets.py ['c05eedf06']
+STALE True test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py ['d68f3aa18']
+STALE True test/unit_test/api/db/services/conftest.py ['d68f3aa18']
+STALE True test/unit_test/api/db/services/test_file_service_upload_document.py ['c05eedf06']
+STALE True test/unit_test/api/db/services/test_task_service_queue_tasks.py ['d68f3aa18']
+STALE True test/unit_test/api/utils/test_tenant_utils.py ['d68f3aa18']
+STALE True test/unit_test/conftest.py ['d68f3aa18']
+STALE True test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py ['d68f3aa18']
+STALE True test/unit_test/rag/graphrag/test_extractor_reliability.py ['d68f3aa18']
+STALE True test/unit_test/rag/prompts/test_kb_prompt_metadata.py ['d68f3aa18']
+STALE True test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py ['d68f3aa18']
+STALE True test/unit_test/rag/svr/task_executor_refactor/test_post_processor.py ['d68f3aa18']
+STALE True test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py ['d68f3aa18']
+STALE True test/unit_test/rag/test_visual_graph_harvest.py ['d68f3aa18']
+STALE True test/unit_test/rag/utils/test_heading_prefix_sparse_reconcile.py ['d68f3aa18']
+STALE True test/unit_test/rag/utils/test_text_sparse_migration.py ['d68f3aa18']

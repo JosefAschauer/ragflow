@@ -1,0 +1,6 @@
+unmutated: ======================= 2 passed, 56 deselected in 0.13s =======================
+M1 drop _db_isolation from EXACT: ================== 1 failed, 1 passed, 56 deselected in 0.16s ==================
+M2 drop rc166 pins from EXACT: ================== 1 failed, 1 passed, 56 deselected in 0.16s ==================
+M3 widen to test/unit_test/*.py: ================== 1 failed, 1 passed, 56 deselected in 0.17s ==================
+M4 isolation module at another commit than conftest: ======================= 1 failed, 57 deselected in 0.17s =======================
+restored: ======================= 2 passed, 56 deselected in 0.13s =======================

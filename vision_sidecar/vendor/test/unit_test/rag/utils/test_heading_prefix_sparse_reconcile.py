@@ -38,6 +38,17 @@ COLLECTION = "ragflow_tenant"
 MODEL = TokenSparseEmbeddingModel(vocab_size=TARGET)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_dataset_language(monkeypatch):
+    """RC-166: the points' dataset "kb" has no dataset row ((False, None)), so it has no language (None), as the
+    database answered. A per-test language cache keeps the lookup exercised and the answer from leaking."""
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+    from rag.utils import dataset_language
+
+    monkeypatch.setattr(dataset_language, "_LANGUAGES", {})
+    monkeypatch.setattr(KnowledgebaseService, "get_by_id", classmethod(lambda cls, _kb_id: (False, None)))
+
+
 def _canonical(payload):
     vec = MODEL.encode_queries(sparse_source_text(payload))[0]
     return models.SparseVector(indices=list(vec.indices), values=list(vec.values))

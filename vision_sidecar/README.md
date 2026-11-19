@@ -238,8 +238,10 @@ Design: `docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commi
 The vendored selection is conservative: complete tracked Python packages under `rag`, `deepdoc`,
 `api`, `common`, `agent`, `memory` and `admin`, their selected unit tests, all
 tracked prompt Markdown, static symbol dictionaries, the JSON test data under the
-test roots and `test/fixtures/`, and the named scripts (plus `docker/jina_runtime/server.py`)
-that copied tests read. This preserves fusion, model/settings resolution, reranking,
+test roots and `test/fixtures/`, the named scripts (plus `docker/jina_runtime/server.py`)
+that copied tests read, and the unit tree's database refusal (`test/unit_test/_db_isolation.py`,
+loaded by the root `conftest.py`, with its pins): a pytest run over the copied tests refuses every
+database connection, as in the fork (RC-216). This preserves fusion, model/settings resolution, reranking,
 grounding, citation attribution, references and follow-up implementations rather
 than copying only files named `vision`. The standalone nested sandbox server and
 its tests are excluded because they have a separate top-level package namespace.

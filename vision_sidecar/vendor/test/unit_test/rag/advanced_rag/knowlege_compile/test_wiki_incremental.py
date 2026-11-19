@@ -79,6 +79,14 @@ class MockChatModel:
         pass
 
 
+def _stub_commit_service():
+    """Fork (RC-166): a test that runs ``_wiki_mode_a_run`` must never reach the real page-version writer, even if
+    a patch of ``_wiki_refine_page`` misses its module."""
+    commit_module = ModuleType("api.db.services.file_commit_service")
+    commit_module.FileCommitService = MagicMock()
+    return patch.dict(sys.modules, {"api.db.services.file_commit_service": commit_module})
+
+
 @pytest.mark.asyncio
 async def test_load_refine_failures_decodes_persisted_page_markers(monkeypatch):
     store = MagicMock()
@@ -658,6 +666,7 @@ async def test_mode_a_incremental_creates_low_claim_concept():
     ]
 
     with (
+        _stub_commit_service(),
         patch(
             "rag.advanced_rag.knowlege_compile.wiki_incremental._wiki_refine_page",
             new_callable=AsyncMock,
@@ -701,6 +710,7 @@ async def test_mode_a_claimless_entity_uses_its_source_chunk():
     }
 
     with (
+        _stub_commit_service(),
         patch(f"{_wiki.__name__}._wiki_refine_page", new_callable=AsyncMock, return_value={"page_id": "entity/关羽"}) as mock_refine,
         patch(f"{_wiki.__name__}._wiki_update_doc_page_source", new_callable=AsyncMock),
     ):
@@ -757,6 +767,7 @@ async def test_mode_a_compiles_entity_and_concept_pages():
     ]
 
     with (
+        _stub_commit_service(),
         patch(
             "rag.advanced_rag.knowlege_compile.wiki_incremental._wiki_refine_page",
             new_callable=AsyncMock,

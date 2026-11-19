@@ -42,6 +42,18 @@ from test.unit_test.rag.svr.task_executor_refactor.conftest import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_tenant_model_lookup():
+    """RC-166: the mock context's `tenant_embd_id` names no tenant model, so the id lookup raises LookupError and
+    `_bind_embedding_model` takes its stale-binding recovery (the patched `resolve_model_config` /
+    tenant default), as the database answered for it."""
+    with patch(
+        "rag.svr.task_executor_refactor.task_handler.get_model_config_by_id",
+        side_effect=LookupError("Tenant Model not found"),
+    ):
+        yield
+
+
 class TestTaskHandlerHandleTask:
     """Tests for the public handle_task() entry point."""
 

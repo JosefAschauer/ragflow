@@ -25,7 +25,9 @@ EXACT = {"LICENSE", "pyproject.toml", "uv.lock", "conf/llm_factories.json",
          "scripts/reconcile_heading_prefix_sparse.py", "scripts/backfill_vision_frames.py",
          "scripts/backfill_vision_structural.py", "scripts/audit_vision_image_refs.py",
          "scripts/purge_undeclared_metadata.py", "scripts/backfill_text_provenance.py",
-         "docker/jina_runtime/server.py"}
+         "docker/jina_runtime/server.py",
+         # RC-166's database refusal for the unit tree (loaded by test/unit_test/conftest.py by path) and its pins.
+         "test/unit_test/_db_isolation.py", "test/unit_test/test_db_isolation_rc166.py"}
 # JSON test data the vendored tests read (RC-214). Code outside ROOTS stays in EXACT, one name at a time.
 TEST_DATA_ROOTS = (*TEST_ROOTS, "test/fixtures")
 FORBIDDEN = {".git", ".venv", "__pycache__", ".env", "logs", "credentials",

@@ -130,6 +130,11 @@ def _stub_missing_modules():
             stub.__version__ = "0.0.0"
 
         def _getattr(attr):
+            # A stub must not answer dunder lookups: ``inspect`` scans ``sys.modules`` for ``__file__`` while torch
+            # imports, and a class there made the real torch import fail, so torch itself got stubbed for every
+            # later test in the process (found by the RC-185 pins).
+            if attr.startswith("__") and attr.endswith("__"):
+                raise AttributeError(attr)
             return type(
                 attr,
                 (),
