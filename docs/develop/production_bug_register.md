@@ -4117,6 +4117,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `966f337e…` has `structured_citation_attribution = False` (`dialog_service.py:2268`). So the lab collapse comes
     from another stage, possibly one prod never runs (the Go relay or a lab-only path), or from a prod-side cause that
     persists only for some shapes. Still open; locate the stage first.
+  - Prod follow-up (same session, read-only): the flag is not stored per turn. Both prod "TCM" dialogs have no
+    `structured_citation_attribution` key (default OFF since 06-20, no setting history). 9 flat TCM answers since
+    June; stored message keys are only content/created_at/id/role. 2 carry a `citation_attribution` block with empty
+    verdicts (06-08 `4e880c48`, `fallback_used` false; 07-09 `72d9e18e`, true; alignment by assistant ordinal is
+    unverified). 7 of 9 still contain raw `[ID:` markers, as does the lab's collapsed answer (` [ID:0] [ID:1] [ID:2]`
+    appended); `ead301a6` has an inline `##`; `4e880c48` (23,237 characters, no newline) predates 06-20. No stored
+    evidence ties the post-June flat answers to claim-anchor. Shared trait worth testing first: flat answer + raw
+    trailing `[ID:n]` markers.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
   - Where: `vision_sidecar/vendor_tool.py` `safe_name` allows only `.py` under the test roots, plus a fixed `EXACT`
