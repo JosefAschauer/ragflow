@@ -3967,7 +3967,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - `test_mineru_parser.py::test_media_context_preserves_image_payload_type` fails with `AttributeError: type object
     '_StubPdfParser' has no attribute 'extract_positions'` (`rag/nlp/__init__.py:1527`). That happens when it runs in
     one pytest session with the `rag/` tests.
-  - Run alone, the file passes 41/41.
+  - Run alone, the file passes 41/41 (`audits/rc214_vendor_test_data_20261119/forktest_mineru_alone.txt`).
   - Both files are base blobs (`22bb64331`), so the fork has the same order dependency. Not run in production.
   - Effect: test-only. A combined fork test run reports a failure that is not a code defect.
   - Fix direction: the conftest stub gets `extract_positions` (a staticmethod with the real parser's contract), or

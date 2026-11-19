@@ -180,7 +180,7 @@ class VendorTests(unittest.TestCase):
         "test/unit_test/api/db/services/inv231_stub_turn_golden.json": (  # RC-214, at its reader's commit
             RC144_COMMIT, "c8c3c8b1935159dfb9ba552985dd6a1104b4ea9e46c532a528aebd1de5393490"),
         "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
-            RC144_COMMIT,"94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
+            RC144_COMMIT, "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
         "test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py": (
             RC144_COMMIT, "35217e5a9d7c5f4361f0f51b81ca923c969a140baa792754c1d256787c9a7945"),
         "test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py": (
