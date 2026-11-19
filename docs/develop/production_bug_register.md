@@ -3825,7 +3825,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       control symbols (`\\(\\{x\\}\\)`), and an opener run that differs from the body's doubling.
   - **Production steps:** port `preprocessLaTeX`, `unescapeEquation` and the `preprocessLaTeX` pins from the lab's
     `web/src/utils/chat.ts` and `chat.test.ts` (merge `c91758fe2`) into `ragflow_p1/web/src/utils/chat.ts`; the
-    function there is the same fork form (`4c682b97c`). Production status: open.
+    function there is the same fork form (`4c682b97c`). Production status (2026-11-19): **fixed in code, fork
+    `91a3ad1de` (invariant 244), NOT deployed** (web/dist not rebuilt; needs the operator's OK). Prod's `chat.ts`
+    region is byte-identical to lab `c91758fe2`; pins P2–P17; full web Jest 635/635.
 - **RC-202 (lab web: highlight-markdown lost the fork's DOMPurify pass; found 2026-11-18 during the RC-192 triage):**
   - ragflow_p1 restored `DOMPurify.sanitize` after `preprocessLaTeX` on top of upstream #16449 (`ca17808f1`), which
     had removed it while keeping `rehypeRaw`. The lab's `web/src/components/highlight-markdown/index.tsx` carries
@@ -4111,6 +4113,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     left by a removed marker to 2). Pins: paragraph breaks kept; a removed fallback marker still leaves single spaces;
     a display-math block keeps its own lines; a marker-only answer still strips to empty. Lab: vendor the fork commit
     (one unit, sol review), recreate api/ingestor/admin, re-run `audits/rc201_latex_20261119/smoke_render.py`.
+  - **Production status (2026-11-19): fixed in code, fork `cdc76e8fb` (invariant 246), NOT deployed** (restart needs
+    the operator's OK; sol diff review r1 running). Scope correction from prod: the strip runs for every answer with
+    reference chunks or knowledges (`dialog_service.py:3862`), not only on the vision path.
+    - The fix differs from the suggestion above, which would still flatten code indentation and two-space hard breaks:
+      no global collapse; `_marker_gap` replaces only a fallback-marker match plus its surrounding whitespace by the
+      stronger break of the two sides (`\n\n`, else `\n`, else a space); the trail takes whole lines only, so the next
+      line keeps its indentation; the final `.strip()` removes a gap at either end.
+    - Files: `vision_pipeline.py`; pins `test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py` (16; 9 of
+      15 failed before); gate block in `scripts/verify_vision_rebase.sh`; record
+      `audits/prodbug_round4_20261025/fix_RC224.md`. 4 mutants killed; `api/db/services` tree 1753 passed.
+    - Lab: vendor `cdc76e8fb` (plus any review follow-up commit) as one unit.
+  - Prod invariant numbers (2026-11-19): 244 = RC-201, 245 = reserved for the RC-211/218 design, 246 = RC-224.
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
