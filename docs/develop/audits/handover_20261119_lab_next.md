@@ -55,7 +55,9 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
      code still at the base remain; they move with that code.
 3. **Open register items,** each needing a design and a review:
    - RC-201: DONE 2026-11-19, deployed (merge `c91758fe2`, lab web `dist-c91758fe2`, rebase prompt L67 amended);
-   - RC-224 (answer newlines collapsed on the vision answer path; locate the stage first, then a FORK-LOST check);
+   - RC-224: root-caused 2026-11-19 (`_strip_fallback_answer_text` `\s{2,}`, fork defect, prod + lab). Waits for the
+     fork fix from the ragflow_p1 session; then vendor that commit (one unit, sol review), recreate, re-run
+     `audits/rc201_latex_20261119/smoke_render.py` and expect the block formulas on their own lines;
    - RC-203 (`htm`/`html` source-locate asymmetry; upstream);
    - RC-204 (Switch `useId` vs `FormLabel htmlFor`; upstream);
    - RC-207 (the allow-list keeps any className);

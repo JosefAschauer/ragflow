@@ -1,5 +1,18 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-224 root-caused — `_strip_fallback_answer_text` flattens paragraph breaks (fork defect, prod + lab)
+
+- `vision_pipeline.py:6350` `re.sub(r"\s{2,}", " ", …)` turns every `\n\n` of a referenced answer into a space
+  (`dialog_service.py:3861-3862`). Identical in ragflow_p1 and the vendor at `488e7379c`.
+- Evidence chain: stub direct probe keeps newlines (stream and non-stream); window answers seq 68–70 unchanged;
+  `merge_window_answers` joins with `\n\n`; faithfulness request seq 71 already flat; the regex on the stub text plus
+  the fallback markers reproduces the stored message byte for byte. Ruled out on the way: Go relay, claim-anchor
+  attribution, locator/citation rewriting, `enforce_citation_vocabulary` (horizontal only), runaway trim.
+- P10 `_normalize_markdown_structure` (2026-05-22) restores headings and bullets afterwards, which is why prod shows
+  the defect mostly before June and now only on prose and display math.
+- Fix belongs in the fork (vendor files are fork-commit sourced); register RC-224 has the production steps and the
+  lab follow-up (vendor the fork commit, recreate, re-run `smoke_render.py`). Sent to the ragflow_p1 session.
+
 ## 2026-11-19: RC-201 — a LaTeX formula escaped as a whole is de-escaped; lab web deployed (`dist-c91758fe2`)
 
 Record `audits/rc201_latex_20261119/`. Rebase prompt L67 amended. Branch `lab/rc201-latex`, merged as `c91758fe2`.

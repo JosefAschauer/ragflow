@@ -4090,17 +4090,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Likely cause: another test stubs that module in `sys.modules`.
   - Lab note: in the lab's full vendored tree this file had 19 failures before RC-216 and none after.
   - Production status: open.
-- **RC-224 (lab, suspected fork: the vision answer path stores the answer with its newlines collapsed to spaces; found
-  2026-11-19 during the RC-201 browser check; open):**
+- **RC-224 (fork, pre-existing, prod + lab: `_strip_fallback_answer_text` collapses every paragraph break of a
+  referenced answer to a space; found 2026-11-19 during the RC-201 browser check; root-caused; open):**
+  - **Root cause (2026-11-19):** `api/db/services/vision_pipeline.py:6350` (`_strip_fallback_answer_text`, unchanged
+    since fork `85042461e`, 2026-03-29; identical in ragflow_p1 and the lab vendor at `488e7379c`) ends with
+    `re.sub(r"\s{2,}", " ", cleaned).strip()`. `\s{2,}` matches `\n\n`, so every paragraph break becomes one space; a
+    single `\n` survives. `decorate_answer` calls it for every answer with references or knowledge
+    (`dialog_service.py:3861-3862`), before the faithfulness check, so the stored and displayed final answer is flat.
+    - Proof: that regex applied to the stub's answer plus the fallback markers reproduces the stored lab message byte
+      for byte. The faithfulness request (stub seq 71) already carries the flat text; the window answers (seq 68–70)
+      and the stub (direct probe, stream and non-stream) keep the newlines; `merge_window_answers` joins with `\n\n`.
+    - Why prod shows it less since June: `_normalize_markdown_structure` (P10, 2026-05-22, `dialog_service.py:3903`)
+      runs after the strip and splits inline headings and inline bullets back onto their own lines with blank lines
+      (`vision_pipeline.py:436`). Prose paragraphs, numbered steps without a colon lead-in, and display math
+      (`$$…$$` / `\[…\]` blocks) stay flat. That fits the prod data below: since June the flat answers are few and
+      mostly carry no structure marks; prod's 0 "single `\n` only" in the recent 40 fits P10's output.
+    - Effect: every referenced answer on this path loses its prose paragraph breaks; a display formula renders inline.
+  - **Production steps (fix in the fork, then the lab vendors it):** in `_strip_fallback_answer_text` collapse only
+    horizontal whitespace, e.g. `re.sub(r"[^\S\n]{2,}", " ", cleaned)`, keeping newlines (optionally fold 3+ newlines
+    left by a removed marker to 2). Pins: paragraph breaks kept; a removed fallback marker still leaves single spaces;
+    a display-math block keeps its own lines; a marker-only answer still strips to empty. Lab: vendor the fork commit
+    (one unit, sol review), recreate api/ingestor/admin, re-run `audits/rc201_latex_20261119/smoke_render.py`.
   - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
     whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
     session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
     space, then ` [ID:0] [ID:1] [ID:2]`. Screenshot `audits/rc201_latex_20261119/smoke/answer.png`: the block
     formulas render inline on the first line.
-  - Effect if real: every answer loses paragraphs, lists, headings and display math through this path.
-  - Not yet located: the TTS cleaner (`dialog_service.py:4868`) collapses whitespace but is not on this path. Next:
-    find the stage (sidecar answer post-processing, citation insertion, or the Go stream relay), then compare with
-    ragflow_p1 (FORK-LOST check) before any fix.
   - Prod check (ragflow_p1 session, 2026-11-19, read-only, Peewee read of the last 40 conversations, assistant answers
     of at least 400 characters, no content printed): 36 contain `\n\n`, 0 only a single `\n`, 4 none. The 4 flat ones
     (588–1265 characters) show no collapse marks (0 inline ` ## `, 0 inline numbered items, 0 double spaces, 1 weak
@@ -4115,8 +4130,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab check of that lead (2026-11-19): ruled out as the lab cause. All three commits are ancestors of `488e7379c`;
     the vendored `citation_attribution.py` and `dialog_service.py` are byte-identical to `488e7379c`; and the stub chat
     `966f337e…` has `structured_citation_attribution = False` (`dialog_service.py:2268`). So the lab collapse comes
-    from another stage, possibly one prod never runs (the Go relay or a lab-only path), or from a prod-side cause that
-    persists only for some shapes. Still open; locate the stage first.
+    from another stage (it is: see the root cause above).
   - Prod follow-up (same session, read-only): the flag is not stored per turn. Both prod "TCM" dialogs have no
     `structured_citation_attribution` key (default OFF since 06-20, no setting history). 9 flat TCM answers since
     June; stored message keys are only content/created_at/id/role. 2 carry a `citation_attribution` block with empty
