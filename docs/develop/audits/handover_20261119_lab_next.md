@@ -37,9 +37,8 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
     real VLM turn, which is paid and needs the operator's OK.
 - **RC-144's in-attempt fire point.** The guard is engaged (the answer call arrives as a stream), but the stub
   cannot show whether the stop fired in the attempt or only at the site trim. The vendored pins cover it.
-- **Carried over from 20261118b:** RC-192 unit B is not verified in a rendered chat answer.
-  - The stub chat `966f337e…` now makes that free: script a LaTeX answer and look at it in the lab web
-    (`:13000`).
+- **Carried over from 20261118b, CLOSED 2026-11-19:** RC-192 unit B is verified in a rendered chat answer at `:13000`
+  (RC-201's `smoke_render.py`, PASS). That check found RC-224 (stored answer loses its newlines; suspected, open).
 
 ## Next
 
@@ -55,7 +54,8 @@ register. This file supersedes `handover_20261118b_lab_next.md`.
    - **RC-216: DONE 2026-11-19, deployed** (merge `2a551f098`, rebase prompt L74, record `audits/rc216_fork_tests_20261119/`). The tests of
      code still at the base remain; they move with that code.
 3. **Open register items,** each needing a design and a review:
-   - RC-201 (inner LaTeX de-escape);
+   - RC-201: DONE 2026-11-19, deployed (merge `c91758fe2`, lab web `dist-c91758fe2`, rebase prompt L67 amended);
+   - RC-224 (answer newlines collapsed on the vision answer path; locate the stage first, then a FORK-LOST check);
    - RC-203 (`htm`/`html` source-locate asymmetry; upstream);
    - RC-204 (Switch `useId` vs `FormLabel htmlFor`; upstream);
    - RC-207 (the allow-list keeps any className);

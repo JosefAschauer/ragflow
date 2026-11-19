@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-19: RC-201 — a LaTeX formula escaped as a whole is de-escaped; lab web deployed (`dist-c91758fe2`)
+
+Record `audits/rc201_latex_20261119/`. Rebase prompt L67 amended. Branch `lab/rc201-latex`, merged as `c91758fe2`.
+
+- Design reviewed by sol (SHIP WITH FIXES; F1 two-letter evidence, F2 block-only row-break exception, F3–F5 text and a
+  dead branch, F6 recorded gaps). Diff review sol SHIP, no findings.
+- `web/src/utils/chat.ts`: the global backslash collapse is replaced by run-capturing delimiter regexes and
+  `unescapeEquation`. 18 pins (P1–P17), 8/8 mutants killed. Full web Jest 218/218 suites, 1632/1632 tests
+  (`deps-dd5208c0` install, link removed). oxfmt and oxlint clean; tsc has no errors in touched files.
+- KaTeX render replay (`render_replay.mjs`/`.out`): before 6/8 shapes wrong, after 0/8. RC-192's XSS replay
+  (`pipeline_replay.mjs`, now picking the new helpers): `XSS_SURVIVORS=0 CODE_TEXT_LOST=0`.
+- Deploy: `vite build` to `/home/jo/rf/ragflow-go-lab/web/dist-c91758fe2` (bundle has the new rule, 0 files with the old
+  collapse), `current` re-pointed (previous `dist-043e01aca`, the rollback target), `ragflow-go-web` recreated. `/` 200
+  `no-store`, a hashed asset 200 immutable, a missing asset 404, `/api/v1/system/version` 200, nginx log clean.
+- Browser check (`smoke_render.py`, headless Chrome, stub chat `966f337e…` in script mode, nothing paid): PASS, 0
+  KaTeX errors, Δ rendered, aligned and matrix 2 rows each. This also closes the carried-over RC-192 unit B render
+  check.
+- New: RC-224 (suspected): the stored answer has its newlines collapsed to spaces on the vision answer path, so the
+  block formulas render inline. Not located yet.
+- Register also: RC-210/212/217 deployed in prod, RC-218 carry-over deployed; RC-211/RC-218 enumeration from prod.
+
 ## 2026-11-19: RC-216 — RC-166's unit-tree isolation and the fork tests of code at `488e7379c` are vendored
 
 Record `audits/rc216_fork_tests_20261119/README.md`. Rebase prompt L74. Branch `lab/rc216-fork-tests` (`5bc664fe7`,

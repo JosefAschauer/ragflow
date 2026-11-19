@@ -1,0 +1,14 @@
+{
+ "katex": 3,
+ "errors": 0,
+ "delta": true,
+ "rows": [
+  2,
+  2
+ ],
+ "annotations": [
+  "\\Delta = b^2 - 4ac",
+  "\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}",
+  "\\begin{matrix} p \\\\[2pt] q \\end{matrix}"
+ ]
+}

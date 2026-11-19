@@ -3800,14 +3800,20 @@ Design `audits/rc192_web_jest_20261118/units.md` "Unit B" (sol SHIP).
 
 - Fork behaviour in an upstream file: `web/src/utils/chat.ts` `preprocessLaTeX` is ragflow_p1's form (fork
   `4c682b97c`):
-  - one generic collapse `/\\{2,}([[\]()])/g` before the entity decode;
   - lazy `BLOCK_MATH_RE` and `INLINE_MATH_RE` without upstream's `(?<![a-zA-Z])` lookbehind. The lookbehind never
     protected `\right]` or `\big)`: their bracket follows a letter, not a backslash. It did break every formula that
     ends in a letter or a command;
   - `normalizeEquation`: trim only an equation without a backslash.
+- Amended 2026-11-19 (register RC-201, merge `c91758fe2`, record `audits/rc201_latex_20261119/`, sol SHIP):
+  - the fork's generic collapse `/\\{2,}([[\]()])/g` is gone: the delimiter regexes are `(\\+)\[…\\+\]` and
+    `(\\+)\(…\\+\)`, capturing the opening run;
+  - `unescapeEquation(equation, n, block)` de-escapes a formula escaped as a whole (n ≥ 2, all inner runs multiples of
+    n, a run before two letters); in block math a run of exactly n before whitespace or `[` stays a row break;
+  - pins P1–P17 in `chat.test.ts`; `audits/rc201_latex_20261119/render_replay.mjs` renders the shapes through KaTeX.
+    `audits/rc192_web_jest_20261118/pipeline_replay.mjs` picks the new helpers by regex: keep both in step with
+    `chat.ts`.
 - An upstream change to these lines is merged onto this form, not taken over it.
   - Keep upstream's other helpers in the file (for example `decodeAngleBracketEntities`, #21055).
-- Known, pinned on purpose: a double-escaped formula keeps its inner commands doubled (register RC-201).
 - Pins: `web/src/utils/__tests__/chat.test.ts` `preprocessLaTeX` block, one per input shape:
   - letter or command end;
   - trim and padding;

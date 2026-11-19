@@ -3811,10 +3811,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     "Delta".
   - Same in ragflow_p1 (`web/src/utils/chat.ts`, generic de-escape at :79) and in the lab.
   - A related defect shared by both: `\\[2pt]` (a row break with spacing) collapses to `\[2pt]`.
-  - Fix direction (not done): de-escape command backslashes (`\\` followed by a letter) inside a formula that was
-    double-escaped as a whole. Do not touch a bare `\\`: it is a real row break in `aligned`, `matrix` and `cases`.
-  - The lab test `chat.test.ts` "handles double-escaped inline LaTeX" pins the current doubled output and cites
-    this entry.
+  - **Lab: fixed and deployed 2026-11-19** (merge `c91758fe2`, rebase prompt L67 amended, record
+    `audits/rc201_latex_20261119/`):
+    - The global collapse is gone. The delimiter regexes capture the opening backslash run (n), and
+      `unescapeEquation` divides the inner runs by n only when n ≥ 2, every inner run is a multiple of n and some run
+      precedes a two-letter command name. In block math a run of exactly n before whitespace or `[` stays a row break.
+    - Design and diff reviewed by sol (SHIP WITH FIXES, folded; then SHIP). 18 pins, 8/8 mutants killed; full web
+      Jest 218/218 suites, 1632 tests.
+    - KaTeX render replay through the real pipeline: before 6/8 shapes wrong, after 0/8. Browser check at `:13000`
+      through the stub chat: 0 KaTeX errors, Δ rendered, aligned and matrix 2 rows each.
+    - Accepted residual (pinned): a row break directly before a multi-letter token in a fully doubled formula
+      (`\\[ a \\xy \\]`) is read as a command. Gaps with the same output as before: a doubled formula with only
+      control symbols (`\\(\\{x\\}\\)`), and an opener run that differs from the body's doubling.
+  - **Production steps:** port `preprocessLaTeX`, `unescapeEquation` and the `preprocessLaTeX` pins from the lab's
+    `web/src/utils/chat.ts` and `chat.test.ts` (merge `c91758fe2`) into `ragflow_p1/web/src/utils/chat.ts`; the
+    function there is the same fork form (`4c682b97c`). Production status: open.
 - **RC-202 (lab web: highlight-markdown lost the fork's DOMPurify pass; found 2026-11-18 during the RC-192 triage):**
   - ragflow_p1 restored `DOMPurify.sanitize` after `preprocessLaTeX` on top of upstream #16449 (`ca17808f1`), which
     had removed it while keeping `rehypeRaw`. The lab's `web/src/components/highlight-markdown/index.tsx` carries
@@ -3939,7 +3950,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Nothing waits for that close.
   - A guard fire and a cancellation inside the attempt are deterministic.
   - Fix direction (open): `contextlib.aclosing` at each forwarding layer.
-  - Production status: open.
+  - Enumeration done (ragflow_p1, 2026-11-19; fork record `audits/prodbug_round4_20261025/enum_RC211_218.md`, commits
+    `aed5624da` and `82f77be3b`; sol r1 APPROVE WITH CHANGES, all 14 findings applied; no code changed):
+    - Mechanism confirmed by a probe (pure asyncio, CPython 3.13 in `ragflow_test`): with plain `async for … yield`
+      forwarding, the provider stream's `finally` runs after the consumer's `aclose()` has returned, +3 loop ticks at
+      depth 1 and +7 at depth 3. With `contextlib.aclosing` at each layer it runs before `aclose()` returns.
+    - Also late: an exception in a forwarding layer's loop body, and a `CancelledError` at an await outside the chain
+      (+4 and +5 ticks).
+    - **Trigger corrected:** on the main chat SSE route (`chat_api.py` `_generate_and_persist`, a detached task kept in
+      `_PENDING_COMPLETION_TASKS`) a client disconnect does not close the chain; generation runs to the end and is
+      saved, by design. The disconnect example applies where the generator goes straight to Quart: verified
+      `search_api.py:251` and `bot_api.py:342` (`async_ask`); suspected `openai_api`, `canvas_app`, `agent_api`.
+    - Other abandon sites: the agent cancel returns inside the loop (`agent/component/llm.py:432`, `message.py:246`,
+      `agent_with_tools.py:319/329/346`); provider verification returns True on the first chunk
+      (`provider_api_service.py:1050-1058`); `run_agentic_rag`'s `finally: await task` waits for the graph task and
+      does not cancel it (`agentic_rag_graph.py:1719-1741`).
+    - `aclosing` is used nowhere in `api/`, `agent/`, `rag/` or `common/`. `_KindScopedStream.aclose` exists and
+      nothing calls it.
+  - Production status: open, enumeration done. Next in prod: a one-page design (Q1–Q6 in the record), sol review,
+    operator OK.
 - **RC-212 (fork, pre-existing: a mid-body transport error in a Base stream is not retried; found by sol in the RC-144
   post-deploy review; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `Base._async_chat_streamly` (`rag/llm/chat_model.py:535` at fork `2e2bd628c`) reads the provider body
@@ -4015,6 +4044,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - The stray `</think>` and the `answer` carry-over are neutralised: the state now only changes with a visible
       yield, which commits the call (pin `test_w3_error_before_output_is_retried_and_starts_clean`).
     - The missing `finally` that closes the stream is STILL OPEN.
+  - Remainder enumerated (ragflow_p1, 2026-11-19, with RC-211; record `enum_RC211_218.md`; prod status open):
+    - litellm 1.84 `CustomStreamWrapper` has `aclose()` (`streaming_handler.py:204-224`), but its `__anext__`
+      exception handlers (`:2231`, `:2248`) never call it, and the module has no `__del__` or `weakref.finalize`.
+      Nothing closes it explicitly; it relies on exhaustion or GC.
+    - The same no-explicit-close gap: `Base._retrying_chat_streamly_with_tools` (rounds `:1044`, fallback `:1161`),
+      `GoogleChat._async_chat_streamly` (`:2327`), the LiteLLM tools rounds and fallback (`:3065`, `:3212`).
+    - Their `except` handlers yield the error plus the int sentinel without closing, so after the bundle's sentinel
+      `break` the owner can still hold an open stream.
 - **RC-219 (fork, pre-existing: the vision-model streams never retry; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `rag/llm/cv_model.py` `async_chat_streamly` in `Base` (`:319`), `Zhipu4V` (`:650`), `OllamaCV` (`:967`),
@@ -4053,6 +4090,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Likely cause: another test stubs that module in `sys.modules`.
   - Lab note: in the lab's full vendored tree this file had 19 failures before RC-216 and none after.
   - Production status: open.
+- **RC-224 (lab, suspected fork: the vision answer path stores the answer with its newlines collapsed to spaces; found
+  2026-11-19 during the RC-201 browser check; open):**
+  - Evidence: the chat stub (script mode) answered three paragraphs separated by `\n\n`; the stub streams the text in
+    whitespace-cut pieces that concatenate to it (`vision_sidecar/harness/chat_stub.py` `stream_pieces`). The stored
+    session message (`GET /api/v1/chats/966f337e…/sessions`) holds the same text with every newline replaced by one
+    space, then ` [ID:0] [ID:1] [ID:2]`. Screenshot `audits/rc201_latex_20261119/smoke/answer.png`: the block
+    formulas render inline on the first line.
+  - Effect if real: every answer loses paragraphs, lists, headings and display math through this path.
+  - Not yet located: the TTS cleaner (`dialog_service.py:4868`) collapses whitespace but is not on this path. Next:
+    find the stage (sidecar answer post-processing, citation insertion, or the Go stream relay), then compare with
+    ragflow_p1 (FORK-LOST check) before any fix.
 - **RC-214 (lab vendor tooling: the vendor allowlist cannot carry the fork's test fixtures or scripts; found
   2026-11-18 during the RC-144 lab port):**
   - Where: `vision_sidecar/vendor_tool.py` `safe_name` allows only `.py` under the test roots, plus a fixed `EXACT`
