@@ -1,0 +1,79 @@
+I'll review the W6 f2 U2 design against the current renderers, locale files, and the supplied scan, then report whether it is safe to implement on the first attempt.
+
+The design names five assistant renderers. I'll read each plugin list, the existing pins, and the G8/G4 anchors next.
+
+The five renderers and seven plugin branches match the tree. A few pins would still pass for the wrong reason, so the design needs those fixes before implementation.
+
+**SHIP WITH FIXES.** The five assistant renderers and seven plugin-list branches are complete, and the prod OCR / `chunkMethod` targets and the G4 tooltip are right. Do not implement yet: four pins would pass for the wrong reason, or fail on the first run, if coded as written.
+
+### U2-SANITIZER — FIX
+The index contract misses a plugin inserted after the sanitizer, and a forgotten mock export compares `undefined` with `undefined`.
+
+Every cell in the table exists, and no renderer is missing:
+
+- `highlight-markdown/index.tsx:63-67` is one list: raw, sanitizer, katex.
+- `markdown-content/index.tsx:96-101` and `:370-374`: `disableMath` false keeps katex, true filters it out.
+- `next-markdown-content/index.tsx:471-479`: the same two branches, written as two array literals.
+- `floating-chat-widget-markdown.tsx:353-358` is one list.
+- `pages/next-search/markdown-content/index.tsx:287-293` is one list and has no test yet.
+
+The other `react-markdown` users do not load `rehype-raw`: `document-preview/md/index.tsx:100` and `pages/skills/components/markdown-viewer.tsx:49`. `api-content.tsx:36` imports `@uiw/react-markdown-preview` for static API docs.
+
+`[0] === raw`, `[1] === sanitizer`, count === 1, and katex-after do bite "remove the sanitizer", "swap it with the next plugin", and "move katex in front". They do not bite `[raw, sanitize, wrap, evil, katex]`. That is the case the source comment is about (`markdown-rehype-plugins.ts:64-65`): katex emits markup the allow-list does not cover, so nothing that creates nodes may run after the sanitizer except the known tail.
+
+Pin the exact list per cell. Highlight stays `[raw, sanitizer, katex]`. Math on is `[raw, sanitizer, wrap, katex]`. Math off is `[raw, sanitizer, wrap]`. The helper must assert `rehypeRaw`, `RehypeSanitizeAssistantMarkdown`, and `assistantUrlTransform` are defined before comparing them. The four existing mocks omit `assistantUrlTransform` (`highlight-markdown/__tests__/index.test.tsx:12-14`, `markdown-content/__tests__/index.test.tsx:57-59`, `next-markdown-content/__tests__/index.test.tsx:71-73`, `floating-chat-widget-markdown.test.tsx:60-62`), so the design is right that those checks are vacuous today. Those mocks also drop `rehypePlugins`; the new expects have to record the props. Keep highlight's existing `toEqual`.
+
+If next-search cannot render under mocks, the source pin has to match that same array text and `urlTransform={assistantUrlTransform}`. A `toContain` of the sanitizer name does not bite the swap or the dropped `urlTransform`.
+
+SCOPE: the shared helper and the five test files.
+
+### U2-CENSUS — FIX
+"Imports `react-markdown` and `rehype-raw`" is sound only as an exact module specifier.
+
+Non-test `from 'react-markdown'` is eight files: the five renderers, the two non-raw files above, and `constants/markdown-rehype-plugins.ts:2` (it imports `defaultUrlTransform` only). Non-test `from 'rehype-raw'` is exactly the five renderers. A substring scan false-positives, because that constants file mentions `` `rehype-raw` `` in comments at lines 9, 13, and 64, and `@uiw/react-markdown-preview` contains the letters `react-markdown`.
+
+A same-file AND is gameable. A new renderer can import `react-markdown` plus a helper that imports `rehype-raw`. The helper is not a `react-markdown` importer, so the census never fires. Also require every non-test `from 'rehype-raw'` file to be one of the five. Do not assert set-equality of `react-markdown` importers; the constants module would fail that. The mutant that adds `rehype-raw` to `markdown-viewer.tsx` bites the exact-specifier census.
+
+SCOPE: the census test only.
+
+### U2-LOCALE — FIX
+Per-scope resolution still holds for the new single-quoted calls. The amendment's ratchet length counts a key G8 deletes, and one zh gap is invisible.
+
+`useTranslate(prefix)` prefixes `t` and `labelKey`. `useTranslation()` with no namespace does not, and the new files pass full keys (`chunk-method-dialog/index.tsx:335`, `enrichment-override-dialog.tsx:63-128`, `ocr-options-form-field.tsx:84-87`). `zhgap.txt` has no double-prefixed key. `export default function` is not a scope boundary (`setting/fork-profile/index.tsx:41`); that file has no `useTranslate`, so nothing is mis-prefixed. `fallbackLng` is `DEFAULT_LANGUAGE_CODE` (`locales/config.ts:52-53,90`) and `web/.env` sets `VITE_DEFAULT_LANGUAGE_CODE=en`, so a zh gap shows English in this lab.
+
+Unique scan result: 15 en keys (13 `ocr*`, `knowledgeDetails.chunkMethod`, `enableAutoGenerateTip`) and 83 zh keys. The 24 prod ports match the prod text checked here (`ragflow_p1` `en.ts:685-700`, `zh.ts:629-643`, `en.ts:529` `Chunking method`, `zh.ts:469` `切片方法`, and the 10 `graphRag*` strings around `zh.ts:880-893`). `graphRagMaxParallelDocuments` is absent from prod zh. 83 − 24 = 59 only while `EnableAutoGenerateItem` still calls `t('enableAutoGenerateTip')` (`common-item.tsx:1670`). That is the only call site. After G8 the zh-missing set is 82, and after the 24 ports it is **58**. A recorded list of 59 fails on the first run.
+
+The checker fixture still expects a missing key with a string default to have length 0 (`locale-keys.test.ts:96-98`). Dropping the skip makes it return 1. Update that expectation to 1. That is what makes "restore the string-default skip" fail. The design's "fail on exactly the 13 OCR keys and `chunkMethod`" is the en set only, and only after G8.
+
+Unseen gap: `chunk-methods.ts:38` calls `` t(`knowledgeConfiguration.parserLabel.${value}`) `` for the 13 `ForkChunkMethods`. The single-quote matcher cannot see it. `en.ts:952-968` has `parserLabel`. Lab `zh.ts` and prod `zh.ts` do not. Put it on the same Low register entry. The other template, `i18n.t(\`message.updated\`)` (`use-update-fork-knowledge.ts:34`), exists in both locales (`en.ts:2820`, `zh.ts:2283`).
+
+`tocExtraction` stays in the ratchet: `EnableTocToggle` is rendered (`naive.tsx:59`), and zh has `tocExtractionTip` (`zh.ts:700`) but no `tocExtraction` label.
+
+SCOPE: `locale-keys.test.ts`, the en/zh additions, the recorded zh-missing list, one register line.
+
+### U2-G8 — FIX
+Deleting `EnableAutoGenerateItem` is right. Both anchors must not move to `ImageContextWindow`.
+
+Codegraph callers of `EnableAutoGenerateItem`: 0. The next export is `ImageContextWindow` at `common-item.tsx:1694`. The design's `:15` and `:49` are not the anchors. The calls are `artifact-enrichment-toggle.test.ts:44` and `:78`, and both currently end at `export function EnableAutoGenerateItem`. The claim that the toggle slice already ends at `HeadingPrefixToggle` is false.
+
+`HeadingPrefixToggle` (`:1496`) also has `checked={!!field.value}` at `:1520`. The toggle assertion is `toContain` on a slice that already includes both `:1476` and `:1520`. Ending at `ImageContextWindow` keeps that, so removing the attribute from `ArtifactEnrichmentToggle` alone still passes.
+
+- Toggle end → `export function HeadingPrefixToggle`.
+- VLM end → `export function ImageContextWindow`.
+- Assert each end index is `>= 0` before `slice`. An `indexOf` of −1 makes `slice(start, -1)` drop only the last character, and these `toContain`s still pass.
+
+The heading-prefix tests (`:136-170`) do not assert that attribute, so narrowing the toggle slice drops accidental coverage of `:1520`.
+
+SCOPE: the two anchors, the deletion, and the `NOT_RENDERED` entry.
+
+### U2-G4 — NOTE
+The target is the visual-graph `FormLabel` at `common-item.tsx:500` (`parser_config.visual_graph_enabled`). The clause `— use Build now (retroactive, no re-ingest needed)` occurs once. Removing it leaves `itself. Turning it OFF...`. `UnavailableNote` at `:518` already uses `knowledgeConfiguration.forkUnavailableVisualGraphBuild` (`en.ts:801`). The tooltip is a literal, so there is no zh twin.
+
+SCOPE: that one string.
+
+### U2-MUTANTS — FIX
+These bite after the fixes above: remove the sanitizer; swap it with the next plugin; drop `urlTransform` once the mock function is asserted defined; remove one zh OCR key; remove `knowledgeDetails.chunkMethod`; restore the string-default skip once the fixture expects 1; add `rehype-raw` to `markdown-viewer.tsx` under an exact-specifier census.
+
+These do not bite the design as written: a rehype plugin inserted after the sanitizer; a mock that omits `assistantUrlTransform`; deleting `EnableAutoGenerateItem` while leaving the old end marker; removing `checked={!!field.value}` from `ArtifactEnrichmentToggle` only.
+
+Impact checked: Codegraph callers of `EnableAutoGenerateItem` are 0. Grep of `from 'react-markdown'` and `from 'rehype-raw'` matches the sets above. `disableMath` branches are only the two math renderers. The locale scan's single-quoted misses match `zhgap.txt`. No Go or sidecar surface.
