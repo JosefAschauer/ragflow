@@ -4055,6 +4055,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - a model may still emit markers (D-1, no backstop strip);
       - without markers, `_normalize_markdown_structure` step 3c does not split a glued heading or bullet (accepted);
       - quote-on turns with empty knowledges keep unprocessed markers (pre-existing).
+  - **Production status: DEPLOYED 2026-11-20** (reported by the ragflow_p1 session; record fork `c82245338`).
+    - Operator OK. Preflight: 0 documents with `run=1`, and only the 10 stale task rows (9 graphrag, 1 visual_graph,
+      all over 114 days old).
+    - `docker restart ragflow_test` at 17:23:25Z, healthz 200 at 17:23:52Z. The visual_graph executor was started
+      again; the server plus the common, graphrag and visual_graph executors run one each.
+    - The container md5 of all 6 changed files equals the repo's. Log: 0 ERROR or Traceback.
+    - Smoke: the RC-232 turn's route and question (`/api/v1/openai/<TCM Test>/chat/completions`, stream, references
+      off). It took the same Stage-2 route (52 fragments, 626 fallback runs, 223,636 evidence chars). HTTP 200, 0 error
+      envelopes, `[DONE]`, 1,143 chars and 253 completion tokens (was 7,882 chars and 3,973 tokens). 0 `[ID:`
+      markers, 0 bare `[N]`, 0 `{{CLAIM` anchors.
+    - Not observable live: whether Stage-2 kept its penalties (D-2). Pin P7 covers it.
   - Lab: open. `dialog_service.py` and `answer_faithfulness.py` are vendored. The port needs both hunks, the three
     prompt files, the pin file, and the `test_dialog_service_final_answer.py` harness change
     (`_drive_grounding(quote=, stream=, events_out=)`).
