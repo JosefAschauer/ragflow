@@ -3964,6 +3964,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     references off): HTTP 200, no duplicate content, `[DONE]`. Answer content not checked live: OpenRouter credits
     exhausted (402 QUOTA_EXCEEDED on answer and faithfulness calls), so `answer_tail` is verified by pins and mutants
     only.
+  - **Live smoke PASS 2026-11-20** (reported by the ragflow_p1 session, after the operator topped up OpenRouter):
+    the same route, streamed, references off. HTTP 200, 7,882 chars, 0 error envelopes, body head present once,
+    `[DONE]`, 3,973 completion tokens. No notice fired, so `answer_tail` content is still verified by pins only. The
+    answer's tail showed RC-232.
   - Lab: open. `dialog_service.py` and `openai_api.py` are vendored, so the lab port needs both hunks and both pin
     files. Residual R1 is RC-230.
 - **RC-230 (fork, pre-existing, Low-Medium: an OpenAI-compatible stream client never sees a body rewrite made after
@@ -3990,6 +3994,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: open. Prod's pin scans `configuration/` and the OCR field only, so it does not see these.
   - Lab: open; ratcheted by U2 (a new untranslated key or a translated one fails the pin until the list is updated).
     U2 also ported the 24 zh values prod already had (13 OCR, `knowledgeDetails.chunkMethod`, 10 `graphRag*`).
+- **RC-232 (fork, prod, severity not yet assessed: with references off, an answer ends in a long ascending run of
+  citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
+  - Where: not located yet. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`, streamed, with
+    `quote=False`.
+  - Observed: the answer ends "… [ID:688] [ID:689] … [ID:705]." Only the last 160 chars were captured.
+  - Why the guard misses it: the RC-144 runaway guard catches periodic repetition only, and an ascending list is not
+    periodic.
+  - Not yet investigated:
+    - whether the model emits the run or a fallback writer appends it;
+    - why markers appear at all with citations off.
+  - Production status: open, not investigated (recorded in the prod handover). Lab: not checked.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
