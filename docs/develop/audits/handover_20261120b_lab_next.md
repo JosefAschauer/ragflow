@@ -15,13 +15,12 @@ Supersedes `handover_20261120_lab_next.md`. Read this file, then the top three l
 - `.claude/CLAUDE.md` (untracked, local) no longer imports `AGENTS.md`. It carries a binding digest, reviewed by Grok
   (`audits/w6_f2_gap_20261120/review_grok_claude_md_digest_r1.out`, fixes applied), plus a pointer to read the named
   `AGENTS.md` sections on demand. The operator approved this on 2026-11-20.
-- Reviewer: the operator wants **gpt-6.2-sol** (prod session, 2026-11-20; `feedback_review_policy.md`). It is not
-  usable yet:
-  - default `~/.codex` answers "model not supported with a ChatGPT account";
-  - `~/.codex-work` fails its token refresh;
-  - codex 0.171.0 needs a root install.
-
-  Probe it first. Do not silently fall back to gpt-6.1-sol; ask the operator.
+- Reviewer: **gpt-6.2-sol** (operator via the prod session, 2026-11-20; `feedback_review_policy.md`). It runs on the
+  default account with the Codex app's newer binary, not `/usr/bin/codex` 0.165.0. Use
+  `CODEX_BIN=$(ls -d ~/.codex/packages/app-server-daemon/releases/*/bin/codex | sort -V | tail -1)`, then
+  `"$CODEX_BIN" exec -m gpt-6.2-sol -s read-only …`. Lab probe 2026-11-20: codex-cli 0.171.0, answer "ok".
+  The lab's own `.claude/agents/codex-code-reviewer.md` still names gpt-6.1-sol and plain `codex exec`. Changing it
+  waits for the operator's OK (prod made the matching change in fork `a65546b96`).
 - Worktree `/home/jo/rf/ragflow_go-u2text` (branch `lab/w6f2-u2`, merged) can be removed. Its `web/node_modules` is a
   symlink to `deps-dd5208c0`.
 
