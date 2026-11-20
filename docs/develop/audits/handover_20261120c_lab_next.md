@@ -39,7 +39,10 @@ Supersedes `handover_20261120b_lab_next.md`. Read this file, then the top ledger
    `parsing-card.tsx:47`, `parsing-status-cell.tsx:113`). Design first.
 3. **RC-209 lab port.** Vendor the `dialog_service.py` and `openai_api.py` hunks from fork `b3b6e1438`, plus both pin
    files. Follow the vendor procedure.
-4. **Register items open in the lab:**
+4. **RC-232a lab port** (fork `606afdaa5`, fixed in prod code, not live). Vendor the `dialog_service.py` and
+   `answer_faithfulness.py` hunks, the three prompt files, `test_rc232a_quote_off_grounded.py` and the
+   `test_dialog_service_final_answer.py` harness change. It can go into one vendor round with RC-209.
+5. **Register items open in the lab:**
    - RC-229 (srcset, Low);
    - RC-230 (stream rewrite residual, with prod);
    - RC-231 (zh labels; ask whether prod translates first);
