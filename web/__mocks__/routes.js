@@ -56,6 +56,7 @@ const Routes = {
   Result: '/result',
   ResultView: '/chunk/result',
   KnowledgeGraph: '/knowledge-graph',
+  CorpusGaps: '/corpus-gaps',
   Compilation: '/compilation',
   AgentLogPage: '/agent-log-page',
   AgentShare: '/agent/share',

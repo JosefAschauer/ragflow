@@ -361,6 +361,56 @@ func TestGetCoverageRuns(t *testing.T) {
 	}
 }
 
+// coverageGetGolden is the whole R3 response body of a done run whose result
+// is the jobs package's cell golden; the web corpus-gaps page tests read it.
+const coverageGetGolden = "testdata/coverage_get_done.json"
+
+// U3 G-b: a done run, stored in the runner's shape, answers the persisted
+// fields with the result merged over them, byte for byte (route.Jsonify).
+func TestGetCoverageDoneGolden(t *testing.T) {
+	env := newEvalEnv(t)
+	raw, err := os.ReadFile("../forkeval/jobs/testdata/coverage_result_cells.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := pyvalue.JSONLoads(string(raw), 32, pyvalue.SurrogatePass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.h.Store.UpdateRun(evalDS, "user-1", store.RunCoverage, "tcm", func(*pyvalue.Dict) *pyvalue.Dict {
+		r := pyvalue.NewDict()
+		r.Set("status", "done")
+		r.Set("done", int64Value(7))
+		// The progress total differs from the result's (7), so a result key
+		// the merge skipped shows in the answer.
+		r.Set("total", int64Value(99))
+		r.Set("symbol_map", "tcm")
+		r.Set("started_at", 1700000000.5)
+		r.Set("user_id", "user-1")
+		r.Set("finished_at", 1700000060.25)
+		r.Set("result", result)
+		return r
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, data, body := env.call(t, "GET", "/datasets/kb-1/coverage", "user-1", "")
+	if strings.Contains(body, "user_id") || data["status"] != "done" || data["total"] != 7.0 {
+		t.Errorf("answer: %s", body)
+	}
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(coverageGetGolden, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(coverageGetGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != string(want) {
+		t.Errorf("GET answer differs from %s (UPDATE_GOLDEN=1 rewrites it):\n%s", coverageGetGolden, body)
+	}
+}
+
 // R-e, R7: the evaluation mode.
 func TestEvaluationMode(t *testing.T) {
 	env := newEvalEnv(t)

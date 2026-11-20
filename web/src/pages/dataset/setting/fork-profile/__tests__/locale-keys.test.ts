@@ -79,6 +79,32 @@ const ZH_UNTRANSLATED = [
   'knowledgeConfiguration.tableColumnRolesReparseTip',
   'knowledgeConfiguration.tableColumnRolesTip',
   'knowledgeConfiguration.tocExtraction',
+  // The corpus gaps page (U3); prod zh has none of these either.
+  'knowledgeDetails.corpusGaps',
+  'knowledgeDetails.corpusGapsPage.absentHint',
+  'knowledgeDetails.corpusGapsPage.absentTitle',
+  'knowledgeDetails.corpusGapsPage.autoDataset',
+  'knowledgeDetails.corpusGapsPage.autoNamed',
+  'knowledgeDetails.corpusGapsPage.branches',
+  'knowledgeDetails.corpusGapsPage.concept',
+  'knowledgeDetails.corpusGapsPage.coveredHint',
+  'knowledgeDetails.corpusGapsPage.coveredTitle',
+  'knowledgeDetails.corpusGapsPage.emptyState',
+  'knowledgeDetails.corpusGapsPage.failedQueries',
+  'knowledgeDetails.corpusGapsPage.matched',
+  'knowledgeDetails.corpusGapsPage.probeQuery',
+  'knowledgeDetails.corpusGapsPage.probing',
+  'knowledgeDetails.corpusGapsPage.rank',
+  'knowledgeDetails.corpusGapsPage.rerun',
+  'knowledgeDetails.corpusGapsPage.runProbe',
+  'knowledgeDetails.corpusGapsPage.summary',
+  'knowledgeDetails.corpusGapsPage.summaryFailed',
+  'knowledgeDetails.corpusGapsPage.symbolMap',
+  'knowledgeDetails.corpusGapsPage.unprobedHint',
+  'knowledgeDetails.corpusGapsPage.unprobedTitle',
+  'knowledgeDetails.corpusGapsPage.weakHint',
+  'knowledgeDetails.corpusGapsPage.weakTitle',
+  'knowledgeDetails.corpusGapsTip',
 ];
 
 const resolvesIn = (locale: any) => (fullKey: string) =>
@@ -94,12 +120,13 @@ const inZh = resolvesIn(zh);
 
 const KEY = `'([A-Za-z0-9_.]+)'`;
 
-// The fork dataset settings form (setting/fork-profile) and the fork
-// document dialogs (dataset/dataset/fork-profile), recursively; tests are
-// not scanned.
+// The fork dataset settings form (setting/fork-profile), the fork document
+// dialogs (dataset/dataset/fork-profile) and the corpus gaps page
+// (dataset/corpus-gaps), recursively; tests are not scanned.
 const roots = [
   path.join(__dirname, '..'),
   path.join(__dirname, '../../../dataset/fork-profile'),
+  path.join(__dirname, '../../../corpus-gaps'),
 ];
 const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -145,8 +172,9 @@ describe('fork dataset form locale keys (RC-225)', () => {
   const relative = (file: string) =>
     path.relative(path.join(__dirname, '../../..'), file);
 
-  it('scans both fork trees, including the document chunk-method dialog', () => {
+  it('scans the fork trees and the corpus gaps page', () => {
     const names = files.map(relative);
+    expect(names).toContain(path.join('corpus-gaps', 'index.tsx'));
     expect(names).toContain(
       path.join('dataset', 'fork-profile', 'chunk-method-dialog', 'index.tsx'),
     );
@@ -178,6 +206,19 @@ describe('fork dataset form locale keys (RC-225)', () => {
       ),
     ].sort();
     expect(missing).toEqual([...ZH_UNTRANSLATED].sort());
+  });
+
+  // The checks above cannot see a template-literal key; the corpus gaps page
+  // has none, so every key it renders is checked (the fork trees keep theirs,
+  // RC-231).
+  it('the corpus gaps page translates only literal keys', () => {
+    const page = files.filter((file) =>
+      relative(file).startsWith(`corpus-gaps${path.sep}`),
+    );
+    expect(page.length).toBeGreaterThan(0);
+    for (const file of page) {
+      expect(readFileSync(file, 'utf8')).not.toMatch(/\bt\(\s*`/);
+    }
   });
 
   it.each([

@@ -5,6 +5,7 @@ import {
   LucideBookText,
   LucideFolderOpen,
   LucideLogs,
+  LucideRadar,
   LucideSettings,
   LucideTextSearch,
 } from 'lucide-react';
@@ -55,6 +56,11 @@ export function SideBar({ dataset: data }: PropType) {
         icon: <LucideBookText className="size-[1em]" />,
         label: 'Artifacts',
         key: Routes.Compilation,
+      },
+      {
+        icon: <LucideRadar className="size-[1em]" />,
+        label: t(`knowledgeDetails.corpusGaps`),
+        key: Routes.CorpusGaps,
       },
     ];
 
