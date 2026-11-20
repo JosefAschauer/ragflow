@@ -3997,10 +3997,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab 2026-11-20 (W6 f2 U3): the corpus gaps page adds 25 keys that are en only (`knowledgeDetails.corpusGaps`,
     `corpusGapsTip` and `corpusGapsPage.*`), so the ratchet is now 83. Prod's page hardcodes English, and its zh has
     no `corpusGaps*` keys.
-- **RC-232 (fork, prod, severity not yet assessed: with references off, an answer ends in a long ascending run of
-  citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
-  - Where: not located yet. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`, streamed, with
-    `quote=False`.
+- **RC-232 (fork, prod; split into RC-232a and RC-232b, severities there: with references off, an answer ends in a
+  long ascending run of citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
+  - Where: see RC-232a and RC-232b. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`,
+    streamed, with `quote=False`.
   - Observed: the answer ends "… [ID:688] [ID:689] … [ID:705]." Only the last 160 chars were captured.
   - Why the guard misses it: the RC-144 runaway guard catches periodic repetition only, and an ascending list is not
     periodic.

@@ -4009,7 +4009,36 @@ Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pas
 
 - Lab-added keys sit in upstream locale files: `knowledgeConfiguration.llmModel` (en 'LLM', zh '大语言模型'), and from
   RC-225 the restored `tocExtraction`/`tocExtractionTip`. An upstream merge of `web/src/locales/*.ts` can drop them.
-- The guard is `web/src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts`. It scans `configuration/`
-  and `components/`, and resolves keys against en. Run it after every merge that touches the locales or the fork
-  forms, and restore a dropped key rather than editing the pin.
-- The pin skips `t('key', '<string default>')`: the default renders, not the key. The OCR labels rely on this (RC-228).
+- The guard is `web/src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts`.
+  - It scans three roots recursively: `setting/fork-profile/`, `dataset/dataset/fork-profile/` and, since L78, the
+    corpus gaps page `dataset/corpus-gaps/`.
+  - en is required for every key it scans.
+  - zh is held to the exact `ZH_UNTRANSLATED` list (RC-231).
+  - A string default no longer excuses a missing key. W6 f2 U2 (2026-11-20) removed that skip and added the 13 OCR
+    keys (RC-228).
+  - Run it after every merge that touches the locales or the fork forms. Restore a dropped key; don't edit the pin.
+
+## L78 — The corpus gaps page renders the Go coverage answer, all four buckets (W6 f2 U3, 2026-11-20)
+
+- **Lab-added web touch points in upstream-owned files:**
+  - `Routes.CorpusGaps` and its dataset child route (`web/src/routes.tsx`), mirrored in `web/__mocks__/routes.js`;
+  - the sidebar item (`pages/dataset/sidebar/index.tsx`);
+  - `api.datasetCoverage` and `startCorpusCoverage`/`getCorpusCoverage` (`services/knowledge-service.ts`);
+  - the en keys `knowledgeDetails.corpusGaps`, `corpusGapsTip` and `corpusGapsPage.*`.
+
+  The page and its hook live in `pages/dataset/corpus-gaps/`, which is fork-owned.
+- **Contract:**
+  - The page renders Absent, Weak, Covered and Unprobed in that fixed order (the wire sorts the keys).
+  - It shows the per-row and top-level `failed_queries`.
+  - A field missing from an older run reads as 0.
+  - Auto sends no `symbol_map`.
+- **Pins:**
+  - Go goldens `internal/forkeval/jobs/testdata/coverage_result_cells.json` (`TestCoverageResultGolden`) and
+    `internal/handler/testdata/coverage_get_done.json`, the raw R3 body (`TestGetCoverageDoneGolden`). Jest renders the
+    latter.
+  - `corpus-gaps/__tests__/` (page, route source pin), `services/__tests__/corpus-coverage-service.test.ts`,
+    `sidebar/__tests__/sidebar.test.tsx`, and the L77 locale pin.
+  - 16 mutants plus 2 more were killed (`audits/w6_f2_gap_20261120/u3_mutants.out`, `u3_record.md`).
+- **Regenerating the goldens:** after a deliberate change to the Go answer shape, regenerate them with
+  `UPDATE_GOLDEN=1` (writable testdata mount, see `u3_record.md`), then check the page against the new bytes. Never
+  regenerate to silence a failure.
