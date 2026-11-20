@@ -1,0 +1,17 @@
+KILLED highlight: sanitizer removed: Tests:       2 failed, 2 passed, 4 total
+KILLED markdown-content: sanitizer removed: Tests:       2 failed, 1 passed, 3 total
+KILLED markdown-content: sanitizer swapped after the wrapper: Tests:       2 failed, 1 passed, 3 total
+KILLED next-markdown: sanitizer removed (math off): Tests:       1 failed, 9 passed, 10 total
+KILLED next-markdown: extra plugin after the sanitizer (math off): Tests:       1 failed, 9 passed, 10 total
+KILLED floating: sanitizer removed: Tests:       1 failed, 12 passed, 13 total
+KILLED floating: urlTransform dropped: Tests:       1 failed, 12 passed, 13 total
+KILLED next-search: sanitizer removed: Tests:       1 failed, 1 total
+KILLED next-search test: mock omits assistantUrlTransform: Tests:       1 failed, 1 total
+KILLED census: markdown-viewer imports rehype-raw: Tests:       1 failed, 1 passed, 2 total
+KILLED locale: zh OCR key removed (ratchet): Tests:       1 failed, 61 passed, 62 total
+KILLED locale: en knowledgeDetails.chunkMethod removed: Tests:       1 failed, 61 passed, 62 total
+KILLED locale: string-default skip restored: Tests:       1 failed, 61 passed, 62 total
+KILLED G8: old EnableAutoGenerateItem end marker: Tests:       1 failed, 16 passed, 17 total
+KILLED G8: toggle loses checked={!!field.value}: Tests:       1 failed, 16 passed, 17 total
+worktree clean after run: True
+SURVIVED_OR_ERROR=0

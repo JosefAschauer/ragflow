@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-20: W6 f2 U2 deployed — fork form locale keys, dead code, sanitizer wiring pins (lab web `dist-8a3b1fb93`)
+
+Record `audits/w6_f2_gap_20261120/u2_record.md`, design `u2_design.md`. Branch `lab/w6f2-u2` (`4b37234dd`), merged as
+`8a3b1fb93`.
+
+- RC-228 lab port (13 OCR keys, prod values), U1 F1 `knowledgeDetails.chunkMethod`, 10 `graphRag*` zh values from prod;
+  `EnableAutoGenerateItem` deleted; visual-graph tooltip without "Build now".
+- Locale pin: both fork trees, en required (no string-default skip), zh ratchet of 58 keys (RC-231, new, prod + lab).
+- Sanitizer wiring pin: exact plugin list and `assistantUrlTransform` on all five assistant renderers (both
+  `disableMath` branches), census of `rehype-raw` importers; mirrors prod gate block 248 as a wiring test.
+- Gates: 15/15 mutants killed; Jest 226/226 suites (1752 tests); tsc 61 = baseline; oxfmt/oxlint clean. Reviews Grok
+  design r1 SHIP WITH FIXES (applied), diff r1 SHIP.
+- Deploy: `current` → `dist-8a3b1fb93` (rollback `dist-8c871ebcb`), web recreated; `/` 200, API 200, missing asset 404,
+  log clean; served locales carry the keys; browser smoke PASS, dialog title "Chunking method"; throwaway deleted.
+- Also this session: enumeration Grok r2 (`fdd177144`, G9 answered: the list lacks `artifact_enrichment_version`);
+  register RC-209 deployed in prod, RC-229 (srcset), RC-230 (stream rewrite residual), RC-231 (zh labels).
+
 ## 2026-11-20: W6 f2 U1 browser pass of the fork dataset forms — PASS, one lab defect folded into U2
 
 Record `audits/w6_f2_gap_20261120/u1_browser/README.md` (evidence only; no code, no deploy; lab web `dist-8c871ebcb`).

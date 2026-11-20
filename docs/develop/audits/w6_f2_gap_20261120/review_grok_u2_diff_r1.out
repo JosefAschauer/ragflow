@@ -1,0 +1,49 @@
+I'll review the W6 f2 U2 diff against the design, read-only, and check whether the pins actually bite. First I'll read the design, the diff, and the mutant run.
+
+The design and the diff line up at a glance. Next I’ll check each renderer’s plugin list, the locale scanner, and whether any production file changed outside that list.
+
+The diff implements the reviewed design. The sanitizer, census, locale, and G8 pins fail when the guarded behavior changes, and the only production edits are `common-item.tsx` plus the en/zh locale keys.
+
+## Findings
+
+**UNIT:** helper `expectAssistantMarkdownWiring` / `LOCAL_PLUGIN`  
+**VERDICT:** NOTE  
+**REASON:** Each known plugin and `assistantUrlTransform` must be defined, the list length and index must match, and an inserted or swapped plugin fails. The `wrapReference` slot accepts any function that is not one of those known plugins, because that function is not exported. Replacing only that function would still pass. The mutants the design named do not survive: removing the sanitizer, swapping it past the wrapper, inserting a plugin, dropping `urlTransform`, and omitting `assistantUrlTransform` from a mock all failed.  
+**EVIDENCE:** `web/src/test-utils/assistant-markdown-contract.ts:15`, `web/src/test-utils/assistant-markdown-contract.ts:27-44`; mutant log `SURVIVED_OR_ERROR=0`  
+**SCOPE:** test helper only. Do not export `rehypeWrapReference` to tighten this.
+
+**UNIT:** renderer mocks and renders  
+**VERDICT:** NOTE  
+**REASON:** All five suites record `rehypePlugins` and `urlTransform`, and each mock exports its own `assistantUrlTransform: jest.fn()`. The expected lists match the components: highlight is `[raw, sanitizer, katex]`; math on is `[raw, sanitizer, local, katex]`; math off drops KaTeX; floating and next-search use the math-on list. `renderCitation('[ID:0]')`, `renderedWith`, and the `disableMath` renders all reach `<Markdown>`. Next-search did render under mocks, so the source-text fallback was not needed.  
+**EVIDENCE:** `web/src/components/highlight-markdown/index.tsx:61-67`; `web/src/components/markdown-content/index.tsx:96-101` and `:370-374`; `web/src/components/next-markdown-content/index.tsx:471-479`; `web/src/components/floating-chat-widget-markdown.tsx:352-358`; `web/src/pages/next-search/markdown-content/index.tsx:287-293`; tests at `highlight-markdown/__tests__/index.test.tsx:77-81`, `markdown-content/__tests__/index.test.tsx:95-116`, `next-markdown-content/__tests__/index.test.tsx:320-338`, `floating-chat-widget-markdown.test.tsx:282-293`, `next-search/markdown-content/__tests__/index.test.tsx:62-79`  
+**SCOPE:** none
+
+**UNIT:** census regex and walk  
+**VERDICT:** NOTE  
+**REASON:** The walk starts at `web/src`, skips `__tests__` and `*.test.*`, and compares the sorted `rehype-raw` importers to the five renderers. The specifier regex matches `from` / `import()` / `require()` and rejects the backtick comment in `markdown-rehype-plugins.ts` and `@uiw/react-markdown-preview`. `react-markdown` importers that do not import `rehype-raw` (`markdown-viewer.tsx`, `document-preview/md/index.tsx`, the constants file) stay out of the set. Adding `rehype-raw` to `markdown-viewer.tsx` killed the census mutant. A comment that literally contains `from 'rehype-raw'` would still match; no such comment is in `web/src`.  
+**EVIDENCE:** `web/src/constants/__tests__/assistant-markdown-renderers.test.ts:11-35`, `:38-44`; `web/src/constants/markdown-rehype-plugins.ts:64`  
+**SCOPE:** none
+
+**UNIT:** locale test  
+**VERDICT:** NOTE  
+**REASON:** Roots are `setting/fork-profile` and `pages/dataset/dataset/fork-profile`, walked recursively with tests excluded. English is required per file. The zh ratchet is exact-set equality on 58 keys (lines 24–81). The string-default fixture expects 1. Template-literal `parserLabel.*` keys stay invisible, as the design says, and the test names RC-231. Removing a zh OCR key, removing en `chunkMethod`, and restoring the string-default skip each killed a mutant. `t(x.label)` in `dataset-kind-creating-dialog.tsx` is also invisible; those two keys already exist in en and zh.  
+**EVIDENCE:** `web/src/pages/dataset/setting/fork-profile/__tests__/locale-keys.test.ts:23-82`, `:100-113`, `:128`, `:148-180`, `:199-206`; `chunk-methods.ts:38`; `dataset-kind-creating-dialog.tsx:27-29`  
+**SCOPE:** RC-231 register entry is not in this diff. The brief says the main agent will add it.
+
+**UNIT:** `exportBlock`, deletion, tooltip  
+**VERDICT:** NOTE  
+**REASON:** `exportBlock` throws unless both markers exist and are ordered, so `slice(start, -1)` cannot pass. The toggle slice ends at `HeadingPrefixToggle` (`common-item.tsx:1496`) and still contains `checked={!!field.value}` at line 1476; HeadingPrefix’s own switch at line 1520 is outside the slice. The VLM slice ends at `ImageContextWindow` (line 1658). `EnableAutoGenerateItem` is gone and has no remaining references under `web/src/pages`. The tooltip change is the deletion of ` — use Build now (retroactive, no re-ingest needed)`, leaving a complete sentence at line 500. Both G8 mutants were killed.  
+**EVIDENCE:** `artifact-enrichment-toggle.test.ts:34-42`, `:55-60`, `:90-93`; `common-item.tsx:500`, `:1454-1520`, `:1607-1658`  
+**SCOPE:** none. Unused `enableAutoGenerate` strings remain in the locale files; the design does not remove them.
+
+**UNIT:** production diff versus the design  
+**VERDICT:** NOTE  
+**REASON:** Runtime edits are only `common-item.tsx`, `en.ts`, and `zh.ts`. English gains `knowledgeDetails.chunkMethod` (`'Chunking method'`) and the 13 `knowledgeConfiguration.ocr*` values, matching prod `en.ts:529` and `:685-700`. Chinese gains the same `chunkMethod` (`'切片方法'`), the 13 OCR strings (prod `zh.ts:629-643`), and the 10 `graphRag*` strings (prod `zh.ts:879-893`), in the same objects.  
+**EVIDENCE:** `web/src/locales/en.ts:548`, `:842-857`; `web/src/locales/zh.ts:489`, `:673-687`, `:961-975`  
+**SCOPE:** none
+
+## Verdict
+
+**SHIP**
+
+Impact checked: `EnableAutoGenerateItem` has no remaining references under `web/src/pages` (locale strings only). The tooltip is a literal. New keys are the ones already read at `ocr-options-form-field.tsx:122` and `chunk-method-dialog/index.tsx:335`. `expectAssistantMarkdownWiring` is imported only from the five renderer tests. Codegraph impact could not be queried (`EACCES` on `.codegraph/writer.pid`); callers were checked with search. Mutants were not re-run here; the checked-in log shows 15/15 killed and a clean tree, and the assertions above are what those failures hit.

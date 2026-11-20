@@ -4728,6 +4728,10 @@ Checked and not registered (2026-11-01):
     (`python/__tests__/locale-keys.test.ts`) scans `configuration/` only, so it needs no string-default skip yet; if it
     is widened to cover `ocr-options-form-field.tsx`, the lab's skip rule comes with it.
   - Lab: scheduled as W6 f2 unit U2 (`audits/w6_f2_gap_20261120/enumeration.md`).
+  - **Lab: FIXED and deployed 2026-11-20** (merge `8a3b1fb93`, lab web `dist-8a3b1fb93`, record
+    `audits/w6_f2_gap_20261120/u2_record.md`): the 13 keys in en and zh with prod's values (zh `ocrLanguageModeTip` as
+    revised in fork `10bd7a216`); the lab pin has no string-default skip and requires en for every key in both fork
+    trees, with a zh ratchet (RC-231). Served locale chunks carry the keys.
   - **Production status: fixed in code 2026-11-20, NOT deployed** (fork `b1f45ee4d`, invariant 249 and its gate block
     extended; reported by the ragflow_p1 session): the 13 `knowledgeConfiguration.ocr*` keys in en (values = the
     component defaults) and zh; prod's `python/__tests__/locale-keys.test.ts` also reads

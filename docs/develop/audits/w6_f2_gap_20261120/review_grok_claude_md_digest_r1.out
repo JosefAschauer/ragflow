@@ -1,0 +1,71 @@
+I'll compare the proposed Claude digest against `AGENTS.md` and the rest of `.claude/CLAUDE.md`, and report only substantive misstatements or dropped rules.
+
+The proposed file is the full Claude guidance, digest plus the existing sections. Next I’ll read `AGENTS.md` and check it against those rules.
+
+The digest is safe to ship only after five corrections. It does not contradict the rest of `.claude/CLAUDE.md`. It does misstate two rules, and it drops three that routine Go or sidecar work needs and that the read-before pointer does not open.
+
+## Findings
+
+UNIT: ee-build-two-trees  
+VERDICT: FIX  
+REASON: The digest says both `bash build.sh --go` and `RAGFLOW_GO_TAGS=ee bash build.sh --go` build. `AGENTS.md` says those commands belong to two different trees: this one, and the enterprise repository. Enterprise `*_ee.go` files are not in this worktree. Treating a failed `ee` build here as something to fix would push enterprise code into the lab tree.  
+EVIDENCE: digest lines 32–34; `AGENTS.md:65–72`  
+SCOPE: the enterprise bullet only.
+
+UNIT: manual-tier  
+VERDICT: FIX  
+REASON: The digest calls `integration`, `e2e`, and `manual` "tags for real services" and requires a tag only when a test touches a real service. `manual` is the local opt-in tier for very slow deepdoc render, parity, snapshot, and bench work, and it is never a CI tier. A deepdoc bench that uses no MySQL, MinIO, or Elasticsearch would stay in the default `bash build.sh --test` run.  
+EVIDENCE: digest lines 35–38; `AGENTS.md:101`, `AGENTS.md:113–114`  
+SCOPE: the test bullet. `Go Test Tiers` is not on the read-before list.
+
+UNIT: cgo-libs-are-not-services  
+VERDICT: FIX  
+REASON: "Unit (no tag, no external services)" drops the rule that `office_oxide`, `pdfium`, and `pdf_oxide` are still required at unit-test build time and are not external services. That is the mistake the tier section exists to stop: retagging or deleting a native unit test.  
+EVIDENCE: digest lines 35–36; `AGENTS.md:115`  
+SCOPE: the same test bullet.
+
+UNIT: no-mocks-of-code-under-test  
+VERDICT: FIX  
+REASON: Integration and system tests must exercise the real implementation. Mocks or stubs of the code under test are not allowed. The digest keeps "new tests are Go tests, never pytest" (the sidecar exception matches the sidecar pytest commands later in the file) and drops the no-mock rule. That sentence sits in `Enterprise stubs`, and the pointer only sends you there before editing stubs, not before writing ordinary tests.  
+EVIDENCE: `AGENTS.md:73`; digest lines 38–39; pointer lines 5–7  
+SCOPE: the test bullet, or a read trigger that fires for new integration or system tests.
+
+UNIT: validation-tier-escalation  
+VERDICT: FIX  
+REASON: A backend change runs the narrow package `bash build.sh --test` first, then `--test-integration` or `--test-e2e` when the behavior needs a real service or a full pipeline. The digest and the Verification commands section stop at package `build.sh --test` plus binary `--help`. `Validation Preference` is not on the read-before list.  
+EVIDENCE: `AGENTS.md:156–157`; digest lines 35–41; `.claude/CLAUDE.md` lines 55–59  
+SCOPE: the test bullet or the Verification commands section.
+
+UNIT: sidecar-semantics  
+VERDICT: FIX  
+REASON: Routine sidecar edits must preserve the fork's vision extraction, retrieval/fusion, reranking, grounding, citations, and settings semantics, and must not rewrite that sidecar to satisfy the Go-only target. The digest only says removal rules do not apply to `vision_sidecar/` and that new Python goes nowhere else. The pointer names "Python-removal work", which is the opposite task. `vision_sidecar/CANONICAL.md`, listed later, is the chunk-computation contract and does not carry this list.  
+EVIDENCE: `AGENTS.md:19`; digest lines 16–19; pointer lines 5–7  
+SCOPE: the lab-exception bullet.
+
+UNIT: stub-zero-value  
+VERDICT: NOTE  
+REASON: "Callers keep working on the zero value" drops "or an error" and the call-site fallback that keeps normal operation working. The pointer does require the full `Enterprise stubs` section before stub edits, so this is not an ungated wrong instruction.  
+EVIDENCE: digest lines 32–33; `AGENTS.md:70`  
+SCOPE: same enterprise bullet, if that bullet is already being edited.
+
+UNIT: copy-source-vs-boundary  
+VERDICT: NOTE  
+REASON: Nothing in the digest text contradicts Review route, Verification, state locations, Code lookup, or Boundary. The runtime import/mount ban matches Code lookup and Boundary, and it does not forbid the read-only production access Boundary allows. The pointer still sends Python-removal readers to `Go-only target`, whose "Copy reviewed source into the sidecar" conflicts with Boundary's "already a full copy, never re-copy". The digest correctly left that sentence out.  
+EVIDENCE: `AGENTS.md:20`; digest lines 16–19; `.claude/CLAUDE.md` lines 114–115  
+SCOPE: do not paste the copy sentence back. If the pointer stays, the lab-exception bullet should say the boundary rule wins.
+
+UNIT: linker-and-native-build-failures  
+VERDICT: NOTE  
+REASON: The digest says to check `ld.lld` because LLD 18 crashed before `main`, and to run the binary help for each changed mode. It does not say LLD 20 is the link that started, or that a native build failure is diagnosed from `build.sh` and `internal/development.md` before changing code. Those sections are not on the read-before list.  
+EVIDENCE: `AGENTS.md:160–161`; digest lines 39–41  
+SCOPE: the build sentence in the test bullet.
+
+UNIT: live-behavior-tests  
+VERDICT: NOTE  
+REASON: "Remove dead tests" does not carry "preserve still-valid behavior with focused tests, and do not keep tests that only protect obsolete behavior." `Working Rules` is not on the read-before list.  
+EVIDENCE: `AGENTS.md:124`; digest lines 11–13  
+SCOPE: the legacy bullet, only if you want that nuance in the binding text.
+
+Checked and not findings: the GORM bind, the column-set index rule, the named `uniqueIndex` rule, the sidecar pytest exception, the co-author trailer, and "read `web/AGENTS.md`" for frontend commands and the Vite proxy. Schema and enterprise detail that the pointer actually names was left out of this list on purpose.
+
+SHIP WITH FIXES

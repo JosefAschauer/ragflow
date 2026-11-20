@@ -1,0 +1,3 @@
+kb	0
+profile	0
+forkdoc	0
