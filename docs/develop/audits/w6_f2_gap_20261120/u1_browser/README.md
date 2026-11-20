@@ -16,10 +16,15 @@ the login request is not captured), `ids.json`, `rows.txt` (read-only SELECTs), 
 Harness deviation: the lab account has a default chat model only (`GET /models/default` answers one `chat` entry), so
 upstream's empty-model warning, a blocking modal, opens over the create dialog. That is correct upstream behaviour
 for this account, not a defect. The script adds an embedding entry (`jinaai/jina-embeddings-v4`, instance `default`,
-HuggingFace) to this browser context's copy of that GET answer only. The account was not changed. The dialog's
-embedding select resolved the value from the account's own model list (`smoke/1_create_dialog.png`).
+HuggingFace) to this browser context's copy of that GET answer only. The account was not changed. The create body's
+`embedding_model` is therefore the intercepted default (the form backfills an empty field with it), not a value picked
+in the select; the select displayed it with its name and instance (`smoke/1_create_dialog.png`). The original
+`GET /models/default` answer (one `chat` entry) was read in the session and is not retained here.
 
 ## Steps and results
+
+`rows.txt` is one end-state SELECT after step 3 (it starts with two failed probes that used wrong column names), not a
+SELECT after each step.
 
 | Step | Request (captured) | Lab answer | Stored row (read-only SELECT) |
 |---|---|---|---|
@@ -30,11 +35,13 @@ embedding select resolved the value from the account's own model list (`smoke/1_
 
 Body against the shared update goldens (`internal/service/dataset/testdata/fork_settings_update_{vision,book}.json`):
 the same keys, except `avatar` and `description` (top level) and the vision fixture's `artifact_enrichment_enabled`.
-All three are unset on a fresh dataset, and the request builder (`fork-profile/request-body.ts`) passes undefined
-values through, so `JSON.stringify` drops them. These differences come from the fixtures; they are not a body defect.
+The form holds all three as `undefined` on a fresh dataset: the request builder (`fork-profile/request-body.ts:240`)
+filters top-level `undefined` values (`avatar`, `description`), and `JSON.stringify` drops the nested
+`parser_config.artifact_enrichment_enabled`. The fixtures carry values (`avatar: null`, a description, the vision
+fixture's `false`), so these differences come from the fixtures; they are not a body defect.
 
 Iterations: four throwaways were created while the script was fixed (a modal, a route name, a capture race, a field
-target). Each was deleted with `delete` (code 0). `after_delete.txt` counts 0 rows for every `w6f2-u1-throwaway-%`
+target). Each was deleted with `delete` (code 0, printed in the session, not retained). `after_delete.txt` counts 0 rows for every `w6f2-u1-throwaway-%`
 name. An early capture held the encrypted login body. That file was deleted before this record, and the script no
 longer captures `/auth/`.
 
@@ -49,9 +56,18 @@ so this is not a production bug and not a register entry.
 The RC-225 pin (`setting/fork-profile/__tests__/locale-keys.test.ts`) did not catch it because it scans only
 `setting/fork-profile/{configuration,components}`. The same resolver, run once over all of
 `pages/dataset/setting/fork-profile/`, `pages/dataset/dataset/fork-profile/` and `pages/datasets/` (scratch script,
-test files excluded), finds two keys: this one, and `knowledgeConfiguration.enableAutoGenerateTip`, which is already
-on the `NOT_RENDERED` list and goes away with `EnableAutoGenerateItem` in U2. Text with a string default (the RC-228
-OCR labels) is out of that resolver's reach by design.
+test files excluded, `NOT_RENDERED` not applied), reported two keys: this one, and `knowledgeConfiguration.enableAutoGenerateTip`, which is already
+on the `NOT_RENDERED` list and goes away with `EnableAutoGenerateItem` in U2. The matcher does not see calls with a string default
+(the RC-228 OCR labels, by design) or template-literal keys (`chunk-methods.ts:38`
+`` t(`knowledgeConfiguration.parserLabel.${value}`) ``; its fourteen entries exist in lab `en.ts`).
+
+## Review
+
+Grok (`grok-4.7`, read-only; codex unavailable, operator 2026-11-20), `review_grok_r1.out`: SHIP WITH FIXES. Three FIX
+findings verified and applied: the builder sentence (top-level `undefined` is filtered at `request-body.ts:240`), the
+ledger's missing vision-golden exception, and the embedding sentence (the body carries the intercepted default). NOTEs
+applied: `rows.txt` is an end-state snapshot, the scan count is the matcher's output, its template-literal blind spot,
+and the unretained iteration deletes. No secret in `writes.json` or `ids.json`.
 
 Fold into U2: add `knowledgeDetails.chunkMethod` to en/zh with prod's values, and widen the pin to the document
 dialog tree (`pages/dataset/dataset/fork-profile/`) and the top-level files of `setting/fork-profile/`.

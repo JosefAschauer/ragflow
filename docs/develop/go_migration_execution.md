@@ -6,13 +6,15 @@ Record `audits/w6_f2_gap_20261120/u1_browser/README.md` (evidence only; no code,
 
 - Playwright (`/usr/bin/python3 -B`), throwaway fork dataset: create dialog → settings save (chunk size 513) → one
   unparsed `.txt` → document chunk-method dialog save (514). Bodies as designed (create = golden key set; PUT keys =
-  update goldens minus fixture-only `avatar`/`description`; PATCH without `pipeline_id`), all code 0; stored profile
+  update goldens minus fixture-only `avatar`/`description` and the vision fixture's `artifact_enrichment_enabled`; PATCH without `pipeline_id`), all code 0; stored profile
   513 (generation 1), document fork config 514, no reset. Throwaways deleted, 0 rows left.
 - Harness deviation: the lab account has no default embedding model, so upstream's warning modal blocks the dialog;
   the script adds one only to the browser's copy of `GET /models/default`. Account unchanged.
 - F1 (lab only): the document dialog title renders `knowledgeDetails.chunkMethod` (key removed by upstream #21408;
   prod has it). The RC-225 pin does not scan `pages/dataset/dataset/fork-profile/`. U2 adds the key (prod values) and
   widens the pin.
+- Review: Grok r1 (codex out; operator 2026-11-20 makes Grok the reviewer until codex credits return), SHIP WITH
+  FIXES, 3 wording fixes verified and applied.
 
 ## 2026-11-19: RC-227 fixed and deployed — `knowledgeConfiguration.llmModel` in en/zh (lab web `dist-8c871ebcb`)
 

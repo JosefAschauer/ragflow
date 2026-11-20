@@ -1,0 +1,56 @@
+I'll judge the U1 record from the captured files and source only. First I'll read the diff, the evidence directory, and the gap statement.
+
+The record and harness are in the diff. Next I’ll check the captured writes, rows, and the source those claims cite.
+
+The browser pass holds. The captured bodies and the end-state rows match the record's key-set and stored-value claims. Two sentences overstate how those keys were dropped, and the ledger drops the vision fixture's extra key.
+
+**U1-BODY-KEYS, VERDICT: NOTE**
+REASON: The key-set claims match the capture and the goldens. Create body keys are `name`, `embedding_model`, `chunk_method` (`naive` in the capture; the golden's value is `book`). PUT top-level keys are the nine named keys, with `pipeline_id: null` and `parser_config.chunk_token_num: 513`. That object has 36 direct keys. Those 36 equal `fork_settings_update_book.json` minus top-level `avatar` and `description`, and equal `fork_settings_update_vision.json` minus those two plus `parser_config.artifact_enrichment_enabled`. Nested `graphrag`, `raptor`, `ext`, `ocr`, and `metadata` key sets match both goldens. PATCH top-level keys are `chunk_method` and `parser_config` (14 direct keys, `chunk_token_num` 514). `pipeline_id`, `parser_id`, and `parse_type` are absent. All four writes are HTTP 200, `code` 0.
+EVIDENCE: `smoke/writes.json:5-8`, `:284-394`, `:867-918`; `internal/service/dataset/testdata/fork_settings_create.json`; `fork_settings_update_book.json`; `fork_settings_update_vision.json` (`artifact_enrichment_enabled` only on the vision fixture); `use-set-fork-document-parser.ts:9-13, 27-31`.
+SCOPE: None for the key sets. Value equality with either golden is not what the record claims.
+
+**U1-BUILDER-MECHANISM, VERDICT: FIX**
+REASON: The omission is real. The stated mechanism is not. `buildDatasetUpdateRequestBody` strips top-level `undefined` itself. It does not leave `avatar` and `description` for `JSON.stringify`. `null` would be kept, and both goldens send `avatar: null` when the detail fixture has `avatar: null`. `artifact_enrichment_enabled` is different: `extractParserConfigExt` still places that key on the object, and `JSON.stringify` then drops it when it is `undefined`. A fresh form value of `false` would have been sent. Absence means the form value was `undefined`. "Unset" is not a selected column. Those three names do not appear anywhere in `writes.json`.
+EVIDENCE: `request-body.ts:149, 228-231`; `saving-button.tsx:18-28, 70-74`; `detail-vision.json:2, 6, 9`; `detail-book.json:2, 6`; `save-body.test.tsx:88-104`. Grep of `writes.json` for `avatar`, `description`, and `artifact_enrichment` matched only `entity_extract_description_consolidation_mode`.
+SCOPE: One sentence in `u1_browser/README.md`. Say the builder filters top-level `undefined`, and that stringify drops the nested enrichment key.
+
+**U1-LEDGER-KEYS, VERDICT: FIX**
+REASON: "PUT keys = update goldens minus fixture-only `avatar`/`description`" is true for the book golden and false for the vision golden, which also has `artifact_enrichment_enabled`. The README states that third exception. Create = golden key set, PATCH without `pipeline_id`, code 0, profile 513, generation 1, and document config 514 do follow.
+EVIDENCE: `docs/develop/go_migration_execution.md` entry of 2026-11-20 (diff hunk); vision golden `artifact_enrichment_enabled: false`; PUT body has no such key.
+SCOPE: That one ledger parenthesis. Add the vision fixture's `artifact_enrichment_enabled`.
+
+**U1-ROWS, VERDICT: NOTE**
+REASON: The stored-value claims match the successful rows. `rows.txt` is one end-state snapshot, with two failed probes before those rows (`Unknown column 'run'`, then `Unknown column 'ingestion_status'`), not a SELECT after each step. End state: `parser_id` `general`, `embd_id` `jinaai/jina-embeddings-v4@default@HuggingFace`, both `pipeline_id` NULL, profile `fork-python-v1`, `settings_generation` 1, `ctn_profile` 513, `vas` false, `fork_doc_ctn` 514, `progress` 0, `chunk_num` 0. The same ids are in `ids.json` and the write URLs. `kb_row_ctn` and `doc_row_ctn` are NULL. The record cites the profile and fork-document extracts, which are populated. Profile `n_keys` 54 and fork-document `n_keys` 58 are not the request's 36 and 14. The record does not equate them. "Not reset" is the unparsed state: PATCH answer `ingestion_status` `UNSTART`, `progress` 0, `chunk_count` 0, `process_duration` 0, `update_time` equal to `create_time` (`1795171122043`), and no `pipeline_id` in the body. There was no parsed baseline. Delete is `code` 0, `success_count` 1. `after_delete.txt` is `kb`, `kb_any`, `profile`, `doc`, `forkdoc` all 0. The SQL text is not in the record.
+EVIDENCE: `smoke/rows.txt`; `smoke/after_delete.txt`; `smoke/delete.json`; `smoke/ids.json`; `writes.json:1064-1070`.
+SCOPE: Optional wording: call `rows.txt` the end-state SELECT. No value in the table is contradicted.
+
+**U1-F1-CAUSE, VERDICT: NOTE**
+REASON: The root cause is correct. The title is `t('knowledgeDetails.chunkMethod')` with no default, under `useTranslation()` with no key prefix. Lab `en.ts` and `zh.ts` have `chunkMethodTab`, `chunkMethodTip`, and `chunkMethodPlaceholder`, and no `chunkMethod` key. `4cb2e5abf` ("chunk method -> parsing mode (#21408)") removed both `chunkMethod:` lines from lab `en.ts` and `zh.ts`. Prod still has `knowledgeDetails.chunkMethod` at `en.ts:529` (`Chunking method`) and `zh.ts:469` (`切片方法`). i18n init sets no `parseMissingKeyHandler`, so a missing key is returned as the key. The RC-225 pin reads only the top level of `setting/fork-profile/configuration` and `components`. Both directories are flat. The dialog is outside them. `EnableAutoGenerateItem` is defined, uses `t('enableAutoGenerateTip')` under `useTranslate('knowledgeConfiguration')`, and has no JSX call site. `enableAutoGenerate` exists. `enableAutoGenerateTip` does not. This PNG was not read.
+EVIDENCE: `chunk-method-dialog/index.tsx:76, 129, 335`; lab `en.ts:548, 895, 936` and `zh.ts:489, 727, 761`; `git grep chunkMethod: 4cb2e5abf^` vs `4cb2e5abf` (present, then absent); prod `en.ts:398, 529` and `zh.ts:357, 469`; `locale-keys.test.ts:11-17, 34-35`; `common-item.tsx:1658-1670`; `locales/config.ts:82-93`.
+SCOPE: None for the cause. U2's proposed key and pin widening match this miss.
+
+**U1-F1-SCAN, VERDICT: NOTE**
+REASON: "Finds only two keys" is a report of `u1_scan.mjs` stdout. That stdout is not in the bundle, and this review did not re-run the script. The script is the pin's matcher, walked recursively, skipping `__tests__` and `*.test.*`, and it does not apply `NOT_RENDERED`, so reporting `knowledgeConfiguration.enableAutoGenerateTip` plus `knowledgeDetails.chunkMethod` fits the script. It is not a census. It skips a second argument that starts with a quote (the OCR labels at `ocr-options-form-field.tsx:84-180`, which the README states) and it skips template literals. `chunk-methods.ts:38` calls `` t(`knowledgeConfiguration.parserLabel.${value}`) ``. Those fourteen `parserLabel` entries exist in lab `en.ts:952-967`, so this blind spot is not a second missing key today.
+EVIDENCE: `u1_scan.mjs` (single-quoted `KEY`, no `NOT_RENDERED`); `chunk-methods.ts:1-14, 38`; `en.ts:952-967`.
+SCOPE: If the sentence stays, call it the matcher's output. The string-default limit is already stated.
+
+**U1-HARNESS, VERDICT: FIX**
+REASON: The intercept does not undermine the body, row, code-0, or F1 claims. It does make one sentence false as a source claim. The submitted embedding id is `buildModelValue` of the entry appended to this browser's `GET /api/v1/models/default`. `model_type: "embedding"` fills `embd_id`. The create form writes that into `embedding_model` when the field is empty. The script never opens the embedding control. `useWarnEmptyModel` opens the blocking modal when `embd_id` or `llm_id` is empty. The open-source stub does not replace that modal. A successful run is consistent with a chat default already being present and the injected embedding closing the empty-`embd_id` hole. The select's options come from the account's added models. Whether that control displayed a label is only in `1_create_dialog.png`, which was not read. `writes.json` has no model write, so the script did not change the account. The original `GET /models/default` body is not in the bundle.
+EVIDENCE: `smoke_f2.py` route `**/api/v1/models/default`; `use-llm-request.tsx:708-730`; `constants/llm.ts:249-252`; `llm-util.ts:55-61`; `fork-dataset-creating-form.tsx:57-69`; `embedding-select.tsx`; `use-warn-empty-model.tsx:40-66`; `ee/hooks/use-empty-model-warning.ts:5-10`; create body `writes.json:7`.
+SCOPE: The README sentence that the select resolved the value from the account's model list. Say the form value is the intercepted default.
+
+**U1-SECRETS, VERDICT: NOTE**
+REASON: `writes.json` and `ids.json` contain no password, authorization header, bearer token, API key, or JWT. The login request is excluded by the script's `/auth/` filter. `created_by` and `tenant_id` `18ae692a25c011f0b40b0242ac140007` are lab identifiers in the API answers. The script reads the password from a path and does not embed it.
+EVIDENCE: Grep of both files for `password|authorization|bearer|secret|api_key|eyJ` returned no matches. `ids.json` is the dataset id, document id, and the `[512, 513]` / `[513, 514]` pairs.
+SCOPE: None.
+
+**U1-EXTRAS, VERDICT: NOTE**
+REASON: These are stated as things that happened and are not in the text evidence. Four earlier throwaways and their deletes. The toast word "Updated" is not asserted by the script. It does follow from `use-update-fork-knowledge.ts:34` and `en.ts:2820` `updated: 'Updated'` once the PUT `code` is 0. No `2_settings_alert.png` is present, which matches the script's alert branch and a save before any document existed (`saving-button.tsx:72-74`). Screenshots were not read.
+EVIDENCE: `smoke/` listing (seven PNGs, no alert, no error shot); `use-update-fork-knowledge.ts:34`; `en.ts:2820`.
+SCOPE: Optional: drop the count of four, or point at a log that is not in this bundle.
+
+**Overall: SHIP WITH FIXES**
+
+The PASS stands: create, settings PUT, and document PATCH match the stated key sets, the lab returned `code` 0, and the end-state rows show profile 513, document config 514, `pipeline_id` NULL, and progress 0. F1's cause is correct and is a lab locale miss, not a production one. Fix the builder sentence, the ledger's vision-golden exception, and the embedding-select sentence before treating those three lines as evidence.
+
+Impact checked: the diff, `writes.json` create/PUT/PATCH bodies, `rows.txt`, `after_delete.txt`, `ids.json`, `delete.json`, the three goldens, both detail fixtures, `request-body.ts`, `saving-button.tsx`, `use-update-fork-knowledge.ts`, `use-set-fork-document-parser.ts`, the dialog title binding, the RC-225 pin and `u1_scan.mjs`, lab and prod `chunkMethod` lines, `4cb2e5abf`, and the default-model / warning / embedding-select path. No symbol was being changed, so this was payload-to-source rather than a codegraph blast radius. The locale scan was not re-run, and the PNGs were not read.
