@@ -3912,6 +3912,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     and its 2 pin files byte-identical to lab `26f6b8fcf`; the RC-203/204 hunks not ported. Replays on prod's tree as
     in the lab: classname BAD=0, RC-226 replay BAD=0/23. Web Jest 109 suites / 685 tests; 5/5 mutants killed. Live
     after the web/dist rebuild, which waits for the operator's OK.
+  - **Production status: DEPLOYED 2026-11-20** (reported by the ragflow_p1 session; record prod `b4020531b`): web/dist
+    rebuilt from `91cb0cd9b` in `ragflow_test` with the operator's OK (`npm run build` EXIT=0, `dist/index.html`
+    07:48:32Z, no restart). Evidence: served index md5 equals dist; the bundle carries the `"think","retrieving"`
+    className list. No browser check.
 - **RC-208 (upstream web, prod + lab, low: inline `data:` images never show in `HighLightMarkdown`; found 2026-11-18
   by sol during RC-192 unit C):**
   - The allow-list adds `data` to `protocols.src` for inline images. react-markdown's `defaultUrlTransform` empties
@@ -3928,6 +3932,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Production status: ported in code 2026-11-19, NOT deployed** (fork `91cb0cd9b`, with RC-207; reported by the
     ragflow_p1 session): the transform wired by hand into prod's 5 renderers; data_img replay BAD=0/6. Live after the
     web/dist rebuild (operator OK pending).
+  - **Production status: DEPLOYED 2026-11-20** with RC-207 (same rebuild, record prod `b4020531b`); the bundle carries
+    the `data:image` pattern. No browser check.
 - **RC-209 (fork, pre-existing: the OpenAI-compatible SSE adapter drops decorate-time notices; found by sol (r1 F12)
   during RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/apps/restful_apis/openai_api.py:150-202`.
@@ -4243,6 +4249,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     ragflow_p1 session): TOC keys restored in 11 locales, placeholders on `useCommonTranslation`, the pin
     byte-identical to the lab's (`python/__tests__/locale-keys.test.ts`). Prod's pin also caught `llmModel` (RC-227);
     prod adds it to en/zh. Live after the web/dist rebuild (operator OK pending).
+  - **Production status: DEPLOYED 2026-11-20** with RC-207 (same rebuild, record prod `b4020531b`); the bundle's locales
+    carry the `tocExtraction` keys. No browser check.
 - **RC-226 (fork web, pre-existing, prod + lab: block math renders at inline size; found 2026-11-19 during the RC-224
   browser check; confirmed in prod by the ragflow_p1 session):**
   - `preprocessLaTeX` (`web/src/utils/chat.ts`; prod `:117`, byte-identical since the RC-201 port `91a3ad1de`) turns
@@ -4646,6 +4654,8 @@ Checked and not registered (2026-11-01):
     `components/`.
   - Production status: fixed in code with RC-225 (`91cb0cd9b`: `llmModel` added to en 'LLM' and zh '大语言模型'), not
     deployed (web/dist rebuild waits for the operator's OK).
+  - **Production status: DEPLOYED 2026-11-20** with RC-225 (same rebuild, record prod `b4020531b`); the bundle carries
+    `llmModel` "LLM"/"大语言模型". No browser check.
   - **Fixed in the lab, 2026-11-19** (merge `8c871ebcb`, lab web `dist-8c871ebcb`, rebase prompt L77; review in-model
     fallback because Codex was unavailable, SHIP):
     - `llmModel` added to en ('LLM') and zh ('大语言模型'), the same values as prod;
@@ -4664,3 +4674,7 @@ Checked and not registered (2026-11-01):
   - Impact: cosmetic, zh and other non-en users only, and only when the layout parser is Docling.
   - Fix direction (prod and lab): add the 13 keys to en and zh, then make the RC-225/227 pin treat a string default as
     resolved only when the key exists in en.
+  - Production status: open, not started (ragflow_p1 session, 2026-11-20). Prod's pin
+    (`python/__tests__/locale-keys.test.ts`) scans `configuration/` only, so it needs no string-default skip yet; if it
+    is widened to cover `ocr-options-form-field.tsx`, the lab's skip rule comes with it.
+  - Lab: scheduled as W6 f2 unit U2 (`audits/w6_f2_gap_20261120/enumeration.md`).
