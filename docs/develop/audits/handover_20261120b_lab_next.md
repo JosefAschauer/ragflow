@@ -19,8 +19,9 @@ Supersedes `handover_20261120_lab_next.md`. Read this file, then the top three l
   default account with the Codex app's newer binary, not `/usr/bin/codex` 0.165.0. Use
   `CODEX_BIN=$(ls -d ~/.codex/packages/app-server-daemon/releases/*/bin/codex | sort -V | tail -1)`, then
   `"$CODEX_BIN" exec -m gpt-6.2-sol -s read-only …`. Lab probe 2026-11-20: codex-cli 0.171.0, answer "ok".
-  The lab's own `.claude/agents/codex-code-reviewer.md` still names gpt-6.1-sol and plain `codex exec`. Changing it
-  waits for the operator's OK (prod made the matching change in fork `a65546b96`).
+  The lab's `.claude/agents/codex-code-reviewer.md` now does this for the regular tier (operator OK 2026-11-20,
+  `64fa64005`, matching prod `a65546b96`; the file is gitignored, so it needs `git add -f`). A probe of the agent's
+  command reached gpt-6.2-sol and left the tree untouched.
 - Worktree `/home/jo/rf/ragflow_go-u2text` (branch `lab/w6f2-u2`, merged) can be removed. Its `web/node_modules` is a
   symlink to `deps-dd5208c0`.
 
