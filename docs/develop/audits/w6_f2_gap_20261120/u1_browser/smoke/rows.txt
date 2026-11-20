@@ -1,0 +1,32 @@
+ERROR 1054 (42S22) at line 4: Unknown column 'run' in 'field list'
+*************************** 1. row ***************************
+         id: e84a34bd088b496d86026e40f06284de
+       name: w6f2-u1-throwaway-1795171112
+  parser_id: general
+    embd_id: jinaai/jina-embeddings-v4@default@HuggingFace
+pipeline_id: NULL
+   pagerank: 0
+ permission: me
+   language: English
+     status: 1
+ kb_row_ctn: NULL
+*************************** 1. row ***************************
+              kb_id: e84a34bd088b496d86026e40f06284de
+            profile: fork-python-v1
+settings_generation: 1
+        ctn_profile: 513
+             n_keys: 54
+                vas: false
+ERROR 1054 (42S22) at line 2: Unknown column 'ingestion_status' in 'field list'
+*************************** 1. row ***************************
+         id: 2723807e52a240c0907a32c80710375a
+  parser_id: general
+pipeline_id: NULL
+   progress: 0
+  chunk_num: 0
+     status: 1
+doc_row_ctn: NULL
+*************************** 1. row ***************************
+      doc_id: 2723807e52a240c0907a32c80710375a
+fork_doc_ctn: 514
+      n_keys: 58
