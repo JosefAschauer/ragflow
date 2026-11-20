@@ -3957,6 +3957,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     :4248). Reviews Grok `grok-4.7` read-only: design r1 APPROVE WITH CHANGES (pins only, applied), diff r1 SHIP.
     Pins `test_rc209_answer_tail.py` (P1, P3-P7) and the RC-209 cells of `test_openai_stream_no_duplicate.py`
     (A1-A4, refs off and on); 5 mutants killed; surrounding run 286 passed in `ragflow_test`.
+  - **Production status: DEPLOYED 2026-11-20** (reported by the ragflow_p1 session; record fork `5016469c8`): operator
+    OK, `docker restart ragflow_test` 14:43:16Z, healthz 200 at 14:43:42Z; server plus common, graphrag and
+    visual_graph executors one each (visual_graph restarted). Container md5 of `dialog_service.py` and
+    `openai_api.py` equal the repo; log 0 ERROR. Smoke on `/api/v1/openai/<TCM Test>/chat/completions` (stream,
+    references off): HTTP 200, no duplicate content, `[DONE]`. Answer content not checked live: OpenRouter credits
+    exhausted (402 QUOTA_EXCEEDED on answer and faithfulness calls), so `answer_tail` is verified by pins and mutants
+    only.
   - Lab: open. `dialog_service.py` and `openai_api.py` are vendored, so the lab port needs both hunks and both pin
     files. Residual R1 is RC-230.
 - **RC-230 (fork, pre-existing, Low-Medium: an OpenAI-compatible stream client never sees a body rewrite made after
@@ -3969,6 +3976,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     notice, while the web client shows the revised one.
   - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
   - Production status: open. Lab: open.
+- **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
+  in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
+  - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
+    same components under `web/src/pages/dataset/` and `web/src/components/`.
+  - Bug: 58 keys these files translate exist in en but not in zh, in prod and lab alike (33 `graphRag*`, 10
+    `tableColumn*`, 8 artifact-enrichment, 3 `elementGrouping*`, 2 `headingPrefix*`, `overlappedPercent`,
+    `tocExtraction`; list in lab `setting/fork-profile/__tests__/locale-keys.test.ts` `ZH_UNTRANSLATED`). The 13
+    `knowledgeConfiguration.parserLabel.*` labels (`chunk-methods.ts:38`, a template-literal key) are absent from zh
+    in both too. i18n falls back to en, so zh users see English, never a raw key.
+  - Impact: cosmetic, zh users only.
+  - Fix direction (prod and lab): translate the keys in zh; the lab ratchet then shrinks.
+  - Production status: open. Prod's pin scans `configuration/` and the OCR field only, so it does not see these.
+  - Lab: open; ratcheted by U2 (a new untranslated key or a translated one fails the pin until the list is updated).
+    U2 also ported the 24 zh values prod already had (13 OCR, `knowledgeDetails.chunkMethod`, 10 `graphRag*`).
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
