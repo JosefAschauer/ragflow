@@ -567,6 +567,66 @@ func TestCoverageFailedQueries(t *testing.T) {
 	}
 }
 
+// coverageCellsGolden is the coverage result the web corpus-gaps page is
+// tested on (through the handler's GET golden, internal/handler/testdata).
+const coverageCellsGolden = "testdata/coverage_result_cells.json"
+
+// U3 G-a: one concept per page cell. Rank 3 stops a concept's query loop, so
+// a failed or deeper query comes first.
+func TestCoverageResultGolden(t *testing.T) {
+	text := func(rank int64) route.Ground { return route.Ground{Rank: rank, Term: "t", Branch: "text"} }
+	w := &world{plan: plan(probe("ab", "ab1"), probe("wk", "wk1"), probe("cv", "cv1"), probe("cvf", "cvf1", "cvf2"),
+		probe("up0", "up01"), probe("up7", "up71", "up72"), probe("mb", "mb1", "mb2")),
+		script: map[string][]error{"cvf1": {lab(route.FailWorker)}, "up01": {lab(route.FailWorker)},
+			"up71": {lab(route.FailWorker)}},
+		ground: map[string]route.Ground{"wk1": text(5), "cv1": text(1), "cvf2": text(2), "up72": text(7),
+			"mb1": text(5), "mb2": {Rank: 2, Term: "v", Branch: "vision"}}}
+	h := newHarness(t, w, Config{})
+	result := field(t, h.runCoverage(t), "result").(*pyvalue.Dict)
+	for concept, want := range map[string]string{"ab": "absent", "wk": "weak", "cv": "covered", "cvf": "covered",
+		"up0": "unprobed", "up7": "unprobed", "mb": "covered"} {
+		if b, _ := bucketOf(t, result, concept); b != want {
+			t.Errorf("%s in %s, want %s", concept, b, want)
+		}
+	}
+	if _, row := bucketOf(t, result, "cvf"); asInt(field(t, row, "failed_queries")) != 1 {
+		t.Errorf("cvf: %s", pyvalue.JSONDumps(row))
+	}
+	if _, row := bucketOf(t, result, "up7"); asInt(field(t, row, "best_rank")) != 7 {
+		t.Errorf("up7: %s", pyvalue.JSONDumps(row))
+	}
+	if _, row := bucketOf(t, result, "mb"); pyvalue.JSONDumps(field(t, row, "branches")) != `["text", "vision"]` ||
+		field(t, row, "branch") != "vision" {
+		t.Errorf("mb: %s", pyvalue.JSONDumps(row))
+	}
+	var counted, rowFailed int64
+	for _, name := range []string{"absent", "weak", "covered", "unprobed"} {
+		counted += asInt(field(t, result, "summary", name))
+		for _, item := range field(t, result, "buckets", name).([]any) {
+			rowFailed += asInt(field(t, item.(*pyvalue.Dict), "failed_queries"))
+		}
+	}
+	if total := asInt(field(t, result, "total")); counted != total || total != 7 {
+		t.Errorf("summary counts %d, total %d", counted, total)
+	}
+	if top := asInt(field(t, result, "failed_queries")); rowFailed != top || top != 3 {
+		t.Errorf("row failed_queries %d, top-level %d", rowFailed, top)
+	}
+	got := pyvalue.JSONDumps(result) + "\n"
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(coverageCellsGolden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(coverageCellsGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("coverage result differs from %s (UPDATE_GOLDEN=1 rewrites it):\n%s", coverageCellsGolden, got)
+	}
+}
+
 // J5c: every concept unprobed with some query succeeding is done, not error.
 func TestCoverageAllUnprobedIsDone(t *testing.T) {
 	w := &world{plan: plan(probe("a", "a1", "a2"), probe("b", "b1", "b2")),
