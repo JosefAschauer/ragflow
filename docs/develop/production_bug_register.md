@@ -4689,3 +4689,20 @@ Checked and not registered (2026-11-01):
     operator OK, `npm run build` in `ragflow_test` at `b1f45ee4d`, EXIT=0, `dist/index.html` 10:29:48Z, no restart.
     Evidence: served index md5 equals dist; locale-en carries `ocrModeInherit:"Use dataset setting"`, locale-zh
     `ocrModeInherit:"使用知识库设置"`. No browser check.
+  - **Grok review 2026-11-20** (reported by the ragflow_p1 session): `b1f45ee4d` SHIP WITH FIXES. zh
+    `ocrLanguageModeTip` now reads '自动模式会在 OCR 之前识别页面的书写系统，结果不明确时停止处理并等待审核。' (the old
+    页面文字 read as "the text on the page", not "page script"); the other 12 zh values are unchanged. Fork `10bd7a216`
+    (gate block 248 also now needs `RehypeSanitizeAssistantMarkdown` at least twice per renderer), live with the
+    13:05:44Z build (record `2dc630cf7`). Lab U2 takes this value (verified in prod `zh.ts:631-632`).
+- **RC-229 (upstream web, pre-existing, prod + lab, Low: `<source srcset>` in assistant markdown keeps any URL scheme;
+  found 2026-11-20 by the ragflow_p1 session's Grok review of `91cb0cd9b`):**
+  - Where: lab `web/src/constants/markdown-rehype-plugins.ts:18-46` (`MarkdownSanitizeSchema`), prod the same schema.
+    It spreads hast-util-sanitize's `defaultSchema`, which allows the `source` tag with `srcSet` (`schema.js:62`) and
+    filters protocols only for `src`, `href`, `cite` and similar; react-markdown's `urlTransform` does not see
+    `srcset` either. So `data:` and `javascript:` values survive on `<source srcset>` (verified in the lab schema and
+    the lab's hast-util-sanitize copy, 2026-11-20).
+  - Impact: Grok rates it not a script or navigation sink (an image candidate inside `<picture>`); a `data:` image or
+    a remote tracking image can still load from assistant output.
+  - Fix direction (prod and lab): drop `srcSet` from `source` in `MarkdownSanitizeSchema`, or give `srcSet` the `src`
+    protocol list; pin it in `constants/__tests__/markdown-sanitize-schema.test.ts`.
+  - Production status: open, not started. Lab: open, not scheduled.
