@@ -152,6 +152,11 @@ describe('corpus gaps page', () => {
     }
     expect(counted).toBe(done.total);
     expect(screen.getByText(/Unprobed — a probe query failed/)).toBeVisible();
+    // The Auto option names the run's map from the answer's symbol_map.
+    expect(
+      screen.getByRole('option', { name: `Auto (${done.symbol_map})` }),
+    ).toBeInTheDocument();
+    expect(done.symbol_map).toBe('tcm');
   });
 
   it('P7: unprobed rows at rank 0 and with a successful deeper query', async () => {

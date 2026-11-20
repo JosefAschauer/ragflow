@@ -30,8 +30,9 @@ export interface CoverageResult {
   done?: number;
   total?: number;
   symbol_map?: string;
-  started_at?: number;
-  finished_at?: number;
+  // GetCoverage answers null for a field the run has not written yet.
+  started_at?: number | null;
+  finished_at?: number | null;
   error?: string;
   summary?: {
     absent: number;
