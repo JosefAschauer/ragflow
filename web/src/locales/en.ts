@@ -545,6 +545,7 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       created: 'Created',
       learnMore: 'View built-in parser details',
       general: 'General',
+      chunkMethod: 'Chunking method',
       chunkMethodTab: 'Chunk method',
       testResults: 'Results',
       testSetting: 'Setting',
@@ -838,6 +839,22 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       mineruTableEnable: 'Table recognition',
       mineruTableEnableTip:
         'For /file_parse, enable table recognition and extraction. V1 does not support disabling this option.',
+      ocrOptions: 'OCR language',
+      ocrLanguageMode: 'Language mode',
+      ocrLanguageModeTip:
+        'Automatic mode detects the page script before OCR and stops for review when the result is ambiguous.',
+      ocrModeInherit: 'Use dataset setting',
+      ocrModeAuto: 'Automatic (fail closed)',
+      ocrModeExplicit: 'Choose language',
+      ocrLanguage: 'OCR language',
+      ocrLanguageTip:
+        'Overrides automatic language detection for this dataset or document.',
+      ocrScanPolicy: 'OCR policy',
+      ocrScanPolicyTip:
+        'Automatic OCRs scanned pages; force replaces an existing text layer; never disables OCR.',
+      ocrScanAuto: 'Automatic',
+      ocrScanForce: 'Force full-page OCR',
+      ocrScanNever: 'Do not run OCR',
       paddleocrOptions: 'PaddleOCR Options',
       paddleocrApiUrl: 'PaddleOCR API URL',
       paddleocrApiUrlTip: 'The API endpoint URL for PaddleOCR service',
