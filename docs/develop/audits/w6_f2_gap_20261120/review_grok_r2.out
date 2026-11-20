@@ -1,0 +1,61 @@
+I'll review the W6 f2 gap enumeration against the source, starting with the enumeration, the U1 finding, and the commit diff.
+
+The enumeration is loaded. Next I’ll check the cited lines and the U1 finding that the inventory missed.
+
+SHIP WITH FIXES. U3 can be designed from the coverage-shape claim, which matches the Go answer. U2 cannot start from this enumeration until it also covers the raw `knowledgeDetails.chunkMethod` title U1 found.
+
+## Findings
+
+UNIT: U2 scope (F1, raw dialog title)
+VERDICT: FIX
+REASON: The document chunk-method dialog title is the raw key `knowledgeDetails.chunkMethod`. The enumeration’s U2 is only RC-228, `EnableAutoGenerateItem`, and the Build-now tooltip, so a unit built from it leaves the title broken. The RC-225 pin never sees this file.
+EVIDENCE: `web/src/pages/dataset/dataset/fork-profile/chunk-method-dialog/index.tsx:335`. Lab `web/src/locales/en.ts` `knowledgeDetails` has `chunkMethodTab` at line 548 and no `chunkMethod`; lab `zh.ts` has `chunkMethodTab` at line 489 and no `chunkMethod`. Prod still has the key: `ragflow_p1/web/src/locales/en.ts:529` `'Chunking method'`, `zh.ts:469` `'切片方法'`, used at `ragflow_p1/web/src/components/chunk-method-dialog/index.tsx:366` and `document-pipeline-dialog/index.tsx:101`. The pin’s dirs are only `configuration` and `components` (`locale-keys.test.ts:33`). This is the only `knowledgeDetails.chunkMethod` call in the lab web. The same matcher over `setting/fork-profile`, `dataset/fork-profile`, and `pages/datasets` has no second missing key; the fourteen `parserLabel.*` entries in `chunk-methods.ts:6-19` are all in `en.ts:952-967`. OCR labels stay English via string defaults (G2).
+SCOPE: Add `knowledgeDetails.chunkMethod` to lab en and zh with those prod strings, and extend the locale pin to `pages/dataset/dataset/fork-profile/`. No other dataset-area raw key turned up.
+
+UNIT: G3 Go coverage answer
+VERDICT: NOTE
+REASON: The superset claim is right, and a straight port of the three counts hides `unprobed` and no longer sums to `total`. The cited range stops before the keys are written.
+EVIDENCE: Per-row `failed_queries` is `internal/forkeval/jobs/results.go:47`. The `unprobed` class is the `r.failed > 0` arm at `:64-65` (after covered, before absent/weak). `summary` and `buckets` are filled for `absent`, `weak`, `covered`, `unprobed` at `:77-86`. Top-level `failed_queries` is `:122`, outside the cited `:51-69`. `finishRunAnswer` (`internal/handler/fork_eval.go:359-375`) copies every result key onto the GET body when `status` is `done`, including over the progress `total` set at `:322`. The fork page renders only `summary.covered` / `weak` / `absent` (`ragflow_p1/web/src/pages/dataset/corpus-gaps/index.tsx:157-161`) and buckets `absent`, `weak`, `covered` (`:171-190`). The hook type (`use-corpus-gaps.ts:18-32`) has no `unprobed` or `failed_queries`. The runner probes with `RetrieveLegs` (`internal/forkeval/jobs/runner.go:544`); `payload` (`:492-501`) sets retrieval fields and no LLM or rerank field. The retriever body was not opened.
+SCOPE: Point G3 at `results.go:47`, `:77-86`, and `:122`. U3 still renders the fourth bucket and both failed-query counts, and reuses `listSymbolMaps` (`web/src/services/knowledge-service.ts:362`, `use-symbol-maps.ts`).
+
+UNIT: G3 fork page citations
+VERDICT: NOTE
+REASON: The page does read `status`, `done`, `total`, `symbol_map`, `error`, `summary`, and `buckets`. The range `:85-88` is the row’s `branches` / `branch`, not those fields.
+EVIDENCE: `corpus-gaps/index.tsx` is 200 lines; `use-corpus-gaps.ts` is 89. Status, summary, and buckets are `:111-114`; `symbol_map` is `:139`; `done` / `total` are `:152`; the three counts are `:159-160`; `error` is `:165-166`. Sidebar key `Routes.CorpusGaps` is `sidebar/index.tsx:66`. Routes are `routes.tsx:80` and `:219`. Coverage clients are `knowledge-service.ts:585-593`. Lab has no corpus-gaps page, hook, route, or `datasetCoverage` entry. `branch_summary` and `vocabulary_gaps` stay on the hook type only.
+SCOPE: Citation text only. U3’s field list is already the right one.
+
+UNIT: G8 source-anchor slices
+VERDICT: NOTE
+REASON: Both slices end on `EnableAutoGenerateItem`, and deleting that function makes `indexOf` return `-1`, so `slice(start, -1)` runs through the last character and both tests stay green while the upper fence is gone. The prescribed retarget is the next rendered export, `ImageContextWindow`. The toggle slice already contains a second `checked={!!field.value}`, so that assertion does not isolate the toggle even with the marker in place.
+EVIDENCE: Ends at `artifact-enrichment-toggle.test.ts:44` and `:78`. The dead function is `common-item.tsx:1658` (fork `common-item.tsx:1661`, definition only). `ImageContextWindow` is `:1694`, rendered from `configuration/naive.tsx:64` and `chunk-method-dialog/index.tsx:475`. The toggle slice starts at `:1454` and includes `HeadingPrefixToggle`’s switch at `:1520`. The VLM slice (`:1607` to `:1658`) is tight; its needles (`return null`, `allowClear`, the vlm field name) occur only inside it. `NOT_RENDERED` is `locale-keys.test.ts:15`. Codegraph shows no page caller of `EnableAutoGenerateItem`.
+SCOPE: Move both end markers to `export function ImageContextWindow`. Leave the toggle slice’s start where it is.
+
+UNIT: G9 list answer
+VERDICT: NOTE
+REASON: The enumeration leaves the list check open. The dataset document list does not answer `artifact_enrichment_version`.
+EVIDENCE: The column is `internal/entity/document.go:50`. `WriteVersion` is `internal/ingestion/forkrun/enrichment.go:493-496`. `DocumentListItem` (`document.go:55-90`) has no such field. The list select is `document.*` into that struct (`internal/dao/document.go:227`). `mapDocumentListItem` (`internal/handler/document.go:1307-1338`) and `projectForkDocumentList` (`:1373-1380`) never set the key. `run-refusals.ts` has no enrichment refusal; `refusesArtifactHeadingPrefix` (`:40-44`) refuses only while enrichment is on. The lab web has no `artifact_enrichment_version` or `artifactGrouping*` string.
+SCOPE: G9 only. A stamp needs a list select and a response field. Do not fold it into U3 as a web-only change.
+
+UNIT: Dataset evaluation page
+VERDICT: NOTE
+REASON: The fork dataset sidebar has a second entry beside corpus gaps, and the lab has neither the page nor the route. It is outside the named f2 slice C list (Build now, generate buttons, corpus coverage, tag table, pipelines).
+EVIDENCE: Fork `sidebar/index.tsx:69-73`, `routes.tsx:81` and `:223`, page `pages/dataset/evaluation/index.tsx`, clients `knowledge-service.ts:595-605`. Go already serves gold cases, evaluation, and abstain at `internal/router/router.go:373-377`. Plan f3 parks `gold_cases`.
+SCOPE: U3 adds only the corpus-gaps sidebar entry and route. Leave evaluation off this unit.
+
+UNIT: G6 `api.ts` range
+VERDICT: NOTE
+REASON: The per-dataset tag routes have no Go handler. The cited range also contains the aggregation URL, which Go does serve.
+EVIDENCE: `web/src/utils/api.ts:253` `listTag`, `:255-258` `removeTag` and `renameTag` are `/datasets/:id/tags`. `:254` `listTagByKnowledgeIds` is `/datasets/tags/aggregation`, registered at `router.go:366`. No other `tags` route is in `router.go`. Lab web has no `tag-tabs`, `tag-table`, or `tag-word-cloud`. The client functions exist at `knowledge-service.ts:321-330`.
+SCOPE: G6 wording. The deferral (three missing routes) stands.
+
+UNIT: `StartCoverage` line
+VERDICT: NOTE
+REASON: The handler citation is the doc comment, one line above the function.
+EVIDENCE: Comment `internal/handler/fork_eval.go:217`; `func (h *ForkEvalHandler) StartCoverage` is `:218`. `GetCoverage` at `:281` and `finishRunAnswer` at `:359-375` match. Routes: `GET /symbol_maps` `:357`, aggregation `:366`, coverage POST/GET `:371-372` under `forkEval != nil`, retired `/index` comment `:382-383`, `compilation/status` `:384`.
+SCOPE: Citation only.
+
+## Cells checked and left as written
+
+Done: fork `POST`/`PUT` still go through `CreateForkDataset` / `UpdateForkDataset` (`internal/handler/dataset.go:320`, `:595`). Create, settings, and document goldens are on disk, and `chat-settings-save.test.tsx` exists. G2 is the 13 `knowledgeConfiguration.ocr*` calls at `ocr-options-form-field.tsx:85-180`. G4’s Build-now call is fork `common-item.tsx:289-292`, the button is `:531-533`, and `dataset_api.py:1389` is the POST `/index` route; the lab tooltip at `common-item.tsx:500` still says “use Build now”, with the refusal note at `:524`. G5’s lab throws are `use-dataset-generate.ts:189` and `:199`, and nothing else calls that hook; fork `traceIndex` / `runIndex` are `use-dataset-generate.ts:140` and `:211`. G7’s `pipeline_id = null` is `saving-button.tsx:23`, and the lab web has no `link-data-pipeline` or `data-pipeline-select`. The plan anchor `plan_v2.md:212-218` is the f2 section. The browser-pass row still says open; U1 later passed (`u1_browser/README.md`). That status is stale and does not by itself change U2 or U3.
+
+Impact checked: `codegraph_explore` on `StartCoverage`, `GetCoverage`, `finishRunAnswer`, `coverageResult`, `EnableAutoGenerateItem`, and `DocumentListItem`. Coverage handlers are reached from `router.go:371-372`; `finishRunAnswer` is also used by `GetEvaluation` (`fork_eval.go:498`). `EnableAutoGenerateItem` has no page caller. The document list mapper and fork projection omit `artifact_enrichment_version`. Dataset raw-key sweep was grep over `web/src/pages/dataset` plus the U1 matcher’s three trees.

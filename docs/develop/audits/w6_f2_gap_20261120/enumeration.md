@@ -84,3 +84,23 @@ not because of a data dependency. G9 starts with its list-response check.
 r1 (`review_enum_r1.md`, in-model fallback: Codex spend cap on the default account, token refresh on the work
 account): SHIP WITH FIXES. F1, F3, F5, F7 verified against the code and applied; notes F2, F4, F8, F9 applied; F6 is
 the ordering note under the units.
+
+r2 (Grok `grok-4.7`, read-only, independent; `review_grok_r2.out`, operator rule 2026-11-20 replaces the in-model
+fallback): SHIP WITH FIXES. Verified and applied:
+- FIX: U2 must include U1's F1 (`knowledgeDetails.chunkMethod`, raw dialog title; prod en `:529` / zh `:469`) and
+  widen the locale pin to `pages/dataset/dataset/fork-profile/`. Taken into `u2_design.md`.
+- G1 is done: U1 PASS (`u1_browser/README.md`).
+- G3 citations: per-row `failed_queries` `internal/forkeval/jobs/results.go:47`, the `unprobed` arm `:64-65`, summary
+  and buckets `:77-86`, top-level `failed_queries` `:122`; `StartCoverage` is `fork_eval.go:218` (`:217` is its
+  comment). Fork page: status/summary/buckets `:111-114`, `symbol_map` `:139`, `done`/`total` `:152`, counts
+  `:159-160`, `error` `:165-166` (`:85-88` is the row's `branches`).
+- G8: the toggle slice (`artifact-enrichment-toggle.test.ts:44`) runs across `HeadingPrefixToggle` (`common-item.tsx:
+  1496`, switch `:1520`), so its `checked={!!field.value}` assertion is not isolated today (verified: the pattern is
+  at `:1476` and `:1520`). U2 ends it at `export function HeadingPrefixToggle`; the VLM slice (`:78`) ends at
+  `export function ImageContextWindow`.
+- G9 answered: the lab document list does not carry `artifact_enrichment_version` (`DocumentListItem`,
+  `mapDocumentListItem` and `projectForkDocumentList` never set it; verified, the handler has no reference). A stamp
+  needs a Go list field plus the web; not a web-only fold into U3.
+- Noted, no unit: the fork's dataset evaluation page (`sidebar/index.tsx:69-73`, `routes.tsx:81, :223`) is absent in
+  the lab while Go serves the routes (`router.go:373-377`); outside the f2 slice C list. G6 `api.ts:254` is the
+  aggregation URL, which Go serves; the three per-dataset tag routes are the missing ones.
