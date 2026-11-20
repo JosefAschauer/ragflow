@@ -4678,3 +4678,10 @@ Checked and not registered (2026-11-01):
     (`python/__tests__/locale-keys.test.ts`) scans `configuration/` only, so it needs no string-default skip yet; if it
     is widened to cover `ocr-options-form-field.tsx`, the lab's skip rule comes with it.
   - Lab: scheduled as W6 f2 unit U2 (`audits/w6_f2_gap_20261120/enumeration.md`).
+  - **Production status: fixed in code 2026-11-20, NOT deployed** (fork `b1f45ee4d`, invariant 249 and its gate block
+    extended; reported by the ragflow_p1 session): the 13 `knowledgeConfiguration.ocr*` keys in en (values = the
+    component defaults) and zh; prod's `python/__tests__/locale-keys.test.ts` also reads
+    `components/ocr-options-form-field.tsx` and requires every key in en and zh, with no string-default skip. Web Jest
+    109/688, tsc 0, 2/2 mutants killed; gate block passes on the tree, fails on HEAD. Review in-model fallback (Codex
+    unavailable), SHIP. Live after the next web build in `ragflow_test` (operator OK pending). Lab U2 takes prod's zh
+    values and drops the string-default skip for this file once the keys exist.
