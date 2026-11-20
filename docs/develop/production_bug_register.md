@@ -3916,6 +3916,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     rebuilt from `91cb0cd9b` in `ragflow_test` with the operator's OK (`npm run build` EXIT=0, `dist/index.html`
     07:48:32Z, no restart). Evidence: served index md5 equals dist; the bundle carries the `"think","retrieving"`
     className list. No browser check.
+  - **Browser check 2026-11-20: PASS** (operator, after the 13:05Z build; record fork `88a6bade5`): the chat thinking
+    block still renders as its styled block.
 - **RC-208 (upstream web, prod + lab, low: inline `data:` images never show in `HighLightMarkdown`; found 2026-11-18
   by sol during RC-192 unit C):**
   - The allow-list adds `data` to `protocols.src` for inline images. react-markdown's `defaultUrlTransform` empties
@@ -3934,6 +3936,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     web/dist rebuild (operator OK pending).
   - **Production status: DEPLOYED 2026-11-20** with RC-207 (same rebuild, record prod `b4020531b`); the bundle carries
     the `data:image` pattern. No browser check.
+  - Browser check 2026-11-20 (record fork `88a6bade5`): skipped by the operator; the replay covers it.
 - **RC-209 (fork, pre-existing: the OpenAI-compatible SSE adapter drops decorate-time notices; found by sol (r1 F12)
   during RC-144; reported by the ragflow_p1 session 2026-11-18):**
   - Where: `api/apps/restful_apis/openai_api.py:150-202`.
@@ -4251,6 +4254,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     prod adds it to en/zh. Live after the web/dist rebuild (operator OK pending).
   - **Production status: DEPLOYED 2026-11-20** with RC-207 (same rebuild, record prod `b4020531b`); the bundle's locales
     carry the `tocExtraction` keys. No browser check.
+  - **Browser check 2026-11-20: PASS** (operator, after the 13:05Z build; record fork `88a6bade5`): the TOC switch
+    shows "PageIndex", the Vision Model select shows "Please select".
 - **RC-226 (fork web, pre-existing, prod + lab: block math renders at inline size; found 2026-11-19 during the RC-224
   browser check; confirmed in prod by the ragflow_p1 session):**
   - `preprocessLaTeX` (`web/src/utils/chat.ts`; prod `:117`, byte-identical since the RC-201 port `91a3ad1de`) turns
@@ -4694,6 +4699,8 @@ Checked and not registered (2026-11-01):
     页面文字 read as "the text on the page", not "page script"); the other 12 zh values are unchanged. Fork `10bd7a216`
     (gate block 248 also now needs `RehypeSanitizeAssistantMarkdown` at least twice per renderer), live with the
     13:05:44Z build (record `2dc630cf7`). Lab U2 takes this value (verified in prod `zh.ts:631-632`).
+  - Browser check 2026-11-20 (record fork `88a6bade5`): the zh OCR block was not tested (operator could not, and
+    deprioritised it); the evidence stays the Jest pin and the bundle grep.
 - **RC-229 (upstream web, pre-existing, prod + lab, Low: `<source srcset>` in assistant markdown keeps any URL scheme;
   found 2026-11-20 by the ragflow_p1 session's Grok review of `91cb0cd9b`):**
   - Where: lab `web/src/constants/markdown-rehype-plugins.ts:18-46` (`MarkdownSanitizeSchema`), prod the same schema.
