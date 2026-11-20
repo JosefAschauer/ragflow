@@ -4034,7 +4034,35 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - D-2, keep the Stage-2 penalties when not citing (recommended yes, per RC-26);
     - D-3, consumers that rely on markers: `_normalize_markdown_structure` step 3c, web `renderReference`, rf-chat
       `_turn_gaps`.
-  - Production status: open. Lab: `dialog_service.py` is vendored; not checked.
+  - Production status: open.
+  - **Production status: fixed in code 2026-11-20, NOT live** (fork `606afdaa5`, invariant 251; design
+    `audits/prodbug_round4_20261025/design_RC232a.md`; reported by the ragflow_p1 session). It needs a `ragflow_test`
+    restart, which the operator has not yet approved.
+    - **Prompts:** `vision_grounded_answer.md`, a new `grounded_evidence_with_prior.md` (it replaces the Python-built
+      prior heading) and `answer_revision.md` take a `citations_off` flag, as whole-line Jinja swaps. Cite-mode
+      renders are byte-identical (SHA-256 pinned).
+    - **`dialog_service.py`:** a new `citations_requested` = `prompt_config.quote` and `kwargs.quote`.
+      `citation_enabled` keeps its value, so every quote-on turn is unchanged. Then:
+      - both render sites, the prior composition and `revise_unfaithful_answer` pass
+        `citations_off=not citations_requested`;
+      - the revision attribution runs only when `citations_requested`;
+      - Stage-2 `final_answer_cites = citations_requested`, so a quote-off answer keeps its penalties (D-2);
+      - structured attribution suppresses the stream only when `citations_requested`.
+    - **Pins and reviews:** pins `test_rc232a_quote_off_grounded.py` (29 cases); 15/15 mutants killed; the
+      surrounding run passed 3,174; gate block 251. Reviews: sol design r1 APPROVE WITH CHANGES and sol diff r1 SHIP
+      WITH FIXES, both applied.
+    - **Residuals:**
+      - a model may still emit markers (D-1, no backstop strip);
+      - without markers, `_normalize_markdown_structure` step 3c does not split a glued heading or bullet (accepted);
+      - quote-on turns with empty knowledges keep unprocessed markers (pre-existing).
+  - Lab: open. `dialog_service.py` and `answer_faithfulness.py` are vendored. The port needs both hunks, the three
+    prompt files, the pin file, and the `test_dialog_service_final_answer.py` harness change
+    (`_drive_grounding(quote=, stream=, events_out=)`).
+- **RC-234 (fork, prod, pre-existing, Low, candidate: the text-route answer contract asks for citations regardless
+  of quote; found 2026-11-20 by the ragflow_p1 session during RC-232a):**
+  - Where: `answer_contract_suffix.md:9` ("carry its citation") stays in the text-route system prompt with quote off.
+  - Not yet checked: whether it is quote-gated upstream of `dialog_service.py:2257/:2261`.
+  - Production status: open, not investigated. Lab: not checked.
 - **RC-232b (prod, model behaviour, both quote states, Low-Medium: an ascending back-to-back citation-marker dump):**
   - Observed: the RC-209 smoke turn had a Stage-2 evidence index of several hundred blocks. The model streamed for
     143 s and ended "… [ID:688] … [ID:705].".
