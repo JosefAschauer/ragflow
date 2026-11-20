@@ -1,0 +1,9 @@
+PASS sidebar entry /dataset/corpus-gaps/fb3d6b9e7c4811f1b87fb7e4956d8186
+PASS route http://127.0.0.1:13000/dataset/corpus-gaps/fb3d6b9e7c4811f1b87fb7e4956d8186
+PASS heading 
+PASS run button enabled 
+PASS selector options ["Auto (dataset domain)", "astrology", "chemistry", "homeopathy", "math", "music", "tarot", "tcm"]
+PASS no raw locale key 
+PASS coverage read answered none [{"url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage", "status": 200, "answer": {"code": 0, "data": {"status": "none"}, "message": "success"}}]
+PASS no coverage write []
+FAILS=0

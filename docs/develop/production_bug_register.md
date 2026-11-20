@@ -3994,6 +3994,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: open. Prod's pin scans `configuration/` and the OCR field only, so it does not see these.
   - Lab: open; ratcheted by U2 (a new untranslated key or a translated one fails the pin until the list is updated).
     U2 also ported the 24 zh values prod already had (13 OCR, `knowledgeDetails.chunkMethod`, 10 `graphRag*`).
+  - Lab 2026-11-20 (W6 f2 U3): the corpus gaps page adds 25 keys that are en only (`knowledgeDetails.corpusGaps`,
+    `corpusGapsTip` and `corpusGapsPage.*`), so the ratchet is now 83. Prod's page hardcodes English, and its zh has
+    no `corpusGaps*` keys.
 - **RC-232 (fork, prod, severity not yet assessed: with references off, an answer ends in a long ascending run of
   citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
   - Where: not located yet. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`, streamed, with

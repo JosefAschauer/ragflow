@@ -1,0 +1,18 @@
+KILLED page: Unprobed bucket dropped: Tests:       5 failed, 5 passed, 10 total
+KILLED page: Covered loses the Failed column: Tests:       2 failed, 8 passed, 10 total
+KILLED page: summary without unprobed: Tests:       1 failed, 9 passed, 10 total
+KILLED page: summary always names failed queries: Tests:       1 failed, 9 passed, 10 total
+KILLED page: Run enabled while loading: Tests:       1 failed, 9 passed, 10 total
+KILLED page: branch read before branches: Tests:       1 failed, 9 passed, 10 total
+KILLED page: template-literal bucket title: Tests:       2 failed, 63 passed, 65 total
+KILLED hook: no polling while running: Tests:       1 failed, 9 passed, 10 total
+KILLED hook: polling never stops: Tests:       1 failed, 9 passed, 10 total
+KILLED service: Auto sends an empty symbol_map: Tests:       1 failed, 2 passed, 3 total
+KILLED service: read sends the map for Auto: Tests:       1 failed, 2 passed, 3 total
+KILLED sidebar: corpus gaps item removed: Tests:       1 failed, 1 total
+KILLED locale: en unprobedHint removed: Tests:       1 failed, 64 passed, 65 total
+KILLED go: covered arm after the failed arm: --- FAIL: TestCoverageResultGolden (0.00s) | FAIL | FAIL	ragflow/internal/forkeval/jobs	0.012s
+KILLED go: finishRunAnswer skips the result total: --- FAIL: TestGetCoverageDoneGolden (0.00s) | FAIL | FAIL	ragflow/internal/handler	0.025s
+KILLED go: branches not sorted (x20): --- FAIL: TestCoverageResultGolden (0.00s) | --- FAIL: TestCoverageResultGolden (0.00s) | --- FAIL: TestCoverageResultGolden (0.00s)
+worktree clean after run: True
+SURVIVED_OR_ERROR=0

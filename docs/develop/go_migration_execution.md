@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-20: W6 f2 U3 deployed — corpus gaps page on the Go coverage answer (lab web `dist-27ece5fab`)
+
+Record `audits/w6_f2_gap_20261120/u3_record.md`, design `u3_design.md`. Branch `lab/w6f2-u3`, merged as `27ece5fab`.
+
+- Page `pages/dataset/corpus-gaps/`, its hook, the coverage services, the sidebar entry and the route. It renders the
+  Go answer's fourth bucket (unprobed) and the failed-query counts. The dataset evaluation page stays out.
+- Two Go goldens, tests only: G-a is the coverage result for every cell; G-b is the raw R3 body of a done run. Jest
+  renders G-b's `.data`.
+- Locale pin: a third root, the zh ratchet 58 → 83 (the page's 25 keys join RC-231), and literal keys only on the page.
+- Gates: 16/16 mutants killed, plus F2 checked by hand. Jest 229/229 suites (1769 tests); tsc 61 = baseline; Go
+  forkeval and handler ok.
+- Reviews:
+  - design: gpt-6.2-sol r1, SHIP WITH FIXES (applied; F9 became RC-233);
+  - diff: one gpt-6-astra wire pass, SHIP (F1 and F2 applied, F3 noted).
+- Deploy: `current` → `dist-27ece5fab` (rollback `dist-8a3b1fb93`). `/` 200, API 200, a missing asset 404, the log
+  clean. The browser smoke passed 8/8 with no probe started, and the eval store is still empty.
+- Open: a live probe on `music` (embedding calls only) waits for the operator's OK.
+- Also this session in the register:
+  - RC-209 live smoke PASS (prod);
+  - RC-232 (an ascending citation-marker run with references off; prod, not investigated);
+  - RC-233 (the Auto coverage view).
+
 ## 2026-11-20: W6 f2 U2 deployed — fork form locale keys, dead code, sanitizer wiring pins (lab web `dist-8a3b1fb93`)
 
 Record `audits/w6_f2_gap_20261120/u2_record.md`, design `u2_design.md`. Branch `lab/w6f2-u2` (`4b37234dd`), merged as

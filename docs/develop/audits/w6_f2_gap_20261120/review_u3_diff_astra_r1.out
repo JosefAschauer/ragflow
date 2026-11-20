@@ -1,0 +1,30 @@
+Reviewer: codex gpt-6-astra (profile: default), findings verified by the Claude agent
+Scope: git -C /home/jo/rf/ragflow_go-u3gaps diff 0fa714f72..HEAD (9966339ad, c528e7b82, f93a9c457); wire contract only.
+Raw codex transcript: /tmp/ragflow-go-codex-review.out (lines 2830+)
+
+## Impact checked
+- codex: codegraph CLI impact/callers on StartCoverage, GetCoverage, finishRunAnswer, runningAnswer, coverage result builder, startCorpusCoverage/getCorpusCoverage, datasetCoverage, useCorpusCoverage, CorpusGaps, Bucket, rowBranches. No index gap was reported.
+- agent (read): fork_eval.go runningAnswer/StartCoverage/GetCoverage/finishRunAnswer/evalSuccess/evalError; runner.go start (status running + started_at persisted before POST returns), Overlay (copyRun of the terminal state); store InterruptedMessage sweep; request.ts interceptors (getResponse:true, non-zero code -> notification, errorHandler -> {data:{code:1999}}).
+
+## Findings
+F1 UNIT U3b types | VERDICT NOTE | Low
+  REASON: CoverageResult declares started_at?/finished_at?: number, but GetCoverage projects a missing key as explicit null (finished_at on every running answer).
+  EVIDENCE: web/src/pages/dataset/corpus-gaps/use-corpus-coverage.ts:33-34; internal/handler/fork_eval.go:325-326 (fallback nil).
+  SCOPE: type only (number | null). The page reads neither field, so nothing renders wrong. VERIFIED.
+F2 UNIT U3b page test / G-b | VERDICT NOTE | Low
+  REASON: the done answer's symbol_map feeds the Auto label (index.tsx autoNamed), but no Jest case asserts it. Only G-b pins it, so if both goldens are regenerated with UPDATE_GOLDEN=1, a dropped symbol_map would not fail any test.
+  EVIDENCE: web/src/pages/dataset/corpus-gaps/index.tsx (option value="" label uses data.symbol_map); corpus-gaps.test.tsx has no autoNamed assertion.
+  SCOPE: one Jest assertion ("Auto (tcm)") on the golden done answer. VERIFIED.
+F3 UNIT U3b hook | VERDICT NOTE | Low (accepted design F11)
+  REASON: queryFn maps any non-zero-code or network-failure GET (errorHandler -> code 1999, no data) to {status:'none'}. A single failed poll during a run therefore stops polling, and the page falls back to idle until the user refetches or clicks Run. Run then re-attaches through runner.start's Existing path.
+  EVIDENCE: use-corpus-coverage.ts queryFn `data?.data ?? { status: 'none' }`; request.ts errorHandler return; runner.go:206-208.
+  SCOPE: accepted in design F11 for the refused GET. Recording it here only for the mid-poll case. VERIFIED.
+
+## Verified clean
+- POST body {symbol_map} only when picked / {} for Auto <-> silentJSON + Strip; GET query param <-> c.Query("symbol_map"). Envelope code/data/message; hook reads response.data.data.
+- none ({status:none}), running (persisted status/done/total/symbol_map; the POST runningAnswer is ignored, and the invalidation GET sees the run because runner.start persists it before returning), done (result merged over the projection; G-b total=99 vs 7 pins the merge), error (string error, Overlay-refused error included), pre-unprobed runs (summary.unprobed / buckets.unprobed / failed_queries all defaulted with ?? 0 / ?? []).
+- Golden chain: G-a = JSONDumps(runner result); G-b loads G-a and pins the whole R3 body including every projected key; Jest reads G-b .data and asserts every row cell, bucket order, summary counts and top-level failed_queries.
+- Stale running after a restart is swept to error (store.SweepInterrupted), so the disabled Run button does not stick.
+
+## Verdict
+SHIP (F1-F3 are NOTEs; F2 is a cheap pin worth adding)
