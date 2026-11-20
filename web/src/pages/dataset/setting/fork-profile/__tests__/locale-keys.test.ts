@@ -208,6 +208,19 @@ describe('fork dataset form locale keys (RC-225)', () => {
     expect(missing).toEqual([...ZH_UNTRANSLATED].sort());
   });
 
+  // The checks above cannot see a template-literal key; the corpus gaps page
+  // has none, so every key it renders is checked (the fork trees keep theirs,
+  // RC-231).
+  it('the corpus gaps page translates only literal keys', () => {
+    const page = files.filter((file) =>
+      relative(file).startsWith(`corpus-gaps${path.sep}`),
+    );
+    expect(page.length).toBeGreaterThan(0);
+    for (const file of page) {
+      expect(readFileSync(file, 'utf8')).not.toMatch(/\bt\(\s*`/);
+    }
+  });
+
   it.each([
     [
       'prefixed dotted key',
