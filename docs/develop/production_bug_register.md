@@ -4004,10 +4004,47 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Observed: the answer ends "… [ID:688] [ID:689] … [ID:705]." Only the last 160 chars were captured.
   - Why the guard misses it: the RC-144 runaway guard catches periodic repetition only, and an ascending list is not
     periodic.
-  - Not yet investigated:
-    - whether the model emits the run or a fallback writer appends it;
-    - why markers appear at all with citations off.
-  - Production status: open, not investigated (recorded in the prod handover). Lab: not checked.
+  - **Investigated 2026-11-20** (ragflow_p1 session; fork `545f27a75`, enumeration
+    `docs/develop/audits/prodbug_round4_20261025/rc232_enumeration_20261120.md`, sol r1 APPROVE WITH CHANGES applied;
+    no code changed). Two causes, split into RC-232a and RC-232b below. Both are open in production; the next step is
+    the RC-232a design.
+- **RC-232a (fork, prod, deterministic: `quote=False` is not honoured on the grounded Stage-2 answer route):**
+  - Where: `vision_grounded_answer.md` asks for a citation channel regardless of `quote`. It always asks for `[ID:N]`,
+    or for `{{CLAIM:cN}}` under rule W when `structured_citation_attribution` is on. In addition,
+    `_compose_grounded_evidence` (`dialog_service.py:3394-3403`) adds a Python-built heading, "cite with [ID:N]
+    markers", when prior-turn excerpts are present.
+  - Bug:
+    - `decorate_answer` converts or strips markers and anchors only when `citation_enabled` (:3598, :3685, :3693).
+      With quote off they leak raw, in the native stream deltas or in the final answer.
+    - The opt-in faithfulness revision is not gated by `citation_enabled`. With structured attribution on, its
+      attribution step writes `[ID:N]` into a quote-off answer (`citation_attribution.py:1263-1295`).
+  - Writers of quote off:
+    - the OpenAI route by default (`extra_body.reference=false`) and its legacy alias;
+    - the iframe bot (off by default);
+    - channels (`bootstrap.py:243`);
+    - chat REST with `**req` (`quote:false`), stream and non-stream via `rag_agent`. The non-stream case applies only
+      when reasoning is off, an image goes to a vision-capable model, or the model has no tools;
+    - dialogs with `prompt_config.quote=false`.
+  - Fix direction (design pending):
+    - render the template with `cite=citation_enabled` at both render sites (:2907, :3406);
+    - under `cite=false`, drop the `[ID:N]` rules, rule W and the prior-excerpt heading, which moves into the md file;
+    - gate the revision's attribution on `citation_enabled`.
+  - Open decisions:
+    - D-1, a backstop strip (recommended no, see RC-230);
+    - D-2, keep the Stage-2 penalties when not citing (recommended yes, per RC-26);
+    - D-3, consumers that rely on markers: `_normalize_markdown_structure` step 3c, web `renderReference`, rf-chat
+      `_turn_gaps`.
+  - Production status: open. Lab: `dialog_service.py` is vendored; not checked.
+- **RC-232b (prod, model behaviour, both quote states, Low-Medium: an ascending back-to-back citation-marker dump):**
+  - Observed: the RC-209 smoke turn had a Stage-2 evidence index of several hundred blocks. The model streamed for
+    143 s and ended "… [ID:688] … [ID:705].".
+  - The model emitted it: the deltas are raw model output, and `answer_tail` was empty. The run's start is unknown,
+    because only the last 160 chars were captured.
+  - Stored history (1,149 answers) has no run of 100+ markers. It has one ascending run of 20 markers with quote on
+    (`4da9da15`).
+  - The RC-144 guard misses it because the run is not periodic. It goes into the RC-144 guard design. A likely
+    contributor is rule G2's "no upper limit" (an inference).
+  - Production status: open. Lab: not checked.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
