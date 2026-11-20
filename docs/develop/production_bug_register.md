@@ -4685,3 +4685,7 @@ Checked and not registered (2026-11-01):
     109/688, tsc 0, 2/2 mutants killed; gate block passes on the tree, fails on HEAD. Review in-model fallback (Codex
     unavailable), SHIP. Live after the next web build in `ragflow_test` (operator OK pending). Lab U2 takes prod's zh
     values and drops the string-default skip for this file once the keys exist.
+  - **Production status: DEPLOYED 2026-11-20** (reported by the ragflow_p1 session; audit record fork `919be195f`):
+    operator OK, `npm run build` in `ragflow_test` at `b1f45ee4d`, EXIT=0, `dist/index.html` 10:29:48Z, no restart.
+    Evidence: served index md5 equals dist; locale-en carries `ocrModeInherit:"Use dataset setting"`, locale-zh
+    `ocrModeInherit:"使用知识库设置"`. No browser check.

@@ -11,7 +11,7 @@ are done; item 5 is unchanged and repeated below).
   No code, no deploy. Lab web still `dist-8c871ebcb`.
 - Register this session (from the ragflow_p1 session): RC-207/208/225/227 DEPLOYED in prod 2026-11-20 (prod record
   `b4020531b`, bundle grep, no browser check). RC-228 fixed in prod code (`b1f45ee4d`, en + zh keys, prod pin requires
-  both, no string-default skip), not deployed.
+  both, no string-default skip), deployed in prod 2026-11-20 (record `919be195f`). Prod's next item: RC-209 design.
 - Codex is unavailable on both accounts (spend cap on the default account; token refresh on the work account). Reviews
   run as the reviewer agent's in-model fallback; say so in each record.
 
