@@ -4005,6 +4005,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - whether the model emits the run or a fallback writer appends it;
     - why markers appear at all with citations off.
   - Production status: open, not investigated (recorded in the prod handover). Lab: not checked.
+- **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
+  coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
+  review_u3_design_r1.out` F9):**
+  - Where: prod `web/src/pages/dataset/corpus-gaps/index.tsx:138-142` together with R3 `GET /datasets/:id/coverage`
+    without `symbol_map`, which returns the newest started run of any map (lab `fork_eval.go:297-310`, the fork's
+    `max(jobs, key=started_at)`).
+  - Bug: after a run on a picked map, the Auto option reads "Auto (<picked map>)" and shows that run. An Auto start
+    may resolve a different map. A second tab that starts another map's run also switches the Auto view.
+  - Impact: a misleading label and view. With one tab and no picked-map run, the view is correct.
+  - Fix direction: Auto asks the server which map it resolves (or remembers the map its own start returned) and reads
+    that map's run.
+  - Production status: open. Lab: open; U3 ports the page with the fork's behaviour.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

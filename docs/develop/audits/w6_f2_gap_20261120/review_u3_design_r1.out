@@ -1,0 +1,87 @@
+# Review r1 of u3_design.md (W6 f2 U3 corpus gaps page), 2026-11-20
+Reviewer: codex gpt-6.2-sol (profile: default), exit 0, tree untouched. Each finding was then checked against the code by the reviewer agent.
+Raw Codex output: /tmp/claude-1000/-home-jo-rf-ragflow-go/e1b18468-103e-4d1c-8b37-faaadecb631d/scratchpad/codex_u3.out
+
+## Impact checked
+- codegraph initialised (Codex). coverageResult <- Runner.coverage (runner.go:590) only.
+- finishRunAnswer, runningAnswer and readRuns are shared by coverage and evaluation (fork_eval.go:203, :340, :359).
+- Read path: GetCoverage -> readRuns -> Store.ReadRuns -> Runner.Overlay.
+- Runner writes with UpdateRun at start (runner.go:222), at checkpoints and at finish (:258-275).
+- Response encoder: evalAnswer -> route.Jsonify (fork_eval.go:86-87, pyjson.go:19-92). Store encoder: pyvalue.JSONDumps (runs.go:102).
+- Web side: SideBar <- DatasetWrapper; listSymbolMaps <- useSymbolMaps <- SymbolDomainItem.
+
+## Design claims confirmed
+- results.go:59-68 checks the covered arm before failed>0, so absent and weak rows always have failed==0, and an unprobed row can keep its rank, matched term and branches.
+- runner.go:562-565 increments failed++ and failedTotal++ together, so the row sum equals the top-level count. total = len(rows), so the summary sums to total.
+- JSONDumps is deterministic: Dict keeps insertion order, branches and gaps are sorted, and buckets use a stable sort.
+- The store decoder keeps int vs float apart.
+- UPDATE_GOLDEN reaches go test through environment inheritance (build.sh:1035).
+- The service payload shapes match Go: the POST body is read at fork_eval.go:237 and the GET query string at :293.
+
+## Findings (UNIT / VERDICT / REASON / EVIDENCE / SCOPE)
+
+F1 U3a G-b | FIX (Medium)
+  REASON: The bytes Go serves are route.Jsonify output: sorted keys, compact, ASCII-escaped, trailing \n. G-a is JSONDumps output: insertion order with ", " and ": " separators. The existing helper evalEnv.call json.Unmarshals into map[string]any, so 3 and 3.0 collapse into one value. "data equals the file byte for byte" is undefined until the design names the extraction. If the implementer re-encodes the decoded data, G-b no longer holds "the exact bytes Go serves".
+  The stored progress total equals the result total (both are len(plan.Probes)), so the mutant "finishRunAnswer skips one key" survives when the key it skips is total.
+  EVIDENCE: fork_eval.go:86-87; pyjson.go:62-73; json.go:476-495; fork_eval_test.go:176-194 (returns w.Body.String() as raw); fork_eval.go:318-334, :363-370.
+  SCOPE: Design §6 G-b. Parse G-a with pyvalue.JSONLoads into the stored run. Make G-b the whole response body (raw), and Jest reads .data. Give the stored progress total a value other than the result total, or name a key such as summary for the merge mutant.
+
+F2 U3b page | FIX (Low)
+  REASON: The design says Unprobed is rendered "after Covered (the server's order)". On the wire the bucket keys are sorted: absent, covered, unprobed, weak. Only the in-memory result has the order absent, weak, covered, unprobed.
+  EVIDENCE: results.go:76; pyjson.go:64.
+  SCOPE: Design line 71 and line 17. The page renders a fixed order and never iterates Object.keys(buckets). P6 also pins the heading order.
+
+F3 U3a G-a cell `mb` | FIX (Low)
+  REASON: The query loop stops once bestRank <= coveredRank (3). To get two branches on a covered row, the first query has to ground at rank > 3 in branch A and a later query at rank <= 3 in branch B. Otherwise branches has one entry and P10 is unreachable.
+  EVIDENCE: runner.go:574-576.
+  SCOPE: Design §6 G-a. Spell out mb's query order and ranks, for example text at rank 5 and then vision at rank 2. In the same way, cvf's failed query has to come before its covering query (the J5 shape, runner_test.go:544-546).
+
+F4 U3b pins P9/P12 | FIX (Low)
+  REASON: A pre-RC-a result has no failed_queries at either level. The sidecar fork row and result carry no such field. P12 names only the row level and unprobed. P9 pins "absent when 0" but does not pin the missing case, where the summary line can render "undefined failed queries".
+  EVIDENCE: vision_sidecar/vendor/api/apps/restful_apis/coverage_api.py:136-143 (no failed_queries anywhere in that file).
+  SCOPE: Remove the top-level failed_queries and both unprobed entries from the P12 fixture, and assert that the summary has no failed-queries clause.
+
+F5 U3b pins P5 | FIX (Low)
+  REASON: P5 proves polling starts, but no pin proves polling stops when running turns into done. The mutant list has "no polling" but not "always poll".
+  EVIDENCE: design:130, :152; fork hook use-corpus-gaps.ts:63-66.
+  SCOPE: Add a running-then-done sequence to P5 that asserts no third GET after done, and add the mutant "refetchInterval ignores status".
+
+F6 U3b locale pin P15 | FIX (Low)
+  REASON: The locale pin sees only t('literal.key'). It does not see template-literal keys. A Bucket component that builds `knowledgeDetails.corpusGapsPage.${tone}Title` would get past P15 with raw keys.
+  EVIDENCE: locale-keys.test.ts:18 ("Template-literal keys are not seen"), :97 (KEY regex).
+  SCOPE: Design §3 Strings. Every key is passed as a literal, for example the bucket title and hint keys as props from the call site.
+
+F7 U3c mutants | FIX (Low)
+  REASON: "branches not sorted" is nondeterministic. With two branches, Go map iteration gives the sorted order about half the time, so one run of the mutant can survive by chance.
+  EVIDENCE: results.go:37-42.
+  SCOPE: Run that mutant repeatedly (for example 20 runs, killed if any run fails), or give mb three or more branches if the harness allows.
+
+F8 U3d live run | FIX (Low)
+  REASON: The enumeration scopes G3's paid run to "a throwaway or the TCM copy with an OK". The design probes the existing music dataset. The run file per user and dataset holds sibling entries, and a POST replaces any existing music coverage run.
+  EVIDENCE: enumeration.md:50 (G3 row); design:176-181; runner.go:219-222; runs.go:66-102.
+  SCOPE: Either align the target with the enumeration or record the deviation for the operator's OK. In both cases, re-list eval_runs/<id>/ just before the run and remove only the entry that was added.
+
+F9 U3b hook | NOTE (fork parity, pre-existing)
+  REASON: Codex rated this High; it is downgraded here. Auto GET returns the caller's newest run across all maps, and the label reads "Auto (<data.symbol_map>)". After a named run, the label "Auto (music)" can name a map that an Auto POST would not resolve to. A second tab that starts another map moves the first tab's Auto view to that map. With one tab, an Auto POST followed by GET shows the run just started, because it has the newest started_at. The fork behaves the same way. The design ports it "unchanged in behaviour".
+  EVIDENCE: fork_eval.go:297-310; fork index.tsx:138-142.
+  SCOPE: Candidate for the register, not for U3. If fixed, label Auto from the dataset's resolved map, not from the last run.
+
+F10 U3b hook | FIX (Low; fork parity)
+  REASON: The fork enables Run while the first GET is still in flight. If no data is cached yet, TanStack v5.90.14 reuses an in-flight fetch even with cancelRefetch, so invalidateQueries after the POST can resolve with the stale "none". Polling then stays off until the user acts again.
+  EVIDENCE: query-core/src/query.ts:390-399 (cancel only when state.data !== undefined); queryClient.ts:321; fork index.tsx:111-112, :149.
+  SCOPE: Disable Run while the query isLoading, or seed the query with the POST's runningAnswer through setQueryData. Pin it in P13.
+
+F11 U3b hook | NOTE
+  REASON: A refused GET (code 102 without data) becomes status 'none' after the interceptor's toast. A refused POST still invalidates the query. That only causes a GET and does no harm. The fork does the same.
+  EVIDENCE: fork use-corpus-gaps.ts:67-68; request.ts:198-206.
+  SCOPE: Optional pin: a refused GET renders the idle state and no buckets.
+
+F12 U3a G-b fixture | NOTE
+  REASON: The design lists result, timestamps and done==total but not status "done", symbol_map or user_id. The runner writes all of them (runner.go:211-220). Including user_id lets G-b also pin the projection that keeps user_id out (TestGetCoverageRuns already does). Including symbol_map pins the "Auto (x)" label source. Store started_at as a float64, as PyTime does. The Auto selection at fork_eval.go:340-345 only reads float64.
+  SCOPE: Design §6 G-b.
+
+## Killed / not carried
+- Codex suggested pinning stored "queued", "cancelled" and "stale" statuses. No writer produces them: the runner writes running, done and error (runner.go:211, :265, :268), the sweep writes error (runs.go:153), and the handler adds none. Dropped as speculative.
+
+## Verdict
+SHIP WITH FIXES. F1 is the main one; F2-F8 and F10 are small design edits; no Go behaviour change is needed.
