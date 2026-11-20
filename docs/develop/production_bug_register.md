@@ -3945,6 +3945,30 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Failure scenario: with references off, every decorate-time notice is lost. That covers the faithfulness notice,
     the unit suffix, and now `repetition_stopped`. Deltas already sent cannot be retracted.
   - Production status: open.
+  - **Production status: fixed in code 2026-11-20, NOT live** (fork `b3b6e1438`, invariant 250, design
+    `audits/prodbug_round4_20261025/design_RC209.md`; reported by the ragflow_p1 session). Needs a `ragflow_test`
+    restart; the operator has not approved one. `decorate_answer(streaming_final=True)` collects the exact text it
+    appends after the streamed body (faithfulness notice, unit suffix, repetition notice, invalid-key hint) into a new
+    final-event key `answer_tail`. `_stream_chat_completion_sse` sends it as one `delta.content` chunk with
+    references on or off and counts it in `completion_tokens`; it still never re-emits the final answer (#15286).
+    The returned `answer` is byte-identical; web, SDK, `/v1` and iframe consumers ignore the key. Review facts: the
+    faithfulness notice does not depend on `quote`; the unit suffix never reaches the `streaming_final` path
+    (`unanswered_units` is written only by the direct-final path, `dialog_service` :3300, and the non-stream windows,
+    :4248). Reviews Grok `grok-4.7` read-only: design r1 APPROVE WITH CHANGES (pins only, applied), diff r1 SHIP.
+    Pins `test_rc209_answer_tail.py` (P1, P3-P7) and the RC-209 cells of `test_openai_stream_no_duplicate.py`
+    (A1-A4, refs off and on); 5 mutants killed; surrounding run 286 passed in `ragflow_test`.
+  - Lab: open. `dialog_service.py` and `openai_api.py` are vendored, so the lab port needs both hunks and both pin
+    files. Residual R1 is RC-230.
+- **RC-230 (fork, pre-existing, Low-Medium: an OpenAI-compatible stream client never sees a body rewrite made after
+  the deltas were sent; residual R1 of RC-209, found 2026-11-20 by the ragflow_p1 session):**
+  - Where: `api/apps/restful_apis/openai_api.py` together with `decorate_answer`'s body rewrites after streaming.
+  - Bug: with references off, dedupe, the runaway trim, alias annotation, markdown normalisation and the opt-in
+    faithfulness revision (`llm_setting.answer_revision_enabled`) change the final answer after its deltas went
+    out. Sent deltas cannot be retracted, and `final_content` exists only with references on.
+  - Failure scenario: with `answer_revision_enabled`, the stream client receives the unrevised answer with no
+    notice, while the web client shows the revised one.
+  - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
+  - Production status: open. Lab: open.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
