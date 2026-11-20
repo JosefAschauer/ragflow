@@ -1,0 +1,239 @@
+import en from '@/locales/en';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import i18n from 'i18next';
+import fs from 'node:fs';
+import path from 'node:path';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import CorpusGaps from '..';
+
+/*
+ * The corpus gaps page on the Go R3 answers. The done answer is the Go
+ * golden (internal/handler/fork_eval_test.go TestGetCoverageDoneGolden): the
+ * exact response body GetCoverage serves for a run with every bucket cell.
+ */
+
+const mockGet = jest.fn();
+const mockStart = jest.fn();
+
+jest.mock('@/services/knowledge-service', () => ({
+  getCorpusCoverage: (...args: unknown[]) => mockGet(...args),
+  startCorpusCoverage: (...args: unknown[]) => mockStart(...args),
+  listSymbolMaps: jest.fn(async () => ({
+    data: { code: 0, data: ['music', 'tcm'] },
+  })),
+}));
+
+const golden = JSON.parse(
+  fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../../../../../../internal/handler/testdata/coverage_get_done.json',
+    ),
+    'utf8',
+  ),
+);
+const done = golden.data;
+
+const answer = (data: unknown) => ({ data: { code: 0, data } });
+
+const testI18n = i18n.createInstance();
+testI18n.use(initReactI18next).init({
+  lng: 'en',
+  resources: { en },
+  interpolation: { escapeValue: false },
+});
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <I18nextProvider i18n={testI18n}>
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/dataset/corpus-gaps/kb-1']}>
+          <Routes>
+            <Route path="/dataset/corpus-gaps/:id" element={<CorpusGaps />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+const sections = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-bucket]'));
+const section = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-bucket="${name}"]`)!;
+const cells = (concept: string) =>
+  Array.from(
+    document.querySelectorAll(`[data-concept="${concept}"] td`),
+    (td) => td.textContent,
+  );
+const runButton = () => screen.getByRole('button');
+
+beforeEach(() => {
+  jest.useRealTimers();
+  mockGet.mockReset();
+  mockStart.mockReset();
+  mockStart.mockResolvedValue({ data: { code: 0, data: {} } });
+});
+
+describe('corpus gaps page', () => {
+  it('P4: no run shows the empty state and no buckets', async () => {
+    mockGet.mockResolvedValue(answer({ status: 'none' }));
+    renderPage();
+    expect(
+      await screen.findByText(/Run the probe to see coverage/),
+    ).toBeInTheDocument();
+    expect(runButton()).toHaveTextContent('Run probe');
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    expect(sections()).toHaveLength(0);
+  });
+
+  it('P13: Run stays disabled until the first read answers', async () => {
+    let resolve: (v: unknown) => void = () => {};
+    mockGet.mockReturnValue(new Promise((r) => (resolve = r)));
+    renderPage();
+    expect(runButton()).toBeDisabled();
+    await act(async () => resolve(answer({ status: 'none' })));
+    await waitFor(() => expect(runButton()).toBeEnabled());
+  });
+
+  it('P5: polls while running and stops once done', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      .mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    expect(runButton()).toBeDisabled();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(runButton()).toHaveTextContent('Re-run');
+  });
+
+  it('P6: renders the four buckets in order with the summary counts', async () => {
+    mockGet.mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    const order = ['absent', 'weak', 'covered', 'unprobed'];
+    expect(sections().map((s) => s.dataset.bucket)).toEqual(order);
+    let counted = 0;
+    for (const name of order) {
+      const n = done.summary[name];
+      counted += n;
+      expect(within(section(name)).getByRole('heading')).toHaveTextContent(
+        `(${n})`,
+      );
+      for (const row of done.buckets[name]) {
+        expect(
+          section(name).querySelector(`[data-concept="${row.concept}"]`),
+        ).not.toBeNull();
+      }
+    }
+    expect(counted).toBe(done.total);
+    expect(screen.getByText(/Unprobed — a probe query failed/)).toBeVisible();
+  });
+
+  it('P7: unprobed rows at rank 0 and with a successful deeper query', async () => {
+    mockGet.mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(cells('up0')).toEqual(['up0', 'up01', '—', '', '—', '1']);
+    expect(cells('up7')).toEqual(['up7', 'up72', '7', 't', 'text', '1']);
+  });
+
+  it('P8, P10: covered rows show their failed queries and every branch', async () => {
+    mockGet.mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(cells('cvf')).toEqual(['cvf', 'cvf2', '2', 't', 'text', '1']);
+    expect(cells('mb')).toEqual(['mb', 'mb2', '2', 'v', 'text, vision', '0']);
+    expect(cells('ab')).toEqual(['ab', 'ab1']);
+    expect(cells('wk')).toEqual(['wk', 'wk1', '5', 't', 'text']);
+  });
+
+  it('P9: the summary line counts the unprobed concepts and failed queries', async () => {
+    mockGet.mockResolvedValue(answer(done));
+    renderPage();
+    expect(await screen.findByTestId('corpus-gaps-summary')).toHaveTextContent(
+      `covered 3 · weak 1 · absent 1 · unprobed 2 · ${done.failed_queries} failed queries`,
+    );
+  });
+
+  it('P11: an error run shows its error', async () => {
+    mockGet.mockResolvedValue(
+      answer({ status: 'error', error: 'boom', symbol_map: 'tcm' }),
+    );
+    renderPage();
+    expect(await screen.findByText('⚠ boom')).toBeInTheDocument();
+  });
+
+  it('P12: a run persisted before the unprobed bucket still renders', async () => {
+    const row = {
+      concept: 'c',
+      query: 'q',
+      best_rank: 1,
+      matched: 'm',
+      branch: 'text',
+      branches: ['text'],
+    };
+    mockGet.mockResolvedValue(
+      answer({
+        status: 'done',
+        done: 1,
+        total: 1,
+        symbol_map: 'tcm',
+        summary: { absent: 0, weak: 0, covered: 1 },
+        buckets: { absent: [], weak: [], covered: [row] },
+      }),
+    );
+    renderPage();
+    const summary = await screen.findByTestId('corpus-gaps-summary');
+    expect(summary.textContent).toBe(
+      'covered 1 · weak 0 · absent 0 · unprobed 0',
+    );
+    expect(document.body.textContent).not.toMatch(/undefined|NaN/);
+    expect(within(section('unprobed')).getByRole('heading')).toHaveTextContent(
+      '(0)',
+    );
+    expect(cells('c')).toEqual(['c', 'q', '1', 'm', 'text', '0']);
+  });
+
+  it('P13: Run starts with Auto, then with the picked map', async () => {
+    mockGet.mockResolvedValue(answer({ status: 'none' }));
+    renderPage();
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mockStart).toHaveBeenCalledWith('kb-1', ''));
+    await screen.findByRole('option', { name: 'music' });
+    fireEvent.change(screen.getByLabelText('Symbol map'), {
+      target: { value: 'music' },
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('kb-1', 'music'));
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    fireEvent.click(runButton());
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenLastCalledWith('kb-1', 'music'),
+    );
+  });
+});

@@ -560,6 +560,39 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       nextConfiguration: 'Dataset configuration',
       knowledgeGraph: 'Knowledge graph',
       compilation: 'Compilation',
+      corpusGaps: 'Corpus gaps',
+      corpusGapsTip:
+        'Probe every concept of a symbol map against retrieval. "Auto" uses the map configured for this dataset (symbol domain setting or bulk-applied domain meta field); pick a map to probe another vocabulary. A concept is covered when its own terms surface in a top result, weak when only at a low rank, absent when never — a candidate content or retrievability gap. Works on text and vision datasets.',
+      corpusGapsPage: {
+        symbolMap: 'Symbol map',
+        autoNamed: 'Auto ({{map}})',
+        autoDataset: 'Auto (dataset domain)',
+        runProbe: 'Run probe',
+        rerun: 'Re-run',
+        probing: 'Probing… {{done}}/{{total}}',
+        summary:
+          'covered {{covered}} · weak {{weak}} · absent {{absent}} · unprobed {{unprobed}}',
+        summaryFailed: ' · {{count}} failed queries',
+        absentTitle: 'Absent — never grounded',
+        absentHint:
+          'The concept’s terms appear in none of its top-k retrieved chunks: a likely content gap (or notation-only).',
+        weakTitle: 'Weak — grounded only at a low rank',
+        weakHint:
+          'Present but hard to reach — a chunking / embedding / phrasing problem, not missing content.',
+        coveredTitle: 'Covered',
+        coveredHint: 'The concept surfaces in a top result; retrievable.',
+        unprobedTitle: 'Unprobed — a probe query failed',
+        unprobedHint:
+          'A probe query failed, so this concept was not fully probed; it is neither absent nor weak. Re-run.',
+        concept: 'Concept',
+        probeQuery: 'Probe query',
+        rank: 'Rank',
+        matched: 'Matched',
+        branches: 'Branch(es)',
+        failedQueries: 'Failed queries',
+        emptyState:
+          'Run the probe to see coverage. “Auto” uses the map configured for this dataset; the selector probes any other vocabulary.',
+      },
       name: 'Name',
       namePlaceholder: 'Please input name!',
       doc: 'Docs',

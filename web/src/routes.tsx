@@ -72,6 +72,7 @@ export enum Routes {
   Result = '/result',
   ResultView = `${Chunk}${Result}`,
   KnowledgeGraph = '/knowledge-graph',
+  CorpusGaps = '/corpus-gaps',
   Compilation = '/compilation',
   AgentLogPage = '/agent-log-page',
   AgentShare = '/agent/share',
@@ -197,6 +198,10 @@ const routeConfigOptions = [
           {
             path: `${Routes.DatasetBase}${Routes.KnowledgeGraph}/:id`,
             Component: () => import('@/pages/dataset/knowledge-graph'),
+          },
+          {
+            path: `${Routes.DatasetBase}${Routes.CorpusGaps}/:id`,
+            Component: () => import('@/pages/dataset/corpus-gaps'),
           },
           {
             path: `${Routes.DatasetBase}${Routes.DataSetOverview}/:id`,
