@@ -1,0 +1,10 @@
+PASS POST body names the map [{"url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage", "body": {"symbol_map": "music"}, "status": 200, "answer": {"code": 0, "data": {"done": 0, "status": "running", "symbol_map": "music", "total": 0}, "message": "success"}}]
+PASS summary sums to total {"absent": 575, "covered": 0, "unprobed": 0, "weak": 0} total=575
+PASS buckets match summary 
+PASS page sections [["absent", 575], ["weak", 0], ["covered", 0], ["unprobed", 0]]
+PASS summary line covered 0 · weak 0 · absent 575 · unprobed 0
+PASS auto label names the run 
+PASS polled while running 137 reads
+seconds=403.1 total=575 summary={"absent": 575, "covered": 0, "unprobed": 0, "weak": 0} failed_queries=0
+FAILS=0
+rc=0

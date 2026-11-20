@@ -28,12 +28,9 @@ Supersedes `handover_20261120b_lab_next.md`. Read this file, then the top ledger
 
 ## Next units, in order
 
-1. **U3 live probe (needs the operator's OK).** One coverage run on the `music` dataset (`fb3d6b9e…`) with map `music`.
-   - Cost: retrieval embedding calls only, no LLM.
-   - It writes one eval-store entry `eval_runs/<music id>/…`. The store is empty today; list it again right before the
-     run, and remove the entry afterwards.
-   - Check that the page goes running → done and that the counts sum to `total`.
-   - Without the OK, use a throwaway instead (design §Deploy and smoke).
+1. **U3 live probe: done 2026-11-20** (operator OK). 7/7 PASS, running → done in 403 s. All 575 concepts came back
+   absent, because the `music` corpus is Russian and the map's terms are English (`u3_record.md` §Live probe). The
+   eval store was cleaned. If a live covered row is ever wanted, probe a dataset whose language matches its map.
 2. **G9 enrichment stamp.** The lab document list does not answer `artifact_enrichment_version`. The unit needs the Go
    list field (`DocumentListItem`, `mapDocumentListItem`, `projectForkDocumentList`) and the web stamp (fork
    `parsing-card.tsx:47`, `parsing-status-cell.tsx:113`). Design first.

@@ -16,7 +16,9 @@ Record `audits/w6_f2_gap_20261120/u3_record.md`, design `u3_design.md`. Branch `
   - diff: one gpt-6-astra wire pass, SHIP (F1 and F2 applied, F3 noted).
 - Deploy: `current` → `dist-27ece5fab` (rollback `dist-8a3b1fb93`). `/` 200, API 200, a missing asset 404, the log
   clean. The browser smoke passed 8/8 with no probe started, and the eval store is still empty.
-- Open: a live probe on `music` (embedding calls only) waits for the operator's OK.
+- Live probe (operator OK): `music` with map `music` went running → done in 403 s, 7/7 PASS. All 575 concepts came
+  back absent, a genuine result: the corpus is Russian and the map's terms are English. The eval store was cleaned
+  afterwards.
 - Also this session in the register:
   - RC-209 live smoke PASS (prod);
   - RC-232 (an ascending citation-marker run with references off; prod, not investigated);

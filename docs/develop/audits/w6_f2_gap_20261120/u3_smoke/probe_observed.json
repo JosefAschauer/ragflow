@@ -1,0 +1,1003 @@
+{
+  "seconds": 403.1,
+  "posts": [
+    {
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage",
+      "body": {
+        "symbol_map": "music"
+      },
+      "status": 200,
+      "answer": {
+        "code": 0,
+        "data": {
+          "done": 0,
+          "status": "running",
+          "symbol_map": "music",
+          "total": 0
+        },
+        "message": "success"
+      }
+    }
+  ],
+  "reads": [
+    {
+      "t": 1795195358.4,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage",
+      "status": "none",
+      "done": null,
+      "total": null
+    },
+    {
+      "t": 1795195358.5,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "none",
+      "done": null,
+      "total": null
+    },
+    {
+      "t": 1795195358.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 0,
+      "total": 0
+    },
+    {
+      "t": 1795195361.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 0,
+      "total": 575
+    },
+    {
+      "t": 1795195364.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 0,
+      "total": 575
+    },
+    {
+      "t": 1795195367.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 3,
+      "total": 575
+    },
+    {
+      "t": 1795195370.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 8,
+      "total": 575
+    },
+    {
+      "t": 1795195373.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 12,
+      "total": 575
+    },
+    {
+      "t": 1795195376.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 17,
+      "total": 575
+    },
+    {
+      "t": 1795195379.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 22,
+      "total": 575
+    },
+    {
+      "t": 1795195382.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 26,
+      "total": 575
+    },
+    {
+      "t": 1795195385.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 31,
+      "total": 575
+    },
+    {
+      "t": 1795195388.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 36,
+      "total": 575
+    },
+    {
+      "t": 1795195391.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 40,
+      "total": 575
+    },
+    {
+      "t": 1795195394.6,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 45,
+      "total": 575
+    },
+    {
+      "t": 1795195397.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 50,
+      "total": 575
+    },
+    {
+      "t": 1795195400.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 54,
+      "total": 575
+    },
+    {
+      "t": 1795195403.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 59,
+      "total": 575
+    },
+    {
+      "t": 1795195406.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 64,
+      "total": 575
+    },
+    {
+      "t": 1795195409.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 68,
+      "total": 575
+    },
+    {
+      "t": 1795195412.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 73,
+      "total": 575
+    },
+    {
+      "t": 1795195415.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 78,
+      "total": 575
+    },
+    {
+      "t": 1795195418.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 82,
+      "total": 575
+    },
+    {
+      "t": 1795195421.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 86,
+      "total": 575
+    },
+    {
+      "t": 1795195424.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 90,
+      "total": 575
+    },
+    {
+      "t": 1795195427.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 94,
+      "total": 575
+    },
+    {
+      "t": 1795195430.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 98,
+      "total": 575
+    },
+    {
+      "t": 1795195433.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 103,
+      "total": 575
+    },
+    {
+      "t": 1795195436.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 107,
+      "total": 575
+    },
+    {
+      "t": 1795195439.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 112,
+      "total": 575
+    },
+    {
+      "t": 1795195442.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 116,
+      "total": 575
+    },
+    {
+      "t": 1795195445.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 121,
+      "total": 575
+    },
+    {
+      "t": 1795195448.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 126,
+      "total": 575
+    },
+    {
+      "t": 1795195451.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 131,
+      "total": 575
+    },
+    {
+      "t": 1795195454.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 135,
+      "total": 575
+    },
+    {
+      "t": 1795195457.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 140,
+      "total": 575
+    },
+    {
+      "t": 1795195460.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 145,
+      "total": 575
+    },
+    {
+      "t": 1795195463.7,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 150,
+      "total": 575
+    },
+    {
+      "t": 1795195466.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 155,
+      "total": 575
+    },
+    {
+      "t": 1795195469.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 159,
+      "total": 575
+    },
+    {
+      "t": 1795195472.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 164,
+      "total": 575
+    },
+    {
+      "t": 1795195475.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 168,
+      "total": 575
+    },
+    {
+      "t": 1795195478.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 173,
+      "total": 575
+    },
+    {
+      "t": 1795195481.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 177,
+      "total": 575
+    },
+    {
+      "t": 1795195484.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 182,
+      "total": 575
+    },
+    {
+      "t": 1795195487.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 187,
+      "total": 575
+    },
+    {
+      "t": 1795195490.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 192,
+      "total": 575
+    },
+    {
+      "t": 1795195493.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 197,
+      "total": 575
+    },
+    {
+      "t": 1795195496.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 202,
+      "total": 575
+    },
+    {
+      "t": 1795195499.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 207,
+      "total": 575
+    },
+    {
+      "t": 1795195502.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 211,
+      "total": 575
+    },
+    {
+      "t": 1795195505.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 216,
+      "total": 575
+    },
+    {
+      "t": 1795195508.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 221,
+      "total": 575
+    },
+    {
+      "t": 1795195511.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 225,
+      "total": 575
+    },
+    {
+      "t": 1795195514.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 230,
+      "total": 575
+    },
+    {
+      "t": 1795195517.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 234,
+      "total": 575
+    },
+    {
+      "t": 1795195520.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 239,
+      "total": 575
+    },
+    {
+      "t": 1795195523.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 244,
+      "total": 575
+    },
+    {
+      "t": 1795195526.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 248,
+      "total": 575
+    },
+    {
+      "t": 1795195529.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 253,
+      "total": 575
+    },
+    {
+      "t": 1795195532.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 257,
+      "total": 575
+    },
+    {
+      "t": 1795195535.8,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 262,
+      "total": 575
+    },
+    {
+      "t": 1795195538.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 266,
+      "total": 575
+    },
+    {
+      "t": 1795195541.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 270,
+      "total": 575
+    },
+    {
+      "t": 1795195544.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 275,
+      "total": 575
+    },
+    {
+      "t": 1795195547.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 280,
+      "total": 575
+    },
+    {
+      "t": 1795195550.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 284,
+      "total": 575
+    },
+    {
+      "t": 1795195553.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 289,
+      "total": 575
+    },
+    {
+      "t": 1795195556.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 294,
+      "total": 575
+    },
+    {
+      "t": 1795195559.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 298,
+      "total": 575
+    },
+    {
+      "t": 1795195562.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 303,
+      "total": 575
+    },
+    {
+      "t": 1795195565.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 307,
+      "total": 575
+    },
+    {
+      "t": 1795195568.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 310,
+      "total": 575
+    },
+    {
+      "t": 1795195571.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 315,
+      "total": 575
+    },
+    {
+      "t": 1795195574.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 319,
+      "total": 575
+    },
+    {
+      "t": 1795195577.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 322,
+      "total": 575
+    },
+    {
+      "t": 1795195580.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 327,
+      "total": 575
+    },
+    {
+      "t": 1795195583.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 331,
+      "total": 575
+    },
+    {
+      "t": 1795195586.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 335,
+      "total": 575
+    },
+    {
+      "t": 1795195589.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 340,
+      "total": 575
+    },
+    {
+      "t": 1795195592.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 343,
+      "total": 575
+    },
+    {
+      "t": 1795195595.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 346,
+      "total": 575
+    },
+    {
+      "t": 1795195598.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 351,
+      "total": 575
+    },
+    {
+      "t": 1795195601.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 355,
+      "total": 575
+    },
+    {
+      "t": 1795195604.9,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 359,
+      "total": 575
+    },
+    {
+      "t": 1795195608.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 364,
+      "total": 575
+    },
+    {
+      "t": 1795195611.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 368,
+      "total": 575
+    },
+    {
+      "t": 1795195614.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 372,
+      "total": 575
+    },
+    {
+      "t": 1795195617.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 376,
+      "total": 575
+    },
+    {
+      "t": 1795195620.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 381,
+      "total": 575
+    },
+    {
+      "t": 1795195623.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 385,
+      "total": 575
+    },
+    {
+      "t": 1795195626.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 390,
+      "total": 575
+    },
+    {
+      "t": 1795195629.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 394,
+      "total": 575
+    },
+    {
+      "t": 1795195632.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 398,
+      "total": 575
+    },
+    {
+      "t": 1795195635.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 403,
+      "total": 575
+    },
+    {
+      "t": 1795195638.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 407,
+      "total": 575
+    },
+    {
+      "t": 1795195641.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 412,
+      "total": 575
+    },
+    {
+      "t": 1795195644.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 416,
+      "total": 575
+    },
+    {
+      "t": 1795195647.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 420,
+      "total": 575
+    },
+    {
+      "t": 1795195650.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 425,
+      "total": 575
+    },
+    {
+      "t": 1795195653.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 429,
+      "total": 575
+    },
+    {
+      "t": 1795195656.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 433,
+      "total": 575
+    },
+    {
+      "t": 1795195659.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 438,
+      "total": 575
+    },
+    {
+      "t": 1795195662.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 442,
+      "total": 575
+    },
+    {
+      "t": 1795195665.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 447,
+      "total": 575
+    },
+    {
+      "t": 1795195668.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 451,
+      "total": 575
+    },
+    {
+      "t": 1795195671.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 455,
+      "total": 575
+    },
+    {
+      "t": 1795195674.0,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 459,
+      "total": 575
+    },
+    {
+      "t": 1795195677.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 461,
+      "total": 575
+    },
+    {
+      "t": 1795195680.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 465,
+      "total": 575
+    },
+    {
+      "t": 1795195683.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 470,
+      "total": 575
+    },
+    {
+      "t": 1795195686.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 474,
+      "total": 575
+    },
+    {
+      "t": 1795195689.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 479,
+      "total": 575
+    },
+    {
+      "t": 1795195692.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 482,
+      "total": 575
+    },
+    {
+      "t": 1795195695.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 486,
+      "total": 575
+    },
+    {
+      "t": 1795195698.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 489,
+      "total": 575
+    },
+    {
+      "t": 1795195701.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 492,
+      "total": 575
+    },
+    {
+      "t": 1795195704.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 497,
+      "total": 575
+    },
+    {
+      "t": 1795195707.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 500,
+      "total": 575
+    },
+    {
+      "t": 1795195710.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 504,
+      "total": 575
+    },
+    {
+      "t": 1795195713.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 509,
+      "total": 575
+    },
+    {
+      "t": 1795195716.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 512,
+      "total": 575
+    },
+    {
+      "t": 1795195719.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 517,
+      "total": 575
+    },
+    {
+      "t": 1795195722.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 522,
+      "total": 575
+    },
+    {
+      "t": 1795195725.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 527,
+      "total": 575
+    },
+    {
+      "t": 1795195728.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 529,
+      "total": 575
+    },
+    {
+      "t": 1795195731.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 533,
+      "total": 575
+    },
+    {
+      "t": 1795195734.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 538,
+      "total": 575
+    },
+    {
+      "t": 1795195737.1,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 542,
+      "total": 575
+    },
+    {
+      "t": 1795195740.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 546,
+      "total": 575
+    },
+    {
+      "t": 1795195743.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 550,
+      "total": 575
+    },
+    {
+      "t": 1795195746.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 554,
+      "total": 575
+    },
+    {
+      "t": 1795195749.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 559,
+      "total": 575
+    },
+    {
+      "t": 1795195752.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 563,
+      "total": 575
+    },
+    {
+      "t": 1795195755.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 568,
+      "total": 575
+    },
+    {
+      "t": 1795195758.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "running",
+      "done": 571,
+      "total": 575
+    },
+    {
+      "t": 1795195761.2,
+      "url": "http://127.0.0.1:13000/api/v1/datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=music",
+      "status": "done",
+      "done": 575,
+      "total": 575
+    }
+  ],
+  "sections": [
+    [
+      "absent",
+      575
+    ],
+    [
+      "weak",
+      0
+    ],
+    [
+      "covered",
+      0
+    ],
+    [
+      "unprobed",
+      0
+    ]
+  ],
+  "summary_line": "covered 0 \u00b7 weak 0 \u00b7 absent 575 \u00b7 unprobed 0",
+  "failed_queries": 0
+}

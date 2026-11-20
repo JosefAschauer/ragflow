@@ -71,9 +71,26 @@
   - No raw keys show, and no coverage write was sent.
   - The eval store was still empty afterwards.
 
+## Live probe (operator OK 2026-11-20)
+
+- **Script and evidence:** `u3_smoke/smoke_u3_probe.py`, `smoke_u3_probe.out`, `probe_observed.json`,
+  `probe_done_answer.json`, `probe_running.png` and `probe_done.png`.
+- **Run:** one coverage run on `music` (`fb3d6b9e…`), with the map `music` picked in the selector. The store was
+  listed right before it (empty, `store_before.txt`).
+- **Result: 7/7 PASS.**
+  - The POST body was `{"symbol_map":"music"}`.
+  - The page went running → done in 403 s, with 137 polled reads.
+  - Summary: 575 absent, 0 weak, 0 covered, 0 unprobed, which equals `total` 575. `failed_queries` was 0.
+  - The page sections match the answer, and the Auto label reads "Auto (music)".
+- **Why every concept is absent:** the `music` dataset is a Russian corpus (piano method texts), and the map's concept
+  terms are English. One retrieval for "accelerando getting faster" returned only Russian chunks. The probe counts a
+  concept as grounded only when the concept's own terms appear in its retrieved chunks, so this result is genuine. It
+  is not a page or wire defect. A covered or weak row was therefore not seen live; G-b and P6-P10 cover them.
+- **Cleanup:** the run's eval-store files were removed. The store is empty again (`store_after.txt`), and the GET
+  answers `none`.
+
 ## Not verified
 
-- **A live probe run:** no `running` → `done` cycle on the lab yet. The design's run on `music` with map `music` costs
-  retrieval embedding calls and writes one eval-store entry, and it **waits for the operator's OK** (design
-  §Deploy and smoke). The unprobed bucket cannot be provoked live in any case; G-a, G-b and P7-P9 cover it.
+- **Live buckets:** covered and weak rows, and the unprobed bucket (which cannot be provoked live). G-a, G-b and
+  P6-P10 cover them.
 - **zh rendering:** the page shows English in zh (RC-231 scope).
