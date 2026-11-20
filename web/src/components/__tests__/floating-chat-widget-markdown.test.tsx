@@ -1,12 +1,29 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import rehypeKatex from 'rehype-katex';
+import rehypeRaw from 'rehype-raw';
+
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
+import {
+  LOCAL_PLUGIN,
+  expectAssistantMarkdownWiring,
+} from '@/test-utils/assistant-markdown-contract';
 import FloatingChatWidgetMarkdown from '../floating-chat-widget-markdown';
 
 type IReference = import('@/interfaces/database/chat').IReference;
 type IReferenceChunk = import('@/interfaces/database/chat').IReferenceChunk;
 
+const mockMarkdownProps: {
+  rehypePlugins?: unknown[];
+  urlTransform?: unknown;
+}[] = [];
 jest.mock('react-markdown', () => ({
   __esModule: true,
-  default: ({ children, components }: any) => {
+  default: (props: any) => {
+    const { children, components } = props;
+    mockMarkdownProps.push(props);
     const Typography = components['custom-typography'];
     return <Typography>{children}</Typography>;
   },
@@ -58,7 +75,8 @@ jest.mock('@/constants/markdown-remark-plugins', () => ({
   MarkdownRemarkPlugins: [],
 }));
 jest.mock('@/constants/markdown-rehype-plugins', () => ({
-  RehypeSanitizeAssistantMarkdown: () => undefined,
+  RehypeSanitizeAssistantMarkdown: jest.fn(),
+  assistantUrlTransform: jest.fn(),
 }));
 jest.mock('rehype-katex', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('rehype-raw', () => ({ __esModule: true, default: jest.fn() }));
@@ -258,5 +276,21 @@ describe('FloatingChatWidgetMarkdown citations', () => {
     const popovers = popoverTexts();
     expect(popovers).toHaveLength(1);
     expect(popovers[0]).toContain('OPAQUE_CHUNK_CONTENT');
+  });
+});
+
+describe('floating widget wiring', () => {
+  it('keeps the assistant-markdown wiring contract', () => {
+    mockMarkdownProps.length = 0;
+    renderCitation('[ID:0]');
+    expectAssistantMarkdownWiring(mockMarkdownProps.at(-1), {
+      plugins: [
+        rehypeRaw,
+        RehypeSanitizeAssistantMarkdown,
+        LOCAL_PLUGIN,
+        rehypeKatex,
+      ],
+      urlTransform: assistantUrlTransform,
+    });
   });
 });

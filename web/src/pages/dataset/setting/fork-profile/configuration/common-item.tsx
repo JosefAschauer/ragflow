@@ -497,7 +497,7 @@ export function VisionRagSettings({ line = 1 }: IProps) {
               <FormItem className="items-center space-y-0">
                 <div className="flex items-center">
                   <FormLabel
-                    tooltip="Build a visual graph over this dataset's figures (region crops incl. text-source-less tables): pixel-native adjacent + visually-similar edges into the knowledge graph. Auto-rebuilds after each ingestion batch when on. Enabling does NOT graph already-ingested documents by itself — use Build now (retroactive, no re-ingest needed). Turning it OFF is the master runtime gate: an already-built graph stays stored but is no longer used by chat (neighbor expansion and knowledge-graph retrieval both stop reading it). Builds share the vision GPU with live queries; prefer an idle window for large datasets."
+                    tooltip="Build a visual graph over this dataset's figures (region crops incl. text-source-less tables): pixel-native adjacent + visually-similar edges into the knowledge graph. Auto-rebuilds after each ingestion batch when on. Enabling does NOT graph already-ingested documents by itself. Turning it OFF is the master runtime gate: an already-built graph stays stored but is no longer used by chat (neighbor expansion and knowledge-graph retrieval both stop reading it). Builds share the vision GPU with live queries; prefer an idle window for large datasets."
                     className={cn('text-sm whitespace-wrap', {
                       'w-1/4': line === 1,
                     })}
@@ -1641,42 +1641,6 @@ export function ArtifactEnrichmentVlmModelItem() {
                   allowClear
                   ownerTenantId={ownerTenantId}
                   testId="ds-settings-artifact-enrichment-vlm-model-select"
-                />
-              </FormControl>
-            </div>
-          </div>
-          <div className="flex pt-1">
-            <div className="w-1/4"></div>
-            <FormMessage />
-          </div>
-        </FormItem>
-      )}
-    />
-  );
-}
-
-export function EnableAutoGenerateItem() {
-  const { t } = useTranslate('knowledgeConfiguration');
-  const form = useFormContext();
-
-  return (
-    <FormField
-      control={form.control}
-      name={'enableAutoGenerate'}
-      render={({ field }) => (
-        <FormItem className="items-center space-y-0">
-          <div className="flex items-center">
-            <FormLabel
-              tooltip={t('enableAutoGenerateTip')}
-              className="text-sm  whitespace-wrap w-1/4"
-            >
-              {t('enableAutoGenerate')}
-            </FormLabel>
-            <div className="text-muted-foreground w-3/4">
-              <FormControl>
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
                 />
               </FormControl>
             </div>

@@ -3,7 +3,11 @@ import React from 'react';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 
-import { RehypeSanitizeAssistantMarkdown } from '@/constants/markdown-rehype-plugins';
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
+import { expectAssistantMarkdownWiring } from '@/test-utils/assistant-markdown-contract';
 import HighLightMarkdown from '..';
 
 jest.mock('@/constants/markdown-remark-plugins', () => ({
@@ -11,6 +15,7 @@ jest.mock('@/constants/markdown-remark-plugins', () => ({
 }));
 jest.mock('@/constants/markdown-rehype-plugins', () => ({
   RehypeSanitizeAssistantMarkdown: [jest.fn(), {}],
+  assistantUrlTransform: jest.fn(),
 }));
 
 // react-markdown and the rehype plugins are ESM-only, so Jest cannot run the
@@ -20,11 +25,15 @@ jest.mock('@/constants/markdown-rehype-plugins', () => ({
 // entity-encoded, while keeping code-fence text, is checked by executing the
 // real pipeline in
 // docs/develop/audits/rc192_web_jest_20261118/pipeline_replay.mjs.
-const mockMarkdownProps: { children?: string; rehypePlugins?: unknown[] }[] =
-  [];
+type MockMarkdownProps = {
+  children?: string;
+  rehypePlugins?: unknown[];
+  urlTransform?: unknown;
+};
+const mockMarkdownProps: MockMarkdownProps[] = [];
 jest.mock('react-markdown', () => ({
   __esModule: true,
-  default: (props: { children?: string; rehypePlugins?: unknown[] }) => {
+  default: (props: MockMarkdownProps) => {
     mockMarkdownProps.push(props);
     return null;
   },
@@ -63,6 +72,13 @@ describe('HighLightMarkdown', () => {
       RehypeSanitizeAssistantMarkdown,
       rehypeKatex,
     ]);
+  });
+
+  it('keeps the assistant-markdown wiring contract', () => {
+    expectAssistantMarkdownWiring(renderedWith('hello'), {
+      plugins: [rehypeRaw, RehypeSanitizeAssistantMarkdown, rehypeKatex],
+      urlTransform: assistantUrlTransform,
+    });
   });
 
   it('hands HTML inside code to the parser unchanged (no string-level sanitize)', () => {

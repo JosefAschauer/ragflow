@@ -1,38 +1,118 @@
 import en from '@/locales/en';
+import zh from '@/locales/zh';
 import { readFileSync, readdirSync } from 'fs';
 import path from 'path';
 
-// RC-225: every key the fork dataset forms translate resolves in en, so no
-// form shows a raw key. Upstream merges removed keys the fork still renders
-// (tocExtraction in #18429, chunkMethodTip in #21408), and a prefixed `t`
-// turned `t('common.pleaseSelect')` into `knowledgeConfiguration.common...`.
+// RC-225/227/228: every key the fork dataset forms and document dialogs
+// translate resolves in en, so no form shows a raw key. Upstream merges
+// removed keys the fork still renders (tocExtraction in #18429,
+// chunkMethodTip and knowledgeDetails.chunkMethod in #21408), and a prefixed
+// `t` turned `t('common.pleaseSelect')` into `knowledgeConfiguration.common...`.
+// A string default does not excuse a missing key: it renders English in
+// every language.
 //
 // Each top-level declaration is resolved by the translator in its scope:
 // `useTranslate('<prefix>')` -> `<prefix>.<key>`, `useCommonTranslation`
 // (`tCommon`) -> `common.<key>`, otherwise the module-level i18next `t` ->
 // `<key>`. `labelKey: '<key>'` constants use their file's useTranslate prefix.
-const NOT_RENDERED = new Set([
-  // EnableAutoGenerateItem is defined but never rendered.
-  'knowledgeConfiguration.enableAutoGenerateTip',
-]);
+// Template-literal keys are not seen (RC-231 lists them).
 
-const translation = (en as any).translation;
-const resolves = (fullKey: string) =>
+// RC-231: keys these files render that zh does not have (zh falls back to en,
+// so they show English). The list must match exactly: translate a key and
+// remove it here; a new untranslated key fails until it is added here.
+const ZH_UNTRANSLATED = [
+  'knowledgeConfiguration.artifactEnrichment',
+  'knowledgeConfiguration.artifactEnrichmentTip',
+  'knowledgeConfiguration.artifactEnrichmentVlmModel',
+  'knowledgeConfiguration.artifactEnrichmentVlmModelTip',
+  'knowledgeConfiguration.elementGrouping',
+  'knowledgeConfiguration.elementGroupingDoclingWarning',
+  'knowledgeConfiguration.elementGroupingTip',
+  'knowledgeConfiguration.enrichmentDisabled',
+  'knowledgeConfiguration.enrichmentEnabled',
+  'knowledgeConfiguration.enrichmentInherit',
+  'knowledgeConfiguration.enrichmentOverrideTitle',
+  'knowledgeConfiguration.graphRagDenseSourceTokenBudget',
+  'knowledgeConfiguration.graphRagDenseSourceTokenBudgetTip',
+  'knowledgeConfiguration.graphRagDescriptionConsolidation',
+  'knowledgeConfiguration.graphRagDescriptionConsolidationDeterministic',
+  'knowledgeConfiguration.graphRagDescriptionConsolidationLlm',
+  'knowledgeConfiguration.graphRagDescriptionConsolidationTip',
+  'knowledgeConfiguration.graphRagEffectiveLimits',
+  'knowledgeConfiguration.graphRagEffectiveLimitsCeilings',
+  'knowledgeConfiguration.graphRagEffectiveLimitsConcurrency',
+  'knowledgeConfiguration.graphRagEffectiveLimitsContext',
+  'knowledgeConfiguration.graphRagEffectiveLimitsPerExecutorProcess',
+  'knowledgeConfiguration.graphRagEffectiveLimitsTokens',
+  'knowledgeConfiguration.graphRagEffectiveLimitsUnavailable',
+  'knowledgeConfiguration.graphRagMaxCompletionTokens',
+  'knowledgeConfiguration.graphRagMaxCompletionTokensTip',
+  'knowledgeConfiguration.graphRagMaxParallelDocuments',
+  'knowledgeConfiguration.graphRagMaxParallelDocumentsTip',
+  'knowledgeConfiguration.graphRagMaxPromptTokens',
+  'knowledgeConfiguration.graphRagMaxPromptTokensTip',
+  'knowledgeConfiguration.graphRagPreAdmissionSplit',
+  'knowledgeConfiguration.graphRagPreAdmissionSplitDense',
+  'knowledgeConfiguration.graphRagPreAdmissionSplitOff',
+  'knowledgeConfiguration.graphRagPreAdmissionSplitTip',
+  'knowledgeConfiguration.graphRagPromptProfile',
+  'knowledgeConfiguration.graphRagPromptProfileCompact',
+  'knowledgeConfiguration.graphRagPromptProfileLegacy',
+  'knowledgeConfiguration.graphRagPromptProfileTip',
+  'knowledgeConfiguration.graphRagRequestTimeout',
+  'knowledgeConfiguration.graphRagRequestTimeoutTip',
+  'knowledgeConfiguration.graphRagStream',
+  'knowledgeConfiguration.graphRagStreamTip',
+  'knowledgeConfiguration.graphRagSystemPromptPrefix',
+  'knowledgeConfiguration.graphRagSystemPromptPrefixTip',
+  'knowledgeConfiguration.headingPrefix',
+  'knowledgeConfiguration.headingPrefixTip',
+  'knowledgeConfiguration.overlappedPercent',
+  'knowledgeConfiguration.tableColumnMode',
+  'knowledgeConfiguration.tableColumnModeAuto',
+  'knowledgeConfiguration.tableColumnModeAutoDescription',
+  'knowledgeConfiguration.tableColumnModeManual',
+  'knowledgeConfiguration.tableColumnRoleBoth',
+  'knowledgeConfiguration.tableColumnRoleIndexing',
+  'knowledgeConfiguration.tableColumnRoleMetadata',
+  'knowledgeConfiguration.tableColumnRolesEmpty',
+  'knowledgeConfiguration.tableColumnRolesReparseTip',
+  'knowledgeConfiguration.tableColumnRolesTip',
+  'knowledgeConfiguration.tocExtraction',
+];
+
+const resolvesIn = (locale: any) => (fullKey: string) =>
   fullKey
     .split('.')
     .reduce<any>(
       (node, part) =>
         node && typeof node === 'object' ? node[part] : undefined,
-      translation,
+      locale.translation,
     ) !== undefined;
+const inEn = resolvesIn(en);
+const inZh = resolvesIn(zh);
 
 const KEY = `'([A-Za-z0-9_.]+)'`;
-// RC-227: components/ holds shared fork fields (LLMModelItem) that render
-// their own fallback labels.
-const root = path.join(__dirname, '..');
-const dirs = ['configuration', 'components'];
 
-const unresolvedKeys = (source: string) => {
+// The fork dataset settings form (setting/fork-profile) and the fork
+// document dialogs (dataset/dataset/fork-profile), recursively; tests are
+// not scanned.
+const roots = [
+  path.join(__dirname, '..'),
+  path.join(__dirname, '../../../dataset/fork-profile'),
+];
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return entry.name === '__tests__' ? [] : sourceFiles(full);
+    }
+    return /\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name)
+      ? [full]
+      : [];
+  });
+
+const translatedKeys = (source: string) => {
   const starts = [
     0,
     ...[
@@ -45,12 +125,7 @@ const unresolvedKeys = (source: string) => {
   for (let i = 0; i < starts.length - 1; i += 1) {
     const body = source.slice(starts[i], starts[i + 1]);
     const prefix = body.match(new RegExp(`useTranslate\\(\\s*${KEY}`))?.[1];
-    // A string default (`t('key', 'Default')`) renders instead of the raw
-    // key, so only calls without one must resolve.
-    for (const m of body.matchAll(
-      new RegExp(`\\bt\\(\\s*${KEY}(\\s*,\\s*['"\`])?`, 'g'),
-    )) {
-      if (m[2]) continue;
+    for (const m of body.matchAll(new RegExp(`\\bt\\(\\s*${KEY}`, 'g'))) {
       wanted.push(prefix ? `${prefix}.${m[1]}` : m[1]);
     }
     for (const m of body.matchAll(new RegExp(`\\btCommon\\(\\s*${KEY}`, 'g'))) {
@@ -60,20 +135,49 @@ const unresolvedKeys = (source: string) => {
       wanted.push(filePrefix ? `${filePrefix}.${m[1]}` : m[1]);
     }
   }
-  return wanted.filter((key) => !resolves(key) && !NOT_RENDERED.has(key));
+  return wanted;
 };
+const missingInEn = (source: string) =>
+  translatedKeys(source).filter((key) => !inEn(key));
 
 describe('fork dataset form locale keys (RC-225)', () => {
-  const files = dirs.flatMap((dir) =>
-    readdirSync(path.join(root, dir))
-      .filter((f) => /\.tsx?$/.test(f))
-      .map((f) => path.join(dir, f)),
+  const files = roots.flatMap(sourceFiles);
+  const relative = (file: string) =>
+    path.relative(path.join(__dirname, '../../..'), file);
+
+  it('scans both fork trees, including the document chunk-method dialog', () => {
+    const names = files.map(relative);
+    expect(names).toContain(
+      path.join('dataset', 'fork-profile', 'chunk-method-dialog', 'index.tsx'),
+    );
+    expect(names).toContain(
+      path.join(
+        'setting',
+        'fork-profile',
+        'components',
+        'ocr-options-form-field.tsx',
+      ),
+    );
+  });
+
+  it.each(files.map((file) => [relative(file), file]))(
+    '%s translates only keys that exist in en',
+    (_name, file) => {
+      expect(missingInEn(readFileSync(file, 'utf8'))).toEqual([]);
+    },
   );
 
-  it.each(files)('%s translates only existing keys', (file) => {
-    expect(unresolvedKeys(readFileSync(path.join(root, file), 'utf8'))).toEqual(
-      [],
-    );
+  it('zh lacks exactly the recorded untranslated keys (RC-231)', () => {
+    const missing = [
+      ...new Set(
+        files.flatMap((file) =>
+          translatedKeys(readFileSync(file, 'utf8')).filter(
+            (key) => !inZh(key),
+          ),
+        ),
+      ),
+    ].sort();
+    expect(missing).toEqual([...ZH_UNTRANSLATED].sort());
   });
 
   it.each([
@@ -95,7 +199,7 @@ describe('fork dataset form locale keys (RC-225)', () => {
     [
       'missing key with a string default',
       "export function X() { t('knowledgeConfiguration.nope', 'Nope'); }",
-      0,
+      1,
     ],
     [
       'missing key with an options argument',
@@ -103,6 +207,6 @@ describe('fork dataset form locale keys (RC-225)', () => {
       1,
     ],
   ])('the checker resolves a %s', (_shape, source, missing) => {
-    expect(unresolvedKeys(source)).toHaveLength(missing as number);
+    expect(missingInEn(source)).toHaveLength(missing as number);
   });
 });

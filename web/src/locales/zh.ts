@@ -486,6 +486,7 @@ export default {
       created: '创建于',
       learnMore: '查看内置解析模板说明',
       general: '通用',
+      chunkMethod: '切片方法',
       chunkMethodTab: '切片方法',
       testResults: '测试结果',
       testSetting: '测试设置',
@@ -669,6 +670,21 @@ export default {
       mineruTableEnable: '表格识别',
       mineruTableEnableTip:
         '通过 /file_parse 启用表格识别和提取。V1 不支持关闭此选项。',
+      ocrOptions: 'OCR 语言',
+      ocrLanguageMode: '语言模式',
+      ocrLanguageModeTip:
+        '自动模式会在 OCR 之前识别页面的书写系统，结果不明确时停止处理并等待审核。',
+      ocrModeInherit: '使用知识库设置',
+      ocrModeAuto: '自动（不确定时停止）',
+      ocrModeExplicit: '选择语言',
+      ocrLanguage: 'OCR 语言',
+      ocrLanguageTip: '为此知识库或文档覆盖自动语言检测。',
+      ocrScanPolicy: 'OCR 策略',
+      ocrScanPolicyTip:
+        '自动：对扫描页执行 OCR；强制：替换已有文本层；从不：禁用 OCR。',
+      ocrScanAuto: '自动',
+      ocrScanForce: '强制整页 OCR',
+      ocrScanNever: '不执行 OCR',
       paddleocrOptions: 'PaddleOCR 选项',
       paddleocrApiUrl: 'PaddleOCR API URL',
       paddleocrApiUrlTip: 'PaddleOCR 服务的 API 端点 URL',
@@ -942,6 +958,21 @@ export default {
       graphRagMethodTip: `Light：Entities 和 Relations 提取提示来自 GitHub - HKUDS/LightRAG：“LightRAG：简单快速的检索增强生成”<br>
 General：Entities 和 Relations 提取提示来自 GitHub - microsoft/graphrag：基于图的模块化检索增强生成 (RAG) 系统<br>
 NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 Relations ，无需 LLM 参与提取过程，速度快且资源消耗低`,
+      graphRagContextWindowTokens: '提取上下文窗口',
+      graphRagContextWindowTokensTip:
+        '服务端实际上下文窗口的可选覆盖值。0 使用模型元数据。当运行时上下文小于模型配置时请设置此值，以便在发送前拆分过大的请求。',
+      graphRagIdleTimeoutSeconds: '提取空闲超时（秒）',
+      graphRagIdleTimeoutSecondsTip:
+        '仅当 GraphRAG 在此时长内没有可观察进度时中止。0 会根据活动请求超时选择安全值；不会限制总运行时长。',
+      graphRagMaxConcurrentRequests: '并发提取请求数',
+      graphRagMaxConcurrentRequestsTip:
+        '此数据集任务同时发送的 GraphRAG 请求上限。4 是安全默认值。0 表示仅使用每个执行器进程共享的聊天限制器，而不是端点范围的限制。此设置与 RPM 独立。',
+      graphRagMaxGleanings: '最大补充提取轮数',
+      graphRagMaxGleaningsTip:
+        '每个文本块初始提取后的最大补充提取轮数。0 表示禁用，密集语料建议设为 1，兼容性默认值为 2。NER 不适用。',
+      graphRagMaxRequestsPerMinute: '提取请求限制（RPM）',
+      graphRagMaxRequestsPerMinuteTip:
+        '此数据集和模型每分钟允许的最大 GraphRAG 提取请求数。0 表示不限制。正数限制会跨并发文档和工作进程生效。',
       graphRagBatchChunkTokenSize: '批量 Chunk Token 大小',
       graphRagBatchChunkTokenSizeTip:
         '发送给 LLM 进行 Entity 和 Relation 抽取时，每批文本块的 token 上限。NER 不适用。',

@@ -1,6 +1,21 @@
 import { render } from '@testing-library/react';
+import rehypeKatex from 'rehype-katex';
+import rehypeRaw from 'rehype-raw';
 
+import {
+  RehypeSanitizeAssistantMarkdown,
+  assistantUrlTransform,
+} from '@/constants/markdown-rehype-plugins';
+import {
+  LOCAL_PLUGIN,
+  expectAssistantMarkdownWiring,
+} from '@/test-utils/assistant-markdown-contract';
 import MarkdownContent from '..';
+
+const mockMarkdownProps: {
+  rehypePlugins?: unknown[];
+  urlTransform?: unknown;
+}[] = [];
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -33,7 +48,9 @@ jest.mock('react-syntax-highlighter', () => ({
 // parser passes the source string through literally, entities intact.
 jest.mock('react-markdown', () => ({
   __esModule: true,
-  default: ({ children, components }: any) => {
+  default: (props: any) => {
+    const { children, components } = props;
+    mockMarkdownProps.push(props);
     const ReactLib = jest.requireActual('react');
     return ReactLib.createElement(
       'pre',
@@ -56,6 +73,7 @@ jest.mock('@/constants/markdown-remark-plugins', () => ({
 }));
 jest.mock('@/constants/markdown-rehype-plugins', () => ({
   RehypeSanitizeAssistantMarkdown: jest.fn(),
+  assistantUrlTransform: jest.fn(),
 }));
 
 describe('MarkdownContent', () => {
@@ -73,4 +91,29 @@ describe('MarkdownContent', () => {
     expect(container.textContent).toContain('12,000 > 5,000');
     expect(container.textContent).not.toContain('&gt;');
   });
+
+  it.each([
+    [
+      false,
+      [rehypeRaw, RehypeSanitizeAssistantMarkdown, LOCAL_PLUGIN, rehypeKatex],
+    ],
+    [true, [rehypeRaw, RehypeSanitizeAssistantMarkdown, LOCAL_PLUGIN]],
+  ])(
+    'keeps the assistant-markdown wiring contract (disableMath %s)',
+    (disableMath, plugins) => {
+      mockMarkdownProps.length = 0;
+      render(
+        <MarkdownContent
+          content={'```text\nx\n```'}
+          loading={false}
+          reference={undefined as any}
+          disableMath={disableMath as boolean}
+        />,
+      );
+      expectAssistantMarkdownWiring(mockMarkdownProps.at(-1), {
+        plugins: plugins as unknown[],
+        urlTransform: assistantUrlTransform,
+      });
+    },
+  );
 });

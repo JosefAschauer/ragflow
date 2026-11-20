@@ -28,6 +28,20 @@ const parserConfigUtilsSource = fs.readFileSync(
 );
 const ToggleElementPattern = /<ArtifactEnrichmentToggle(\s[^>]*)?\/>/;
 
+// The source of one export, from its declaration up to the next export's.
+// Both markers must exist and be ordered: a missing marker makes indexOf -1,
+// and slice(start, -1) would silently run to the end of the file.
+const exportBlock = (start: string, end: string) => {
+  const from = commonItemSource.indexOf(start);
+  const to = commonItemSource.indexOf(end);
+  if (from < 0 || to <= from) {
+    throw new Error(
+      `export block markers not found in order: ${start} .. ${end}`,
+    );
+  }
+  return commonItemSource.slice(from, to);
+};
+
 describe('artifact enrichment enable toggle (rf-web-gui)', () => {
   it('defines a toggle bound to parser_config.artifact_enrichment_enabled', () => {
     expect(commonItemSource).toContain(
@@ -39,9 +53,9 @@ describe('artifact enrichment enable toggle (rf-web-gui)', () => {
   });
 
   it('keeps the Radix Switch controlled with !!field.value (display-only)', () => {
-    const block = commonItemSource.slice(
-      commonItemSource.indexOf('export function ArtifactEnrichmentToggle'),
-      commonItemSource.indexOf('export function EnableAutoGenerateItem'),
+    const block = exportBlock(
+      'export function ArtifactEnrichmentToggle',
+      'export function HeadingPrefixToggle',
     );
     expect(block).toContain('checked={!!field.value}');
   });
@@ -73,9 +87,9 @@ describe('artifact enrichment enable toggle (rf-web-gui)', () => {
 });
 
 describe('artifact enrichment VLM model picker (P2-3b, rf-web-gui)', () => {
-  const pickerBlock = commonItemSource.slice(
-    commonItemSource.indexOf('export function ArtifactEnrichmentVlmModelItem'),
-    commonItemSource.indexOf('export function EnableAutoGenerateItem'),
+  const pickerBlock = exportBlock(
+    'export function ArtifactEnrichmentVlmModelItem',
+    'export function ImageContextWindow',
   );
 
   it('defines a picker bound to parser_config.artifact_enrichment_vlm_model', () => {
