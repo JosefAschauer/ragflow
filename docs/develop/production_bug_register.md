@@ -4932,4 +4932,10 @@ Checked and not registered (2026-11-01):
     a remote tracking image can still load from assistant output.
   - Fix direction (prod and lab): drop `srcSet` from `source` in `MarkdownSanitizeSchema`, or give `srcSet` the `src`
     protocol list; pin it in `constants/__tests__/markdown-sanitize-schema.test.ts`.
-  - Production status: open, not started. Lab: open, not scheduled.
+  - Production status: open, not started.
+  - **Lab: DEPLOYED 2026-11-21** (merge `7a704da19`, web `dist-7a704da19`; record `audits/rc229_srcset_20261121/`):
+    `attributes.source: []` (deletion, not a protocol list: hast splits `srcSet` on commas and `data:` URLs contain
+    commas). Pin `markdown-sanitize-schema.test.ts` (mutant killed); real-package replay `srcset_replay.mjs` 5/5
+    attack shapes survive before, 0 after. sol r1 SHIP: no other URL attribute of the effective schema escapes both
+    the protocol rules and `urlTransform` (`longDesc` on img has the protocol rule only, non-executing). The prod
+    schema is the same, so the same one-line change and pin apply.

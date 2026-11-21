@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-21: RC-229 fixed and deployed in the lab web (`dist-7a704da19`)
+
+Record `audits/rc229_srcset_20261121/README.md`. Branch `lab/rc229-srcset`, merged as `7a704da19`.
+
+- **Defect:** the assistant-markdown allow-list kept hast-util-sanitize's default `srcSet` on `<source>`. No protocol
+  rule or `urlTransform` reaches that attribute, so `data:` and `javascript:` candidates survived.
+- **Fix:** `attributes.source: []`. `<picture>` falls back to its `<img>`.
+- **Gates:**
+  - pin 4/4, mutant killed;
+  - the replay through the real packages goes from 5/5 attack shapes surviving to 0;
+  - full Jest 231 suites, 1784 tests; tsc 61 pre-existing, 0 in touched files; RC-192 XSS replay 0 survivors.
+  - Review: sol r1 SHIP; both Low findings on the replay were applied.
+- **Deploy:** `current` → `dist-7a704da19` (rollback `dist-4c098ae45`), web container recreated. `/` returns 200, the
+  API 200, a missing asset 404; the served chunk carries the fix; log 0 errors.
+
 ## 2026-11-21: RC-209 + RC-232a vendored from fork `606afdaa5` (invariants 250, 251), api/ingestor/admin recreated
 
 Record `audits/rc209_232a_vendor_20261121/` (design, README). Branch `lab/rc209-232a-vendor` (`ac7ecdcdb`,

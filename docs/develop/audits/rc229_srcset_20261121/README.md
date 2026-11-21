@@ -38,6 +38,12 @@ since RC-226); not run. `srcset_replay.mjs` covers their `data:` img and think/c
   applied: the header names the sanitize stage (the other renderers add `rehypeWrapReference` after sanitize), and
   the picture case now asserts its fallback `<img src>`.
 
-## Deploy
+## Deploy (2026-11-21)
 
-DEPLOY
+- Merge `7a704da19`. `vite build --mode production` from the main checkout with a temporary deps-dd5208c0 link
+  (removed afterwards; lockfile md5 `dd5208c0…`) to `/home/jo/rf/ragflow-go-lab/web/dist-7a704da19`.
+- `current` → `dist-7a704da19` (rollback `dist-4c098ae45`); `ragflow-go-web-web-1` recreated.
+- Checks: `/` 200, `/api/v1/system/version` 200, a missing asset 404; the served
+  `chunk/js/safe-img-Db5wlpdQ.js` carries `source:[]` (the previous dist has none); web log 0 error lines.
+- Not verified in a browser: an assistant answer containing `<picture>` (the replay covers the renderer's sanitize
+  stage with the real packages).
