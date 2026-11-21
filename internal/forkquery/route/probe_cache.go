@@ -19,7 +19,9 @@ import (
 // again before every retry; every other failure is answered at once.
 //
 // Cached reads the cache without a probe call; RefreshAsync fills it in the
-// background, detached from any request (RC-233: R3 never waits on the probe).
+// background, detached from any request (RC-233: R3 never waits on the probe),
+// and Await waits for that background fill within the caller's context
+// (RC-237 (c): R2's end never ends a probe call).
 type SymbolMapsCache struct {
 	Probe *Probe
 	// Generation is the pool's worker generation (worker.Pool.Generation).
@@ -87,19 +89,58 @@ func (c *SymbolMapsCache) Cached() *SymbolMaps {
 	return nil
 }
 
+// ErrMapsNotReady answers Await when the background refresh ended without a
+// current answer, or when no refresh can start (RefreshBudget 0).
+var ErrMapsNotReady = errors.New("symbol_maps not ready")
+
 // RefreshAsync starts one background Get unless one is in flight (single
 // flight): on Lifetime, bounded by RefreshBudget, never on a request's
 // context, so a caller that ends never cancels a probe call it queued. Its
 // outcome is the cache; a failure leaves the cache empty and the next call
 // starts a new refresh.
 func (c *SymbolMapsCache) RefreshAsync() {
+	c.refresh()
+}
+
+// Await answers the cached symbol_maps of the current generation, or joins
+// the background refresh (starting it when none runs) and waits for it until
+// ctx ends. ctx bounds only the wait, never the probe call. When ctx ends
+// first it answers a cache filled meanwhile, else ctx's error; when the
+// refresh ends without a current answer, ErrMapsNotReady (no retry).
+func (c *SymbolMapsCache) Await(ctx context.Context) (*SymbolMaps, error) {
+	if maps := c.Cached(); maps != nil {
+		return maps, nil
+	}
+	done := c.refresh()
+	if done == nil {
+		return nil, ErrMapsNotReady
+	}
+	select {
+	case <-done:
+		if maps := c.Cached(); maps != nil {
+			return maps, nil
+		}
+		return nil, ErrMapsNotReady
+	case <-ctx.Done():
+		if maps := c.Cached(); maps != nil {
+			return maps, nil
+		}
+		return nil, ctx.Err()
+	}
+}
+
+// refresh is the in-flight refresh's done channel, starting a refresh when
+// none runs (one locked step, so a caller never misses the flight it joins);
+// nil when RefreshBudget is 0.
+func (c *SymbolMapsCache) refresh() chan struct{} {
 	if c.RefreshBudget <= 0 {
-		return
+		return nil
 	}
 	c.mu.Lock()
 	if c.refreshing != nil {
+		done := c.refreshing
 		c.mu.Unlock()
-		return
+		return done
 	}
 	done := make(chan struct{})
 	c.refreshing = done
@@ -119,6 +160,7 @@ func (c *SymbolMapsCache) RefreshAsync() {
 		}()
 		_, _ = c.Get(ctx)
 	}()
+	return done
 }
 
 func (c *SymbolMapsCache) sleep(ctx context.Context, d time.Duration) error {
