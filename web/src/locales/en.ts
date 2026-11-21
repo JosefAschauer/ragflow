@@ -764,15 +764,15 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
         'LLM preserves current summarisation. Deterministic removes duplicate descriptions without an LLM call and retains all text, which increases stored graph and downstream embedding-request size and may exceed the embedding provider input limit; rebuild completed document subgraphs after changing it.',
       graphRagEffectiveLimits: 'Effective extraction limits',
       graphRagEffectiveLimitsCeilings:
-        'Per-executor-process ceilings: MAX_CONCURRENT_CHATS={chats}; MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={chunks} (per-document chunk fan-out).',
+        'Per-executor-process ceilings: MAX_CONCURRENT_CHATS={{chats}}; MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={{chunks}} (per-document chunk fan-out).',
       graphRagEffectiveLimitsConcurrency:
-        'Requests ({requestMode}): {request}; parallel documents ({documentMode}): {documents}.',
+        'Requests ({{requestMode}}): {{request}}; parallel documents ({{documentMode}}): {{documents}}.',
       graphRagEffectiveLimitsContext:
-        'Context ({mode}): configured {configured}, effective {effective}.',
+        'Context ({{mode}}): configured {{configured}}, effective {{effective}}.',
       graphRagEffectiveLimitsPerExecutorProcess:
         'Concurrency ceilings apply per executor process, not endpoint-wide.',
       graphRagEffectiveLimitsTokens:
-        'Completion ({completionMode}): {completion}; prompt ({promptMode}): {prompt}.',
+        'Completion ({{completionMode}}): {{completion}}; prompt ({{promptMode}}): {{prompt}}.',
       graphRagEffectiveLimitsUnavailable:
         'Registered model metadata is unavailable. These fallback values are not live model metadata; verify the selected indexing model.',
       graphRagIdleTimeoutSeconds: 'Extraction idle timeout (seconds)',

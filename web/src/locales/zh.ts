@@ -555,6 +555,11 @@ export default {
       processBeginAt: '开始于',
       processDuration: '持续时间',
       progressMsg: '进度',
+      artifactGroupingDone: '已分组',
+      artifactGroupingNotRun: '未分组',
+      artifactGroupingVersion: '版本 {{version}}',
+      artifactGroupingNotRunTip: '此文档尚未完成构件分组。',
+      applyVisionRagSettings: '对此文件使用视觉 RAG',
       noTestResultsForRuned: '未找到相关结果，请尝试调整查询语句或参数',
       noTestResultsForNotRuned: '尚未运行测试，结果会显示在这里',
       testingDescription:
@@ -1015,6 +1020,125 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       communityTip:
         '区块被聚集成层次化的 Community，Entities 和 Relations 通过更高抽象层次将每个部分连接起来。然后，我们使用 LLM 生成每个 Community 的摘要，称为 Community 报告。更多信息：https://www.microsoft.com/en-us/research/blog/graphrag-improving-global-search-via-dynamic-community-selection/',
       top: '前n条',
+      // RC-231: fork dataset form and document dialog labels.
+      overlappedPercent: '重叠百分比(%)',
+      tocExtraction: 'PageIndex',
+      headingPrefix: '标题感知检索',
+      headingPrefixTip:
+        '仅在检索时（向量与关键词匹配）将各章节标题加到其段落前，使未重复标题的段落也能在针对该标题的问题中排上名次。显示的文本不变。默认关闭；仅对新解析的文档生效，关闭后恢复原有检索。',
+      artifactEnrichment: '构件分组',
+      artifactEnrichmentTip:
+        '将图片与其图注组合，并将多段表格或续接段落拼接为一个可检索的构件。默认关闭；仅对新解析的文档生效。',
+      artifactEnrichmentVlmModel: '构件分组 VLM',
+      artifactEnrichmentVlmModelTip:
+        '可选的视觉模型，仅复核确定性分组器无法确定的相邻元素对，判断合并还是拆分。留空则只使用确定性分组。更换或清空该模型会对新解析的文档以及曾使用此通道完成分组的文档重新分组。',
+      enrichmentOverrideTitle: '构件分组覆盖设置',
+      enrichmentInherit: '继承知识库设置',
+      enrichmentEnabled: '启用',
+      enrichmentDisabled: '禁用',
+      elementGrouping: '元素分组（图片、表格和文本）',
+      elementGroupingTip:
+        '将文档的每个元素解析为独立的块（融合子块），再把相关元素重新组合：图片/表格与其图注或名称组合，拆分的段落或续接的表格重新拼合为一个连贯单元。开启后切片大小设为 0（原子级）并清空子块分隔符，同时强制开启构件分组，因此开启期间切片大小、分隔符、子块分隔符和分组控件均被锁定。视觉内容和文本内容都会被分组，检索粒度因此变为元素/段落级（文本被重新拼合而非碎片化），而不是固定的约 512 token 窗口。当前限制：分组仅适用于使用 Docling 布局解析器解析的 PDF 文档（由其提供阅读顺序）；其他文件类型（如 DOCX、纯文本）会正常索引，但暂不分组。关闭后恢复默认值（大小 512，分隔符 "\\n"）。仅对新解析的文档生效。',
+      elementGroupingDoclingWarning:
+        '元素分组目前仅适用于使用 Docling 解析的 PDF 文档——请在上方选择 Docling 布局解析器；DOCX/纯文本文档暂不分组。',
+      tableColumnMode: '列模式',
+      tableColumnModeAuto: '自动',
+      tableColumnModeAutoDescription:
+        '所有列都包含在块文本中，并存储为元数据（RAGFlow 默认）。',
+      tableColumnModeManual: '手动',
+      tableColumnRolesTip:
+        '选择哪些列包含在块文本中（用于向量和全文检索索引）、仅作为元数据（可过滤），或两者兼有。更改对新的解析生效；需重新解析现有文档才能使列角色生效。',
+      tableColumnRoleIndexing: '索引',
+      tableColumnRoleMetadata: '元数据',
+      tableColumnRoleBoth: '两者',
+      tableColumnRolesEmpty: '上传并解析 CSV 或 Excel 文件后即可配置列角色。',
+      tableColumnRolesReparseTip: '需重新解析现有文档，新的列角色才会生效。',
+      graphRagMaxCompletionTokens: '最大输出 token 数',
+      graphRagMaxCompletionTokensTip:
+        '提取输出的最大 token 数。0 表示显式启用保守的上下文感知自动设置；任何非零值都是显式覆盖，仅受服务端模型上下文限制。',
+      graphRagMaxPromptTokens: '最大提示 token 数',
+      graphRagMaxPromptTokensTip:
+        '完整提取请求的最大 token 数。0 表示显式启用保守的上下文感知自动设置；任何非零值都是显式覆盖，仅受服务端模型上下文限制。',
+      graphRagMaxParallelDocuments: '并行文档数',
+      graphRagMaxParallelDocumentsTip:
+        '并行准备和提取的最大文档数。0 保持兼容的自动限制（最多 4 个文档），并同时受有效请求并发数约束。',
+      graphRagRequestTimeout: '提取请求超时（秒）',
+      graphRagRequestTimeoutTip:
+        '每个提取请求等待服务商响应的最长活动时间，不包括准入排队等待时间。',
+      graphRagStream: '流式接收提取响应',
+      graphRagStreamTip:
+        '所选模型适配器支持时以流式方式接收响应；不支持的适配器使用同样有界的非流式提取路径。',
+      graphRagSystemPromptPrefix: '提取系统提示前缀',
+      graphRagSystemPromptPrefixTip:
+        '可选的模型专用指令，会添加到每个 GraphRAG 提取系统提示的开头。例如，兼容的推理模型可使用 /no_think。其他模型请留空。',
+      graphRagPromptProfile: '提取提示配置',
+      graphRagPromptProfileLegacy: '旧版（兼容）',
+      graphRagPromptProfileCompact: '精简',
+      graphRagPromptProfileTip:
+        '旧版保留现有提示行为。精简版只使用一个可被解析器解析的示例，并避免冗余的反向关系。切换配置会使提取检查点失效；应用前请重建已完成的文档子图。',
+      graphRagDescriptionConsolidation: '描述合并',
+      graphRagDescriptionConsolidationLlm: 'LLM（兼容）',
+      graphRagDescriptionConsolidationDeterministic: '确定性',
+      graphRagDescriptionConsolidationTip:
+        'LLM 保留当前的摘要方式。确定性方式无需调用 LLM 即可去除重复描述并保留全部文本，这会增大存储的图谱和下游嵌入请求的大小，并可能超出嵌入服务商的输入限制；更改后请重建已完成的文档子图。',
+      graphRagPreAdmissionSplit: '密集来源预准入拆分',
+      graphRagPreAdmissionSplitOff: '关闭（兼容）',
+      graphRagPreAdmissionSplitDense: '密集',
+      graphRagPreAdmissionSplitTip:
+        '关闭时仅保留被动拆分。密集模式会在首次提取请求前预先拆分大型表格或显式列表行来源；不会改变 RPM 或并发数。',
+      graphRagDenseSourceTokenBudget: '密集来源 token 预算',
+      graphRagDenseSourceTokenBudgetTip:
+        '确定性预准入拆分器递归拆分前，每个结构密集叶节点的最大来源 token 数。仅在密集模式下使用。',
+      graphRagEffectiveLimits: '有效提取限制',
+      graphRagEffectiveLimitsTokens:
+        '输出（{{completionMode}}）：{{completion}}；提示（{{promptMode}}）：{{prompt}}。',
+      graphRagEffectiveLimitsContext:
+        '上下文（{{mode}}）：配置值 {{configured}}，有效值 {{effective}}。',
+      graphRagEffectiveLimitsConcurrency:
+        '请求（{{requestMode}}）：{{request}}；并行文档（{{documentMode}}）：{{documents}}。',
+      graphRagEffectiveLimitsCeilings:
+        '每个执行器进程的上限：MAX_CONCURRENT_CHATS={{chats}}；MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={{chunks}}（每个文档的块并发数）。',
+      graphRagEffectiveLimitsPerExecutorProcess:
+        '并发上限按每个执行器进程计算，而非整个端点。',
+      graphRagEffectiveLimitsUnavailable:
+        '已注册的模型元数据不可用。这些回退值并非实时模型元数据；请核实所选的索引模型。',
+      // RC-231: lab-only fork keys (no prod counterpart).
+      forkRunRefusalParser:
+        '实验环境仅解析使用 DeepDOC 或 Docling 布局的通用（naive）PDF；使用此设置解析的文档将被拒绝（parser）。',
+      forkRunRefusalRaptor: '实验环境的解析任务拒绝内联 RAPTOR（raptor）。',
+      forkRunRefusalArtifactHeadingPrefix:
+        '实验环境的解析任务拒绝在开启构件分组时使用标题感知检索（artifact_heading_prefix）。',
+      forkRunRefusalVisualGraph:
+        '实验环境的解析任务拒绝构建视觉图谱（visual_graph）。',
+      forkRunRefusalLlmExtras:
+        '实验环境的解析任务拒绝自动关键词、自动问题、元数据提取和标签集（llm_extras）。',
+      forkRunRefusalParentChunks:
+        '实验环境的解析任务拒绝子块（即设置了子块分隔符）（parent_chunks）。',
+      forkUnavailableGenerate: '实验环境不支持生成：没有索引路由。',
+      forkUnavailableVisualGraphBuild: '实验环境不支持立即构建：没有索引路由。',
+      forkUnavailableTagMethod:
+        '实验环境不支持标签集：没有标签路由，且解析任务会拒绝标签集（llm_extras）。',
+      forkParserSettingsChangeWarning:
+        '默认情况下，更新后的解析器设置仅适用于新上传的文件。选择“是”将用知识库的设置替换此知识库中现有文件的设置，但保留每个文件的表格列设置和视觉设置。对于切片方法、OCR 覆盖设置或模板组会因此改变的已解析文件，将跳过替换，因为更改这些设置会重置文件。应用设置不会启动任何解析或增强；请手动重新解析文件以更新其内容。选择“否”则保持现有文件的设置不变。',
+      forkParserSettingsAppliedSkipped:
+        '解析器设置已应用。{{count}} 个已解析文件保留原有设置，因为应用新设置会重置这些文件；逐个文件更改这些设置会重置文件。请手动重新解析文件以更新其内容。',
+      parserLabel: {
+        naive: '通用',
+        general: '通用',
+        qa: '问答',
+        resume: '简历',
+        manual: '手册',
+        table: '表格',
+        paper: '论文',
+        book: '书籍',
+        laws: '法律',
+        presentation: '演示文稿',
+        picture: '图片',
+        one: '整篇',
+        audio: '音频',
+        email: '邮件',
+        tag: '标签',
+      },
     },
     chunk: {
       chunk: '解析块',
