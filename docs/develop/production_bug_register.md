@@ -4074,6 +4074,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `answer_contract_suffix.md:9` ("carry its citation") stays in the text-route system prompt with quote off.
   - Not yet checked: whether it is quote-gated upstream of `dialog_service.py:2257/:2261`.
   - Production status: open, not investigated. Lab: not checked.
+- **RC-235 (fork web, prod, pre-existing, Low: the document list polls indefinitely on a terminal non-done
+  enrichment row; found 2026-11-21 by the lab G9 design review r1 F2, `audits/w6_f2_gap_20261120/g9_design.md` §6):**
+  - Where: `web/src/hooks/use-document-request.ts:197-212` (fork `943f438c0`). The clause polls every 5 s while any DONE
+    document has `parser_config.artifact_enrichment_enabled === true` and an empty `artifact_enrichment_version`.
+  - Bug: an empty stamp is read as "grouping pending". When enrichment ends without stamping the document, the stamp
+    stays empty and the list polls with no end while the tab has focus. Each poll runs the full list query. The fork
+    sets no `refetchIntervalInBackground` (`app.tsx:12-15`).
+  - Reach: every such document in a dataset with grouping on. A new document's `parser_config` copies the dataset's
+    (`file2document_api.py:93`), so it carries the flag. Inferred from the code; not observed in prod.
+  - Fix direction: poll on the enrichment row's lifecycle, not on the stamp. The lab G9 design counts in-flight
+    `artifact_enrichment` task rows (`progress >= 0 AND progress < 1`) into `has_active_tasks`.
+  - Production status: open, not investigated. Lab: not ported (G9 polls on the row instead).
 - **RC-232b (prod, model behaviour, observed with quote off only, Low-Medium: an ascending back-to-back citation-marker
   dump):**
   - Observed: the RC-209 smoke turn had a Stage-2 evidence index of several hundred blocks. The model streamed for
