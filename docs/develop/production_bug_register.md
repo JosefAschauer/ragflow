@@ -3968,8 +3968,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the same route, streamed, references off. HTTP 200, 7,882 chars, 0 error envelopes, body head present once,
     `[DONE]`, 3,973 completion tokens. No notice fired, so `answer_tail` content is still verified by pins only. The
     answer's tail showed RC-232.
-  - Lab: open. `dialog_service.py` and `openai_api.py` are vendored, so the lab port needs both hunks and both pin
-    files. Residual R1 is RC-230.
+  - **Lab: DEPLOYED 2026-11-21** (merge `b20c44085`; both files vendored at fork `606afdaa5` with both pin files,
+    rebase prompt L79; record `audits/rc209_232a_vendor_20261121/`). Lab reach: Go owns the OpenAI route and refuses
+    fork chats, so the vendored `openai_api.py` runs only in its pins; a streaming final on the fork route may carry
+    `answer_tail`, which Go relays opaquely. Not observed live (the stub chat answers on the suppressed-stream path,
+    which sets no tail by design). Residual R1 is RC-230.
 - **RC-230 (fork, pre-existing, Low-Medium: an OpenAI-compatible stream client never sees a body rewrite made after
   the deltas were sent; residual R1 of RC-209, found 2026-11-20 by the ragflow_p1 session):**
   - Where: `api/apps/restful_apis/openai_api.py` together with `decorate_answer`'s body rewrites after streaming.
@@ -4066,9 +4069,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       envelopes, `[DONE]`, 1,143 chars and 253 completion tokens (was 7,882 chars and 3,973 tokens). 0 `[ID:`
       markers, 0 bare `[N]`, 0 `{{CLAIM` anchors.
     - Not observable live: whether Stage-2 kept its penalties (D-2). Pin P7 covers it.
-  - Lab: open. `dialog_service.py` and `answer_faithfulness.py` are vendored. The port needs both hunks, the three
-    prompt files, the pin file, and the `test_dialog_service_final_answer.py` harness change
-    (`_drive_grounding(quote=, stream=, events_out=)`).
+  - **Lab: DEPLOYED 2026-11-21** (merge `b20c44085`; fork `606afdaa5` vendored: both hunks, the three prompt files,
+    the pin file and the harness change; rebase prompt L79; record `audits/rc209_232a_vendor_20261121/`). Observed
+    live on the stub chat (nothing paid): with `quote:false` the grounded Stage-2 request renders `citations_off` (off
+    rule present, no `[ID:` rule); before the port it carried the cite rules. Quote-on control unchanged.
 - **RC-234 (fork, prod, pre-existing, Low, candidate: the text-route answer contract asks for citations regardless
   of quote; found 2026-11-20 by the ragflow_p1 session during RC-232a):**
   - Where: `answer_contract_suffix.md:9` ("carry its citation") stays in the text-route system prompt with quote off.

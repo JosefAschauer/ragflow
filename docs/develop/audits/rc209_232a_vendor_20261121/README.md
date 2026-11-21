@@ -27,7 +27,7 @@ L76 amended). Branch `lab/rc209-232a-vendor` in the worktree `/home/jo/rf/ragflo
 | `forktest.sh` on `tests_required` minus the 11 that fail collection without services, before (main checkout, without the 2 new pin files; 162 files) | 24 failed, 3068 passed | `forktest_before.txt` |
 | The same, after (worktree; 164 files) | 24 failed, 3111 passed: +43 = 8 new cells in `test_openai_stream_no_duplicate.py` (5 → 13) + 6 + 29 new pins; failure set identical | `forktest_after.txt`, `forktest_*.failed` |
 | Sidecar lab-runtime suite (`run_sidecar_wt.sh`, worktree) | 41 modules, test counts identical to RC-211's per module; only `test_q1e_window` fails (19, pre-existing, as in RC-211); `test_vendor` 58 OK (skipped 4) | `sidecar_suite/`, `sidecar_suite_summary.txt` |
-| pyright (lab config), worktree | 6 errors, 10 warnings, identical to RC-211's worktree run (worktree-only unresolved imports in untouched files); main checkout after the merge: PYRIGHT_MAIN | `pyright.txt` |
+| pyright (lab config), worktree | 6 errors, 10 warnings, identical to RC-211's worktree run (worktree-only unresolved imports in untouched files); main checkout after the merge: 0 errors, 0 warnings (`deploy/pyright_main.txt`) | `pyright.txt` |
 
 The 24 failures before and after are in files this change does not touch: pre-existing.
 
@@ -59,8 +59,39 @@ Before (current lab, `e2e_before/`):
 | L0 stream (loop) | on | cite rules | 5 | yes | no |
 | L1 stream (loop) | off | cite rules | 0 | yes | no |
 
-After: E2E_AFTER
+After (deployed lab, `e2e_after/`):
 
-## Deploy
+| Case | quote | Stage-2 prompt | markers | notice | final `answer_tail` |
+|---|---|---|---|---|---|
+| Q0 plain / stream | on | cite rules, no off rule | 5 / 5 | — | no |
+| Q1 plain / stream | off | **off rule, no `[ID:` rule** | 0 / 0 | — | no |
+| L0 stream (loop) | on | cite rules | 5 | yes | no |
+| L1 stream (loop) | off | **off rule, no `[ID:` rule** | 0 | yes | no |
 
-DEPLOY
+- RC-232a observed live: with `quote:false` the grounded Stage-2 request renders `citations_off`; the quote-on control
+  is unchanged. Status 200 everywhere; answer lengths equal to the baseline.
+- RC-209 `answer_tail` not observed live, by design of the route: on this chat every stream turn (before and after)
+  sends exactly one delta, i.e. the multimodal grounded answer runs on the suppressed-stream path
+  (`suppress_stream_for_verifier`, `dialog_service.py` ~4219) and `_finished_answer_events` sends the decorated text
+  as a delta, so `decorate_answer` runs without `streaming_final` and sets no tail (line 4161, "other modes send the
+  decorated text as a delta"). The tail is set only on the token-stream path (line 4260), which the stub chat does not
+  take. Covered by the vendored pins (`test_rc209_answer_tail.py` 6, the 8 new `test_openai_stream_no_duplicate.py`
+  cells) in forktest; and the lab's OpenAI route, the consumer of the tail, does not serve fork chats.
+
+## Deploy (2026-11-21 11:44Z)
+
+- Preflight: 0 active `ingestion_task` rows; `task` rows only the 3 idle `visual_graph_due` markers.
+- Merge `b20c44085` into the main checkout, then at once `docker compose -f docker/compose.go-app.yml up -d
+  --force-recreate api ingestor admin`.
+- In each container `vendor_tool.py verify` → verified, 1368 files; `/sidecar/manifest.json` sha256 equals the repo's
+  (`260360a7b25e…`); 0 restarts.
+- Retrieval smoke 3/3 (`w6_f2_gap_20261120/g9_smoke/smoke_retrieval.sh`: Psychology, music, TCM: http 200, code 0,
+  30 chunks each; `deploy/retrieval_smoke.txt`).
+- RC-144 stub turns re-run (`rc144_lab_port_20261118/e2e/e2e_rc144.py … after`, nothing paid; `deploy/e2e/`): all six
+  cases equal to RC-211's deploy run (status, answer lengths, notice on E1 only, stub requests/hits 5/5 and 2/2, 0
+  misses); differences are timestamps and ids only.
+- RC-232a stub turns: above (`e2e_after/`).
+- Logs since the recreate (raw; `deploy/logs_*.txt`, passwords redacted by the app): 0 `byte drift|traceback|panic`,
+  0 error lines in api, ingestor, admin. pyright (main checkout) 0/0.
+- Not verified live: RC-209's `answer_tail` (route reason above); a dialog with `prompt_config.quote=false` (the
+  client-body `quote:false` drives the same `citations_requested` conjunction).

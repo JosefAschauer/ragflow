@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-21: RC-209 + RC-232a vendored from fork `606afdaa5` (invariants 250, 251), api/ingestor/admin recreated
+
+Record `audits/rc209_232a_vendor_20261121/` (design, README). Branch `lab/rc209-232a-vendor` (`ac7ecdcdb`,
+`f226a4ad8`), merged as `b20c44085`. Rebase prompt L79 (L71, L76 amended).
+
+- **Unit:** 11 files at `606afdaa5` (8 updated, 3 new: `grounded_evidence_with_prior.md` and the RC-209/RC-232a pin
+  files); `test_vendor.py` `RC232A_COMMIT`. No lab code or line pin changed.
+- **Gates:**
+  - verify 1368 files; provenance 11 at `606afdaa5`; host pytest 104 passed;
+  - forktest 3068 → 3111 passed (+43 = the new pins), the same 24 pre-existing failures;
+  - sidecar suite equal to RC-211 per module (only the 19 pre-existing `test_q1e_window` failures);
+  - pyright worktree equal to baseline, main 0/0.
+  - Review: sol r1 SHIP WITH FIXES; F1 (Low, `answer_tail` near the 16 MiB `MAX_EVENT` cap) recorded in L79.
+- **Deploy:** verify and manifest sha in all three containers, 0 restarts; retrieval 3/3; RC-144 stub turns equal to
+  RC-211's run; logs 0/0/0.
+- **Observed live (stub, nothing paid):** `quote:false` makes the grounded Stage-2 prompt render `citations_off`.
+- **Not observed live:** RC-209's `answer_tail`. The stub chat answers on the suppressed-stream path, which sets no tail
+  by design, and Go's OpenAI route refuses fork chats.
+
 ## 2026-11-21: knowledge_compile publisher installed once in main (api/ingestor/admin `81d4eca3`)
 
 Record `audits/w6_f2_gap_20261120/kc_publisher/record.md`. Operator decision ("Yes fix it"). Branch

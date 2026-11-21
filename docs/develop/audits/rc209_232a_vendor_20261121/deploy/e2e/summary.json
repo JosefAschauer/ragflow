@@ -1,0 +1,182 @@
+{
+ "phase": "after",
+ "e3_chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-21T11:46:11Z",
+ "cases": {
+  "E1_plain": {
+   "status": 200,
+   "seconds": 45.1,
+   "answer_chars": 211,
+   "loop_units_in_answer": 1,
+   "repetition_notice": true,
+   "answer_tail": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\n\nThe answer was stopped because it began repeating the same text; it may be incomplete.",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\\n\\nThe answer was stopped because it began repeating the same text; it may be incomplete.\", \"reference\": {\"total\": 136, \"c",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e1-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e1-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e1-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"39c086de3acbfe05bdfb94c6630b74d538dc7070f81f7b2712d04fde1ae0ec27\", \"seconds\": 45.3}"
+  },
+  "E1_stream": {
+   "status": 200,
+   "seconds": 39.6,
+   "answer_chars": 211,
+   "loop_units_in_answer": 1,
+   "repetition_notice": true,
+   "answer_tail": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\n\nThe answer was stopped because it began repeating the same text; it may be incomplete.",
+   "body_tail": "ximately): 63  \\n  - Token speed: 16/s\", \"created_at\": 1795261656.7154279, \"audio_binary\": null, \"final\": true, \"id\": \"af8cd49750994bf5bed36b1d31dffc01\", \"session_id\": \"f1d54e42c4744f55a568424846b2f835\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e1-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e1-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e1-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"e225b6d71a1bf902e12bacafb120e0ff839a238cb7c8e5fe23d0d41a6c1f7d84\", \"seconds\": 39.8}"
+  },
+  "E2_plain": {
+   "status": 200,
+   "seconds": 39.9,
+   "answer_chars": 126,
+   "loop_units_in_answer": 0,
+   "repetition_notice": false,
+   "answer_tail": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \"content\": \"\\nSpleen Pi controls the digestion of f",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e2-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e2-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e2-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"05f8e75c78759afc72c538c2af00e38ee7b1f8619cde2169ded6bd46cc1ffa00\", \"seconds\": 40.1}"
+  },
+  "E2_stream": {
+   "status": 200,
+   "seconds": 39.5,
+   "answer_chars": 126,
+   "loop_units_in_answer": 0,
+   "repetition_notice": false,
+   "answer_tail": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "body_tail": "ximately): 48  \\n  - Token speed: 11/s\", \"created_at\": 1795261736.8845623, \"audio_binary\": null, \"final\": true, \"id\": \"94d3c3661e424dfda597ecd0cf18006b\", \"session_id\": \"402a09b89bda428599b70252bb7f36c5\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     7,
+     4096
+    ],
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e2-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e2-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e2-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"3fb1735814213fdd228ad23bf1cea9386872b8487753530791679b28f7ccd9e3\", \"seconds\": 39.7}"
+  },
+  "E3_plain": {
+   "status": 200,
+   "seconds": 1.7,
+   "answer_chars": 59,
+   "loop_units_in_answer": 0,
+   "repetition_notice": false,
+   "answer_tail": "Sorry! No relevant content was found in the knowledge base!",
+   "body_tail": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"Sorry! No relevant content was found in the knowledge base!\", \"reference\": {\"total\": 100, \"chunks\": [{\"id\": \"a447227a870cb5ab\", \"content\": \"\", \"page_num\": 71, \"vision_scope\": \"region\", \"source_pdf_sha256\": \"adf7ca36c5d51a4064a6ea697e436196149a719",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e3-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e3-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e3-plain.bodies.jsonl\", \"requests\": 2, \"hits\": 2, \"misses\": 0, \"statuses\": {\"200\": 2}, \"kinds\": {\"batch\": 2}, \"distinct_hashes\": 2, \"multiset_sha256\": \"547029e6a3d202de750e18a7f5383760ab17d6815aed43fa5b659d88368a80d9\", \"seconds\": 1.9}"
+  },
+  "E3_stream": {
+   "status": 200,
+   "seconds": 1.6,
+   "answer_chars": 59,
+   "loop_units_in_answer": 0,
+   "repetition_notice": false,
+   "answer_tail": "Sorry! No relevant content was found in the knowledge base!",
+   "body_tail": "ndidate_window\"}, \"prompt\": \"\\n\\n### Query:\\nHow is a major scale built?\", \"audio_binary\": null, \"final\": true, \"id\": \"8f69a5f8330a43e29c5cda85c67fb1dd\", \"session_id\": \"d742c39324fe4b53b780ea2304203ce2\", \"chat_id\": \"4fd968f6552d4a44b20d842b8af51aa1\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": true}\n\n",
+   "stub_requests": [
+    [
+     0,
+     null
+    ],
+    [
+     0,
+     null
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc144-after-e3-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc144-after-e3-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc144-after-e3-stream.bodies.jsonl\", \"requests\": 2, \"hits\": 2, \"misses\": 0, \"statuses\": {\"200\": 2}, \"kinds\": {\"batch\": 2}, \"distinct_hashes\": 2, \"multiset_sha256\": \"547029e6a3d202de750e18a7f5383760ab17d6815aed43fa5b659d88368a80d9\", \"seconds\": 1.8}"
+  }
+ },
+ "ended": "2026-11-21T11:49:01Z"
+}
