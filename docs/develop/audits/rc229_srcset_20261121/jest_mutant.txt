@@ -1,0 +1,37 @@
+npm notice run npx
+npm notice run 'jest' src/constants/__tests__/markdown-sanitize-schema.test.ts
+FAIL src/constants/__tests__/markdown-sanitize-schema.test.ts
+  MarkdownSanitizeSchema className (RC-207)
+    ✓ does not allow className on every tag (1 ms)
+    ✓ allows only the think and retrieving classes on details
+    ✓ keeps the default language-* rule on code
+  MarkdownSanitizeSchema source (RC-229)
+    ✕ drops the default srcSet from source (2 ms)
+
+  ● MarkdownSanitizeSchema source (RC-229) › drops the default srcSet from source
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "srcSet",
+    + ]
+
+      42 |       unknown[]
+      43 |     >;
+    > 44 |     expect(attributes.source).toEqual([]);
+         |                               ^
+      45 |   });
+      46 | });
+      47 |
+
+      at Object.<anonymous> (src/constants/__tests__/markdown-sanitize-schema.test.ts:44:31)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 3 passed, 4 total
+Snapshots:   0 total
+Time:        0.351 s, estimated 1 s
+Ran all test suites matching /src\/constants\/__tests__\/markdown-sanitize-schema.test.ts/i.

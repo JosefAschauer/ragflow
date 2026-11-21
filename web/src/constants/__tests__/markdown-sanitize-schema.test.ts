@@ -6,6 +6,7 @@ jest.mock('hast-util-sanitize', () => ({
   defaultSchema: {
     attributes: {
       code: [['className', /^language-./]],
+      source: ['srcSet'],
       '*': ['title'],
     },
   },
@@ -29,5 +30,17 @@ describe('MarkdownSanitizeSchema className (RC-207)', () => {
 
   it('keeps the default language-* rule on code', () => {
     expect(attributes.code).toEqual([['className', /^language-./]]);
+  });
+});
+
+// RC-229: no protocol rule or urlTransform reaches `srcSet`; the real pipeline
+// is replayed by audits/rc229_srcset_20261121/srcset_replay.mjs.
+describe('MarkdownSanitizeSchema source (RC-229)', () => {
+  it('drops the default srcSet from source', () => {
+    const attributes = MarkdownSanitizeSchema.attributes as Record<
+      string,
+      unknown[]
+    >;
+    expect(attributes.source).toEqual([]);
   });
 });
