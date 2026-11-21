@@ -37,6 +37,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
+	"ragflow/internal/ingestion/knowledge_compile"
 	_ "ragflow/internal/ingestion/wire"
 	"ragflow/internal/server"
 	"ragflow/internal/server/admin"
@@ -735,6 +736,12 @@ func main() {
 	if err != nil {
 		common.Fatal("Failed to initialize message queue engine", zap.Error(err))
 	}
+	// Document lifecycle events (delete, parse clear, enable/disable) publish
+	// through the process-wide knowledge_compile publisher. It is installed once
+	// here, on the initialized database and queue, for every process that
+	// changes documents; the ingestor then replaces it with its provisioned
+	// scheduler (knowledge_compile.Provision).
+	knowledge_compile.InitializePublisher(dao.DB, engine.GetMessageQueueEngine())
 
 	err = server.InitVariables(kvrocks.Get())
 	if err != nil {
