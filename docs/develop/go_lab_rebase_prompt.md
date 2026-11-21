@@ -3893,7 +3893,8 @@ Record `audits/rc144_lab_port_20261118/port.md`; review `review_sol_plan.md` (SH
     overlay.
 - Pins: `vision_sidecar/test_vendor.py` `PER_FILE_COMMITS` (the 34 at `RC144_COMMIT`, less those moved on later:
   `vision_pipeline.py` to `3aad236e8` by RC-224, `chat_model.py`, `llm_service.py` and `dialog_service.py` to
-  `1d2360ebc` by L76), plus the vendored RC-144 tests: `test_chat_model_rc144_stop.py`,
+  `1d2360ebc` by L76, `answer_faithfulness.py`, `generator.py` and `test_dialog_service_final_answer.py` to
+  `606afdaa5` by L79), plus the vendored RC-144 tests: `test_chat_model_rc144_stop.py`,
   `test_text_repetition_rc144.py` and `test_rc144_answer_sites.py`.
 - The lab harness pins vendored line numbers. `harness/q1e_prod_retrieval.py` names the `llm_service.py` usage
   lines (now 260/266/349/368/416, since L76), and `test_q1e_prod.py` and `q1e_driver.py` assert or cite them. A vendor update that moves those lines must
@@ -3987,7 +3988,8 @@ Record: `audits/rc226_display_math_20261119/` (design, sol design review folded,
 
 Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pass, forktest before/after).
 
-- 11 files sit at fork `1d2360ebc` (`RC211_COMMIT` in `PER_FILE_COMMITS`): `rag/llm/chat_model.py`,
+- 11 files sat at fork `1d2360ebc` (`RC211_COMMIT` in `PER_FILE_COMMITS`; `dialog_service.py` moved on to `606afdaa5`
+  by L79, so 10 remain): `rag/llm/chat_model.py`,
   `api/db/services/{llm_service,dialog_service}.py`, `rag/advanced_rag/harness/stats.py`,
   `agent/component/{llm,agent_with_tools,message}.py`, `api/apps/services/provider_api_service.py`, and the pin files
   `test_chat_model_rc211_stream_close.py` (35), `test_stream_close_rc211.py` (6), `test_chat_model_rc210_stream_retry.py`
@@ -4042,3 +4044,24 @@ Record: `audits/rc211_vendor_20261119/` (design, sol diff review, astra seam pas
 - **Regenerating the goldens:** after a deliberate change to the Go answer shape, regenerate them with
   `UPDATE_GOLDEN=1` (writable testdata mount, see `u3_record.md`), then check the page against the new bytes. Never
   regenerate to silence a failure.
+
+## L79 — A streaming final carries `answer_tail`; the grounded Stage-2 answer honours quote=False (register RC-209, RC-232a; 2026-11-21)
+
+Record: `audits/rc209_232a_vendor_20261121/` (design, sol review, forktest before/after, sidecar suite, stub e2e).
+
+- 11 files sit at fork `606afdaa5` (`RC232A_COMMIT` in `PER_FILE_COMMITS`): `api/apps/restful_apis/openai_api.py`,
+  `api/db/services/{dialog_service,answer_faithfulness}.py`, `rag/prompts/generator.py`, the prompts
+  `vision_grounded_answer.md`, `answer_revision.md` and the new `grounded_evidence_with_prior.md`, and the tests
+  `test_openai_stream_no_duplicate.py`, `test_dialog_service_final_answer.py`, `test_rc209_answer_tail.py` (6),
+  `test_rc232a_quote_off_grounded.py` (29). They carry production invariants 250 (`b3b6e1438`) and 251 (`606afdaa5`);
+  the fork has no other change to them since their earlier vendored commits.
+- Authority: the operator's standing rule of 2026-10-12 and the queued handover unit, as for L76.
+- The lab's OpenAI-compatible route is Go's (`internal/service/openai_chat.go`) and refuses fork-profile chats
+  (`chat_pipeline.go` fork guard). The vendored `openai_api.py` hunk is therefore not on a lab runtime path. If the
+  lab ever serves fork chats on that route, the Go stream emitter must send a final event's `answer_tail` as one
+  `delta.content` chunk, counted in `completion_tokens`, and never re-send the final answer (#15286).
+- On the fork chat route (`POST /api/v1/chat/completions`, answer workers) `quote` reaches `dialog_service` through
+  `canonical_answer.py`'s `**req`. A streaming final may carry `answer_tail`; Go relays event `data` opaquely.
+- Known edge (sol r1 F1, Low, not fixed): `answer_tail` repeats notice text already in `answer`, so a streaming final
+  within a few hundred bytes of the worker's event cap (`MAX_EVENT`, 16 MiB) now exceeds it and ends as a boundary.
+- On a re-vendor or whole-tree update, keep these 11 files at `606afdaa5` or later.

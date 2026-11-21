@@ -1,0 +1,127 @@
+{
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-21T10:38:38Z",
+ "cases": {
+  "Q0_plain": {
+   "quote": true,
+   "status": 200,
+   "seconds": 55.4,
+   "answer_chars": 126,
+   "markers_in_answer": 5,
+   "notice_in_answer": false,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 0,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "stub_begin": "{\"run\": \"rc232a-q0-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-q0-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-q0-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"df121a54328270c2f8a04011fc24f62f3b73aa45656acd4dbff4b8e091d5e676\", \"seconds\": 55.6}"
+  },
+  "Q0_stream": {
+   "quote": true,
+   "status": 200,
+   "seconds": 40.3,
+   "answer_chars": 126,
+   "markers_in_answer": 5,
+   "notice_in_answer": false,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 1,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "stub_begin": "{\"run\": \"rc232a-q0-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-q0-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-q0-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"9c582805cd39d6f3130896114988b8f5b352681e487f05ae3949d298ad737c79\", \"seconds\": 40.5}"
+  },
+  "Q1_plain": {
+   "quote": false,
+   "status": 200,
+   "seconds": 39.7,
+   "answer_chars": 91,
+   "markers_in_answer": 0,
+   "notice_in_answer": false,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 0,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half.",
+   "stub_begin": "{\"run\": \"rc232a-q1-plain\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-q1-plain\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-q1-plain.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"aa61c6dcdb596a3c5b1cbbf2f5c43ee481633205b3fee94970ca0e18241db868\", \"seconds\": 39.9}"
+  },
+  "Q1_stream": {
+   "quote": false,
+   "status": 200,
+   "seconds": 39.5,
+   "answer_chars": 91,
+   "markers_in_answer": 0,
+   "notice_in_answer": false,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 1,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "A major scale is built from the step pattern whole, whole, half, whole, whole, whole, half.",
+   "stub_begin": "{\"run\": \"rc232a-q1-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-q1-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-q1-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"d04c3641b2ea1ecbd2a257f007b4e027826d36c2f9aaab8c50a0c378451a1abd\", \"seconds\": 39.7}"
+  },
+  "L0_stream": {
+   "quote": true,
+   "status": 200,
+   "seconds": 39.7,
+   "answer_chars": 211,
+   "markers_in_answer": 5,
+   "notice_in_answer": true,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 1,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\n\nThe answer was stopped because it began repeating the same text; it may be incomplete.",
+   "stub_begin": "{\"run\": \"rc232a-l0-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-l0-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-l0-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"42ca8f7b7302c64411e87f454eed76f61174212bd56f7f75568ae71ae0819d92\", \"seconds\": 39.9}"
+  },
+  "L1_stream": {
+   "quote": false,
+   "status": 200,
+   "seconds": 40.2,
+   "answer_chars": 176,
+   "markers_in_answer": 0,
+   "notice_in_answer": true,
+   "final_has_answer_tail": false,
+   "answer_tail": null,
+   "delta_events": 1,
+   "stage2_prompts": [
+    {
+     "off_rule": false,
+     "cite_with_id_rule": true
+    }
+   ],
+   "answer_end": "The major scale follows the pattern whole, whole, half, whole, whole, whole, half steps.\n\nThe answer was stopped because it began repeating the same text; it may be incomplete.",
+   "stub_begin": "{\"run\": \"rc232a-l1-stream\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc232a-l1-stream\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc232a-l1-stream.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"2539161cb6ac25ee4a876c24558e104a0c6d13414f9bc6ef7ca24e6f0f3f5ce1\", \"seconds\": 40.4}"
+  }
+ },
+ "ended": "2026-11-21T10:42:56Z"
+}
