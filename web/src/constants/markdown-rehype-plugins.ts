@@ -34,6 +34,11 @@ export const MarkdownSanitizeSchema = {
     ...defaultSchema.attributes,
     // replaceThinkToSection / replaceRetrievingToSection wrappers.
     details: [['className', 'think', 'retrieving']],
+    // No `srcSet` (the default's only `source` attribute): no protocol rule
+    // reaches it and react-markdown's `urlTransform` does not see it, so a
+    // `data:` or `javascript:` candidate would survive. `<picture>` falls back
+    // to its `<img>`, whose `src` both checks cover.
+    source: [],
   },
   protocols: {
     ...defaultSchema.protocols,

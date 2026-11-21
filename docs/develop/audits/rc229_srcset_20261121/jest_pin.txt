@@ -1,0 +1,15 @@
+npm notice run npx
+npm notice run 'jest' src/constants/__tests__/markdown-sanitize-schema.test.ts
+PASS src/constants/__tests__/markdown-sanitize-schema.test.ts
+  MarkdownSanitizeSchema className (RC-207)
+    ✓ does not allow className on every tag (2 ms)
+    ✓ allows only the think and retrieving classes on details
+    ✓ keeps the default language-* rule on code (1 ms)
+  MarkdownSanitizeSchema source (RC-229)
+    ✓ drops the default srcSet from source
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        0.591 s
+Ran all test suites matching /src\/constants\/__tests__\/markdown-sanitize-schema.test.ts/i.
