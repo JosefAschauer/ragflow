@@ -141,6 +141,17 @@ describe('ParsingStatusCell', () => {
     expect(markOf(grouped.container)?.getAttribute('data-state')).toBe('done');
     grouped.unmount();
 
+    for (const version of [null, '', '  ']) {
+      const notRun = renderCell({
+        ingestion_status: 'COMPLETED',
+        artifact_enrichment_version: version,
+      });
+      expect(markOf(notRun.container)?.getAttribute('data-state')).toBe(
+        'not_run',
+      );
+      notRun.unmount();
+    }
+
     const virtual = renderCell({
       type: 'virtual',
       artifact_enrichment_version: 'v1',

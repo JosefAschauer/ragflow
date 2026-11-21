@@ -650,16 +650,22 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 		return
 	}
 
-	// The active check runs before the list read: a run that writes its stamp and
-	// then turns terminal between the two reads must not answer an empty stamp
-	// with has_active_tasks false, which would end the polling on a stale row.
-	hasActiveTasks, err := h.documentService.HasActiveIngestionTasks(ctx, datasetID)
-	if err != nil {
-		common.Warn("failed to check active ingestion tasks", zap.Error(err))
-		// Keep polling when the authoritative dataset-wide check is unavailable;
-		// otherwise an active task on another page could be missed.
-		hasActiveTasks = true
+	activeTasks := func() bool {
+		active, err := h.documentService.HasActiveIngestionTasks(ctx, datasetID)
+		if err != nil {
+			common.Warn("failed to check active ingestion tasks", zap.Error(err))
+			// Keep polling when the authoritative dataset-wide check is unavailable;
+			// otherwise an active task on another page could be missed.
+			return true
+		}
+		return active
 	}
+	// The active check brackets the list read. Before it: a run that writes its
+	// stamp and then turns terminal between the reads must not answer an empty
+	// stamp with has_active_tasks false. After it (only when the first said
+	// false): work queued during the read, such as an off-page parse, still
+	// keeps the polling alive.
+	hasActiveTasks := activeTasks()
 
 	// Use kbID to filter documents.
 	// Note: create_time_from / create_time_to are applied post-query (not at DB level)
@@ -733,6 +739,9 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 		return
 	}
 
+	if !hasActiveTasks {
+		hasActiveTasks = activeTasks()
+	}
 	common.RespondSuccess(c, gin.H{"total": total, "docs": docs, "has_active_tasks": hasActiveTasks}, "success")
 }
 

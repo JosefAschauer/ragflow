@@ -131,8 +131,10 @@ type forkPatchCall struct {
 
 type fakeDocumentService struct {
 	// calls records the list path's reads in order ("active", "list").
-	calls    []string
-	forkMode bool
+	calls []string
+	// hasActiveTasksSeq, when set, answers successive active checks in order.
+	hasActiveTasksSeq []bool
+	forkMode          bool
 	// forkDatasets answers ForkDataset per id; nil answers forkMode.
 	forkDatasets           map[string]bool
 	forkReads              []string
@@ -372,6 +374,11 @@ func (f *fakeDocumentService) GetMetadataSummary(ctx context.Context, kbID strin
 }
 func (f *fakeDocumentService) HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error) {
 	f.calls = append(f.calls, "active")
+	if len(f.hasActiveTasksSeq) > 0 {
+		next := f.hasActiveTasksSeq[0]
+		f.hasActiveTasksSeq = f.hasActiveTasksSeq[1:]
+		return next, f.hasActiveTasksErr
+	}
 	return f.hasActiveTasks, f.hasActiveTasksErr
 }
 
@@ -2609,10 +2616,32 @@ func TestListDocumentsChecksActiveTasksBeforeReadingTheList(t *testing.T) {
 	dao.DB = db
 	t.Cleanup(func() { dao.DB = orig })
 
-	fake := forkListFake()
-	listDocs(t, fake)
-	if len(fake.calls) < 2 || fake.calls[0] != "active" || fake.calls[1] != "list" {
-		t.Fatalf("read order = %v, want the active check before the list read", fake.calls)
+	busy := forkListFake()
+	busy.hasActiveTasks = true
+	_, response := listDocs(t, busy)
+	if !reflect.DeepEqual(busy.calls, []string{"active", "list"}) {
+		t.Fatalf("read order = %v, want one active check before the list read", busy.calls)
+	}
+	if response["data"].(map[string]any)["has_active_tasks"] != true {
+		t.Fatalf("has_active_tasks = %v, want true", response["data"])
+	}
+
+	// Review r1 F1: work queued during the list read (an off-page parse) is
+	// seen by a second check after it, made only when the first said false.
+	late := forkListFake()
+	late.hasActiveTasksSeq = []bool{false, true}
+	_, response = listDocs(t, late)
+	if !reflect.DeepEqual(late.calls, []string{"active", "list", "active"}) {
+		t.Fatalf("read order = %v, want active, list, active", late.calls)
+	}
+	if response["data"].(map[string]any)["has_active_tasks"] != true {
+		t.Fatalf("has_active_tasks = %v, want true from the second check", response["data"])
+	}
+
+	idle := forkListFake()
+	_, response = listDocs(t, idle)
+	if response["data"].(map[string]any)["has_active_tasks"] != false {
+		t.Fatalf("has_active_tasks = %v, want false when both checks say so", response["data"])
 	}
 }
 

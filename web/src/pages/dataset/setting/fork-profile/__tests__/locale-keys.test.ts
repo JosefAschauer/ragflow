@@ -79,11 +79,12 @@ const ZH_UNTRANSLATED = [
   'knowledgeConfiguration.tableColumnRolesReparseTip',
   'knowledgeConfiguration.tableColumnRolesTip',
   'knowledgeConfiguration.tocExtraction',
-  // The corpus gaps page (U3); prod zh has none of these either.
+  // The files-view grouping mark (G9); prod zh has none of these either.
   'knowledgeDetails.artifactGroupingDone',
   'knowledgeDetails.artifactGroupingNotRun',
   'knowledgeDetails.artifactGroupingNotRunTip',
   'knowledgeDetails.artifactGroupingVersion',
+  // The corpus gaps page (U3); prod zh has none of these either.
   'knowledgeDetails.corpusGaps',
   'knowledgeDetails.corpusGapsPage.absentHint',
   'knowledgeDetails.corpusGapsPage.absentTitle',
