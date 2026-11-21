@@ -27,7 +27,7 @@ import (
 // row (the fork's ARTIFACT_ENRICHMENT_TASK_TYPE). The range ledger readers
 // (SQLStore.Ledger, the purge sweep's candidates) select the empty task_type only; the
 // document purge deletes both kinds.
-const EnrichmentTaskType = "artifact_enrichment"
+const EnrichmentTaskType = common.TaskTypeArtifactEnrichment
 
 // EnrichmentPage is the from_page and to_page of an enrichment row (the fork's
 // MAXIMUM_TASK_PAGE_NUMBER).

@@ -39,6 +39,9 @@ const (
 	// artifact-enrichment row (a ledger task row of task_type
 	// artifact_enrichment); the Ingestor runs it under the document's run lease.
 	TaskTypeForkEnrichment = "fork_enrichment"
+	// TaskTypeArtifactEnrichment is the task_type of that ledger row in the task
+	// table (the fork's ARTIFACT_ENRICHMENT_TASK_TYPE).
+	TaskTypeArtifactEnrichment = "artifact_enrichment"
 )
 
 // TaskMessage is a broker wake-up that identifies one durable task.

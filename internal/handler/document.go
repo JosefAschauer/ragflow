@@ -650,6 +650,23 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 		return
 	}
 
+	activeTasks := func() bool {
+		active, err := h.documentService.HasActiveIngestionTasks(ctx, datasetID)
+		if err != nil {
+			common.Warn("failed to check active ingestion tasks", zap.Error(err))
+			// Keep polling when the authoritative dataset-wide check is unavailable;
+			// otherwise an active task on another page could be missed.
+			return true
+		}
+		return active
+	}
+	// The active check brackets the list read. Before it: a run that writes its
+	// stamp and then turns terminal between the reads must not answer an empty
+	// stamp with has_active_tasks false. After it (only when the first said
+	// false): work queued during the read, such as an off-page parse, still
+	// keeps the polling alive.
+	hasActiveTasks := activeTasks()
+
 	// Use kbID to filter documents.
 	// Note: create_time_from / create_time_to are applied post-query (not at DB level)
 	// so that total reflects the unfiltered count, matching the Python API contract.
@@ -681,6 +698,7 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 	}
 
 	docs := make([]map[string]interface{}, 0, len(documents))
+	enrichmentVersions := make(map[string]*string, len(documents))
 	runIDs := make([]string, 0, len(documents))
 	for _, doc := range documents {
 		if doc != nil && doc.PipelineLogID != nil && *doc.PipelineLogID != "" {
@@ -713,19 +731,16 @@ func (h *DocumentHandler) ListDocuments(c *gin.Context) {
 			latestEvent = latestEventsByRun[*doc.PipelineLogID]
 		}
 		docs = append(docs, mapDocumentListItem(doc, metaFields, latestEvent))
+		enrichmentVersions[doc.ID] = doc.ArtifactEnrichmentVersion
 	}
-	if err := h.projectForkDocumentList(ctx, datasetID, docs); err != nil {
+	if err := h.projectForkDocumentList(ctx, datasetID, docs, enrichmentVersions); err != nil {
 		common.Warn("failed to load fork document configs for document list", zap.Error(err))
 		common.Respond(c, http.StatusOK, common.CodeServerError, map[string]interface{}{"total": 0, "docs": []interface{}{}}, "failed to get documents")
 		return
 	}
 
-	hasActiveTasks, err := h.documentService.HasActiveIngestionTasks(ctx, datasetID)
-	if err != nil {
-		common.Warn("failed to check active ingestion tasks", zap.Error(err))
-		// Keep polling when the authoritative dataset-wide check is unavailable;
-		// otherwise an active task on another page could be missed.
-		hasActiveTasks = true
+	if !hasActiveTasks {
+		hasActiveTasks = activeTasks()
 	}
 	common.RespondSuccess(c, gin.H{"total": total, "docs": docs, "has_active_tasks": hasActiveTasks}, "success")
 }
@@ -1357,8 +1372,10 @@ func mapDocumentListItem(doc *entity.DocumentListItem, metaFields map[string]int
 // their fork config (Gate F F14), parser_config.metadata projected through
 // the fork's turn2jsonschema when truthy (document_api.py:936-937), and
 // chunk_method in the fork's parser vocabulary (plan v2.1 G-N2; parser_id
-// stays Go's id). Other datasets are left as they are.
-func (h *DocumentHandler) projectForkDocumentList(ctx context.Context, datasetID string, docs []map[string]interface{}) error {
+// stays Go's id), and artifact_enrichment_version as stored (null, "" or the
+// version; the web's grouping mark). Other datasets are left as they are, so
+// the key stays absent there and the mark is hidden.
+func (h *DocumentHandler) projectForkDocumentList(ctx context.Context, datasetID string, docs []map[string]interface{}, enrichmentVersions map[string]*string) error {
 	if len(docs) == 0 {
 		return nil
 	}
@@ -1374,6 +1391,7 @@ func (h *DocumentHandler) projectForkDocumentList(ctx context.Context, datasetID
 		config := configs[ids[i]]
 		forksettings.ProjectListedMetadata(config)
 		doc["parser_config"] = config
+		doc["artifact_enrichment_version"] = enrichmentVersions[ids[i]]
 		if parserID, ok := doc["parser_id"].(string); ok {
 			doc["chunk_method"] = entity.LegacyParserID(parserID)
 		}

@@ -615,6 +615,11 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       processBeginAt: 'Begin at',
       processDuration: 'Duration',
       progressMsg: 'Progress',
+      artifactGroupingDone: 'Grouped',
+      artifactGroupingNotRun: 'Not grouped',
+      artifactGroupingVersion: 'Version {{version}}',
+      artifactGroupingNotRunTip:
+        'This document has not completed artifact grouping yet.',
       noTestResultsForRuned:
         'No relevant results found. Try adjusting your query or parameters.',
       noTestResultsForNotRuned:
