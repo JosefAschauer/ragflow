@@ -4086,14 +4086,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: poll on the enrichment row's lifecycle, not on the stamp. The lab G9 design counts in-flight
     `artifact_enrichment` task rows (`progress >= 0 AND progress < 1`) into `has_active_tasks`.
   - Production status: open, not investigated. Lab: not ported (G9 polls on the row instead).
-- **RC-232b (prod, model behaviour, observed with quote off only, Low-Medium: an ascending back-to-back citation-marker
-  dump):**
+- **RC-232b (prod, model behaviour, both quote states, Medium with quote on: an ascending back-to-back
+  citation-marker dump; reproduced with quote on 2026-11-21):**
   - Observed: the RC-209 smoke turn had a Stage-2 evidence index of several hundred blocks. The model streamed for
     143 s and ended "… [ID:688] … [ID:705].".
   - The model emitted it: the deltas are raw model output, and `answer_tail` was empty. The run's start is unknown,
     because only the last 160 chars were captured. The turn was not stored, so this 160-char tail is the only
-    specimen. It came from the quote-off route, which RC-232a has since fixed (0 markers after the fix). A quote-on
-    dump has never been observed.
+    specimen of the quote-off form. It came from the quote-off route, which RC-232a has since fixed (0 markers after
+    the fix). The quote-on form is below.
   - Stored history (1,149 answers) has no run of 100+ markers. Correction (ragflow_p1, 2026-11-21, record
     `rc232b_evidence_20261121.md`, fork `8250066a3`):
     - The ascending run of 20 markers with quote on (`4da9da15`) is not an RC-232b case. It is output of the
@@ -4101,11 +4101,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       sorted order. The same holds for every April tail run `[0..N]` in dialogs 7e44d1a3 and 35dfb9d2.
     - The `[ID:31]`×21 runs (2026-07-13) are the attribution re-emission that `2a41f4304` fixed
       (`collapse_repeated_citation_markers`).
-  - The RC-144 guard misses it because the run is not periodic. No detector will be built on an inferred shape. Rule
-    G2 ("no upper limit") stays: it is deliberate (`a514e1c09`).
-  - Production status: open, waiting on the operator. Two options:
-    - E1: one paid quote-on replay with full capture;
-    - E2: park it as not reproduced after RC-232a.
+  - Reproduced with quote on (E1, operator's choice; ragflow_p1 2026-11-21, fork `a56ebe43e`, records
+    `rc232b_evidence_20261121.md` §E1 and `rc232b_specimen_20261121.json`):
+    - Replay: TCM Test, OpenAI route, stream, reference=true, the RC-209 smoke question, 2026-11-21 09:22:44Z. Same
+      Stage-2 route (fragments=52, fallback_runs=626, chars=225480).
+    - Result: HTTP 200 after 415 s; 11,795 completion tokens, 21,757 chars, 706 reference items. The deltas equal
+      `final_content`.
+    - Shape: each of the four bullet claims (147-277 chars of prose) is followed by a model-written run of 556-589
+      markers over IDs 0..705 (about 83% of the evidence index, with the same few gaps each time). The answer ran to
+      the provider length limit and got the truncation notice.
+    - Impact: the user sees about 21k chars of markers and 706 references, and the real answer is cut.
+  - The RC-144 guard cannot fire: the claim-plus-run unit is not verbatim periodic. Rule G2 ("no upper limit") is
+    deliberate (`a514e1c09`).
+  - Production status: open. Next is a design (an index-coverage signal), then sol r1 and the operator's OK.
   - Lab: not checked.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
