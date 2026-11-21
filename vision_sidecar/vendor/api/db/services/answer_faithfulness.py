@@ -277,11 +277,13 @@ async def revise_unfaithful_answer(
     chat_mdl: Any,
     max_tokens: int,
     timeout_seconds: float | int | str | None = None,
+    citations_off: bool = False,
 ) -> AnswerRevisionResult:
     """Explicit opt-in revision pass for unsupported claims.
 
     The default chat path must still surface the faithfulness notice unless the
     caller explicitly enables revision and persists the revision trace.
+    ``citations_off`` (RC-232a): the turn has citations disabled, so the prompt asks for no markers.
     """
     if verdict.passed:
         return AnswerRevisionResult(answer, False, "verdict_passed")
@@ -294,6 +296,7 @@ async def revise_unfaithful_answer(
         evidence=evidence,
         unsupported_claims="\n".join(f"- {span}" for span in verdict.unfaithful_spans),
         ambiguous_claims="",
+        citations_off=citations_off,
     )
     timeout = _timeout_seconds(
         timeout_seconds,
