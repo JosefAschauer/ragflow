@@ -4125,8 +4125,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The RC-144 guard cannot fire: the claim-plus-run unit is not verbatim periodic. Rule G2 ("no upper limit") is
     deliberate (`a514e1c09`).
   - Production status: open. Next is a design (an index-coverage signal), then sol r1 and the operator's OK.
-    2026-11-21: the operator chose (a'), the invariant 162 RFC on RC-236's narrowed candidate. Prod is drafting it
-    (see RC-236).
+    2026-11-21: the operator chose (a'), the invariant 162 RFC on RC-236's narrowed candidate. Step 4 (fork
+    `e263df250`) refuted that candidate, so no RFC was drafted (see RC-236). Waiting on the operator's choice among
+    C6 claim-anchor evidence, C5 park (prod recommends this) and C2 group alias. Lab: nothing to port.
   - Lab: not checked.
 - **RC-236 (fork, prod, pre-existing, Low: invariant 162 bookmark anchoring fails when a publisher's bookmarks
   paraphrase the printed headings; found 2026-11-21 by the ragflow_p1 session during RC-232b, fork `c97dba575`, record
@@ -4174,6 +4175,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       run 570 → 15 members.
   - Update 2026-11-21 (prod message): the operator chose (a'), one invariant 162 RFC on the narrowed candidate. Prod
     is drafting it and will send the path to the lab after sol reviews it.
+  - Update 2026-11-21 (prod, step 4, fork `e263df250`; record "Step 4" of the same file, evidence
+    `rc232b_step4_evidence/`; no RFC drafted, no prod code changed). Both kill tests refute the narrowed candidate:
+    - W-shape out of sample (Ross `1ea7cf83`, oracle frozen before the run): 1 wrong anchor ("Sambucus" → the
+      sub-section "What is special about Sambucus"), 12 missed, 29 correct abstentions. Separately, the v2 mixed LCS
+      can lose an exact anchor; an exact-first fallback fixes that.
+    - Refinement at non-recurring layout headings in flat-outline documents (labelled blind to layout) cuts a
+      sub-heading from its entry in 14/30 sampled cuts in Deadman, 5/30 in Ross and 2/2 in `7194a4b2`, the Yang §5.1
+      class. Stored blocks carry no heading level.
+    - Deadman's paraphrased bookmarks stay unanchored: no rule tested so far anchors them without wrong anchors.
+  - Production status: open, no fix shape. Lab: nothing to port.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
