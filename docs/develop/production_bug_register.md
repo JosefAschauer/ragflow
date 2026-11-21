@@ -4246,7 +4246,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: (a) drop the name clause; (b) answer a distinct refusal on a detection read error; (c) fetch the
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
-  - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side. Lab: open.
+  - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side.
+  - Lab: (a) and (b) open. (c) FIXED and DEPLOYED 2026-11-21.
+    - Merge `626bbd9e8`, binary `a47e41ef`, record `audits/rc237c_r2_maps_detach_20261121/`.
+    - R2 now waits up to 30 s through `SymbolMapsCache.Await`, which joins the detached, single-flight fetch it shares
+      with R3 (`RefreshAsync`; probe lifetime, `startup_budget`). A request's end never ends a probe call.
+    - Pins P1-P9 and H1-H4; 5 mutants killed. Sol design review and astra diff review: SHIP WITH FIXES, applied.
+  - Remaining, recorded, not fixed (pre-existing; astra F2/F3 on (c)):
+    - The flight's and the job gate's `startup_budget` deadline also bounds the lease wait. A lease taken just before
+      it expires gets its exchange killed, and that kills the worker.
+    - The busy backoff doubles without a cap, so a worker that frees up can go unseen for up to about 57 s. This needs
+      the 2-deep probe queue full.
 - **RC-238: WITHDRAWN 2026-11-21, not a defect.** Filed the same day from the RC-233 smoke setup as "a fork dataset
   update does not store `parser_config.symbol_domain`". The probe read the upstream `parser_config` field. A fork
   dataset exposes its config as `fork_parser_config`, and there the key is stored. On that throwaway dataset the Auto

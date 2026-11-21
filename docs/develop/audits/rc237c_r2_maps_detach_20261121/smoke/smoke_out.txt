@@ -1,0 +1,8 @@
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "rc237c-no-such-map"} abort=0 -> 200 9 ms {"code": 102, "message": "Unknown symbol_map 'rc237c-no-such-map'. Available: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"} 
+PASS 1 cold POST answers the unknown-map refusal 9 ms
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "rc237c-no-such-map"} abort=0 -> 200 3 ms {"code": 102, "message": "Unknown symbol_map 'rc237c-no-such-map'. Available: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"} 
+PASS 2 warm POST answers the same 3 ms
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "rc237c-no-such-map"} abort=200 -> 200 3 ms {"code": 102, "message": "Unknown symbol_map 'rc237c-no-such-map'. Available: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"} 
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "rc237c-no-such-map"} abort=0 -> 200 3 ms {"code": 102, "message": "Unknown symbol_map 'rc237c-no-such-map'. Available: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"} 
+PASS 3 POST after an aborted client still answers aborted=answered after=3 ms
+FAILS 0
