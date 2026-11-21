@@ -4119,8 +4119,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   paraphrase the printed headings; found 2026-11-21 by the ragflow_p1 session during RC-232b, fork `c97dba575`, record
   `docs/develop/audits/prodbug_round4_20261025/rc232b_c1_enumeration_20261121.md` "Step 1"):**
   - Where: `rag/utils/sections.py:208-258` `align_page_anchors`. A unit is a candidate only if
-    `heading_key(unit.text) == heading_key(bookmark title)` (:228). A document parsed without `source_blocks_json` has
-    whole-chunk units only (`chunk_units` :168-170), so the whole chunk must equal the title.
+    `heading_key(unit.text) == heading_key(bookmark title)` (:228). Deadman's units are single Docling blocks (one
+    block per chunk), so a unit must equal the title exactly.
+  - Correction 2026-11-21 (ragflow_p1 step 2, read-only): Deadman does store `source_blocks_json` (one Docling block
+    per chunk, `matched_by_tag` + `flow_ord` + a `layout` label; p.29-56: 546/570 rows; every TCM Test PDF sampled
+    146-178/200). The first probe read PageChunks member dicts, which prefetch strips of that field by design
+    (`section_evidence.py:115-117`). The mechanism stands.
+  - Re-measured on units: a word-set rule (every bookmark word in one unit) hits 14 of the 22: 11 on the bookmark
+    page (5, 6, 7, 8, 10, 12, 13, 15, 17, 20, 24) and 3 only at page+2 (11, 14, 16). Title chunks often repeat at
+    page+2, so a uniqueness rule needs a scope. The 8 misses: 0 and 23 (no blocks on the page), 9 (letter-spaced
+    OCR), 18 and 19 (the bookmark word "Ren"/"Du" is not printed), 21, 22, 26 (different printed wording).
   - Specimen: Deadman "A Manual of Acupuncture" (`718e170a…`), 29 depth-0 bookmarks, 22 unanchored:
     - bookmarks 6-20 paraphrase the printed heading ("Hand TaiYin Lung Channel" over the printed "THE LUNG CHANNEL OF
       HAND TAIYIN"); two also carry OCR errors ("PERlCARDlUM", "CALL BLADDER");
@@ -4133,7 +4141,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     RC-232b. One invariant 162 RFC together with finer segments from heading-typed source blocks, with a structural
     match rule and no stop-word list.
   - Not probed: the other E1 documents `437b60da`, `437a0a1e`, `719ed496` (32 unanchored chunks).
-  - Production status: open; next an F2 feasibility parse on a throwaway dataset (not prod data). Lab: not checked.
+  - Production status: open; F2 basis confirmed on stored data (`section_header` blocks below chapter level; flat
+    header runs split a point entry into 7 runs, but excluding recurring template headers keeps ST-36 as one
+    76-member run instead of 570); next: the operator decides between one invariant 162 RFC and F3. Record "Step 2" of
+    the same file. Lab: not checked.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
