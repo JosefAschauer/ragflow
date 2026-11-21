@@ -7,11 +7,13 @@ Supersedes `handover_20261120c_lab_next.md`. Read this file, then the top ledger
 
 - **Branch:** `spike/go-qdrant-rc1` (not pushed).
 - **Lab:**
-  - api runs `f9e6361f` (G9). Ingestor and admin run `2d963c73`; the shared binary file is now `f9e6361f`, so the next
-    recreate of either picks it up (no behaviour change for them).
+  - api, ingestor and admin run `81d4eca3` (G9 plus the knowledge_compile publisher fix). Rollback
+    `backups/ragflow_server.pre-kcpub-20261121T101908`.
   - Web runs `dist-4c098ae45` (rollback `dist-27ece5fab`).
 - **Done this session:**
   - **G9**, the enrichment stamp, was deployed (`audits/w6_f2_gap_20261120/g9_record.md`).
+  - **knowledge_compile publisher** (operator OK): it is now installed once in `main` instead of by
+    `NewDocumentService()`, and deployed (`audits/w6_f2_gap_20261120/kc_publisher/record.md`).
   - **Register:**
     - RC-232b: first corrected (prod report, fork `8250066a3`), then reproduced with quote on (fork `a56ebe43e`,
       Medium; prod is designing an index-coverage signal);
@@ -19,8 +21,7 @@ Supersedes `handover_20261120c_lab_next.md`. Read this file, then the top ledger
 - **Go tests from a worktree:** as before.
   - Run `docker/go-lab-test.sh` with `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
     `LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision`.
-  - A test that calls `NewDocumentService()` on its own database pollutes the package-global knowledge_compile
-    publisher; build a bare `&DocumentService{...}` instead.
+  - `NewDocumentService()` no longer touches the knowledge_compile publisher, so tests may call it freely.
 - **Lab dataset creation:** a plain `POST /api/v1/datasets` makes a fork-profile dataset. An upstream one needs
   `?dataset_kind=upstream`.
 - **Worktrees that can be removed:**

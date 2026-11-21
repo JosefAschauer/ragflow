@@ -1,5 +1,24 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-21: knowledge_compile publisher installed once in main (api/ingestor/admin `81d4eca3`)
+
+Record `audits/w6_f2_gap_20261120/kc_publisher/record.md`. Operator decision ("Yes fix it"). Branch
+`lab/kc-publisher-init` (`28d13266c`, `7b86f2cf4`), merged as `caaf454d9`.
+
+- **Defect:** `NewDocumentService()` installed the process-wide lifecycle-event publisher, first wins, on whatever
+  `dao.DB` was current (upstream `2d1575867`). The server got the right database only by call order; in tests it
+  leaked one test's database into others.
+- **Fix:**
+  - `main` installs it once, after `InitDB` and `InitMessageQueue`, before `StartServer` and every mode;
+  - the ingestor's `Provision` still replaces it;
+  - the dead test workarounds were removed.
+- **Gates:** two pins (the constructor installs nothing; `main`'s AST); mutants K1, K1b and K2-K7 killed; 22 packages
+  pass. Review: sol r1, SHIP WITH FIXES (pin-only, applied).
+- **Deploy:**
+  - Backup `ragflow_server.pre-kcpub-20261121T101908`. api, ingestor and admin all run `81d4eca3`, 0 restarts.
+  - Retrieval 3/3; the G9 smoke re-run passes 17/17; logs 0/0/0.
+- **Not observed live:** an actual lifecycle publish.
+
 ## 2026-11-21: W6 f2 G9 deployed — artifact-grouping stamp on the document list (api `f9e6361f`, web `dist-4c098ae45`)
 
 Record `audits/w6_f2_gap_20261120/g9_record.md`, design `g9_design.md` r2. Branch `lab/w6f2-g9` (`be964fae9`,

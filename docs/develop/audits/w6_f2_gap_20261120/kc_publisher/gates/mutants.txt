@@ -1,0 +1,8 @@
+k1:     publisher_init_test.go:33: NewDocumentService installed a knowledge_compile publisher (*knowledge_compile.mysqlScheduler)
+k1b:     publisher_init_test.go:33: NewDocumentService installed a knowledge_compile publisher (*knowledge_compile.mysqlScheduler)
+k2:     knowledge_compile_wiring_test.go:53: knowledge_compile.InitializePublisher appears 0 times in main, want 1
+k3:     knowledge_compile_wiring_test.go:78: engine.InitMessageQueue must run once before knowledge_compile.InitializePublisher (positions [30060], install 29975)
+k4:     knowledge_compile_wiring_test.go:66: knowledge_compile.InitializePublisher is not a plain top-level statement of main
+k5:     knowledge_compile_wiring_test.go:66: knowledge_compile.InitializePublisher is not a plain top-level statement of main
+k6:     knowledge_compile_wiring_test.go:69: InitializePublisher arguments: want (dao.DB, engine.GetMessageQueueEngine())
+k7:     knowledge_compile_wiring_test.go:83: server.StartServer must run after knowledge_compile.InitializePublisher (positions [31130], install 31324)

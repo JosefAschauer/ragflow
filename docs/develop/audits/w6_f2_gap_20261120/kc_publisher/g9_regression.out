@@ -1,0 +1,18 @@
+PASS music list status 200
+PASS music every document listed 19 vs 19
+PASS music stamps equal the column {}
+PASS music has_active_tasks False active_enrichment=0
+PASS TCM list status 200
+PASS TCM every document listed 55 vs 55
+PASS TCM stamps equal the column {}
+PASS TCM has_active_tasks False active_enrichment=0
+PASS music one mark per row 19 marks, 19 rows
+PASS music mark states match stamps done=7 not_run=12
+PASS no raw locale key 
+PASS labels rendered 
+PASS throwaway created {"code": 0, "message": "success", "data": {"chunk_count": 0, "create_time": 1795256400557, "created_by": "18ae692a25c011f0b40b0242ac140007", "document_count": 0, "embedding_model": "jinaai/jina-embedd
+PASS throwaway upload {"code": 0, "message": "success", "data": [{"chunk_count": 0, "content_hash": "c7cd06eb2bafb01726c587fa744f3d7f", "created_by": "18ae692a25c011f0b40b0242ac140007", "dataset_id": "83f8bc7ce5dc430f8ed1c
+PASS throwaway listed one document 1
+PASS upstream throwaway (no fork profile) leaves the key out [false]
+PASS throwaway deleted {"code": 0, "message": "success", "data": {"errors": [], "success_count": 1}}
+FAILS=0

@@ -1,0 +1,347 @@
+{
+  "music": {
+    "status": 200,
+    "has_active_tasks": false,
+    "stamps": {
+      "f24c97a388272453dcfaeb81a66758ba": null,
+      "df6c859bff022cf45373f18b08b6718c": null,
+      "2da6d50f6f558afdc8d579ed4f43da8e": "7.vlm1.928686bbc4",
+      "17fe74bc8be32660ce0de06bf525e633": null,
+      "a609de79673ac8d3af2478a27b6ba12b": "7.vlm1.928686bbc4",
+      "33b1ba052b0a09d466e5b19701f18053": null,
+      "ff5acfb6bcd4f84ccc7de40b1e12cc0b": null,
+      "1c1862d0a4fc8c0809fe69c0715821eb": null,
+      "945666b1cb86259cf1aa2f980f9914ae": "7.vlm1.928686bbc4",
+      "ffd71d1b4004a2587d1f663eaa056081": "7.vlm1.928686bbc4",
+      "efcfa60550db6471c6c865ab74af49a9": null,
+      "366603d5133420af46af743383978f66": null,
+      "10f9814ebfeab3d1befd0afb6ca7791c": null,
+      "500140cce58b8ba9cdbbc336f3415954": null,
+      "5277ada3cbc12f1181f2664f268b7be4": null,
+      "ab7cd5ee29cf04ab502b10aff8ffb28c": "7.vlm1.928686bbc4",
+      "73315c2e0193c15c970ac9397160e55f": "7.vlm1.928686bbc4",
+      "989757ea015828b20789a6569a848ff5": "7.vlm1.928686bbc4",
+      "7ecd6f88e08b07fd82f1869f31efdb78": null
+    }
+  },
+  "TCM": {
+    "status": 200,
+    "has_active_tasks": false,
+    "stamps": {
+      "40c7f1847ec911f1993b31a3871b2b61": "",
+      "40a0dbb27ec911f1993b31a3871b2b61": "",
+      "406660ae7ec911f1993b31a3871b2b61": "",
+      "9af982827e0911f1acc2755379fdd7ca": "",
+      "9a20eeb87e0911f1acc2755379fdd7ca": "",
+      "99569ec47e0911f1acc2755379fdd7ca": "",
+      "98f51b907e0911f1acc2755379fdd7ca": "",
+      "69f1d25c7e0911f1acc2755379fdd7ca": "",
+      "cc4764f1538911f1876d5d63bbc2aca3": "7.vlm1.f316c2c5b6",
+      "1d68adfb1c2b905477a7725a383d92bf": "7.vlm1.f316c2c5b6",
+      "47a442f1633f0b24d21007d1a91e3a81": "7.vlm1.f316c2c5b6",
+      "bfb6278cecc83668d28d9095d95df1e8": "",
+      "fb0d696d9258b37b3edf396b19858954": "",
+      "77c108b592d150c7492e77a77cd15323": "",
+      "a55fc4cc17aa1d8516403da5c488de54": "",
+      "f177f224ff4d1472f44bd2349210acf1": "",
+      "6908751318b849486e35ae31aa377334": "",
+      "d1364529ae14df3e0a09f7ae5177aae1": "",
+      "db153a21342e72b28165d9cd98ac116d": "",
+      "20fd28667051bc27f0c9b80a6194b97c": "",
+      "f437e7c311157a02fe57c7ba716b2cb0": "7.vlm1.f316c2c5b6",
+      "6d92223ecea3b5043c10242d189ab9c1": "",
+      "16c0ee6c3456720f76638c2588f6eafe": "",
+      "f946453dc7128e3e1be026e795bb1042": "7.vlm1.f316c2c5b6",
+      "7ec812b067eb6a49108bd942352de3d9": "7.vlm1.f316c2c5b6",
+      "4b5125a5f4b126ebc77190ace246b032": "7.vlm1.f316c2c5b6",
+      "967f553eddf972d08534dd3bcf2f58c8": "",
+      "851a1712f32a9e0164cfe6a53c8dd39f": "7.vlm1.f316c2c5b6",
+      "5f6a4a599f4949a21983a4f5b1a8add4": "7.vlm1.f316c2c5b6",
+      "0870d1fe282afa29f72971e46c8a96d8": "",
+      "5dac3976f89e637caf65be0d1f6d8c33": "",
+      "4dcff8ae399ba379b45c4475b9fe09d8": "7.vlm1.f316c2c5b6",
+      "1ea7cf83ca6a3ff853d67e8435855d03": "",
+      "7181f0828ed5ac07d83be2949af264c9": "7.vlm1.f316c2c5b6",
+      "873db0eee6eb2858a3403b9fd2f146ad": "7.vlm1.f316c2c5b6",
+      "795aa94676e31cf9359a21bd376681ff": "7.vlm1.f316c2c5b6",
+      "cc353c5206b7eb216363c75da242e4df": "",
+      "80b4955bc15970ab738e6a27682e08d1": "",
+      "4e145abe3febec4e1b95a89bfb132576": "7.vlm1.f316c2c5b6",
+      "f53d9fb9938b436bcc525170ec36cafb": "7.vlm1.f316c2c5b6",
+      "346f94ccaa8c4d093ba0d026ed444d3f": "7.vlm1.f316c2c5b6",
+      "895809a9329860a047b8f40c855cb0bc": "7.vlm1.f316c2c5b6",
+      "66cf934a5e4883cb2c08410becbcdec0": "7.vlm1.f316c2c5b6",
+      "65cc39475baca47879c412c2def60375": "",
+      "5e881aaac3334536f9a7c83cf6296c15": "7.vlm1.f316c2c5b6",
+      "116af3f5e67018e336c814e6659932f2": "7.vlm1.f316c2c5b6",
+      "0285b39db15a6bf783e9aeed4f55a450": "7.vlm1.f316c2c5b6",
+      "c804462fa9da19bbc863ab4f3c847288": "",
+      "461e885ed148e2fb29967c8cde1b08fc": "7.vlm1.f316c2c5b6",
+      "356d87d1cb5d8a43c9b2f7d0fd949d04": "7.vlm1.f316c2c5b6",
+      "81f98549a8ca1dfd924349224591acf1": "",
+      "f9478b05a1cf759d821e6dc2856ab2d4": "",
+      "7ce77dfaba0c9aa2d51484c4629f1f9d": "7.vlm1.f316c2c5b6",
+      "1c50b25c87e53940187f2eab4fe5eadf": "",
+      "f6cb71399d1176b2851d23c0401a3690": ""
+    }
+  },
+  "music_marks": {
+    "rows": 19,
+    "states": [
+      "not_run",
+      "not_run",
+      "done",
+      "not_run",
+      "done",
+      "not_run",
+      "not_run",
+      "not_run",
+      "done",
+      "done",
+      "not_run",
+      "not_run",
+      "not_run",
+      "not_run",
+      "not_run",
+      "done",
+      "done",
+      "done",
+      "not_run"
+    ]
+  },
+  "throwaway": {
+    "name": "g9-smoke-9f7aed70",
+    "create": 200,
+    "id": "83f8bc7ce5dc430f8ed1cc4b87fdc404",
+    "upload": 200,
+    "docs": [
+      {
+        "chunk_count": 0,
+        "chunk_method": "general",
+        "create_date": "2026-11-21 10:20:00",
+        "create_time": 1795256400590,
+        "created_by": "18ae692a25c011f0b40b0242ac140007",
+        "dataset_id": "83f8bc7ce5dc430f8ed1cc4b87fdc404",
+        "id": "2daa375f18fc48bcab0610e07e01795b",
+        "ingestion_status": "UNSTART",
+        "latest_ingestion_event": null,
+        "location": "g9.txt",
+        "meta_fields": {},
+        "name": "g9.txt",
+        "nickname": "Joe",
+        "parser_config": {
+          "Extractor:AutoExtractDefault": {
+            "keywords": {
+              "top_n": 0
+            },
+            "llm_id": "1cf6ecad1ad44b63bcb27cc5ff033f37",
+            "metadata": {
+              "built_in_metadata": [],
+              "enabled": false,
+              "metadata": []
+            },
+            "questions": {
+              "top_n": 0
+            },
+            "summary": {
+              "enabled": false
+            },
+            "tags": {
+              "tag_file_id": "",
+              "top_n": 0
+            }
+          },
+          "File": {},
+          "GeneralChunker:SixApplesFall": {
+            "children_delimiters": [],
+            "chunk_token_size": 512,
+            "delimiters": [
+              "\n",
+              "!",
+              "?",
+              ";",
+              "\u3002",
+              "\uff1b",
+              "\uff01",
+              "\uff1f"
+            ],
+            "image_context_size": 0,
+            "overlapped_percent": 0,
+            "parent_child": {
+              "children_delimiter": "\n",
+              "use_parent_child": false
+            },
+            "table_context_size": 0
+          },
+          "Parser:HipSignsRhyme": {
+            "doc": {
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "doc"
+              ]
+            },
+            "docx": {
+              "flatten_media_to_text": false,
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "docx"
+              ],
+              "vlm": {}
+            },
+            "email": {
+              "fields": [
+                "from",
+                "to",
+                "cc",
+                "bcc",
+                "date",
+                "subject",
+                "body",
+                "attachments"
+              ],
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "eml",
+                "msg"
+              ]
+            },
+            "enable_vision_enhancement": false,
+            "html": {
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "htm",
+                "html"
+              ]
+            },
+            "image": {
+              "ocr_enabled": true,
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "bmp",
+                "gif",
+                "jpeg",
+                "jpg",
+                "png",
+                "svg",
+                "tif",
+                "tiff",
+                "webp"
+              ]
+            },
+            "markdown": {
+              "flatten_media_to_text": false,
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "md",
+                "markdown",
+                "mdx"
+              ],
+              "vlm": {}
+            },
+            "pdf": {
+              "flatten_media_to_text": false,
+              "pages": [
+                [
+                  1,
+                  100000
+                ]
+              ],
+              "parse_method": "DeepDOC",
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "pdf"
+              ],
+              "vlm": {}
+            },
+            "spreadsheet": {
+              "flatten_media_to_text": false,
+              "parse_method": "DeepDOC",
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "xls",
+                "xlsx",
+                "csv"
+              ],
+              "vlm": {}
+            },
+            "text&code": {
+              "preprocess": [
+                "main_content"
+              ],
+              "suffix": [
+                "txt",
+                "py",
+                "js",
+                "java",
+                "c",
+                "cpp",
+                "h",
+                "php",
+                "go",
+                "ts",
+                "sh",
+                "cs",
+                "kt",
+                "sql"
+              ]
+            },
+            "vlm": {
+              "llm_id": ""
+            }
+          },
+          "Tokenizer:LegalReadersDecide": {
+            "fields": "text",
+            "filename_embd_weight": 0.1,
+            "search_method": [
+              "embedding",
+              "full_text"
+            ]
+          }
+        },
+        "parser_id": "general",
+        "pipeline_id": "",
+        "pipeline_name": "",
+        "pipeline_version_id": "",
+        "process_begin_at": "",
+        "process_duration": 0,
+        "progress": 0,
+        "progress_msg": "",
+        "size": 15,
+        "status": "1",
+        "suffix": "txt",
+        "thumbnail": "",
+        "token_count": 0,
+        "type": "doc",
+        "update_date": "2026-11-21 10:20:00",
+        "update_time": 1795256400590
+      }
+    ],
+    "keys_present": [
+      false
+    ],
+    "delete": {
+      "code": 0,
+      "message": "success",
+      "data": {
+        "errors": [],
+        "success_count": 1
+      }
+    }
+  }
+}
