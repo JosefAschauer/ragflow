@@ -4205,6 +4205,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Prod finding: prod's `get_coverage` has no `accessible` check, so the resolver would reveal another tenant's
       dataset domain. Prod adds the check with its side of the fix.
     - Sent to prod for its answer before the lab implements.
+    - Prod's answer (2026-11-21): the contract change and the `accessible` check go to the operator for a ruling. Prod
+      verifies F4 itself before the ruling. The lab holds code until prod confirms. If accepted, prod folds RC-237 (a)
+      and (b) into its side.
   - Found by the design review, pre-existing, Low; filed as RC-237.
 - **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
   the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**

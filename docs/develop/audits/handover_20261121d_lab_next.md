@@ -27,7 +27,8 @@ register.
 
 ## Next units
 
-1. **RC-233 implementation**, after prod accepts the contract:
+1. **RC-233 implementation**, on hold: prod has passed the contract to the operator for a ruling (prod message
+   2026-11-21). Start only after prod confirms.
    - create a worktree `/home/jo/rf/ragflow_go-rc233` and run `codegraph init` in it;
    - load `production-change`;
    - pins G1-G11 and W1-W8, each mutation-tested;
