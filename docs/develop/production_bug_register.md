@@ -3983,6 +3983,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     notice, while the web client shows the revised one.
   - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
   - Production status: open. Lab: open.
+  - Ownership (prod session's position 2026-11-21; the operator has not ruled): prod writes the design, because the
+    fix sits in prod code. Prod sends the design to the lab for review, and the lab vendors the fix. It is queued after
+    RC-231.
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
@@ -4000,6 +4003,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab 2026-11-20 (W6 f2 U3): the corpus gaps page adds 25 keys that are en only (`knowledgeDetails.corpusGaps`,
     `corpusGapsTip` and `corpusGapsPage.*`), so the ratchet is now 83. Prod's page hardcodes English, and its zh has
     no `corpusGaps*` keys.
+  - Ownership (prod session's position 2026-11-21; the operator has not ruled): prod translates the 58 fork-form keys
+    and the 13 `parserLabel.*` keys into zh in its own locale files and messages the lab when they are committed. The
+    lab then ports those values and shrinks the ratchet. The lab translates its 25 `corpusGaps*` keys itself. In
+    prod's queue the work comes after RC-232b and RC-229.
 - **RC-232 (fork, prod; split into RC-232a and RC-232b, severities there: with references off, an answer ends in a
   long ascending run of citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
   - Where: see RC-232a and RC-232b. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`,
@@ -4118,6 +4125,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The RC-144 guard cannot fire: the claim-plus-run unit is not verbatim periodic. Rule G2 ("no upper limit") is
     deliberate (`a514e1c09`).
   - Production status: open. Next is a design (an index-coverage signal), then sol r1 and the operator's OK.
+    2026-11-21: the operator chose (a'), the invariant 162 RFC on RC-236's narrowed candidate. Prod is drafting it
+    (see RC-236).
   - Lab: not checked.
 - **RC-236 (fork, prod, pre-existing, Low: invariant 162 bookmark anchoring fails when a publisher's bookmarks
   paraphrase the printed headings; found 2026-11-21 by the ragflow_p1 session during RC-232b, fork `c97dba575`, record
@@ -4163,6 +4172,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Pending the operator's decision, a post-hoc narrowed candidate: W-shape, plus layout boundaries in flat-outline
       documents only, used only to refine segments that already resolve today. E1 package 705 → 181; the specimen's
       run 570 → 15 members.
+  - Update 2026-11-21 (prod message): the operator chose (a'), one invariant 162 RFC on the narrowed candidate. Prod
+    is drafting it and will send the path to the lab after sol reviews it.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
