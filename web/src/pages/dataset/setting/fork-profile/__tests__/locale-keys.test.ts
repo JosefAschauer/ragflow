@@ -45,7 +45,8 @@ const resolvesIn = (locale: any) => (fullKey: string) =>
 const inEn = resolvesIn(en);
 const inZh = resolvesIn(zh);
 
-const KEY = `'([A-Za-z0-9_.]+)'`;
+// A key in single, double or back quotes; a template with `${}` never matches.
+const KEY = `['"\`]([A-Za-z0-9_.]+)['"\`]`;
 
 // The fork dataset settings form (setting/fork-profile), the fork document
 // dialogs (dataset/dataset/fork-profile) and the corpus gaps page
@@ -90,7 +91,7 @@ const translatedKeys = (source: string) => {
     }
   }
   for (const m of source.matchAll(
-    /(?<!\bkey: )(['"])((?:knowledgeConfiguration|knowledgeDetails)\.[A-Za-z0-9_.]+)\1/g,
+    /(?<!\bkey: )(['"`])((?:knowledgeConfiguration|knowledgeDetails)\.[A-Za-z0-9_.]+)\1/g,
   )) {
     wanted.push(m[2]);
   }
