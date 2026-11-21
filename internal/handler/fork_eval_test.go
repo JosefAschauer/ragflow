@@ -63,7 +63,7 @@ func (d fakeDatasets) Dataset(_ context.Context, id string) (string, bool, error
 	return t, ok, nil
 }
 
-// fakeEvalMaps offers the maps tcm and music; with err, Get fails and the
+// fakeEvalMaps offers the maps tcm and music; with err, Await fails and the
 // cache is empty.
 type fakeEvalMaps struct{ err error }
 
@@ -71,7 +71,7 @@ func evalSymbolMaps() *route.SymbolMaps {
 	return &route.SymbolMaps{Available: []string{"tcm", "music"}, KnownDomains: []string{"tcm", "music"}}
 }
 
-func (m fakeEvalMaps) Get(context.Context) (*route.SymbolMaps, error) {
+func (m fakeEvalMaps) Await(context.Context) (*route.SymbolMaps, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
@@ -88,15 +88,15 @@ func (m fakeEvalMaps) Cached() *route.SymbolMaps {
 func (fakeEvalMaps) RefreshAsync() {}
 
 // countingMaps counts every call; its cache is empty until a refresh fills
-// it (fill) and Get fails.
+// it (fill) and Await fails.
 type countingMaps struct {
-	gets, cached, refreshes atomic.Int64
-	fill                    bool
-	filled                  atomic.Bool
+	awaits, cached, refreshes atomic.Int64
+	fill                      bool
+	filled                    atomic.Bool
 }
 
-func (m *countingMaps) Get(context.Context) (*route.SymbolMaps, error) {
-	m.gets.Add(1)
+func (m *countingMaps) Await(context.Context) (*route.SymbolMaps, error) {
+	m.awaits.Add(1)
 	return nil, &route.Error{Lab: route.FailStart}
 }
 
@@ -465,7 +465,7 @@ func TestGetCoverageAutoProbe(t *testing.T) {
 	if data["status"] != "done" || data["symbol_map"] != "tcm" || maps.refreshes.Load() != 1 {
 		t.Errorf("G6 filled (%d refreshes): %s", maps.refreshes.Load(), raw)
 	}
-	// G6b: misses never call Get.
+	// G6b: misses never wait on the probe (Await).
 	maps = &countingMaps{}
 	env.h.Maps = maps
 	for i := 0; i < 2; i++ {
@@ -473,8 +473,8 @@ func TestGetCoverageAutoProbe(t *testing.T) {
 			t.Errorf("G6b miss %d: %s", i, raw)
 		}
 	}
-	if maps.gets.Load() != 0 || maps.refreshes.Load() != 2 {
-		t.Errorf("G6b: %d Get calls (want 0), %d refreshes (want 2)", maps.gets.Load(), maps.refreshes.Load())
+	if maps.awaits.Load() != 0 || maps.refreshes.Load() != 2 {
+		t.Errorf("G6b: %d Await calls (want 0), %d refreshes (want 2)", maps.awaits.Load(), maps.refreshes.Load())
 	}
 }
 
@@ -586,7 +586,7 @@ func TestGetCoverageNamed(t *testing.T) {
 			t.Errorf("G9 named tcm with Maps %T: %s", m, raw)
 		}
 	}
-	if n := maps.gets.Load() + maps.cached.Load() + maps.refreshes.Load() + detects.Load(); n != 0 {
+	if n := maps.awaits.Load() + maps.cached.Load() + maps.refreshes.Load() + detects.Load(); n != 0 {
 		t.Errorf("G9: a named read made %d Maps or Detect calls", n)
 	}
 }
@@ -881,12 +881,13 @@ func (p *probeCaller) CallGeneration(_ context.Context, request []byte) ([]byte,
 
 // R-j through the handler: with a valid cache a start for a new key while a
 // job holds the only probe worker answers running and makes no probe call;
-// with an empty cache a busy pool is retried (1 s, 2 s) inside the 30 s R2
-// deadline and the job starts.
+// with an empty cache a busy pool is retried (1 s, 2 s) in the detached fetch,
+// within its RefreshBudget (RC-237 (c)), and the job starts.
 func TestStartCoverageProbeCache(t *testing.T) {
 	env := newEvalEnv(t)
 	caller := &probeCaller{}
-	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 }}
+	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 },
+		RefreshBudget: time.Hour}
 	for _, user := range []string{"user-1", "user-2"} {
 		if code, _, data, raw := env.call(t, "POST", "/datasets/kb-1/coverage", user, `{"symbol_map": "tcm"}`); code != 0 ||
 			data["status"] != "running" {
@@ -902,7 +903,7 @@ func TestStartCoverageProbeCache(t *testing.T) {
 	var sleeps []time.Duration
 	var deadline time.Duration
 	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 },
-		Sleep: func(ctx context.Context, d time.Duration) error {
+		RefreshBudget: time.Hour, Sleep: func(ctx context.Context, d time.Duration) error {
 			sleeps = append(sleeps, d)
 			if until, ok := ctx.Deadline(); ok {
 				deadline = time.Until(until)
@@ -912,9 +913,113 @@ func TestStartCoverageProbeCache(t *testing.T) {
 	if code, _, _, raw := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{"symbol_map": "tcm"}`); code != 0 {
 		t.Fatalf("%s", raw)
 	}
-	if len(sleeps) != 2 || sleeps[0] != time.Second || sleeps[1] != 2*time.Second || deadline < 29*time.Second ||
-		deadline > 30*time.Second || len(env.jobs.coverage) != 1 {
-		t.Errorf("busy retries %v within %v, jobs %v", sleeps, deadline, env.jobs.coverage)
+	if len(sleeps) != 2 || sleeps[0] != time.Second || sleeps[1] != 2*time.Second || deadline < 59*time.Minute ||
+		deadline > time.Hour || len(env.jobs.coverage) != 1 {
+		t.Errorf("busy retries %v within %v (want RefreshBudget), jobs %v", sleeps, deadline, env.jobs.coverage)
+	}
+}
+
+// heldProbe answers symbol_maps for generation 1 once release is closed; each
+// call first sends its context to entered.
+type heldProbe struct {
+	entered chan context.Context
+	release chan struct{}
+}
+
+func (h *heldProbe) Call(ctx context.Context, request []byte) ([]byte, error) {
+	answer, _, err := h.CallGeneration(ctx, request)
+	return answer, err
+}
+
+func (h *heldProbe) CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error) {
+	h.entered <- ctx
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return nil, 0, worker.ErrStopped
+	}
+	var frame struct {
+		RequestID string `json:"request_id"`
+	}
+	_ = json.Unmarshal(request, &frame)
+	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
+		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+}
+
+// RC-237 (c) H1: a request that ends while R2 waits for symbol_maps answers
+// not ready and starts no job, and never ends the probe call (ending it would
+// kill the probe pool's only worker); the call then fills the cache.
+func TestStartCoverageRequestEndNeverEndsTheProbeCall(t *testing.T) {
+	env := newEvalEnv(t)
+	probe := &heldProbe{entered: make(chan context.Context, 2), release: make(chan struct{})}
+	cache := &route.SymbolMapsCache{Probe: &route.Probe{Pool: probe}, Generation: func() uint64 { return 1 },
+		RefreshBudget: time.Hour}
+	env.h.Maps = cache
+	reqCtx, cancelReq := context.WithCancel(context.Background())
+	req := httptest.NewRequest("POST", "/datasets/kb-1/coverage", strings.NewReader(`{"symbol_map": "tcm"}`)).
+		WithContext(reqCtx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User", "user-1")
+	w := httptest.NewRecorder()
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		env.engine.ServeHTTP(w, req)
+	}()
+	var probeCtx context.Context
+	select {
+	case probeCtx = <-probe.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("R2 made no probe call")
+	}
+	cancelReq()
+	select {
+	case <-served:
+	case <-time.After(10 * time.Second):
+		t.Fatal("R2 did not answer after its request ended")
+	}
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	if answer["code"] != float64(102) || answer["message"] != refuseNotReady || len(env.jobs.coverage) != 0 {
+		t.Fatalf("R2 after its request ended: %s, jobs %v", w.Body.String(), env.jobs.coverage)
+	}
+	if probeCtx.Err() != nil {
+		t.Fatal("the request's end ended the probe call")
+	}
+	close(probe.release)
+	deadline := time.Now().Add(10 * time.Second)
+	for cache.Cached() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the detached fetch did not fill the cache")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// deadlineMaps records the context R2 waits under.
+type deadlineMaps struct {
+	fakeEvalMaps
+	deadline time.Time
+	set      bool
+}
+
+func (m *deadlineMaps) Await(ctx context.Context) (*route.SymbolMaps, error) {
+	m.deadline, m.set = ctx.Deadline()
+	return evalSymbolMaps(), nil
+}
+
+// RC-237 (c) H3: R2 waits at most forkEvalMapsDeadline (R-i: R2 never hangs
+// past its request deadline, though the fetch runs within the longer probe
+// start-up budget).
+func TestStartCoverageWaitIsBounded(t *testing.T) {
+	env := newEvalEnv(t)
+	maps := &deadlineMaps{}
+	env.h.Maps = maps
+	if code, _, _, raw := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{"symbol_map": "tcm"}`); code != 0 {
+		t.Fatalf("%s", raw)
+	}
+	if left := time.Until(maps.deadline); !maps.set || left > forkEvalMapsDeadline || left < forkEvalMapsDeadline-time.Second {
+		t.Fatalf("R2 waited under deadline %v (set %v), want %v", left, maps.set, forkEvalMapsDeadline)
 	}
 }
 

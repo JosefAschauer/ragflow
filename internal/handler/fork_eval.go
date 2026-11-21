@@ -27,7 +27,8 @@ const (
 	refuseNotReady  = "lab refused fork_probe: probe workers not ready"
 )
 
-// forkEvalMapsDeadline bounds R2's symbol_maps fetch (§3.3a).
+// forkEvalMapsDeadline bounds R2's wait for the symbol_maps answer (§3.3a);
+// the fetch itself runs detached, within the probe start-up budget.
 const forkEvalMapsDeadline = 30 * time.Second
 
 // ForkEvalPermissions is the lab permission checker (Q6, §3.5).
@@ -41,10 +42,11 @@ type ForkEvalDatasets interface {
 }
 
 // ForkEvalMaps is the probe pool's cached symbol_maps answer
-// (route.SymbolMapsCache): Get fetches on a miss (R2), Cached only reads the
-// cache and RefreshAsync fills it in the background (R3).
+// (route.SymbolMapsCache): Await waits within ctx for the background fill on
+// a miss (R2), Cached only reads the cache and RefreshAsync fills it in the
+// background (R3). No request context ever bounds a probe call (RC-237 (c)).
 type ForkEvalMaps interface {
-	Get(ctx context.Context) (*route.SymbolMaps, error)
+	Await(ctx context.Context) (*route.SymbolMaps, error)
 	Cached() *route.SymbolMaps
 	RefreshAsync()
 }
@@ -246,7 +248,7 @@ func (h *ForkEvalHandler) StartCoverage(c *gin.Context) {
 	v, _ := body.Get("symbol_map")
 	symbolMap := pyvalue.Strip(py.StrOr(v))
 	ctx, cancel := context.WithTimeout(c.Request.Context(), forkEvalMapsDeadline)
-	maps, err := h.Maps.Get(ctx)
+	maps, err := h.Maps.Await(ctx)
 	cancel()
 	if err != nil {
 		evalError(c, 102, refuseNotReady)

@@ -367,3 +367,220 @@ func TestSymbolMapsCacheRefreshAfterFailure(t *testing.T) {
 		t.Fatalf("second refresh: cached %v, %d probe calls (want 2)", cache.Cached(), caller.calls.Load())
 	}
 }
+
+// ---------------------------------------------------------------- RC-237 (c): Await
+
+// awaitAsync runs Await in a goroutine; its result arrives on the channel.
+type awaitResult struct {
+	maps *SymbolMaps
+	err  error
+}
+
+func awaitAsync(ctx context.Context, cache *SymbolMapsCache) chan awaitResult {
+	out := make(chan awaitResult, 1)
+	go func() {
+		maps, err := cache.Await(ctx)
+		out <- awaitResult{maps, err}
+	}()
+	return out
+}
+
+func receiveAwait(t *testing.T, out chan awaitResult) awaitResult {
+	t.Helper()
+	select {
+	case r := <-out:
+		return r
+	case <-time.After(10 * time.Second):
+		t.Fatal("Await did not answer")
+		return awaitResult{}
+	}
+}
+
+func waitCached(t *testing.T, cache *SymbolMapsCache) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for cache.Cached() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the cache was not filled")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func heldCache(caller *heldCaller) *SymbolMapsCache {
+	return &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }, RefreshBudget: time.Hour}
+}
+
+// P1, P2: a hit makes no probe call and starts no refresh; a miss waits for
+// the refresh, which fills the cache.
+func TestSymbolMapsCacheAwaitHitAndMiss(t *testing.T) {
+	caller := &mapsCaller{}
+	caller.gen.Store(1)
+	cache := mapsCache(caller)
+	cache.RefreshBudget = time.Hour
+	maps, err := cache.Await(context.Background())
+	if err != nil || maps == nil || caller.calls.Load() != 1 || cache.Cached() == nil {
+		t.Fatalf("miss: %v %v, %d probe calls", maps, err, caller.calls.Load())
+	}
+	maps, err = cache.Await(context.Background())
+	if err != nil || maps == nil || caller.calls.Load() != 1 || cache.inFlight() != nil {
+		t.Fatalf("hit: %v %v, %d probe calls, in flight %v", maps, err, caller.calls.Load(), cache.inFlight())
+	}
+}
+
+// P3: the caller's end never ends the probe call; the call then fills the
+// cache.
+func TestSymbolMapsCacheAwaitCallerEndKeepsTheCall(t *testing.T) {
+	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	cache := heldCache(caller)
+	ctx, cancel := context.WithCancel(context.Background())
+	out := awaitAsync(ctx, cache)
+	probeCtx := receiveCtx(t, caller.entered)
+	cancel()
+	if r := receiveAwait(t, out); r.maps != nil || !errors.Is(r.err, context.Canceled) {
+		t.Fatalf("Await after its caller ended: %v %v", r.maps, r.err)
+	}
+	if probeCtx.Err() != nil {
+		t.Fatal("the caller's end ended the probe call")
+	}
+	close(caller.release)
+	waitCached(t, cache)
+}
+
+// P4: the caller's deadline bounds the wait only; the fetch fills the cache
+// after it.
+func TestSymbolMapsCacheAwaitDeadlineBoundsTheWait(t *testing.T) {
+	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	cache := heldCache(caller)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	out := awaitAsync(ctx, cache)
+	probeCtx := receiveCtx(t, caller.entered)
+	if r := receiveAwait(t, out); r.maps != nil || !errors.Is(r.err, context.DeadlineExceeded) {
+		t.Fatalf("Await past its deadline: %v %v", r.maps, r.err)
+	}
+	if until, ok := probeCtx.Deadline(); !ok || time.Until(until) < 59*time.Minute || probeCtx.Err() != nil {
+		t.Fatalf("the probe call's deadline %v (set %v, err %v), want RefreshBudget", until, ok, probeCtx.Err())
+	}
+	close(caller.release)
+	waitCached(t, cache)
+}
+
+// P5: a failed refresh answers ErrMapsNotReady at once; the next Await starts
+// a new refresh.
+func TestSymbolMapsCacheAwaitFailedRefresh(t *testing.T) {
+	caller := &mapsCaller{err: worker.ErrNotStarted}
+	caller.gen.Store(1)
+	cache := mapsCache(caller)
+	cache.RefreshBudget = time.Hour
+	for i := 1; i <= 2; i++ {
+		if maps, err := cache.Await(context.Background()); maps != nil || !errors.Is(err, ErrMapsNotReady) ||
+			caller.calls.Load() != int64(i) {
+			t.Fatalf("Await %d: %v %v, %d probe calls", i, maps, err, caller.calls.Load())
+		}
+	}
+}
+
+// joinWhileHeld runs one Await to its end while the flight's probe call is
+// held (the cache cannot fill meanwhile, so it cannot take the hit path): it
+// must time out waiting, having started no probe call of its own.
+func joinWhileHeld(t *testing.T, cache *SymbolMapsCache, caller *heldCaller, flight chan struct{}) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if maps, err := cache.Await(ctx); maps != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a joining Await while the flight is held: %v %v", maps, err)
+	}
+	select {
+	case <-caller.entered:
+		t.Fatal("a joining Await started its own probe call")
+	default:
+	}
+	if n := caller.calls.Load(); n != 1 || cache.inFlight() != flight {
+		t.Fatalf("%d probe calls while the flight is held (want 1); same flight %v", n, cache.inFlight() == flight)
+	}
+}
+
+// P6: a second waiting caller joins the first one's refresh.
+func TestSymbolMapsCacheAwaitSingleFlight(t *testing.T) {
+	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	cache := heldCache(caller)
+	first := awaitAsync(context.Background(), cache)
+	receiveCtx(t, caller.entered)
+	joinWhileHeld(t, cache, caller, cache.inFlight())
+	close(caller.release)
+	if r := receiveAwait(t, first); r.maps == nil || r.err != nil || caller.calls.Load() != 1 {
+		t.Fatalf("first caller: %v %v, %d probe calls (want 1)", r.maps, r.err, caller.calls.Load())
+	}
+}
+
+// P6b: Await joins RefreshAsync's refresh (R2 and R3 share one flight).
+func TestSymbolMapsCacheAwaitJoinsRefreshAsync(t *testing.T) {
+	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	cache := heldCache(caller)
+	cache.RefreshAsync()
+	done := cache.inFlight()
+	receiveCtx(t, caller.entered)
+	joinWhileHeld(t, cache, caller, done)
+	close(caller.release)
+	waitClosed(t, done, "the refresh")
+	if cache.Cached() == nil || caller.calls.Load() != 1 {
+		t.Fatalf("after the shared refresh: cached %v, %d probe calls (want 1)", cache.Cached(), caller.calls.Load())
+	}
+}
+
+// P7: RefreshBudget 0 answers ErrMapsNotReady at once without a probe call.
+func TestSymbolMapsCacheAwaitZeroBudget(t *testing.T) {
+	caller := &mapsCaller{}
+	caller.gen.Store(1)
+	if maps, err := mapsCache(caller).Await(context.Background()); maps != nil || !errors.Is(err, ErrMapsNotReady) ||
+		caller.calls.Load() != 0 {
+		t.Fatalf("zero budget: %v %v, %d probe calls", maps, err, caller.calls.Load())
+	}
+}
+
+// P8: a refresh whose answer is no longer the current generation's answers
+// ErrMapsNotReady, without a retry.
+func TestSymbolMapsCacheAwaitStaleGeneration(t *testing.T) {
+	caller := &mapsCaller{tag: func(int64) uint64 { return 1 }}
+	caller.gen.Store(2)
+	cache := mapsCache(caller)
+	cache.RefreshBudget = time.Hour
+	if maps, err := cache.Await(context.Background()); maps != nil || !errors.Is(err, ErrMapsNotReady) ||
+		caller.calls.Load() != 1 {
+		t.Fatalf("stale generation: %v %v, %d probe calls", maps, err, caller.calls.Load())
+	}
+}
+
+// P9: when the caller ends while its refresh is still held, a cache filled
+// meanwhile (the job gate's Get) is the answer.
+func TestSymbolMapsCacheAwaitServesACacheFilledMeanwhile(t *testing.T) {
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	var first atomic.Bool
+	caller := &mapsCaller{}
+	caller.gen.Store(1)
+	caller.during = func() {
+		if first.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	}
+	defer close(release)
+	cache := mapsCache(caller)
+	cache.RefreshBudget = time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
+	out := awaitAsync(ctx, cache)
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresh made no probe call")
+	}
+	if _, err := cache.Get(context.Background()); err != nil {
+		t.Fatalf("the gate's Get: %v", err)
+	}
+	cancel()
+	if r := receiveAwait(t, out); r.maps == nil || r.err != nil {
+		t.Fatalf("Await after its caller ended with a filled cache: %v %v", r.maps, r.err)
+	}
+}
