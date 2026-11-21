@@ -48,8 +48,6 @@ func TestHasActiveIngestionTasksCountsInFlightEnrichment(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// A bare service: NewDocumentService binds the package-global
-			// knowledge_compile publisher to this test's database for good.
 			svc := &DocumentService{ingestionTaskDAO: dao.NewIngestionTaskDAO(), taskDAO: dao.NewTaskDAO()}
 			got, err := svc.HasActiveIngestionTasks(t.Context(), "kb1")
 			if tc.err {

@@ -11,7 +11,6 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
-	"ragflow/internal/ingestion/knowledge_compile"
 	"ragflow/internal/mcp"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
@@ -62,14 +61,6 @@ func (f *recordingDatasetService) GetDataset(_ context.Context, datasetID string
 	return map[string]interface{}{"name": "dataset-" + datasetID}, common.CodeSuccess, nil
 }
 
-// isolateKnowledgeCompilePublisher restores the process-wide publisher that the
-// success path installs through document.NewDocumentService.
-func isolateKnowledgeCompilePublisher(t *testing.T) {
-	t.Helper()
-	prev := knowledge_compile.DefaultPublisher()
-	t.Cleanup(func() { knowledge_compile.SetScheduler(prev) })
-}
-
 func TestMCPRetrievalUsesFixedWindowAndForwardsPagination(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -91,7 +82,6 @@ func TestMCPRetrievalUsesFixedWindowAndForwardsPagination(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			isolateKnowledgeCompilePublisher(t)
 			probe := &recordingDatasetService{}
 
 			result, err := mcpRetrieval(permission.WithIdentity(t.Context(), "user-1", ""), probe, mcp.RetrievalRequest{
@@ -195,7 +185,6 @@ func TestMCPRetrievalRejectsOutOfWindowBeforeAnyDownstreamCall(t *testing.T) {
 }
 
 func TestMCPRetrievalPropagatesSearchError(t *testing.T) {
-	isolateKnowledgeCompilePublisher(t)
 	sentinel := errors.New("search exploded")
 	probe := &recordingDatasetService{searchErr: sentinel}
 

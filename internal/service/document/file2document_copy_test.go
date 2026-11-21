@@ -79,8 +79,6 @@ func newLinkFixture(t *testing.T, kbs ...string) *linkFixture {
 			t.Fatal(err)
 		}
 	}
-	// Not NewFile2DocumentService: NewDocumentService binds the process-wide
-	// knowledge_compile publisher to this test's database.
 	f.svc = &File2DocumentService{
 		fileDAO:          dao.NewFileDAO(),
 		file2DocumentDAO: dao.NewFile2DocumentDAO(),
