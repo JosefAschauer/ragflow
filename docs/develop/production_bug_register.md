@@ -4011,6 +4011,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     fork-form keys plus the 4 G9 `artifactGrouping*` keys, which prod zh lacks as well. Lab web is not redeployed
     yet. Prod's zh pass also takes the 4 `artifactGrouping*` keys (prod ack 2026-11-21), so it covers 62 keys plus
     the 13 `parserLabel.*` keys. The lab's remaining part is porting prod's zh values.
+  - Production status 2026-11-21: FIXED and DEPLOYED (prod message).
+    - Fork `ef9e210d8`. It covers the 62 keys, the `artifactGrouping` label and all 15 `parserLabel.*` keys; en has 15,
+      not 13 (`general` and `one` included).
+    - Web build in `ragflow_test` at `b94091fe0`; record commit `a255681a9`. No browser check.
+  - Lab: FIXED and DEPLOYED 2026-11-21 (merge `5262982b4`, web `dist-5262982b4`, record
+    `audits/rc231_zh_port_20261121/`).
+    - Prod's values ported verbatim. The one omission is `knowledgeDetails.artifactGrouping`, which lab en lacks and no
+      lab source uses.
+    - Lab-only keys translated by the lab: 9 `forkRunRefusal*`/`forkUnavailable*` keys, 2 `forkParserSettings*` keys
+      and `knowledgeDetails.applyVisionRagSettings`. Prod has no counterpart.
+    - The `ZH_UNTRANSLATED` ratchet is replaced by "every key resolves in zh". The scan also reads full-key literals
+      (any quote style), three extra files, and the chunk-method labels from `ForkChunkMethods`.
+    - Sol: 2 rounds, SHIP WITH FIXES, applied. zh browser smoke 4/4.
+  - Latent, both trees, Low: `parsing-card.tsx` `PopoverContent` is exported but never rendered.
+    - It called `t('processDuration')` without its `knowledgeDetails.` prefix (upstream #7241). Fixed as a guard in
+      both trees.
+    - It builds `knowledgeDetails.runningStatus${run}`, which gives `runningStatusQUEUED` for a queued document, while
+      the locales have `runningStatusQueued` (lab sol r1 F4). Open, latent; it matters only if an upstream merge renders
+      the popover again.
 - **RC-232 (fork, prod; split into RC-232a and RC-232b, severities there: with references off, an answer ends in a
   long ascending run of citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
   - Where: see RC-232a and RC-232b. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`,
@@ -4280,6 +4299,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: carry `symbol_domain` over on a method switch, the same way as the vision keys. Whether to widen
     `VISION_PARSER_CONFIG_KEYS` or add a separate carry-over set is a design choice; the lab follows prod.
   - Production status: open, candidate. Lab: open, candidate (port prod's fix).
+- **RC-240 (fork web, prod + lab, pre-existing, Medium (visible, cosmetic): the GraphRAG effective-limits lines show
+  raw `{name}` placeholders; found 2026-11-21 by the lab sol review of the RC-231 port, r1 F3):**
+  - Where: en and zh `knowledgeConfiguration.graphRagEffectiveLimits{Context,Tokens,Concurrency,Ceilings}`.
+    - lab: `web/src/locales/en.ts:766-777`; prod: the same keys (`ef9e210d8` `en.ts:1037-1038`, and its zh port).
+    - Rendered by `graph-rag-form-fields.tsx` (lab `:580-615`), which passes the values as `t()` options.
+  - Bug: the strings use single braces (`{mode}`, `{completion}`, …). i18next interpolates `{{name}}`, and
+    `locales/config.ts` sets only `escapeValue`, so the dataset settings page shows e.g. "Context ({mode}): configured
+    {configured}, …" literally whenever the effective-limits block is shown.
+  - Fix direction: switch the 4 strings to `{{ }}` in every locale that has them, and pin with a real i18next
+    interpolation.
+  - Production status: open (sent to prod 2026-11-21).
+  - Lab: FIXED and DEPLOYED 2026-11-21 (web `dist-5262982b4`, merge `5262982b4`), en and zh.
+    - Pin: `setting/fork-profile/__tests__/locale-keys.test.ts` RC-240 block. The mutant that restores a single brace
+      is killed.
+    - Not seen live: the smoke page did not show the block.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

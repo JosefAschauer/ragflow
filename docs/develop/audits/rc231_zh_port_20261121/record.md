@@ -43,6 +43,26 @@ Branch `lab/rc231-zh-port`, worktree `/home/jo/rf/ragflow_go-rc231`.
   - a restored single brace;
   - a misspelled chunk-method template.
 
+## Lab deploy (2026-11-21)
+
+- Merge `5262982b4` into `spike/go-qdrant-rc1`. Web only: Go is unchanged (`a47e41ef`).
+- Build:
+  - `vite build --mode production` with a temporary `deps-dd5208c0` link (lockfile `dd5208c0`).
+  - Output `ragflow-go-lab/web/dist-5262982b4`.
+  - The locale chunks carry `{{chats}}` (en and zh) and the new zh values.
+- `current` → `dist-5262982b4` (rollback: `dist-cb322b026`). `ragflow-go-web-web-1` was recreated.
+- Checks:
+  - `/` 200 and `/api/v1/system/version` 200.
+  - Missing `/chunk/` and `/assets/` files 404.
+  - The served index md5 equals the dist's (`6921503b`).
+  - The web log has 0 error lines.
+- **Browser smoke** (`smoke_zh.py`, output `smoke/`): 4/4 PASS on the music dataset's settings page in zh.
+  - Set `lng` = `zh-Hans`, the lab's zh code, before the app boots. The first attempt used `zh` and fell back to en.
+  - Labels 标题感知检索 and 构件分组 render, and their English labels do not.
+  - No single-brace placeholder is visible.
+  - Limit: the GraphRAG effective-limits block is not on that page, so RC-240 is proven only by the i18next unit pin,
+    not live.
+
 ## Review (sol, 2 rounds)
 
 - **r1: SHIP WITH FIXES.**

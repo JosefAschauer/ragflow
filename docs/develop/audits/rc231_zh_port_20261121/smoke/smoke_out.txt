@@ -1,0 +1,6 @@
+html lang zh-Hans
+PASS page is in zh 
+PASS label 标题感知检索 
+PASS label 构件分组 
+PASS no single-brace placeholder visible 
+FAILS 0

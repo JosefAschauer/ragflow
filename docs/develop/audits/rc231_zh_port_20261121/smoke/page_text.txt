@@ -1,0 +1,186 @@
+首页
+知识库
+聊天
+搜索
+智能体
+记忆
+文件管理
+English
+J
+M
+music
+19 个文件
+43 MB
+创建于 10/07/2026
+文件列表
+检索测试
+日志
+配置
+Artifacts
+语料缺口
+配置
+在这里更新知识库配置，特别是大语言模型和提示词。
+基础信息
+名称
+语言
+English
+头像
+上传
+可以上传 4MB 以内的文件
+描述
+权限
+团队
+Embedding 模型
+jinaai/jina-embeddings-v4
+default
+页面排名
+标签集
+请选择
+选择或切换解析方式
+内置解析模板
+General
+PDF解析器
+Docling
+OCR 语言
+语言模式
+自动（不确定时停止）
+自动（不确定时停止）
+选择语言
+OCR 策略
+自动
+自动
+强制整页 OCR
+不执行 OCR
+元素分组（图片、表格和文本）
+推荐分块大小
+PageIndex
+重叠百分比(%)
+文本分段标识符
+切分位置：
+↵
+（1）
+子文本块用于检索
+图像与表格上下文窗口
+Symbol Domain
+None
+Vision RAG
+Vision Model
+jinaai/jina-embeddings-v4
+Vision Sparse
+Sentence Transformers
+Vision Quantization
+None (float32)
+Vision Token Pool
+None (full tokens)
+Visual Graph
+
+实验环境不支持立即构建：没有索引路由。
+
+Visual Graph Scope
+Dataset (default)
+Visual Graph Align K
+Visual Graph Neighbor K
+Evidence Graph Text K
+Text–Vision Budget
+Visual Cluster Size
+Visual Clusters
+Grounding Harvest
+Sparse Model
+naver/splade-v3-distilbert
+Vision Batch Size
+Vision Page DPI
+Pool Strategy
+Auto
+Pool Max Rows
+Autocrop
+Autocrop Threshold
+Use Toolkit
+Search Stages
+2-stage
+Global Prefetch K
+Candidate K
+Vision Top-K
+Sparse Top-K
+RRF K
+RRF Weights
+Answer Expansion
+Score Threshold
+IoU Threshold
+Snap to Parser Regions
+Patch Percentile
+构件分组
+构件分组 VLM
+62812a38b00c11f1b27127838a5dd4f4
+标题感知检索
+表格转 HTML
+索引模型
+deepseek-V4-Pro
+自动元数据
+设置
+自动关键词提取数
+自动问题提取数
+数据源
+管理与此知识库的数据源链接
+链接数据源
+全局索引
+索引模型
+deepseek-V4-Pro
+提取 Graph
+
+实验环境不支持生成：没有索引路由。
+
+* Entity 类型
+organization
+person
+geo
+event
+category
+方法
+Light
+Light
+General
+提取提示配置
+旧版（兼容）
+旧版（兼容）
+精简
+密集来源预准入拆分
+关闭（兼容）
+关闭（兼容）
+密集
+密集来源 token 预算
+描述合并
+LLM（兼容）
+LLM（兼容）
+确定性
+批量 Chunk Token 大小
+最大输出 token 数
+最大提示 token 数
+最大补充提取轮数
+提取请求限制（RPM）
+并行文档数
+并发提取请求数
+提取请求超时（秒）
+流式接收提取响应
+提取上下文窗口
+提取空闲超时（秒）
+提取系统提示前缀
+Entities 归一化
+Community 报告生成
+使用召回增强 RAPTOR 策略
+
+实验环境不支持生成：没有索引路由。
+
+生成范围
+整库
+单文件
+提示词
+最大 Token 数
+阈值
+聚类方法
+GMM
+AHC
+最大聚类数
+随机种子
+取消
+保存
+查看内置解析模板说明
