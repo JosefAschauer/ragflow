@@ -4197,6 +4197,29 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: Auto asks the server which map it resolves (or remembers the map its own start returned) and reads
     that map's run.
   - Production status: open. Lab: open; U3 ports the page with the fork's behaviour.
+  - Lab 2026-11-21: design r2 at `audits/rc233_auto_view_20261121/design.md` (sol r1 and r2 SHIP WITH FIXES, both
+    applied):
+    - a no-map R3 means Auto, resolved like R2, and the newest-of-any branch is deleted;
+    - the lab's R3 reads the symbol-maps cache only, plus a detached single-flight refresh;
+    - the Auto label comes from its own read.
+    - Prod finding: prod's `get_coverage` has no `accessible` check, so the resolver would reveal another tenant's
+      dataset domain. Prod adds the check with its side of the fix.
+    - Sent to prod for its answer before the lab implements.
+  - Found by the design review, pre-existing, Low; filed as RC-237.
+- **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
+  the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**
+  - (a) Stale text, prod + lab. The zero-candidate refusal says "name the dataset after a map" (prod
+    `rag/utils/corpus_coverage.py:79`, lab `internal/forkeval/symbols/symbols.go:142`), but dataset-name matching was
+    removed on 2026-07-17 (prod `api/db/services/vision_pipeline.py:128`). Following that advice resolves nothing.
+  - (b) Wrong cause, prod + lab. A document-meta read error in domain detection returns no domains (lab
+    `symbols.go:72-75`), so the user gets the configuration advice of (a) while the cause is a database error.
+  - (c) Lab only. R2's `Maps.Get` runs in the request context with a 30 s deadline (`internal/handler/fork_eval.go:243`).
+    A cancelled or late start can expire mid-call and kill the only probe worker (`internal/forkquery/worker/
+    process.go:243-300`). It is rare, because R2 runs only on a click.
+  - Fix direction: (a) drop the name clause; (b) answer a distinct refusal on a detection read error; (c) fetch the
+    maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
+    reuse.
+  - Production status: open ((a) and (b)). Lab: open.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
