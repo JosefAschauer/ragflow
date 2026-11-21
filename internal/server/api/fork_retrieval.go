@@ -206,6 +206,9 @@ func startForkRetrieval(cfg *config.Config) (handler *route.Handler, gw *forkGat
 	// probe worker that never becomes ready does not fail the start; each use
 	// gates on it (wp9_design.md §3.3a).
 	var probe *forkProbe
+	// cancelProbeLifetime ends the symbol_maps cache's background refresh
+	// before the probe pool stops.
+	cancelProbeLifetime := func() {}
 	if sidecar.Probe.Enabled() {
 		probeConfig := forkProbePoolConfig(sidecar, port)
 		probePool, err := worker.NewPool(probeConfig)
@@ -215,12 +218,15 @@ func startForkRetrieval(cfg *config.Config) (handler *route.Handler, gw *forkGat
 			return nil, nil, nil, fmt.Errorf("fork probe: %w", err)
 		}
 		probePool.Start()
+		var lifetime context.Context
+		lifetime, cancelProbeLifetime = context.WithCancel(context.Background())
 		client := &route.Probe{Pool: probePool}
 		probe = &forkProbe{pool: probePool, client: client, timeout: sidecar.Probe.Timeout,
 			shell: &route.Shell{Store: route.DBStore{DB: dao.DB}, Worker: route.PoolWorker{Pool: probePool},
 				Delegations: registry, Catalog: catalog, Endpoints: forkEndpoints(sidecar.Probe.Endpoints),
 				Timeout: sidecar.Probe.Timeout, Probe: true},
-			maps: &route.SymbolMapsCache{Probe: client, Generation: probePool.Generation}}
+			maps: &route.SymbolMapsCache{Probe: client, Generation: probePool.Generation, Lifetime: lifetime,
+				RefreshBudget: sidecar.Probe.StartupBudget}}
 		common.Info("fork probe workers started", zap.Int("workers", sidecar.Probe.Workers))
 	}
 	routeHandler := &route.Handler{Shell: shell, Auth: route.DBStore{DB: dao.DB},
@@ -231,6 +237,7 @@ func startForkRetrieval(cfg *config.Config) (handler *route.Handler, gw *forkGat
 	// Order (plan v3 B5): the API server has stopped accepting requests; the
 	// workers end (in-flight retrievals are cut), then the gateway.
 	stop = func() {
+		cancelProbeLifetime()
 		if probe != nil {
 			probe.pool.Stop()
 		}

@@ -44,9 +44,14 @@ export interface CoverageResult {
   buckets?: CoverageBuckets;
   vocabulary_gaps?: Record<string, string[]>;
   failed_queries?: number;
+  // A read without a map when Auto resolves no map: the server's reason.
+  auto_error?: string;
+  // False only while the server's map list is not ready yet (transient).
+  auto_ready?: boolean;
 }
 
 export const CorpusCoverageKeys = {
+  dataset: (datasetId: string) => ['corpusCoverage', datasetId] as const,
   coverage: (datasetId: string, symbolMap: string) =>
     ['corpusCoverage', datasetId, symbolMap] as const,
 };
@@ -54,19 +59,26 @@ export const CorpusCoverageKeys = {
 export const CoveragePollMs = 3000;
 
 /**
- * The caller's coverage run of one dataset: `symbolMap` empty reads the
- * newest run and starts with the dataset's own map. Polls while running.
+ * The caller's coverage run of one dataset: `symbolMap` empty = the map Auto
+ * resolves, for both the read and the start. With `poll`, it polls while the
+ * run is running or Auto's map list is not ready yet.
  */
-export function useCorpusCoverage(datasetId: string, symbolMap = '') {
+export function useCorpusCoverage(
+  datasetId: string,
+  symbolMap = '',
+  { enabled = true, poll = true }: { enabled?: boolean; poll?: boolean } = {},
+) {
   const queryClient = useQueryClient();
 
   const query = useQuery<CoverageResult>({
     queryKey: CorpusCoverageKeys.coverage(datasetId, symbolMap),
-    enabled: Boolean(datasetId),
-    refetchInterval: (q) =>
-      (q.state.data as CoverageResult | undefined)?.status === 'running'
+    enabled: Boolean(datasetId) && enabled,
+    refetchInterval: (q) => {
+      const data = q.state.data as CoverageResult | undefined;
+      return poll && (data?.status === 'running' || data?.auto_ready === false)
         ? CoveragePollMs
-        : false,
+        : false;
+    },
     queryFn: async () => {
       const { data } = await getCorpusCoverage(datasetId, symbolMap);
       return (data?.data ?? { status: 'none' }) as CoverageResult;
@@ -79,9 +91,11 @@ export function useCorpusCoverage(datasetId: string, symbolMap = '') {
       const { data } = await startCorpusCoverage(datasetId, symbolMap);
       return data;
     },
+    // A start of any map can change the run Auto resolves to, so every
+    // coverage key of the dataset refetches.
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: CorpusCoverageKeys.coverage(datasetId, symbolMap),
+        queryKey: CorpusCoverageKeys.dataset(datasetId),
       });
     },
   });

@@ -362,8 +362,8 @@ export const datasetFilter = () => request.get(api.datasetFilter);
 export const listSymbolMaps = () => request.get(api.symbolMaps);
 
 // Corpus coverage (Go R2/R3). An empty symbolMap sends no symbol_map: the
-// server resolves the dataset's own map on a start, and a read answers the
-// caller's newest run.
+// server resolves the dataset's own map, and a read answers the caller's run
+// of that map.
 export const startCorpusCoverage = (datasetId: string, symbolMap = '') =>
   request.post(api.datasetCoverage(datasetId), {
     data: symbolMap ? { symbol_map: symbolMap } : {},
