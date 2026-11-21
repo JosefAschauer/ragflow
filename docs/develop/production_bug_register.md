@@ -4149,6 +4149,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     header runs split a point entry into 7 runs, but excluding recurring template headers keeps ST-36 as one
     76-member run instead of 570); next: the operator decides between one invariant 162 RFC and F3. Record "Step 2" of
     the same file. Lab: not checked.
+  - Update 2026-11-21 (prod, RC-232b step 3, fork `cac563f9b`, `846886ca4`; read-only, no code changed; record "Step
+    3" of the same file). The bookmark-paraphrase finding stands; its fix shape is not settled, and the "three-rule
+    invariant 162 RFC" premise is superseded:
+    - Layout headings as segment boundaries, as worded, are refuted. The E1 package grows from 705 to 2,153 chunks.
+      Ungrouped documents get runs of up to 759. 7 E1 groups would hide an unanchored bookmark. Yang's inferred
+      "Preparation" splits at the unbookmarked "Special preparation procedures", which drops the §5.1 gold fact
+      "Decocting first".
+    - Paraphrase anchoring "W-shape" is clean on this data. It is a word-set fallback inside the page alignment, used
+      only for bookmarks without an exact-key unit and only on heading-labelled or terminator-free units. Deadman:
+      18 correct anchors, 11 correct abstentions, 0 wrong (in-sample). 0 exact anchors changed across 12 documents.
+      Not measured: the effect on routed numbered references.
+    - Pending the operator's decision, a post-hoc narrowed candidate: W-shape, plus layout boundaries in flat-outline
+      documents only, used only to refine segments that already resolve today. E1 package 705 → 181; the specimen's
+      run 570 → 15 members.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
@@ -4932,7 +4946,8 @@ Checked and not registered (2026-11-01):
     a remote tracking image can still load from assistant output.
   - Fix direction (prod and lab): drop `srcSet` from `source` in `MarkdownSanitizeSchema`, or give `srcSet` the `src`
     protocol list; pin it in `constants/__tests__/markdown-sanitize-schema.test.ts`.
-  - Production status: open, not started.
+  - Production status: open; the fix (`source: []` and the pin) is queued and lands after the operator's RC-232b
+    decision (prod session, 2026-11-21).
   - **Lab: DEPLOYED 2026-11-21** (merge `7a704da19`, web `dist-7a704da19`; record `audits/rc229_srcset_20261121/`):
     `attributes.source: []` (deletion, not a protocol list: hast splits `srcSet` on commas and `data:` URLs contain
     commas). Pin `markdown-sanitize-schema.test.ts` (mutant killed); real-package replay `srcset_replay.mjs` 5/5
