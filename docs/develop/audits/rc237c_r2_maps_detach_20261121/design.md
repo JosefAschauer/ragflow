@@ -69,7 +69,9 @@ Its conclusions are copied into `review_r1.md` beside this file.
   - After: they run in the detached flight, bounded by `RefreshBudget` (120 s). R2 still answers within 30 s, with
     not-ready if the flight has not ended.
   - A retried POST then joins the same flight, or finds the filled cache.
-- **R2 can join an older flight.** That flight may be deep in its backoff (for example in an 8 s or 16 s sleep).
+- **R2 can join an older flight.** That flight may be deep in its backoff. The backoff doubles without a cap, up to a 64 s sleep within the 120 s
+  budget, so a worker that frees up can go unseen for up to about 57 s. (Astra F2, accepted: `ErrBusy` needs the
+  2-deep probe queue full.)
   R2 can then answer not-ready where a fresh `Get` started at that moment would have caught a freed worker sooner.
   The flight rechecks the cache before every retry, and the next POST or R3 poll is served once the flight lands.
   This is the price of single flight.

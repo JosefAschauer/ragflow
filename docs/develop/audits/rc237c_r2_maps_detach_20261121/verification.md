@@ -25,6 +25,26 @@ Every run went through `docker/go-lab-test.sh` with `GO_LAB_BUILD=/home/jo/rf/ra
 
 M2's first attempt failed to build because the mutant left `ctx` unused. It was re-run with `_ = ctx` and killed.
 
+## Astra diff review (gpt-6-astra, one pass): SHIP WITH FIXES
+
+Questions 1-4 came back clean: no wait-forever, no missed flight, no stale maps, safe clear-before-close, no
+goroutine leak, no test race. Findings:
+- **F1 (applied).** P6 and P6b could pass through a cache hit if the second goroutine was scheduled late.
+  - Fix: the joining `Await` now runs synchronously with a 50 ms deadline while the flight is held. The cache cannot
+    fill while the flight is held.
+  - It must time out without its own probe call, and `inFlight()` must still be the same channel.
+  - Re-run: route and handler under `-race -count=20`, ok. M3 run 5 times: killed 5/5 (`…AwaitSingleFlight`,
+    `…AwaitJoinsRefreshAsync`).
+- **F2 (accepted, recorded).** The detached flight's busy backoff doubles without a cap, up to 64 s within the
+  120 s budget.
+  - Effect: a worker that frees up during a long sleep goes unseen for up to about 57 s, longer than R2's 30 s wait.
+  - `ErrBusy` needs the probe queue full: 2 deep, with no queue timeout (`fork_sidecar_config.go:155`,
+    `pool.go:356`). A job holding the worker therefore normally leaves R2's call queued, not busy.
+  - The backoff is shared with `RefreshAsync` (R3, pre-existing) and with the job gate. No cap was added.
+- **F3 (no action).** This is the remaining-risk item of the design (budget deadline during an exchange).
+
+The full astra report was in the session scratchpad; this section keeps its conclusions.
+
 ## Pin map
 
 - P1 and P2: `TestSymbolMapsCacheAwaitHitAndMiss`.
