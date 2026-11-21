@@ -1,6 +1,7 @@
 import en from '@/locales/en';
 import zh from '@/locales/zh';
 import { readFileSync, readdirSync } from 'fs';
+import i18next from 'i18next';
 import path from 'path';
 
 // RC-225/227/228: every key the fork dataset forms and document dialogs
@@ -15,16 +16,23 @@ import path from 'path';
 // `useTranslate('<prefix>')` -> `<prefix>.<key>`, `useCommonTranslation`
 // (`tCommon`) -> `common.<key>`, otherwise the module-level i18next `t` ->
 // `<key>`. `labelKey: '<key>'` constants use their file's useTranslate prefix.
-// Template-literal keys are not seen; the one family the fork trees build
-// that way (`parserLabel.${id}`) is checked as a whole (RC-231).
+// A full key written as a plain string literal ('knowledgeConfiguration.…' or
+// 'knowledgeDetails.…': lookup maps, `messageKey=` props) is a key too, except
+// a React `key:`. Template-literal keys are not seen; the one family the fork
+// trees build that way (`parserLabel.${id}`) is checked as a whole (RC-231).
 //
 // RC-231: every key these files render also resolves in zh (zh falls back to
 // en, so a missing key shows English).
 
 // Files outside the scanned trees whose keys are checked too: the parsing
 // card's popover called t('processDuration') without its knowledgeDetails
-// prefix (upstream #7241; latent, the popover is not rendered).
-const EXTRA_FILES = [path.join(__dirname, '../../../dataset/parsing-card.tsx')];
+// prefix (upstream #7241; latent, the popover is not rendered); the fork's
+// apply-parser-settings and reparse dialogs.
+const EXTRA_FILES = [
+  path.join(__dirname, '../../../dataset/parsing-card.tsx'),
+  path.join(__dirname, '../../apply-parser-config-dialog.tsx'),
+  path.join(__dirname, '../../../dataset/reparse-dialog.tsx'),
+];
 
 const resolvesIn = (locale: any) => (fullKey: string) =>
   fullKey
@@ -81,7 +89,12 @@ const translatedKeys = (source: string) => {
       wanted.push(filePrefix ? `${filePrefix}.${m[1]}` : m[1]);
     }
   }
-  return wanted;
+  for (const m of source.matchAll(
+    /(?<!\bkey: )(['"])((?:knowledgeConfiguration|knowledgeDetails)\.[A-Za-z0-9_.]+)\1/g,
+  )) {
+    wanted.push(m[2]);
+  }
+  return [...new Set(wanted)];
 };
 const missingInEn = (source: string) =>
   translatedKeys(source).filter((key) => !inEn(key));
@@ -139,20 +152,71 @@ describe('fork dataset form locale keys (RC-225)', () => {
         'knowledgeConfiguration.enrichmentOverrideTitle',
         'knowledgeDetails.artifactGroupingDone',
         'knowledgeDetails.processDuration',
+        'knowledgeDetails.applyVisionRagSettings',
+        // a lookup map and a `messageKey=` prop (string literals)
+        'knowledgeConfiguration.forkRunRefusalParser',
+        'knowledgeConfiguration.forkUnavailableGenerate',
+        'knowledgeConfiguration.forkParserSettingsChangeWarning',
       ]),
     );
   });
 
   // The chunk method labels are built from a template literal
-  // (`parserLabel.${id}`), which the scan cannot see.
-  it('zh has every parserLabel en has (RC-231)', () => {
-    const enLabels = (en as any).translation.knowledgeConfiguration.parserLabel;
-    const zhLabels =
-      (zh as any).translation.knowledgeConfiguration.parserLabel ?? {};
-    expect(Object.keys(enLabels).length).toBeGreaterThan(0);
-    expect(
-      Object.keys(enLabels).filter((k) => typeof zhLabels[k] !== 'string'),
-    ).toEqual([]);
+  // (`knowledgeConfiguration.parserLabel.${value}` over ForkChunkMethods),
+  // which the scan cannot see: the template and every method are checked.
+  it('every fork chunk method has a label in en and zh (RC-231)', () => {
+    const source = readFileSync(
+      path.join(__dirname, '../chunk-methods.ts'),
+      'utf8',
+    );
+    expect(source).toContain(
+      't(`knowledgeConfiguration.parserLabel.${value}`)',
+    );
+    const list = source.match(/ForkChunkMethods = \[([^\]]*)\]/)?.[1] ?? '';
+    const methods = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(methods.length).toBeGreaterThan(0);
+    for (const locale of [en, zh] as any[]) {
+      const labels =
+        locale.translation.knowledgeConfiguration.parserLabel ?? {};
+      expect(
+        methods.filter(
+          (id) => typeof labels[id] !== 'string' || !labels[id].trim(),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  // RC-240: i18next interpolates {{name}}; a single-brace placeholder renders
+  // literally. The options are the ones graph-rag-form-fields passes.
+  it.each([
+    ['graphRagEffectiveLimitsContext', ['mode', 'configured', 'effective']],
+    [
+      'graphRagEffectiveLimitsTokens',
+      ['completionMode', 'completion', 'promptMode', 'prompt'],
+    ],
+    [
+      'graphRagEffectiveLimitsConcurrency',
+      ['requestMode', 'request', 'documentMode', 'documents'],
+    ],
+    ['graphRagEffectiveLimitsCeilings', ['chats', 'chunks']],
+  ])('%s interpolates every option in en and zh (RC-240)', (key, names) => {
+    for (const [lng, locale] of [
+      ['en', en],
+      ['zh', zh],
+    ] as const) {
+      const i18n = i18next.createInstance();
+      i18n.init({
+        lng,
+        resources: { [lng]: locale as any },
+        interpolation: { escapeValue: false },
+      });
+      const options = Object.fromEntries(names.map((n) => [n, `<${n}>`]));
+      const text = i18n.t(`knowledgeConfiguration.${key}`, options);
+      expect(text).not.toMatch(/[{}]/);
+      for (const n of names) {
+        expect(text).toContain(`<${n}>`);
+      }
+    }
   });
 
   // The checks above cannot see a template-literal key; the corpus gaps page

@@ -559,6 +559,7 @@ export default {
       artifactGroupingNotRun: '未分组',
       artifactGroupingVersion: '版本 {{version}}',
       artifactGroupingNotRunTip: '此文档尚未完成构件分组。',
+      applyVisionRagSettings: '对此文件使用视觉 RAG',
       noTestResultsForRuned: '未找到相关结果，请尝试调整查询语句或参数',
       noTestResultsForNotRuned: '尚未运行测试，结果会显示在这里',
       testingDescription:
@@ -1090,17 +1091,37 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
         '确定性预准入拆分器递归拆分前，每个结构密集叶节点的最大来源 token 数。仅在密集模式下使用。',
       graphRagEffectiveLimits: '有效提取限制',
       graphRagEffectiveLimitsTokens:
-        '输出（{completionMode}）：{completion}；提示（{promptMode}）：{prompt}。',
+        '输出（{{completionMode}}）：{{completion}}；提示（{{promptMode}}）：{{prompt}}。',
       graphRagEffectiveLimitsContext:
-        '上下文（{mode}）：配置值 {configured}，有效值 {effective}。',
+        '上下文（{{mode}}）：配置值 {{configured}}，有效值 {{effective}}。',
       graphRagEffectiveLimitsConcurrency:
-        '请求（{requestMode}）：{request}；并行文档（{documentMode}）：{documents}。',
+        '请求（{{requestMode}}）：{{request}}；并行文档（{{documentMode}}）：{{documents}}。',
       graphRagEffectiveLimitsCeilings:
-        '每个执行器进程的上限：MAX_CONCURRENT_CHATS={chats}；MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={chunks}（每个文档的块并发数）。',
+        '每个执行器进程的上限：MAX_CONCURRENT_CHATS={{chats}}；MAX_CONCURRENT_PROCESS_AND_EXTRACT_CHUNK={{chunks}}（每个文档的块并发数）。',
       graphRagEffectiveLimitsPerExecutorProcess:
         '并发上限按每个执行器进程计算，而非整个端点。',
       graphRagEffectiveLimitsUnavailable:
         '已注册的模型元数据不可用。这些回退值并非实时模型元数据；请核实所选的索引模型。',
+      // RC-231: lab-only fork keys (no prod counterpart).
+      forkRunRefusalParser:
+        '实验环境仅解析使用 DeepDOC 或 Docling 布局的通用（naive）PDF；使用此设置解析的文档将被拒绝（parser）。',
+      forkRunRefusalRaptor: '实验环境的解析任务拒绝内联 RAPTOR（raptor）。',
+      forkRunRefusalArtifactHeadingPrefix:
+        '实验环境的解析任务拒绝在开启构件分组时使用标题感知检索（artifact_heading_prefix）。',
+      forkRunRefusalVisualGraph:
+        '实验环境的解析任务拒绝构建视觉图谱（visual_graph）。',
+      forkRunRefusalLlmExtras:
+        '实验环境的解析任务拒绝自动关键词、自动问题、元数据提取和标签集（llm_extras）。',
+      forkRunRefusalParentChunks:
+        '实验环境的解析任务拒绝子块（即设置了子块分隔符）（parent_chunks）。',
+      forkUnavailableGenerate: '实验环境不支持生成：没有索引路由。',
+      forkUnavailableVisualGraphBuild: '实验环境不支持立即构建：没有索引路由。',
+      forkUnavailableTagMethod:
+        '实验环境不支持标签集：没有标签路由，且解析任务会拒绝标签集（llm_extras）。',
+      forkParserSettingsChangeWarning:
+        '默认情况下，更新后的解析器设置仅适用于新上传的文件。选择“是”将用知识库的设置替换此知识库中现有文件的设置，但保留每个文件的表格列设置和视觉设置。对于切片方法、OCR 覆盖设置或模板组会因此改变的已解析文件，将跳过替换，因为更改这些设置会重置文件。应用设置不会启动任何解析或增强；请手动重新解析文件以更新其内容。选择“否”则保持现有文件的设置不变。',
+      forkParserSettingsAppliedSkipped:
+        '解析器设置已应用。{{count}} 个已解析文件保留原有设置，因为应用新设置会重置这些文件；逐个文件更改这些设置会重置文件。请手动重新解析文件以更新其内容。',
       parserLabel: {
         naive: '通用',
         general: '通用',
