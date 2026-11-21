@@ -1,6 +1,7 @@
 # RC-233 design: the corpus-gaps "Auto" view reads the run of the map Auto resolves
 
-Status: r1, after sol r1 (SHIP WITH FIXES; `review_r1.md` holds findings 1-7 and how each was handled). Prod + lab:
+Status: r2, after sol r1 and r2 (both SHIP WITH FIXES; `review_r1.md`, `review_r2.md`). The review cap is reached:
+the remaining risk is in `review_r2.md`, and the implementation diff gets its own review. Prod + lab:
 the same change applies to prod `coverage_api.py` and its page, and is sent to the prod session before any
 implementation.
 
@@ -45,20 +46,32 @@ second-tab case, and it duplicates a server decision in client state.
 
 A no-map R3 means "Auto", the same as a no-map R2. Both use one resolver with a caller-chosen maps deadline:
 
-- `resolveAutoMap(ctx, id, mapsDeadline) (name, reason string, ready bool)`:
-  - `h.Maps == nil`, or `Maps.Get` failing within `mapsDeadline` → `ready=false`, `reason=refuseNotReady`;
-  - otherwise Detect, then Select: one candidate → `name`; zero or several → `reason` = Select's text, `ready=true`.
-- R2 calls it with `forkEvalMapsDeadline` (30 s) and keeps its responses: not ready → `refuseNotReady`; a reason →
-  code 102. Its `h.Jobs == nil` refusal stays first, as today.
-- R3 calls it with `forkEvalAutoReadDeadline` = 2 s. Most reads are cache hits. A miss while a job holds the worker
-  answers busy at once and gets one 1 s backoff retry, so the poll returns in at most 2 s and never queues ahead of
-  the job.
+- One pure step is shared: `selectAutoMap(ctx, id, maps) (name, reason)`, which runs Detect, then Select. The two
+  routes obtain `maps` differently:
+  - R2 keeps `Maps.Get` with `forkEvalMapsDeadline` (30 s) and its responses: a Maps error → `refuseNotReady`; a
+    Select reason → code 102. Its `h.Jobs == nil` refusal stays first, as today.
+  - R3 **never calls the probe** (sol r2 F1). A miss is admitted to the probe queue (queue 2,
+    `fork_sidecar_config.go:155`; admission `pool.go:353-386`) and waits for the worker. A request-bound deadline on
+    it can take the worker between two job calls, or kill the only worker when it expires mid-call (`process.go:
+    243-300`). So R3 reads `SymbolMapsCache.Cached()`, a new exported form of `current()` that is added to the
+    `ForkEvalMaps` interface.
+  - On a miss, R3 calls `SymbolMapsCache.RefreshAsync()` (new) and answers not ready:
+    - it is single-flight: one in-flight refresh at most;
+    - it is detached from the request, on the pool's lifetime context, bounded by the probe start-up budget, like
+      `Runner.gate`;
+    - so at most one extra probe frame is queued per cache generation. The frame is cheap: `symbol_maps` is computed
+      when the worker starts (`canonical_probe.py:150-165`).
+  - Why the refresh is needed: without it, a worker restart during a job would leave Auto "not ready" until the next
+    start, because only R2 and `Runner.gate` fill the cache.
 - R3 with no `symbol_map`, answers (all code 0):
   - **resolved, run exists:** the body is unchanged: the run's fields, including `symbol_map`;
   - **resolved, no run** (no coverage group, or a group without that key): `{"status":"none","symbol_map":name}`;
   - **not resolved:** `{"status":"none","auto_error":reason}`;
-  - **not ready:** `{"status":"none","auto_error":refuseNotReady,"auto_ready":false}`. This is the one transient
-    answer, and the web keeps polling on it.
+  - **probe pool off** (`h.Maps == nil`, which lasts for the process's life, together with `h.Jobs`):
+    `{"status":"none","auto_error":refuseProbe}`. It is permanent, so there is no `auto_ready` and no polling (sol r2
+    F4).
+  - **cache miss:** `{"status":"none","auto_error":refuseNotReady,"auto_ready":false}`. This is the one transient
+    answer, and the web keeps polling on it until the refresh fills the cache.
   - The newest-of-any branch and its comment are deleted, with no fallback.
 - R3 with `symbol_map`: unchanged, and it never touches Maps or Detect.
 - Permissions: R3 stays `OperationRead`. The resolved name comes from data a reader can already read.
@@ -76,8 +89,10 @@ A no-map R3 means "Auto", the same as a no-map R2. Both use one resolver with a 
 - `useCorpusCoverage(datasetId, symbolMap, { enabled = true, poll = true })`:
   - `refetchInterval` returns `CoveragePollMs` when `poll` and (`status === 'running'` or `auto_ready === false`),
     else false;
-  - a start's `onSuccess` invalidates the prefix `['corpusCoverage', datasetId]`. `invalidateQueries` cancels a
-    pending refetch by default, so a stale GET cannot win.
+  - a start's `onSuccess` invalidates the prefix `['corpusCoverage', datasetId]`. That refetches every active key:
+    the Auto key always, and the named key only while a map is selected. A pending refetch is cancelled only when the
+    query already has data (`query.ts:397`). A start that finishes during the very first Auto GET can therefore
+    reuse that GET. The next poll or refetch corrects it. Accepted; recorded by sol r2 F3.
   - `CoverageResult` gains `auto_error?: string` and `auto_ready?: boolean`;
   - the doc comment says "empty `symbolMap` = the map Auto resolves".
 - `index.tsx`, one polling observer per key:
@@ -85,7 +100,9 @@ A no-map R3 means "Auto", the same as a no-map R2. Both use one resolver with a 
   - `named = useCorpusCoverage(id, selectedMap, { enabled: selectedMap !== '' })`;
   - `view = selectedMap ? named : auto`; the button runs `view.run`;
   - the label is "Auto (<auto.data.symbol_map>)" when set, else "Auto (dataset domain)";
-  - with Auto selected and `auto_error` set, the page shows the reason in place of the empty state.
+  - with Auto selected and `auto_error` set, the page shows the reason in place of the empty state;
+  - when `selectedMap` changes to `''`, the page calls `auto.refetch()`. Flipping `poll` alone fetches nothing, so a
+    run started elsewhere while a named map was shown would stay hidden (sol r2 F2).
   - Cost: with a named map selected, the Auto hook fetches once and does not poll.
 - Locale: no new key. `auto_error` is server text, as R2's refusal is today.
 
@@ -99,10 +116,12 @@ Go, `fork_eval_test.go`. The fake maps offer `Available` = `KnownDomains` = `[tc
 | G1 | no map; Detect `[tcm]`; runs `tcm`@10, `music`@20 | the `tcm` run |
 | G2a | no map; Detect `[music]`; only a `tcm` run | `status:none`, `symbol_map:music` |
 | G2b | no map; Detect `[tcm]`; no coverage group | `status:none`, `symbol_map:tcm` |
-| G3 | no map; Detect `[]` | `status:none`, `auto_error` = Select's zero reason; no `auto_ready` |
-| G4 | no map; Detect `[tcm, music]` | `status:none`, `auto_error` names both |
-| G5 | no map; `h.Maps == nil` | `status:none`, `auto_error` = `refuseNotReady`, `auto_ready:false`; no panic |
-| G6 | no map; Maps errors once, then answers | first read as G5; the second returns the `tcm` run (transient, recovers) |
+| G3 | no map; Detect `[]`; a stored `tcm` run | `status:none`, `auto_error` = Select's zero reason; no `auto_ready` |
+| G4 | no map; Detect `[tcm, music]`; a stored `tcm` run | `status:none`, `auto_error` names both |
+| G5 | no map; `h.Maps == nil`; a stored `tcm` run | `status:none`, `auto_error` = `refuseProbe`, no `auto_ready`; no panic |
+| G6 | no map; stateful fake: `Cached()` nil, then filled by its `RefreshAsync()` | first read `auto_ready:false` and exactly one refresh; second read returns the `tcm` run |
+| G6b | no map; cache miss; fake counts `Get` calls | R3 never calls `Get`, and two concurrent misses trigger one refresh (single-flight) |
+| G6c | `SymbolMapsCache.RefreshAsync` (route package, fake probe) | a cancelled request context does not cancel the refresh; a second call while in flight is a no-op |
 | G7 | no map; Detect `[music]`; user-2 owns a `music` run | user-1 `status:none`; user-2 gets its run |
 | G8 | named `music` read with an error run (moved from the old case) | `status:error`, `error:"boom"`, `symbol_map:music` |
 | G9 | named `tcm` read with `h.Maps == nil` and with a Maps error | the `tcm` run (named reads ignore Maps) |
@@ -114,8 +133,12 @@ Go, `fork_eval_test.go`. The fake maps offer `Available` = `KnownDomains` = `[tc
 Mutants:
 - restore newest-of-any (fails G1);
 - drop `symbol_map` from the no-run answer (fails G2a/G2b);
-- fall back to newest-of-any when not ready (fails G5);
-- drop `auto_ready` (fails G5);
+- fall back to newest-of-any when unresolved, pool off or not ready (fails G3, G4, G5 and G6, each with a stored
+  run);
+- drop `auto_ready` on a miss (fails G6);
+- call `Maps.Get` from R3 (fails G6b);
+- remove the single-flight guard (fails G6b and G6c);
+- bind the refresh to the request context (fails G6c);
 - let named reads call Maps (fails G9).
 
 Web, `corpus-gaps.test.tsx`:
@@ -126,9 +149,11 @@ Web, `corpus-gaps.test.tsx`:
 | W2 | Auto read `status:none`, `symbol_map:tcm` | "Auto (tcm)", empty state |
 | W3 | Auto read with `auto_error` (resolved=false) | reason shown, no buckets, no further polling |
 | W4 | Auto read `auto_ready:false`, then the `tcm` run | keeps polling; then shows the run |
-| W5 | Auto selected, run `running` | one poll timer: one GET per interval (fake timers) |
-| W6 | `music` selected and running; Auto run running | only the `music` key polls |
-| W7 | a start succeeds | both keys refetch |
+| W5 | Auto selected, run `running` | the `''` query has exactly one observer with a live `refetchInterval` (observer state, not a GET count) |
+| W6 | `music` selected and running; Auto run running | only the `music` observer has a live interval |
+| W7a | a named start succeeds while `music` is selected | the Auto and `music` keys both refetch |
+| W7b | an Auto start succeeds | the Auto key refetches |
+| W8 | `music` selected; an Auto run starts elsewhere; switch to Auto | the Auto key refetches and shows the run |
 
 ## Gates
 
@@ -139,7 +164,8 @@ Web, `corpus-gaps.test.tsx`:
   - an Auto read before any run answers its map;
   - a named run of another map, started from a second client, leaves Auto's view and label on its own map;
   - the named view shows the picked map's run.
-- Review: sol r2 on this design; sol on the diff.
+- Review: sol on the diff, plus one narrow astra pass on the `RefreshAsync` single-flight and its lifetime
+  (concurrency).
 
 ## Out of scope (recorded)
 
@@ -150,9 +176,11 @@ Web, `corpus-gaps.test.tsx`:
 - The start mutation's `onSuccess` also fires on an HTTP-200 refusal (code 102). Pre-existing; the only effect is a
   harmless refetch.
 - Recorded smoke outputs and `wp9_design.md` R-d stay as historical evidence. The design is the new contract's record.
+- R2's 30 s `Maps.Get` runs in the request context, so a cancelled or late start can kill the probe worker the same way
+  (sol r2). Pre-existing and rare, because R2 runs only on a click; it goes to the register.
 
 ## Rollout
 
 1. Send this design to the prod session, with the prod port note.
-2. Implement in a lab worktree after sol r2 and prod's answer.
+2. Implement in a lab worktree after prod's answer.
 3. Update the register: RC-233's lab status and the out-of-scope notes; prod's fix is tracked by prod.
