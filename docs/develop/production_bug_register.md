@@ -4309,7 +4309,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     {configured}, …" literally whenever the effective-limits block is shown.
   - Fix direction: switch the 4 strings to `{{ }}` in every locale that has them, and pin with a real i18next
     interpolation.
-  - Production status: open (sent to prod 2026-11-21).
+  - Production status: FIXED in code 2026-11-21, not live. The web build in `ragflow_test` awaits the operator's OK.
+    - Fork `dbb928d07`, invariant 252: `{{ }}` in en and zh. Also zh `knowledgeDetails.applyVisionRagSettings` is
+      translated.
+    - Pin: `components/parse-configuration/__tests__/graph-rag-effective-limits-locale.test.ts`. It reads the option
+      names from `graph-rag-form-fields.tsx` and fails on a shorthand or spread option.
+    - 3 mutants killed; full Jest 110 suites / 713 tests; sol r1 SHIP.
   - Lab: FIXED and DEPLOYED 2026-11-21 (web `dist-5262982b4`, merge `5262982b4`), en and zh.
     - Pin: `setting/fork-profile/__tests__/locale-keys.test.ts` RC-240 block. The mutant that restores a single brace
       is killed.
