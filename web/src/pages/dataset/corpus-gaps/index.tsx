@@ -134,7 +134,22 @@ export default function CorpusGaps() {
   const { t } = useTranslation();
   const [selectedMap, setSelectedMap] = useState('');
   const { symbolMaps } = useSymbolMaps();
-  const { data, isLoading, run, starting } = useCorpusCoverage(id, selectedMap);
+  // One polling observer per key: Auto is always read for its label, and
+  // polls only while it is on display.
+  const auto = useCorpusCoverage(id, '', { poll: selectedMap === '' });
+  const named = useCorpusCoverage(id, selectedMap, {
+    enabled: selectedMap !== '',
+  });
+  const { data, isLoading, run, starting } = selectedMap ? named : auto;
+  const autoMap = auto.data?.symbol_map;
+  const autoError = selectedMap ? undefined : data?.auto_error;
+
+  const selectMap = (map: string) => {
+    setSelectedMap(map);
+    // Auto does not poll while a named map is shown, so a run started
+    // elsewhere meanwhile is read on the way back.
+    if (map === '') auto.refetch();
+  };
 
   const status = data?.status ?? 'none';
   const running = status === 'running' || starting;
@@ -158,13 +173,13 @@ export default function CorpusGaps() {
           className="h-9 rounded-md border border-border-normal bg-bg-card px-2 text-sm text-text-primary"
           value={selectedMap}
           disabled={running}
-          onChange={(e) => setSelectedMap(e.target.value)}
+          onChange={(e) => selectMap(e.target.value)}
           aria-label={t('knowledgeDetails.corpusGapsPage.symbolMap')}
         >
           <option value="">
-            {data?.symbol_map
+            {autoMap
               ? t('knowledgeDetails.corpusGapsPage.autoNamed', {
-                  map: data.symbol_map,
+                  map: autoMap,
                 })
               : t('knowledgeDetails.corpusGapsPage.autoDataset')}
           </option>
@@ -241,6 +256,13 @@ export default function CorpusGaps() {
             showFailed
           />
         </>
+      ) : autoError ? (
+        <div
+          className="text-sm text-text-secondary"
+          data-testid="corpus-gaps-auto-error"
+        >
+          {autoError}
+        </div>
       ) : status !== 'running' ? (
         <div className="text-sm text-text-secondary">
           {t('knowledgeDetails.corpusGapsPage.emptyState')}

@@ -17,16 +17,28 @@ import (
 // holding the only worker never delays it. On a miss a busy pool is retried
 // with backoff 1 s, 2 s, 4 s, ... until ctx's deadline, the cache checked
 // again before every retry; every other failure is answered at once.
+//
+// Cached reads the cache without a probe call; RefreshAsync fills it in the
+// background, detached from any request (RC-233: R3 never waits on the probe).
 type SymbolMapsCache struct {
 	Probe *Probe
 	// Generation is the pool's worker generation (worker.Pool.Generation).
 	Generation func() uint64
 	// Sleep waits d or until ctx ends (a seam; default a timer).
 	Sleep func(ctx context.Context, d time.Duration) error
+	// Lifetime is the probe pool's life: it ends a background refresh when
+	// the pool stops (nil: context.Background()).
+	Lifetime context.Context
+	// RefreshBudget bounds a background refresh, as the probe start-up budget
+	// bounds jobs.Runner's gate (0: RefreshAsync starts none).
+	RefreshBudget time.Duration
 
 	mu     sync.Mutex
 	cached *SymbolMaps
 	gen    uint64
+	// refreshing is the in-flight refresh's done channel, nil when none runs;
+	// it is cleared before it is closed.
+	refreshing chan struct{}
 }
 
 // symbolMapsFirstBackoff is the first wait after a busy answer.
@@ -38,7 +50,7 @@ const symbolMapsFirstBackoff = time.Second
 func (c *SymbolMapsCache) Get(ctx context.Context) (*SymbolMaps, error) {
 	backoff := symbolMapsFirstBackoff
 	for {
-		if maps := c.current(); maps != nil {
+		if maps := c.Cached(); maps != nil {
 			return maps, nil
 		}
 		maps, gen, err := c.Probe.symbolMaps(ctx)
@@ -63,8 +75,9 @@ func (c *SymbolMapsCache) Get(ctx context.Context) (*SymbolMaps, error) {
 	}
 }
 
-// current is the cached answer when it is the current generation's.
-func (c *SymbolMapsCache) current() *SymbolMaps {
+// Cached is the cached answer when it is the current generation's, else nil.
+// It makes no probe call.
+func (c *SymbolMapsCache) Cached() *SymbolMaps {
 	gen := c.Generation()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -72,6 +85,40 @@ func (c *SymbolMapsCache) current() *SymbolMaps {
 		return c.cached
 	}
 	return nil
+}
+
+// RefreshAsync starts one background Get unless one is in flight (single
+// flight): on Lifetime, bounded by RefreshBudget, never on a request's
+// context, so a caller that ends never cancels a probe call it queued. Its
+// outcome is the cache; a failure leaves the cache empty and the next call
+// starts a new refresh.
+func (c *SymbolMapsCache) RefreshAsync() {
+	if c.RefreshBudget <= 0 {
+		return
+	}
+	c.mu.Lock()
+	if c.refreshing != nil {
+		c.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	c.refreshing = done
+	c.mu.Unlock()
+	lifetime := c.Lifetime
+	if lifetime == nil {
+		lifetime = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(lifetime, c.RefreshBudget)
+		defer func() {
+			cancel()
+			c.mu.Lock()
+			c.refreshing = nil
+			c.mu.Unlock()
+			close(done)
+		}()
+		_, _ = c.Get(ctx)
+	}()
 }
 
 func (c *SymbolMapsCache) sleep(ctx context.Context, d time.Duration) error {

@@ -56,7 +56,7 @@ function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  render(
     <I18nextProvider i18n={testI18n}>
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={['/dataset/corpus-gaps/kb-1']}>
@@ -67,6 +67,7 @@ function renderPage() {
       </QueryClientProvider>
     </I18nextProvider>,
   );
+  return client;
 }
 
 const sections = () =>
@@ -79,6 +80,57 @@ const cells = (concept: string) =>
     (td) => td.textContent,
   );
 const runButton = () => screen.getByRole('button');
+const mapSelect = () => screen.getByLabelText('Symbol map');
+const pick = (map: string) =>
+  fireEvent.change(mapSelect(), { target: { value: map } });
+
+// Answers each read by its map: '' is the Auto read.
+function routeGet(answers: Record<string, unknown>) {
+  mockGet.mockImplementation(async (_id: string, map: string) =>
+    answer(answers[map]),
+  );
+}
+const readsOf = (map: string) =>
+  mockGet.mock.calls.filter(([, m]) => m === map).length;
+
+const coverageKey = (map: string) => ['corpusCoverage', 'kb-1', map];
+
+// The observers of one coverage key that run an interval now: enabled, with a
+// positive refetchInterval for the query's current data (what QueryObserver
+// computes in #computeRefetchInterval / #updateRefetchInterval).
+function livePollers(client: QueryClient, map: string) {
+  const query = client
+    .getQueryCache()
+    .find({ queryKey: coverageKey(map), exact: true });
+  if (!query) return 0;
+  return query.observers.filter((o) => {
+    const { enabled, refetchInterval } = o.options;
+    const on = typeof enabled === 'function' ? enabled(query) : enabled;
+    const every =
+      typeof refetchInterval === 'function'
+        ? refetchInterval(query)
+        : refetchInterval;
+    return on !== false && typeof every === 'number' && every > 0;
+  }).length;
+}
+
+const musicRow = {
+  concept: 'mx',
+  query: 'mq',
+  best_rank: 1,
+  matched: 'm',
+  branch: 'text',
+  branches: ['text'],
+};
+const musicRun = {
+  status: 'done',
+  done: 1,
+  total: 1,
+  symbol_map: 'music',
+  summary: { absent: 0, weak: 0, covered: 1, unprobed: 0 },
+  buckets: { absent: [], weak: [], covered: [musicRow], unprobed: [] },
+};
+const autoNone = { status: 'none', symbol_map: 'tcm' };
 
 beforeEach(() => {
   jest.useRealTimers();
@@ -240,5 +292,171 @@ describe('corpus gaps page', () => {
     await waitFor(() =>
       expect(mockStart).toHaveBeenLastCalledWith('kb-1', 'music'),
     );
+  });
+});
+
+/*
+ * RC-233: the Auto read answers the run of the map Auto resolves, and the
+ * Auto label comes from that read, never from the run on display
+ * (docs/develop/audits/rc233_auto_view_20261121/design.md, pins W1-W8).
+ */
+describe('corpus gaps Auto view', () => {
+  it('W1: a named map on display keeps the Auto label on the map Auto resolves', async () => {
+    routeGet({ '': done, music: musicRun });
+    renderPage();
+    await screen.findByRole('option', { name: 'Auto (tcm)' });
+    await screen.findByRole('option', { name: 'music' });
+    pick('music');
+    await waitFor(() =>
+      expect(cells('mx')).toEqual(['mx', 'mq', '1', 'm', 'text', '0']),
+    );
+    expect(cells('cvf')).toEqual([]);
+    expect(
+      screen.getByRole('option', { name: 'Auto (tcm)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('W2: a resolved Auto map with no run names the map and shows the empty state', async () => {
+    routeGet({ '': autoNone });
+    renderPage();
+    expect(
+      await screen.findByRole('option', { name: 'Auto (tcm)' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Run the probe to see coverage/),
+    ).toBeInTheDocument();
+    expect(sections()).toHaveLength(0);
+  });
+
+  it('W3: an unresolved Auto map shows the reason and does not poll', async () => {
+    jest.useFakeTimers();
+    routeGet({ '': { status: 'none', auto_error: 'no map for this dataset' } });
+    renderPage();
+    expect(
+      await screen.findByTestId('corpus-gaps-auto-error'),
+    ).toHaveTextContent('no map for this dataset');
+    expect(screen.queryByText(/Run the probe to see coverage/)).toBeNull();
+    expect(sections()).toHaveLength(0);
+    expect(
+      screen.getByRole('option', { name: 'Auto (dataset domain)' }),
+    ).toBeInTheDocument();
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(readsOf('')).toBe(1);
+  });
+
+  it('W4: a not-ready Auto read keeps polling until the run arrives', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({
+          status: 'none',
+          auto_error: 'maps not ready',
+          auto_ready: false,
+        }),
+      )
+      .mockResolvedValue(answer(done));
+    renderPage();
+    expect(
+      await screen.findByTestId('corpus-gaps-auto-error'),
+    ).toHaveTextContent('maps not ready');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(readsOf('')).toBe(2);
+    expect(screen.queryByTestId('corpus-gaps-auto-error')).toBeNull();
+    expect(
+      screen.getByRole('option', { name: 'Auto (tcm)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('W5: a running Auto run on display has exactly one live poller', async () => {
+    routeGet({
+      '': { status: 'running', done: 1, total: 4, symbol_map: 'tcm' },
+    });
+    const client = renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 1/4'));
+    expect(livePollers(client, '')).toBe(1);
+  });
+
+  it('W6: with a named map on display only its run polls', async () => {
+    const answers: Record<string, unknown> = {
+      '': autoNone,
+      music: { status: 'running', done: 1, total: 4, symbol_map: 'music' },
+    };
+    routeGet(answers);
+    const client = renderPage();
+    await screen.findByRole('option', { name: 'Auto (tcm)' });
+    await screen.findByRole('option', { name: 'music' });
+    pick('music');
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 1/4'));
+    // Another client starts the Auto map's run; Auto reads it.
+    answers[''] = { status: 'running', done: 2, total: 9, symbol_map: 'tcm' };
+    await act(() => client.refetchQueries({ queryKey: coverageKey('') }));
+    expect(client.getQueryData(coverageKey(''))).toMatchObject({
+      status: 'running',
+    });
+    expect(livePollers(client, '')).toBe(0);
+    expect(livePollers(client, 'music')).toBe(1);
+    // A hidden Auto does not poll on a not-ready answer either.
+    answers[''] = {
+      status: 'none',
+      auto_error: 'not ready',
+      auto_ready: false,
+    };
+    await act(() => client.refetchQueries({ queryKey: coverageKey('') }));
+    expect(client.getQueryData(coverageKey(''))).toMatchObject({
+      auto_ready: false,
+    });
+    expect(livePollers(client, '')).toBe(0);
+  });
+
+  it('W7a: a named start refetches the Auto and the named reads', async () => {
+    routeGet({ '': autoNone, music: musicRun });
+    renderPage();
+    await screen.findByRole('option', { name: 'Auto (tcm)' });
+    await screen.findByRole('option', { name: 'music' });
+    pick('music');
+    await waitFor(() => expect(cells('mx')).not.toEqual([]));
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    const auto = readsOf('');
+    const music = readsOf('music');
+    fireEvent.click(runButton());
+    await waitFor(() =>
+      expect(mockStart).toHaveBeenCalledWith('kb-1', 'music'),
+    );
+    await waitFor(() => expect(readsOf('')).toBe(auto + 1));
+    await waitFor(() => expect(readsOf('music')).toBe(music + 1));
+  });
+
+  it('W7b: an Auto start refetches the Auto read', async () => {
+    routeGet({ '': autoNone });
+    renderPage();
+    await screen.findByRole('option', { name: 'Auto (tcm)' });
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    expect(readsOf('')).toBe(1);
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mockStart).toHaveBeenCalledWith('kb-1', ''));
+    await waitFor(() => expect(readsOf('')).toBe(2));
+  });
+
+  it('W8: switching back to Auto reads a run started meanwhile', async () => {
+    const answers: Record<string, unknown> = { '': autoNone, music: musicRun };
+    routeGet(answers);
+    renderPage();
+    await screen.findByRole('option', { name: 'Auto (tcm)' });
+    await screen.findByRole('option', { name: 'music' });
+    pick('music');
+    await waitFor(() => expect(cells('mx')).not.toEqual([]));
+    expect(readsOf('')).toBe(1);
+    // Another client runs the Auto map while the named map is shown.
+    answers[''] = done;
+    pick('');
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(cells('cvf')).not.toEqual([]);
+    expect(cells('mx')).toEqual([]);
+    expect(readsOf('')).toBe(2);
   });
 });

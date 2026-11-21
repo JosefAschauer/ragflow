@@ -216,3 +216,154 @@ func TestSymbolMapsCacheKeepsTheNewerAnswer(t *testing.T) {
 		t.Fatalf("%v, %d calls: the old worker's late answer replaced the new one's", err, caller.calls.Load())
 	}
 }
+
+// heldCaller answers symbol_maps for generation 1, or err, once release is
+// closed; each call first sends its context to entered.
+type heldCaller struct {
+	calls   atomic.Int64
+	err     error
+	entered chan context.Context
+	release chan struct{}
+}
+
+func (h *heldCaller) Call(ctx context.Context, request []byte) ([]byte, error) {
+	answer, _, err := h.CallGeneration(ctx, request)
+	return answer, err
+}
+
+func (h *heldCaller) CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error) {
+	h.calls.Add(1)
+	h.entered <- ctx
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return nil, 0, worker.ErrStopped
+	}
+	if h.err != nil {
+		return nil, 0, h.err
+	}
+	var decoded map[string]any
+	_ = json.Unmarshal(request, &decoded)
+	answer, err := okAnswer("maps", `{"maps":[],"available":["tcm"],"known_domains":["tcm"]}`)(decoded)
+	return answer, 1, err
+}
+
+// inFlight is the running refresh's done channel, nil when none runs.
+func (c *SymbolMapsCache) inFlight() chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refreshing
+}
+
+func waitClosed(t *testing.T, done chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not end", what)
+	}
+}
+
+func receiveCtx(t *testing.T, entered chan context.Context) context.Context {
+	t.Helper()
+	select {
+	case ctx := <-entered:
+		return ctx
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresh made no probe call")
+		return nil
+	}
+}
+
+// RC-233 G6c: RefreshAsync's probe call runs on Lifetime, bounded by
+// RefreshBudget; a second call while one is in flight is a no-op; the
+// refresh fills the cache. Ending Lifetime ends a refresh.
+func TestSymbolMapsCacheRefreshAsync(t *testing.T) {
+	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	lifetime, stop := context.WithCancel(context.Background())
+	defer stop()
+	cache := &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }, Lifetime: lifetime,
+		RefreshBudget: time.Hour}
+	cache.RefreshAsync()
+	first := cache.inFlight()
+	if first == nil {
+		t.Fatal("no refresh in flight")
+	}
+	probeCtx := receiveCtx(t, caller.entered)
+	cache.RefreshAsync()
+	if again := cache.inFlight(); again != first {
+		t.Fatal("a second refresh replaced the one in flight")
+	}
+	if until, ok := probeCtx.Deadline(); !ok || time.Until(until) > time.Hour || time.Until(until) < 59*time.Minute {
+		t.Fatalf("the refresh's deadline %v (set %v), want RefreshBudget", until, ok)
+	}
+	close(caller.release)
+	waitClosed(t, first, "the refresh")
+	if cache.Cached() == nil || caller.calls.Load() != 1 || cache.inFlight() != nil {
+		t.Fatalf("after the refresh: cached %v, %d probe calls (want 1), in flight %v", cache.Cached(),
+			caller.calls.Load(), cache.inFlight())
+	}
+	if probeCtx.Err() == nil {
+		t.Fatal("the refresh's context outlived the refresh")
+	}
+
+	// Ending Lifetime ends a refresh held in its probe call.
+	caller = &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	lifetime, stop = context.WithCancel(context.Background())
+	defer stop()
+	cache = &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }, Lifetime: lifetime,
+		RefreshBudget: time.Hour}
+	cache.RefreshAsync()
+	done := cache.inFlight()
+	probeCtx = receiveCtx(t, caller.entered)
+	stop()
+	if probeCtx.Err() == nil {
+		t.Fatal("ending Lifetime left the refresh's probe call running")
+	}
+	waitClosed(t, done, "the refresh after Lifetime ended")
+	if cache.Cached() != nil {
+		t.Fatal("a stopped refresh filled the cache")
+	}
+
+	// RefreshBudget 0 starts none.
+	cache = &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }}
+	cache.RefreshAsync()
+	if cache.inFlight() != nil {
+		t.Fatal("RefreshBudget 0 started a refresh")
+	}
+}
+
+// RC-233 G6d: a failed refresh clears the in-flight mark, so the next call
+// starts a new refresh.
+func TestSymbolMapsCacheRefreshAfterFailure(t *testing.T) {
+	// Each phase holds its probe call until the in-flight mark is read, so a
+	// fast refresh cannot clear the mark first.
+	caller := &heldCaller{err: worker.ErrNotStarted, entered: make(chan context.Context, 4),
+		release: make(chan struct{})}
+	cache := &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }, RefreshBudget: time.Hour}
+	cache.RefreshAsync()
+	first := cache.inFlight()
+	if first == nil {
+		t.Fatal("no refresh in flight")
+	}
+	receiveCtx(t, caller.entered)
+	close(caller.release)
+	waitClosed(t, first, "the failed refresh")
+	if cache.Cached() != nil || cache.inFlight() != nil {
+		t.Fatalf("after a failed refresh: cached %v, in flight %v", cache.Cached(), cache.inFlight())
+	}
+	// The first refresh has ended (first is closed), so no goroutine reads
+	// these fields now.
+	caller.err, caller.release = nil, make(chan struct{})
+	cache.RefreshAsync()
+	second := cache.inFlight()
+	if second == nil {
+		t.Fatal("the miss after a failed refresh started none")
+	}
+	receiveCtx(t, caller.entered)
+	close(caller.release)
+	waitClosed(t, second, "the second refresh")
+	if cache.Cached() == nil || caller.calls.Load() != 2 {
+		t.Fatalf("second refresh: cached %v, %d probe calls (want 2)", cache.Cached(), caller.calls.Load())
+	}
+}

@@ -16,6 +16,7 @@ import (
 
 	"ragflow/internal/forkeval/jobs"
 	"ragflow/internal/forkeval/store"
+	"ragflow/internal/forkeval/symbols"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/permission"
@@ -62,13 +63,56 @@ func (d fakeDatasets) Dataset(_ context.Context, id string) (string, bool, error
 	return t, ok, nil
 }
 
+// fakeEvalMaps offers the maps tcm and music; with err, Get fails and the
+// cache is empty.
 type fakeEvalMaps struct{ err error }
+
+func evalSymbolMaps() *route.SymbolMaps {
+	return &route.SymbolMaps{Available: []string{"tcm", "music"}, KnownDomains: []string{"tcm", "music"}}
+}
 
 func (m fakeEvalMaps) Get(context.Context) (*route.SymbolMaps, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
-	return &route.SymbolMaps{Available: []string{"tcm", "music"}, KnownDomains: []string{"tcm", "music"}}, nil
+	return evalSymbolMaps(), nil
+}
+
+func (m fakeEvalMaps) Cached() *route.SymbolMaps {
+	if m.err != nil {
+		return nil
+	}
+	return evalSymbolMaps()
+}
+
+func (fakeEvalMaps) RefreshAsync() {}
+
+// countingMaps counts every call; its cache is empty until a refresh fills
+// it (fill) and Get fails.
+type countingMaps struct {
+	gets, cached, refreshes atomic.Int64
+	fill                    bool
+	filled                  atomic.Bool
+}
+
+func (m *countingMaps) Get(context.Context) (*route.SymbolMaps, error) {
+	m.gets.Add(1)
+	return nil, &route.Error{Lab: route.FailStart}
+}
+
+func (m *countingMaps) Cached() *route.SymbolMaps {
+	m.cached.Add(1)
+	if m.filled.Load() {
+		return evalSymbolMaps()
+	}
+	return nil
+}
+
+func (m *countingMaps) RefreshAsync() {
+	m.refreshes.Add(1)
+	if m.fill {
+		m.filled.Store(true)
+	}
 }
 
 type jobStart struct{ user, dataset, key string }
@@ -313,38 +357,207 @@ func TestStartCoverage(t *testing.T) {
 	}
 }
 
-// R-d: R3 without a map answers the caller's most recently started run; a
-// done run carries its result, an error run its error; another user's runs
-// are not visible.
-func TestGetCoverageRuns(t *testing.T) {
+// putCoverage stores a coverage run of key for user: a done run carries a
+// result, an error run the error "boom".
+func putCoverage(t *testing.T, env *evalEnv, user, key string, started float64, status string) {
+	t.Helper()
+	if err := env.h.Store.UpdateRun(evalDS, user, store.RunCoverage, key, func(*pyvalue.Dict) *pyvalue.Dict {
+		r := pyvalue.NewDict()
+		r.Set("status", status)
+		r.Set("symbol_map", key)
+		r.Set("started_at", started)
+		r.Set("user_id", user)
+		if status == "done" {
+			res := pyvalue.NewDict()
+			res.Set("total", 1.0)
+			r.Set("result", res)
+		}
+		if status == "error" {
+			r.Set("error", "boom")
+		}
+		return r
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func detecting(domains ...string) func(context.Context, []string, []string) []string {
+	return func(context.Context, []string, []string) []string { return domains }
+}
+
+// RC-233 G1-G4, G7: R3 without a map reads the run of the map Auto resolves
+// (Detect, then Select, as R2), never the newest run of any map.
+func TestGetCoverageAuto(t *testing.T) {
+	const path = "/datasets/kb-1/coverage"
+	// G2b: resolved, no coverage group.
 	env := newEvalEnv(t)
-	put := func(user, key string, started float64, status string) {
-		if err := env.h.Store.UpdateRun(evalDS, user, store.RunCoverage, key, func(*pyvalue.Dict) *pyvalue.Dict {
-			r := pyvalue.NewDict()
-			r.Set("status", status)
-			r.Set("symbol_map", key)
-			r.Set("started_at", started)
-			r.Set("user_id", user)
-			if status == "done" {
-				res := pyvalue.NewDict()
-				res.Set("total", 1.0)
-				r.Set("result", res)
-			}
-			if status == "error" {
-				r.Set("error", "boom")
-			}
-			return r
-		}); err != nil {
-			t.Fatal(err)
+	if code, _, data, raw := env.call(t, "GET", path, "user-1", ""); code != 0 || data["status"] != "none" ||
+		data["symbol_map"] != "tcm" || len(data) != 2 {
+		t.Errorf("G2b resolved, no run: %s", raw)
+	}
+	// G1: the resolved map's run although another map's started later.
+	putCoverage(t, env, "user-1", "tcm", 10, "done")
+	putCoverage(t, env, "user-1", "music", 20, "error")
+	_, _, data, raw := env.call(t, "GET", path, "user-1", "")
+	if data["symbol_map"] != "tcm" || data["status"] != "done" || data["total"] != 1.0 {
+		t.Errorf("G1 the tcm run: %s", raw)
+	}
+	if strings.Contains(raw, "user_id") {
+		t.Errorf("user_id leaked: %s", raw)
+	}
+	// G3: no candidate; G4: two candidates. A stored tcm run is not answered.
+	env.h.Detect = detecting()
+	_, wantZero := symbols.Select([]string{}, evalSymbolMaps().Available)
+	_, _, data, raw = env.call(t, "GET", path, "user-1", "")
+	if _, ready := data["auto_ready"]; data["status"] != "none" || data["auto_error"] != wantZero || wantZero == "" ||
+		ready || len(data) != 2 {
+		t.Errorf("G3 unresolved (want %q): %s", wantZero, raw)
+	}
+	env.h.Detect = detecting("tcm", "music")
+	_, wantTwo := symbols.Select([]string{"tcm", "music"}, evalSymbolMaps().Available)
+	_, _, data, raw = env.call(t, "GET", path, "user-1", "")
+	if data["status"] != "none" || data["auto_error"] != wantTwo || wantTwo == "" || wantTwo == wantZero ||
+		len(data) != 2 {
+		t.Errorf("G4 two candidates (want %q): %s", wantTwo, raw)
+	}
+	// G2a: resolved to music, only a tcm run.
+	env = newEvalEnv(t)
+	env.h.Detect = detecting("music")
+	putCoverage(t, env, "user-1", "tcm", 10, "done")
+	if _, _, data, raw := env.call(t, "GET", path, "user-1", ""); data["status"] != "none" ||
+		data["symbol_map"] != "music" || len(data) != 2 {
+		t.Errorf("G2a resolved music, a tcm run: %s", raw)
+	}
+	// G7: another user's run of the resolved map is not visible.
+	env = newEvalEnv(t)
+	env.h.Detect = detecting("music")
+	putCoverage(t, env, "user-2", "music", 30, "running")
+	if _, _, data, raw := env.call(t, "GET", path, "user-1", ""); data["status"] != "none" || data["symbol_map"] != "music" {
+		t.Errorf("G7 user-1: %s", raw)
+	}
+	if _, _, data, raw := env.call(t, "GET", path, "user-2", ""); data["status"] != "running" || data["symbol_map"] != "music" {
+		t.Errorf("G7 user-2's own run: %s", raw)
+	}
+}
+
+// RC-233 G5, G6, G6b: without the probe pool the Auto read answers the
+// permanent refusal; on a cache miss it starts a refresh and answers not
+// ready; it never calls Get. A stored tcm run is not answered meanwhile.
+func TestGetCoverageAutoProbe(t *testing.T) {
+	const path = "/datasets/kb-1/coverage"
+	env := newEvalEnv(t)
+	putCoverage(t, env, "user-1", "tcm", 10, "done")
+	env.h.Maps = nil
+	_, _, data, raw := env.call(t, "GET", path, "user-1", "")
+	if _, ready := data["auto_ready"]; data["status"] != "none" || data["auto_error"] != refuseProbe || ready ||
+		len(data) != 2 {
+		t.Errorf("G5 probe pool off: %s", raw)
+	}
+	// G6: the first read misses and refreshes once; the filled cache answers the run.
+	maps := &countingMaps{fill: true}
+	env.h.Maps = maps
+	_, _, data, raw = env.call(t, "GET", path, "user-1", "")
+	if data["status"] != "none" || data["auto_error"] != refuseNotReady || data["auto_ready"] != false ||
+		len(data) != 3 || maps.refreshes.Load() != 1 {
+		t.Errorf("G6 miss (%d refreshes): %s", maps.refreshes.Load(), raw)
+	}
+	_, _, data, raw = env.call(t, "GET", path, "user-1", "")
+	if data["status"] != "done" || data["symbol_map"] != "tcm" || maps.refreshes.Load() != 1 {
+		t.Errorf("G6 filled (%d refreshes): %s", maps.refreshes.Load(), raw)
+	}
+	// G6b: misses never call Get.
+	maps = &countingMaps{}
+	env.h.Maps = maps
+	for i := 0; i < 2; i++ {
+		if _, _, data, raw := env.call(t, "GET", path, "user-1", ""); data["auto_ready"] != false {
+			t.Errorf("G6b miss %d: %s", i, raw)
 		}
 	}
-	put("user-1", "tcm", 10, "done")
-	put("user-1", "music", 20, "error")
-	put("user-1", "astro", 20, "done") // max(key=started_at): the first of equal keys wins
-	put("user-2", "astro", 30, "running")
-	_, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage", "user-1", "")
+	if maps.gets.Load() != 0 || maps.refreshes.Load() != 2 {
+		t.Errorf("G6b: %d Get calls (want 0), %d refreshes (want 2)", maps.gets.Load(), maps.refreshes.Load())
+	}
+}
+
+// blockingCaller answers symbol_maps frames for generation 1 once release is
+// closed; each call first sends its context to entered.
+type blockingCaller struct {
+	calls   atomic.Int64
+	entered chan context.Context
+	release chan struct{}
+}
+
+func (p *blockingCaller) Call(ctx context.Context, request []byte) ([]byte, error) {
+	answer, _, err := p.CallGeneration(ctx, request)
+	return answer, err
+}
+
+func (p *blockingCaller) CallGeneration(ctx context.Context, request []byte) ([]byte, uint64, error) {
+	p.calls.Add(1)
+	p.entered <- ctx
+	select {
+	case <-p.release:
+	case <-ctx.Done():
+		return nil, 0, worker.ErrStopped
+	}
+	var frame struct {
+		RequestID string `json:"request_id"`
+	}
+	_ = json.Unmarshal(request, &frame)
+	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
+		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+}
+
+// RC-233 G6b, G6c through the handler with the real cache: an Auto read's
+// refresh outlives its request (the probe call's context is not the
+// request's), and a second miss while it is in flight answers not ready.
+func TestGetCoverageAutoRefreshIsDetached(t *testing.T) {
+	env := newEvalEnv(t)
+	caller := &blockingCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
+	lifetime, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	env.h.Maps = &route.SymbolMapsCache{Probe: &route.Probe{Pool: caller}, Generation: func() uint64 { return 1 },
+		Lifetime: lifetime, RefreshBudget: time.Minute}
+	reqCtx, cancelReq := context.WithCancel(context.Background())
+	req := httptest.NewRequest("GET", "/datasets/kb-1/coverage", nil).WithContext(reqCtx)
+	req.Header.Set("X-User", "user-1")
+	w := httptest.NewRecorder()
+	env.engine.ServeHTTP(w, req)
+	cancelReq()
+	if !strings.Contains(w.Body.String(), `"auto_ready":false`) {
+		t.Fatalf("first miss: %s", w.Body.String())
+	}
+	var probeCtx context.Context
+	select {
+	case probeCtx = <-caller.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresh made no probe call")
+	}
+	if probeCtx.Err() != nil {
+		t.Fatalf("the refresh's probe call ended with its request: %v", probeCtx.Err())
+	}
+	if _, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage", "user-1", ""); data["auto_ready"] != false {
+		t.Fatalf("second miss: %s", raw)
+	}
+	// Single flight itself is pinned without timing in the route package
+	// (TestSymbolMapsCacheRefreshAsync: a second call keeps the in-flight
+	// refresh). Here the second miss answers not ready and leaves the held
+	// refresh running on its own context.
+	if probeCtx.Err() != nil {
+		t.Fatalf("the second miss ended the held refresh: %v", probeCtx.Err())
+	}
+	close(caller.release)
+}
+
+// RC-233 G8, G9: a named read answers that map's run and never touches Maps
+// or Detect, with the probe pool off or failing.
+func TestGetCoverageNamed(t *testing.T) {
+	env := newEvalEnv(t)
+	putCoverage(t, env, "user-1", "tcm", 10, "done")
+	putCoverage(t, env, "user-1", "music", 20, "error")
+	putCoverage(t, env, "user-2", "astro", 30, "running")
+	_, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=music", "user-1", "")
 	if data["symbol_map"] != "music" || data["error"] != "boom" || data["status"] != "error" {
-		t.Errorf("latest: %s", raw)
+		t.Errorf("G8 named error run: %s", raw)
 	}
 	if strings.Contains(raw, "user_id") {
 		t.Errorf("user_id leaked: %s", raw)
@@ -356,8 +569,36 @@ func TestGetCoverageRuns(t *testing.T) {
 	if _, _, data, _ := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=astro", "user-2", ""); data["status"] != "running" {
 		t.Errorf("user-2's own run: %v", data)
 	}
-	if _, _, data, _ := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=nothing", "user-1", ""); data["status"] != "none" {
-		t.Errorf("no run of that map: %v", data)
+	if _, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=nothing", "user-1", ""); data["status"] != "none" ||
+		len(data) != 1 {
+		t.Errorf("no run of that map: %s", raw)
+	}
+	var detects atomic.Int64
+	env.h.Detect = func(context.Context, []string, []string) []string {
+		detects.Add(1)
+		return []string{"music"}
+	}
+	maps := &countingMaps{}
+	for _, m := range []ForkEvalMaps{nil, maps} {
+		env.h.Maps = m
+		if _, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage?symbol_map=tcm", "user-1", ""); data["status"] != "done" ||
+			data["symbol_map"] != "tcm" {
+			t.Errorf("G9 named tcm with Maps %T: %s", m, raw)
+		}
+	}
+	if n := maps.gets.Load() + maps.cached.Load() + maps.refreshes.Load() + detects.Load(); n != 0 {
+		t.Errorf("G9: a named read made %d Maps or Detect calls", n)
+	}
+}
+
+// RC-233 G10: R2 without a map still refuses not ready on a Maps failure
+// before it resolves the map.
+func TestStartCoverageAutoNotReady(t *testing.T) {
+	env := newEvalEnv(t)
+	env.h.Maps = fakeEvalMaps{err: &route.Error{Lab: route.FailStart}}
+	if code, msg, _, _ := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{}`); code != 102 ||
+		msg != refuseNotReady || len(env.jobs.coverage) != 0 {
+		t.Errorf("G10: %v %q, jobs %v", code, msg, env.jobs.coverage)
 	}
 }
 
@@ -367,6 +608,7 @@ const coverageGetGolden = "testdata/coverage_get_done.json"
 
 // U3 G-b: a done run, stored in the runner's shape, answers the persisted
 // fields with the result merged over them, byte for byte (route.Jsonify).
+// The Auto read resolves tcm (newEvalEnv's Detect), the run's map.
 func TestGetCoverageDoneGolden(t *testing.T) {
 	env := newEvalEnv(t)
 	raw, err := os.ReadFile("../forkeval/jobs/testdata/coverage_result_cells.json")

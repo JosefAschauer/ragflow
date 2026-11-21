@@ -40,9 +40,13 @@ type ForkEvalDatasets interface {
 	Dataset(ctx context.Context, id string) (tenantID string, found bool, err error)
 }
 
-// ForkEvalMaps is the probe pool's cached symbol_maps answer.
+// ForkEvalMaps is the probe pool's cached symbol_maps answer
+// (route.SymbolMapsCache): Get fetches on a miss (R2), Cached only reads the
+// cache and RefreshAsync fills it in the background (R3).
 type ForkEvalMaps interface {
 	Get(ctx context.Context) (*route.SymbolMaps, error)
+	Cached() *route.SymbolMaps
+	RefreshAsync()
 }
 
 // ForkEvalJobs starts the coverage and evaluation jobs (jobs.Runner); Overlay
@@ -68,7 +72,8 @@ var errBodyAnswered = errors.New("fork eval: the request body was answered")
 // ForkEvalHandler serves the fork's evaluation, coverage, gold-set and
 // feedback routes R2-R10 (WP9 U9). Store nil: fork_sidecar.eval_store is
 // absent and every route refuses; Jobs nil: fork_sidecar.probe is absent and
-// R2/R6 refuse while R3/R7 still read persisted runs.
+// R2/R6 refuse while R3/R7 still read persisted runs (R3 by a named map; its
+// Auto read answers the probe refusal, Maps being nil too).
 type ForkEvalHandler struct {
 	Store       *store.Store
 	Jobs        ForkEvalJobs
@@ -248,8 +253,7 @@ func (h *ForkEvalHandler) StartCoverage(c *gin.Context) {
 		return
 	}
 	if symbolMap == "" {
-		domains := h.Detect(c.Request.Context(), []string{id}, maps.KnownDomains)
-		name, reason := symbols.Select(domains, maps.Available)
+		name, reason := h.selectAutoMap(c.Request.Context(), id, maps)
 		if name == "" {
 			evalError(c, 102, reason)
 			return
@@ -276,12 +280,35 @@ func containsName(list []string, s string) bool {
 	return false
 }
 
+// selectAutoMap is the map Auto resolves for a dataset (R2 and R3 without a
+// symbol_map): Detect's domains, then Select over maps; "" and Select's reason
+// when none or several resolve.
+func (h *ForkEvalHandler) selectAutoMap(ctx context.Context, id string, maps *route.SymbolMaps) (string, string) {
+	return symbols.Select(h.Detect(ctx, []string{id}, maps.KnownDomains), maps.Available)
+}
+
 // GetCoverage is R3 GET /datasets/:dataset_id/coverage: the caller's own run
-// (the named map's, else the most recently started), persisted (D2).
+// of a map, persisted (D2). symbol_map names the map; without it the map is
+// the one Auto resolves (selectAutoMap, as R2 without one), read from the
+// symbol_maps cache only: R3 never calls the probe. Without a run the answer
+// is status none with the resolved symbol_map, or with auto_error when Auto
+// resolves no map: Select's reason, the probe refusal when the probe pool is
+// off, or not ready with auto_ready false on a cache miss, which starts a
+// background refresh (RC-233).
 func (h *ForkEvalHandler) GetCoverage(c *gin.Context) {
 	id := c.Param("dataset_id")
 	if !h.storeReady(c) || !h.datasetAllowed(c, id, permission.OperationRead, ownDenial(id)) {
 		return
+	}
+	symbolMap := pyvalue.Strip(c.Query("symbol_map"))
+	auto := symbolMap == ""
+	if auto {
+		name, answer := h.autoCoverageMap(c.Request.Context(), id)
+		if answer != nil {
+			evalSuccess(c, answer)
+			return
+		}
+		symbolMap = name
 	}
 	runs, err := h.readRuns(id, evalUser(c))
 	if err != nil {
@@ -290,29 +317,17 @@ func (h *ForkEvalHandler) GetCoverage(c *gin.Context) {
 	}
 	group, _ := runs.Get(store.RunCoverage)
 	jobsByMap, _ := group.(*pyvalue.Dict)
-	symbolMap := pyvalue.Strip(c.Query("symbol_map"))
 	var job *pyvalue.Dict
 	if jobsByMap != nil {
-		if symbolMap != "" {
-			v, _ := jobsByMap.Get(symbolMap)
-			job, _ = v.(*pyvalue.Dict)
-		} else {
-			best := -1.0
-			for _, key := range jobsByMap.Keys() {
-				v, _ := jobsByMap.Get(key)
-				j, isDict := v.(*pyvalue.Dict)
-				if !isDict {
-					continue
-				}
-				// max(jobs, key=started_at or 0): the first of equal keys wins.
-				if started := startedAt(j); job == nil || started > best {
-					job, best = j, started
-				}
-			}
-		}
+		v, _ := jobsByMap.Get(symbolMap)
+		job, _ = v.(*pyvalue.Dict)
 	}
 	if job == nil {
-		evalSuccess(c, statusNone())
+		none := statusNone()
+		if auto {
+			none.Set("symbol_map", symbolMap)
+		}
+		evalSuccess(c, none)
 		return
 	}
 	out := pyvalue.NewDict()
@@ -341,12 +356,32 @@ func (h *ForkEvalHandler) readRuns(datasetID, userID string) (*pyvalue.Dict, err
 	return runs, err
 }
 
-func startedAt(j *pyvalue.Dict) float64 {
-	v, _ := j.Get("started_at")
-	if f, ok := v.(float64); ok {
-		return f
+// autoCoverageMap is the map Auto resolves for R3, or R3's answer when it
+// resolves none: the probe refusal without a probe pool (permanent), not
+// ready with auto_ready false on a cache miss after starting a refresh
+// (transient), else Select's reason.
+func (h *ForkEvalHandler) autoCoverageMap(ctx context.Context, id string) (string, *pyvalue.Dict) {
+	if h.Maps == nil {
+		return "", autoError(refuseProbe)
 	}
-	return 0
+	maps := h.Maps.Cached()
+	if maps == nil {
+		h.Maps.RefreshAsync()
+		answer := autoError(refuseNotReady)
+		answer.Set("auto_ready", false)
+		return "", answer
+	}
+	name, reason := h.selectAutoMap(ctx, id, maps)
+	if name == "" {
+		return "", autoError(reason)
+	}
+	return name, nil
+}
+
+func autoError(reason string) *pyvalue.Dict {
+	d := statusNone()
+	d.Set("auto_error", reason)
+	return d
 }
 
 func statusNone() *pyvalue.Dict {
