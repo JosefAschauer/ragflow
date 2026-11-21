@@ -15,76 +15,16 @@ import path from 'path';
 // `useTranslate('<prefix>')` -> `<prefix>.<key>`, `useCommonTranslation`
 // (`tCommon`) -> `common.<key>`, otherwise the module-level i18next `t` ->
 // `<key>`. `labelKey: '<key>'` constants use their file's useTranslate prefix.
-// Template-literal keys are not seen (RC-231 lists them).
+// Template-literal keys are not seen; the one family the fork trees build
+// that way (`parserLabel.${id}`) is checked as a whole (RC-231).
+//
+// RC-231: every key these files render also resolves in zh (zh falls back to
+// en, so a missing key shows English).
 
-// RC-231: keys these files render that zh does not have (zh falls back to en,
-// so they show English). The list must match exactly: translate a key and
-// remove it here; a new untranslated key fails until it is added here.
-const ZH_UNTRANSLATED = [
-  'knowledgeConfiguration.artifactEnrichment',
-  'knowledgeConfiguration.artifactEnrichmentTip',
-  'knowledgeConfiguration.artifactEnrichmentVlmModel',
-  'knowledgeConfiguration.artifactEnrichmentVlmModelTip',
-  'knowledgeConfiguration.elementGrouping',
-  'knowledgeConfiguration.elementGroupingDoclingWarning',
-  'knowledgeConfiguration.elementGroupingTip',
-  'knowledgeConfiguration.enrichmentDisabled',
-  'knowledgeConfiguration.enrichmentEnabled',
-  'knowledgeConfiguration.enrichmentInherit',
-  'knowledgeConfiguration.enrichmentOverrideTitle',
-  'knowledgeConfiguration.graphRagDenseSourceTokenBudget',
-  'knowledgeConfiguration.graphRagDenseSourceTokenBudgetTip',
-  'knowledgeConfiguration.graphRagDescriptionConsolidation',
-  'knowledgeConfiguration.graphRagDescriptionConsolidationDeterministic',
-  'knowledgeConfiguration.graphRagDescriptionConsolidationLlm',
-  'knowledgeConfiguration.graphRagDescriptionConsolidationTip',
-  'knowledgeConfiguration.graphRagEffectiveLimits',
-  'knowledgeConfiguration.graphRagEffectiveLimitsCeilings',
-  'knowledgeConfiguration.graphRagEffectiveLimitsConcurrency',
-  'knowledgeConfiguration.graphRagEffectiveLimitsContext',
-  'knowledgeConfiguration.graphRagEffectiveLimitsPerExecutorProcess',
-  'knowledgeConfiguration.graphRagEffectiveLimitsTokens',
-  'knowledgeConfiguration.graphRagEffectiveLimitsUnavailable',
-  'knowledgeConfiguration.graphRagMaxCompletionTokens',
-  'knowledgeConfiguration.graphRagMaxCompletionTokensTip',
-  'knowledgeConfiguration.graphRagMaxParallelDocuments',
-  'knowledgeConfiguration.graphRagMaxParallelDocumentsTip',
-  'knowledgeConfiguration.graphRagMaxPromptTokens',
-  'knowledgeConfiguration.graphRagMaxPromptTokensTip',
-  'knowledgeConfiguration.graphRagPreAdmissionSplit',
-  'knowledgeConfiguration.graphRagPreAdmissionSplitDense',
-  'knowledgeConfiguration.graphRagPreAdmissionSplitOff',
-  'knowledgeConfiguration.graphRagPreAdmissionSplitTip',
-  'knowledgeConfiguration.graphRagPromptProfile',
-  'knowledgeConfiguration.graphRagPromptProfileCompact',
-  'knowledgeConfiguration.graphRagPromptProfileLegacy',
-  'knowledgeConfiguration.graphRagPromptProfileTip',
-  'knowledgeConfiguration.graphRagRequestTimeout',
-  'knowledgeConfiguration.graphRagRequestTimeoutTip',
-  'knowledgeConfiguration.graphRagStream',
-  'knowledgeConfiguration.graphRagStreamTip',
-  'knowledgeConfiguration.graphRagSystemPromptPrefix',
-  'knowledgeConfiguration.graphRagSystemPromptPrefixTip',
-  'knowledgeConfiguration.headingPrefix',
-  'knowledgeConfiguration.headingPrefixTip',
-  'knowledgeConfiguration.overlappedPercent',
-  'knowledgeConfiguration.tableColumnMode',
-  'knowledgeConfiguration.tableColumnModeAuto',
-  'knowledgeConfiguration.tableColumnModeAutoDescription',
-  'knowledgeConfiguration.tableColumnModeManual',
-  'knowledgeConfiguration.tableColumnRoleBoth',
-  'knowledgeConfiguration.tableColumnRoleIndexing',
-  'knowledgeConfiguration.tableColumnRoleMetadata',
-  'knowledgeConfiguration.tableColumnRolesEmpty',
-  'knowledgeConfiguration.tableColumnRolesReparseTip',
-  'knowledgeConfiguration.tableColumnRolesTip',
-  'knowledgeConfiguration.tocExtraction',
-  // The files-view grouping mark (G9); prod zh has none of these either.
-  'knowledgeDetails.artifactGroupingDone',
-  'knowledgeDetails.artifactGroupingNotRun',
-  'knowledgeDetails.artifactGroupingNotRunTip',
-  'knowledgeDetails.artifactGroupingVersion',
-];
+// Files outside the scanned trees whose keys are checked too: the parsing
+// card's popover called t('processDuration') without its knowledgeDetails
+// prefix (upstream #7241; latent, the popover is not rendered).
+const EXTRA_FILES = [path.join(__dirname, '../../../dataset/parsing-card.tsx')];
 
 const resolvesIn = (locale: any) => (fullKey: string) =>
   fullKey
@@ -147,7 +87,7 @@ const missingInEn = (source: string) =>
   translatedKeys(source).filter((key) => !inEn(key));
 
 describe('fork dataset form locale keys (RC-225)', () => {
-  const files = roots.flatMap(sourceFiles);
+  const files = [...roots.flatMap(sourceFiles), ...EXTRA_FILES];
   const relative = (file: string) =>
     path.relative(path.join(__dirname, '../../..'), file);
 
@@ -174,7 +114,7 @@ describe('fork dataset form locale keys (RC-225)', () => {
     },
   );
 
-  it('zh lacks exactly the recorded untranslated keys (RC-231)', () => {
+  it('every key resolves in zh (RC-231)', () => {
     const missing = [
       ...new Set(
         files.flatMap((file) =>
@@ -184,7 +124,35 @@ describe('fork dataset form locale keys (RC-225)', () => {
         ),
       ),
     ].sort();
-    expect(missing).toEqual([...ZH_UNTRANSLATED].sort());
+    expect(missing).toEqual([]);
+  });
+
+  it('scans the RC-231 keys', () => {
+    const seen = files.flatMap((file) =>
+      translatedKeys(readFileSync(file, 'utf8')),
+    );
+    expect(seen).toEqual(
+      expect.arrayContaining([
+        'knowledgeConfiguration.graphRagPromptProfile',
+        'knowledgeConfiguration.tableColumnMode',
+        'knowledgeConfiguration.elementGrouping',
+        'knowledgeConfiguration.enrichmentOverrideTitle',
+        'knowledgeDetails.artifactGroupingDone',
+        'knowledgeDetails.processDuration',
+      ]),
+    );
+  });
+
+  // The chunk method labels are built from a template literal
+  // (`parserLabel.${id}`), which the scan cannot see.
+  it('zh has every parserLabel en has (RC-231)', () => {
+    const enLabels = (en as any).translation.knowledgeConfiguration.parserLabel;
+    const zhLabels =
+      (zh as any).translation.knowledgeConfiguration.parserLabel ?? {};
+    expect(Object.keys(enLabels).length).toBeGreaterThan(0);
+    expect(
+      Object.keys(enLabels).filter((k) => typeof zhLabels[k] !== 'string'),
+    ).toEqual([]);
   });
 
   // The checks above cannot see a template-literal key; the corpus gaps page
