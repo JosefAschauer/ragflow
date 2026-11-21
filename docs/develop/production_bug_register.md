@@ -4226,8 +4226,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Lab: DEPLOYED 2026-11-21** (commit `f1cf072c8`, merge `cb322b026`; record `audits/rc233_auto_view_20261121/
     deploy.md`). Go binary `4a5988ea` on api, ingestor and admin; web `dist-cb322b026`. Pins G1-G11 + G6d and W1-W8,
     each mutation-tested; sol and astra (RefreshAsync) both SHIP WITH FIXES, all test-only, applied. Live smoke 9/9
-    on the music dataset: after a second client's named `chemistry` run, the Auto read and the page label stay on
-    `music`.
+    on the music dataset and 11/11 on a throwaway dataset with `symbol_domain` (the design's form). In both, after
+    a second client's named `chemistry` run, the Auto read and the page label stay on the dataset's own map.
   - Found by the design review, pre-existing, Low; filed as RC-237.
 - **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
   the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**
@@ -4247,18 +4247,29 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
   - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side. Lab: open.
-- **RC-238 (lab, candidate, Low: a fork dataset update does not store `parser_config.symbol_domain`; found 2026-11-21
-  by the RC-233 live smoke setup, `audits/rc233_auto_view_20261121/smoke/probe_update.py`):**
-  - Observed: `PUT /api/v1/datasets/<id>` with `{"parser_config":{"symbol_domain":"astrology"}}` on a fresh
-    fork-profile dataset answers code 0, but the next GET has no `symbol_domain`. Symbol-map Detect reads exactly that
-    key from the fork profile config (`internal/forkeval/symbols/symbols.go:58-67`, through
-    `server/api/fork_eval.go:37-50`), and no lab Go code writes it.
-  - Impact: in the lab a dataset's Auto map can only come from documents' `domain` meta. The existing music and TCM
-    datasets resolve (probe_auto.py), so their config predates this path or came another way.
-  - Cause not traced: `UpdateForkDataset` → `planForkDatasetConfig` / fork settings normalisation
-    (`internal/service/dataset/fork_routes.go:543-575`). Prod not checked: whether the fork's dataset update keeps
-    `symbol_domain`.
-  - Production status: not checked. Lab: open, candidate.
+- **RC-238: WITHDRAWN 2026-11-21, not a defect.** Filed the same day from the RC-233 smoke setup as "a fork dataset
+  update does not store `parser_config.symbol_domain`". The probe read the upstream `parser_config` field. A fork
+  dataset exposes its config as `fork_parser_config`, and there the key is stored. On that throwaway dataset the Auto
+  read resolved `astrology` (`audits/rc233_auto_view_20261121/smoke/probe_update.py`, corrected).
+  - The first smoke attempt was refused for a different reason: it sent back the upstream config, whose
+    component-scoped keys the fork update refuses (`errForkSettingsPage`).
+  - Prod confirmed that its own update keeps the key (`UpdateDatasetReq` dump and `_merge_parser_config`).
+- **RC-239 (fork + lab, pre-existing, Low, candidate: a chunk-method switch alone resets `symbol_domain`; reported by
+  the ragflow_p1 session 2026-11-21 from code reading, lab mirror confirmed by code reading):**
+  - Where:
+    - prod: `update_dataset` in `api/apps/services/dataset_api_service.py`, the `chunk_method != kb.parser_id`
+      branch;
+    - lab: `forksettings.DatasetChunkMethodBlock` (`internal/forksettings/dataset.go:406-426`).
+  - Bug: an update that changes `parser_id` and sends no `parser_config` rebuilds the config from the new method's
+    defaults. Only `VISION_PARSER_CONFIG_KEYS` are carried over (lab `visionParserConfigKeys`,
+    `internal/forksettings/parser_config.go:183`), and `symbol_domain` is not one of them. The dataset's Auto
+    symbol map is lost.
+  - Impact: after a chunk-method switch, corpus-gaps Auto and symbol-map Detect fall back to the documents' `domain`
+    meta, or to "No symbol map resolves". The key is set again by hand.
+  - Not exercised live in either tree.
+  - Fix direction: carry `symbol_domain` over on a method switch, the same way as the vision keys. Whether to widen
+    `VISION_PARSER_CONFIG_KEYS` or add a separate carry-over set is a design choice; the lab follows prod.
+  - Production status: open, candidate. Lab: open, candidate (port prod's fix).
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

@@ -60,10 +60,22 @@ The design (`design.md`, r2) was approved as designed by the operator on 2026-11
 
 ## Live smoke (`smoke/smoke_rc233.py`, `smoke/smoke_out.txt`, screenshots)
 
-- **Deviation from the design.** The design asks for a throwaway dataset with `symbol_domain` set. The lab dataset
-  update does not store that key (RC-238, `smoke/probe_update.py`), so the smoke runs on the lab account's music
-  dataset, whose Auto map is `music`. It wrote one `chemistry` coverage run for the lab account. An earlier attempt on
-  a throwaway dataset errored at setup and the dataset was deleted.
+- **The design's form, `throwaway` mode (`smoke/throwaway/smoke_out.txt`, screenshots): 11/11 PASS.**
+  - Setup: a new dataset with music's embedding model and `parser_config.symbol_domain = astrology`, stored in
+    `fork_parser_config`.
+  - The Auto read before any run answers `{status:none, symbol_map:astrology}`.
+  - A second client's named `chemistry` start runs.
+  - The Auto read then stays on `astrology`.
+  - The named read shows chemistry running.
+  - The page reads "Auto (astrology)". With chemistry selected it shows the chemistry run, and the label is
+    unchanged.
+  - The dataset was deleted afterwards.
+  - An earlier throwaway attempt failed at setup for two reasons on the smoke's side:
+    - it sent back the upstream config, whose component-scoped keys are refused;
+    - its dataset had no embedding model.
+  - That led to the withdrawn RC-238.
+- **`music` mode** (run first; `smoke/smoke_out.txt`, screenshots) uses the lab account's music dataset, whose Auto
+  map is `music`. It wrote one `chemistry` coverage run for the lab account.
 - Read-only probe (`smoke/probe_auto.py`): the Auto read resolves music → `music` and TCM → `tcm`, and Psychology →
   `auto_error` (unresolved, no `auto_ready`).
 - Result: 9/9 PASS.

@@ -43,8 +43,10 @@ with sync_playwright() as p:
     try:
         api("PUT", f"/datasets/{ds}", {"parser_config": {"symbol_domain": "astrology"}})
         got = api("GET", f"/datasets?id={ds}")["json"]["data"][0]
-        print("after: embedding_model", got.get("embedding_model"), "symbol_domain",
-              (got.get("parser_config") or {}).get("symbol_domain"))
+        print("after: embedding_model", got.get("embedding_model"),
+              "parser_config.symbol_domain", (got.get("parser_config") or {}).get("symbol_domain"),
+              "fork_parser_config.symbol_domain", (got.get("fork_parser_config") or {}).get("symbol_domain"))
+        api("GET", f"/datasets/{ds}/coverage")
     finally:
         api("DELETE", "/datasets", {"ids": [ds]})
         browser.close()

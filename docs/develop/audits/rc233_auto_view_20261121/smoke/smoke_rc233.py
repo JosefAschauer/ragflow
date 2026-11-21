@@ -1,13 +1,15 @@
 """RC-233 live lab smoke (design.md "Gates"): the corpus-gaps Auto view reads the run of the map Auto resolves.
 
-On the lab account's music dataset, whose Auto map is music (map A; a throwaway cannot be given a symbol_domain:
-the lab dataset update stores none, probe_update.py), with no music run of this account:
+Mode `music` (default): on the lab account's music dataset, whose Auto map is music (map A), with no music run of
+this account. Mode `throwaway` (the design's form): on a new dataset with music's embedding model and
+parser_config.symbol_domain = astrology (map A; stored in fork_parser_config, probe_update.py), deleted at the end.
+In both:
   1. an Auto read (GET coverage, no symbol_map) before any run answers map A (after not-ready polls, if any);
   2. a named run of map B (chemistry, 32 probe queries), started by a second client (a plain API POST), leaves
      the Auto read on map A: status none, symbol_map A; the page's Auto option still reads "Auto (A)";
   3. the named view shows map B's run.
 Writes one chemistry coverage run of the lab account to the eval store.
-Usage: /usr/bin/python3 -B smoke_rc233.py <out dir>
+Usage: /usr/bin/python3 -B smoke_rc233.py <out dir> [music|throwaway]
 Reads the lab password from the secret file and never prints it. System Chrome, headless.
 """
 
@@ -59,7 +61,17 @@ with sync_playwright() as p:
     page.wait_for_url(lambda u: "/login" not in u, timeout=30000)
 
     maps = api("GET", "/symbol_maps")["json"]["data"]
-    ds, map_a, map_b = "fb3d6b9e7c4811f1b87fb7e4956d8186", "music", "chemistry"
+    music = "fb3d6b9e7c4811f1b87fb7e4956d8186"
+    throwaway = len(sys.argv) > 2 and sys.argv[2] == "throwaway"
+    ds, map_a, map_b = music, "music", "chemistry"
+    if throwaway:
+        embedding = api("GET", f"/datasets?id={music}")["json"]["data"][0]["embedding_model"]
+        created = api("POST", "/datasets", {"name": f"rc233-smoke-{int(time.time())}", "embedding_model": embedding})
+        ds, map_a = created["json"]["data"]["id"], "astrology"
+        upd = api("PUT", f"/datasets/{ds}", {"parser_config": {"symbol_domain": map_a}})
+        stored = api("GET", f"/datasets?id={ds}")["json"]["data"][0].get("fork_parser_config") or {}
+        check("throwaway with symbol_domain", (upd["json"] or {}).get("code") == 0
+              and stored.get("symbol_domain") == map_a, f"{ds} {map_a}")
     check("maps available", map_a in maps and map_b in maps, json.dumps(maps))
     try:
         # 1. Auto read before any run: map A (not-ready answers are polled like the web does).
@@ -99,6 +111,9 @@ with sync_playwright() as p:
         check("2 Auto label unchanged with B shown", options[0] == f"Auto ({map_a})", json.dumps(options))
         page.screenshot(path=str(out / "named_view.png"), full_page=True)
     finally:
+        if throwaway:
+            gone = api("DELETE", "/datasets", {"ids": [ds]})
+            check("throwaway deleted", (gone["json"] or {}).get("code") == 0, ds)
         (out / "smoke_out.txt").write_text("\n".join(log) + "\n")
         browser.close()
 
