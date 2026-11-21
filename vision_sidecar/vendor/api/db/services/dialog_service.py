@@ -90,7 +90,7 @@ from rag.utils.vision_rag import vision_grounding_max_completion_tokens, vision_
 from rag.prompts.generator import chunks_format, citation_prompt, cross_languages, kb_prompt, keyword_extraction, \
     classify_answer_shape, get_value, \
     PROMPT_JINJA_ENV, ASK_SUMMARY, VISION_SYMBOL_FORMATTING_PROMPT, \
-    VISION_MULTIMODAL_GROUNDING_PROMPT, VISION_GROUNDED_ANSWER_PROMPT, \
+    VISION_MULTIMODAL_GROUNDING_PROMPT, VISION_GROUNDED_ANSWER_PROMPT, GROUNDED_EVIDENCE_WITH_PRIOR_PROMPT, \
     derive_prompt_budget, observed_prompt_ratio, record_prompt_ratio_from_model, \
     reduce_history_to_fit, counted_prompt_tokens, prompt_payload_tokens, \
     longest_prefix_under_budget, partition_evidence_windows, merge_window_answers, \
@@ -2266,7 +2266,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     system_content = _sanitize_system_prompt(system_content, prompt_config)
     msg = [{"role": "system", "content": system_content}]
     prompt4citation = ""
-    citation_enabled = bool(knowledges and (prompt_config.get("quote", True) and kwargs.get("quote", True)) and not passage_extraction_query)
+    # RC-232a: the request's citation preference alone, independent of text knowledge and of the extraction route.
+    # The grounded Stage-2 route keys on it (an image-only package has no `knowledges` but still cites when asked);
+    # every quote-on turn keeps its pre-RC-232a behaviour.
+    citations_requested = bool(prompt_config.get("quote", True) and kwargs.get("quote", True))
+    citation_enabled = bool(knowledges and citations_requested and not passage_extraction_query)
     structured_citation_attribution = bool(dialog.llm_setting.get("structured_citation_attribution", False))
     if citation_enabled:
         prompt4citation = citation_prompt()
@@ -2310,7 +2314,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     final_answer_history = text_answer_history
     final_answer_images = text_answer_images
     final_gen_conf = text_answer_gen_conf
-    # The text answer asks for [ID:N] only with citations on; the grounded Stage-2 prompt always does.
+    # The text answer and the grounded Stage-2 prompt both ask for a citation channel only with citations on
+    # (RC-232a: Stage-2 renders `citations_off`).
     final_answer_cites = citation_enabled
     # Grounding sees the Top-K package (`multimodal_prompt_candidates`), not
     # the token-fitted `kb_prompt` subset. Token packing is for the text
@@ -2911,6 +2916,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 domain_context="",
                 claim_anchor_mode=structured_citation_attribution,
                 section_note=reserved_delivery_note.strip(),
+                citations_off=not citations_requested,
             )
             base_answer_prompt_tokens = num_tokens_from_string(base_answer_prompt)
             evidence_token_budget = max(1, grounded_answer_ctx - grounding_output_reserve - base_answer_prompt_tokens)
@@ -3313,7 +3319,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 final_answer_images = multimodal_images if llm_model_config.get("model_type") != LLMType.CHAT.value else None
                 final_answer_mdl = _resolve_answer_model(chat_mdl)
                 final_gen_conf = multimodal_gen_conf
-                final_answer_cites = True
+                # RC-232a (D-2): Stage-2 cites only with citations on; a non-citing answer keeps the penalties (RC-26).
+                final_answer_cites = citations_requested
                 multimodal_final_answer_active = True
                 if pre_indexed_evidence is not None:
                     # Slice 2b batched path: evidence was already indexed per-batch
@@ -3394,11 +3401,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 def _compose_grounded_evidence(include_prior: bool, current: str, prior_text: str | None = None) -> str:
                     prior_text = prior_excerpts if prior_text is None else prior_text
                     if include_prior and prior_text:
-                        return (
-                            "[Prior turn excerpt — context only, do not cite; use it to recognise continuation or comparison]\n"
-                            f"{prior_text}\n\n"
-                            "[Current turn grounded evidence — cite with [ID:N] markers]\n"
-                            f"{current}"
+                        return PROMPT_JINJA_ENV.from_string(GROUNDED_EVIDENCE_WITH_PRIOR_PROMPT).render(
+                            prior_text=prior_text, current=current, citations_off=not citations_requested,
                         )
                     return current
 
@@ -3410,6 +3414,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         domain_context=answer_guidance["domain_context"],
                         claim_anchor_mode=structured_citation_attribution,
                         section_note=grounded_section_note.strip(),
+                        citations_off=not citations_requested,
                     )
 
                 grounded_window = int(getattr(final_answer_mdl, "max_length", 0) or max_tokens)
@@ -3569,6 +3574,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     async def decorate_answer(answer, *, streaming_final: bool = False):
         nonlocal embd_mdl, prompt_config, knowledges, kwargs, kbinfos, prompt, retrieval_ts, questions, langfuse_tracer, prompt_chunks, citation_enabled, multimodal_final_answer_active, multimodal_evidence_indices, multimodal_images_count, multimodal_prompt_image_specs
         record_prompt_ratio_from_model(final_answer_mdl, used_token_count)
+        # RC-209: the exact text appended after the body (notices, suffixes, hint), in order. A streaming final
+        # carries it as `answer_tail`, so the OpenAI-compatible stream can send it after deltas it cannot retract.
+        answer_tail = ""
 
         refs = []
         selected_chunks = []
@@ -3958,6 +3966,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                             verdict=faithfulness_verdict,
                             chat_mdl=final_answer_mdl,
                             max_tokens=max_tokens,
+                            citations_off=not citations_requested,
                         )
                     revision_trace.update(
                         {
@@ -3966,7 +3975,9 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                             "revised_answer": revision.revised_answer if revision.revised else "",
                         }
                     )
-                    if revision.revised:
+                    # RC-232a (U4): re-citing the revision writes [ID:N] (derived mode under structured attribution),
+                    # so it runs only with citations on; otherwise the revised text is used as written.
+                    if revision.revised and citations_requested:
                         with call_kind("attribution.revision"):
                             attribution = await attribute_answer_claims(
                                 answer=revision.revised_answer,
@@ -4038,6 +4049,15 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         answer = _dedupe_repetitive_answer(answer)
                         answer = _dedupe_repetitive_sentences(answer)
                         answer = _normalize_markdown_structure(answer)
+                    elif revision.revised:
+                        answer = _format_domain_symbols(
+                            revision.revised_answer,
+                            meta_domains=symbol_domains,
+                            evidence_text=_current_annotation_evidence(),
+                        )
+                        answer = _dedupe_repetitive_answer(answer)
+                        answer = _dedupe_repetitive_sentences(answer)
+                        answer = _normalize_markdown_structure(answer)
                 if isinstance(refs, dict):
                     if citation_attribution_trace:
                         refs["citation_attribution"] = deepcopy(citation_attribution_trace)
@@ -4073,7 +4093,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                         answer_position="above" if streaming_final else "below",
                     )
                     if notice:
-                        answer = f"{answer.rstrip()}\n\n{notice}" if streaming_final else f"{notice}\n\n{answer.lstrip()}"
+                        if streaming_final:
+                            answer = f"{answer.rstrip()}\n\n{notice}"
+                            answer_tail += f"\n\n{notice}"
+                        else:
+                            answer = f"{notice}\n\n{answer.lstrip()}"
 
         # Invariant 231 (S-C, O-o / O-q): units a failed answer window or the extraction call did not cover are named
         # in a fixed suffix, after every pass that reads the model's text (attribution, faithfulness, dedupe).
@@ -4082,12 +4106,16 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             suffix = render_delivery_reply(reply_suffix_kind, [label_of.get(uid, uid) for uid in unanswered_units])
             if suffix:
                 answer = f"{answer.rstrip()}\n\n{suffix}"
+                answer_tail += f"\n\n{suffix}"
         # RC-144 U6: its own suffix, independent of the unit suffix above (both can apply in one turn).
         if repetition_stopped:
             answer = f"{answer.rstrip()}\n\n{render_repetition_notice()}"
+            answer_tail += f"\n\n{render_repetition_notice()}"
 
         if answer.lower().find("invalid key") >= 0 or answer.lower().find("invalid api") >= 0:
-            answer += " Please set LLM API-Key in 'User Setting -> Model providers -> API-Key'"
+            hint = " Please set LLM API-Key in 'User Setting -> Model providers -> API-Key'"
+            answer += hint
+            answer_tail += hint
         finish_chat_ts = timer()
 
         total_time_cost = (finish_chat_ts - chat_start_ts) * 1000
@@ -4129,13 +4157,16 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             )
             langfuse_generation.end()
 
-        return {"answer": think + answer, "reference": refs, "prompt": re.sub(r"\n", "  \n", prompt), "created_at": time.time()}
+        res = {"answer": think + answer, "reference": refs, "prompt": re.sub(r"\n", "  \n", prompt), "created_at": time.time()}
+        if streaming_final and answer_tail:
+            res["answer_tail"] = answer_tail  # RC-209; other modes send the decorated text as a delta
+        return res
 
     async def _finished_answer_events(res: dict, spoken: str):
         """A finished answer in the streaming shape (invariant 194): one delta carrying the decorated text and
         the audio, then the final event carrying the reference. A lone final event reaches an OpenAI-compatible
-        stream client as no content, and the web client drops a final's text after earlier deltas. A non-stream
-        turn keeps its one event."""
+        stream client as no content (it only reads deltas, plus a final's `answer_tail`, RC-209); the web client
+        replaces its streamed text with the final's. A non-stream turn keeps its one event."""
         if stream:
             visible = res["answer"]
             # Reasoning travels between think markers, as on the streaming path (review r1 #4), so an
@@ -4191,9 +4222,10 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # streaming raw deltas would show internal {{CLAIM:cN}} placeholders that
     # the terminal chunk then replaces. Same rationale as the verifier path:
     # when post-processing produces a different document, send only the final.
+    # RC-232a (U6): with citations off the prompt asks for no anchors, so attribution does not suppress the stream.
     suppress_stream_for_verifier = multimodal_final_answer_active and (
         toggle_state.faithfulness_check_enabled
-        or structured_citation_attribution
+        or (structured_citation_attribution and citations_requested)
         or len(grounded_answer_windows) > 1
     )
     trace_record("route.final", evidence_source=final_evidence_source, windows=len(grounded_answer_windows))

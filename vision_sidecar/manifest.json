@@ -292,6 +292,7 @@
       "test_dialog_service_rag_agent_image_routing",
       "test_dialog_service_rag_agent_messages",
       "test_document_service_purge",
+      "test_evidence_unit_stage2_inv231",
       "test_grounding_route_inv231",
       "test_qdrant_conn",
       "textwrap",
@@ -943,9 +944,9 @@
       "sha256": "f493b6d2318f2869e08aec4d5d834a89aeff6acd7fe1584a8e30663f71e1985d"
     },
     "api/apps/restful_apis/openai_api.py": {
-      "bytes": 14765,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "498f7a87bf6fd6d16d3b8e2507a6454ba315c7115bfe0d130531368c30b5756c"
+      "bytes": 15397,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "0b7cd48faf109be6357c0ed0097009f978d0c7b8f28433a2e669e8bdbf1ca217"
     },
     "api/apps/restful_apis/plugin_api.py": {
       "bytes": 1042,
@@ -1251,9 +1252,9 @@
       "sha256": "f5520e3892832efa6a2a31fe6de9112ca48ddf09c9eaf7975006210bdfef6160"
     },
     "api/db/services/answer_faithfulness.py": {
-      "bytes": 13206,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "bcebcb5a27607b2e260bb584c3782ace899ac3bc9f3bfa39c59cd4b58731f066"
+      "bytes": 13377,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "2b28b39c4645f6b75719faa617dba732ffea389d8ef8552f115661f6f767f7c5"
     },
     "api/db/services/api_service.py": {
       "bytes": 6290,
@@ -1311,9 +1312,9 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 300387,
-      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
-      "sha256": "4f7eea6d57a6334b82782972848288d05acfafc8283307faa2943e68bdc7325a"
+      "bytes": 302703,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "6ff8560f48c13f2ff141eeecda3813c33924e65d8cf9bad5d04e2ccb1e633744"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -3361,9 +3362,9 @@
       "sha256": "d65c1ce205195db12a35a88f603a68c32f398fbc4a9ea51c037ab66018f78608"
     },
     "rag/prompts/answer_revision.md": {
-      "bytes": 801,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "4de7418764b07b986721cbe9b45a514c7b19f5bb4738cc8936c1af73bac756d7"
+      "bytes": 904,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "37a7bad4d25e3894759d9f490be22cc24b4920bf78ebdd8bfa671f0f1aa0516f"
     },
     "rag/prompts/answer_shape_classifier.md": {
       "bytes": 1310,
@@ -3471,14 +3472,19 @@
       "sha256": "745233bd279379327a9e1ff8db49271c6cc0f792298a8b2d147c112d26135e89"
     },
     "rag/prompts/generator.py": {
-      "bytes": 100056,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "03db47c0188e8c3e39f80318af7d2b82db1227fd6f46651cf029f4929da17ce3"
+      "bytes": 100138,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "60e44ea47fd60b918f9b41b0765afe729e5f748b7d3ec9295749020a9a08cfdb"
     },
     "rag/prompts/graphrag_availability_probe.md": {
       "bytes": 66,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "a41e9bd1743fb6ea480f3441c0000fa95dee874ae70bb58caaca2bc69739b541"
+    },
+    "rag/prompts/grounded_evidence_with_prior.md": {
+      "bytes": 276,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "5bfaf8aa0c01129f77b876857cb05ced3feff095b1181b15136a51b38152a5a6"
     },
     "rag/prompts/grounder_unit_locator.md": {
       "bytes": 343,
@@ -3696,9 +3702,9 @@
       "sha256": "ca5b2e688f52b8a62b593e0d294bc5ccfed6736a8c3c8617ab81d696e762d3f1"
     },
     "rag/prompts/vision_grounded_answer.md": {
-      "bytes": 13680,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "1fce66f913bd02b0f555e0058460ba5c466d0573f6bcb0ba1adc02d12905c902"
+      "bytes": 18179,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "76034466e756d7d26afa412e9c779ebbd7e9b5943298b08e18ecb1b8d825a4da"
     },
     "rag/prompts/vision_llm_describe_prompt.md": {
       "bytes": 1215,
@@ -4628,9 +4634,9 @@
       "sha256": "a7c077a86cf05b7b86ed2fc582cf307eb4a6ad8a06cc6efb92a87d4bc35f8634"
     },
     "test/unit_test/api/apps/restful_apis/test_openai_stream_no_duplicate.py": {
-      "bytes": 9029,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "3c3786edf9951c7c53102271f8f90e3ae5e348af936e1be3314380cd6a4d0c83"
+      "bytes": 12042,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "110b3087629ac6030bd40ce9a30d9e0a77914ea06072d759403dc5108812ab02"
     },
     "test/unit_test/api/apps/restful_apis/test_patch_backfill_skip_inv224.py": {
       "bytes": 4108,
@@ -4898,9 +4904,9 @@
       "sha256": "62da1a44d28f52f5613a62cb426af93f3a65e153dc3b79354eec2273877f6677"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 128536,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"
+      "bytes": 128822,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "21330703a4a11367688cdd2b860e8b6df3efcbc61d8a9e03b5eeceabc3ebf5c9"
     },
     "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": {
       "bytes": 8090,
@@ -5161,6 +5167,16 @@
       "bytes": 5948,
       "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
       "sha256": "85bfb14dfc1aea622c85c7bcc3ea126140fea2da587b0b38f13695addca06ae5"
+    },
+    "test/unit_test/api/db/services/test_rc209_answer_tail.py": {
+      "bytes": 5293,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "8e927bb6ffe0a9c44388a02535f91d442420b48555f65c8465d66a077f218c65"
+    },
+    "test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py": {
+      "bytes": 16281,
+      "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
+      "sha256": "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"
     },
     "test/unit_test/api/db/services/test_reference_payload.py": {
       "bytes": 5442,

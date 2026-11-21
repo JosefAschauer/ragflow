@@ -159,6 +159,15 @@ async def _stream_chat_completion_sse(
                 # and `reference` fields.
                 final_answer = ans.get("answer") or full_content
                 final_reference = ans.get("reference", {})
+                # RC-209: notices the producer appended after the streamed body (faithfulness, repetition stop,
+                # hint) arrive as `answer_tail`; send exactly that text once, never the whole final answer.
+                tail = ans.get("answer_tail") or ""
+                if tail:
+                    token_used += num_tokens_from_string(tail)
+                    full_content += tail
+                    response["choices"][0]["delta"]["content"] = tail
+                    response["choices"][0]["delta"]["reasoning_content"] = None
+                    yield f"data:{json.dumps(response, ensure_ascii=False)}\n\n"
                 continue
             if ans.get("start_to_think"):
                 in_think = True

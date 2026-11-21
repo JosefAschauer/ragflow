@@ -22,6 +22,9 @@ RC224_COMMIT = "3aad236e8a8ac00a1caf285d2b42f11b8c697169"
 # RC-210/212 and RC-211/218 (fork invariants 243, 245): a stream is retried only before visible output, and every
 # provider stream is closed by its owner (audits/rc211_vendor_20261119/)
 RC211_COMMIT = "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96"
+# RC-209 and RC-232a (fork invariants 250, 251): a streaming final carries the text appended after the body as
+# `answer_tail`, and the grounded Stage-2 answer honours quote=False (audits/rc209_232a_vendor_20261121/)
+RC232A_COMMIT = "606afdaa50519b5bdaa0de0412812e797a1ad30c"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -138,12 +141,8 @@ class VendorTests(unittest.TestCase):
             RC135_COMMIT, "9d82d00fd61703025c30c5067db3c8af7bb4cb0a4c4655ed56b477fbc721eb0f"),
         "test/unit_test/rag/utils/test_symbol_lexicon.py": (
             RC135_COMMIT, "133c4a61e11d624721766ca8e35d0253b3f12187abc84750eff80cf64ef66544"),
-        "api/db/services/answer_faithfulness.py": (
-            RC144_COMMIT, "bcebcb5a27607b2e260bb584c3782ace899ac3bc9f3bfa39c59cd4b58731f066"),
         "api/db/services/citation_attribution.py": (
             RC144_COMMIT, "4713c2a7738c3ff9b85b1de191c35e46c76c089b5d34050c69b526a8bb053db4"),
-        "api/db/services/dialog_service.py": (
-            RC211_COMMIT, "4f7eea6d57a6334b82782972848288d05acfafc8283307faa2943e68bdc7325a"),
         "api/db/services/evidence_units.py": (
             RC144_COMMIT, "e7450743564002bfced2088c23969860eb9c27d629c5ab0a9fadc994e3fa2656"),
         "api/db/services/follow_up.py": (
@@ -166,8 +165,6 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "a9d361b6f0438bb499e2f50aac7c1cadc0e657f40efc20dbb803845152c417f4"),
         "rag/llm/chat_model.py": (
             RC211_COMMIT, "53625afa0a5c50491d5324c399c757c483ca859a105a2c1c479e984257241c31"),
-        "rag/prompts/generator.py": (
-            RC144_COMMIT, "03db47c0188e8c3e39f80318af7d2b82db1227fd6f46651cf029f4929da17ce3"),
         "rag/prompts/grounder_unit_locator.md": (
             RC144_COMMIT, "4fc51ed8bcdc3a1576dc7572167c97d03cea5411753df7e38795959a31c6bb8f"),
         "rag/prompts/prior_section_unit_header.md": (
@@ -186,8 +183,6 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "c8c3c8b1935159dfb9ba552985dd6a1104b4ea9e46c532a528aebd1de5393490"),
         "test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py": (
             RC144_COMMIT, "62da1a44d28f52f5613a62cb426af93f3a65e153dc3b79354eec2273877f6677"),
-        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
-            RC144_COMMIT, "94a3fafaf18b8ffc80242681ba89794f7e0249fa41a86d14da33b1fa28229813"),
         "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": (
             RC144_COMMIT, "d26987e52b193a832c9ba4054ada9c4feccdd9e233a46fe3cefac6ae5e3f1420"),
         "test/unit_test/api/db/services/test_follow_up_policy.py": (
@@ -285,6 +280,28 @@ class VendorTests(unittest.TestCase):
             RC211_COMMIT, "e47f38cd60eab0687eb0ff94469f95b7edbf3f55d3b3fa06ddd75eda5160ec10"),
         "test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py": (
             RC211_COMMIT, "3d19a102d5af5a0da965124d188762aa4d220d7089466905f4b81db4431fda7f"),
+        "api/apps/restful_apis/openai_api.py": (
+            RC232A_COMMIT, "0b7cd48faf109be6357c0ed0097009f978d0c7b8f28433a2e669e8bdbf1ca217"),
+        "api/db/services/answer_faithfulness.py": (
+            RC232A_COMMIT, "2b28b39c4645f6b75719faa617dba732ffea389d8ef8552f115661f6f767f7c5"),
+        "api/db/services/dialog_service.py": (
+            RC232A_COMMIT, "6ff8560f48c13f2ff141eeecda3813c33924e65d8cf9bad5d04e2ccb1e633744"),
+        "rag/prompts/answer_revision.md": (
+            RC232A_COMMIT, "37a7bad4d25e3894759d9f490be22cc24b4920bf78ebdd8bfa671f0f1aa0516f"),
+        "rag/prompts/generator.py": (
+            RC232A_COMMIT, "60e44ea47fd60b918f9b41b0765afe729e5f748b7d3ec9295749020a9a08cfdb"),
+        "rag/prompts/grounded_evidence_with_prior.md": (
+            RC232A_COMMIT, "5bfaf8aa0c01129f77b876857cb05ced3feff095b1181b15136a51b38152a5a6"),
+        "rag/prompts/vision_grounded_answer.md": (
+            RC232A_COMMIT, "76034466e756d7d26afa412e9c779ebbd7e9b5943298b08e18ecb1b8d825a4da"),
+        "test/unit_test/api/apps/restful_apis/test_openai_stream_no_duplicate.py": (
+            RC232A_COMMIT, "110b3087629ac6030bd40ce9a30d9e0a77914ea06072d759403dc5108812ab02"),
+        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
+            RC232A_COMMIT, "21330703a4a11367688cdd2b860e8b6df3efcbc61d8a9e03b5eeceabc3ebf5c9"),
+        "test/unit_test/api/db/services/test_rc209_answer_tail.py": (
+            RC232A_COMMIT, "8e927bb6ffe0a9c44388a02535f91d442420b48555f65c8465d66a077f218c65"),
+        "test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py": (
+            RC232A_COMMIT, "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

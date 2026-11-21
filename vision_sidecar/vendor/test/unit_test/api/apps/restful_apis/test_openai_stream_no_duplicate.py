@@ -35,6 +35,8 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
+import pytest
+
 
 class _PassthroughManager:
     def route(self, *_args, **_kwargs):
@@ -211,3 +213,61 @@ def test_reasoning_content_streamed_separately(monkeypatch):
     content = "".join(p for p in _content_pieces(chunks) if isinstance(p, str))
     assert reasoning == "thinking"
     assert content == "answer"
+
+
+# --------------------------------------------------------------------------- #
+# RC-209: notices appended after the streamed body (final `answer_tail`) reach
+# the content stream exactly once, with references off and on.
+# --------------------------------------------------------------------------- #
+_TAIL = "\n\nThe answer was stopped because it began repeating the same text; it may be incomplete."
+
+
+@pytest.mark.parametrize("need_reference", [False, True])
+def test_rc209_a1_tail_is_streamed_once_and_counted(monkeypatch, need_reference):
+    module = _load_openai_api(monkeypatch)
+    events = [
+        {"answer": "Hello "},
+        {"answer": "world"},
+        {"final": True, "answer": "Hello world" + _TAIL, "answer_tail": _TAIL, "reference": []},
+    ]
+    chunks = _collect_sse(module, events, need_reference=need_reference, **_BASE_KWARGS)
+
+    pieces = [p for p in _content_pieces(chunks) if isinstance(p, str)]
+    assert pieces == ["Hello ", "world", _TAIL]
+    assert chunks[-2]["usage"]["completion_tokens"] == len("Hello world" + _TAIL)
+
+
+@pytest.mark.parametrize("need_reference", [False, True])
+def test_rc209_a2_no_tail_no_extra_chunk(monkeypatch, need_reference):
+    module = _load_openai_api(monkeypatch)
+    events = [{"answer": "Hello "}, {"answer": "world"}, {"final": True, "answer": "Hello world", "reference": []}]
+    chunks = _collect_sse(module, events, need_reference=need_reference, **_BASE_KWARGS)
+
+    assert [p for p in _content_pieces(chunks) if isinstance(p, str)] == ["Hello ", "world"]
+
+
+@pytest.mark.parametrize("need_reference", [False, True])
+def test_rc209_a3_finished_events_shape_not_duplicated(monkeypatch, need_reference):
+    module = _load_openai_api(monkeypatch)
+    decorated = "Notice first.\n\nThe answer."
+    events = [{"answer": decorated}, {"final": True, "answer": decorated, "reference": []}]
+    chunks = _collect_sse(module, events, need_reference=need_reference, **_BASE_KWARGS)
+
+    assert "".join(p for p in _content_pieces(chunks) if isinstance(p, str)) == decorated
+
+
+@pytest.mark.parametrize("need_reference", [False, True])
+def test_rc209_a4_rewritten_body_gets_only_the_tail(monkeypatch, need_reference):
+    """The final body is shorter than the streamed text (runaway trim): a prefix diff of final vs deltas cannot
+    recover the tail; the producer-supplied tail is appended once and the body is never re-sent."""
+    module = _load_openai_api(monkeypatch)
+    loop = ["Intro. ", "same line again. ", "same line again. ", "same line again. "]
+    final_answer = "Intro. same line again." + _TAIL
+    events = [{"answer": d} for d in loop] + [
+        {"final": True, "answer": final_answer, "answer_tail": _TAIL, "reference": []}
+    ]
+    chunks = _collect_sse(module, events, need_reference=need_reference, **_BASE_KWARGS)
+
+    assert [p for p in _content_pieces(chunks) if isinstance(p, str)] == loop + [_TAIL]
+    if need_reference:
+        assert chunks[-2]["choices"][0]["delta"]["final_content"] == final_answer

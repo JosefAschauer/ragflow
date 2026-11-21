@@ -1549,7 +1549,7 @@ def _region_reply(regions):
 def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=None, mode=None, text_only_texts=(),
                      source_texts=None, chunk_extra=None, image_limit=1, crops=None, budgets=None, load_images=True,
                      shared_limit=None, llm_types=("chat",), knowledges=(), enumerate_specs=None, load_fragment=None,
-                     page_image_doc_ids=None, manifests=None):
+                     page_image_doc_ids=None, manifests=None, quote=True, events_out=None, stream=True):
     """One async_chat turn over len(chunk_texts) vision chunks (chunk i = image IMGi), then one text-only chunk per
     `text_only_texts` (no image). `batched` forces the batched route (provider image cap `image_limit`, one region
     per batch unless `setting` says otherwise); otherwise the single call. `source_texts[i]` = the source payload text
@@ -1679,8 +1679,13 @@ def _drive_grounding(monkeypatch, grounder, *, chunk_texts, batched, setting=Non
                                "vision_grounding_request_timeout_seconds": 0.2,
                                "vision_grounding_regions_per_batch": 1, **(setting or {})})
     events = _collect(dialog_service.async_chat(dialog, [{"role": "user", "content": "What do the images say?"}],
-                                                stream=True, quote=True))
-    finals = [event for event in events if event.get("final") is True]
+                                                stream=stream, quote=quote))
+    if events_out is not None:
+        events_out.extend(events)
+    # A non-stream turn yields exactly one answer event, without the `final` flag.
+    if not stream:
+        assert len(events) == 1, events
+    finals = [event for event in events if event.get("final") is True] or (events if not stream else [])
     return finals[0], answer_mdl
 
 
