@@ -1,0 +1,11 @@
+M1 key unconditional in mapDocumentListItem: KILLED --- FAIL: TestListDocumentsAnswersTheEnrichmentStampOnForkDatasets (0.01s) | --- FAIL: TestMapDocumentListItemLeavesTheEnrichmentStampOut (0.00s)
+M2 drop fork-branch set: KILLED --- FAIL: TestListDocumentsAnswersTheEnrichmentStampOnForkDatasets (0.01s)
+M3 wrong gorm column: KILLED --- FAIL: TestListByKBIDWithOptionsScansTheEnrichmentStamp (0.01s)
+M4 lower bound > 0: KILLED --- FAIL: TestCountActiveEnrichmentByDatasetID (0.01s)
+M5 upper bound <= 1: KILLED --- FAIL: TestCountActiveEnrichmentByDatasetID (0.01s)
+M6 drop task_type filter: KILLED --- FAIL: TestCountActiveEnrichmentByDatasetID (0.01s)
+M7 drop kb restriction: KILLED --- FAIL: TestCountActiveEnrichmentByDatasetID (0.01s)
+M8 published rows only: BUILD-FAIL 
+M9 drop enrichment OR: KILLED --- FAIL: TestHasActiveIngestionTasksCountsInFlightEnrichment (0.08s) |     --- FAIL: TestHasActiveIngestionTasksCountsInFlightEnrichment/enrichment_only (0.02s) |     --- FAIL: TestHasActiveIngestion
+M10 swallow enrichment error: KILLED --- FAIL: TestHasActiveIngestionTasksCountsInFlightEnrichment (0.08s) |     --- FAIL: TestHasActiveIngestionTasksCountsInFlightEnrichment/enrichment_count_fails (0.02s)
+M11 active check after list read: KILLED --- FAIL: TestListDocumentsChecksActiveTasksBeforeReadingTheList (0.01s)

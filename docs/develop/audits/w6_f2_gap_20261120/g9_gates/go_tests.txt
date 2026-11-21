@@ -1,0 +1,7 @@
+ok  	ragflow/internal/dao	2.511s
+ok  	ragflow/internal/service/document	23.510s
+ok  	ragflow/internal/handler	4.066s
+ok  	ragflow/internal/ingestion/forkrun	25.069s
+ok  	ragflow/internal/common	0.116s
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s

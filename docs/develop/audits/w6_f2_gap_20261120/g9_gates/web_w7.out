@@ -1,0 +1,47 @@
+npm notice run npx
+npm notice run 'jest' src/pages/dataset/dataset/parsing-status-cell.test.tsx
+FAIL src/pages/dataset/dataset/parsing-status-cell.test.tsx
+  ParsingStatusCell
+    ✕ places the artifact grouping mark only where the list stamps it (33 ms)
+    ✓ shows the queued chip for CREATED tasks (7 ms)
+    ✓ shows progress and an enabled cancel button while RUNNING (6 ms)
+    ✓ masks the progress area with a loading overlay while STOPPING (7 ms)
+    ✓ renders the success state for COMPLETED (2 ms)
+    ✓ renders the cancel state for STOPPED (2 ms)
+    ✓ renders the play action for UNSTART (8 ms)
+    ✓ treats a missing ingestion_status as idle (2 ms)
+    ✓ asks for confirmation before dropping existing chunks (4 ms)
+    ✓ re-parses a chunkless document straight away without confirmation (2 ms)
+    ✓ passes the document vision flag to the reparse dialog and back (2 ms)
+    ✓ labels a pipeline document by its version title and alias (8 ms)
+    ✓ falls back to the pipeline name while the version is unresolved (4 ms)
+    ✓ keeps the plain parser label for built-in parsers (5 ms)
+    ✓ shows the outdated bang when the pinned pipeline version is not the latest (5 ms)
+    ✓ hides the outdated bang for up-to-date or unpinned documents (6 ms)
+    ✓ shows the unavailable display when the bound pipeline version was deleted (4 ms)
+    ✓ hides the outdated bang while the binding is missing (3 ms)
+    ✓ warns and blocks parsing when the bound pipeline version was deleted (2 ms)
+    ✓ still cancels a running parse when the binding is missing (2 ms)
+
+  ● ParsingStatusCell › places the artifact grouping mark only where the list stamps it
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "not_run"
+    Received: undefined
+
+      141 |     expect(markOf(grouped.container)?.getAttribute('data-state')).toBe('done');
+      142 |     grouped.unmount();
+    > 143 |
+          | ^
+      144 |     for (const version of [null, '', '  ']) {
+      145 |       const notRun = renderCell({
+      146 |         ingestion_status: 'COMPLETED',
+
+      at Object.<anonymous> (src/pages/dataset/dataset/parsing-status-cell.test.tsx:143:68)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 19 passed, 20 total
+Snapshots:   0 total
+Time:        1.012 s
+Ran all test suites matching /src\/pages\/dataset\/dataset\/parsing-status-cell.test.tsx/i.

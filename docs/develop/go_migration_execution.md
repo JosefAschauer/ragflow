@@ -1,5 +1,43 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-21: W6 f2 G9 deployed — artifact-grouping stamp on the document list (api `f9e6361f`, web `dist-4c098ae45`)
+
+Record `audits/w6_f2_gap_20261120/g9_record.md`, design `g9_design.md` r2. Branch `lab/w6f2-g9` (`be964fae9`,
+`cca207e4c`), merged as `4c098ae45`.
+
+- **Go list:** on fork-profile datasets the list answers `artifact_enrichment_version` as stored (null / "" /
+  version). Elsewhere, and on the MCP path, the key is absent.
+- **Polling:** `has_active_tasks` also counts in-flight `artifact_enrichment` task rows. It is checked before the
+  list read, and again after it when the first check said false.
+- **Constant:** the task type is now `common.TaskTypeArtifactEnrichment`, the single source.
+- **Web:**
+  - the fork's files-view mark;
+  - four en keys; the zh ratchet goes from 83 to 87 (RC-231);
+  - not ported: the fork's stamp-based poll (RC-235, new, prod) and the dead `PopoverContent` details line.
+- **Gates:**
+  - Go: five packages pass; mutants 12/12 killed.
+  - Web: Jest 231/231 suites (1783 tests); mutants 7/7 killed; tsc 61 = baseline; oxlint clean.
+- **Reviews:**
+  - design: sol r1 + r2, SHIP WITH FIXES (applied);
+  - code: sol r1, SHIP WITH FIXES (F1 in the safe both-checks form, F3 and F4 applied; Codex's split-order fix was
+    rejected because it reopens R2-1).
+- **Deploy:**
+  - Preflight: 0 in-flight enrichment rows, 0 active ingestion tasks.
+  - Binary `f9e6361f` (root `build-u2adm`, LLD 20.1.8, every mode's help prints usage), installed by write-and-rename
+    (backup `ragflow_server.pre-g9-20261121T094241`). Only api was recreated; ingestor and admin stay on `2d963c73`.
+  - api: 0 restarts, log scan 0.
+  - Web: `current` → `dist-4c098ae45` (rollback `dist-27ece5fab`); `/` 200, API 200, missing asset 404.
+- **Live smoke: 17/17 PASS.**
+  - The music and TCM stamps equal the column for all 74 documents.
+  - The files view shows 19 marks (7 done, 12 not run).
+  - An upstream throwaway carries no key; it was deleted.
+  - Run 1 failed one check on a wrong expectation: a plain create makes a fork-profile dataset in the lab.
+- **Found:** `NewDocumentService()` binds the package-global knowledge_compile publisher on first use, which is a
+  test-isolation trap. Pre-existing, not fixed.
+- **Also this session in the register:**
+  - RC-232b corrected, then reproduced with quote on (now Medium; prod);
+  - RC-235 filed.
+
 ## 2026-11-20: W6 f2 U3 deployed — corpus gaps page on the Go coverage answer (lab web `dist-27ece5fab`)
 
 Record `audits/w6_f2_gap_20261120/u3_record.md`, design `u3_design.md`. Branch `lab/w6f2-u3`, merged as `27ece5fab`.

@@ -1,0 +1,6 @@
+W1 swap hidden/not_run: KILLED ● ParsingStatusCell › places the artifact grouping mark only where the list stamps it | ● ParsingStatusCell › shows the queued chip for CREATED tasks | ● ParsingStatusCell › shows progress and an enabled cancel button while RUNNING | ● Pars
+W2 drop trim: KILLED ● artifactGroupingStamp › "  " -> not_run | ● ArtifactGroupingMark › reads "  " as not grouped
+W3 mark outside showParse: KILLED ● ParsingStatusCell › places the artifact grouping mark only where the list stamps it
+W4 mark reads the raw string: KILLED ● ArtifactGroupingMark › reads "  " as not grouped
+W5 drop an en key: KILLED ● fork dataset form locale keys (RC-225) › dataset/fork-profile/artifact-grouping.tsx translates only keys that exist in en
+W6 drop a ratchet entry: KILLED ● fork dataset form locale keys (RC-225) › zh lacks exactly the recorded untranslated keys (RC-231)

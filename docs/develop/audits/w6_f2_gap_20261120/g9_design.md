@@ -85,8 +85,11 @@ Gap G9 of `enumeration.md` (`:56`, answered `:101`). Base `spike/go-qdrant-rc1` 
   names both sources.
 - `ListDocuments` calls `HasActiveIngestionTasks` **before** it reads the documents (r2 R2-1). Otherwise a run that
   stamps and then turns terminal between the two reads answers an empty stamp with `has_active_tasks: false`, and the
-  polling stops on "Not grouped". An earlier count can only answer true more often, so this ordering is safe for the
-  ingestion count too.
+  polling stops on "Not grouped".
+  - Code review r1 F1: an early count alone misses work queued during the read (an off-page parse). So when the first
+    check says false, `ListDocuments` checks again after the read and ORs the two answers.
+  - Not acceptable: counting enrichment early and ingestion late. The enrichment row is created while the ingestion
+    task is still RUNNING, so that split reopens the R2-1 gap.
 - Failure states:
   - A count error keeps today's behaviour: the handler logs and answers `true`, so polling continues (`:723-728`).
   - A missing id in the version map yields `null` (not_run), never `done`.
