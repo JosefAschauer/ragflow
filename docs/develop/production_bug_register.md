@@ -4074,16 +4074,27 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `answer_contract_suffix.md:9` ("carry its citation") stays in the text-route system prompt with quote off.
   - Not yet checked: whether it is quote-gated upstream of `dialog_service.py:2257/:2261`.
   - Production status: open, not investigated. Lab: not checked.
-- **RC-232b (prod, model behaviour, both quote states, Low-Medium: an ascending back-to-back citation-marker dump):**
+- **RC-232b (prod, model behaviour, observed with quote off only, Low-Medium: an ascending back-to-back citation-marker
+  dump):**
   - Observed: the RC-209 smoke turn had a Stage-2 evidence index of several hundred blocks. The model streamed for
     143 s and ended "… [ID:688] … [ID:705].".
   - The model emitted it: the deltas are raw model output, and `answer_tail` was empty. The run's start is unknown,
-    because only the last 160 chars were captured.
-  - Stored history (1,149 answers) has no run of 100+ markers. It has one ascending run of 20 markers with quote on
-    (`4da9da15`).
-  - The RC-144 guard misses it because the run is not periodic. It goes into the RC-144 guard design. A likely
-    contributor is rule G2's "no upper limit" (an inference).
-  - Production status: open. Lab: not checked.
+    because only the last 160 chars were captured. The turn was not stored, so this 160-char tail is the only
+    specimen. It came from the quote-off route, which RC-232a has since fixed (0 markers after the fix). A quote-on
+    dump has never been observed.
+  - Stored history (1,149 answers) has no run of 100+ markers. Correction (ragflow_p1, 2026-11-21, record
+    `rc232b_evidence_20261121.md`, fork `8250066a3`):
+    - The ascending run of 20 markers with quote on (`4da9da15`) is not an RC-232b case. It is output of the
+      multimodal citation fallback from before fork `3478875c9` (2026-04-28), which appended every evidence index in
+      sorted order. The same holds for every April tail run `[0..N]` in dialogs 7e44d1a3 and 35dfb9d2.
+    - The `[ID:31]`×21 runs (2026-07-13) are the attribution re-emission that `2a41f4304` fixed
+      (`collapse_repeated_citation_markers`).
+  - The RC-144 guard misses it because the run is not periodic. No detector will be built on an inferred shape. Rule
+    G2 ("no upper limit") stays: it is deliberate (`a514e1c09`).
+  - Production status: open, waiting on the operator. Two options:
+    - E1: one paid quote-on replay with full capture;
+    - E2: park it as not reproduced after RC-232a.
+  - Lab: not checked.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
