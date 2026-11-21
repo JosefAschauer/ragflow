@@ -4223,6 +4223,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the newest-of-any-map branch is deleted. Prod side: a `KnowledgebaseService.accessible` check in
       `get_coverage` before any resolver runs (with a denial pin), the 4 web Auto-view changes, and RC-237 (a) and
       (b). Prod order: enumeration, design, sol review, code. The lab implements its side now.
+  - **Lab: DEPLOYED 2026-11-21** (commit `f1cf072c8`, merge `cb322b026`; record `audits/rc233_auto_view_20261121/
+    deploy.md`). Go binary `4a5988ea` on api, ingestor and admin; web `dist-cb322b026`. Pins G1-G11 + G6d and W1-W8,
+    each mutation-tested; sol and astra (RefreshAsync) both SHIP WITH FIXES, all test-only, applied. Live smoke 9/9
+    on the music dataset: after a second client's named `chemistry` run, the Auto read and the page label stay on
+    `music`.
   - Found by the design review, pre-existing, Low; filed as RC-237.
 - **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
   the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**
@@ -4231,6 +4236,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     removed on 2026-07-17 (prod `api/db/services/vision_pipeline.py:128`). Following that advice resolves nothing.
   - (b) Wrong cause, prod + lab. A document-meta read error in domain detection returns no domains (lab
     `symbols.go:72-75`), so the user gets the configuration advice of (a) while the cause is a database error.
+    With RC-233 (sol diff review F1, 2026-11-21) R3's Auto read runs Detect on every 3 s poll. A transient read
+    error there answers the zero reason (no `auto_ready`), or a skipped `parser_config` read resolves another map
+    from the document meta. Either way the Auto view of a still-running run stops polling until a reload or a map
+    switch. The distinct refusal of (b) should be transient (`auto_ready:false`) on R3.
   - (c) Lab only. R2's `Maps.Get` runs in the request context with a 30 s deadline (`internal/handler/fork_eval.go:243`).
     A cancelled or late start can expire mid-call and kill the only probe worker (`internal/forkquery/worker/
     process.go:243-300`). It is rare, because R2 runs only on a click.
@@ -4238,6 +4247,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
   - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side. Lab: open.
+- **RC-238 (lab, candidate, Low: a fork dataset update does not store `parser_config.symbol_domain`; found 2026-11-21
+  by the RC-233 live smoke setup, `audits/rc233_auto_view_20261121/smoke/probe_update.py`):**
+  - Observed: `PUT /api/v1/datasets/<id>` with `{"parser_config":{"symbol_domain":"astrology"}}` on a fresh
+    fork-profile dataset answers code 0, but the next GET has no `symbol_domain`. Symbol-map Detect reads exactly that
+    key from the fork profile config (`internal/forkeval/symbols/symbols.go:58-67`, through
+    `server/api/fork_eval.go:37-50`), and no lab Go code writes it.
+  - Impact: in the lab a dataset's Auto map can only come from documents' `domain` meta. The existing music and TCM
+    datasets resolve (probe_auto.py), so their config predates this path or came another way.
+  - Cause not traced: `UpdateForkDataset` → `planForkDatasetConfig` / fork settings normalisation
+    (`internal/service/dataset/fork_routes.go:543-575`). Prod not checked: whether the fork's dataset update keeps
+    `symbol_domain`.
+  - Production status: not checked. Lab: open, candidate.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

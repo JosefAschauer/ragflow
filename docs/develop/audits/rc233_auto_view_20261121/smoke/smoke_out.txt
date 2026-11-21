@@ -1,0 +1,14 @@
+GET /symbol_maps null -> 200 {"code": 0, "message": "success", "data": ["astrology", "chemistry", "homeopathy", "math", "music", "tarot", "tcm"]}
+PASS maps available ["astrology", "chemistry", "homeopathy", "math", "music", "tarot", "tcm"]
+GET /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage null -> 200 {"code": 0, "data": {"status": "none", "symbol_map": "music"}, "message": "success"}
+PASS 1 Auto read answers map A {"status": "none", "symbol_map": "music"}
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "chemistry"} -> 200 {"code": 0, "data": {"done": 0, "status": "running", "symbol_map": "chemistry", "total": 0}, "message": "success"}
+PASS 2 named start of map B {"code": 0, "data": {"done": 0, "status": "running", "symbol_map": "chemistry", "total": 0}, "message": "success"}
+GET /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage null -> 200 {"code": 0, "data": {"status": "none", "symbol_map": "music"}, "message": "success"}
+PASS 2 Auto read stays on map A {"status": "none", "symbol_map": "music"}
+GET /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage?symbol_map=chemistry null -> 200 {"code": 0, "data": {"done": 0, "finished_at": null, "started_at": 1795290529.308958, "status": "running", "symbol_map": "chemistry", "total": 32}, "message": "success"}
+PASS 3 named read shows map B's run {"done": 0, "finished_at": null, "started_at": 1795290529.308958, "status": "running", "symbol_map": "chemistry", "total": 32}
+PASS 2 page Auto label is map A Auto (music)
+PASS 2 page Auto view is A's (none) 
+PASS 3 page named view shows B's run Home | Dataset | Chat | Search | Agent | Memory | File | English | J | M | music | 19 files | 43 MB | Created 10/07/2026 | Files | Retrieval testing | Logs | Configuration | Artifacts | Corpus gaps | Corpus gaps |  | Probe every concept of a sy
+PASS 2 Auto label unchanged with B shown ["Auto (music)", "astrology", "chemistry", "homeopathy", "math", "music", "tarot", "tcm"]
