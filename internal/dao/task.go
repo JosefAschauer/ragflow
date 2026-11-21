@@ -82,6 +82,19 @@ func (dao *TaskDAO) MarkActiveMemoryTaskFailed(ctx context.Context, db *gorm.DB,
 	return result.RowsAffected == 1, result.Error
 }
 
+// CountActiveEnrichmentByDatasetID counts the dataset's artifact-enrichment rows
+// still in flight: queued (progress 0, published or not) or claimed (0.01).
+// Done rows are at 1; waiting, failed, refused, abandoned and superseded rows
+// are at -1.
+func (dao *TaskDAO) CountActiveEnrichmentByDatasetID(ctx context.Context, db *gorm.DB, datasetID string) (int64, error) {
+	var count int64
+	err := db.WithContext(ctx).Model(&entity.Task{}).
+		Where("task_type = ? AND progress >= 0 AND progress < 1 AND doc_id IN (SELECT id FROM document WHERE kb_id = ?)",
+			common.TaskTypeArtifactEnrichment, datasetID).
+		Count(&count).Error
+	return count, err
+}
+
 // DeleteIngestionTasksByDocIDs deletes ingestion tasks by document IDs (hard delete)
 func (dao *TaskDAO) DeleteIngestionTasksByDocIDs(ctx context.Context, db *gorm.DB, docIDs []string) (int64, error) {
 	if len(docIDs) == 0 {

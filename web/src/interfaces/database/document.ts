@@ -35,6 +35,9 @@ export interface IDocumentInfo {
   progress: number;
   progress_msg: string;
   latest_ingestion_event?: IngestionEventItem | null;
+  // Fork-profile datasets only: null or "" = grouping not run, a version =
+  // done; absent elsewhere (the grouping mark is hidden).
+  artifact_enrichment_version?: string | null;
   // Python backend only. The Go backend removed this field and reports
   // parsing state exclusively through ingestion_status.
   run?: RunningStatus;

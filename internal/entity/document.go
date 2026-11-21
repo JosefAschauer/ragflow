@@ -82,11 +82,14 @@ type DocumentListItem struct {
 	Suffix            string     `gorm:"column:suffix" json:"suffix"`
 	IngestionStatus   *string    `gorm:"column:ingestion_status" json:"ingestion_status,omitempty"`
 	PipelineLogID     *string    `gorm:"column:pipeline_log_id" json:"-"`
-	Status            *string    `gorm:"column:status" json:"status,omitempty"`
-	CreateTime        *int64     `gorm:"column:create_time" json:"create_time,omitempty"`
-	CreateDate        *time.Time `gorm:"column:create_date" json:"create_date,omitempty"`
-	UpdateTime        *int64     `gorm:"column:update_time" json:"update_time,omitempty"`
-	UpdateDate        *time.Time `gorm:"column:update_date" json:"update_date,omitempty"`
+	// ArtifactEnrichmentVersion is document.artifact_enrichment_version; the
+	// list answers it on fork-profile datasets only (projectForkDocumentList).
+	ArtifactEnrichmentVersion *string    `gorm:"column:artifact_enrichment_version" json:"-"`
+	Status                    *string    `gorm:"column:status" json:"status,omitempty"`
+	CreateTime                *int64     `gorm:"column:create_time" json:"create_time,omitempty"`
+	CreateDate                *time.Time `gorm:"column:create_date" json:"create_date,omitempty"`
+	UpdateTime                *int64     `gorm:"column:update_time" json:"update_time,omitempty"`
+	UpdateDate                *time.Time `gorm:"column:update_date" json:"update_date,omitempty"`
 }
 
 // TableName specify table name

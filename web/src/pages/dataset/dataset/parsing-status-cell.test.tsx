@@ -110,6 +110,44 @@ describe('ParsingStatusCell', () => {
     });
   });
 
+  // G9 P12/P13 (g9_design.md): the grouping mark sits in the parse block of
+  // a fork-profile document; no stamp key or a virtual document shows none.
+  it('places the artifact grouping mark only where the list stamps it', () => {
+    const markOf = (container: HTMLElement) =>
+      container.querySelector(
+        '[data-testid="ds-file-artifact-grouping-status"]',
+      );
+    // The app root provides the TooltipProvider (app.tsx) the mark needs.
+    const renderCell = (overrides: Record<string, any>) =>
+      render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ParsingStatusCell, {
+            record: { ...baseRecord, ...overrides } as any,
+            showLog: jest.fn(),
+            showChangeParserModal: jest.fn(),
+          }),
+        ),
+      );
+    const absent = renderCell({ ingestion_status: 'COMPLETED' });
+    expect(markOf(absent.container)).toBeNull();
+    absent.unmount();
+
+    const grouped = renderCell({
+      ingestion_status: 'COMPLETED',
+      artifact_enrichment_version: 'v1',
+    });
+    expect(markOf(grouped.container)?.getAttribute('data-state')).toBe('done');
+    grouped.unmount();
+
+    const virtual = renderCell({
+      type: 'virtual',
+      artifact_enrichment_version: 'v1',
+    });
+    expect(markOf(virtual.container)).toBeNull();
+  });
+
   it('shows the queued chip for CREATED tasks', () => {
     const { container } = renderCell({
       ingestion_status: IngestionTaskStatus.CREATED,
@@ -237,7 +275,6 @@ describe('ParsingStatusCell', () => {
       option,
     );
   });
-
 
   // The outdated bang (design D1/D2/D3) lives in the parser dropdown button,
   // so it is covered here against ParseDropdownButton.

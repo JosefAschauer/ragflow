@@ -130,6 +130,8 @@ type forkPatchCall struct {
 }
 
 type fakeDocumentService struct {
+	// calls records the list path's reads in order ("active", "list").
+	calls    []string
 	forkMode bool
 	// forkDatasets answers ForkDataset per id; nil answers forkMode.
 	forkDatasets           map[string]bool
@@ -317,6 +319,7 @@ func (f *fakeDocumentService) ListDocumentsByDatasetID(ctx context.Context, kbID
 }
 func (f *fakeDocumentService) ListDocumentsByDatasetIDWithOptions(ctx context.Context, opts dao.DocumentListOptions, page, pageSize int) ([]*entity.DocumentListItem, int64, error) {
 	f.listOpts = opts
+	f.calls = append(f.calls, "list")
 	return f.documentList, f.documentListTotal, nil
 }
 func (f *fakeDocumentService) ListDocumentIDsByDatasetIDWithOptions(ctx context.Context, opts dao.DocumentListOptions) ([]string, error) {
@@ -368,6 +371,7 @@ func (f *fakeDocumentService) GetMetadataSummary(ctx context.Context, kbID strin
 	return f.metadataSummary, f.metadataErr
 }
 func (f *fakeDocumentService) HasActiveIngestionTasks(ctx context.Context, datasetID string) (bool, error) {
+	f.calls = append(f.calls, "active")
 	return f.hasActiveTasks, f.hasActiveTasksErr
 }
 
@@ -2537,6 +2541,78 @@ func TestListDocumentsProjectsForkDocumentConfigs(t *testing.T) {
 	_, response = listDocs(t, failing)
 	if code, _ := response["code"].(float64); common.ErrorCode(code) != common.CodeServerError {
 		t.Fatalf("lookup failure answered %v, want a server error", response)
+	}
+}
+
+// TestListDocumentsAnswersTheEnrichmentStampOnForkDatasets pins G9 (design
+// g9_design.md P1-P4): a fork dataset's documents answer the stored
+// artifact_enrichment_version (NULL as null, "" and a version verbatim); other
+// datasets leave the key out, so the web hides the grouping mark.
+func TestListDocumentsAnswersTheEnrichmentStampOnForkDatasets(t *testing.T) {
+	db := setupHandlerAccessDB(t)
+	orig := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = orig })
+
+	stamps := []*string{nil, sptr(""), sptr("v1")}
+	want := []any{nil, "", "v1"}
+	build := func(fork bool) *fakeDocumentService {
+		fake := forkListFake()
+		fake.forkDataset = fork
+		fake.documentList = nil
+		for i, stamp := range stamps {
+			id := fmt.Sprintf("doc-%d", i)
+			fake.documentList = append(fake.documentList, &entity.DocumentListItem{
+				ID: id, KbID: "ds-1", ParserID: "general", Type: "pdf", Suffix: "pdf", Name: sptr(id + ".pdf"),
+				ArtifactEnrichmentVersion: stamp,
+			})
+		}
+		fake.documentListTotal = int64(len(stamps))
+		return fake
+	}
+
+	_, response := listDocs(t, build(true))
+	docs := response["data"].(map[string]any)["docs"].([]any)
+	if len(docs) != len(stamps) {
+		t.Fatalf("docs = %v", docs)
+	}
+	for i, raw := range docs {
+		got, ok := raw.(map[string]any)["artifact_enrichment_version"]
+		if !ok || got != want[i] {
+			t.Fatalf("fork doc %d: artifact_enrichment_version = %#v (present %v), want %#v", i, got, ok, want[i])
+		}
+	}
+
+	_, response = listDocs(t, build(false))
+	for i, raw := range response["data"].(map[string]any)["docs"].([]any) {
+		if got, ok := raw.(map[string]any)["artifact_enrichment_version"]; ok {
+			t.Fatalf("non-fork doc %d answered artifact_enrichment_version = %#v, want the key absent", i, got)
+		}
+	}
+}
+
+// TestMapDocumentListItemLeavesTheEnrichmentStampOut pins G9 P5: the shared
+// row mapper (also the MCP retrieval path) never answers the stamp.
+func TestMapDocumentListItemLeavesTheEnrichmentStampOut(t *testing.T) {
+	item := mapDocumentListItem(&entity.DocumentListItem{ID: "doc-1", ArtifactEnrichmentVersion: sptr("v1")}, nil, nil)
+	if got, ok := item["artifact_enrichment_version"]; ok {
+		t.Fatalf("mapDocumentListItem answered artifact_enrichment_version = %#v", got)
+	}
+}
+
+// TestListDocumentsChecksActiveTasksBeforeReadingTheList pins G9 P9b (review
+// r2 R2-1): a run that stamps and then turns terminal between the two reads
+// must not answer an empty stamp with has_active_tasks false.
+func TestListDocumentsChecksActiveTasksBeforeReadingTheList(t *testing.T) {
+	db := setupHandlerAccessDB(t)
+	orig := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = orig })
+
+	fake := forkListFake()
+	listDocs(t, fake)
+	if len(fake.calls) < 2 || fake.calls[0] != "active" || fake.calls[1] != "list" {
+		t.Fatalf("read order = %v, want the active check before the list read", fake.calls)
 	}
 }
 

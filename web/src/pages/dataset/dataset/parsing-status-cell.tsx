@@ -19,6 +19,7 @@ import { CircleQuestionMark, CircleX, Clock3, Loader2 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DocumentType, RunningStatus } from './constant';
+import { ArtifactGroupingMark } from './fork-profile/artifact-grouping';
 import { ParsingCard } from './parsing-card';
 import { ReparseDialog } from './reparse-dialog';
 import { UseChangeDocumentParserShowType } from './use-change-document-parser';
@@ -219,6 +220,7 @@ export function ParsingStatusCell({
       {showParse && (
         <div className="flex items-center gap-2">
           <Separator orientation="vertical" className="h-[1em]" />
+          <ArtifactGroupingMark record={record} />
 
           {isRunning ? (
             <div className="relative">
