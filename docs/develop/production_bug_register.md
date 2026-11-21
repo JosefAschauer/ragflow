@@ -4115,6 +4115,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     deliberate (`a514e1c09`).
   - Production status: open. Next is a design (an index-coverage signal), then sol r1 and the operator's OK.
   - Lab: not checked.
+- **RC-236 (fork, prod, pre-existing, Low: invariant 162 bookmark anchoring fails when a publisher's bookmarks
+  paraphrase the printed headings; found 2026-11-21 by the ragflow_p1 session during RC-232b, fork `c97dba575`, record
+  `docs/develop/audits/prodbug_round4_20261025/rc232b_c1_enumeration_20261121.md` "Step 1"):**
+  - Where: `rag/utils/sections.py:208-258` `align_page_anchors`. A unit is a candidate only if
+    `heading_key(unit.text) == heading_key(bookmark title)` (:228). A document parsed without `source_blocks_json` has
+    whole-chunk units only (`chunk_units` :168-170), so the whole chunk must equal the title.
+  - Specimen: Deadman "A Manual of Acupuncture" (`718e170a…`), 29 depth-0 bookmarks, 22 unanchored:
+    - bookmarks 6-20 paraphrase the printed heading ("Hand TaiYin Lung Channel" over the printed "THE LUNG CHANNEL OF
+      HAND TAIYIN"); two also carry OCR errors ("PERlCARDlUM", "CALL BLADDER");
+    - bookmarks 0, 5, 21, 22, 23, 26: the title text is not on the page;
+    - bookmark 24 (Glossary): the key appears only inside longer chunks.
+  - Effect: hits in those chapters stay ungrouped (`unresolved:unanchored`; 11 Deadman chunks in the RC-232b E1 turn).
+    A hit in a chapter whose bookmarks both anchor pulls in the whole chapter ("Point Categories", 570 members), which
+    is what drives RC-232b.
+  - Fix direction: not alone. Anchoring every chapter would make invariant 162 group whole chapters and enlarge
+    RC-232b. One invariant 162 RFC together with finer segments from heading-typed source blocks, with a structural
+    match rule and no stop-word list.
+  - Not probed: the other E1 documents `437b60da`, `437a0a1e`, `719ed496` (32 unanchored chunks).
+  - Production status: open; next an F2 feasibility parse on a throwaway dataset (not prod data). Lab: not checked.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
