@@ -1,8 +1,10 @@
-// RC-229: renders assistant markdown through the real pipeline
+// RC-229: renders assistant markdown through the renderers' sanitize stage with the real packages
 //   react-markdown (MarkdownRemarkPlugins, assistantUrlTransform) -> rehype [rehype-raw, sanitize, rehype-katex]
-// with MarkdownSanitizeSchema loaded from <repo root>. Prints one line per case: OK/BAD, the case, the output.
-// Attack cases are OK when no `srcset` survives; legitimate cases are printed so the before and after runs can be
-// diffed (`diff <(grep legit_ before.out) <(grep legit_ after.out)`).
+// with MarkdownSanitizeSchema loaded from <repo root>. This is highlight-markdown's plugin list; the other four
+// renderers add rehypeWrapReference after sanitize, which cannot bring an attribute back. Prints one line per case:
+// OK/BAD, the case, the output. Attack cases are OK when no `srcset` survives; legitimate cases are OK without a
+// KaTeX error and, for the picture case, with its fallback <img src>. They are printed so the before and after runs
+// can be diffed (`diff <(grep legit_ before.out) <(grep legit_ after.out)`).
 // Usage: node srcset_replay.mjs <repo root> <web/node_modules dir>
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -75,9 +77,9 @@ const attacks = {
 let bad = 0;
 for (const [name, input] of Object.entries(legit)) {
   const out = render(input);
-  const katexOk = !/katex-error/.test(out);
-  if (!katexOk) bad++;
-  console.log(`${katexOk ? 'OK ' : 'BAD'}\tlegit_${name}\t${out.replace(/\n/g, '\\n')}`);
+  const ok = !/katex-error/.test(out) && (name !== 'picture_img_fallback' || /<img src="https:/.test(out));
+  if (!ok) bad++;
+  console.log(`${ok ? 'OK ' : 'BAD'}\tlegit_${name}\t${out.replace(/\n/g, '\\n')}`);
 }
 for (const [name, input] of Object.entries(attacks)) {
   const out = render(input);
