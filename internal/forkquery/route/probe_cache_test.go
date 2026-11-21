@@ -407,15 +407,6 @@ func waitCached(t *testing.T, cache *SymbolMapsCache) {
 	}
 }
 
-func noSecondEntry(t *testing.T, entered chan context.Context) {
-	t.Helper()
-	select {
-	case <-entered:
-		t.Fatal("a second probe call started while one was in flight")
-	case <-time.After(200 * time.Millisecond):
-	}
-}
-
 func heldCache(caller *heldCaller) *SymbolMapsCache {
 	return &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: func() uint64 { return 1 }, RefreshBudget: time.Hour}
 }
@@ -490,22 +481,36 @@ func TestSymbolMapsCacheAwaitFailedRefresh(t *testing.T) {
 	}
 }
 
-// P6: two waiting callers share one refresh.
+// joinWhileHeld runs one Await to its end while the flight's probe call is
+// held (the cache cannot fill meanwhile, so it cannot take the hit path): it
+// must time out waiting, having started no probe call of its own.
+func joinWhileHeld(t *testing.T, cache *SymbolMapsCache, caller *heldCaller, flight chan struct{}) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if maps, err := cache.Await(ctx); maps != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a joining Await while the flight is held: %v %v", maps, err)
+	}
+	select {
+	case <-caller.entered:
+		t.Fatal("a joining Await started its own probe call")
+	default:
+	}
+	if n := caller.calls.Load(); n != 1 || cache.inFlight() != flight {
+		t.Fatalf("%d probe calls while the flight is held (want 1); same flight %v", n, cache.inFlight() == flight)
+	}
+}
+
+// P6: a second waiting caller joins the first one's refresh.
 func TestSymbolMapsCacheAwaitSingleFlight(t *testing.T) {
 	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
 	cache := heldCache(caller)
 	first := awaitAsync(context.Background(), cache)
 	receiveCtx(t, caller.entered)
-	second := awaitAsync(context.Background(), cache)
-	noSecondEntry(t, caller.entered)
+	joinWhileHeld(t, cache, caller, cache.inFlight())
 	close(caller.release)
-	for i, out := range []chan awaitResult{first, second} {
-		if r := receiveAwait(t, out); r.maps == nil || r.err != nil {
-			t.Fatalf("caller %d: %v %v", i+1, r.maps, r.err)
-		}
-	}
-	if n := caller.calls.Load(); n != 1 {
-		t.Fatalf("%d probe calls, want 1", n)
+	if r := receiveAwait(t, first); r.maps == nil || r.err != nil || caller.calls.Load() != 1 {
+		t.Fatalf("first caller: %v %v, %d probe calls (want 1)", r.maps, r.err, caller.calls.Load())
 	}
 }
 
@@ -514,12 +519,13 @@ func TestSymbolMapsCacheAwaitJoinsRefreshAsync(t *testing.T) {
 	caller := &heldCaller{entered: make(chan context.Context, 4), release: make(chan struct{})}
 	cache := heldCache(caller)
 	cache.RefreshAsync()
+	done := cache.inFlight()
 	receiveCtx(t, caller.entered)
-	out := awaitAsync(context.Background(), cache)
-	noSecondEntry(t, caller.entered)
+	joinWhileHeld(t, cache, caller, done)
 	close(caller.release)
-	if r := receiveAwait(t, out); r.maps == nil || r.err != nil || caller.calls.Load() != 1 {
-		t.Fatalf("Await joining RefreshAsync: %v %v, %d probe calls", r.maps, r.err, caller.calls.Load())
+	waitClosed(t, done, "the refresh")
+	if cache.Cached() == nil || caller.calls.Load() != 1 {
+		t.Fatalf("after the shared refresh: cached %v, %d probe calls (want 1)", cache.Cached(), caller.calls.Load())
 	}
 }
 
