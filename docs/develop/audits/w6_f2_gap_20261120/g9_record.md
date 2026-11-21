@@ -28,8 +28,11 @@ Branch `lab/w6f2-g9`: `be964fae9` and `cca207e4c`, merged as `4c098ae45`.
 
 - **Go:** `go-lab-test.sh` passes on dao, service/document, handler, forkrun and common (`go_tests.txt`). The handler
   package was re-run after the review fixes.
-- **Go mutants:** 12 of 12 killed (`go_mutants.txt`, `go_m8b.out`, `go_m12.out`). M8's first form did not compile;
-  m8b is the valid form.
+- **Go mutants:** 13 of 13 killed (`go_mutants.txt`, `go_m8b.out`, `go_m12.out`, `go_m13.out`).
+  - M8's first form did not compile; m8b is the valid form.
+  - M11 ran against `be964fae9`; its anchor no longer exists in the final bracket form.
+  - M13 runs on the merged code and drops the first active check (`hasActiveTasks := false`). It fails
+    `TestListDocumentsChecksActiveTasksBeforeReadingTheList` with `read order = [list active]`.
 - **Web:**
   - full Jest suite: 231 of 231 suites, 1783 tests, before the review fixes (`jest_full.txt`); after them, the three
     touched suites pass 96 of 96;
@@ -55,6 +58,12 @@ Branch `lab/w6f2-g9`: `be964fae9` and `cca207e4c`, merged as `4c098ae45`.
   - The ingestor and admin keep `2d963c73` by design: the change touches only the API list path, and the shared
     constant keeps its value.
 - **API checks:** 0 restarts; version 200; log scan for panic/traceback/byte drift/fatal 0.
+- **Retrieval smoke** (`g9_smoke/smoke_retrieval.sh`, `deploy_retrieval_smoke.txt`): 3/3. Psychology, music and TCM
+  each answer HTTP 200, code 0, 30 chunks. It uses the API token in the api container; the web session gets a 401 on
+  this route.
+- **Log scan after the smokes**, raw `docker logs` since 09:42Z:
+  - api: 128 lines, 0 byte drift/traceback/panic. "Admin server is unavailable" appears once, at startup only.
+  - ingestor: 0 lines.
 - **Web:** `current` → `dist-4c098ae45` (rollback `dist-27ece5fab`), built from `4c098ae45` with a temporary
   deps-dd5208c0 link, which was removed afterwards. The web container was recreated. `/` 200, API 200, a missing
   asset 404, log 0 errors. The bundle carries the mark and the en strings.

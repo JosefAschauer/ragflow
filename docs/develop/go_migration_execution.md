@@ -15,7 +15,7 @@ Record `audits/w6_f2_gap_20261120/g9_record.md`, design `g9_design.md` r2. Branc
   - four en keys; the zh ratchet goes from 83 to 87 (RC-231);
   - not ported: the fork's stamp-based poll (RC-235, new, prod) and the dead `PopoverContent` details line.
 - **Gates:**
-  - Go: five packages pass; mutants 12/12 killed.
+  - Go: five packages pass; mutants 13/13 killed (M13, on the merged code, drops the first active check).
   - Web: Jest 231/231 suites (1783 tests); mutants 7/7 killed; tsc 61 = baseline; oxlint clean.
 - **Reviews:**
   - design: sol r1 + r2, SHIP WITH FIXES (applied);
@@ -25,7 +25,9 @@ Record `audits/w6_f2_gap_20261120/g9_record.md`, design `g9_design.md` r2. Branc
   - Preflight: 0 in-flight enrichment rows, 0 active ingestion tasks.
   - Binary `f9e6361f` (root `build-u2adm`, LLD 20.1.8, every mode's help prints usage), installed by write-and-rename
     (backup `ragflow_server.pre-g9-20261121T094241`). Only api was recreated; ingestor and admin stay on `2d963c73`.
-  - api: 0 restarts, log scan 0.
+  - api: 0 restarts.
+  - Retrieval smoke 3/3 (Psychology, music, TCM: code 0, 30 chunks each).
+  - Log scan after the smokes: api 0, ingestor 0.
   - Web: `current` → `dist-4c098ae45` (rollback `dist-27ece5fab`); `/` 200, API 200, missing asset 404.
 - **Live smoke: 17/17 PASS.**
   - The music and TCM stamps equal the column for all 74 documents.
