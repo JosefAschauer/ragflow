@@ -3983,9 +3983,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     notice, while the web client shows the revised one.
   - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
   - Production status: open. Lab: open.
-  - Ownership (prod session's position 2026-11-21; the operator has not ruled): prod writes the design, because the
-    fix sits in prod code. Prod sends the design to the lab for review, and the lab vendors the fix. It is queued after
-    RC-231.
+  - Ownership (confirmed by the operator 2026-11-21, prod message): prod writes the design (`openai_api.py`,
+    `decorate_answer`), because the fix sits in prod code. Prod sends the design to the lab for review, and the lab
+    vendors the fix. It is queued after RC-231.
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
@@ -4003,10 +4003,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab 2026-11-20 (W6 f2 U3): the corpus gaps page adds 25 keys that are en only (`knowledgeDetails.corpusGaps`,
     `corpusGapsTip` and `corpusGapsPage.*`), so the ratchet is now 83. Prod's page hardcodes English, and its zh has
     no `corpusGaps*` keys.
-  - Ownership (prod session's position 2026-11-21; the operator has not ruled): prod translates the 58 fork-form keys
+  - Ownership (confirmed by the operator 2026-11-21, prod message): prod translates the 58 fork-form keys
     and the 13 `parserLabel.*` keys into zh in its own locale files and messages the lab when they are committed. The
     lab then ports those values and shrinks the ratchet. The lab translates its 25 `corpusGaps*` keys itself. In
     prod's queue the work comes after RC-232b and RC-229.
+  - Lab 2026-11-21: the 25 `corpusGaps*` keys are translated in lab zh, and the ratchet is down to 62: the 58
+    fork-form keys plus the 4 G9 `artifactGrouping*` keys, which prod zh lacks as well. Lab web is not redeployed
+    yet. Prod's zh pass also takes the 4 `artifactGrouping*` keys (prod ack 2026-11-21), so it covers 62 keys plus
+    the 13 `parserLabel.*` keys. The lab's remaining part is porting prod's zh values.
 - **RC-232 (fork, prod; split into RC-232a and RC-232b, severities there: with references off, an answer ends in a
   long ascending run of citation markers; found 2026-11-20 by the ragflow_p1 session in the RC-209 live smoke):**
   - Where: see RC-232a and RC-232b. The RC-209 smoke route was `/api/v1/openai/<TCM Test>/chat/completions`,
@@ -4126,8 +4130,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     deliberate (`a514e1c09`).
   - Production status: open. Next is a design (an index-coverage signal), then sol r1 and the operator's OK.
     2026-11-21: the operator chose (a'), the invariant 162 RFC on RC-236's narrowed candidate. Step 4 (fork
-    `e263df250`) refuted that candidate, so no RFC was drafted (see RC-236). Waiting on the operator's choice among
-    C6 claim-anchor evidence, C5 park (prod recommends this) and C2 group alias. Lab: nothing to port.
+    `e263df250`) refuted that candidate, so no RFC was drafted (see RC-236). 2026-11-21: the operator chose C5, so
+    RC-232b is parked together with RC-236 (re-open conditions there). Lab: nothing to port.
   - Lab: not checked.
 - **RC-236 (fork, prod, pre-existing, Low: invariant 162 bookmark anchoring fails when a publisher's bookmarks
   paraphrase the printed headings; found 2026-11-21 by the ragflow_p1 session during RC-232b, fork `c97dba575`, record
@@ -4185,6 +4189,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       class. Stored blocks carry no heading level.
     - Deadman's paraphrased bookmarks stay unanchored: no rule tested so far anchors them without wrong anchors.
   - Production status: open, no fix shape. Lab: nothing to port.
+  - **PARKED 2026-11-21 (operator C5, prod message).** Neither the stored layout labels nor recurrence separates an
+    entry heading from a sub-heading; block geometry was not examined. The specimen's own 570 → 15 run also starts at
+    a sub-heading. Re-open only on new heading-level evidence (block geometry, or a parser-stored level). Any later
+    RFC is bound by the deferred sol v3 findings F5-F9 and is tested first on the p7b holdout. No code changed;
+    invariants 162, 201, 242 and 251 are unchanged. Record: ragflow_p1
+    `docs/develop/audits/prodbug_round4_20261025/rc232b_c1_enumeration_20261121.md` "Step 4" and "Parked", evidence
+    `rc232b_step4_evidence/`. Production status: parked. Lab: nothing to port.
 - **RC-233 (fork web + API, pre-existing, prod + lab, Low: the corpus-gaps "Auto" view shows the caller's newest
   coverage run of any map; found 2026-11-20 by the lab U3 design review, `audits/w6_f2_gap_20261120/
   review_u3_design_r1.out` F9):**
@@ -4208,6 +4219,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Prod's answer (2026-11-21): the contract change and the `accessible` check go to the operator for a ruling. Prod
       verifies F4 itself before the ruling. The lab holds code until prod confirms. If accepted, prod folds RC-237 (a)
       and (b) into its side.
+    - **APPROVED as designed 2026-11-21 (operator, prod message).** Contract: a call without `symbol_map` means Auto;
+      the newest-of-any-map branch is deleted. Prod side: a `KnowledgebaseService.accessible` check in
+      `get_coverage` before any resolver runs (with a denial pin), the 4 web Auto-view changes, and RC-237 (a) and
+      (b). Prod order: enumeration, design, sol review, code. The lab implements its side now.
   - Found by the design review, pre-existing, Low; filed as RC-237.
 - **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
   the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**
@@ -4222,7 +4237,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: (a) drop the name clause; (b) answer a distinct refusal on a detection read error; (c) fetch the
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
-  - Production status: open ((a) and (b)). Lab: open.
+  - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side. Lab: open.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

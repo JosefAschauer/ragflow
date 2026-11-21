@@ -500,6 +500,39 @@ export default {
       nextConfiguration: '知识库配置',
       knowledgeGraph: 'Graph',
       compilation: '编译',
+      corpusGaps: '语料缺口',
+      corpusGapsTip:
+        '用检索逐一探测符号映射中的每个概念。“自动”使用为此知识库配置的映射（符号领域设置或批量应用的领域元数据字段）；选择其他映射可探测另一套词汇。若概念自身的词语出现在靠前的结果中，则为已覆盖；若只出现在靠后的排名中，则为较弱；若从未出现，则为缺失——这表示可能存在内容缺口或可检索性缺口。适用于文本和视觉知识库。',
+      corpusGapsPage: {
+        symbolMap: '符号映射',
+        autoNamed: '自动（{{map}}）',
+        autoDataset: '自动（知识库领域）',
+        runProbe: '运行探测',
+        rerun: '重新运行',
+        probing: '探测中… {{done}}/{{total}}',
+        summary:
+          '已覆盖 {{covered}} · 较弱 {{weak}} · 缺失 {{absent}} · 未探测 {{unprobed}}',
+        summaryFailed: ' · {{count}} 个查询失败',
+        absentTitle: '缺失——词语从未出现在结果中',
+        absentHint:
+          '该概念的词语未出现在其检索到的任何 top-k 文本块中：很可能是内容缺口（或仅以符号记法出现）。',
+        weakTitle: '较弱——仅在靠后排名中出现',
+        weakHint:
+          '内容存在但难以检索到——这是分块、向量化或措辞的问题，而非内容缺失。',
+        coveredTitle: '已覆盖',
+        coveredHint: '该概念出现在靠前的结果中，可被检索到。',
+        unprobedTitle: '未探测——探测查询失败',
+        unprobedHint:
+          '有探测查询失败，因此该概念未被完整探测；它既不是缺失也不是较弱。请重新运行。',
+        concept: '概念',
+        probeQuery: '探测查询',
+        rank: '排名',
+        matched: '匹配',
+        branches: '分支',
+        failedQueries: '失败的查询',
+        emptyState:
+          '运行探测以查看覆盖情况。“自动”使用为此知识库配置的映射；通过选择器可探测其他任何词汇。',
+      },
       files: '个文件',
       name: '名称',
       namePlaceholder: '请输入名称',
