@@ -173,7 +173,7 @@ like `validate`; requires `query` enabled (the gateway). Lab values: `workers 1`
 `startForkRetrieval` after the query pool: same executable, `canonical_probe.py`, same gateway URL, registry, store,
 catalog; its own start type announcing `fork-probe.v1` (H22c); its own Shell (`Probe: true`, `Endpoints` = probe
 endpoints, `Timeout` = probe timeout). Stopped before the gateway. The interactive pool is never used by a job, and
-the probe pool is never used by a route except R2's synchronous `symbol_maps` call (§3.3a). With `probe` absent, R2
+the probe pool is never used by a route except through the detached `symbol_maps` fetch R2 and R3 share (§3.3a). With `probe` absent, R2
 and R6 answer 102 "lab refused fork_probe: coverage and evaluation need fork_sidecar.probe" (pinned, R-h); R3/R7 still
 read persisted runs.
 
@@ -197,11 +197,14 @@ gate behind a running probe (N1):
   no probe call at all, so a job holding the one worker never delays them.
 - On a cache miss the fetch goes through the pool like any frame. `worker_busy` is **transient everywhere**: the
   fetch retries it (backoff 1 s, 2 s, 4 s, …) until its own deadline, never answering "not ready" because of it.
-  Bounds: R2's request deadline (30 s); the job gate's probe `startup_budget`.
+  Bounds: the probe `startup_budget`, both for the job gate's fetch and for the detached, single-flight fetch that R2
+  and R3 share (`SymbolMapsCache.Await` / `RefreshAsync`, run on the probe pool's lifetime and never on a request
+  context, RC-237 (c)). A request that ends while a probe call is in its exchange would kill the pool's only worker.
+  R2 waits up to 30 s for that fetch.
 - **Job start:** when the fetch's deadline passes without an answer (`worker_start`, `worker_deadline`, or only
   `worker_busy` until the deadline), the run ends `error` "probe workers not ready: <last code>" before any retrieval,
   with `done 0`; no concept is bucketed.
-- **R2:** same fetch within 30 s; on failure 102 "lab refused fork_probe: probe workers not ready" and no job is
+- **R2:** waits up to 30 s for the detached fetch (it joins one in flight); when the fetch fails, or is still running at 30 s, 102 "lab refused fork_probe: probe workers not ready" and no job is
   created. The fork's order (maps → detection → name check → running key, `coverage_api.py:216-258`) is kept: with
   a valid cache, a second POST for a running key answers that job's progress at once. R6 starts its job and lets the
   job's own gate decide.
@@ -476,7 +479,7 @@ mutation-tested per §5.
 | R-g | R10: `dataset_id` missing → 102 "`dataset_id` is required." | |
 | R-h | `probe` absent → R2/R6 named refusal, R3/R7 serve persisted runs; `eval_store` absent → every WP9 route refuses | job started without a pool; routes write to a default path |
 | R-i | R2 with an empty cache while the probe pool has no ready worker (`symbol_maps` → `worker_start`) → 102 "lab refused fork_probe: probe workers not ready", no job created; R6 in the same state → job created and ends per J18 | R2 hangs past the request deadline or creates a job |
-| R-j | R2 for a new key while another job holds the only probe worker (cache valid) → the fork's answer (job started, `status running`) with no probe call; with an empty cache, `worker_busy` retried until 30 s | "probe workers not ready" while the worker is healthy (N1) |
+| R-j | R2 for a new key while another job holds the only probe worker (cache valid) → the fork's answer (job started, `status running`) with no probe call; with an empty cache, `worker_busy` retried in the detached fetch within `startup_budget`, R2 waiting up to 30 s for it (RC-237 (c)) | "probe workers not ready" while the worker is healthy (N1) |
 
 ### Abstain producers (U11)
 
