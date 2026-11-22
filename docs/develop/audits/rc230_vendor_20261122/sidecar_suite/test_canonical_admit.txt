@@ -1,0 +1,98 @@
+/sidecar/vendor/common/doc_store/es_conn_base.py:27: DeprecationWarning: Importing from the 'elasticsearch.client' module is deprecated. Instead use 'elasticsearch' module for importing the client.
+  from elasticsearch.client import IndicesClient
+/sidecar/vendor/rag/utils/azure_spn_conn.py:29: DeprecationWarning: AZURE_GERMANY is deprecated. Microsoft Cloud Germany was closed on October 29th, 2021.
+  "germany": AzureAuthorityHosts.AZURE_GERMANY,
+/lab-python/lib/python3.13/site-packages/peewee.py:281: DeprecationWarning: "db_table" has been deprecated in favor of "table_name" for Models.
+  warnings.warn(s, DeprecationWarning)
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('ruamel')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+/lab-python/lib/python3.13/site-packages/pkg_resources/__init__.py:3146: DeprecationWarning: Deprecated call to `pkg_resources.declare_namespace('sphinxcontrib')`.
+Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages
+  declare_namespace(pkg)
+[92m11:20:39 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.mineru_parser.MinerUParser._run_mineru() parameter "callback" PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/mineru_parser.py:147: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class MinerUParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:86: BeartypeDecorHintPep585DeprecationWarning: Generator factory function deepdoc.parser.opendataloader_parser._iter_elements() return PEP 484 type hint typing.Iterable[dict] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  def _iter_elements(node: Any) -> Iterable[dict]:
+/sidecar/vendor/deepdoc/parser/opendataloader_parser.py:331: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class OpenDataLoaderParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "layout_unclip_ratio" PEP 484 type hint typing.Tuple[float, float] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:112: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRVLConfig.__init__() parameter "markdown_ignore_labels" PEP 484 type hint typing.List[str] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRVLConfig:
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: Method deepdoc.parser.paddleocr_parser.PaddleOCRParser.parse_pdf() parameter "callback" PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/paddleocr_parser.py:203: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable[[float, str], NoneType] deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class PaddleOCRParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+/sidecar/vendor/deepdoc/parser/somark_parser.py:115: BeartypeDecorHintPep585DeprecationWarning: PEP 484 type hint typing.Callable deprecated by PEP 585. This hint is scheduled for removal in the first Python version released after October 5th, 2025. To resolve this, import this hint from "beartype.typing" rather than "typing". For further commentary and alternatives, see also:
+    https://beartype.readthedocs.io/en/latest/api_roar/#pep-585-deprecations
+  class SoMarkParser(RAGFlowPdfParser):
+WARNING:root:Redis can't be connected. Error: 'host'
+test_invalid_documents_are_answered_and_the_worker_stays (test_canonical_admit.AdmitModeTests.test_invalid_documents_are_answered_and_the_worker_stays)
+A5.4: user-renamed documents get `invalid` in the not-judged shape; the others are judged; the same ... ok
+test_ready_frame (test_canonical_admit.AdmitModeTests.test_ready_frame) ... ok
+test_verdicts_equal_plan_modes (test_canonical_admit.AdmitModeTests.test_verdicts_equal_plan_modes)
+§4.6: refused, vision, vision_settings and toc equal plan()'s for the same records, in request order, in ... ok
+test_fork_exception_is_per_document_and_a_store_read_is_fatal (test_canonical_admit.AdmitWorkerFailureTests.test_fork_exception_is_per_document_and_a_store_read_is_fatal)
+v2.2 #8 and §4.6: a fork exception for one document is `admission_error` and the worker serves on; an ... ok
+test_isolation_of_admit_mode (test_canonical_admit.AdmitWorkerFailureTests.test_isolation_of_admit_mode) ... ok
+test_protocol_error_ends_the_worker (test_canonical_admit.AdmitWorkerFailureTests.test_protocol_error_ends_the_worker) ... ok
+test_a_fork_exception_is_answered_for_its_document (test_canonical_admit.FrameTests.test_a_fork_exception_is_answered_for_its_document)
+v2.2 #8: an exception of admission() is invalid "admission_error" (no text); a SideEffectDenied is not ... ok
+test_admit_is_a_long_lived_mode (test_canonical_admit.FrameTests.test_admit_is_a_long_lived_mode) ... ok
+test_names_follow_the_shared_source_name_rule (test_canonical_admit.FrameTests.test_names_follow_the_shared_source_name_rule) ... ok
+test_protocol_errors_are_frame_level (test_canonical_admit.FrameTests.test_protocol_errors_are_frame_level)
+Only a Go caller defect produces these: the worker answers fatal and exits (A5.1). ... ok
+test_record_checks_are_plan_modes_own (test_canonical_admit.FrameTests.test_record_checks_are_plan_modes_own)
+#8: admit mode and read_plan_request refuse the same record shapes with the same code; admit answers it ... ok
+test_valid_frame (test_canonical_admit.FrameTests.test_valid_frame) ... ok
+test_verdict_self_check (test_canonical_admit.FrameTests.test_verdict_self_check) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 87.689s
+
+OK

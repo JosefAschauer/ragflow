@@ -1,0 +1,6 @@
+test_vendored_inv171_tests_pass (test_vendored_inv171.VendoredInv171Tests.test_vendored_inv171_tests_pass) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 30.044s
+
+OK

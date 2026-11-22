@@ -3950,7 +3950,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             elif not faithfulness_verdict.skipped:
                 refs = {"faithfulness_verdict": faithfulness_verdict.to_trace()}
             if not faithfulness_verdict.passed:
-                answer_revision_enabled = bool(dialog.llm_setting.get("answer_revision_enabled", False))
+                answer_revision_enabled = toggle_state.answer_revision_enabled  # RC-230 (U1): coerced once
                 revision_trace = {
                     "enabled": answer_revision_enabled,
                     "revised": False,
@@ -4167,6 +4167,12 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         the audio, then the final event carrying the reference. A lone final event reaches an OpenAI-compatible
         stream client as no content (it only reads deltas, plus a final's `answer_tail`, RC-209); the web client
         replaces its streamed text with the final's. A non-stream turn keeps its one event."""
+        # RC-230 (U3): a revised turn speaks the reviser's text, not the unrevised model answer. `reference` is
+        # a list on many turns, so every key is read through isinstance.
+        reference = res.get("reference")
+        revision = reference.get("answer_revision") if isinstance(reference, dict) else None
+        if isinstance(revision, dict) and revision.get("revised") and isinstance(revision.get("revised_answer"), str):
+            spoken = revision["revised_answer"]
         if stream:
             visible = res["answer"]
             # Reasoning travels between think markers, as on the streaming path (review r1 #4), so an
@@ -4223,11 +4229,14 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # the terminal chunk then replaces. Same rationale as the verifier path:
     # when post-processing produces a different document, send only the final.
     # RC-232a (U6): with citations off the prompt asks for no anchors, so attribution does not suppress the stream.
+    # RC-230 (U2): a faithfulness revision replaces the answer after generation, and the OpenAI-compatible stream
+    # has no way to retract deltas already sent, so a turn that can be revised sends only the finished answer.
+    # The verdict is not known yet, so a turn that passes is suppressed too. Outside the multimodal conjunct.
     suppress_stream_for_verifier = multimodal_final_answer_active and (
         toggle_state.faithfulness_check_enabled
         or (structured_citation_attribution and citations_requested)
         or len(grounded_answer_windows) > 1
-    )
+    ) or (toggle_state.faithfulness_check_enabled and toggle_state.answer_revision_enabled)
     trace_record("route.final", evidence_source=final_evidence_source, windows=len(grounded_answer_windows))
     if stream and not suppress_stream_for_verifier:
         if final_answer_images is None:
