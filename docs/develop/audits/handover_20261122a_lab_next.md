@@ -30,6 +30,14 @@ services and tools. This session is the only writer of the production bug regist
 
 ## Next units
 
+0. **RC-230: review prod's design r1** (arrived 2026-11-22, after this handover was first written).
+   - File: ragflow_p1 `docs/develop/audits/prodbug_round4_20261025/design_RC230.md`, fork `1ddafe1b7`. Design only;
+     operator OK on U1-U3 and D-1 is pending.
+   - Register: RC-230 status updated. RC-241, RC-242 and RC-243 filed from prod's sol r1 (commit `9180a86fb`).
+   - The review checks lab reach:
+     - the vendored `dialog_service.py` and `vision_toggles.py` that U1-U3 touch;
+     - whether RC-243's liveness gap exists in the lab's Go chat relay.
+   - Report the result to prod by SendMessage.
 1. **RC-237 (a), lab side:** when prod commits its fix, vendor it (`vendor_tool.py`), regenerate the wp9 goldens
    (`vision_sidecar/harness/wp9_store_goldens.py`), and change the Go `Select` text. The zero-candidate Select cells
    pin it. If prod also changes the domains Detect answers on a read failure, the same vendor route carries that.
