@@ -21,7 +21,10 @@ Go `ff186c5e`, and the web runs `dist-5262982b4`. This session is the only write
    - Record: `audits/rc230_vendor_20261122/README.md`. sol r1 SHIP WITH FIXES, with no code fix.
    - Register: RC-230 is closed in the lab.
    - The lab worktree `/home/jo/rf/ragflow_go-rc230` (branch `lab/rc230-vendor`) is merged and can be removed.
-2. **RC-237 (a):** unchanged from handover (a), unit 1.
+2. **RC-237 (a):** unchanged from handover (a), unit 1. Prod's enumeration r1 is done (`ebc178203`); its design
+   (D-2..D-8) comes to the lab before any code.
+   - When it arrives, review it. Also fix the lab coverage hook to the rule the design sets for prod finding 4: a GET
+     code-100 answer must not stop the poll. Details are in the register, RC-237, "Prod finding 4".
 3. **RC-239:** port prod's fix when prod sends it (`DatasetChunkMethodBlock`).
 4. **RC-240 prod half, RC-241, RC-242, RC-243:** prod's queue. Vendor each fix when prod reports it.
 5. RC-232b and RC-236 stay parked.
