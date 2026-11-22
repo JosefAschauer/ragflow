@@ -33,8 +33,8 @@ func (d forkEvalDatasets) Dataset(ctx context.Context, id string) (string, bool,
 
 // forkEvalKBs is symbols.KBReader over the fork profile's parser_config: a
 // dataset without the profile reads as an empty parser_config, and a stored
-// parser_config that is not a JSON object (ParserConfigs' RefuseProfile)
-// fails with symbols.ErrConfigUnreadable.
+// parser_config that cannot be parsed as a JSON object (ParserConfigs'
+// RefuseProfile) fails with symbols.ErrConfigUnreadable.
 type forkEvalKBs struct{ rows route.Store }
 
 func (k forkEvalKBs) ParserConfig(ctx context.Context, id string) (*pyvalue.Dict, bool, error) {

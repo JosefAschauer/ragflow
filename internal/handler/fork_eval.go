@@ -305,8 +305,9 @@ func (h *ForkEvalHandler) selectAutoMap(ctx context.Context, id string, maps *ro
 // symbol_maps cache only: R3 never calls the probe. Without a run the answer
 // is status none with the resolved symbol_map, or with auto_error when Auto
 // resolves no map: Select's reason, the probe refusal when the probe pool is
-// off, or not ready with auto_ready false on a cache miss, which starts a
-// background refresh (RC-233).
+// off, not ready with auto_ready false on a cache miss, which starts a
+// background refresh (RC-233), or a detection read error (RC-237 (b)):
+// ReadFailure with auto_ready false, or ConfigUnreadable without it.
 func (h *ForkEvalHandler) GetCoverage(c *gin.Context) {
 	id := c.Param("dataset_id")
 	if !h.storeReady(c) || !h.datasetAllowed(c, id, permission.OperationRead, ownDenial(id)) {

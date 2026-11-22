@@ -29,14 +29,15 @@ type KBReader interface {
 type DomainFunc func(ctx context.Context, kbIDs []string, known []string) ([]string, error)
 
 // ErrConfigUnreadable marks a KBReader error that no retry clears: the
-// dataset's stored parser_config is not a JSON object (RC-237 (b)).
-var ErrConfigUnreadable = errors.New("dataset parser_config is not a JSON object")
+// dataset's stored parser_config cannot be parsed as a JSON object (not UTF-8,
+// malformed, nested too deep, or another JSON value) (RC-237 (b)).
+var ErrConfigUnreadable = errors.New("dataset parser_config cannot be parsed as a JSON object")
 
 // The Auto answers on a Detect error (RC-237 (b)): ReadFailure for a read
 // that may succeed on retry, ConfigUnreadable for ErrConfigUnreadable.
 const (
 	ReadFailure      = "Symbol-domain detection could not read the dataset's settings or documents. Try again."
-	ConfigUnreadable = "Symbol-domain detection cannot read this dataset's parser_config: it is not a JSON object."
+	ConfigUnreadable = "Symbol-domain detection cannot read this dataset's parser_config: it cannot be parsed as a JSON object."
 )
 
 // ReprSorted is repr(sorted(names)) of a list of str.

@@ -62,7 +62,7 @@ export const CoveragePollMs = 3000;
 /**
  * The caller's coverage run of one dataset: `symbolMap` empty = the map Auto
  * resolves, for both the read and the start. With `poll`, it polls while the
- * run is running or Auto's map list is not ready yet.
+ * run is running or Auto's answer is transient (`auto_ready` false).
  */
 export function useCorpusCoverage(
   datasetId: string,

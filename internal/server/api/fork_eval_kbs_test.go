@@ -21,11 +21,12 @@ func (s oneKBStore) KnowledgebaseByID(context.Context, string) (*route.Knowledge
 	return s.kb, s.err
 }
 
-// RC-237 S4: a fork profile whose stored parser_config is not a JSON object
-// fails with symbols.ErrConfigUnreadable (permanent); a store error and a
-// valid config do not.
+// RC-237 S4: a fork profile whose stored parser_config cannot be parsed as a
+// JSON object (another JSON value, malformed, not UTF-8) fails with
+// symbols.ErrConfigUnreadable (permanent); a store error and a valid config
+// do not.
 func TestForkEvalKBsConfigUnreadable(t *testing.T) {
-	for _, text := range []string{"[1]", "not json"} {
+	for _, text := range []string{"[1]", "not json", "{\"symbol_domain\": \"\xff\"}"} {
 		kb := &route.Knowledgebase{ID: "kb-1", Profile: true, ParserConfig: text}
 		_, found, err := forkEvalKBs{rows: oneKBStore{kb: kb}}.ParserConfig(context.Background(), "kb-1")
 		if found || !errors.Is(err, symbols.ErrConfigUnreadable) {
