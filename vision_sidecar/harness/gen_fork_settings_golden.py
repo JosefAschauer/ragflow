@@ -331,6 +331,7 @@ def extract():
                                            "reason": "database and model registry reads: per-case fixtures"}]
     define("_flatten_parser_config_ext", dataset_service, "_flatten_parser_config_ext")
     define("_merge_parser_config", dataset_service, "_merge_parser_config")
+    define("METHOD_INDEPENDENT_FORK_KEYS", dataset_service, "METHOD_INDEPENDENT_FORK_KEYS")
     define("_propagate_vision_settings_to_unparsed_documents", dataset_service,
            "_propagate_vision_settings_to_unparsed_documents")
     CUTS["_propagate_vision_settings_to_unparsed_documents"] = [
@@ -1457,6 +1458,7 @@ def build():
 
     h = helper("update_dataset chunk-method block",
                ["api/apps/services/dataset_api_service.py:update_dataset (`if (chunk_method := ...)`)",
+                "api/apps/services/dataset_api_service.py:METHOD_INDEPENDENT_FORK_KEYS",
                 "rag/utils/vision_rag.py:VISION_PARSER_CONFIG_KEYS"],
                chunk_block,
                note="`req.parser_id` is the dump's alias of chunk_method; ids are the fork's (G-N2: the UI echoes "
@@ -1487,9 +1489,34 @@ def build():
            note="the fork compares raw ids: untranslated, the echo reads as a change (G-N2); Go compares in the "
                 "fork's vocabulary")
     h.case("stored config None", req={"parser_id": "qa"}, kb={"parser_id": "naive", "parser_config": None})
+    # RC-239 (fork 540a3fffb): every method-independent fork key is carried as stored (false, null and a nested
+    # object included); method-dependent and upstream-owned keys reset.
+    rc239_kb = copy.deepcopy(vision_kb)
+    rc239_kb.update({
+        "symbol_domain": "tcm", "visual_graph_enabled": False, "visual_graph_adjacency_radius": 2,
+        "visual_graph_align_k": 3, "visual_graph_cluster_size": 8, "visual_graph_clusters": 5,
+        "visual_graph_harvest": True, "visual_graph_knn_k": 6, "visual_graph_neighbor_k": 4,
+        "visual_graph_scope": "dataset", "visual_graph_text_k": 7, "visual_graph_text_vision_budget": 0.5,
+        "vision_score_threshold": 0.4, "vision_global_prefetch_k": 64, "vision_iou_threshold": 0.3,
+        "vision_patch_percentile": 90, "vision_patch_snap": False, "vision_use_toolkit": False,
+        "vision_search_stages": 3, "vision_pool_strategy": "gaussian", "vision_pool_max_rows": 0,
+        "vision_autocrop": False, "vision_autocrop_threshold": 0.0, "ocr": {"mode": "force", "langs": ["en"]},
+        "ocr_override": None, "mineru_lang": "English", "tag_kb_ids": ["kb-tags"], "chunk_token_num": 128})
+    h.case("RC-239: method change keeps every method-independent fork key", req={"parser_id": "book"},
+           kb={"parser_id": "naive", "parser_config": rc239_kb})
+    h.case("RC-239: method change, parser_config null", req={"parser_id": "book", "parser_config": None},
+           kb={"parser_id": "naive", "parser_config": rc239_kb})
+    h.case("RC-239: switch to tag (no method defaults) keeps them", req={"parser_id": "tag"},
+           kb={"parser_id": "naive", "parser_config": rc239_kb})
+    h.case("RC-239: only some keys stored, none filled", req={"parser_id": "qa"},
+           kb={"parser_id": "naive", "parser_config": {"symbol_domain": "", "visual_graph_scope": None}})
     for name, pid, cfg in kb_shapes():
         other = "book" if pid == "naive" else "naive"
         h.case(name + " -> " + other, req={"parser_id": other}, kb={"parser_id": pid, "parser_config": cfg})
+
+    h = helper("METHOD_INDEPENDENT_FORK_KEYS", ["api/apps/services/dataset_api_service.py:METHOD_INDEPENDENT_FORK_KEYS"],
+               lambda: NS["METHOD_INDEPENDENT_FORK_KEYS"], note="a frozenset, recorded sorted (RC-239)")
+    h.case("value")
 
     h = helper("VISION_PARSER_CONFIG_KEYS", ["rag/utils/vision_rag.py:VISION_PARSER_CONFIG_KEYS"],
                lambda: NS["VISION_PARSER_CONFIG_KEYS"], note="a frozenset, recorded sorted")

@@ -40,6 +40,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"UpdateDatasetReq (validation, F-b)":                           {"ed2e94d279ab55f2898192c5a20530217b2bb3e0bb7e797557e036d58ea0354b", "validator worker (F-b)"},
 	"UpdateDocumentReq (validation, F-b)":                          {"8200ddb36b8792f9e3834e1e5d5359ada8df2cd259b72e3a0c883fda47d4493e", "validator worker (F-b); PlanDocumentPatch's model of update_doc_req"},
 	"VISION_COLLECTION_SUFFIX":                                     {"8f24a4c6779361bad507d780a5e59ea5bc84128c777cdf4a6aaf84231f47a6a0", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
+	"METHOD_INDEPENDENT_FORK_KEYS":                                 {"c3468663fdc91abc15b601331e1913aea4628abde873aacbf1a1047ed9af2d24", "methodIndependentForkKeys"},
 	"VISION_PARSER_CONFIG_KEYS":                                    {"71dd936005adee6090a9e31c8a0ae6373dead9da7697c9810a48a68e3e62d3f5", "visionParserConfigKeys"},
 	"_DATASET_EXT_FIELDS":                                          {"165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d", "datasetExtFields"},
 	"_apply_vision_store_changes":                                  {"4b409e40f57a735722699bac158caa7c82b8bb6f4f1a2f2e5642ea73eaf2de8e", "PlanVisionStoreSteps; the steps in service/dataset runForkVisionSteps (F-SET-16 order)"},
@@ -69,7 +70,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"remap_dictionary_keys":                                        {"b597a37c8af3d40843b68fd183879d78584d59a862190b9746a65bc6c296595d", "RemapDictionaryKeys"},
 	"turn2jsonschema":                                              {"e02d38bd4df3337298949cb530b251ec8e5d47d0959b31ec9292dcd470898436", "Turn2JSONSchema"},
 	"update_chunk_method":                                          {"bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb", "planChunkMethodUpdate, chunkMethodSteps, ApplyConfigWrite (DefaultsFor)"},
-	"update_dataset chunk-method block":                            {"3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915", "DatasetChunkMethodBlock"},
+	"update_dataset chunk-method block":                            {"93c29c20aa468ed8fa6b86d74bdf42e8ef6ab805a03d16f7d8b9c440170c6cb3", "DatasetChunkMethodBlock"},
 	"update_dataset ext + auto_metadata_config block":              {"8ff12d3259a69c9b12839b5737d00c398dca5206ccea5fd320de746a0696ef64", "ApplyDatasetExt"},
 	"update_dataset parent_child + merge block":                    {"9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f", "DatasetParserConfigBlock"},
 	"update_dataset embedding guard + pagerank refusal":            {"40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef", "service/dataset updateForkDatasetPass (the embedding guard), forkEmbeddingGuard"},
@@ -151,6 +152,16 @@ func canonical(t *testing.T, v any) any {
 		t.Fatalf("marshal: %v", err)
 	}
 	return decodeNumbers(t, raw)
+}
+
+// sortedKeys records a key set as the golden does a frozenset: sorted.
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func TestGoldenPiecesMatchThePorts(t *testing.T) {
@@ -506,12 +517,10 @@ func goldenRunners() map[string]runner {
 			return result{out: req, err: err}
 		},
 		"VISION_PARSER_CONFIG_KEYS": func(t *testing.T, g *golden, in map[string]any) result {
-			keys := make([]string, 0, len(visionParserConfigKeys))
-			for k := range visionParserConfigKeys {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			return result{out: keys}
+			return result{out: sortedKeys(visionParserConfigKeys)}
+		},
+		"METHOD_INDEPENDENT_FORK_KEYS": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: sortedKeys(methodIndependentForkKeys)}
 		},
 		"_propagate_vision_settings_to_unparsed_documents": runPropagation,
 		"merge_document_parser_config": func(t *testing.T, g *golden, in map[string]any) result {

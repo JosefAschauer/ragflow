@@ -202,6 +202,39 @@ var visionParserConfigKeys = map[string]bool{
 	"artifact_heading_prefix_enabled": true,
 }
 
+// methodIndependentForkKeys is METHOD_INDEPENDENT_FORK_KEYS
+// (dataset_api_service.py, RC-239): fork settings that mean the same under
+// every chunk method. A method switch carries them with
+// visionParserConfigKeys; unlike that set they drive no document
+// propagation.
+var methodIndependentForkKeys = map[string]bool{
+	"symbol_domain":                   true,
+	"visual_graph_enabled":            true,
+	"visual_graph_adjacency_radius":   true,
+	"visual_graph_align_k":            true,
+	"visual_graph_cluster_size":       true,
+	"visual_graph_clusters":           true,
+	"visual_graph_harvest":            true,
+	"visual_graph_knn_k":              true,
+	"visual_graph_neighbor_k":         true,
+	"visual_graph_scope":              true,
+	"visual_graph_text_k":             true,
+	"visual_graph_text_vision_budget": true,
+	"vision_score_threshold":          true,
+	"vision_global_prefetch_k":        true,
+	"vision_iou_threshold":            true,
+	"vision_patch_percentile":         true,
+	"vision_patch_snap":               true,
+	"vision_use_toolkit":              true,
+	"vision_search_stages":            true,
+	"vision_pool_strategy":            true,
+	"vision_pool_max_rows":            true,
+	"vision_autocrop":                 true,
+	"vision_autocrop_threshold":       true,
+	"ocr":                             true,
+	"ocr_override":                    true,
+}
+
 var defaultKeyMap = map[string]string{
 	"chunk_num": "chunk_count",
 	"doc_num":   "document_count",

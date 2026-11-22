@@ -1404,3 +1404,95 @@ def test_create_with_name_keeps_server_owned_identity(monkeypatch):
     assert payload["created_by"] == "tenant-1"
     assert payload["tenant_id"] == "tenant-1"
     assert payload["description"] == "d"
+
+
+# RC-239: a chunk-method switch sent without a parser_config rebuilds the config from the
+# new method's defaults. Dataset-owned settings that do not depend on the method must survive.
+
+
+_RC239_CARRIED = {
+    "symbol_domain": "tcm",
+    "visual_graph_enabled": False,  # a stored false must survive: the reader's off-state
+    "visual_graph_neighbor_k": 4,
+    "vision_score_threshold": 0.4,
+    "vision_pool_strategy": "gaussian",
+    "vision_autocrop": False,  # reader defaults to True, so a dropped False turns it on
+    "ocr": {"mode": "force"},
+    "enable_vision_rag": True,  # the shared vision set, carried before RC-239 too
+}
+_RC239_RESET = {"mineru_lang": "English", "tag_kb_ids": ["kb-tags"], "chunk_token_num": 128}
+
+
+async def _rc239_switch(monkeypatch, stored, request, get_parser_config):
+    dataset_api_service = _load_dataset_api_service_module(monkeypatch)
+    captured = {}
+    _ext_update_stubs(monkeypatch, dataset_api_service, captured)
+    dataset_api_service.KnowledgebaseService.get_or_none().parser_config = stored
+    monkeypatch.setattr(dataset_api_service, "get_parser_config", get_parser_config)
+    monkeypatch.setattr(dataset_api_service, "_verify_vision_retrieval_selection", lambda *_a, **_k: None)
+    ok, message = await dataset_api_service.update_dataset("tenant-1", "kb-1", request)
+    assert ok is True, message
+    return captured["parser_config"]
+
+
+# The REST route turns a `{}` parser_config into None (UpdateDatasetReq), so these are its two shapes.
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [{}, {"parser_config": None}])
+async def test_update_dataset_method_switch_keeps_method_independent_fork_keys(monkeypatch, extra):
+    stored = await _rc239_switch(
+        monkeypatch,
+        {**_RC239_CARRIED, **_RC239_RESET},
+        {"parser_id": "book", **extra},
+        lambda method, _cfg: {"chunk_token_num": 512, "method": method},
+    )
+
+    for key, value in _RC239_CARRIED.items():
+        assert key in stored and stored[key] == value, key
+    # Method-dependent and upstream-owned keys reset: dropped or the new method's default.
+    assert "mineru_lang" not in stored
+    assert "tag_kb_ids" not in stored
+    assert stored["chunk_token_num"] == 512
+    assert stored["method"] == "book"
+
+
+@pytest.mark.asyncio
+async def test_update_dataset_method_switch_on_a_fresh_dataset_stores_exactly_the_defaults(monkeypatch):
+    from api.utils.api_utils import get_parser_config as real_defaults
+
+    fresh = {**real_defaults("naive", None), "llm_id": "chat@x"}
+    # The real helper itself (not a wrapper), so a branch that passed the stored config as the
+    # second argument would merge the old keys back in and fail here (sol code r1 F1).
+    stored = await _rc239_switch(monkeypatch, fresh, {"parser_id": "qa"}, real_defaults)
+
+    assert stored == real_defaults("qa", None)
+
+
+def test_every_dropped_parser_config_field_is_classified(monkeypatch):
+    """RC-239: a field that a chunk-method switch drops must be classified as carried or reset-by-design.
+    Carried = METHOD_INDEPENDENT_FORK_KEYS (production constant); the reset list is the enumeration's B + C1 + C3."""
+    from api.utils.api_utils import get_parser_config
+    from api.utils.validation_utils import ParserConfig
+    from rag.utils.vision_rag import VISION_PARSER_CONFIG_KEYS
+
+    methods = ["naive", "qa", "tag", "resume", "manual", "table", "paper", "book", "laws", "presentation", "one",
+               "knowledge_graph", "email", "picture", "audio"]
+    in_defaults = set().union(*((get_parser_config(m, None) or {}).keys() for m in methods))
+    dropped = set(ParserConfig.model_fields) - in_defaults - set(VISION_PARSER_CONFIG_KEYS)
+    reset_by_design = {
+        # B: depends on the chunk method
+        "mineru_parse_method", "mineru_lang", "mineru_formula_enable", "mineru_table_enable",
+        "table_column_mode", "table_column_names", "table_column_roles", "toc_extraction", "enable_children",
+        # C1: upstream-owned; upstream's switch contract resets them (lab register candidate)
+        "llm_id", "tenant_llm_id", "tag_kb_ids", "metadata", "enable_metadata", "built_in_metadata",
+        "filename_embd_weight", "overlapped_percent", "pages", "compilation_template_group_id", "ext",
+        "task_page_size",
+        # C3: no backend reader (the web dialog maps it onto two method defaults)
+        "image_table_context_window",
+    }
+    carried = _load_dataset_api_service_module(monkeypatch).METHOD_INDEPENDENT_FORK_KEYS
+
+    assert not (carried & reset_by_design)
+    assert dropped == carried | reset_by_design, {
+        "unclassified": sorted(dropped - carried - reset_by_design),
+        "stale": sorted((carried | reset_by_design) - dropped),
+    }

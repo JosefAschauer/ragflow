@@ -159,6 +159,17 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertEqual(len(keys), 19)
         self.assertIn("enable_vision_rag", keys)
 
+    def test_method_independent_fork_keys(self):
+        # RC-239 (fork 540a3fffb): the 25 keys a chunk-method switch carries besides VISION_PARSER_CONFIG_KEYS.
+        keys = self.case("METHOD_INDEPENDENT_FORK_KEYS", "value")["output"]
+        self.assertEqual(len(keys), 25)
+        self.assertFalse(set(keys) & set(self.case("VISION_PARSER_CONFIG_KEYS", "value")["output"]))
+        switched = self.case("update_dataset chunk-method block",
+                             "RC-239: method change keeps every method-independent fork key")
+        stored = switched["input"]["kb"]["parser_config"]
+        self.assertEqual({k: switched["output"]["parser_config"].get(k, "absent") for k in keys},
+                         {k: stored[k] for k in keys})
+
     def test_parser_ids(self):
         for pid in FORK_PARSER_IDS:
             self.assertIn("output", self.case("get_parser_config", "%s, no config" % pid))

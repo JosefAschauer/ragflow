@@ -60,6 +60,42 @@ _STRUCTURE_INDEX_TYPES = frozenset(_STRUCTURE_INDEX_TYPE_TO_KIND)
 
 _VALID_INDEX_TYPES = {"graph", "raptor", "mindmap", "wiki", "artifact", "skill", "visual_graph"} | set(_STRUCTURE_INDEX_TYPES)
 
+# RC-239: fork-owned dataset settings that mean the same thing under every chunk method.
+# A chunk-method switch without a parser_config keeps them, together with
+# VISION_PARSER_CONFIG_KEYS. This set is deliberately NOT folded into
+# VISION_PARSER_CONFIG_KEYS: that set also drives document propagation, the
+# executor overlay and the vision point sync. Classification and evidence:
+# docs/develop/audits/prodbug_round4_20261025/rc239_enumeration_20261122.md.
+METHOD_INDEPENDENT_FORK_KEYS = frozenset(
+    {
+        "symbol_domain",
+        "visual_graph_enabled",
+        "visual_graph_adjacency_radius",
+        "visual_graph_align_k",
+        "visual_graph_cluster_size",
+        "visual_graph_clusters",
+        "visual_graph_harvest",
+        "visual_graph_knn_k",
+        "visual_graph_neighbor_k",
+        "visual_graph_scope",
+        "visual_graph_text_k",
+        "visual_graph_text_vision_budget",
+        "vision_score_threshold",
+        "vision_global_prefetch_k",
+        "vision_iou_threshold",
+        "vision_patch_percentile",
+        "vision_patch_snap",
+        "vision_use_toolkit",
+        "vision_search_stages",
+        "vision_pool_strategy",
+        "vision_pool_max_rows",
+        "vision_autocrop",
+        "vision_autocrop_threshold",
+        "ocr",
+        "ocr_override",
+    }
+)
+
 # A rebuild is an operator-initiated action. Give it enough time to wait
 # behind an in-flight GraphRAG write without making an unavailable lock an
 # unbounded API request.
@@ -781,11 +817,15 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
             # settings across. Replacing the whole config here silently reset
             # `enable_vision_rag` to the default, which both loses the operator's
             # choice and slips past the vision guard above (it ran before this
-            # branch existed in the request).
+            # branch existed in the request). RC-239: the method-independent fork
+            # settings (symbol map, visual graph, ...) are carried the same way.
+            # Only stored keys are copied, so a fresh dataset still gets exactly
+            # the method defaults.
             from rag.utils.vision_rag import VISION_PARSER_CONFIG_KEYS
 
+            carried = set(VISION_PARSER_CONFIG_KEYS) | METHOD_INDEPENDENT_FORK_KEYS
             defaults = get_parser_config(chunk_method, None) or {}
-            preserved = {k: v for k, v in (kb.parser_config or {}).items() if k in VISION_PARSER_CONFIG_KEYS}
+            preserved = {k: v for k, v in (kb.parser_config or {}).items() if k in carried}
             req["parser_config"] = {**defaults, **preserved}
     elif "parser_config" in req and not req["parser_config"]:
         del req["parser_config"]
