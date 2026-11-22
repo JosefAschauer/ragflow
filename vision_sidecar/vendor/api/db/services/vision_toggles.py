@@ -28,6 +28,7 @@ CONVERSATION_MEMORY_CONTEXT_SIZE_MIN = 1000
 CONVERSATION_MEMORY_CONTEXT_SIZE_MAX = 32000
 REFINE_MULTITURN_DEFAULT = True
 ANSWER_FAITHFULNESS_CHECK_DEFAULT = True
+ANSWER_REVISION_DEFAULT = False
 
 
 def _coerce_bool(value: Any, default: bool) -> bool:
@@ -74,6 +75,9 @@ class VisionToggleState:
     conversation_memory_enabled: bool
     faithfulness_check_enabled: bool
     conversation_memory_context_size: int = CONVERSATION_MEMORY_CONTEXT_SIZE_DEFAULT
+    # RC-230 (U1): the opt-in faithfulness revision. Its only reader is the revision site in `decorate_answer`;
+    # the stream gate in `async_chat` reads it too, so both see the same coerced value.
+    answer_revision_enabled: bool = ANSWER_REVISION_DEFAULT
 
 
 def load_toggle_state(dialog: Any) -> VisionToggleState:
@@ -113,5 +117,9 @@ def load_toggle_state(dialog: Any) -> VisionToggleState:
         faithfulness_check_enabled=_coerce_bool(
             llm_setting.get("answer_faithfulness_check"),
             ANSWER_FAITHFULNESS_CHECK_DEFAULT,
+        ),
+        answer_revision_enabled=_coerce_bool(
+            llm_setting.get("answer_revision_enabled"),
+            ANSWER_REVISION_DEFAULT,
         ),
     )

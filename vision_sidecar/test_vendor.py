@@ -25,6 +25,9 @@ RC211_COMMIT = "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96"
 # RC-209 and RC-232a (fork invariants 250, 251): a streaming final carries the text appended after the body as
 # `answer_tail`, and the grounded Stage-2 answer honours quote=False (audits/rc209_232a_vendor_20261121/)
 RC232A_COMMIT = "606afdaa50519b5bdaa0de0412812e797a1ad30c"
+# RC-230 (fork invariant 253): a revisable turn sends only the finished answer, which speaks the revised text
+# (audits/rc230_vendor_20261122/)
+RC230_COMMIT = "ef1a26db7a9f6a52d089663ecbbccdb000a706ce"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -284,8 +287,6 @@ class VendorTests(unittest.TestCase):
             RC232A_COMMIT, "0b7cd48faf109be6357c0ed0097009f978d0c7b8f28433a2e669e8bdbf1ca217"),
         "api/db/services/answer_faithfulness.py": (
             RC232A_COMMIT, "2b28b39c4645f6b75719faa617dba732ffea389d8ef8552f115661f6f767f7c5"),
-        "api/db/services/dialog_service.py": (
-            RC232A_COMMIT, "6ff8560f48c13f2ff141eeecda3813c33924e65d8cf9bad5d04e2ccb1e633744"),
         "rag/prompts/answer_revision.md": (
             RC232A_COMMIT, "37a7bad4d25e3894759d9f490be22cc24b4920bf78ebdd8bfa671f0f1aa0516f"),
         "rag/prompts/generator.py": (
@@ -302,6 +303,12 @@ class VendorTests(unittest.TestCase):
             RC232A_COMMIT, "8e927bb6ffe0a9c44388a02535f91d442420b48555f65c8465d66a077f218c65"),
         "test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py": (
             RC232A_COMMIT, "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"),
+        "api/db/services/dialog_service.py": (
+            RC230_COMMIT, "d7585c134b0d449d0fa8500b26d09d73646c5775bee88df14fb3c18c067466fb"),
+        "api/db/services/vision_toggles.py": (
+            RC230_COMMIT, "05820147de56dc79b8d765b722dce8380636d6e69f96af60d4421502660a8e03"),
+        "test/unit_test/api/db/services/test_rc230_revision_stream.py": (
+            RC230_COMMIT, "2560e27b876116b02d11f24342cdb20f95d4effdd0e9c4811087472f35b9d924"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
