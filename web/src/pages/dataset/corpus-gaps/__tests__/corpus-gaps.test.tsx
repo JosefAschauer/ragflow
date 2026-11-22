@@ -253,11 +253,72 @@ describe('corpus gaps page', () => {
     jest.useFakeTimers();
     mockGet.mockResolvedValue({ data: { code: 100, message: 'db blip' } });
     renderPage(2); // web/src/app.tsx QueryClient default
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    // A first retry would come after 1 s; the next poll after 3 s.
     await act(async () => {
-      jest.advanceTimersByTime(10000);
+      jest.advanceTimersByTime(2500);
     });
     expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  // RC-233/237 design U5 (sol F6b, N3): a transient failure polls even with
+  // nothing cached; a permanent one (4xx) does not.
+  it('P5f: a code-100 first read with nothing cached still polls', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    const client = renderPage();
+    await waitFor(() =>
+      expect(client.getQueryState(coverageKey(''))?.status).toBe('error'),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('P5f: a failed refetch after a start while none is cached still polls', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(answer({ status: 'none' }))
+      .mockResolvedValueOnce({ data: { code: 1999 } })
+      .mockResolvedValue(
+        answer({ status: 'running', done: 1, total: 10, symbol_map: 'tcm' }),
+      );
+    renderPage();
     await waitFor(() => expect(runButton()).toBeEnabled());
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 1/10'));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5f: an HTTP 5xx first read polls, a 4xx does not', async () => {
+    jest.useFakeTimers();
+    // request.ts errorHandler resolves an HTTP error as the bare Response.
+    mockGet
+      .mockResolvedValueOnce({ status: 502 })
+      .mockResolvedValueOnce({ status: 404 });
+    const client = renderPage();
+    const failed = (n: number) =>
+      waitFor(() => {
+        expect(client.getQueryState(coverageKey(''))?.errorUpdateCount).toBe(n);
+      });
+    await failed(1);
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await failed(2);
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('P6: renders the four buckets in order with the summary counts', async () => {

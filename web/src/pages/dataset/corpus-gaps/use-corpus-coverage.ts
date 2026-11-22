@@ -59,10 +59,26 @@ export const CorpusCoverageKeys = {
 
 export const CoveragePollMs = 3000;
 
+// A failed read. Transient: a server exception (code 100), a failed fetch
+// (request.ts errorHandler's code 1999) or an HTTP 5xx; any other failure,
+// such as a 4xx, is permanent.
+class CoverageReadError extends Error {
+  constructor(
+    message: string,
+    readonly transient: boolean,
+  ) {
+    super(message);
+  }
+}
+
+const isTransient = (error: unknown) =>
+  error instanceof CoverageReadError && error.transient;
+
 /**
  * The caller's coverage run of one dataset: `symbolMap` empty = the map Auto
  * resolves, for both the read and the start. With `poll`, it polls while the
- * run is running or Auto's answer is transient (`auto_ready` false).
+ * run is running, Auto's answer is transient (`auto_ready` false), or the
+ * last read failed transiently.
  */
 export function useCorpusCoverage(
   datasetId: string,
@@ -79,19 +95,28 @@ export function useCorpusCoverage(
     retry: false,
     refetchInterval: (q) => {
       const data = q.state.data as CoverageResult | undefined;
-      return poll && (data?.status === 'running' || data?.auto_ready === false)
+      return poll &&
+        (data?.status === 'running' ||
+          data?.auto_ready === false ||
+          (q.state.status === 'error' && isTransient(q.state.error)))
         ? CoveragePollMs
         : false;
     },
     // A refusal (code 102) is an answer: no run to show. Any other failure
-    // (a server exception's code 100, a network error) is transient: it
-    // throws, so the query keeps the last answer and, through it, the poll.
+    // throws, so the query keeps the last answer and, through it, the poll;
+    // a transient one also polls with nothing cached.
     queryFn: async () => {
-      const { data } = await getCorpusCoverage(datasetId, symbolMap);
-      if (data?.code !== 0 && data?.code !== 102) {
-        throw new Error(data?.message ?? 'coverage read failed');
+      // An HTTP error resolves as the bare Response (request.ts errorHandler).
+      const res: any = await getCorpusCoverage(datasetId, symbolMap);
+      const body = res?.data;
+      if (body?.code === 0 || body?.code === 102) {
+        return (body.data ?? { status: 'none' }) as CoverageResult;
       }
-      return (data?.data ?? { status: 'none' }) as CoverageResult;
+      const status: number | undefined = res?.response?.status ?? res?.status;
+      throw new CoverageReadError(
+        body?.message ?? `coverage read failed (${status ?? body?.code})`,
+        body?.code === 100 || body?.code === 1999 || (status ?? 0) >= 500,
+      );
     },
   });
 
