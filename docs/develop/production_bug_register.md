@@ -3986,6 +3986,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Ownership (confirmed by the operator 2026-11-21, prod message): prod writes the design (`openai_api.py`,
     `decorate_answer`), because the fix sits in prod code. Prod sends the design to the lab for review, and the lab
     vendors the fix. It is queued after RC-231.
+  - Status 2026-11-22: prod design r1, awaiting the operator (prod message). File: ragflow_p1
+    `docs/develop/audits/prodbug_round4_20261025/design_RC230.md` (fork `1ddafe1b7`, design only); sol r1 APPROVE WITH
+    CHANGES, all 10 findings applied.
+    - Only one cell lets a revision reach a live stream: stream, final answer not multimodal, faithfulness check on,
+      revision on.
+    - U1: `answer_revision_enabled` moves into `VisionToggleState`, read with `_coerce_bool`. This changes the
+      behaviour for `"false"` and an integer `1`.
+    - U2: a second disjunct on `suppress_stream_for_verifier` (faithfulness check and revision both on), so the turn
+      takes the finished-events shape for every stream consumer.
+    - U3: `_finished_answer_events` speaks `revised_answer`.
+    - D-1 (operator): recommended (a), accept strip, alias, dedupe and markdown as a documented wire limitation.
+    - Lab: vendor `dialog_service.py` and `vision_toggles.py` (`openai_api.py` only under D-1 (b)). Invariant 253 is
+      planned. The lab review of the design is pending.
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
@@ -4333,6 +4346,35 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Pin: `setting/fork-profile/__tests__/locale-keys.test.ts` RC-240 block. The mutant that restores a single brace
       is killed.
     - Not seen live: the smoke page did not show the block.
+- **RC-241 (fork + lab vendored, pre-existing, Low, candidate: `structured_citation_attribution` is read with raw
+  `bool()`; found 2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session):**
+  - Where: prod `api/db/services/dialog_service.py:2274`; lab vendored copy, same line
+    (`vision_sidecar/vendor/api/db/services/dialog_service.py:2274`).
+  - Bug: `bool(dialog.llm_setting.get("structured_citation_attribution", False))` makes the string `"false"` true. This
+    is the same class as RC-230 U1 (`answer_revision_enabled`), which moves to `_coerce_bool`.
+  - Impact: a setting stored as a string turns claim-anchor attribution on against the operator's intent.
+  - Fix direction: read it through `VisionToggleState` / `_coerce_bool`, like U1.
+  - Production status: open, candidate. Lab: open, candidate (vendor prod's fix).
+- **RC-242 (fork + lab vendored, pre-existing, Low, candidate: TTS cuts the answer text to 500 characters; found
+  2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session):**
+  - Where: `clean_tts_text` in prod `api/db/services/dialog_service.py:4884`, `MAX_LEN = 500` at `:4905-4907`; the lab's
+    vendored copy has the same code (`:4905`). No Go counterpart (no `clean_tts_text` under `internal/`).
+  - Bug: a hard cap. A longer answer is read aloud only up to character 500, without notice. This conflicts with the
+    no-hard-caps contract.
+  - Fix direction: needs a design (chunk the text for the TTS provider, or let the provider's own limit decide).
+  - Production status: open, candidate. Lab: open, candidate (vendor prod's fix).
+- **RC-243 (fork, pre-existing, Low, candidate: on the stream-suppressed path liveness is reported once per call, so the
+  chat REST relay can cancel a healthy, long, guarded provider stream; found 2026-11-22 by prod's sol r1 of the
+  RC-230 design, reported by the ragflow_p1 session):**
+  - Where: `LLMBundle.async_chat` on the suppressed path (`suppress_stream_for_verifier`); the chat REST relay's
+    liveness window (about 615 s).
+  - Bug: the suppressed path sends no deltas and reports liveness only once per call. A provider stream that runs
+    longer than the relay window is cancelled although it is healthy.
+  - Reach: the multimodal verifier path today. After RC-230 U2, the revision path too.
+  - Lab: not checked (the lab's chat relay is Go). The lab review of RC-230 checks it.
+  - Fix direction: report liveness during the guarded call (heartbeat), not once per call. Details are in the RC-230
+    design's Register section.
+  - Production status: open, candidate. Lab: open, candidate; reach not established.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
