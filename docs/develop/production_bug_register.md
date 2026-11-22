@@ -4027,6 +4027,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - forktest: before 7 failed / 1620 passed, after 7 / 1634, with the same failure set. The new pin passes 14/14,
       and the moved tests pass (final_answer 90, stage2 39, rc209 6, rc232a 29, openai no-duplicate 13).
     - The 8 `api.apps` files of `tests_required` cannot run in the forktest image (RC-142 class), before and after.
+      Prod ran `test_sse_producer_liveness.py` and `test_sse_keepalive.py` in `ragflow_test` against `ef1a26db7`
+      instead: 23 passed (prod message, 2026-11-22).
     - Sidecar suite: 41 modules equal to the RC-232a baseline.
     - sol r1: SHIP WITH FIXES, with no code fix.
     - Live checks: retrieval smoke 3/3; the RC-232a stub turns equal their baseline; logs clean.
