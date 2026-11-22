@@ -4345,6 +4345,37 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       it expires gets its exchange killed, and that kills the worker.
     - The busy backoff doubles without a cap, so a worker that frees up can go unseen for up to about 57 s. This needs
       the 2-deep probe queue full.
+  - Prod enumeration r1 2026-11-22 (prod message; ragflow_p1 `ebc178203`,
+    `prodbug_round4_20261025/enum_RC233_237.md`; sol r1 REVISE, N1-N12 applied). Design D-2..D-8 is next; no code yet.
+    - Wording (operator, 2026-11-22): prod adopts the lab's two RC-237 (b) texts verbatim. The lab's (b) needs no change.
+      (a) still lands through the vendor bump.
+    - Correction from prod: prod's (b) sees neither read error (verified in `ragflow_test`, DOC_ENGINE=qdrant).
+      - A DB outage is swallowed by `CommonService.get_by_id` and by the meta leg's own KB read, so the user gets
+        the zero-candidate advice.
+      - A store outage reads as "no doc-meta collection", because `index_exist` returns False on any exception
+        (qdrant and ES). Whether (b) can cover this is open (D-2).
+      - Bad `parser_config` has three shapes: unparsable text reads as "You don't own", truthy non-object JSON is a
+        server error, and falsy values read as `{}`. 0 of 26 live datasets have any of them.
+    - Prod finding 3 (pre-existing, prod): `GET /datasets/<id>/coverage` has no access check, and jobs are keyed by
+      caller. A removed TEAM member can still read their stored job. Prod's accessible check closes it if it also
+      covers named reads (D-3).
+      - Lab: not reached. `GetCoverage` gates every read, named and Auto, with
+        `datasetAllowed(…, OperationRead)` before any job read (`internal/handler/fork_eval.go:313`). For a member
+        removed from the tenant, `checkTenantForUser` gives `ErrMembershipNotFound` → `ErrPermissionDenied` → the
+        denial (`internal/permission/policy.go:479-485, 603-606`).
+    - Prod finding 4 (pre-existing, prod design cell S7c): `KnowledgebaseService.accessible`'s second read is
+      unguarded, so a transient DB error on the 3 s GET poll becomes a terminal answer.
+      - Lab: REACHED, by a different mechanism (code read 2026-11-22, not reproduced live).
+      - Server: on GET, a non-denial error from the permission source's DB read
+        (`database_source.go:46-60` returns it, `getMembership` wraps it) or from `readRuns` answers code 100 through
+        `evalException` (`fork_eval.go:130-133, 156-157, 326-329`).
+      - Web: the request layer resolves code 100 with a toast (`web/src/utils/request.ts:181-184`). The hook then maps
+        the missing `data` to `{status:'none'}` (`use-corpus-coverage.ts:84-85`), so `refetchInterval` returns false.
+      - Effect: one transient DB blip stops the poll and shows "no run" while the job runs on. A manual refresh
+        recovers it. Low.
+      - Fix direction (lab, with prod's D-design for the shared class): a GET's transient error must keep polling
+        (for example a code-100 answer keeps the last data and the poll), pinned in the hook. The lab waits for prod's
+        design so both sides bind the same cell.
 - **RC-238: WITHDRAWN 2026-11-21, not a defect.** Filed the same day from the RC-233 smoke setup as "a fork dataset
   update does not store `parser_config.symbol_domain`". The probe read the upstream `parser_config` field. A fork
   dataset exposes its config as `fork_parser_config`, and there the key is stored. On that throwaway dataset the Auto
