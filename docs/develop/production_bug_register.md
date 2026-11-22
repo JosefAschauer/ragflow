@@ -4408,8 +4408,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The first smoke attempt was refused for a different reason: it sent back the upstream config, whose
     component-scoped keys the fork update refuses (`errForkSettingsPage`).
   - Prod confirmed that its own update keeps the key (`UpdateDatasetReq` dump and `_merge_parser_config`).
-- **RC-239 (fork + lab, pre-existing, Low, candidate: a chunk-method switch alone resets `symbol_domain`; reported by
-  the ragflow_p1 session 2026-11-21 from code reading, lab mirror confirmed by code reading):**
+- **RC-239 (fork + lab, pre-existing, Low: a chunk-method switch alone resets `symbol_domain`; reported by the
+  ragflow_p1 session 2026-11-21 from code reading, lab mirror confirmed by code reading; fixed prod 540a3fffb, lab
+  deployed 2026-11-22):**
   - Where:
     - prod: `update_dataset` in `api/apps/services/dataset_api_service.py`, the `chunk_method != kb.parser_id`
       branch;
@@ -4420,10 +4421,26 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     symbol map is lost.
   - Impact: after a chunk-method switch, corpus-gaps Auto and symbol-map Detect fall back to the documents' `domain`
     meta, or to "No symbol map resolves". The key is set again by hand.
-  - Not exercised live in either tree.
-  - Fix direction: carry `symbol_domain` over on a method switch, the same way as the vision keys. Whether to widen
-    `VISION_PARSER_CONFIG_KEYS` or add a separate carry-over set is a design choice; the lab follows prod.
-  - Production status: open, candidate. Lab: open, candidate (port prod's fix).
+  - The same branch also reset the other method-independent fork keys (`visual_graph_*`, the vision query and
+    ingestion tuning keys outside `VISION_PARSER_CONFIG_KEYS`, `ocr`, `ocr_override`): prod's enumeration
+    `ragflow_p1:docs/develop/audits/prodbug_round4_20261025/rc239_enumeration_20261122.md`.
+  - Fix: a separate set `METHOD_INDEPENDENT_FORK_KEYS` (25 keys); the switch carries the stored keys of
+    `VISION_PARSER_CONFIG_KEYS | METHOD_INDEPENDENT_FORK_KEYS` as stored (an absent key stays absent, false and null
+    are kept). `VISION_PARSER_CONFIG_KEYS` is unchanged (it also drives document propagation).
+  - Production status: **FIXED in code 2026-11-22**, fork `540a3fffb` (invariant 255; plan sol r1 APPROVE WITH CHANGES,
+    code sol r1 SHIP WITH FIXES, 6 mutants killed). Not live: the `ragflow_test` restart awaits the operator's OK.
+  - Lab: **FIXED and DEPLOYED 2026-11-22** (merge `774f04996`, binary `11955eef`; record
+    `audits/rc239_port_20261122/README.md`).
+    - Go: `methodIndependentForkKeys` (`internal/forksettings/parser_config.go`), carried in
+      `DatasetChunkMethodBlock`. Pins: the golden's 4 RC-239 cells (A keys with reset keys, a null `parser_config`,
+      a switch to `tag`) and `TestUpdateForkDatasetChunkMethodSwitch` (keys carried, no visual-graph due marker).
+      3 mutants killed (old predicate, one key dropped, truthy-only carry).
+    - Vendored: the two `540a3fffb` hunks applied on the RC-119 lab bytes of `dataset_api_service.py` (the fork blob
+      also carries `c05eedf06`, whose `release_document_file` the vendored `file_service.py` lacks); prod's pin file
+      vendored whole at `540a3fffb`.
+    - Live: a throwaway dataset keeps `symbol_domain`, `visual_graph_enabled: false` and `vision_autocrop: false`
+      through a `{"chunk_method": "book"}` update, in the API and the profile row; no due marker.
+    - The lab runs RC-239 ahead of prod's runtime until prod restarts.
 - **RC-240 (fork web, prod + lab, pre-existing, Medium (visible, cosmetic): the GraphRAG effective-limits lines show
   raw `{name}` placeholders; found 2026-11-21 by the lab sol review of the RC-231 port, r1 F3):**
   - Where: en and zh `knowledgeConfiguration.graphRagEffectiveLimits{Context,Tokens,Concurrency,Ceilings}`.
@@ -4511,6 +4528,43 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `2e2834842`: file-level `noqa` with the reason on the five probes, no behaviour change).
   - Lab: not reached. The lab has no mirror of the gate; `scripts/verify_vision_rebase.sh` is not vendored (pinned as
     not allowlisted in `vision_sidecar/test_vendor.py`).
+- **RC-246 (fork + lab, pre-existing, Low, candidate: a chunk-method switch still resets upstream-owned keys that do
+  not depend on the method; found 2026-11-22 by prod's RC-239 enumeration (C1), reported by the ragflow_p1 session):**
+  - Where: the same switch branch as RC-239 (prod `update_dataset` in `api/apps/services/dataset_api_service.py`; lab
+    `forksettings.DatasetChunkMethodBlock`).
+  - Keys reset to the new method's defaults: `llm_id`, `tenant_llm_id`, `tag_kb_ids`, `metadata`, `enable_metadata`,
+    `built_in_metadata`, `filename_embd_weight`, `overlapped_percent`, `pages`, `compilation_template_group_id`, `ext`,
+    `task_page_size`.
+  - Not a plain bug: upstream's own HTTP contract resets the config to the method defaults on a switch, so carrying
+    these keys changes upstream API behaviour. Needs an operator decision; not folded into RC-239.
+  - Production status: open, candidate (operator decision). Lab: open, candidate; same reach (the lab's Go branch is
+    the port of the fork's).
+- **RC-247 (fork + lab vendored, pre-existing, Low/Medium, candidate: six vision ingestion keys outside
+  `VISION_PARSER_CONFIG_KEYS` never reach already-uploaded documents; found 2026-11-22 by prod's RC-239 enumeration
+  (C2), reported by the ragflow_p1 session):**
+  - Keys: `vision_use_toolkit`, `vision_pool_strategy`, `vision_pool_max_rows`, `vision_autocrop`,
+    `vision_autocrop_threshold`, `vision_search_stages`.
+  - Where (prod): ingestion reads them from the document snapshot via `_effective_vision_parser_config`
+    (`rag/svr/task_executor.py:438-470`), which overlays only `VISION_PARSER_CONFIG_KEYS` (readers `:1474-1478`,
+    `:1110`, `artifact_enrichment.py:1727`, `:1761`).
+  - Bug: a dataset change of these keys never reaches documents that are already uploaded. `vision_search_stages` and
+    `vision_use_toolkit` are also read from the dataset at query time (`rag/nlp/search.py:601-602`), so the query side
+    can ask for 3-stage or global vectors that old documents were never encoded with. Same class as the old
+    `vision_adaptive_scope` drop.
+  - Lab reach (confirmed by code read, 2026-11-22): the keys are read from the document snapshot at ingest (Go
+    `forkrun` `PlanConfigs` passes the profile only as `kb_parser_config`), and from the dataset at query time
+    (vendored `search.py:601-602`). Nuance: a document with no `fork_document_config` row falls back to the profile,
+    so it does pick up the change on its next parse.
+  - Fix direction: needs a design (propagate these keys to the document snapshots, or overlay them at ingest like
+    `VISION_PARSER_CONFIG_KEYS`; the query side must not ask for vectors a document lacks).
+  - Production status: open, candidate. Lab: open, candidate; reach confirmed in code, not reproduced live.
+- **RC-248 (fork, pre-existing, Low, candidate: the upstream HTTP chunk-method switch tests are red against the fork;
+  found 2026-11-22 by prod's RC-239 enumeration (C4), reported by the ragflow_p1 session):**
+  - Where: `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py:795-839` (prod).
+  - Bug: the assertions expect exactly 4 keys after a switch. The fork's method defaults also carry 13 vision keys
+    (`api/utils/api_utils.py:446-461`), so these tests fail against the fork. RC-239 leaves this unchanged.
+  - Evidence: by code read; not run live (needs a server).
+  - Production status: open, candidate. Lab: not checked.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

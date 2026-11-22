@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-22: RC-239 ported from fork `540a3fffb` (invariant 255); Go binary `11955eef`
+
+Record `audits/rc239_port_20261122/README.md`. Branch `lab/rc239-port` (`f580812c4`, `e437de7f5`), merged as
+`774f04996`.
+
+- **Unit:** Go `methodIndependentForkKeys` (25 keys) carried by `DatasetChunkMethodBlock` as stored; vendored
+  `dataset_api_service.py` gets only the two `540a3fffb` hunks on the RC-119 lab bytes (lab change re-recorded,
+  register `RC-119`, `RC-239`); prod's pin file vendored whole; golden generator: new constant helper and 4 RC-239
+  cells (9 existing cells gain carried keys only); `embedding_check_golden.json` sha updated.
+- **Gates:**
+  - Go forksettings/dataset tests ok; 3 mutants killed (old predicate, one key dropped, truthy-only);
+  - verify 1370 files; host pytest 104 passed and 34 golden passed; pyright equal to baseline;
+  - forktest 178 → 182 passed (+4 = the RC-239 pins), the same 18 environmental failures;
+  - sidecar suite equal to RC-233's per module except `test_fork_settings_golden` 27 → 28 (the new test).
+  - Review: plan sol r1 APPROVE WITH CHANGES (folded); diff sol r1 no findings.
+- **Deploy:** binary `11955eef` (LLD 20.1.8; backup `ragflow_server.pre-rc239-20261122T221626`); verify and manifest
+  sha in all three containers, 0 restarts; live switch check 11/11 (three fork keys kept in the API and the profile
+  row, no due marker); retrieval 3/3; logs 0/0/0.
+- **Register:** RC-239 prod fixed in code (not live), lab deployed; new candidates RC-246 (C1), RC-247 (C2), RC-248
+  (C4).
+
 ## 2026-11-22: RC-233/237 vendored from fork `1a9bd5660` (invariant 254); Go binary `809bdef7`
 
 Record `audits/rc233_vendor_20261122/README.md`. Branch `lab/rc233-vendor` (`58b1afa06`, `7fcf12aba`), merged as
