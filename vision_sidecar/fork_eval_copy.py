@@ -5,7 +5,8 @@ A reviewed copy, statement for statement, of functions whose modules cannot be i
 load_query_modules, recorded in wp9_mutation.md U3):
 - evaluation_api.py (vendored, fork 22bb64331): `_gold_citations` (:66-88), `_normalized_title` (:91-96),
   `_doc_identity_match` (:99-129), `_chunk_docs` (:132-169), `_score_retrieval` (:192-304);
-- coverage_api.py (vendored, fork 22bb64331): `_symbol_map_dirs` (:63-76), `_available_symbol_maps` (:79-87).
+- coverage_api.py (vendored, fork 1a9bd5660; both functions unchanged since 22bb64331): `_symbol_map_dirs`
+  (:242-255), `_available_symbol_maps` (:258-266).
 No structural deviation. Namespace: `os`, `Path`, `get_project_base_directory` (the module's own imports the copied
 functions read), nothing else. test_canonical_probe.py pins each vendored function's digest and the copy's statements
 against it (the fork_embedding_check.py pattern), and the copy's answers against the vendored functions

@@ -113,6 +113,23 @@ def _contains_domain_symbols(text: str) -> bool:
     return get_symbol_lexicon().contains_symbol(text)
 
 
+def known_symbol_domains(values) -> set[str]:
+    """The known symbol domains named by a str or list/set/tuple of str.
+
+    Shared by ``_detect_symbol_domains`` and the coverage route's checked Auto
+    resolution (invariant 254), so both read a value the same way.
+    """
+    known = get_symbol_lexicon().known_domains
+    out: set[str] = set()
+    if isinstance(values, str):
+        values = [values]
+    if isinstance(values, (list, set, tuple)):
+        for v in values:
+            if isinstance(v, str) and v.strip().lower() in known:
+                out.add(v.strip().lower())
+    return out
+
+
 def _detect_symbol_domains(kb_ids: list[str]) -> set[str] | None:
     """Resolve the symbol-map domain(s) for a set of KBs.
 
@@ -132,17 +149,7 @@ def _detect_symbol_domains(kb_ids: list[str]) -> set[str] | None:
     """
     if not kb_ids:
         return None
-    known = get_symbol_lexicon().known_domains
-
-    def _known(values) -> set[str]:
-        out: set[str] = set()
-        if isinstance(values, str):
-            values = [values]
-        if isinstance(values, (list, set, tuple)):
-            for v in values:
-                if isinstance(v, str) and v.strip().lower() in known:
-                    out.add(v.strip().lower())
-        return out
+    _known = known_symbol_domains
 
     # 1. KB-level explicit domain (authoritative). Never inferred from the
     #    dataset name — activation is an explicit operator act.

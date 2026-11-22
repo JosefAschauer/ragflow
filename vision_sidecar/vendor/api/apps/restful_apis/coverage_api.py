@@ -17,6 +17,7 @@ background job; the frontend starts it with POST and polls with GET.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -26,8 +27,11 @@ from quart import request
 
 from api.apps import login_required
 from api.apps.restful_apis.chunk_api import _resolve_kb_embedding_model_config
-from api.db.services.knowledgebase_service import KnowledgebaseService
+from api.db import TenantPermission
+from api.db.db_models import DB, Knowledgebase
+from api.db.services.doc_metadata_service import DocMetadataService
 from api.db.services.llm_service import LLMBundle
+from api.db.services.user_service import TenantService
 from api.utils.api_utils import (
     add_tenant_id_to_kwargs,
     get_error_data_result,
@@ -36,7 +40,9 @@ from api.utils.api_utils import (
     server_error_response,
 )
 from common import settings
+from common.constants import RetCode, StatusEnum
 from common.file_utils import get_project_base_directory
+from common.misc_utils import thread_pool_exec
 from rag.utils.corpus_coverage import ground_rank as _ground_rank
 from rag.utils.corpus_coverage import load_symbol_map_probes as _load_probes
 from rag.utils.corpus_coverage import load_symbol_map_vocabulary_gaps as _load_vocab_gaps
@@ -58,6 +64,179 @@ COVERAGE_JOB_TTL_SECONDS = int(os.environ.get("COVERAGE_JOB_TTL_SECONDS", "3600"
 
 # In-process job store, keyed by (tenant_id, dataset_id, symbol_map).
 _COVERAGE_JOBS: dict[tuple[str, str, str], dict] = {}
+
+# RC-237 (b) answers, shared verbatim with the lab (internal/forkeval/symbols).
+READ_FAILURE = "Symbol-domain detection could not read the dataset's settings or documents. Try again."
+CONFIG_UNREADABLE = "Symbol-domain detection cannot read this dataset's parser_config: it cannot be parsed as a JSON object."
+
+# Invariant 254: every blocking coverage read runs off the event loop, on at
+# most this many worker threads per process, whatever the (client-controlled)
+# keys; further reads wait as coroutines.
+COVERAGE_READ_SLOTS = int(os.environ.get("COVERAGE_READ_SLOTS", "4"))
+_COVERAGE_READ_SLOTS = asyncio.Semaphore(COVERAGE_READ_SLOTS)
+# Strong references to the detached read tasks (the loop holds tasks weakly).
+_COVERAGE_READS: set[asyncio.Task] = set()
+# One in-flight checked Auto resolution per (tenant_id, dataset_id). It holds
+# read results only, never an access decision.
+_AUTO_FLIGHTS: dict[tuple[str, str], asyncio.Task] = {}
+
+
+def _read_dataset_row(dataset_id: str):
+    """The dataset row, raising on a read error (unlike ``get_by_id``).
+
+    A stored ``parser_config`` that is not JSON raises ``json.JSONDecodeError``.
+    """
+    with DB.connection_context():
+        return Knowledgebase.get_or_none(Knowledgebase.id == dataset_id)
+
+
+def _coverage_access(dataset_id: str, user_id: str) -> bool:
+    """``KnowledgebaseService.accessible`` rule for rule, but a read error
+    raises instead of answering a denial (RC-233, design U3). The parity pin
+    holds the two together on every healthy cell."""
+    with DB.connection_context():
+        kb = (
+            Knowledgebase.select(Knowledgebase.id, Knowledgebase.tenant_id, Knowledgebase.status, Knowledgebase.permission)
+            .where(Knowledgebase.id == dataset_id)
+            .first()
+        )
+    if kb is None:
+        return False
+    if kb.status != StatusEnum.VALID.value:
+        return False
+    if kb.tenant_id == user_id:
+        return True
+    if kb.permission != TenantPermission.TEAM.value:
+        return False
+    joined_tenants = TenantService.get_joined_tenants_by_user_id(user_id)
+    return any(tenant["tenant_id"] == kb.tenant_id for tenant in joined_tenants)
+
+
+def _resolve_auto(dataset_id: str):
+    """Resolve one dataset's Auto map, and say why when it cannot (design U1).
+
+    Returns ``(kind, value, row, path)``: ``("ok", map_name, row, map_path)``,
+    ``("refused", reason, None, None)`` and ``("config", CONFIG_UNREADABLE, None,
+    None)`` are permanent; ``("transient", READ_FAILURE, None, None)`` is a
+    failed read. The map list is read here, off the loop, and the path comes
+    from the same list as the name, so a request that joins this resolution
+    never pairs it with another listing. Steps 3-4 compute what
+    ``_detect_symbol_domains([dataset_id])`` computes on a healthy read; unlike
+    it, no read error is read as "no domain".
+    """
+    try:
+        maps = _available_symbol_maps()
+    except Exception:
+        logging.warning("coverage Auto: symbol map listing failed", exc_info=True)
+        return "transient", READ_FAILURE, None, None
+    kind, value, row = _classify_auto(dataset_id, maps)
+    return kind, value, row, maps[value] if kind == "ok" else None
+
+
+def _classify_auto(dataset_id: str, maps: dict[str, Path]):
+    from api.db.services.vision_pipeline import known_symbol_domains
+
+    try:
+        row = _read_dataset_row(dataset_id)
+    except json.JSONDecodeError:
+        return "config", CONFIG_UNREADABLE, None
+    except Exception:
+        logging.warning("coverage Auto: dataset row read failed for %s", dataset_id, exc_info=True)
+        return "transient", READ_FAILURE, None
+    if row is None:
+        # The access check ran first: a deletion between the two reads.
+        return "refused", select_symbol_map(None, maps)[1], None
+    parser_config = row.parser_config
+    if not isinstance(parser_config, dict):
+        # SQL NULL and "" already load as {}; anything else is stored text
+        # that is not a JSON object (lab parity).
+        return "config", CONFIG_UNREADABLE, None
+    domains = known_symbol_domains(parser_config.get("symbol_domain"))
+    if not domains:
+        try:
+            metas = DocMetadataService.get_flatted_meta_by_kbs([dataset_id])
+        except Exception:
+            logging.warning("coverage Auto: domain meta read failed for %s", dataset_id, exc_info=True)
+            return "transient", READ_FAILURE, None
+        domains = known_symbol_domains(list((metas.get("domain") or {}).keys()))
+        # The meta read swallows a store outage (index_exist, an empty later
+        # page, its outer except), so probe the store after every meta read,
+        # whatever it found.
+        try:
+            settings.docStoreConn.health()
+        except NotImplementedError:
+            pass  # an unprobeable store is not a failure (it would poll forever)
+        except Exception:
+            logging.warning("coverage Auto: doc store probe failed for %s", dataset_id, exc_info=True)
+            return "transient", READ_FAILURE, None
+    symbol_map, reason = select_symbol_map(domains or None, maps)
+    if symbol_map:
+        return "ok", symbol_map, row
+    return "refused", reason, None
+
+
+def _settle_read(task: asyncio.Task) -> None:
+    _COVERAGE_READS.discard(task)
+    if task.cancelled():
+        return
+    exc = task.exception()  # retrieved even when no request awaits it any more
+    if exc is not None:
+        logging.warning("coverage read raised: %r", exc)
+
+
+def _spawn_read(fn, *args) -> asyncio.Task:
+    async def _run():
+        async with _COVERAGE_READ_SLOTS:
+            return await thread_pool_exec(fn, *args)
+
+    task = asyncio.create_task(_run())
+    _COVERAGE_READS.add(task)
+    task.add_done_callback(_settle_read)
+    return task
+
+
+async def _offloop(fn, *args):
+    """Run one blocking read off the loop. A cancelled request neither cancels
+    the read nor waits for it on the loop thread."""
+    return await asyncio.shield(_spawn_read(fn, *args))
+
+
+async def _auto_resolution(tenant_id: str, dataset_id: str):
+    """Join the in-flight U1 of (tenant_id, dataset_id), or start one."""
+    key = (tenant_id, dataset_id)
+    flight = _AUTO_FLIGHTS.get(key)
+    if flight is None:
+        flight = _spawn_read(_resolve_auto, dataset_id)
+        _AUTO_FLIGHTS[key] = flight
+
+        def _land(task, key=key):
+            if _AUTO_FLIGHTS.get(key) is task:
+                del _AUTO_FLIGHTS[key]
+
+        flight.add_done_callback(_land)
+    return await asyncio.shield(flight)
+
+
+def _read_error(exc: BaseException):
+    """A failed read outside U1: code 100, never ``server_error_response``
+    (whose ``not_found`` -> 102 rule would end the web poll)."""
+    return get_json_result(code=RetCode.EXCEPTION_ERROR, message=repr(exc))
+
+
+def _job_answer(job: dict) -> dict:
+    out = {
+        "status": job["status"],
+        "done": job.get("done", 0),
+        "total": job.get("total", 0),
+        "symbol_map": job.get("symbol_map"),
+        "started_at": job.get("started_at"),
+        "finished_at": job.get("finished_at"),
+    }
+    if job["status"] == "done":
+        out.update(job["result"])
+    elif job["status"] == "error":
+        out["error"] = job.get("error")
+    return out
 
 
 def _symbol_map_dirs() -> list[Path]:
@@ -215,28 +394,38 @@ def list_symbol_maps():
 @add_tenant_id_to_kwargs
 async def start_coverage(dataset_id, tenant_id):
     try:
-        if not KnowledgebaseService.accessible(kb_id=dataset_id, user_id=tenant_id):
+        if not await _offloop(_coverage_access, dataset_id, tenant_id):
             return get_error_data_result(f"You don't own the dataset {dataset_id}.")
-        ok, kb = KnowledgebaseService.get_by_id(dataset_id)
-        if not ok:
-            return get_error_data_result("Dataset not found.")
+    except Exception as exc:
+        logging.warning("coverage start: access read failed for %s", dataset_id, exc_info=True)
+        return _read_error(exc)
+    try:
         body = await request.get_json(silent=True) or {}
         symbol_map = str(body.get("symbol_map") or "").strip()
-        maps = _available_symbol_maps()
         if not symbol_map:
-            # Default to the dataset's own domain via the same resolver the
-            # chat path uses (parser_config.symbol_domain → per-document
-            # 'domain' meta field; dataset-NAME matching removed 2026-07-17,
-            # operator decision). The UI selector can override per run. No
-            # resolved domain fails closed with an actionable reason — never
-            # "probe every map".
-            from api.db.services.vision_pipeline import _detect_symbol_domains
-
-            symbol_map, reason = select_symbol_map(_detect_symbol_domains([dataset_id]), maps)
-            if not symbol_map:
-                return get_error_data_result(reason)
-        elif symbol_map not in maps:
-            return get_error_data_result(f"Unknown symbol_map '{symbol_map}'. Available: {sorted(maps)}")
+            # Default to the dataset's own domain (parser_config.symbol_domain
+            # → per-document 'domain' meta field), read so that a failed read
+            # is never taken for "no domain" (RC-237 (b)). The UI selector can
+            # override per run. No resolved domain fails closed with an
+            # actionable reason — never "probe every map".
+            kind, value, kb, vocab_path = await _auto_resolution(tenant_id, dataset_id)
+            if kind != "ok":
+                return get_error_data_result(value)
+            symbol_map = value
+        else:
+            try:
+                kb = await _offloop(_read_dataset_row, dataset_id)
+            except json.JSONDecodeError:
+                return get_error_data_result(CONFIG_UNREADABLE)
+            except Exception as exc:
+                logging.warning("coverage start: dataset row read failed for %s", dataset_id, exc_info=True)
+                return _read_error(exc)
+            if kb is None:
+                return get_error_data_result("Dataset not found.")
+            maps = await _offloop(_available_symbol_maps)
+            if symbol_map not in maps:
+                return get_error_data_result(f"Unknown symbol_map '{symbol_map}'. Available: {sorted(maps)}")
+            vocab_path = maps[symbol_map]
 
         key = (tenant_id, dataset_id, symbol_map)
         prune_finished_jobs(_COVERAGE_JOBS, COVERAGE_JOB_TTL_SECONDS)
@@ -254,43 +443,44 @@ async def start_coverage(dataset_id, tenant_id):
         _COVERAGE_JOBS[key] = job
         # Keep a strong reference: the event loop only holds tasks weakly, and a
         # fire-and-forget task can be garbage-collected mid-run.
-        job["task"] = asyncio.create_task(_run_coverage_job(key, kb, tenant_id, maps[symbol_map]))
+        job["task"] = asyncio.create_task(_run_coverage_job(key, kb, tenant_id, vocab_path))
         return get_json_result(data={"status": "running", "done": 0, "total": 0, "symbol_map": symbol_map})
     except Exception as exc:
-        return server_error_response(exc)
+        logging.exception("coverage start failed for %s", dataset_id)
+        return _read_error(exc)
 
 
 @manager.route("/datasets/<dataset_id>/coverage", methods=["GET"])  # noqa: F821
 @login_required
 @add_tenant_id_to_kwargs
-def get_coverage(dataset_id, tenant_id):
+async def get_coverage(dataset_id, tenant_id):
+    """The caller's run of one map. Without ``symbol_map`` it is Auto: the map
+    the dataset resolves to and that map's run, never another map's run
+    (RC-233). Every answer the web polls on is code 0; a denial is 102
+    (terminal) and a failed read is 100 (the poll keeps its last answer)."""
+    try:
+        if not await _offloop(_coverage_access, dataset_id, tenant_id):
+            return get_error_data_result(f"You don't own the dataset {dataset_id}.")
+    except Exception as exc:
+        logging.warning("coverage read: access read failed for %s", dataset_id, exc_info=True)
+        return _read_error(exc)
     try:
         symbol_map = str(request.args.get("symbol_map") or "").strip()
-        if symbol_map:
+        if not symbol_map:
+            kind, value, _row, _path = await _auto_resolution(tenant_id, dataset_id)
+            if kind == "transient":
+                return get_json_result(data={"status": "none", "auto_error": value, "auto_ready": False})
+            if kind != "ok":
+                return get_json_result(data={"status": "none", "auto_error": value})
+            symbol_map = value
             job = _COVERAGE_JOBS.get((tenant_id, dataset_id, symbol_map))
-        else:
-            # The map is auto-scoped server-side, so the poller doesn't know
-            # its name: return the dataset's most recently started job.
-            jobs = [
-                j
-                for (tid, did, _m), j in _COVERAGE_JOBS.items()
-                if tid == tenant_id and did == dataset_id
-            ]
-            job = max(jobs, key=lambda j: j.get("started_at") or 0, default=None)
+            if not job:
+                return get_json_result(data={"status": "none", "symbol_map": symbol_map})
+            return get_json_result(data=_job_answer(job))
+        job = _COVERAGE_JOBS.get((tenant_id, dataset_id, symbol_map))
         if not job:
             return get_json_result(data={"status": "none"})
-        out = {
-            "status": job["status"],
-            "done": job.get("done", 0),
-            "total": job.get("total", 0),
-            "symbol_map": job.get("symbol_map"),
-            "started_at": job.get("started_at"),
-            "finished_at": job.get("finished_at"),
-        }
-        if job["status"] == "done":
-            out.update(job["result"])
-        elif job["status"] == "error":
-            out["error"] = job.get("error")
-        return get_json_result(data=out)
+        return get_json_result(data=_job_answer(job))
     except Exception as exc:
-        return server_error_response(exc)
+        logging.exception("coverage read failed for %s", dataset_id)
+        return _read_error(exc)
