@@ -8,6 +8,7 @@ package symbols
 
 import (
 	"context"
+	"errors"
 	"sort"
 
 	"ragflow/internal/common"
@@ -24,8 +25,20 @@ type KBReader interface {
 }
 
 // DomainFunc is Detect bound to its readers: the domains of kbIDs given the
-// probe worker's known domains (nil is None).
-type DomainFunc func(ctx context.Context, kbIDs []string, known []string) []string
+// probe worker's known domains (nil is None) and Detect's read error.
+type DomainFunc func(ctx context.Context, kbIDs []string, known []string) ([]string, error)
+
+// ErrConfigUnreadable marks a KBReader error that no retry clears: the
+// dataset's stored parser_config cannot be parsed as a JSON object (not UTF-8,
+// malformed, nested too deep, or another JSON value) (RC-237 (b)).
+var ErrConfigUnreadable = errors.New("dataset parser_config cannot be parsed as a JSON object")
+
+// The Auto answers on a Detect error (RC-237 (b)): ReadFailure for a read
+// that may succeed on retry, ConfigUnreadable for ErrConfigUnreadable.
+const (
+	ReadFailure      = "Symbol-domain detection could not read the dataset's settings or documents. Try again."
+	ConfigUnreadable = "Symbol-domain detection cannot read this dataset's parser_config: it cannot be parsed as a JSON object."
+)
 
 // ReprSorted is repr(sorted(names)) of a list of str.
 func ReprSorted(names []string) string {
@@ -44,11 +57,13 @@ type DocMetaReader interface {
 // Detect is _detect_symbol_domains(kb_ids): the sorted known domains the
 // datasets resolve to, or nil for None (the symbol contract is off). A failed
 // dataset read is skipped and a failed doc-meta read yields none, as in the
-// fork (both logged).
-func Detect(ctx context.Context, kbIDs []string, known []string, kbs KBReader, meta DocMetaReader) []string {
+// fork (both logged); the error joins every read that failed (RC-237 (b)),
+// so a caller can tell a database error from a dataset that resolves nothing.
+func Detect(ctx context.Context, kbIDs []string, known []string, kbs KBReader, meta DocMetaReader) ([]string, error) {
 	if len(kbIDs) == 0 {
-		return nil
+		return nil, nil
 	}
+	var failures []error
 	knownSet := map[string]bool{}
 	for _, d := range known {
 		knownSet[d] = true
@@ -58,6 +73,7 @@ func Detect(ctx context.Context, kbIDs []string, known []string, kbs KBReader, m
 		cfg, found, err := kbs.ParserConfig(ctx, id)
 		if err != nil {
 			common.Warn("symbol domains: dataset read failed, skipped", zap.String("kb_id", id), zap.Error(err))
+			failures = append(failures, err)
 			continue
 		}
 		if !found || cfg == nil {
@@ -67,12 +83,12 @@ func Detect(ctx context.Context, kbIDs []string, known []string, kbs KBReader, m
 		addKnown(configured, value, knownSet)
 	}
 	if len(configured) > 0 {
-		return sortedKeys(configured)
+		return sortedKeys(configured), errors.Join(failures...)
 	}
 	values, err := meta.DomainValues(ctx, kbIDs)
 	if err != nil {
 		common.Warn("symbol-domain meta_fields fallback failed", zap.Strings("kb_ids", kbIDs), zap.Error(err))
-		return nil
+		return nil, errors.Join(append(failures, err)...)
 	}
 	detected := map[string]bool{}
 	list := make([]any, len(values))
@@ -81,9 +97,9 @@ func Detect(ctx context.Context, kbIDs []string, known []string, kbs KBReader, m
 	}
 	addKnown(detected, list, knownSet)
 	if len(detected) > 0 {
-		return sortedKeys(detected)
+		return sortedKeys(detected), errors.Join(failures...)
 	}
-	return nil
+	return nil, errors.Join(failures...)
 }
 
 // addKnown is _known: a str or a list, each str item whose

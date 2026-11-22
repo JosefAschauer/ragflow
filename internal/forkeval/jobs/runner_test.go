@@ -3,9 +3,11 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"math/big"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -98,6 +100,7 @@ func (f *mapsFake) Get(context.Context) (*route.SymbolMaps, error) {
 type world struct {
 	mu        sync.Mutex
 	retrieved []string
+	legs      []route.FrameLegs // of each RetrieveLegs call
 	attempts  map[string]int
 	// script[query] are the answers of successive attempts; past its end the
 	// last one repeats. nil error: one chunk {"q": query}.
@@ -135,6 +138,7 @@ func (w *world) RetrieveLegs(_ context.Context, userID string, _ time.Time, payl
 	}
 	w.mu.Lock()
 	w.retrieved = append(w.retrieved, query)
+	w.legs = append(w.legs, legs)
 	if w.attempts == nil {
 		w.attempts = map[string]int{}
 	}
@@ -199,6 +203,8 @@ type harness struct {
 	w       *world
 	sleeps  []time.Duration
 	domains int32
+	// detect answers Deps.Domains when set (else no domain, no error).
+	detect DomainDetector
 }
 
 func newHarness(t *testing.T, w *world, cfg Config) *harness {
@@ -210,8 +216,14 @@ func newHarness(t *testing.T, w *world, cfg Config) *harness {
 	}
 	var sleepMu sync.Mutex
 	h.r = New(cfg, Deps{Retriever: w, Probe: w, Maps: h.maps, Store: h.store,
-		Domains: func(context.Context, []string, []string) []string { atomic.AddInt32(&h.domains, 1); return nil },
-		Now:     func() time.Time { return time.Unix(1000, 0) },
+		Domains: func(ctx context.Context, kbIDs []string, known []string) ([]string, error) {
+			atomic.AddInt32(&h.domains, 1)
+			if h.detect != nil {
+				return h.detect(ctx, kbIDs, known)
+			}
+			return nil, nil
+		},
+		Now: func() time.Time { return time.Unix(1000, 0) },
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			sleepMu.Lock()
 			h.sleeps = append(h.sleeps, d)
@@ -879,6 +891,25 @@ func TestEvaluationRows(t *testing.T) {
 	}
 	if n := atomic.LoadInt32(&h.domains); n != 1 {
 		t.Errorf("J14: domains detected %d times", n)
+	}
+}
+
+// RC-237 J1: a Detect read error keeps Detect's domains in the run's legs,
+// as the fork's run_evaluation uses detect_symbol_domains' answer.
+func TestEvaluationDetectReadErrorKeepsDomains(t *testing.T) {
+	w := &world{scoreFn: func(gold *pyvalue.Dict, _ []*pyvalue.Dict) (*pyvalue.Dict, error) {
+		return recallRow(gold, 1.0), nil
+	}}
+	h := newHarness(t, w, Config{})
+	h.detect = func(context.Context, []string, []string) ([]string, error) {
+		return []string{"tcm"}, errors.New("injected read failure")
+	}
+	h.store.gold = []any{evalCase("r1")}
+	if status := field(t, h.runEvaluation(t), "status"); status != "done" {
+		t.Fatalf("run %v", status)
+	}
+	if len(w.legs) != 1 || !reflect.DeepEqual(w.legs[0].SymbolDomains, []string{"tcm"}) {
+		t.Errorf("legs %+v", w.legs)
 	}
 }
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"ragflow/internal/common"
@@ -31,7 +32,9 @@ func (d forkEvalDatasets) Dataset(ctx context.Context, id string) (string, bool,
 }
 
 // forkEvalKBs is symbols.KBReader over the fork profile's parser_config: a
-// dataset without the profile reads as an empty parser_config.
+// dataset without the profile reads as an empty parser_config, and a stored
+// parser_config that cannot be parsed as a JSON object (ParserConfigs'
+// RefuseProfile) fails with symbols.ErrConfigUnreadable.
 type forkEvalKBs struct{ rows route.Store }
 
 func (k forkEvalKBs) ParserConfig(ctx context.Context, id string) (*pyvalue.Dict, bool, error) {
@@ -43,6 +46,9 @@ func (k forkEvalKBs) ParserConfig(ctx context.Context, id string) (*pyvalue.Dict
 		return pyvalue.NewDict(), true, nil
 	}
 	configs, err := route.ParserConfigs([]route.Knowledgebase{*kb})
+	if code, refused := route.RefusalCode(err); refused && code == route.RefuseProfile {
+		return nil, false, fmt.Errorf("%w: %w", symbols.ErrConfigUnreadable, err)
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -86,7 +92,7 @@ func startForkEval(sidecar config.ForkSidecarConfig, gw *forkGateway, chats *ser
 		common.Info("fork eval: interrupted runs marked", zap.Int("runs", n))
 	}
 	kbs, meta := forkEvalKBs{rows: rows}, forkEvalDocMeta{meta: service.NewMetadataService()}
-	h.Detect = func(ctx context.Context, kbIDs []string, known []string) []string {
+	h.Detect = func(ctx context.Context, kbIDs []string, known []string) ([]string, error) {
 		return symbols.Detect(ctx, kbIDs, known, kbs, meta)
 	}
 	if gw == nil || gw.probe == nil {

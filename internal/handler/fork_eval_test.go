@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -197,7 +198,7 @@ func newEvalEnv(t *testing.T) *evalEnv {
 	env := &evalEnv{perms: &fakePerms{allowed: allowAll()}, jobs: &fakeJobs{}, root: root}
 	env.h = &ForkEvalHandler{Store: store.New(cfg, nil, func() time.Time { return time.UnixMilli(1000) }), Jobs: env.jobs,
 		Maps: fakeEvalMaps{}, Permissions: env.perms, Datasets: fakeDatasets{evalDS: "tenant-kb"},
-		Detect: func(context.Context, []string, []string) []string { return []string{"tcm"} },
+		Detect: detecting("tcm"),
 		Now:    func() time.Time { return time.UnixMilli(1000) }}
 	env.engine = gin.New()
 	env.engine.Use(func(c *gin.Context) {
@@ -336,7 +337,7 @@ func TestStartCoverage(t *testing.T) {
 	if len(starts) != 6 || starts[5] != (jobStart{"user-2", evalDS, "music"}) || starts[0].user != "user-1" {
 		t.Errorf("R-b starts %v", starts)
 	}
-	env.h.Detect = func(context.Context, []string, []string) []string { return nil }
+	env.h.Detect = detecting()
 	if code, msg, _, _ := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{}`); code != 102 ||
 		!strings.HasPrefix(msg, "No symbol map resolves for this dataset.") {
 		t.Errorf("no domain: %v %q", code, msg)
@@ -381,8 +382,13 @@ func putCoverage(t *testing.T, env *evalEnv, user, key string, started float64, 
 	}
 }
 
-func detecting(domains ...string) func(context.Context, []string, []string) []string {
-	return func(context.Context, []string, []string) []string { return domains }
+func detecting(domains ...string) symbols.DomainFunc {
+	return detectFailing(nil, domains...)
+}
+
+// detectFailing is a Detect that answers domains and err (RC-237 (b)).
+func detectFailing(err error, domains ...string) symbols.DomainFunc {
+	return func(context.Context, []string, []string) ([]string, error) { return domains, err }
 }
 
 // RC-233 G1-G4, G7: R3 without a map reads the run of the map Auto resolves
@@ -574,9 +580,9 @@ func TestGetCoverageNamed(t *testing.T) {
 		t.Errorf("no run of that map: %s", raw)
 	}
 	var detects atomic.Int64
-	env.h.Detect = func(context.Context, []string, []string) []string {
+	env.h.Detect = func(context.Context, []string, []string) ([]string, error) {
 		detects.Add(1)
-		return []string{"music"}
+		return []string{"music"}, nil
 	}
 	maps := &countingMaps{}
 	for _, m := range []ForkEvalMaps{nil, maps} {
@@ -599,6 +605,63 @@ func TestStartCoverageAutoNotReady(t *testing.T) {
 	if code, msg, _, _ := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{}`); code != 102 ||
 		msg != refuseNotReady || len(env.jobs.coverage) != 0 {
 		t.Errorf("G10: %v %q, jobs %v", code, msg, env.jobs.coverage)
+	}
+}
+
+// RC-237 (b) H1, H2: R2 Auto on a Detect read error refuses ReadFailure and
+// starts no run, whether Detect answered no domain or one available map
+// (a KB read that failed before the doc meta resolved one).
+func TestStartCoverageAutoDetectReadError(t *testing.T) {
+	readErr := errors.New("injected read failure")
+	for _, domains := range [][]string{nil, {"music"}} {
+		env := newEvalEnv(t)
+		env.h.Detect = detectFailing(readErr, domains...)
+		if code, msg, _, _ := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{}`); code != 102 ||
+			msg != symbols.ReadFailure || len(env.jobs.coverage) != 0 {
+			t.Errorf("domains %v: %v %q, jobs %v", domains, code, msg, env.jobs.coverage)
+		}
+	}
+}
+
+// RC-237 (b) H3, H4: R3 Auto on a Detect read error answers transiently
+// (auto_ready false, the web keeps polling) without a maps refresh, and not
+// the stored run of a map the failed read resolved.
+func TestGetCoverageAutoDetectReadError(t *testing.T) {
+	readErr := errors.New("injected read failure")
+	for _, domains := range [][]string{nil, {"music"}} {
+		env := newEvalEnv(t)
+		putCoverage(t, env, "user-1", "music", 10, "running")
+		maps := &countingMaps{}
+		maps.filled.Store(true)
+		env.h.Maps = maps
+		env.h.Detect = detectFailing(readErr, domains...)
+		_, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage", "user-1", "")
+		if data["status"] != "none" || data["auto_error"] != symbols.ReadFailure || data["auto_ready"] != false ||
+			len(data) != 3 || maps.refreshes.Load() != 0 {
+			t.Errorf("domains %v (%d refreshes): %s", domains, maps.refreshes.Load(), raw)
+		}
+	}
+}
+
+// RC-237 (b) H5: a parser_config that is not a JSON object is permanent, also
+// when joined with a transient read error: R2 refuses ConfigUnreadable, R3
+// answers it without auto_ready.
+func TestCoverageAutoConfigUnreadable(t *testing.T) {
+	for _, err := range []error{
+		fmt.Errorf("%w: refused", symbols.ErrConfigUnreadable),
+		errors.Join(errors.New("injected meta failure"), fmt.Errorf("%w: refused", symbols.ErrConfigUnreadable)),
+	} {
+		env := newEvalEnv(t)
+		env.h.Detect = detectFailing(err, "music")
+		if code, msg, _, _ := env.call(t, "POST", "/datasets/kb-1/coverage", "user-1", `{}`); code != 102 ||
+			msg != symbols.ConfigUnreadable || len(env.jobs.coverage) != 0 {
+			t.Errorf("R2 %v: %v %q", err, code, msg)
+		}
+		_, _, data, raw := env.call(t, "GET", "/datasets/kb-1/coverage", "user-1", "")
+		if _, ready := data["auto_ready"]; data["status"] != "none" || data["auto_error"] != symbols.ConfigUnreadable ||
+			ready || len(data) != 2 {
+			t.Errorf("R3 %v: %s", err, raw)
+		}
 	}
 }
 

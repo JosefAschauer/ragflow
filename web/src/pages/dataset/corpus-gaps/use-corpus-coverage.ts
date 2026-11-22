@@ -46,7 +46,8 @@ export interface CoverageResult {
   failed_queries?: number;
   // A read without a map when Auto resolves no map: the server's reason.
   auto_error?: string;
-  // False only while the server's map list is not ready yet (transient).
+  // False only while the answer is transient: the server's map list is not
+  // ready yet, or its symbol-domain detection read failed.
   auto_ready?: boolean;
 }
 
@@ -61,7 +62,7 @@ export const CoveragePollMs = 3000;
 /**
  * The caller's coverage run of one dataset: `symbolMap` empty = the map Auto
  * resolves, for both the read and the start. With `poll`, it polls while the
- * run is running or Auto's map list is not ready yet.
+ * run is running or Auto's answer is transient (`auto_ready` false).
  */
 export function useCorpusCoverage(
   datasetId: string,
