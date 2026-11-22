@@ -4281,7 +4281,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Impact: a misleading label and view. With one tab and no picked-map run, the view is correct.
   - Fix direction: Auto asks the server which map it resolves (or remembers the map its own start returned) and reads
     that map's run.
-  - Production status: open. Lab: open; U3 ports the page with the fork's behaviour.
+  - Production status: **FIXED and DEPLOYED 2026-11-22** (fork `1a9bd5660`, invariant 254; see the entry below).
+    Lab: deployed 2026-11-21 (below).
   - Lab 2026-11-21: design r2 at `audits/rc233_auto_view_20261121/design.md` (sol r1 and r2 SHIP WITH FIXES, both
     applied):
     - a no-map R3 means Auto, resolved like R2, and the newest-of-any branch is deleted;
@@ -4303,6 +4304,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     on the music dataset and 11/11 on a throwaway dataset with `symbol_domain` (the design's form). In both, after
     a second client's named `chemistry` run, the Auto read and the page label stay on the dataset's own map.
   - Found by the design review, pre-existing, Low; filed as RC-237.
+  - **Production: FIXED and DEPLOYED 2026-11-22** (reported by the ragflow_p1 session; fork `1a9bd5660`, invariant
+    254, together with RC-237 (a) and (b); audit `54b28cde6`, handover `fb0984533`). Operator approved the restart on
+    ragflow_test; healthz ok; live md5 of `coverage_api.py`, `vision_pipeline.py` and `corpus_coverage.py` equals the
+    commit; no server-log errors. Read-only smoke: Auto GET on TCM Test → code 0 `{status:none, symbol_map:"tcm"}`;
+    a dataset the caller does not own → 102. The read-failure answers (code 100) and POST are pin-verified only.
+  - Lab: the fork files are vendored at `1a9bd5660` (merge `f946f8111`, record `audits/rc233_vendor_20261122/`). The
+    lab's coverage routes stay Go; the vendored `coverage_api.py` is not served.
 - **RC-237 (fork + lab, pre-existing, Low: the coverage-start map refusal is misleading, and the lab's start can kill
   the probe worker; found 2026-11-21 by the RC-233 design reviews, sol r1 F5 and r2):**
   - (a) Stale text, prod + lab. The zero-candidate refusal says "name the dataset after a map" (prod
@@ -4320,7 +4328,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: (a) drop the name clause; (b) answer a distinct refusal on a detection read error; (c) fetch the
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
-  - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side.
+  - Production status: **FIXED and DEPLOYED 2026-11-22** ((a) and (b); fork `1a9bd5660`, invariant 254; deploy
+    details under RC-233). (b) adopts the lab's two texts verbatim.
   - Lab (b): FIXED and DEPLOYED 2026-11-22. Merge `78b04158f`, binary `ff186c5e`, record
     `audits/rc237ab_detect_read_20261122/`.
     - `Detect` also returns its joined read errors. The domains are unchanged, so the wp9 goldens stay green.
@@ -4333,8 +4342,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Pins S1-S4, H1-H5, J1; 11 mutants killed. Sol design and diff reviews: SHIP WITH FIXES, applied.
     - Live: coverage smoke 2/2 on a healthy read; the read-failure answers are pin-verified only.
     - Both texts were proposed to prod as the shared wording. The lab adopts prod's texts if prod picks others.
-  - Lab (a): open. The stale text is golden-pinned to the vendored `corpus_coverage.py`, so it lands after prod's
-    commit through a vendor bump and golden regeneration.
+  - Lab (a): **FIXED and DEPLOYED 2026-11-22** (commit `58b1afa06`, merge `f946f8111`, binary `809bdef7`; record
+    `audits/rc233_vendor_20261122/README.md`).
+    - Vendor bump to fork `1a9bd5660` (coverage_api, vision_pipeline, corpus_coverage, the 67-pin
+      `test_coverage_rc233_237.py`). Go `symbols.Select`'s zero-candidate reason is byte-equal to U2's text; the wp9
+      golden is regenerated (4 cells); the old-text mutant fails `TestSelectIsTheForks`.
+    - Gates: verify 1370 files; forktest 1685 → 1752 passed, the same 2 pre-existing failures; sidecar suite 41
+      modules identical to RC-230's; sol r1 SHIP WITH FIXES (F1 was this status text).
+    - Live: R3 and R2 Auto on Psychology (no domain) answer the new text; music still resolves `music`.
+  - Residual R-10 (prod, 2026-11-22, recorded by prod with invariant 254): a symbol-map `glob` listing that fails
+    silently reads as "no map", so the user gets the zero-candidate advice although maps exist.
+    - Lab: **reaches**. `fork_eval_copy._available_symbol_maps` is the fork's `exists` + `glob`; the probe worker
+      lists once at its start, and an empty listing makes Go answer the zero-candidate reason. Not fixed; follows
+      prod's design if prod takes it up.
   - Lab (c): FIXED and DEPLOYED 2026-11-21.
     - Merge `626bbd9e8`, binary `a47e41ef`, record `audits/rc237c_r2_maps_detach_20261121/`.
     - R2 now waits up to 30 s through `SymbolMapsCache.Await`, which joins the detached, single-flight fetch it shares
@@ -4465,6 +4485,32 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: open, candidate. Lab: open, candidate; reach confirmed in code (not reproduced live).
     - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
       r1 F1.
+- **RC-244 (fork, pre-existing, Low, candidate: a cancelled `thread_pool_exec` await still waits for its worker;
+  found 2026-11-22 by prod's astra review of RC-233/237 (C1), reported by the ragflow_p1 session):**
+  - Where: `common/misc_utils.py` `thread_pool_exec` (fork; lab vendored fork-equal at `:245`).
+  - Bug: each call makes a one-worker `ThreadPoolExecutor` in a `with` block. When the awaiting coroutine is
+    cancelled (client disconnect, request timeout), unwinding the block calls `shutdown(wait=True)`, so the
+    cancelled task still waits for the blocking callable to finish. The event-loop task is not released.
+  - The fork already documents the effect and its remedy for long cleanup work: `thread_pool_exec_long_time` (`:263`)
+    uses a process-level bounded executor. The per-call executor exists because a shared singleton deadlocked on
+    Python 3.13 in this environment (comment at `:250-252`), so a fix must not bring that back.
+  - Fix direction: a process-level executor for `thread_pool_exec` too (as `thread_pool_exec_long_time`), or a
+    `shutdown(wait=False)` on cancellation; either with a pin that a cancelled await returns before its worker ends.
+  - Reach: 60 vendored non-test modules call it (among them `rag/llm/chat_model.py`, `cv_model.py`,
+    `rag/nlp/search.py` and the graphrag modules), so the lab's sidecar workers run it wherever they use those.
+  - Production status: open, candidate. Lab: open, candidate; reach by code read (vendored fork-equal), not
+    reproduced live. Lands in the lab through the vendor.
+- **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
+  ragflow_p1 session 2026-11-22):**
+  - Bug: two gate blocks failed while the code was correct.
+    - Block 191 grepped `final_answer_cites = True`, which invariant 251 (`606afdaa5`, D-2) deliberately changed to
+      `final_answer_cites = citations_requested`. The full gate failed at block 191 from 2026-11-20.
+    - The repo-wide F821 sweep failed on five RC-232b step-4 evidence probes that run appended after a prelude
+      (28 hits, since `8423507eb`).
+  - Production status: **FIXED 2026-11-22** (fork `cf6e9ccf7`: block 191 greps the new line, gate EXIT=0;
+    `2e2834842`: file-level `noqa` with the reason on the five probes, no behaviour change).
+  - Lab: not reached. The lab has no mirror of the gate; `scripts/verify_vision_rebase.sh` is not vendored (pinned as
+    not allowlisted in `vision_sidecar/test_vendor.py`).
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

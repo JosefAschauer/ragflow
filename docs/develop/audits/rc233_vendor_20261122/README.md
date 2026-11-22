@@ -71,4 +71,29 @@ sol r1 (`review_sol_r1.md`, Codex gpt-6.2-sol): SHIP WITH FIXES, with no code ch
 
 ## Deploy
 
-DEPLOY_SECTION
+2026-11-22 20:12Z.
+
+- Preflight at 20:12:24Z: 0 active `ingestion_task` rows (COMPLETED, FAILED and STOPPED only). `task` rows: 31
+  `artifact_enrichment` at progress -1 (failed, not running) and the 3 idle `visual_graph_due` markers.
+- Binary:
+  - sha256 `809bdef7c0b758f1`, built with `build.sh --go` in the offline builder (root `build-u2adm`, office_oxide
+    0.1.16), linker Ubuntu LLD 20.1.8. Built from the worktree at `7fcf12aba`, whose tree equals the merge's
+    (`033f8815…` both).
+  - `--api`, `--ingestor` and `--admin --help` print usage inside `ragflow-go-lab-app:local`.
+- Merge `f946f8111` into the main checkout, then at once:
+  - the previous binary backed up as `ragflow-go-lab/backups/ragflow_server.pre-rc233-20261122T201232`
+    (`ff186c5e`);
+  - the new binary written and renamed into `build/bin`;
+  - api, ingestor and admin recreated with `--no-deps --pull never --force-recreate` (20:12:34Z).
+- In each container: binary `809bdef7`, `/sidecar/manifest.json` sha256 equal to the repo's (`3c9130e6f7ce…`),
+  `vendor_tool.py verify` → verified, 1370 files, 0 restarts.
+- Coverage smoke (`smoke_coverage.py`, output `deploy/smoke_out.txt`): 3/3 PASS.
+  - R3 Auto on Psychology (no domain) answers status none with U2's text: "No symbol map resolves for this dataset.
+    Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: [...]".
+  - R2 Auto on Psychology refuses with the same text (102); no job started.
+  - R3 Auto on music still resolves `music`.
+- Retrieval smoke 3/3 (Psychology, music, TCM): http 200, code 0, 30 chunks each (`deploy/retrieval_smoke.txt`).
+- Logs since the recreate (`deploy/logs_*.txt`): api 76, ingestor 53, admin 38 lines; 0 `byte drift|traceback|
+  panic`, 0 error lines.
+- Not verified live: U4 (`known_symbol_domains` lift), covered by the vendored pins and review Q4.
+- Rollback: restore the backup into `build/bin` (write and rename), revert the merge, recreate the three services.

@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-22: RC-233/237 vendored from fork `1a9bd5660` (invariant 254); Go binary `809bdef7`
+
+Record `audits/rc233_vendor_20261122/README.md`. Branch `lab/rc233-vendor` (`58b1afa06`, `7fcf12aba`), merged as
+`f946f8111`.
+
+- **Unit:** 4 files at `1a9bd5660` (`coverage_api.py`, `vision_pipeline.py`, `corpus_coverage.py`, the new 67-pin
+  `test_coverage_rc233_237.py`); `test_vendor.py` `RC233_COMMIT`. Go `symbols.Select`'s zero-candidate reason is
+  byte-equal to U2's text (RC-237 (a)); wp9 golden regenerated (4 cells).
+- **Gates:**
+  - Go forkeval/handler/server tests ok; the old-text mutant fails `TestSelectIsTheForks`;
+  - verify 1370 files; provenance 4 at `1a9bd5660`; host pytest 104 passed; pyright equal to baseline;
+  - forktest 1685 → 1752 passed (+67 = the new pins), the same 2 pre-existing failures;
+  - sidecar suite 41 modules identical to RC-230's per module (only the 19 pre-existing `test_q1e_window` failures).
+  - Review: sol r1 SHIP WITH FIXES; F1 (register status text) applied.
+- **Deploy:** binary `809bdef7` (LLD 20.1.8; backup `ragflow_server.pre-rc233-20261122T201232`); verify and manifest
+  sha in all three containers, 0 restarts; coverage smoke 3/3 (R3 and R2 Auto on Psychology answer the new text,
+  music resolves `music`); retrieval 3/3; logs 0/0/0.
+- **Register:** RC-233 and RC-237 fixed and deployed in prod and lab; R-10 lab reach recorded; new RC-244
+  (`thread_pool_exec` shutdown wait, candidate) and RC-245 (prod gate stale lines, prod only, fixed).
+
 ## 2026-11-21: RC-229 fixed and deployed in the lab web (`dist-7a704da19`)
 
 Record `audits/rc229_srcset_20261121/README.md`. Branch `lab/rc229-srcset`, merged as `7a704da19`.
