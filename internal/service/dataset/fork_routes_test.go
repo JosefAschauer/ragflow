@@ -351,13 +351,16 @@ func TestUpdateForkDatasetEchoKeepsTCMOff(t *testing.T) {
 
 // TestUpdateForkDatasetChunkMethodSwitch pins update_dataset's chunk-method
 // block on the profile: a switch without parser_config stores the new
-// method's defaults with the stored vision keys carried over (the fork's
-// rule; F-SET-1 is the document path's) and Go's id for the method; audio
-// gets the base defaults (F-SET-11).
+// method's defaults with the stored vision keys and method-independent fork
+// keys carried over (the fork's rule, RC-239; F-SET-1 is the document path's)
+// and Go's id for the method; audio gets the base defaults (F-SET-11). The
+// carried visual_graph_* keys do not change, so a switch alone marks no
+// visual graph due.
 func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	// A full stored config (every profile is full after the F-d backfill).
 	full, err := forksettings.DatasetParserConfig("naive", map[string]any{"chunk_token_num": json.Number("999"),
-		"vision_page_dpi": json.Number("150"), "layout_recognize": "Docling"}, "llm-default", forksettings.ProductionEnv())
+		"vision_page_dpi": json.Number("150"), "layout_recognize": "Docling", "symbol_domain": "tcm",
+		"visual_graph_enabled": false, "visual_graph_align_k": json.Number("8")}, "llm-default", forksettings.ProductionEnv())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,6 +379,13 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 		stored["layout_recognize"] != defaults["layout_recognize"] {
 		t.Fatalf("switched config = %v; want book's defaults with the vision key carried", stored)
 	}
+	if stored["symbol_domain"] != "tcm" || stored["visual_graph_enabled"] != false ||
+		stored["visual_graph_align_k"] != json.Number("8") {
+		t.Fatalf("switched config = %v; want the method-independent fork keys carried (RC-239)", stored)
+	}
+	if n := vgMarkers(t, db, "kb-f"); n != 0 {
+		t.Fatalf("visual graph due markers after a switch = %d, want 0", n)
+	}
 	if kb := kbRow(t, db, "kb-f"); kb.ParserID != "book" {
 		t.Fatalf("parser_id = %q, want book", kb.ParserID)
 	}
@@ -385,6 +395,9 @@ func TestUpdateForkDatasetChunkMethodSwitch(t *testing.T) {
 	stored, _ = forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
 	if _, ok := stored["chunk_token_num"]; ok || stored["vision_page_dpi"] != json.Number("150") {
 		t.Fatalf("audio config = %v; want the base defaults with the vision key carried", stored)
+	}
+	if stored["symbol_domain"] != "tcm" || stored["visual_graph_enabled"] != false {
+		t.Fatalf("audio config = %v; want the method-independent fork keys carried (RC-239)", stored)
 	}
 }
 

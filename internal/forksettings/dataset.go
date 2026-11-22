@@ -401,8 +401,10 @@ func visionQuantization(parserConfig map[string]any) string {
 // DatasetChunkMethodBlock ports update_dataset's chunk-method block on req,
 // in place: a method change (req parser_id differs from storedParserID, both
 // the fork's ids) without parser_config sets parser_config to the new
-// method's defaults with the stored VISION_PARSER_CONFIG_KEYS carried over;
-// otherwise an empty parser_config is removed.
+// method's defaults with the stored VISION_PARSER_CONFIG_KEYS and
+// METHOD_INDEPENDENT_FORK_KEYS carried over as stored (RC-239: an absent key
+// stays absent, false and null are kept); otherwise an empty parser_config is
+// removed.
 func DatasetChunkMethodBlock(req map[string]any, storedParserID string, stored map[string]any, env Env) error {
 	chunkMethod := req["parser_id"]
 	if truthy(chunkMethod) && !pyEqual(chunkMethod, storedParserID) {
@@ -418,7 +420,7 @@ func DatasetChunkMethodBlock(req map[string]any, storedParserID string, stored m
 			return err
 		}
 		for k, v := range stored {
-			if visionParserConfigKeys[k] {
+			if visionParserConfigKeys[k] || methodIndependentForkKeys[k] {
 				defaults[k] = deepCopy(v)
 			}
 		}

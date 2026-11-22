@@ -1,0 +1,12 @@
+test_blank_questions_fall_back_to_the_content (test_prodbug_evidence_text.EvidenceTextTests.test_blank_questions_fall_back_to_the_content) ... ok
+test_has_evidence_text_is_the_truthiness_of_the_embedding_text (test_prodbug_evidence_text.EvidenceTextTests.test_has_evidence_text_is_the_truthiness_of_the_embedding_text) ... ok
+test_markup_or_entity_only_questions_fall_back_to_the_content (test_prodbug_evidence_text.EvidenceTextTests.test_markup_or_entity_only_questions_fall_back_to_the_content) ... ok
+test_no_evidence_text_is_the_empty_string (test_prodbug_evidence_text.EvidenceTextTests.test_no_evidence_text_is_the_empty_string) ... ok
+test_pb4_a_compiled_row_is_never_a_chunk_row (test_prodbug_evidence_text.EvidenceTextTests.test_pb4_a_compiled_row_is_never_a_chunk_row) ... ok
+test_text_with_evidence_is_byte_equal_to_the_recorded_function (test_prodbug_evidence_text.EvidenceTextTests.test_text_with_evidence_is_byte_equal_to_the_recorded_function) ... skipped 'the repository is not available'
+test_the_corpus_has_evidence_text (test_prodbug_evidence_text.EvidenceTextTests.test_the_corpus_has_evidence_text) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK (skipped=1)

@@ -217,6 +217,14 @@
     ],
     "sha256": "bbf5f620ede876dc0c5e872c8a43638b6aac3870d06eefda0e74c9aeda10661d"
    },
+   "METHOD_INDEPENDENT_FORK_KEYS": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     69,
+     97
+    ],
+    "sha256": "c3468663fdc91abc15b601331e1913aea4628abde873aacbf1a1047ed9af2d24"
+   },
    "OcrLanguage (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
@@ -284,24 +292,24 @@
    "_DATASET_EXT_FIELDS": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     305,
-     305
+     341,
+     341
     ],
     "sha256": "165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d"
    },
    "_apply_vision_store_changes": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     346,
-     421
+     382,
+     457
     ],
     "sha256": "4b409e40f57a735722699bac158caa7c82b8bb6f4f1a2f2e5642ea73eaf2de8e"
    },
    "_auto_metadata_parser_fields": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     325,
-     330
+     361,
+     366
     ],
     "sha256": "2e5a05632e613df6b56e10371fa2007cb6e46cf22c8e10f6c93c64cbe56b0265"
    },
@@ -316,32 +324,32 @@
    "_dataset_ext_fields": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     308,
-     322
+     344,
+     358
     ],
     "sha256": "808bedfad674349f18a948b328fdaa5d38c0adbf47e1717519a7b65a900fa68f"
    },
    "_deployment_limit": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     94,
-     98
+     130,
+     134
     ],
     "sha256": "d78041472498d7cdaa51b4669bd9faa513c8360b783c7fb05965c02a4bb5b556"
    },
    "_flatten_parser_config_ext": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     286,
-     298
+     322,
+     334
     ],
     "sha256": "9d0eb9774d66b0a7dd52a1a8e74a87f1aac19a83c96559a6815a38b198bc0a3c"
    },
    "_graphrag_effective_limits": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     101,
-     146
+     137,
+     182
     ],
     "sha256": "358136fa588e25033b0e45c9624cd36bf85c182079f5a96eac902e35d1f0e3cc"
    },
@@ -364,8 +372,8 @@
    "_merge_parser_config": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     424,
-     430
+     460,
+     466
     ],
     "sha256": "bcd647d3ae5b53a2f1decf274aa1b876eedc93fe570936f18ed09aa59bf2a495"
    },
@@ -396,8 +404,8 @@
    "_propagate_vision_settings_to_unparsed_documents": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     166,
-     234
+     202,
+     270
     ],
     "sha256": "b3daa8fb7c9246bec7a8efc8ae2c549a15ce0f80a874072c625d6c2d24170125"
    },
@@ -412,8 +420,8 @@
    "_vision_schema_settings": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     333,
-     343
+     369,
+     379
     ],
     "sha256": "c37f7d058ba97d8d0d88e8f3cbfd44bcee1c854acf890a0765b70bde10f94a2d"
    },
@@ -508,40 +516,40 @@
    "update_dataset chunk-method block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     778,
-     791
+     814,
+     831
     ],
-    "sha256": "3ee21c98e653f9530c32ace32c7540077533682e8d66c9675b1b092d653ec915"
+    "sha256": "93c29c20aa468ed8fa6b86d74bdf42e8ef6ab805a03d16f7d8b9c440170c6cb3"
    },
    "update_dataset embedding guard + pagerank refusal": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     810,
-     835
+     850,
+     875
     ],
     "sha256": "40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef"
    },
    "update_dataset ext + auto_metadata_config block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     705,
-     715
+     741,
+     751
     ],
     "sha256": "8ff12d3259a69c9b12839b5737d00c398dca5206ccea5fd320de746a0696ef64"
    },
    "update_dataset parent_child + merge block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     725,
-     753
+     761,
+     789
     ],
     "sha256": "9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f"
    },
    "update_dataset vision guard block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     756,
-     773
+     792,
+     809
     ],
     "sha256": "c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884"
    },
@@ -651,7 +659,7 @@
   },
   "sources": {
    "api/apps/restful_apis/document_api.py": "3f7b987ad78aa7404fd51765e909b24938ed853c66272a140e975ddab31bd9aa",
-   "api/apps/services/dataset_api_service.py": "829d7620d7daf8a70d57eb18ea7234b550c9f326cd32bdf1e008826f15a8ac05",
+   "api/apps/services/dataset_api_service.py": "ae207af3a1b47cb61825145afb5c31950e0bdcf54953aafebc823ab378c171c2",
    "api/apps/services/document_api_service.py": "bfcc7a6b5966b57744331d3dd87efacfad125424d23a8ffa51e19c61d70994f4",
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
    "api/db/__init__.py": "10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6",
@@ -1346,6 +1354,45 @@
    "note": "the row read/write and LookupError are cut (header.cuts); `written` false = the early return",
    "sources": [
     "api/db/services/document_service.py:DocumentService.update_parser_config"
+   ]
+  },
+  "METHOD_INDEPENDENT_FORK_KEYS": {
+   "cases": [
+    {
+     "input": {},
+     "name": "value",
+     "output": [
+      "ocr",
+      "ocr_override",
+      "symbol_domain",
+      "vision_autocrop",
+      "vision_autocrop_threshold",
+      "vision_global_prefetch_k",
+      "vision_iou_threshold",
+      "vision_patch_percentile",
+      "vision_patch_snap",
+      "vision_pool_max_rows",
+      "vision_pool_strategy",
+      "vision_score_threshold",
+      "vision_search_stages",
+      "vision_use_toolkit",
+      "visual_graph_adjacency_radius",
+      "visual_graph_align_k",
+      "visual_graph_cluster_size",
+      "visual_graph_clusters",
+      "visual_graph_enabled",
+      "visual_graph_harvest",
+      "visual_graph_knn_k",
+      "visual_graph_neighbor_k",
+      "visual_graph_scope",
+      "visual_graph_text_k",
+      "visual_graph_text_vision_budget"
+     ]
+    }
+   ],
+   "note": "a frozenset, recorded sorted (RC-239)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:METHOD_INDEPENDENT_FORK_KEYS"
    ]
   },
   "VISION_PARSER_CONFIG_KEYS": {
@@ -72819,6 +72866,539 @@
      "input": {
       "kb": {
        "parser_config": {
+        "artifact_enrichment_enabled": true,
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 128,
+        "delimiter": "\n",
+        "enable_vision_rag": true,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "Docling",
+        "mineru_lang": "English",
+        "ocr": {
+         "langs": [
+          "en"
+         ],
+         "mode": "force"
+        },
+        "ocr_override": null,
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "symbol_domain": "tcm",
+        "table_context_size": 0,
+        "tag_kb_ids": [
+         "kb-tags"
+        ],
+        "tenant_vision_retrieval_id": null,
+        "toc_extraction": true,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_autocrop": false,
+        "vision_autocrop_threshold": 0.0,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_global_prefetch_k": 64,
+        "vision_iou_threshold": 0.3,
+        "vision_page_dpi": 144,
+        "vision_patch_percentile": 90,
+        "vision_patch_snap": false,
+        "vision_pool_max_rows": 0,
+        "vision_pool_strategy": "gaussian",
+        "vision_quantization": "int8",
+        "vision_retrieval_id": "vis-model@inst@Provider",
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_score_threshold": 0.4,
+        "vision_search_stages": 3,
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20,
+        "vision_use_toolkit": false,
+        "visual_graph_adjacency_radius": 2,
+        "visual_graph_align_k": 3,
+        "visual_graph_cluster_size": 8,
+        "visual_graph_clusters": 5,
+        "visual_graph_enabled": false,
+        "visual_graph_harvest": true,
+        "visual_graph_knn_k": 6,
+        "visual_graph_neighbor_k": 4,
+        "visual_graph_scope": "dataset",
+        "visual_graph_text_k": 7,
+        "visual_graph_text_vision_budget": 0.5
+       },
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_id": "book"
+      }
+     },
+     "name": "RC-239: method change keeps every method-independent fork key",
+     "output": {
+      "parser_config": {
+       "artifact_enrichment_enabled": true,
+       "enable_vision_rag": true,
+       "graphrag": {
+        "use_graphrag": false
+       },
+       "image_context_size": 0,
+       "ocr": {
+        "langs": [
+         "en"
+        ],
+        "mode": "force"
+       },
+       "ocr_override": null,
+       "raptor": {
+        "use_raptor": false
+       },
+       "symbol_domain": "tcm",
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "vision_answer_expansion": false,
+       "vision_autocrop": false,
+       "vision_autocrop_threshold": 0.0,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_global_prefetch_k": 64,
+       "vision_iou_threshold": 0.3,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 90,
+       "vision_patch_snap": false,
+       "vision_pool_max_rows": 0,
+       "vision_pool_strategy": "gaussian",
+       "vision_quantization": "int8",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_score_threshold": 0.4,
+       "vision_search_stages": 3,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20,
+       "vision_use_toolkit": false,
+       "visual_graph_adjacency_radius": 2,
+       "visual_graph_align_k": 3,
+       "visual_graph_cluster_size": 8,
+       "visual_graph_clusters": 5,
+       "visual_graph_enabled": false,
+       "visual_graph_harvest": true,
+       "visual_graph_knn_k": 6,
+       "visual_graph_neighbor_k": 4,
+       "visual_graph_scope": "dataset",
+       "visual_graph_text_k": 7,
+       "visual_graph_text_vision_budget": 0.5
+      },
+      "parser_id": "book"
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "artifact_enrichment_enabled": true,
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 128,
+        "delimiter": "\n",
+        "enable_vision_rag": true,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "Docling",
+        "mineru_lang": "English",
+        "ocr": {
+         "langs": [
+          "en"
+         ],
+         "mode": "force"
+        },
+        "ocr_override": null,
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "symbol_domain": "tcm",
+        "table_context_size": 0,
+        "tag_kb_ids": [
+         "kb-tags"
+        ],
+        "tenant_vision_retrieval_id": null,
+        "toc_extraction": true,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_autocrop": false,
+        "vision_autocrop_threshold": 0.0,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_global_prefetch_k": 64,
+        "vision_iou_threshold": 0.3,
+        "vision_page_dpi": 144,
+        "vision_patch_percentile": 90,
+        "vision_patch_snap": false,
+        "vision_pool_max_rows": 0,
+        "vision_pool_strategy": "gaussian",
+        "vision_quantization": "int8",
+        "vision_retrieval_id": "vis-model@inst@Provider",
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_score_threshold": 0.4,
+        "vision_search_stages": 3,
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20,
+        "vision_use_toolkit": false,
+        "visual_graph_adjacency_radius": 2,
+        "visual_graph_align_k": 3,
+        "visual_graph_cluster_size": 8,
+        "visual_graph_clusters": 5,
+        "visual_graph_enabled": false,
+        "visual_graph_harvest": true,
+        "visual_graph_knn_k": 6,
+        "visual_graph_neighbor_k": 4,
+        "visual_graph_scope": "dataset",
+        "visual_graph_text_k": 7,
+        "visual_graph_text_vision_budget": 0.5
+       },
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_config": null,
+       "parser_id": "book"
+      }
+     },
+     "name": "RC-239: method change, parser_config null",
+     "output": {
+      "parser_config": {
+       "artifact_enrichment_enabled": true,
+       "enable_vision_rag": true,
+       "graphrag": {
+        "use_graphrag": false
+       },
+       "image_context_size": 0,
+       "ocr": {
+        "langs": [
+         "en"
+        ],
+        "mode": "force"
+       },
+       "ocr_override": null,
+       "raptor": {
+        "use_raptor": false
+       },
+       "symbol_domain": "tcm",
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "vision_answer_expansion": false,
+       "vision_autocrop": false,
+       "vision_autocrop_threshold": 0.0,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_global_prefetch_k": 64,
+       "vision_iou_threshold": 0.3,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 90,
+       "vision_patch_snap": false,
+       "vision_pool_max_rows": 0,
+       "vision_pool_strategy": "gaussian",
+       "vision_quantization": "int8",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_score_threshold": 0.4,
+       "vision_search_stages": 3,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20,
+       "vision_use_toolkit": false,
+       "visual_graph_adjacency_radius": 2,
+       "visual_graph_align_k": 3,
+       "visual_graph_cluster_size": 8,
+       "visual_graph_clusters": 5,
+       "visual_graph_enabled": false,
+       "visual_graph_harvest": true,
+       "visual_graph_knn_k": 6,
+       "visual_graph_neighbor_k": 4,
+       "visual_graph_scope": "dataset",
+       "visual_graph_text_k": 7,
+       "visual_graph_text_vision_budget": 0.5
+      },
+      "parser_id": "book"
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "artifact_enrichment_enabled": true,
+        "auto_keywords": 0,
+        "auto_questions": 0,
+        "children_delimiter": "",
+        "chunk_token_num": 128,
+        "delimiter": "\n",
+        "enable_vision_rag": true,
+        "graphrag": {
+         "batch_chunk_token_size": 4096,
+         "build_subgraph_min_timeout_seconds": 600,
+         "build_subgraph_timeout_per_chunk_seconds": 300,
+         "community_timeout_seconds": 1800,
+         "entity_types": [
+          "organization",
+          "person",
+          "geo",
+          "event",
+          "category"
+         ],
+         "lock_acquire_timeout_seconds": 600,
+         "merge_timeout_seconds": 180,
+         "method": "light",
+         "resolution_timeout_seconds": 1800,
+         "retry_attempts": 2,
+         "retry_backoff_max_seconds": 60.0,
+         "retry_backoff_seconds": 2.0,
+         "use_graphrag": true
+        },
+        "html4excel": false,
+        "image_context_size": 0,
+        "layout_recognize": "Docling",
+        "mineru_lang": "English",
+        "ocr": {
+         "langs": [
+          "en"
+         ],
+         "mode": "force"
+        },
+        "ocr_override": null,
+        "parent_child": {
+         "children_delimiter": "\n",
+         "use_parent_child": false
+        },
+        "raptor": {
+         "clustering_ratio": 0.5,
+         "clustering_threshold": 0.1,
+         "max_cluster": 64,
+         "max_token": 256,
+         "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+         "random_seed": 0,
+         "use_raptor": true
+        },
+        "symbol_domain": "tcm",
+        "table_context_size": 0,
+        "tag_kb_ids": [
+         "kb-tags"
+        ],
+        "tenant_vision_retrieval_id": null,
+        "toc_extraction": true,
+        "topn_tags": 3,
+        "vision_answer_expansion": false,
+        "vision_autocrop": false,
+        "vision_autocrop_threshold": 0.0,
+        "vision_batch_size": 8,
+        "vision_candidate_k": 128,
+        "vision_global_prefetch_k": 64,
+        "vision_iou_threshold": 0.3,
+        "vision_page_dpi": 144,
+        "vision_patch_percentile": 90,
+        "vision_patch_snap": false,
+        "vision_pool_max_rows": 0,
+        "vision_pool_strategy": "gaussian",
+        "vision_quantization": "int8",
+        "vision_retrieval_id": "vis-model@inst@Provider",
+        "vision_rrf_k": 60,
+        "vision_rrf_weights": "0.25,0.10,0.65",
+        "vision_score_threshold": 0.4,
+        "vision_search_stages": 3,
+        "vision_sparse_mode": "sentence_transformers",
+        "vision_sparse_model_id": "naver/splade-v3-distilbert",
+        "vision_sparse_topk": 24,
+        "vision_topk": 20,
+        "vision_use_toolkit": false,
+        "visual_graph_adjacency_radius": 2,
+        "visual_graph_align_k": 3,
+        "visual_graph_cluster_size": 8,
+        "visual_graph_clusters": 5,
+        "visual_graph_enabled": false,
+        "visual_graph_harvest": true,
+        "visual_graph_knn_k": 6,
+        "visual_graph_neighbor_k": 4,
+        "visual_graph_scope": "dataset",
+        "visual_graph_text_k": 7,
+        "visual_graph_text_vision_budget": 0.5
+       },
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_id": "tag"
+      }
+     },
+     "name": "RC-239: switch to tag (no method defaults) keeps them",
+     "output": {
+      "parser_config": {
+       "artifact_enrichment_enabled": true,
+       "enable_vision_rag": true,
+       "image_context_size": 0,
+       "ocr": {
+        "langs": [
+         "en"
+        ],
+        "mode": "force"
+       },
+       "ocr_override": null,
+       "symbol_domain": "tcm",
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "vision_answer_expansion": false,
+       "vision_autocrop": false,
+       "vision_autocrop_threshold": 0.0,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_global_prefetch_k": 64,
+       "vision_iou_threshold": 0.3,
+       "vision_page_dpi": 144,
+       "vision_patch_percentile": 90,
+       "vision_patch_snap": false,
+       "vision_pool_max_rows": 0,
+       "vision_pool_strategy": "gaussian",
+       "vision_quantization": "int8",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_score_threshold": 0.4,
+       "vision_search_stages": 3,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20,
+       "vision_use_toolkit": false,
+       "visual_graph_adjacency_radius": 2,
+       "visual_graph_align_k": 3,
+       "visual_graph_cluster_size": 8,
+       "visual_graph_clusters": 5,
+       "visual_graph_enabled": false,
+       "visual_graph_harvest": true,
+       "visual_graph_knn_k": 6,
+       "visual_graph_neighbor_k": 4,
+       "visual_graph_scope": "dataset",
+       "visual_graph_text_k": 7,
+       "visual_graph_text_vision_budget": 0.5
+      },
+      "parser_id": "tag"
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
+        "symbol_domain": "",
+        "visual_graph_scope": null
+       },
+       "parser_id": "naive"
+      },
+      "req": {
+       "parser_id": "qa"
+      }
+     },
+     "name": "RC-239: only some keys stored, none filled",
+     "output": {
+      "parser_config": {
+       "enable_vision_rag": false,
+       "graphrag": {
+        "use_graphrag": false
+       },
+       "image_context_size": 0,
+       "raptor": {
+        "use_raptor": false
+       },
+       "symbol_domain": "",
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_retrieval_id": null,
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20,
+       "visual_graph_scope": null
+      },
+      "parser_id": "qa"
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "parser_config": {
         "auto_keywords": 1,
         "auto_questions": 1,
         "graphrag": {
@@ -73800,24 +74380,41 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": 1,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_enabled": true
       },
       "parser_id": "book"
      }
@@ -73953,25 +74550,46 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_adaptive_scope": true,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_align_k": 1,
+       "visual_graph_enabled": true,
+       "visual_graph_neighbor_k": 1,
+       "visual_graph_text_k": 1,
+       "visual_graph_text_vision_budget": 1
       },
       "parser_id": "book"
      }
@@ -74081,21 +74699,33 @@
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_enabled": true
       },
       "parser_id": "book"
      }
@@ -74198,16 +74828,26 @@
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true
       },
       "parser_id": "book"
      }
@@ -74435,24 +75075,41 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_enabled": true
       },
       "parser_id": "book"
      }
@@ -74580,24 +75237,45 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_align_k": 1,
+       "visual_graph_enabled": true,
+       "visual_graph_neighbor_k": 1,
+       "visual_graph_text_k": 1,
+       "visual_graph_text_vision_budget": 1
       },
       "parser_id": "book"
      }
@@ -74732,24 +75410,52 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
+       "ocr_override": null,
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": null,
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_adjacency_radius": null,
+       "visual_graph_align_k": null,
+       "visual_graph_cluster_size": null,
+       "visual_graph_clusters": null,
+       "visual_graph_enabled": null,
+       "visual_graph_harvest": null,
+       "visual_graph_knn_k": null,
+       "visual_graph_neighbor_k": null,
+       "visual_graph_scope": null,
+       "visual_graph_text_k": null,
+       "visual_graph_text_vision_budget": null
       },
       "parser_id": "book"
      }
@@ -74977,24 +75683,41 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_enabled": true
       },
       "parser_id": "book"
      }
@@ -75132,24 +75855,42 @@
         "use_graphrag": false
        },
        "image_context_size": 0,
+       "ocr": {
+        "languages": [],
+        "mode": "auto",
+        "scan_policy": "auto"
+       },
        "raptor": {
         "use_raptor": false
        },
+       "symbol_domain": "s",
        "table_context_size": 0,
        "tenant_vision_retrieval_id": null,
        "vision_answer_expansion": true,
+       "vision_autocrop": true,
+       "vision_autocrop_threshold": 0.5,
        "vision_batch_size": 1,
        "vision_candidate_k": 1,
+       "vision_global_prefetch_k": 1,
+       "vision_iou_threshold": 0.5,
        "vision_page_dpi": 1,
+       "vision_patch_percentile": 1,
+       "vision_pool_max_rows": 1,
+       "vision_pool_strategy": "s",
        "vision_quantization": "s",
        "vision_retrieval_id": "s",
        "vision_rrf_k": 1,
        "vision_rrf_weights": "s",
+       "vision_score_threshold": 0.5,
+       "vision_search_stages": 1,
        "vision_sparse_mode": "off",
        "vision_sparse_model_id": "s",
        "vision_sparse_topk": 1,
        "vision_token_pool": "s",
-       "vision_topk": 1
+       "vision_topk": 1,
+       "vision_use_toolkit": true,
+       "visual_graph_clusters": true,
+       "visual_graph_enabled": true
       },
       "parser_id": "book"
      }
@@ -75158,6 +75899,7 @@
    "note": "`req.parser_id` is the dump's alias of chunk_method; ids are the fork's (G-N2: the UI echoes `naive`, Go stores `general`)",
    "sources": [
     "api/apps/services/dataset_api_service.py:update_dataset (`if (chunk_method := ...)`)",
+    "api/apps/services/dataset_api_service.py:METHOD_INDEPENDENT_FORK_KEYS",
     "rag/utils/vision_rag.py:VISION_PARSER_CONFIG_KEYS"
    ]
   },

@@ -31,6 +31,9 @@ RC230_COMMIT = "ef1a26db7a9f6a52d089663ecbbccdb000a706ce"
 # RC-233/237 (fork invariant 254): coverage Auto answers its own map, and a detection read error is not "no domain"
 # (audits/rc233_vendor_20261122/)
 RC233_COMMIT = "1a9bd566059e693e39d30039947715589cc2b506"
+# RC-239 (fork invariant 255): a chunk-method switch keeps the method-independent fork keys; the pin file only, the
+# service hunks are part of the dataset_api_service.py lab change (audits/rc239_port_20261122/)
+RC239_COMMIT = "540a3fffb8bf78d22cc49b437f67566f003f54e0"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -113,12 +116,13 @@ class VendorTests(unittest.TestCase):
     # The r34 re-vendor to fork e2261192e superseded every earlier record (revendor_r34_enumeration.md §3);
     # RC-49 (P2, every EPUB image its own image chunk) is the first since; the r36 re-vendor to fork 22bb64331
     # re-recorded all nine (the fork digests of task_executor.py and task_handler.py moved, revendor_r36.md).
-    # RC-119 (update_dataset's echo guard and parent_child off object, rc119_parent_child_design.md) follows.
+    # RC-119 (update_dataset's echo guard and parent_child off object, rc119_parent_child_design.md) follows; RC-239
+    # (fork 540a3fffb's two hunks on the same base, rc239_port_20261122/plan.md) joins that record.
     # RC-135 (inv-234) is no lab change since format 2: symbol_lexicon.py and its test are plain entries at the
     # fork commit 20f1a44f6 (PER_FILE_COMMITS); the stopgap record of bbecac5b5 is superseded by the migration.
     LAB_CHANGES = {
         "api/apps/services/dataset_api_service.py": (
-            "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119"]),
+            "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119", "RC-239"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
         "deepdoc/parser/pdf_parser.py": (
             "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523", ["RC-128"]),
@@ -318,6 +322,8 @@ class VendorTests(unittest.TestCase):
             RC233_COMMIT, "8b31bab5f466ebf072516007f563d2dca6781351ae48d0f929d26b475763496d"),
         "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": (
             RC233_COMMIT, "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"),
+        "test/unit_test/api/apps/services/test_dataset_api_service.py": (
+            RC239_COMMIT, "0f08fced07b368dfe8c18612c2d4639d1c43e62cdb38383ebb0ae7b0eee2874d"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

@@ -1,0 +1,15 @@
+test_the_copy_is_the_vendored_statements (test_fork_embedding_check.CopyDriftTests.test_the_copy_is_the_vendored_statements) ... ok
+test_the_vendored_function_is_the_reviewed_one (test_fork_embedding_check.CopyDriftTests.test_the_vendored_function_is_the_reviewed_one) ... ok
+test_the_copy_answers_every_case_as_the_fork (test_fork_embedding_check.GoldenTests.test_the_copy_answers_every_case_as_the_fork) ... WARNING:root:check_embedding: dataset=kb-golden not_effective avg_cos_sim=0.0 valid=2
+WARNING:root:check_embedding: dataset=kb-golden no comparable chunks
+WARNING:root:check_embedding: dataset=kb-golden no comparable chunks
+WARNING:root:check_embedding: dataset=kb-golden not_effective avg_cos_sim=0.899999 valid=1
+ok
+test_the_edge_case_sits_on_the_edge (test_fork_embedding_check.GoldenTests.test_the_edge_case_sits_on_the_edge) ... ok
+test_the_generator_prints_the_committed_golden (test_fork_embedding_check.GoldenTests.test_the_generator_prints_the_committed_golden) ... ok
+test_the_golden_is_generated_from_the_vendored_file (test_fork_embedding_check.GoldenTests.test_the_golden_is_generated_from_the_vendored_file) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.555s
+
+OK

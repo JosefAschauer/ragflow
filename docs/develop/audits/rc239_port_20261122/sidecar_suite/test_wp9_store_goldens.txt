@@ -1,0 +1,7 @@
+test_every_section_has_cells (test_wp9_store_goldens.CommittedGoldenTests.test_every_section_has_cells) ... ok
+test_the_generator_prints_the_committed_golden (test_wp9_store_goldens.GeneratorTests.test_the_generator_prints_the_committed_golden) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 18.554s
+
+OK
