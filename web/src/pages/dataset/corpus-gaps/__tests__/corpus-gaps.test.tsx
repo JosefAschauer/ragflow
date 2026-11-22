@@ -52,9 +52,9 @@ testI18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
-function renderPage() {
+function renderPage(retry: number | false = false) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry } },
   });
   render(
     <I18nextProvider i18n={testI18n}>
@@ -249,6 +249,17 @@ describe('corpus gaps page', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('P5e: a failed read is not retried under the app retry default', async () => {
+    jest.useFakeTimers();
+    mockGet.mockResolvedValue({ data: { code: 100, message: 'db blip' } });
+    renderPage(2); // web/src/app.tsx QueryClient default
+    await act(async () => {
+      jest.advanceTimersByTime(10000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(runButton()).toBeEnabled());
+  });
+
   it('P6: renders the four buckets in order with the summary counts', async () => {
     mockGet.mockResolvedValue(answer(done));
     renderPage();
@@ -436,6 +447,36 @@ describe('corpus gaps Auto view', () => {
     expect(
       screen.getByRole('option', { name: 'Auto (tcm)' }),
     ).toBeInTheDocument();
+  });
+
+  it('W4b: a code-100 read after a not-ready Auto read keeps polling', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({
+          status: 'none',
+          auto_error: 'maps not ready',
+          auto_ready: false,
+        }),
+      )
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    expect(
+      await screen.findByTestId('corpus-gaps-auto-error'),
+    ).toHaveTextContent('maps not ready');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(readsOf('')).toBe(2));
+    expect(screen.getByTestId('corpus-gaps-auto-error')).toHaveTextContent(
+      'maps not ready',
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(readsOf('')).toBe(3);
   });
 
   it('W5: a running Auto run on display has exactly one live poller', async () => {

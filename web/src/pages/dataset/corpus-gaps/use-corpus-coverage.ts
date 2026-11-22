@@ -74,6 +74,9 @@ export function useCorpusCoverage(
   const query = useQuery<CoverageResult>({
     queryKey: CorpusCoverageKeys.coverage(datasetId, symbolMap),
     enabled: Boolean(datasetId) && enabled,
+    // The request layer toasts each failed read and the poll already
+    // retries, so a retry here only repeats the toast.
+    retry: false,
     refetchInterval: (q) => {
       const data = q.state.data as CoverageResult | undefined;
       return poll && (data?.status === 'running' || data?.auto_ready === false)
