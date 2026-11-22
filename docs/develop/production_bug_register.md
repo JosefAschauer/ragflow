@@ -3998,7 +3998,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - U3: `_finished_answer_events` speaks `revised_answer`.
     - D-1 (operator): recommended (a), accept strip, alias, dedupe and markdown as a documented wire limitation.
     - Lab: vendor `dialog_service.py` and `vision_toggles.py` (`openai_api.py` only under D-1 (b)). Invariant 253 is
-      planned. The lab review of the design is pending.
+      planned.
+  - Status 2026-11-22 (later): **approved, implementation next** (prod message). The operator approved U1-U3, and
+    D-1 is (a): the strip, alias, dedupe and markdown rewrites are a documented wire limitation, and `openai_api.py`
+    stays unchanged. Recorded in fork `0720e6576`. Prod implements in its next session.
+  - Lab review r1 (2026-11-22, sent to prod; no findings against the design):
+    - The vendored `dialog_service.py`, `vision_toggles.py`, `llm_service.py` and `openai_api.py` are byte-identical
+      to prod at `ffb3a2d4f`, the commit the design was read at.
+    - In the lab, the vendored `async_chat` serves fork dialogs only through chat REST session completions. That route
+      runs the sidecar copy of the route, `run_turn` (`canonical_answer.py:637-664`, legacy and non-legacy), and Go
+      `forkRelay` relays it. The OpenAI route, the bot/iframe and channels refuse fork dialogs
+      (`chat_pipeline.go:280-296`, `bot_completion.go:318-331`, `chat_channel.go:362`). The adapter cell of RC-230
+      therefore does not exist in the lab. U2's suppressed shape [delta, final] goes through both `run_turn` branches.
+    - The lab web has no control for `answer_revision_enabled`. The key is pinned as API-only
+      (`chat-settings-save.test.tsx:148, :278`). No lab golden or harness sets it, and the chat stub serves stream and
+      non-stream bodies alike (`chat_stub.py:458-464`), so no lab pin moves.
+    - Lab vendoring: `vendor_tool.py`, re-run the vendored copies of the moved tests in the lab image, then recreate
+      api, ingestor and admin (manifest change).
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
@@ -4371,10 +4387,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Bug: the suppressed path sends no deltas and reports liveness only once per call. A provider stream that runs
     longer than the relay window is cancelled although it is healthy.
   - Reach: the multimodal verifier path today. After RC-230 U2, the revision path too.
-  - Lab: not checked (the lab's chat relay is Go). The lab review of RC-230 checks it.
+  - Lab: **reaches** (lab review of RC-230, 2026-11-22).
+    - The Go relay cuts a turn when it has been silent for at least the bound (`forkSilence.cut`,
+      `internal/service/chat_fork_stream.go:431-443`).
+    - The bound comes from the sidecar's copy `_sse_idle_timeout_for` (`canonical_answer.py:492-512`): max(600,
+      grounding timeout) + 15. Only `alive` frames and events reset the clock. Keepalive comments to the client do not.
+    - `alive` frames come only from `report_liveness`. The vendored `LLMBundle.async_chat` reports it once per call
+      (`llm_service.py:625`); only the stream paths report per chunk (`:710`, `:776`).
+    - Same reach as prod: the multimodal verifier path today, and the revision path after RC-230 U2.
+    - A producer-side heartbeat that calls `report_liveness` reaches the lab through the vendor, and the Go relay
+      needs no change. The sidecar's `Frames.alive` throttles `alive` frames to one per second
+      (`canonical_answer.py`, `ALIVE_MIN_INTERVAL`).
   - Fix direction: report liveness during the guarded call (heartbeat), not once per call. Details are in the RC-230
     design's Register section.
-  - Production status: open, candidate. Lab: open, candidate; reach not established.
+  - Production status: open, candidate. Lab: open, candidate; reach confirmed in code (not reproduced live).
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
