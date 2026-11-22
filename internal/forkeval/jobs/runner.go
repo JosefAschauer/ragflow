@@ -64,7 +64,7 @@ type RunStore interface {
 }
 
 // DomainDetector is symbols.Detect bound to its readers.
-type DomainDetector func(ctx context.Context, kbIDs []string, known []string) []string
+type DomainDetector func(ctx context.Context, kbIDs []string, known []string) ([]string, error)
 
 // Config is the probe pool's capacity and budgets and the fork's constants
 // (fork_sidecar.probe).
@@ -646,8 +646,9 @@ func (r *Runner) evaluation(k jobKey, j *job) (*pyvalue.Dict, string) {
 	if failure != "" {
 		return nil, failure
 	}
-	// Once per run (J14).
-	domains := r.deps.Domains(r.ctx, []string{k.dataset}, maps.KnownDomains)
+	// Once per run (J14). A read error keeps Detect's domains, as the fork's
+	// evaluation_api.py run_evaluation uses detect_symbol_domains' answer.
+	domains, _ := r.deps.Domains(r.ctx, []string{k.dataset}, maps.KnownDomains)
 	legs := route.FrameLegs{SymbolDomains: domains}
 	rows := make([]*pyvalue.Dict, 0, len(cases))
 	for i, c := range cases {

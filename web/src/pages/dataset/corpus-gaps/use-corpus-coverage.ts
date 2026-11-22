@@ -46,7 +46,8 @@ export interface CoverageResult {
   failed_queries?: number;
   // A read without a map when Auto resolves no map: the server's reason.
   auto_error?: string;
-  // False only while the server's map list is not ready yet (transient).
+  // False only while the answer is transient: the server's map list is not
+  // ready yet, or its symbol-domain detection read failed.
   auto_ready?: boolean;
 }
 

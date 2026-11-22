@@ -97,17 +97,67 @@ func TestDetectIsTheForks(t *testing.T) {
 	if len(g.Symbols.Detect) < 13 {
 		t.Fatalf("%d cells", len(g.Symbols.Detect))
 	}
+	// RC-237 S1: the error is set exactly on the cells where a failing reader
+	// ran ("kb configured, meta never read" has a failing meta never read).
+	readFails := map[string]bool{"kb read fails, meta resolves": true, "kb missing, meta fails": true}
 	for _, cell := range g.Symbols.Detect {
 		meta := &fakeMeta{meta: loads(t, cell.MetaJSON)}
-		got := Detect(context.Background(), cell.KBIDs, cell.Known, fakeKBs{rows: loads(t, cell.KBsJSON).(*pyvalue.Dict)}, meta)
+		got, err := Detect(context.Background(), cell.KBIDs, cell.Known, fakeKBs{rows: loads(t, cell.KBsJSON).(*pyvalue.Dict)}, meta)
 		if !reflect.DeepEqual(got, cell.Domains) {
 			t.Errorf("%s: %v, fork %v", cell.Name, got, cell.Domains)
+		}
+		if (err != nil) != readFails[cell.Name] {
+			t.Errorf("%s: error %v", cell.Name, err)
 		}
 		if cell.Name == "kb configured, meta never read" && meta.calls != 0 {
 			t.Errorf("%s: the doc meta was read", cell.Name)
 		}
 	}
 }
+
+// RC-237 S2, S3: the error joins every failed read: both readers failing
+// keep both causes; a failed KB before a configured one keeps its cause
+// beside the configured domains (the doc meta never read).
+func TestDetectJoinsReadErrors(t *testing.T) {
+	kbErr, metaErr := errors.New("kb down"), errors.New("meta down")
+	known := []string{"tcm", "music"}
+	got, err := Detect(context.Background(), []string{"k1"}, known, failingKBs{err: kbErr}, failingMeta{err: metaErr})
+	if got != nil || !errors.Is(err, kbErr) || !errors.Is(err, metaErr) {
+		t.Errorf("S2: %v, %v", got, err)
+	}
+	cfg := pyvalue.NewDict()
+	cfg.Set("symbol_domain", "music")
+	rows := pyvalue.NewDict()
+	rows.Set("k2", cfg)
+	meta := &fakeMeta{meta: "fails"}
+	got, err = Detect(context.Background(), []string{"k1", "k2"}, known, failingKBs{err: kbErr, failing: "k1", rows: rows}, meta)
+	if !reflect.DeepEqual(got, []string{"music"}) || !errors.Is(err, kbErr) || meta.calls != 0 {
+		t.Errorf("S3: %v, %v, %d meta reads", got, err, meta.calls)
+	}
+}
+
+// failingKBs fails the read of failing (every id when empty) with err and
+// answers rows for the others.
+type failingKBs struct {
+	err     error
+	failing string
+	rows    *pyvalue.Dict
+}
+
+func (f failingKBs) ParserConfig(_ context.Context, id string) (*pyvalue.Dict, bool, error) {
+	if f.failing == "" || f.failing == id {
+		return nil, false, f.err
+	}
+	row, ok := f.rows.Get(id)
+	if !ok {
+		return nil, false, nil
+	}
+	return row.(*pyvalue.Dict), true, nil
+}
+
+type failingMeta struct{ err error }
+
+func (f failingMeta) DomainValues(context.Context, []string) ([]string, error) { return nil, f.err }
 
 // D4: Select answers the fork's map or its exact message (Python list repr).
 func TestSelectIsTheForks(t *testing.T) {

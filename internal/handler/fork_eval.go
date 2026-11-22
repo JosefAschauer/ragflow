@@ -255,7 +255,7 @@ func (h *ForkEvalHandler) StartCoverage(c *gin.Context) {
 		return
 	}
 	if symbolMap == "" {
-		name, reason := h.selectAutoMap(c.Request.Context(), id, maps)
+		name, reason, _ := h.selectAutoMap(c.Request.Context(), id, maps)
 		if name == "" {
 			evalError(c, 102, reason)
 			return
@@ -284,9 +284,19 @@ func containsName(list []string, s string) bool {
 
 // selectAutoMap is the map Auto resolves for a dataset (R2 and R3 without a
 // symbol_map): Detect's domains, then Select over maps; "" and Select's reason
-// when none or several resolve.
-func (h *ForkEvalHandler) selectAutoMap(ctx context.Context, id string, maps *route.SymbolMaps) (string, string) {
-	return symbols.Select(h.Detect(ctx, []string{id}, maps.KnownDomains), maps.Available)
+// when none or several resolve. A Detect read error answers before Select
+// (RC-237 (b)): ConfigUnreadable when a retry cannot clear it, else
+// ReadFailure with transient true.
+func (h *ForkEvalHandler) selectAutoMap(ctx context.Context, id string, maps *route.SymbolMaps) (string, string, bool) {
+	domains, err := h.Detect(ctx, []string{id}, maps.KnownDomains)
+	switch {
+	case errors.Is(err, symbols.ErrConfigUnreadable):
+		return "", symbols.ConfigUnreadable, false
+	case err != nil:
+		return "", symbols.ReadFailure, true
+	}
+	name, reason := symbols.Select(domains, maps.Available)
+	return name, reason, false
 }
 
 // GetCoverage is R3 GET /datasets/:dataset_id/coverage: the caller's own run
@@ -361,7 +371,8 @@ func (h *ForkEvalHandler) readRuns(datasetID, userID string) (*pyvalue.Dict, err
 // autoCoverageMap is the map Auto resolves for R3, or R3's answer when it
 // resolves none: the probe refusal without a probe pool (permanent), not
 // ready with auto_ready false on a cache miss after starting a refresh
-// (transient), else Select's reason.
+// (transient), selectAutoMap's reason with auto_ready false on a transient
+// detection read error, else selectAutoMap's reason.
 func (h *ForkEvalHandler) autoCoverageMap(ctx context.Context, id string) (string, *pyvalue.Dict) {
 	if h.Maps == nil {
 		return "", autoError(refuseProbe)
@@ -373,9 +384,13 @@ func (h *ForkEvalHandler) autoCoverageMap(ctx context.Context, id string) (strin
 		answer.Set("auto_ready", false)
 		return "", answer
 	}
-	name, reason := h.selectAutoMap(ctx, id, maps)
+	name, reason, transient := h.selectAutoMap(ctx, id, maps)
 	if name == "" {
-		return "", autoError(reason)
+		answer := autoError(reason)
+		if transient {
+			answer.Set("auto_ready", false)
+		}
+		return "", answer
 	}
 	return name, nil
 }
