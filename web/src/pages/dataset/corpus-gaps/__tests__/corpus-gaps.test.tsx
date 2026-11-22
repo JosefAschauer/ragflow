@@ -52,9 +52,9 @@ testI18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
-function renderPage() {
+function renderPage(retry: number | false = false) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry } },
   });
   render(
     <I18nextProvider i18n={testI18n}>
@@ -181,6 +181,160 @@ describe('corpus gaps page', () => {
     });
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(runButton()).toHaveTextContent('Re-run');
+  });
+
+  // RC-237 prod finding 4: a GET's transient error keeps polling with the
+  // last answer; a refusal ends the poll.
+  it('P5b: a code-100 read while running keeps the run and the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(runButton()).toHaveTextContent('Probing… 3/10');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5c: a network failure while running keeps the run and the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      // request.ts errorHandler's answer to a failed fetch.
+      .mockResolvedValueOnce({ data: { code: 1999 } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(runButton()).toHaveTextContent('Probing… 3/10');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5d: a refusal (code 102) while running ends the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      .mockResolvedValue({ data: { code: 102, message: 'denied' } });
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(runButton()).toHaveTextContent('Run probe'));
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('P5e: a failed read is not retried under the app retry default', async () => {
+    jest.useFakeTimers();
+    mockGet.mockResolvedValue({ data: { code: 100, message: 'db blip' } });
+    renderPage(2); // web/src/app.tsx QueryClient default
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    // A first retry would come after 1 s; the next poll after 3 s.
+    await act(async () => {
+      jest.advanceTimersByTime(2500);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  // RC-233/237 design U5 (sol F6b, N3): a transient failure polls even with
+  // nothing cached; a permanent one (4xx) does not.
+  it('P5f: a code-100 first read with nothing cached still polls', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    const client = renderPage();
+    await waitFor(() =>
+      expect(client.getQueryState(coverageKey(''))?.status).toBe('error'),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('P5f: a failed refetch after a start while none is cached still polls', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(answer({ status: 'none' }))
+      .mockResolvedValueOnce({ data: { code: 1999 } })
+      .mockResolvedValue(
+        answer({ status: 'running', done: 1, total: 10, symbol_map: 'tcm' }),
+      );
+    renderPage();
+    await waitFor(() => expect(runButton()).toBeEnabled());
+    fireEvent.click(runButton());
+    await waitFor(() => expect(mockStart).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 1/10'));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5f: an HTTP 5xx first read polls, a 4xx does not', async () => {
+    jest.useFakeTimers();
+    // request.ts errorHandler resolves an HTTP error as the bare Response.
+    mockGet
+      .mockResolvedValueOnce({ status: 502 })
+      .mockResolvedValueOnce({ status: 404 });
+    const client = renderPage();
+    const failed = (n: number) =>
+      waitFor(() => {
+        expect(client.getQueryState(coverageKey(''))?.errorUpdateCount).toBe(n);
+      });
+    await failed(1);
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await failed(2);
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('P5f: a 2xx with an unknown code is permanent and does not poll', async () => {
+    jest.useFakeTimers();
+    mockGet.mockResolvedValue({
+      data: { code: 101, message: 'bad argument' },
+      response: { status: 200 },
+    });
+    const client = renderPage();
+    await waitFor(() =>
+      expect(client.getQueryState(coverageKey(''))?.status).toBe('error'),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
   it('P6: renders the four buckets in order with the summary counts', async () => {
@@ -370,6 +524,36 @@ describe('corpus gaps Auto view', () => {
     expect(
       screen.getByRole('option', { name: 'Auto (tcm)' }),
     ).toBeInTheDocument();
+  });
+
+  it('W4b: a code-100 read after a not-ready Auto read keeps polling', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({
+          status: 'none',
+          auto_error: 'maps not ready',
+          auto_ready: false,
+        }),
+      )
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    expect(
+      await screen.findByTestId('corpus-gaps-auto-error'),
+    ).toHaveTextContent('maps not ready');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(readsOf('')).toBe(2));
+    expect(screen.getByTestId('corpus-gaps-auto-error')).toHaveTextContent(
+      'maps not ready',
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(readsOf('')).toBe(3);
   });
 
   it('W5: a running Auto run on display has exactly one live poller', async () => {
