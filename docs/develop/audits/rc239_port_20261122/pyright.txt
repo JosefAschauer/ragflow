@@ -1,0 +1,2 @@
+  /home/jo/rf/ragflow_go-rc239/vision_sidecar/test_canonical_vg.py:478:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+6 errors, 10 warnings, 0 informations
