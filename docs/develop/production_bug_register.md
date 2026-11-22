@@ -3982,7 +3982,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Failure scenario: with `answer_revision_enabled`, the stream client receives the unrevised answer with no
     notice, while the web client shows the revised one.
   - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
-  - Production status: open. Lab: open.
+  - Production status: FIXED in code 2026-11-22, not live: fork `ef1a26db7`, invariant 253 (U1-U3, D-1 (a)). The
+    `ragflow_test` restart awaits the operator's OK. Lab: FIXED and DEPLOYED 2026-11-22 (see the "Lab vendored" line
+    below).
   - Ownership (confirmed by the operator 2026-11-21, prod message): prod writes the design (`openai_api.py`,
     `decorate_answer`), because the fix sits in prod code. Prod sends the design to the lab for review, and the lab
     vendors the fix. It is queued after RC-231.
@@ -4015,6 +4017,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       non-stream bodies alike (`chat_stub.py:458-464`), so no lab pin moves.
     - Lab vendoring: `vendor_tool.py`, re-run the vendored copies of the moved tests in the lab image, then recreate
       api, ingestor and admin (manifest change).
+  - Prod implementation 2026-11-22 (prod message): fork `ef1a26db7`, invariant 253.
+    - Pin: `test_rc230_revision_stream.py`, 14 tests (C1-C8c, A5); 13 mutants killed. Gate pytest set: 191 passed.
+    - sol r1: SHIP WITH FIXES; F1 and F2 applied.
+    - `openai_api.py` and `llm_service.py` are unchanged.
+  - Lab vendored and DEPLOYED 2026-11-22 12:20Z (merge `2be75b00c`; audit `audits/rc230_vendor_20261122/README.md`).
+    - What was vendored: `dialog_service.py`, `vision_toggles.py` and the new pin, all 3 fork-equal. Closure
+      introduced 0.
+    - forktest: before 7 failed / 1620 passed, after 7 / 1634, with the same failure set. The new pin passes 14/14,
+      and the moved tests pass (final_answer 90, stage2 39, rc209 6, rc232a 29, openai no-duplicate 13).
+    - The 8 `api.apps` files of `tests_required` cannot run in the forktest image (RC-142 class), before and after.
+    - Sidecar suite: 41 modules equal to the RC-232a baseline.
+    - sol r1: SHIP WITH FIXES, with no code fix.
+    - Live checks: retrieval smoke 3/3; the RC-232a stub turns equal their baseline; logs clean.
+    - U1-U3 are not observed live: no lab dialog enables revision.
+  - Known lab limit (sol r1 F1, accepted design): with faithfulness and revision both on, a text-only stream turn
+    makes one non-stream model call. A generation longer than the Go relay's silence bound ends `silent` and is not
+    saved. The producer heartbeat of RC-243 is the remedy.
+  - RC-230 is CLOSED in the lab. Prod closes it at its restart.
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
@@ -4401,6 +4421,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: report liveness during the guarded call (heartbeat), not once per call. Details are in the RC-230
     design's Register section.
   - Production status: open, candidate. Lab: open, candidate; reach confirmed in code (not reproduced live).
+    - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
+      r1 F1.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

@@ -16,7 +16,10 @@ Register RC-230 "Lab". Prod committed U1-U3 in fork `ef1a26db7` (prod message, 2
 - `test_vendor.py`: new `RC230_COMMIT`. `PER_FILE_COMMITS` moves `dialog_service.py` from `RC232A_COMMIT` and adds 2
   entries.
 - Lab reach:
-  - U1-U3 run on the lab's fork chat route, where the lab web exposes `answer_revision_enabled` in the chat settings.
+  - U1-U3 run on the lab's fork chat route, chat REST session completions (register RC-230, "Lab review r1").
+  - `answer_revision_enabled` is API-only. The lab web has no control for it; the key is pinned in
+    `chat-settings-save.test.tsx:148, :278`. The r1 review brief said the web exposes it, which was wrong; none of
+    the review's conclusions rest on it.
   - No lab Go or web code reads `answer_revision_enabled` or `revised_answer`.
   - No lab-owned sidecar code constructs `VisionToggleState` or reads the changed lines.
 - Failure state: if any check below fails, nothing is merged; if the recreate or verify fails, the merge is reverted
@@ -80,4 +83,25 @@ sol r1 (`review_sol_r1.md`, Codex gpt-6.2-sol): SHIP WITH FIXES, with no code ch
 
 ## Deploy
 
-See `deploy/` once merged.
+2026-11-22 12:20Z.
+
+- Preflight: 0 active `ingestion_task` rows (COMPLETED, FAILED and STOPPED only). The only `task` rows between 0
+  and 1 are the 3 idle `visual_graph_due` markers.
+- Merge `2be75b00c` into the main checkout, then at once
+  `docker compose -f docker/compose.go-app.yml up -d --force-recreate api ingestor admin`.
+- In each container:
+  - `vendor_tool.py verify` → verified, 1369 files;
+  - `/sidecar/manifest.json` sha256 equals the repo's (`3b364f71245b…`);
+  - 0 restarts.
+- Retrieval smoke 3/3 (Psychology, music, TCM): http 200, code 0, 30 chunks each (`deploy/retrieval_smoke.txt`).
+- RC-232a stub turns re-run (`rc209_232a_vendor_20261121/e2e_rc232a.py`, nothing paid; `deploy/e2e_rc232a/`). All 6
+  cases equal RC-232a's deploy run in status, answer length, markers, notice, tail, delta count and Stage-2 prompt
+  rules.
+- Logs since the recreate (`deploy/logs_*.txt`): 0 `byte drift|traceback|panic`, 0 error lines in api, ingestor and
+  admin.
+- Not verified live:
+  - U1-U3. No lab dialog enables revision, and the stub chat is multimodal, so it already takes the suppressed
+    shape. Covered by the 14 vendored pins.
+  - The main checkout carried the vendored files for about 3 minutes before the recreate (11:0xZ, reverted and redone
+    in the worktree). Any byte-drift line in that window was lost with the recreated containers' logs. 0 ingestion
+    tasks were running then.

@@ -16,15 +16,11 @@ Go `ff186c5e`, and the web runs `dist-5262982b4`. This session is the only write
 
 ## Next units (all wait on prod)
 
-1. **RC-230:** when prod commits U1-U3, vendor `dialog_service.py` and `vision_toggles.py` (`vendor_tool.py`), and
-   re-run the vendored copies of the moved tests in the lab image:
-   - `test_rc232a_quote_off_grounded.py`;
-   - `test_dialog_service_final_answer.py`;
-   - `test_evidence_unit_stage2_inv231.py`;
-   - the RC-209 files;
-   - prod's new `test_rc230_revision_stream.py`.
-
-   Then recreate api, ingestor and admin, because the manifest changes.
+1. **RC-230: DONE 2026-11-22.** Fork `ef1a26db7` vendored and deployed at 12:20Z (merge `2be75b00c`). The Go
+   build is unchanged at `ff186c5e`; the manifest sha256 is `3b364f71245b…` (1369 files).
+   - Record: `audits/rc230_vendor_20261122/README.md`. sol r1 SHIP WITH FIXES, with no code fix.
+   - Register: RC-230 is closed in the lab.
+   - The lab worktree `/home/jo/rf/ragflow_go-rc230` (branch `lab/rc230-vendor`) is merged and can be removed.
 2. **RC-237 (a):** unchanged from handover (a), unit 1.
 3. **RC-239:** port prod's fix when prod sends it (`DatasetChunkMethodBlock`).
 4. **RC-240 prod half, RC-241, RC-242, RC-243:** prod's queue. Vendor each fix when prod reports it.
