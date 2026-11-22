@@ -1,0 +1,250 @@
+collected 67 test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py
+collected 8 test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py
+collected 18 test/unit_test/api/db/services/test_answer_shape_gate.py
+collected 76 test/unit_test/api/db/services/test_citation_attribution.py
+collected 5 test/unit_test/api/db/services/test_continuation_pull_in.py
+collected 10 test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py
+collected 4 test/unit_test/api/db/services/test_deep_pagination_order_by.py
+collected 12 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py
+collected 90 test/unit_test/api/db/services/test_dialog_service_final_answer.py
+collected 9 test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py
+collected 169 test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
+collected 7 test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py
+collected 11 test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py
+collected 2 test/unit_test/api/db/services/test_dialog_service_solo_image_gate.py
+collected 16 test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py
+collected 39 test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py
+collected 21 test/unit_test/api/db/services/test_evidence_units_inv231.py
+collected 92 test/unit_test/api/db/services/test_follow_up_policy.py
+collected 30 test/unit_test/api/db/services/test_follow_up_units_inv231.py
+collected 18 test/unit_test/api/db/services/test_grounded_crop_inv207.py
+collected 23 test/unit_test/api/db/services/test_grounding_admission_inv231.py
+collected 26 test/unit_test/api/db/services/test_grounding_fragments_inv231.py
+collected 17 test/unit_test/api/db/services/test_grounding_packing_inv231.py
+collected 43 test/unit_test/api/db/services/test_grounding_route_inv231.py
+collected 19 test/unit_test/api/db/services/test_grounding_table_glue.py
+collected 24 test/unit_test/api/db/services/test_grounding_waves_inv231.py
+collected 14 test/unit_test/api/db/services/test_group_grounder_specs.py
+collected 11 test/unit_test/api/db/services/test_group_members_hydrate.py
+collected 11 test/unit_test/api/db/services/test_llm_setting_penalties_round3.py
+collected 5 test/unit_test/api/db/services/test_markup_scoring.py
+collected 87 test/unit_test/api/db/services/test_mixed_evidence_grounding.py
+collected 22 test/unit_test/api/db/services/test_normalize_markdown_structure.py
+collected 7 test/unit_test/api/db/services/test_rc144_answer_sites.py
+collected 6 test/unit_test/api/db/services/test_rc209_answer_tail.py
+collected 14 test/unit_test/api/db/services/test_rc230_revision_stream.py
+collected 29 test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py
+collected 10 test/unit_test/api/db/services/test_region_budget_allocation.py
+collected 34 test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py
+collected 20 test/unit_test/api/db/services/test_vision_frame_reader_inv208.py
+collected 12 test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py
+collected 12 test/unit_test/common/test_text_repetition_rc144.py
+collected 1 test/unit_test/common/test_think_stream_parser.py
+collected 2 test/unit_test/rag/graphrag/test_availability_probe_prompt.py
+collected 3 test/unit_test/rag/graphrag/test_community_report_refresh.py
+collected 7 test/unit_test/rag/graphrag/test_durable_cancel.py
+collected 16 test/unit_test/rag/graphrag/test_extraction_performance_slice.py
+collected 56 test/unit_test/rag/graphrag/test_extractor_reliability.py
+collected 6 test/unit_test/rag/graphrag/test_lock_lease.py
+collected 5 test/unit_test/rag/graphrag/test_split_oversized_chunks.py
+collected 35 test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py
+collected 16 test/unit_test/rag/nlp/test_group_collapse.py
+collected 160 test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py
+collected 92 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py
+collected 30 test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py
+collected 8 test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py
+collected 74 test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py
+collected 3 test/unit_test/rag/test_visual_graph_harvest.py
+collected 17 test/unit_test/rag/utils/test_navigation_kind.py
+collected 5 test/unit_test/rag/utils/test_symbol_case_insensitivity.py
+collected 68 test/unit_test/rag/utils/test_symbol_lexicon.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1754 items
+
+test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py ........ [  0%]
+...........................................................              [  3%]
+test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py ...... [  4%]
+..                                                                       [  4%]
+test/unit_test/api/db/services/test_answer_shape_gate.py ............... [  5%]
+...                                                                      [  5%]
+test/unit_test/api/db/services/test_citation_attribution.py ............ [  5%]
+................................................................         [  9%]
+test/unit_test/api/db/services/test_continuation_pull_in.py .....        [  9%]
+test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py ..... [ 10%]
+.....                                                                    [ 10%]
+test/unit_test/api/db/services/test_deep_pagination_order_by.py ....     [ 10%]
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py . [ 10%]
+...........                                                              [ 11%]
+test/unit_test/api/db/services/test_dialog_service_final_answer.py ..... [ 11%]
+........................................................................ [ 15%]
+.............                                                            [ 16%]
+test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py . [ 16%]
+........                                                                 [ 17%]
+test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py . [ 17%]
+........................................................................ [ 21%]
+........................................................................ [ 25%]
+........................                                                 [ 26%]
+test/unit_test/api/db/services/test_dialog_service_rag_agent_image_routing.py . [ 26%]
+......                                                                   [ 27%]
+test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py . [ 27%]
+..........                                                               [ 27%]
+test/unit_test/api/db/services/test_dialog_service_solo_image_gate.py .. [ 27%]
+                                                                         [ 27%]
+test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py . [ 27%]
+...............                                                          [ 28%]
+test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py ..... [ 29%]
+..................................                                       [ 30%]
+test/unit_test/api/db/services/test_evidence_units_inv231.py ........... [ 31%]
+..........                                                               [ 32%]
+test/unit_test/api/db/services/test_follow_up_policy.py ................ [ 33%]
+........................................................................ [ 37%]
+....                                                                     [ 37%]
+test/unit_test/api/db/services/test_follow_up_units_inv231.py .......... [ 37%]
+....................                                                     [ 39%]
+test/unit_test/api/db/services/test_grounded_crop_inv207.py ............ [ 39%]
+......                                                                   [ 40%]
+test/unit_test/api/db/services/test_grounding_admission_inv231.py ...... [ 40%]
+.................                                                        [ 41%]
+test/unit_test/api/db/services/test_grounding_fragments_inv231.py ...... [ 41%]
+....................                                                     [ 42%]
+test/unit_test/api/db/services/test_grounding_packing_inv231.py ........ [ 43%]
+.........                                                                [ 43%]
+test/unit_test/api/db/services/test_grounding_route_inv231.py .......... [ 44%]
+.................................                                        [ 46%]
+test/unit_test/api/db/services/test_grounding_table_glue.py ............ [ 47%]
+.......                                                                  [ 47%]
+test/unit_test/api/db/services/test_grounding_waves_inv231.py .......... [ 48%]
+..............                                                           [ 48%]
+test/unit_test/api/db/services/test_group_grounder_specs.py ............ [ 49%]
+..                                                                       [ 49%]
+test/unit_test/api/db/services/test_group_members_hydrate.py ........... [ 50%]
+                                                                         [ 50%]
+test/unit_test/api/db/services/test_llm_setting_penalties_round3.py .... [ 50%]
+.......                                                                  [ 50%]
+test/unit_test/api/db/services/test_markup_scoring.py .....              [ 51%]
+test/unit_test/api/db/services/test_mixed_evidence_grounding.py ........ [ 51%]
+........................................................................ [ 55%]
+.......                                                                  [ 56%]
+test/unit_test/api/db/services/test_normalize_markdown_structure.py .... [ 56%]
+..................                                                       [ 57%]
+test/unit_test/api/db/services/test_rc144_answer_sites.py .......        [ 57%]
+test/unit_test/api/db/services/test_rc209_answer_tail.py ......          [ 58%]
+test/unit_test/api/db/services/test_rc230_revision_stream.py ........... [ 58%]
+...                                                                      [ 58%]
+test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py ....... [ 59%]
+......................                                                   [ 60%]
+test/unit_test/api/db/services/test_region_budget_allocation.py ........ [ 61%]
+..                                                                       [ 61%]
+test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py ..... [ 61%]
+.............................                                            [ 63%]
+test/unit_test/api/db/services/test_vision_frame_reader_inv208.py ...... [ 63%]
+..............                                                           [ 64%]
+test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py ... [ 64%]
+.........                                                                [ 64%]
+test/unit_test/common/test_text_repetition_rc144.py ............         [ 65%]
+test/unit_test/common/test_think_stream_parser.py .                      [ 65%]
+test/unit_test/rag/graphrag/test_availability_probe_prompt.py ..         [ 65%]
+test/unit_test/rag/graphrag/test_community_report_refresh.py ...         [ 65%]
+test/unit_test/rag/graphrag/test_durable_cancel.py .......               [ 66%]
+test/unit_test/rag/graphrag/test_extraction_performance_slice.py ....... [ 66%]
+.........                                                                [ 67%]
+test/unit_test/rag/graphrag/test_extractor_reliability.py .............. [ 68%]
+..........................................                               [ 70%]
+test/unit_test/rag/graphrag/test_lock_lease.py ......                    [ 70%]
+test/unit_test/rag/graphrag/test_split_oversized_chunks.py .....         [ 71%]
+test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py ........... [ 71%]
+........................                                                 [ 73%]
+test/unit_test/rag/nlp/test_group_collapse.py ................           [ 73%]
+test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py . [ 74%]
+........................................................................ [ 78%]
+........................................................................ [ 82%]
+...............                                                          [ 83%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py . [ 83%]
+........................................................................ [ 87%]
+...................                                                      [ 88%]
+test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py ..... [ 88%]
+.........................                                                [ 90%]
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py . [ 90%]
+...FF..                                                                  [ 90%]
+test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py ....... [ 90%]
+...................................................................      [ 94%]
+test/unit_test/rag/test_visual_graph_harvest.py ...                      [ 94%]
+test/unit_test/rag/utils/test_navigation_kind.py .................       [ 95%]
+test/unit_test/rag/utils/test_symbol_case_insensitivity.py .....         [ 96%]
+test/unit_test/rag/utils/test_symbol_lexicon.py ........................ [ 97%]
+............................................                             [100%]
+
+=================================== FAILURES ===================================
+_______________ test_chunk_api_create_encodes_the_canonical_row ________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:177: in test_chunk_api_create_encodes_the_canonical_row
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+____ test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update _____
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:186: in test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_create_encodes_the_canonical_row
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+================== 2 failed, 1752 passed in 83.53s (0:01:23) ===================
