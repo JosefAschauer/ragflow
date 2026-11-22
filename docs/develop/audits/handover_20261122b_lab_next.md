@@ -32,4 +32,14 @@ Go `ff186c5e`, and the web runs `dist-5262982b4`. This session is the only write
 
 ## Observation (carried)
 
-31 `artifact_enrichment` task rows sit at progress -1. They are not running, and their cause was not checked.
+31 `artifact_enrichment` task rows sit at progress -1, all in TCM KB `415b04a6…` (created 11-07, last update 11-18).
+Checked 2026-11-22: this is by design, not a defect. Every row's message is `lane: capped (calls 0, …; candidates N,
+cap 0)`.
+- `fork_sidecar.enrichment_vlm_call_cap` is unset in the lab conf, so the default 0 applies
+  (`internal/server/config/fork_sidecar_config.go:30-34`).
+- A document with unsettled residual-VLM candidates therefore ends "lane: capped".
+- The sweep requeues these rows only when the configured cap rises above the cap they ran with (`cappedBelow`,
+  `internal/ingestion/forkrun/enrichment.go:686`).
+- Raising the cap starts paid VLM calls, so it needs the operator's OK (D6).
+
+The other 32 rows are at progress 1.
