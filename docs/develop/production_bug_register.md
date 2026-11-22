@@ -4376,11 +4376,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       - Fix direction (lab, with prod's D-design for the shared class): a GET's transient error must keep polling
         (for example a code-100 answer keeps the last data and the poll), pinned in the hook. The lab waits for prod's
         design so both sides bind the same cell.
-      - Lab fix committed 2026-11-22, ahead of prod's design (operator OK), not merged or deployed: branch
-        `lab/rc237-hook` (`3d6a09e48`, `164cef3b9`). Only code 0 and a refusal (102) are answers; any other failure
-        throws, so the query keeps its last answer and the poll, with `retry: false` (the request layer toasts each
-        failure). Pins P5b-P5e and W4b in `corpus-gaps.test.tsx` (26/26; P5b, P5c and W4b fail on the old hook).
-        sol r1: SHIP WITH FIXES, all Lows applied. Merge and deploy wait for prod's design to confirm the cell.
+      - **Lab: FIXED and deployed 2026-11-22** (merge `554587c6a`, web `dist-554587c6a`; Go unchanged). Prod's design
+        r2 (operator-ruled, prod `8765e3c64`) confirmed C-2 and added the error-state poll term (sol F6b, N3), now in
+        the lab too. Only code 0 and a refusal (102) are answers; any other failure throws and keeps the last answer
+        and the poll; code 100, 1999 and HTTP 5xx also poll with nothing cached, a 4xx does not; `retry: false`.
+        Record: `audits/rc237_hook_20261122/README.md` (pins, mutants, sol r1 + r2, recorded residuals F1/F2/F4).
 - **RC-238: WITHDRAWN 2026-11-21, not a defect.** Filed the same day from the RC-233 smoke setup as "a fork dataset
   update does not store `parser_config.symbol_domain`". The probe read the upstream `parser_config` field. A fork
   dataset exposes its config as `fork_parser_config`, and there the key is stored. On that throwaway dataset the Auto
