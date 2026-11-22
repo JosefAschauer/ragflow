@@ -1,0 +1,36 @@
+test_boxes_are_stored_by_page (test_pdf_text_layer.TextLayerTests.test_boxes_are_stored_by_page) ... ok
+test_char_outside_every_detection_is_kept (test_pdf_text_layer.TextLayerTests.test_char_outside_every_detection_is_kept) ... ok
+test_columns_and_heading_keep_their_words (test_pdf_text_layer.TextLayerTests.test_columns_and_heading_keep_their_words) ... ok
+test_cropbox_frame (test_pdf_text_layer.TextLayerTests.test_cropbox_frame) ... ok
+test_english_and_german_pages_take_the_same_branch (test_pdf_text_layer.TextLayerTests.test_english_and_german_pages_take_the_same_branch) ... ok
+test_every_char_lands_in_exactly_one_box (test_pdf_text_layer.TextLayerTests.test_every_char_lands_in_exactly_one_box) ... ok
+test_fill_alpha_zero_text_is_hidden (test_pdf_text_layer.TextLayerTests.test_fill_alpha_zero_text_is_hidden) ... ok
+test_full_page_inline_image_after_text_hides_it (test_pdf_text_layer.TextLayerTests.test_full_page_inline_image_after_text_hides_it) ... ok
+test_garbled_box_is_recognised_from_the_crop (test_pdf_text_layer.TextLayerTests.test_garbled_box_is_recognised_from_the_crop) ... ok
+test_hidden_layer_the_recogniser_cannot_spell_is_kept (test_pdf_text_layer.TextLayerTests.test_hidden_layer_the_recogniser_cannot_spell_is_kept) ... ok
+test_imagemask_false_scan_is_opaque (test_pdf_text_layer.TextLayerTests.test_imagemask_false_scan_is_opaque) ... ok
+test_invisible_layer_counted_by_glyphs_not_operators (test_pdf_text_layer.TextLayerTests.test_invisible_layer_counted_by_glyphs_not_operators) ... ok
+test_landscape_page_reads_its_text (test_pdf_text_layer.TextLayerTests.test_landscape_page_reads_its_text) ... ok
+test_nested_forms_are_walked_and_too_deep_is_unmeasured (test_pdf_text_layer.TextLayerTests.test_nested_forms_are_walked_and_too_deep_is_unmeasured) ... ok
+test_page_from_reads_the_right_pypdf_page (test_pdf_text_layer.TextLayerTests.test_page_from_reads_the_right_pypdf_page) ... ok
+test_page_without_chars_is_ocr (test_pdf_text_layer.TextLayerTests.test_page_without_chars_is_ocr) ... ok
+test_raster_text_on_a_text_page_is_recognised_once (test_pdf_text_layer.TextLayerTests.test_raster_text_on_a_text_page_is_recognised_once) ... ok
+test_reading_order_beats_stream_order (test_pdf_text_layer.TextLayerTests.test_reading_order_beats_stream_order) ... ok
+test_render_mode_7_is_hidden (test_pdf_text_layer.TextLayerTests.test_render_mode_7_is_hidden) ... ok
+test_rotated_raster_is_ocr (test_pdf_text_layer.TextLayerTests.test_rotated_raster_is_ocr) ... ok
+test_rotated_text_reads_as_one_line_in_its_direction (test_pdf_text_layer.TextLayerTests.test_rotated_text_reads_as_one_line_in_its_direction) ... ok
+test_rotation_wins_over_the_keep_rule (test_pdf_text_layer.TextLayerTests.test_rotation_wins_over_the_keep_rule) ... ok
+test_scan_strips_sum_their_coverage (test_pdf_text_layer.TextLayerTests.test_scan_strips_sum_their_coverage) ... ok
+test_short_native_line_is_not_read_twice (test_pdf_text_layer.TextLayerTests.test_short_native_line_is_not_read_twice) ... ok
+test_small_inline_logo_hides_nothing (test_pdf_text_layer.TextLayerTests.test_small_inline_logo_hides_nothing) ... ok
+test_text_painted_under_a_scan_is_ocr (test_pdf_text_layer.TextLayerTests.test_text_painted_under_a_scan_is_ocr) ... ok
+test_tracked_caption_keeps_its_words_whole (test_pdf_text_layer.TextLayerTests.test_tracked_caption_keeps_its_words_whole) ... ok
+test_translucent_watermark_hides_nothing (test_pdf_text_layer.TextLayerTests.test_translucent_watermark_hides_nothing) ... ok
+test_typeset_page_is_text (test_pdf_text_layer.TextLayerTests.test_typeset_page_is_text) ... ok
+test_typeset_text_over_a_page_master_is_text (test_pdf_text_layer.TextLayerTests.test_typeset_text_over_a_page_master_is_text) ... ok
+test_unreadable_stream_is_ocr (test_pdf_text_layer.TextLayerTests.test_unreadable_stream_is_ocr) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 38.846s
+
+OK

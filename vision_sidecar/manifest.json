@@ -884,9 +884,9 @@
       "sha256": "27738cd5bb8d506e53103637ede64ce269de587c5810f671381647d8b25d9966"
     },
     "api/apps/restful_apis/coverage_api.py": {
-      "bytes": 12176,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "333bb915bb0ca15856cb21cabbb079995007ff0aada13dd88ede4305c6e4e844"
+      "bytes": 20589,
+      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
+      "sha256": "c9bcb2359823166c762ef72ba69a1607f5922d2f71ea230106e9a7ad11f404dc"
     },
     "api/apps/restful_apis/dataset_api.py": {
       "bytes": 61244,
@@ -1487,9 +1487,9 @@
       "sha256": "f2b27de27a03e1edb31a6e12c08265783518937dbe9298eeffc26c4fd5d6f5d2"
     },
     "api/db/services/vision_pipeline.py": {
-      "bytes": 263229,
-      "commit": "3aad236e8a8ac00a1caf285d2b42f11b8c697169",
-      "sha256": "11025f84895066b47446bde49ba1230166479b4fb9628389eb64020880d090dd"
+      "bytes": 263470,
+      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
+      "sha256": "b772f14da6b651747a60c542411bed3d8b753c29e8196fced9a8004f561fca5a"
     },
     "api/db/services/vision_toggles.py": {
       "bytes": 4823,
@@ -3964,9 +3964,9 @@
       "sha256": "b5799da3f2c76029c0d6804623acb4ac48be77f4574a9c37416ef0a8424997cd"
     },
     "rag/utils/corpus_coverage.py": {
-      "bytes": 5576,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "efb4807a5c8789e79a72eb525f84b249ec3844c9ee8def6788b437a28493348f"
+      "bytes": 5545,
+      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
+      "sha256": "8b31bab5f466ebf072516007f563d2dca6781351ae48d0f929d26b475763496d"
     },
     "rag/utils/dataset_language.py": {
       "bytes": 1913,
@@ -4592,6 +4592,11 @@
       "bytes": 4850,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f166aad60dcf2a4ca9056258661ffacdf4a447c4a3f27bdd500fca9c45ca6f56"
+    },
+    "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": {
+      "bytes": 35434,
+      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
+      "sha256": "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"
     },
     "test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py": {
       "bytes": 6594,

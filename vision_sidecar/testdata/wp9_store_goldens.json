@@ -765,7 +765,7 @@
      "astrology"
     ],
     "map": null,
-    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['astrology', 'music', 'tcm']"
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['astrology', 'music', 'tcm']"
    },
    {
     "name": "resolved but not available",
@@ -776,7 +776,7 @@
      "tcm"
     ],
     "map": null,
-    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['tcm']"
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['tcm']"
    },
    {
     "name": "several",
@@ -797,7 +797,7 @@
     "domains": null,
     "available": [],
     "map": null,
-    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: []"
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: []"
    },
    {
     "name": "names needing repr escapes",
@@ -808,7 +808,7 @@
      "é"
     ],
     "map": null,
-    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the dataset after a map, or apply a 'domain' meta field. Available maps: ['a\\\\b', \"it's\", 'é']"
+    "reason": "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['a\\\\b', \"it's\", 'é']"
    }
   ]
  },

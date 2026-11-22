@@ -1,0 +1,2 @@
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_create_encodes_the_canonical_row
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update

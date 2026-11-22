@@ -209,7 +209,8 @@ def vendored(rel, name):
 
 class CopyDriftTests(unittest.TestCase):
     """fork_eval_copy.py lives outside the vendor tree, so the manifest cannot hold it: these digests are its record
-    (sha256 of ast.get_source_segment of each vendored function at fork 22bb64331)."""
+    (sha256 of ast.get_source_segment of each vendored function; evaluation_api at fork 22bb64331, coverage_api at
+    fork 1a9bd5660, where both functions are unchanged since 22bb64331)."""
 
     REVIEWED = {
         (ph.EVALUATION_API, "_gold_citations"): "4e1b54720be77f440707b73b0375760b618bfe4a86c2e4338f00874c8f13d822",

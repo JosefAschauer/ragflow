@@ -76,8 +76,8 @@ def select_symbol_map(domains: set[str] | None, available: dict[str, Path]) -> t
     if not candidates:
         return None, (
             "No symbol map resolves for this dataset. Set the dataset's "
-            "parser_config.symbol_domain, name the dataset after a map, or "
-            f"apply a 'domain' meta field. Available maps: {sorted(available)}"
+            "parser_config.symbol_domain or apply a 'domain' meta field. "
+            f"Available maps: {sorted(available)}"
         )
     return None, f"Dataset resolves multiple symbol domains {candidates}; pass an explicit symbol_map."
 

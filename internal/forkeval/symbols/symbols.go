@@ -155,8 +155,8 @@ func Select(domains []string, available []string) (string, string) {
 	case 0:
 		sortedAvailable := append([]string(nil), available...)
 		sort.Strings(sortedAvailable)
-		return "", "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain, name the " +
-			"dataset after a map, or apply a 'domain' meta field. Available maps: " + reprList(sortedAvailable)
+		return "", "No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a " +
+			"'domain' meta field. Available maps: " + reprList(sortedAvailable)
 	}
 	return "", "Dataset resolves multiple symbol domains " + reprList(candidates) + "; pass an explicit symbol_map."
 }

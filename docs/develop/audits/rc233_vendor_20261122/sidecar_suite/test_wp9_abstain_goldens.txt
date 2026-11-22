@@ -1,0 +1,11 @@
+test_the_generator_prints_the_committed_golden (test_wp9_abstain_goldens.CommandGoldenTests.test_the_generator_prints_the_committed_golden) ... ok
+test_every_cell_has_both_forms (test_wp9_abstain_goldens.IndentGoldenTests.test_every_cell_has_both_forms) ... ok
+test_the_generator_prints_the_committed_golden (test_wp9_abstain_goldens.IndentGoldenTests.test_the_generator_prints_the_committed_golden) ... ok
+test_fix_and_parity_cells_both_present (test_wp9_abstain_goldens.MergeGoldenTests.test_fix_and_parity_cells_both_present) ... ok
+test_the_generator_prints_the_committed_golden (test_wp9_abstain_goldens.MergeGoldenTests.test_the_generator_prints_the_committed_golden) ... ok
+test_the_generator_prints_the_committed_golden (test_wp9_abstain_goldens.WriteGoldenTests.test_the_generator_prints_the_committed_golden) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 23.000s
+
+OK

@@ -28,6 +28,9 @@ RC232A_COMMIT = "606afdaa50519b5bdaa0de0412812e797a1ad30c"
 # RC-230 (fork invariant 253): a revisable turn sends only the finished answer, which speaks the revised text
 # (audits/rc230_vendor_20261122/)
 RC230_COMMIT = "ef1a26db7a9f6a52d089663ecbbccdb000a706ce"
+# RC-233/237 (fork invariant 254): coverage Auto answers its own map, and a detection read error is not "no domain"
+# (audits/rc233_vendor_20261122/)
+RC233_COMMIT = "1a9bd566059e693e39d30039947715589cc2b506"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -159,7 +162,7 @@ class VendorTests(unittest.TestCase):
         "api/db/services/section_evidence.py": (
             RC144_COMMIT, "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"),
         "api/db/services/vision_pipeline.py": (
-            RC224_COMMIT, "11025f84895066b47446bde49ba1230166479b4fb9628389eb64020880d090dd"),
+            RC233_COMMIT, "b772f14da6b651747a60c542411bed3d8b753c29e8196fced9a8004f561fca5a"),
         "common/llm_call_kind.py": (
             RC144_COMMIT, "629826c848c4b4c9ad329c295b34798210326de168c8c8a2d73cd756b35b6d6e"),
         "common/text_repetition.py": (
@@ -309,6 +312,12 @@ class VendorTests(unittest.TestCase):
             RC230_COMMIT, "05820147de56dc79b8d765b722dce8380636d6e69f96af60d4421502660a8e03"),
         "test/unit_test/api/db/services/test_rc230_revision_stream.py": (
             RC230_COMMIT, "2560e27b876116b02d11f24342cdb20f95d4effdd0e9c4811087472f35b9d924"),
+        "api/apps/restful_apis/coverage_api.py": (
+            RC233_COMMIT, "c9bcb2359823166c762ef72ba69a1607f5922d2f71ea230106e9a7ad11f404dc"),
+        "rag/utils/corpus_coverage.py": (
+            RC233_COMMIT, "8b31bab5f466ebf072516007f563d2dca6781351ae48d0f929d26b475763496d"),
+        "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": (
+            RC233_COMMIT, "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
