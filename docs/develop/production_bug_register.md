@@ -3982,9 +3982,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Failure scenario: with `answer_revision_enabled`, the stream client receives the unrevised answer with no
     notice, while the web client shows the revised one.
   - Fix direction (needs its own design): suppress the live stream (finished-events shape) when revision is enabled.
-  - Production status: FIXED in code 2026-11-22, not live: fork `ef1a26db7`, invariant 253 (U1-U3, D-1 (a)). The
-    `ragflow_test` restart awaits the operator's OK. Lab: FIXED and DEPLOYED 2026-11-22 (see the "Lab vendored" line
-    below).
+  - Production status: **FIXED and LIVE 2026-11-22**, fork `ef1a26db7`, invariant 253 (U1-U3, D-1 (a)).
+    - `ragflow_test` was restarted at 13:06Z on the operator's OK. The container's md5 equals the repo's; healthz 200;
+      the executors run.
+    - A read-only smoke shows the U2 disjunct in the live `async_chat`. Revision is on for 0 of 22 dialogs, so no live
+      stream changes today.
+    - Prod record: commit `3ff091a9c` (prod message).
+  - Lab: FIXED and DEPLOYED 2026-11-22 (see the "Lab vendored" line below).
   - Ownership (confirmed by the operator 2026-11-21, prod message): prod writes the design (`openai_api.py`,
     `decorate_answer`), because the fix sits in prod code. Prod sends the design to the lab for review, and the lab
     vendors the fix. It is queued after RC-231.
@@ -4036,7 +4040,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Known lab limit (sol r1 F1, accepted design): with faithfulness and revision both on, a text-only stream turn
     makes one non-stream model call. A generation longer than the Go relay's silence bound ends `silent` and is not
     saved. The producer heartbeat of RC-243 is the remedy.
-  - RC-230 is CLOSED in the lab. Prod closes it at its restart.
+  - **RC-230 is CLOSED** in prod (live 2026-11-22 13:06Z) and in the lab.
 - **RC-231 (fork web, pre-existing, prod + lab, Low: the fork dataset forms and document dialogs show English labels
   in zh; found 2026-11-20 by the lab W6 f2 U2 locale scan):**
   - Where: lab `web/src/pages/dataset/setting/fork-profile/**` and `pages/dataset/dataset/fork-profile/**`; prod the
