@@ -1,0 +1,6 @@
+GET /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage null -> 200 {"code": 0, "data": {"auto_error": "lab refused fork_probe: probe workers not ready", "auto_ready": false, "status": "none"}, "message": "success"}
+GET /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage null -> 200 {"code": 0, "data": {"status": "none", "symbol_map": "music"}, "message": "success"}
+PASS 1 R3 Auto resolves music without a read-error answer {"status": "none", "symbol_map": "music"}
+POST /datasets/fb3d6b9e7c4811f1b87fb7e4956d8186/coverage {"symbol_map": "rc237ab-no-such-map"} -> 200 {"code": 102, "message": "Unknown symbol_map 'rc237ab-no-such-map'. Available: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"}
+PASS 2 R2 unknown map refusal unchanged 
+FAILS 0

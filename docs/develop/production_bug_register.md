@@ -4266,7 +4266,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     maps on a detached, single-flight path. RC-233's lab design adds such a path (`RefreshAsync`), which R2 could
     reuse.
   - Production status: open ((a) and (b)); approved 2026-11-21 as part of prod's RC-233 side.
-  - Lab: (a) and (b) open. (c) FIXED and DEPLOYED 2026-11-21.
+  - Lab (b): FIXED and DEPLOYED 2026-11-22. Merge `78b04158f`, binary `ff186c5e`, record
+    `audits/rc237ab_detect_read_20261122/`.
+    - `Detect` also returns its joined read errors. The domains are unchanged, so the wp9 goldens stay green.
+    - R2 Auto refuses "Symbol-domain detection could not read the dataset's settings or documents. Try again." and
+      starts no run. R3 Auto answers the same text with `auto_ready:false`, so the web keeps polling.
+    - A stored `parser_config` that cannot be parsed as a JSON object is permanent. Its text is "Symbol-domain
+      detection cannot read this dataset's parser_config: it cannot be parsed as a JSON object."; R3 answers it
+      without `auto_ready`.
+    - The eval runner keeps Detect's domains on a read error, as the fork's `run_evaluation` does.
+    - Pins S1-S4, H1-H5, J1; 11 mutants killed. Sol design and diff reviews: SHIP WITH FIXES, applied.
+    - Live: coverage smoke 2/2 on a healthy read; the read-failure answers are pin-verified only.
+    - Both texts were proposed to prod as the shared wording. The lab adopts prod's texts if prod picks others.
+  - Lab (a): open. The stale text is golden-pinned to the vendored `corpus_coverage.py`, so it lands after prod's
+    commit through a vendor bump and golden regeneration.
+  - Lab (c): FIXED and DEPLOYED 2026-11-21.
     - Merge `626bbd9e8`, binary `a47e41ef`, record `audits/rc237c_r2_maps_detach_20261121/`.
     - R2 now waits up to 30 s through `SymbolMapsCache.Await`, which joins the detached, single-flight fetch it shares
       with R3 (`RefreshAsync`; probe lifetime, `startup_budget`). A request's end never ends a probe call.
