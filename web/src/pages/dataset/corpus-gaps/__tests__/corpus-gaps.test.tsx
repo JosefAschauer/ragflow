@@ -321,6 +321,22 @@ describe('corpus gaps page', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('P5f: a 2xx with an unknown code is permanent and does not poll', async () => {
+    jest.useFakeTimers();
+    mockGet.mockResolvedValue({
+      data: { code: 101, message: 'bad argument' },
+      response: { status: 200 },
+    });
+    const client = renderPage();
+    await waitFor(() =>
+      expect(client.getQueryState(coverageKey(''))?.status).toBe('error'),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
   it('P6: renders the four buckets in order with the summary counts', async () => {
     mockGet.mockResolvedValue(answer(done));
     renderPage();
