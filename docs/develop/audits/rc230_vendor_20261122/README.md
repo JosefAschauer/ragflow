@@ -32,7 +32,7 @@ Register RC-230 "Lab". Prod committed U1-U3 in fork `ef1a26db7` (prod message, 2
 | `forktest.sh`, before (main checkout; 75 files) | 7 failed, 1620 passed | `forktest_before.txt` |
 | `forktest.sh`, after (worktree; 76 files) | 7 failed, 1634 passed; failure set identical | `forktest_after.txt`, `forktest_*.failed` |
 | The 8 `tests_required` files that import `api.apps`, with `--lab-services`, before and after | none can run in either run | `forktest_services_*.txt`, `forktest_sse_timeout_*.txt`, `services_collection_errors.txt` |
-| Sidecar lab-runtime suite (`rc144_lab_port_20261118/run_sidecar_wt.sh`, worktree) | see `sidecar_suite_summary.txt` | `sidecar_suite/` |
+| Sidecar lab-runtime suite (`rc144_lab_port_20261118/run_sidecar_wt.sh`, worktree) | 41 modules, counts identical to RC-232a's per module; only `test_q1e_window` fails (19, pre-existing) | `sidecar_suite/` |
 | pyright (lab config), worktree | 6 errors, 10 warnings; the same errors as RC-232a's worktree baseline (unresolved imports in untouched files) | `pyright.txt` |
 
 Notes on the rows:
