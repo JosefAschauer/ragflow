@@ -183,6 +183,72 @@ describe('corpus gaps page', () => {
     expect(runButton()).toHaveTextContent('Re-run');
   });
 
+  // RC-237 prod finding 4: a GET's transient error keeps polling with the
+  // last answer; a refusal ends the poll.
+  it('P5b: a code-100 read while running keeps the run and the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      .mockResolvedValueOnce({ data: { code: 100, message: 'db blip' } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(runButton()).toHaveTextContent('Probing… 3/10');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5c: a network failure while running keeps the run and the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      // request.ts errorHandler's answer to a failed fetch.
+      .mockResolvedValueOnce({ data: { code: 1999 } })
+      .mockResolvedValue(answer(done));
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(runButton()).toHaveTextContent('Probing… 3/10');
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(sections()).toHaveLength(4));
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it('P5d: a refusal (code 102) while running ends the poll', async () => {
+    jest.useFakeTimers();
+    mockGet
+      .mockResolvedValueOnce(
+        answer({ status: 'running', done: 3, total: 10, symbol_map: 'tcm' }),
+      )
+      .mockResolvedValue({ data: { code: 102, message: 'denied' } });
+    renderPage();
+    await waitFor(() => expect(runButton()).toHaveTextContent('Probing… 3/10'));
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await waitFor(() => expect(runButton()).toHaveTextContent('Run probe'));
+    await act(async () => {
+      jest.advanceTimersByTime(9000);
+    });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
   it('P6: renders the four buckets in order with the summary counts', async () => {
     mockGet.mockResolvedValue(answer(done));
     renderPage();

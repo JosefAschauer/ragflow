@@ -80,8 +80,14 @@ export function useCorpusCoverage(
         ? CoveragePollMs
         : false;
     },
+    // A refusal (code 102) is an answer: no run to show. Any other failure
+    // (a server exception's code 100, a network error) is transient: it
+    // throws, so the query keeps the last answer and, through it, the poll.
     queryFn: async () => {
       const { data } = await getCorpusCoverage(datasetId, symbolMap);
+      if (data?.code !== 0 && data?.code !== 102) {
+        throw new Error(data?.message ?? 'coverage read failed');
+      }
       return (data?.data ?? { status: 'none' }) as CoverageResult;
     },
   });
