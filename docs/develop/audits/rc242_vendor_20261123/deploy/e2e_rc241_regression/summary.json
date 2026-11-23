@@ -1,0 +1,44 @@
+{
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-23T10:34:16Z",
+ "cases": {
+  "B0": {
+   "stored": "false",
+   "status": 200,
+   "seconds": 46.8,
+   "stage2_claim_anchor_mode": [
+    [
+     "False"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-b0-1795430057\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-b0-1795430057\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-b0-1795430057.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"25bcbae094e1c66c311d4925de5db2bd9be5919a0b0d50856bc5c7516f869b17\", \"seconds\": 47.0}"
+  },
+  "S0": {
+   "stored": "\"false\"",
+   "status": 200,
+   "seconds": 38.9,
+   "stage2_claim_anchor_mode": [
+    [
+     "False"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-s0-1795430104\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-s0-1795430104\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-s0-1795430104.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"409755fdfea51e08e5fd7b3708234a5d91bc9f1bbb36a4d84ffec65538173715\", \"seconds\": 39.1}"
+  },
+  "B1": {
+   "stored": "true",
+   "status": 200,
+   "seconds": 39.4,
+   "stage2_claim_anchor_mode": [
+    [
+     "True"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-b1-1795430143\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-b1-1795430143\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-b1-1795430143.bodies.jsonl\", \"requests\": 6, \"hits\": 6, \"misses\": 0, \"statuses\": {\"200\": 6}, \"kinds\": {\"batch\": 6}, \"distinct_hashes\": 6, \"multiset_sha256\": \"8409f15433a7ac33d1710208c98a3de51c61c5c32d443a5bc3000f7db83c34ef\", \"seconds\": 39.6}"
+  }
+ },
+ "restored": "false",
+ "ended": "2026-11-23T10:36:23Z"
+}

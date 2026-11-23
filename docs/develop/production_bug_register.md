@@ -4528,7 +4528,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Vendor scope: `rag/utils/tts_cache.py`, `api/db/services/dialog_service.py`, `agent/canvas.py`, five test stubs
       (`test_canvas_at_split`, `test_canvas_batch_readiness`, `test_canvas_session_reset`,
       `test_graph_load_missing_path`, `test_gaussdb_dialog_sql`) and the new `test_rc242_tts_sentences.py`.
-  - Lab: vendor in progress (2026-11-23, branch `lab/rc242-vendor`). Lab runtime reach: none. The Go fork-chat route
+  - Lab: **FIXED and DEPLOYED 2026-11-23** (merge `548b47c79`, vendor of fork `e71a89ee4`; record
+    `audits/rc242_vendor_20261123/README.md`). forktest +20 pins, failure set unchanged; sidecar suite counts equal to
+    RC-241's; sol r1 SHIP (F1 filed as RC-250); the RC-241 stub turns after the deploy are unchanged (B0/S0 `False`,
+    B1 `True`). Lab runtime reach: none. The Go fork-chat route
     refuses TTS (`internal/service/chat_fork.go:351`, `RefuseTTS`), and agents are Go-owned
     (`internal/agent/component/message.go:296` sends the whole rendered text; no length cut in
     `internal/agent/audio/`).

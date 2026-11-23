@@ -79,4 +79,27 @@ sol r1 (`review_sol_r1.md`, Codex gpt-6.2-sol): SHIP. Impact checked with the `c
 
 ## Deploy
 
-DEPLOY
+2026-11-23 10:33Z.
+
+- Preflight at 10:33:30Z: 0 active `ingestion_task` rows (COMPLETED 142, FAILED 14, STOPPED 4). `task` rows below 1:
+  31 `artifact_enrichment` at progress -1 (failed, not running) and the 3 idle `visual_graph_due` markers.
+- Merge `548b47c79` into the main checkout (10:33:36Z), then at once api, ingestor and admin recreated with
+  `docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --no-deps --pull never --force-recreate`
+  (started by 10:33:45Z). No Go change, so no binary build.
+- In each container: binary sha256 `11955eef73b0e680` (equal to the host build), `/sidecar/manifest.json` sha256 equal
+  to the repo's (`a936171684021883`), `vendor_tool.py verify` → verified, 1371 files, 0 restarts.
+- Regression, RC-241 stub turns (`e2e_rc241.py` → `deploy/e2e_rc241_regression/`): B0 `False`, S0 `False`, B1 `True`,
+  as after RC-241; all three http 200, api `fork answer turn` outcome `final`; the stored value restored to bool
+  `false`. These turns run the changed `async_chat` with `tts_mdl` None.
+- Retrieval smoke 3/3 (Psychology, music, TCM): http 200, code 0, 30 chunks each (`deploy/retrieval_smoke.txt`).
+- Logs since the recreate (`deploy/logs_*.txt`): api 69, ingestor 53, admin 41 lines; 0 `byte drift|traceback|panic`,
+  0 error lines.
+- Rollback: revert the merge and recreate the three services the same way.
+
+## Gaps
+
+- G1: the 8 `api.apps` files of `tests_required` cannot run in the forktest harness (RC-142 class), as in RC-230/241.
+- G2: the TTS paths themselves are not exercised in the lab (no runtime reach, above); the fork's 20 pins and 11
+  mutants (prod record `cd5016da2`) cover them. The lab runs RC-242 ahead of prod's runtime until prod's `ragflow_test`
+  restart.
+- G3: RC-250 (sol r1 F1) is filed, not fixed.
