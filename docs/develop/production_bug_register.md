@@ -4515,7 +4515,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: **FIXED in code 2026-11-23**, fork `e71a89ee4` (invariant 257). Not live: the `ragflow_test`
     restart awaits the operator's OK.
     - Design `ed1399553`/`d4032799f` (sol r1 BLOCK, r2 APPROVE WITH CHANGES); code sol APPROVE; 20 pins
-      (`test_rc242_tts_sentences.py`), 9 mutants killed, surrounding set 213, full gate EXIT=0.
+      (`test_rc242_tts_sentences.py`), 11 mutants killed (P1, P5, P8 run after the commit; record `cd5016da2`),
+      surrounding set 213, full gate EXIT=0. A piece that normalizes to empty at the provider is unreachable in prod
+      (`##N$$` comes only from `use_sql`, which makes no TTS call). Lab: no Go code emits `##N$$` into an answer, and
+      no lab answer reaches the vendored Python TTS (see "Lab").
     - `tts_cache.py`: `TTS_SENTENCE_END`, `split_tts_sentences`, `synthesize_text`. `clean_tts_text` (dialog_service
       and canvas) has no cap and keeps line breaks; `tts()` and `Canvas.tts` call `synthesize_text`;
       `dialog_service` gains `_tts_async` and all ten tts sites are `await _tts_async(...)`.
