@@ -256,14 +256,18 @@ def read_secret(path):
 
 def go_rows(connection, statements):
     """The dialog's kb rows as Go's route reads them (internal/forkquery/route/store.go knowledgebases: the
-    knowledgebase columns plus fork_dataset_profile.parser_config) and the TCM chat instance's base URL."""
+    knowledgebase columns plus fork_dataset_profile.parser_config), the dialog's refusal-gating column texts as Go's
+    dialog read returns them (the answer frame's `dialog_columns`) and the TCM chat instance's base URL."""
     def select(sql, params):
         statements.append(sql)
         with connection.cursor() as cursor:
             cursor.execute(sql, params)
             return cursor.fetchall()
-    (kb_json,), = select("SELECT kb_ids FROM dialog WHERE id = %s", (DIALOG_ID,))
-    kb_ids = sorted(json.loads(kb_json))
+    names = ("prompt_config", "llm_setting", "meta_data_filter", "kb_ids")
+    (texts,) = select("SELECT prompt_config, llm_setting, meta_data_filter, kb_ids FROM dialog WHERE id = %s",
+                      (DIALOG_ID,))
+    columns = dict(zip(names, texts))
+    kb_ids = sorted(json.loads(columns["kb_ids"]))
     rows = select("SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, "
                   "k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p "
                   "ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id" % ",".join(["%s"] * len(kb_ids)), kb_ids)
@@ -278,7 +282,7 @@ def go_rows(connection, statements):
     base = json.loads(extra or "{}").get("base_url")
     if not base:
         raise SystemExit("the TCM chat instance has no base_url")
-    return kbs, base
+    return kbs, columns, base
 
 
 # ---------------------------------------------------------------- stand-in (item 3)
@@ -1309,11 +1313,13 @@ def run(args):
     go_statements = []
     connection = db_connect(password)
     try:
-        kbs, tcm_base = go_rows(connection, go_statements)
+        kbs, dialog_columns, tcm_base = go_rows(connection, go_statements)
     finally:
         connection.close()
     chat_endpoint = paid_endpoint(tcm_base) if paid else ("127.0.0.1", STUB_PORT)
     turns = turns_of(cases, kbs, tuple(args.non_stream.split(",")) if args.non_stream else (), only)
+    for spec in turns:
+        spec["turn"]["dialog_columns"] = dialog_columns
     prefix = "paid_" if paid else "step0_"
     # Before the first turn: the worker does not exist yet.
     records = [probe("egress_before", mode=args.mode)]

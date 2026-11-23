@@ -4065,3 +4065,19 @@ Record: `audits/rc209_232a_vendor_20261121/` (design, sol review, forktest befor
 - Known edge (sol r1 F1, Low, not fixed): `answer_tail` repeats notice text already in `answer`, so a streaming final
   within a few hundred bytes of the worker's event cap (`MAX_EVENT`, 16 MiB) now exceeds it and ends as a boundary.
 - On a re-vendor or whole-tree update, keep these 11 files at `606afdaa5` or later.
+
+## L80 — The fork chat turn runs on the dialog columns Go checked (register RC-250, 2026-11-23)
+
+Record: `audits/rc250_dialog_snapshot_20261123/` (enumeration, design, sol reviews, implementation evidence).
+
+- Go's refusal read of the dialog in `ChatCompletions` is `ChatSessionDAO.GetDialogWithColumnTexts`: one SELECT of
+  `dialog.*` plus the text of `prompt_config`, `llm_setting`, `meta_data_filter` and `kb_ids` (`dao.DialogColumnTexts`,
+  nil for SQL NULL). The other `GetDialogByID` callers are unchanged.
+- The answer frame carries them as the top-level key `dialog_columns` (`forkanswer.AnswerFrame.DialogColumns`, each a
+  JSON string or null). The sidecar's `read_dialog_columns` checks the key set (`envelope_fields`) and the value types
+  (`dialog_columns`); `run_turn` sets the four columns on the dialog it loads with the fork model's own
+  `python_value`, before the `llm_id` default and `merge_generation_config`.
+- Keep it on any upstream change of the chat completion read or the frame: a refusal Go checks must be decided on the
+  values the worker serves. Shared golden `vision_sidecar/testdata/answer_dialog_columns.json` (Go
+  `TestDialogColumnsGolden`, Python `DialogColumnsTests`, lab runtime `DialogColumnsDecodeTests`).
+- Go and the sidecar change the frame key set together: deploy the Go binary and the sidecar in one step.
