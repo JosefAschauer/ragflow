@@ -4685,7 +4685,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the operator 2026-11-23 (prod message):** `rag_agent`'s rule is the single predicate: the body `reasoning` key wins
     when present, else the dialog's `prompt_config.reasoning`; falsy or `"0"` (stripped, `str()`) is off. Prod fix
     queued after RC-244: one shared helper used at `rag_agent` `:5427`, `async_chat` `:1565` and `:1897`; the lab may
-    build on the contract and vendors the fork commit when prod reports it. Lab: open.
+    build on the contract and vendors the fork commit when prod reports it. Prod confirmed that the helper treats a
+    body `"0"` as off, with its own pin (prod handover `d7c9cf367`). Lab: open.
   - Lab unit (with the vendor, one deploy): Go's refusal differs from the decided rule in one cell. It refuses a body
     `reasoning: "0"` (`chat_fork.go:371-375`, pin `chat_fork_test.go:549`; W0 v2 §6 chose this because today's
     `async_chat` treats `"0"` as on). Under the decided rule a body `"0"` is off, so Go serves it. The Go change must
