@@ -4592,6 +4592,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `rag/nlp/search.py` and the graphrag modules), so the lab's sidecar workers run it wherever they use those.
   - Production status: open, candidate. Lab: open, candidate; reach by code read (vendored fork-equal), not
     reproduced live. Lands in the lab through the vendor.
+  - **Update 2026-11-23 (prod message; proposed Low → Medium, operator to rule):** the effect is wider. The
+    `shutdown(wait=True)` on cancel joins the worker synchronously on the loop thread, so the whole event loop
+    freezes, not only the cancelled task.
+    - Evidence (prod, `dbe2cd77d`, `ragflow_test`, Python 3.13.11, the real function; not run against the live server
+      because that would freeze prod): a 2 s worker cancelled at 0.2 s completes the cancel 1.80 s later, and a 50 ms
+      ticker on the same loop sees a 1.80 s gap.
+    - Cancel sources in prod: a Quart client disconnect (`quart/asgi.py:49-59`), so any API handler awaiting
+      `thread_pool_exec` stalls the whole API process until the worker ends; the SSE relay's silence cancel
+      (`chat_api.py:219`); `wait_for` at 5 sites; about 60 gather-then-cancel sibling sites in the executors. The
+      `@timeout` decorator is inert in prod (`ENABLE_TIMEOUT_ASSERTION` unset).
+    - Fix direction (prod design r0, fork `e8af6841a`, `rc244_design_20261123.md`, in sol r1): drain on cancel. The
+      cancelled await waits for its worker with `asyncio.wait` (the loop keeps running), then re-raises the first
+      `CancelledError`. Both directions above are rejected: `shutdown(wait=False)` or prompt release would run the
+      caller's cleanup while the worker still runs (lifting the SSRF `pin_dns_global` around MCP `get_tools` at a time
+      the client controls, releasing the Redis nav lock in `delete_nav_node`, freeing limiter slots, closing images
+      under their readers); a process-level pool brings back the Python 3.13 singleton deadlock.
+    - D-1 (operator): this inverts the pin wording above ("a cancelled await returns before its worker ends"): the
+      task is still held until its worker ends; the loop is not.
+    - Lab reach (code read 2026-11-23): Go serves HTTP, so the Quart disconnect and the fork relay cancel do not exist
+      in the lab. The sidecar runs each turn on its own loop (`canonical_answer.py` `TurnTasks`, `drain`); the
+      vendored `wait_for` and gather-then-cancel sites run there, so a freeze stalls that sidecar turn (including its
+      `alive` reports to the Go relay), not the Go API. Lands through the vendor of `common/misc_utils.py`.
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
   ragflow_p1 session 2026-11-22):**
   - Bug: two gate blocks failed while the code was correct.
