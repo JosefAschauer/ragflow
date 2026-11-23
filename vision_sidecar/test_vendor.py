@@ -40,6 +40,9 @@ RC241_COMMIT = "c6a22f151ea84ff38d178b6947ac28a3a8424ec5"
 # RC-242 (fork invariant 257): TTS speaks the whole text sentence by sentence, off the event loop
 # (audits/rc242_vendor_20261123/)
 RC242_COMMIT = "e71a89ee4c92a30d4ff5c895117e19600c70b34c"
+# RC-243 (fork invariant 258): a provider stream read inside a non-stream call reports liveness per chunk, and tool
+# rounds per reply and tool batch (audits/rc243_vendor_20261123/)
+RC243_COMMIT = "c3b07bc96a6d48c6cf5d088002d634dced37f379"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -179,8 +182,6 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "d910ecb7ba1facbb9d5e2e5b727e1658899f6c2b41a82b2e48f452859100d850"),
         "common/token_utils.py": (
             RC144_COMMIT, "a9d361b6f0438bb499e2f50aac7c1cadc0e657f40efc20dbb803845152c417f4"),
-        "rag/llm/chat_model.py": (
-            RC211_COMMIT, "53625afa0a5c50491d5324c399c757c483ca859a105a2c1c479e984257241c31"),
         "rag/prompts/grounder_unit_locator.md": (
             RC144_COMMIT, "4fc51ed8bcdc3a1576dc7572167c97d03cea5411753df7e38795959a31c6bb8f"),
         "rag/prompts/prior_section_unit_header.md": (
@@ -346,6 +347,10 @@ class VendorTests(unittest.TestCase):
             RC242_COMMIT, "faeaa2ac6fc68390a47cd16bcc271913360b1b8d5dfa856f658e85aada393e12"),
         "test/unit_test/api/db/services/test_rc242_tts_sentences.py": (
             RC242_COMMIT, "f5db337c2e747bf1a805dd1075873cc16c8310006da3f295ea1aad70b4a05c22"),
+        "rag/llm/chat_model.py": (
+            RC243_COMMIT, "3888a8fc2e48ecd240233a69bfc294bf35d8c6f39d854c9efd6e58d7261b1780"),
+        "test/unit_test/rag/llm/test_rc243_guarded_liveness.py": (
+            RC243_COMMIT, "aaf1790523f608648ba7be401039eda49a15e799f7c9b6a58b0bf5e75229eca4"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

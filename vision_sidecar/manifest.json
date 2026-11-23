@@ -3200,9 +3200,9 @@
       "sha256": "0ef805440a17558f2087ab9d7864a2e4eafa68f3920bbc15c8cd3db46109ce8d"
     },
     "rag/llm/chat_model.py": {
-      "bytes": 158195,
-      "commit": "1d2360ebc3b3f99389038d5a1dae4fc1cb107f96",
-      "sha256": "53625afa0a5c50491d5324c399c757c483ca859a105a2c1c479e984257241c31"
+      "bytes": 159084,
+      "commit": "c3b07bc96a6d48c6cf5d088002d634dced37f379",
+      "sha256": "3888a8fc2e48ecd240233a69bfc294bf35d8c6f39d854c9efd6e58d7261b1780"
     },
     "rag/llm/cv_model.py": {
       "bytes": 63847,
@@ -6304,6 +6304,11 @@
       "bytes": 3446,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "2339a6839cc532fb89e23bc818c9aefdb51ff44529d3aff5995610852f092d64"
+    },
+    "test/unit_test/rag/llm/test_rc243_guarded_liveness.py": {
+      "bytes": 12219,
+      "commit": "c3b07bc96a6d48c6cf5d088002d634dced37f379",
+      "sha256": "aaf1790523f608648ba7be401039eda49a15e799f7c9b6a58b0bf5e75229eca4"
     },
     "test/unit_test/rag/llm/test_rerank_gpustack.py": {
       "bytes": 1873,

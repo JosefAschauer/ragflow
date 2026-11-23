@@ -1,0 +1,39 @@
+test_a_batch_rule_fails_every_script_request (test_chat_stub.StubTests.test_a_batch_rule_fails_every_script_request) ... ok
+test_a_body_line_is_one_strict_utf8_line (test_chat_stub.StubTests.test_a_body_line_is_one_strict_utf8_line) ... ok
+test_a_bool_reply_rule_is_refused_at_begin (test_chat_stub.StubTests.test_a_bool_reply_rule_is_refused_at_begin) ... ok
+test_a_keyed_answer_wins_over_the_unkeyed_one_and_plain_text_locators_count (test_chat_stub.StubTests.test_a_keyed_answer_wins_over_the_unkeyed_one_and_plain_text_locators_count) ... ok
+test_a_long_unbroken_text_streams_in_lines_under_go_scanner_cap (test_chat_stub.StubTests.test_a_long_unbroken_text_streams_in_lines_under_go_scanner_cap) ... ok
+test_a_malformed_adjudication_answer_is_refused_at_begin (test_chat_stub.StubTests.test_a_malformed_adjudication_answer_is_refused_at_begin) ... ok
+test_a_malformed_script_is_refused_at_begin (test_chat_stub.StubTests.test_a_malformed_script_is_refused_at_begin) ... ok
+test_a_reply_rule_fails_only_that_reply (test_chat_stub.StubTests.test_a_reply_rule_fails_only_that_reply) ... ok
+test_a_request_outside_a_run_is_refused (test_chat_stub.StubTests.test_a_request_outside_a_run_is_refused) ... ok
+test_a_request_without_a_fixture_is_a_recorded_miss_and_fails (test_chat_stub.StubTests.test_a_request_without_a_fixture_is_a_recorded_miss_and_fails) ... ok
+test_a_rule_for_another_batch_leaves_this_one_alone (test_chat_stub.StubTests.test_a_rule_for_another_batch_leaves_this_one_alone) ... ok
+test_a_rule_reply_matches_by_type (test_chat_stub.StubTests.test_a_rule_reply_matches_by_type) ... ok
+test_adjudication_is_answered_by_its_member_ids_not_by_the_body (test_chat_stub.StubTests.test_adjudication_is_answered_by_its_member_ids_not_by_the_body) ... ok
+test_an_unanswered_adjudication_is_a_recorded_miss (test_chat_stub.StubTests.test_an_unanswered_adjudication_is_a_recorded_miss) ... ok
+test_every_run_records_the_full_bodies (test_chat_stub.StubTests.test_every_run_records_the_full_bodies) ... ok
+test_failure_rules_name_a_batch_or_the_levels_call (test_chat_stub.StubTests.test_failure_rules_name_a_batch_or_the_levels_call) ... ok
+test_failure_rules_name_one_candidate_or_every_adjudication (test_chat_stub.StubTests.test_failure_rules_name_one_candidate_or_every_adjudication) ... ok
+test_hash_ignores_key_order_and_whitespace_but_not_content (test_chat_stub.StubTests.test_hash_ignores_key_order_and_whitespace_but_not_content) ... ok
+test_hit_serves_the_scripted_answer (test_chat_stub.StubTests.test_hit_serves_the_scripted_answer) ... ok
+test_only_one_run_at_a_time (test_chat_stub.StubTests.test_only_one_run_at_a_time) ... ok
+test_record_mode_answers_and_harvests_the_full_body (test_chat_stub.StubTests.test_record_mode_answers_and_harvests_the_full_body) ... ok
+test_script_answers_by_the_first_matching_reply (test_chat_stub.StubTests.test_script_answers_by_the_first_matching_reply) ... ok
+test_script_falls_back_to_the_default_else_misses (test_chat_stub.StubTests.test_script_falls_back_to_the_default_else_misses) ... ok
+test_script_matches_list_content_text_parts (test_chat_stub.StubTests.test_script_matches_list_content_text_parts) ... ok
+test_script_matches_the_system_prompt_and_earlier_turns (test_chat_stub.StubTests.test_script_matches_the_system_prompt_and_earlier_turns) ... ok
+test_script_mode_answers_adjudications_from_adjudications (test_chat_stub.StubTests.test_script_mode_answers_adjudications_from_adjudications) ... ok
+test_script_reads_list_content_system_prompts_and_skips_non_dict_messages (test_chat_stub.StubTests.test_script_reads_list_content_system_prompts_and_skips_non_dict_messages) ... ok
+test_stream_errors_stay_json (test_chat_stub.StubTests.test_stream_errors_stay_json) ... ok
+test_stream_false_is_the_json_reply (test_chat_stub.StubTests.test_stream_false_is_the_json_reply) ... ok
+test_stream_keeps_every_character (test_chat_stub.StubTests.test_stream_keeps_every_character) ... ok
+test_stream_serves_a_strict_fixture_hit (test_chat_stub.StubTests.test_stream_serves_a_strict_fixture_hit) ... ok
+test_stream_streams_an_error_text_rule (test_chat_stub.StubTests.test_stream_streams_an_error_text_rule) ... ok
+test_stream_with_usage (test_chat_stub.StubTests.test_stream_with_usage) ... ok
+test_stream_without_stream_options_sends_no_usage (test_chat_stub.StubTests.test_stream_without_stream_options_sends_no_usage) ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 1.292s
+
+OK
