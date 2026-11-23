@@ -4678,7 +4678,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Evidence: verified from source by the lab; not run live.
   - Fix direction: one predicate. Either the fork's `async_chat` reads the same rule as `rag_agent` (prod decides the
     contract; the lab vendors it), or, if the union is the intended contract, Go's refusal checks the union.
-  - Production status: open, candidate (reported to the ragflow_p1 session). Lab: open, candidate.
+  - Production status: open, candidate; **confirmed by prod 2026-11-23** (`rag_agent` `:5427-5428` vs `async_chat`
+    `:1565`, `:1897`; `:1897` is the fork's follow-up retry check from `3a2738cca`). Contract decision with the
+    operator. Prod's recommendation: `rag_agent`'s rule as the single predicate (the body key wins when present;
+    falsy or `"0"` is off), which matches upstream 0.27.x (`:2035`) and the lab's Go refusal. Not to be built on until
+    prod confirms the decision. Lab: open, candidate.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
