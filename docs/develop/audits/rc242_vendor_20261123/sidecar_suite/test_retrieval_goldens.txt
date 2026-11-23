@@ -1,0 +1,18 @@
+test_case_names_are_unique (test_retrieval_goldens.CommittedGoldenTests.test_case_names_are_unique) ... ok
+test_committed_goldens_cover_the_required_rows (test_retrieval_goldens.CommittedGoldenTests.test_committed_goldens_cover_the_required_rows) ... ok
+test_dataset_rows_are_listed_in_primary_key_order (test_retrieval_goldens.CommittedGoldenTests.test_dataset_rows_are_listed_in_primary_key_order) ... ok
+test_empty_question_answers_before_later_checks (test_retrieval_goldens.CommittedGoldenTests.test_empty_question_answers_before_later_checks) ... ok
+test_every_reachable_lookup_error_site_is_pinned (test_retrieval_goldens.CommittedGoldenTests.test_every_reachable_lookup_error_site_is_pinned) ... ok
+test_exact_flags_and_notes (test_retrieval_goldens.CommittedGoldenTests.test_exact_flags_and_notes) ... ok
+test_fixture_copies_equal_the_inventory_probe_copies (test_retrieval_goldens.CommittedGoldenTests.test_fixture_copies_equal_the_inventory_probe_copies) ... skipped 'the audit directory is outside this checkout (lab mount)'
+test_fixture_copies_match_their_provenance (test_retrieval_goldens.CommittedGoldenTests.test_fixture_copies_match_their_provenance) ... ok
+test_list_vision_retrieval_id_answers_text_only (test_retrieval_goldens.CommittedGoldenTests.test_list_vision_retrieval_id_answers_text_only) ... ok
+test_no_unmapped_crossing (test_retrieval_goldens.CommittedGoldenTests.test_no_unmapped_crossing) ... ok
+test_vision_settings_are_the_primary_key_first_datasets (test_retrieval_goldens.CommittedGoldenTests.test_vision_settings_are_the_primary_key_first_datasets) ... ok
+test_visual_graph_goldens_pin_the_expansion_and_the_document_scope (test_retrieval_goldens.CommittedGoldenTests.test_visual_graph_goldens_pin_the_expansion_and_the_document_scope) ... ok
+test_goldens_are_what_the_vendored_route_answers (test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 46.504s
+
+OK (skipped=1)
