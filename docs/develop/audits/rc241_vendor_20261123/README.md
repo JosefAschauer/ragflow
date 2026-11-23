@@ -63,9 +63,11 @@ The value is restored to bool `false` afterwards.
 
 | Case | stored | before (`e2e_before/`) | after (`e2e_after/`) |
 |---|---|---|---|
-| B0 | `false` (bool) | `False` | E2E_B0 |
-| S0 | `"false"` (string) | **`True`** (RC-241 reproduced) | E2E_S0 |
-| B1 | `true` (bool) | `True` | E2E_B1 |
+| B0 | `false` (bool) | `False` | `False` |
+| S0 | `"false"` (string) | **`True`** (RC-241 reproduced) | **`False`** (fixed) |
+| B1 | `true` (bool) | `True` | `True` |
+
+All six turns: http 200, api `fork answer turn` outcome `final`. The stored value reads `false` (bool) after each run.
 
 ## Review
 
@@ -76,4 +78,23 @@ recorded above as the fork's intended contract) PASS. Impact checked with the `c
 
 ## Deploy
 
-DEPLOY
+2026-11-23 08:53Z.
+
+- Preflight at 08:53:50Z: 0 active `ingestion_task` rows (COMPLETED 142, FAILED 14, STOPPED 4). `task` rows below 1:
+  31 `artifact_enrichment` at progress -1 (failed, not running) and the 3 idle `visual_graph_due` markers.
+- Merge `c0efb9fd1` into the main checkout (08:53:57Z), then at once api, ingestor and admin recreated with
+  `docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --no-deps --pull never --force-recreate`
+  (started by 08:54:08Z). No Go change, so no binary build: the binary stays `11955eef`.
+- In each container: binary `11955eef`, `/sidecar/manifest.json` sha256 equal to the repo's (`b45aea1c1231e603`),
+  `vendor_tool.py verify` → verified, 1370 files, 0 restarts.
+- Stub turns after the deploy: the table above (`e2e_after/`).
+- Retrieval smoke 3/3 (Psychology, music, TCM; `w6_f2_gap_20261120/g9_smoke/smoke_retrieval.sh`): http 200, code 0,
+  30 chunks each (`deploy/retrieval_smoke.txt`).
+- Logs since the recreate (`deploy/logs_*.txt`): api 72, ingestor 53, admin 42 lines; 0 `byte drift|traceback|panic`,
+  0 error lines.
+- Rollback: revert the merge and recreate the three services the same way.
+
+## Gaps
+
+- G1: the 8 `api.apps` files of `tests_required` cannot run in the forktest harness (RC-142 class), as in RC-230.
+- G2: the lab runs RC-241 ahead of prod's runtime until prod's `ragflow_test` restart (operator OK pending).

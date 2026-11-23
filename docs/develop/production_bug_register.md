@@ -4468,8 +4468,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Pin: `setting/fork-profile/__tests__/locale-keys.test.ts` RC-240 block. The mutant that restores a single brace
       is killed.
     - Not seen live: the smoke page did not show the block.
-- **RC-241 (fork + lab vendored, pre-existing, Low, candidate: `structured_citation_attribution` is read with raw
-  `bool()`; found 2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session):**
+- **RC-241 (fork + lab vendored, pre-existing, Low: `structured_citation_attribution` is read with raw
+  `bool()`; found 2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session; fixed prod
+  `c6a22f151`, lab deployed 2026-11-23):**
   - Where: prod `api/db/services/dialog_service.py:2274`; lab vendored copy, same line
     (`vision_sidecar/vendor/api/db/services/dialog_service.py:2274`).
   - Bug: `bool(dialog.llm_setting.get("structured_citation_attribution", False))` makes the string `"false"` true. This
@@ -4477,7 +4478,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Impact: a setting stored as a string turns claim-anchor attribution on against the operator's intent.
   - Fix direction: read it through `VisionToggleState` / `_coerce_bool`, like U1.
   - Production status: **FIXED in code 2026-11-23**, fork `c6a22f151` (invariant 256). Not live: the `ragflow_test`
-    restart awaits the operator's OK.
+    restart awaits the operator's OK. The lab runs it ahead of prod's runtime.
     - `vision_toggles.py`: `STRUCTURED_CITATION_ATTRIBUTION_DEFAULT = False` and the field
       `VisionToggleState.structured_citation_attribution`, resolved with `_coerce_bool`. `async_chat` reads the
       local from `toggle_state`; the six downstream uses are unchanged.
@@ -4488,7 +4489,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Pins: `test_vision_toggles.py::test_rc241_structured_citation_attribution_is_coerced` (14 cells),
       `test_dialog_service_final_answer.py::test_rc241_stage2_claim_anchor_mode_follows_the_coerced_setting` (7 cells,
       through `async_chat`). 3 mutants killed; surrounding set 394; full gate EXIT=0.
-  - Lab: open (vendor prod's fix). The vendored Python is the only reader (no Go reader; the web writes booleans).
+  - Lab: **FIXED and DEPLOYED 2026-11-23** (merge `c0efb9fd1`, vendor of fork `c6a22f151`; binary unchanged
+    `11955eef`; record `audits/rc241_vendor_20261123/README.md`).
+    - The vendored Python is the only reader (no Go reader; the web writes booleans). The Go chat API stores any JSON
+      value for the key (`validateChatLLMSetting` checks only numeric fields), so an API-written `1` now resolves to
+      False: the fork's intended contract.
+    - Evidence: forktest +21 (the 14 + 7 RC-241 pins), failure set unchanged; sidecar suite counts equal to RC-239's;
+      sol r1 SHIP, no findings.
+    - Live (stub chat `966f337e`, nothing paid): a stored string `"false"` rendered `claim_anchor_mode=True` in the
+      Stage-2 request before and `False` after; the bool controls unchanged. Retrieval 3/3; logs clean.
 - **RC-242 (fork + lab vendored, pre-existing, Low, candidate: TTS cuts the answer text to 500 characters; found
   2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session):**
   - Where: `clean_tts_text` in prod `api/db/services/dialog_service.py:4884`, `MAX_LEN = 500` at `:4905-4907`; the lab's
