@@ -98,7 +98,7 @@ from rag.prompts.generator import chunks_format, citation_prompt, cross_language
 from common.token_utils import num_tokens_from_string
 from rag.nlp import rag_tokenizer  # noqa: F401 - module attribute used by SQL-source tests
 from rag.utils.web_search_conn import create_web_search_provider, has_web_search_provider
-from rag.utils.tts_cache import synthesize_with_cache
+from rag.utils.tts_cache import synthesize_text
 from common.string_utils import remove_redundant_spaces
 from common import settings
 from rag.utils import gaussdb_text_to_sql
@@ -566,7 +566,7 @@ async def async_chat_solo(dialog, messages, stream=True, session_id=None):
                     flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
                     yield {"answer": "", "reference": {}, "audio_binary": None, "prompt": "", "created_at": time.time(), "final": False, **flags}
                     continue
-                yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "prompt": "", "created_at": time.time(), "final": False}
+                yield {"answer": value, "reference": {}, "audio_binary": await _tts_async(tts_mdl, value), "prompt": "", "created_at": time.time(), "final": False}
         # RC-144 U6: this stream has no final replacing event, so a stopped runaway is surfaced as a trailing delta.
         if last_state is not None and _trim_runaway_answer(last_state.full_text)[1] is not None:
             notice = f"\n\n{render_repetition_notice()}"
@@ -589,7 +589,7 @@ async def async_chat_solo(dialog, messages, stream=True, session_id=None):
             answer = f"{answer.rstrip()}\n\n{render_repetition_notice()}"
         user_content = msg[-1].get("content", "[content not available]")
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
-        yield {"answer": answer, "reference": {}, "audio_binary": tts(tts_mdl, answer), "prompt": "", "created_at": time.time()}
+        yield {"answer": answer, "reference": {}, "audio_binary": await _tts_async(tts_mdl, answer), "prompt": "", "created_at": time.time()}
 
 
 def _resolve_model_config_binding(tenant_id, model_type, model_name=None, tenant_model_id=None):
@@ -2241,7 +2241,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         # invariant 203: a non-stream consumer keeps the first event, so only a stream gets the placeholder
         if stream:
             yield {"answer": escaped_answer, "reference": {}, "prompt": "", "audio_binary": None, "final": False}
-        yield {"answer": escaped_answer, "reference": kbinfos, "prompt": "\n\n### Query:\n%s" % " ".join(questions), "audio_binary": tts(tts_mdl, empty_res), "final": True}
+        yield {"answer": escaped_answer, "reference": kbinfos, "prompt": "\n\n### Query:\n%s" % " ".join(questions), "audio_binary": await _tts_async(tts_mdl, empty_res), "final": True}
         return
 
     # Only overwrite kwargs["knowledge"] when retrieval produced something;
@@ -4184,11 +4184,11 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 if think:
                     yield {"answer": think, "reference": {}, "audio_binary": None, "final": False}
                 yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, "end_to_think": True}
-            yield {"answer": visible, "reference": {}, "audio_binary": tts(tts_mdl, spoken), "final": False}
+            yield {"answer": visible, "reference": {}, "audio_binary": await _tts_async(tts_mdl, spoken), "final": False}
             res["audio_binary"] = None
             res["final"] = True
         else:
-            res["audio_binary"] = tts(tts_mdl, spoken)
+            res["audio_binary"] = await _tts_async(tts_mdl, spoken)
         yield res
 
     if direct_final_answer is not None:
@@ -4261,7 +4261,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                     flags = {"start_to_think": True} if value == "<think>" else {"end_to_think": True}
                     yield {"answer": "", "reference": {}, "audio_binary": None, "final": False, **flags}
                     continue
-                yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
+                yield {"answer": value, "reference": {}, "audio_binary": await _tts_async(tts_mdl, value), "final": False}
         full_answer = last_state.full_text if last_state else ""
         full_answer, runaway = _trim_runaway_answer(full_answer)
         repetition_stopped = repetition_stopped or runaway is not None
@@ -4909,11 +4909,10 @@ def clean_tts_text(text: str) -> str:
     # unclosed or unknown markup (e.g. <abc> in empty_response).
     text = re.sub(r"<[^>]*>", "", text)
 
-    text = re.sub(r"\s+", " ", text).strip()
-
-    MAX_LEN = 500
-    if len(text) > MAX_LEN:
-        text = text[:MAX_LEN]
+    # Fork (RC-242, invariant 257): line breaks stay, because they end a spoken piece (a Markdown line often has no
+    # closing punctuation); other whitespace collapses. No length cap: `synthesize_text` speaks sentence by sentence.
+    text = re.sub(r"[^\S\n]+", " ", text)
+    text = re.sub(r" *\n\s*", "\n", text).strip()
 
     logging.debug("clean_tts_text AFTER: %r", text)
     return text
@@ -4925,7 +4924,16 @@ def tts(tts_mdl, text):
     text = clean_tts_text(text)
     if not text:
         return None
-    return synthesize_with_cache(tts_mdl, text)
+    return synthesize_text(tts_mdl, text)
+
+
+async def _tts_async(tts_mdl, text):
+    """Fork (RC-242, invariant 257): synthesis blocks for one provider call per sentence, so it runs off the event
+    loop. With no model or no text, `tts` returns at once, so it is called inline (no thread hop). `to_thread`, not
+    `thread_pool_exec`: a cancelled await must not wait for the worker (RC-244)."""
+    if not tts_mdl or not text:
+        return tts(tts_mdl, text)
+    return await asyncio.to_thread(tts, tts_mdl, text)
 
 
 class _ThinkStreamState:
@@ -5637,7 +5645,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
             if not answer_started:
                 answer_started = True
                 for delta in answer_deltas:
-                    yield {"answer": delta, "reference": {}, "audio_binary": tts(tts_mdl, delta), "final": False}
+                    yield {"answer": delta, "reference": {}, "audio_binary": await _tts_async(tts_mdl, delta), "final": False}
 
         try:
             # The outer model emits this as a synthetic <think> token while it
@@ -5662,7 +5670,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                         async for output in _close_think_and_flush_answer():
                             yield output
                     answer_deltas.append(item[1])
-                    yield {"answer": item[1], "reference": {}, "audio_binary": tts(tts_mdl, item[1]), "final": False}
+                    yield {"answer": item[1], "reference": {}, "audio_binary": await _tts_async(tts_mdl, item[1]), "final": False}
                     continue
                 if item[0] == "inner_think":
                     if think_closed:
@@ -5680,7 +5688,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                             yield output
                         for value in pending_outer_text if not outer_tool_started else unanswered_outer_text:
                             answer_deltas.append(value)
-                            yield {"answer": value, "reference": {}, "audio_binary": tts(tts_mdl, value), "final": False}
+                            yield {"answer": value, "reference": {}, "audio_binary": await _tts_async(tts_mdl, value), "final": False}
                         pending_outer_text.clear()
                     break
                 _, kind, value, in_think = item
@@ -5746,6 +5754,6 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         user_content = agent_messages[-1].get("content", "[content not available]")
         logging.debug("User: {}|Assistant: {}".format(user_content, answer))
         res = await decorate_answer(answer)
-        res["audio_binary"] = tts(tts_mdl, answer)
+        res["audio_binary"] = await _tts_async(tts_mdl, answer)
         yield res
     return

@@ -279,7 +279,7 @@ def _install_settings_import_stubs(monkeypatch):
         usage_from_response=lambda *_args, **_kwargs: {},
     )
     install_module("rag.utils.tavily_conn", Tavily=_Dummy)
-    install_module("rag.utils.tts_cache", synthesize_with_cache=lambda *_args, **_kwargs: None)
+    install_module("rag.utils.tts_cache", synthesize_text=lambda *_args, **_kwargs: None)
 
 
 _install_cv2_stub_if_unavailable()

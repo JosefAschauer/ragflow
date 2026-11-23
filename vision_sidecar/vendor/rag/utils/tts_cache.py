@@ -17,12 +17,18 @@ import binascii
 import hashlib
 import logging
 import os
+import re
 from typing import Any, Optional
 
 from rag.utils.redis_conn import REDIS_CONN
 
 _DEFAULT_TTL_SECONDS = 7 * 24 * 60 * 60
 _KEY_PREFIX = "tts:cache:"
+
+# Fork (RC-242, invariant 257): one sentence-end pattern for TTS. The agent canvas schedules its streamed sentences
+# with it, and `split_tts_sentences` cuts a whole text with it, so speech is synthesized sentence by sentence and no
+# length cap is needed.
+TTS_SENTENCE_END = re.compile(r"(?:[。！？!?；;\n](?:[”’\"』」】》）)]*)|(?<=[.!?])(?=\s|$))")
 
 
 def _ttl_seconds() -> int:
@@ -118,3 +124,47 @@ def synthesize_with_cache(tts_mdl: Any, cleaned_text: str) -> Optional[str]:
             logging.warning("TTS cache store failed: %s", e)
 
     return hex_value
+
+
+def split_tts_sentences(text: str) -> list[str]:
+    """Fork (RC-242): cut ``text`` after each sentence end. Every returned piece has content: blank pieces are
+    dropped, and a piece without a letter or digit (``!`` after ``?``) joins its neighbour. Empty input gives ``[]``;
+    a text of punctuation only is one piece."""
+    if not text or not text.strip():
+        return []
+    raw, start = [], 0
+    for match in TTS_SENTENCE_END.finditer(text):
+        raw.append(text[start : match.end()])
+        start = match.end()
+    raw.append(text[start:])
+    pieces: list[str] = []
+    orphan = ""
+    for piece in (p.strip() for p in raw):
+        if not piece:
+            continue
+        if not any(ch.isalnum() for ch in piece):
+            if pieces:
+                pieces[-1] += piece
+            else:
+                orphan += piece
+            continue
+        pieces.append(orphan + piece)
+        orphan = ""
+    return pieces or [text.strip()]
+
+
+def synthesize_text(tts_mdl: Any, cleaned_text: str) -> Optional[str]:
+    """Fork (RC-242, invariant 257): synthesize ``cleaned_text`` sentence by sentence and join the audio. Each
+    sentence has its own cache entry. If one sentence yields no audio, the whole result is ``None`` and an ERROR line
+    names it: no partial audio with a silently missing sentence."""
+    pieces = split_tts_sentences(cleaned_text)
+    if not tts_mdl or not pieces:
+        return None
+    parts = []
+    for index, piece in enumerate(pieces, start=1):
+        audio = synthesize_with_cache(tts_mdl, piece)
+        if not audio:
+            logging.error("TTS: sentence %d of %d yielded no audio (length=%d); this text is not spoken", index, len(pieces), len(piece))
+            return None
+        parts.append(audio)
+    return "".join(parts)

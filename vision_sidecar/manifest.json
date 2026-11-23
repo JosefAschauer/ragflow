@@ -434,9 +434,9 @@
       "sha256": "510a4441c4c11b216b42c15ff23b156eb796490037f7e4cfb608e3b683a9c906"
     },
     "agent/canvas.py": {
-      "bytes": 50664,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "45dba76bf4adb9ebfdc054532ced57d2ec31f0673691e501aeefc3ca73cc7c37"
+      "bytes": 50724,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "a1615733506dffecc28f7d04ec51fb527113328fc61dec60d83eee7d2aeb9e18"
     },
     "agent/component/__init__.py": {
       "bytes": 2130,
@@ -1313,9 +1313,9 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 303621,
-      "commit": "c6a22f151ea84ff38d178b6947ac28a3a8424ec5",
-      "sha256": "e7b91fd302d67e4a735bb43f38b15619c2ff166ec144d024ae2eecdef243df6f"
+      "bytes": 304418,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "5de522f8a711defa4d6d93800b8a838cd298198d9c996f3560220579b71d682b"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -4175,9 +4175,9 @@
       "sha256": "217c27272ac272d6659619c025f1a44b6a98911c0e00970f09886cb88025667a"
     },
     "rag/utils/tts_cache.py": {
-      "bytes": 3608,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "85f06ec4e653c70dee817cff9b56e0a52ba1d2293b5c599288f92cdf473cffbb"
+      "bytes": 5776,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "97f11d1233031a0b25120442d279e3f694eff9776cc7d889bd6e138eae1ca7ca"
     },
     "rag/utils/url_utils.py": {
       "bytes": 2534,
@@ -4445,14 +4445,14 @@
       "sha256": "629da22c4bddccf2b8b6ff43d54f358da2f28b792544a9f52a93286503eb1c6b"
     },
     "test/unit_test/agent/test_canvas_at_split.py": {
-      "bytes": 11507,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "b59652f5c91e35abf4b465b8ddec1148c6e3710e946a59dd3d53ff1a13b081d7"
+      "bytes": 11547,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "fe318435defff0cc7f5d0dca5a3e3f5abc4fea1774f48d71deade34d80b9f4b5"
     },
     "test/unit_test/agent/test_canvas_batch_readiness.py": {
-      "bytes": 15724,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "dbbbf1340be0a7236e185b95a2921f60ef99d4986e34a1577e8263e79140e975"
+      "bytes": 15764,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "d157d1c9c23cf5fbf887ecdb640b2a0023f540094b056147962fa3d8b6539ab7"
     },
     "test/unit_test/agent/test_canvas_input_reset.py": {
       "bytes": 3927,
@@ -4460,9 +4460,9 @@
       "sha256": "dac74d5ee741acb1712141b1c9466dfd3d88da126a71003beea0c0a04ef16821"
     },
     "test/unit_test/agent/test_canvas_session_reset.py": {
-      "bytes": 3352,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "51a62452fd108146a98e7bac059750ae3f3fab4a2a632a16b558459fc81a0010"
+      "bytes": 3392,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "4dd42a6d89ee932d88ba8a84b8ee4c8b6d7be555c00683e92f0904ad2045c0f7"
     },
     "test/unit_test/agent/test_dsl_bridge_roundtrip.py": {
       "bytes": 20835,
@@ -4470,9 +4470,9 @@
       "sha256": "afbc64adc53ff16c0534c40af1121c5aacb8f6edd0f4e5ece2c09faef7bceada"
     },
     "test/unit_test/agent/test_graph_load_missing_path.py": {
-      "bytes": 7258,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "b1e5b3a87969d5a133a032b055cc1eacd95de1020cee36205b96804c876dbd53"
+      "bytes": 7298,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "d302934f00514a73d234b7549456840b28a526df1c294db4c1615735138d4df3"
     },
     "test/unit_test/agent/test_llm_tool_plugin_session.py": {
       "bytes": 2584,
@@ -5035,9 +5035,9 @@
       "sha256": "370f36013011bd1968d65331ea774f55c89535c699e77765083ac53641d355a0"
     },
     "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py": {
-      "bytes": 71150,
-      "commit": "488e7379ca3101a80f0790d9bd8e33e500ca6735",
-      "sha256": "177ac05dc46b5195af3ec4e029df7267019c30c542b2ae6316c370065848184e"
+      "bytes": 71144,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "faeaa2ac6fc68390a47cd16bcc271913360b1b8d5dfa856f658e85aada393e12"
     },
     "test/unit_test/api/db/services/test_gaussdb_doc_metadata_service.py": {
       "bytes": 21210,
@@ -5188,6 +5188,11 @@
       "bytes": 16281,
       "commit": "606afdaa50519b5bdaa0de0412812e797a1ad30c",
       "sha256": "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"
+    },
+    "test/unit_test/api/db/services/test_rc242_tts_sentences.py": {
+      "bytes": 7639,
+      "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
+      "sha256": "f5db337c2e747bf1a805dd1075873cc16c8310006da3f295ea1aad70b4a05c22"
     },
     "test/unit_test/api/db/services/test_reference_payload.py": {
       "bytes": 5442,

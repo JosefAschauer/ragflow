@@ -41,7 +41,7 @@ from common.misc_utils import get_uuid, hash_str2int
 from common.token_utils import token_usage_sink, langfuse_run_attrs
 from rag.prompts.generator import chunks_format
 from rag.utils.redis_conn import REDIS_CONN
-from rag.utils.tts_cache import synthesize_with_cache
+from rag.utils.tts_cache import TTS_SENTENCE_END, synthesize_text
 
 _logger = logging.getLogger(__name__)
 
@@ -723,7 +723,7 @@ class Canvas(Graph):
                         tts_sequence = 0
                         next_audio_sequence = 0
                         completed_tts = {}
-                        sentence_end = re.compile(r"(?:[。！？!?；;\n](?:[”’\"』」】》）)]*)|(?<=[.!?])(?=\s|$))")
+                        sentence_end = TTS_SENTENCE_END
                         stream = cpn_obj.output("content")()
 
                         async def _tts_worker():
@@ -973,11 +973,10 @@ class Canvas(Graph):
 
             text = re.sub(r"<[^>]*>", "", text)
 
-            text = re.sub(r"\s+", " ", text).strip()
-
-            MAX_LEN = 500
-            if len(text) > MAX_LEN:
-                text = text[:MAX_LEN]
+            # Fork (RC-242, invariant 257): line breaks stay (they end a spoken piece); no length cap, because
+            # `synthesize_text` speaks sentence by sentence.
+            text = re.sub(r"[^\S\n]+", " ", text)
+            text = re.sub(r" *\n\s*", "\n", text).strip()
 
             return text
 
@@ -986,7 +985,7 @@ class Canvas(Graph):
         text = clean_tts_text(text)
         if not text:
             return None
-        return synthesize_with_cache(tts_mdl, text)
+        return synthesize_text(tts_mdl, text)
 
     def get_history(self, window_size):
         convs = []

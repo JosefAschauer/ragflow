@@ -37,6 +37,9 @@ RC239_COMMIT = "540a3fffb8bf78d22cc49b437f67566f003f54e0"
 # RC-241 (fork invariant 256): structured_citation_attribution is read through the coerced toggle state
 # (audits/rc241_vendor_20261123/)
 RC241_COMMIT = "c6a22f151ea84ff38d178b6947ac28a3a8424ec5"
+# RC-242 (fork invariant 257): TTS speaks the whole text sentence by sentence, off the event loop
+# (audits/rc242_vendor_20261123/)
+RC242_COMMIT = "e71a89ee4c92a30d4ff5c895117e19600c70b34c"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -206,8 +209,6 @@ class VendorTests(unittest.TestCase):
             RC144_COMMIT, "35217e5a9d7c5f4361f0f51b81ca923c969a140baa792754c1d256787c9a7945"),
         "test/unit_test/api/db/services/test_dialog_service_use_sql_source_columns.py": (
             RC144_COMMIT, "6ea55eb7cb1f0f5f73dd09ac63bed7c413563f22e2677c59c98bf35e40d02c52"),
-        "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py": (
-            RC144_COMMIT, "177ac05dc46b5195af3ec4e029df7267019c30c542b2ae6316c370065848184e"),
         "test/unit_test/api/db/services/test_grounding_route_inv231.py": (
             RC144_COMMIT, "33ef1d96eff7a1ddb7aea177beb20f6208c214fbdecb41c4e6b6b448c309a0f5"),
         "test/unit_test/api/db/services/test_mixed_evidence_grounding.py": (
@@ -321,14 +322,30 @@ class VendorTests(unittest.TestCase):
             RC233_COMMIT, "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"),
         "test/unit_test/api/apps/services/test_dataset_api_service.py": (
             RC239_COMMIT, "0f08fced07b368dfe8c18612c2d4639d1c43e62cdb38383ebb0ae7b0eee2874d"),
-        "api/db/services/dialog_service.py": (
-            RC241_COMMIT, "e7b91fd302d67e4a735bb43f38b15619c2ff166ec144d024ae2eecdef243df6f"),
         "api/db/services/vision_toggles.py": (
             RC241_COMMIT, "0cd5e51fe1b54ea4797954c21810fbc213dd6666a1d00bf13ca569070ebd200e"),
         "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
             RC241_COMMIT, "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b"),
         "test/unit_test/api/db/services/test_vision_toggles.py": (
             RC241_COMMIT, "908799e6c8e0d108e54b207ddcb19d5c650b5de61bc7eae0939776be1ee6289d"),
+        "agent/canvas.py": (
+            RC242_COMMIT, "a1615733506dffecc28f7d04ec51fb527113328fc61dec60d83eee7d2aeb9e18"),
+        "api/db/services/dialog_service.py": (
+            RC242_COMMIT, "5de522f8a711defa4d6d93800b8a838cd298198d9c996f3560220579b71d682b"),
+        "rag/utils/tts_cache.py": (
+            RC242_COMMIT, "97f11d1233031a0b25120442d279e3f694eff9776cc7d889bd6e138eae1ca7ca"),
+        "test/unit_test/agent/test_canvas_at_split.py": (
+            RC242_COMMIT, "fe318435defff0cc7f5d0dca5a3e3f5abc4fea1774f48d71deade34d80b9f4b5"),
+        "test/unit_test/agent/test_canvas_batch_readiness.py": (
+            RC242_COMMIT, "d157d1c9c23cf5fbf887ecdb640b2a0023f540094b056147962fa3d8b6539ab7"),
+        "test/unit_test/agent/test_canvas_session_reset.py": (
+            RC242_COMMIT, "4dd42a6d89ee932d88ba8a84b8ee4c8b6d7be555c00683e92f0904ad2045c0f7"),
+        "test/unit_test/agent/test_graph_load_missing_path.py": (
+            RC242_COMMIT, "d302934f00514a73d234b7549456840b28a526df1c294db4c1615735138d4df3"),
+        "test/unit_test/api/db/services/test_gaussdb_dialog_sql.py": (
+            RC242_COMMIT, "faeaa2ac6fc68390a47cd16bcc271913360b1b8d5dfa856f658e85aada393e12"),
+        "test/unit_test/api/db/services/test_rc242_tts_sentences.py": (
+            RC242_COMMIT, "f5db337c2e747bf1a805dd1075873cc16c8310006da3f295ea1aad70b4a05c22"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):
