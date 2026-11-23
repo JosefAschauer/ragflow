@@ -4512,8 +4512,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     2026-11-23); the fix covers both copies.
   - Prod reach today: none (0 of 5 tenants resolve a default TTS model, 0 dialogs have `tts` on, 0 of 6 canvases have
     `auto_play` on).
-  - Production status: **FIXED in code 2026-11-23**, fork `e71a89ee4` (invariant 257). Not live: the `ragflow_test`
-    restart awaits the operator's OK.
+  - Production status: **FIXED and DEPLOYED 2026-11-23**, fork `e71a89ee4` (invariant 257). Operator-approved
+    `ragflow_test` restart at 11:05:18Z (prod record `8c554c173`): preflight 0 running documents; healthz 200; typed
+    visual_graph executor restarted; live md5 of `dialog_service.py`, `canvas.py`, `tts_cache.py` equals the repo;
+    import smoke `split_tts_sentences` ok; no ERROR/Traceback since the restart. Prod reach still none.
     - Design `ed1399553`/`d4032799f` (sol r1 BLOCK, r2 APPROVE WITH CHANGES); code sol APPROVE; 20 pins
       (`test_rc242_tts_sentences.py`), 11 mutants killed (P1, P5, P8 run after the commit; record `cd5016da2`),
       surrounding set 213, full gate EXIT=0. A piece that normalizes to empty at the provider is unreachable in prod
