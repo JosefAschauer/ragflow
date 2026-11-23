@@ -94,13 +94,22 @@ Mutant driver: session scratchpad `mutate.py` (not committed); logs in the sessi
 - Not run: the integration and e2e tiers, `LabDatabaseTests` / `LabTenantDefaultsTests` (lab DB network), a real
   MySQL read of `GetDialogWithColumnTexts` (P3 pins the MySQL SQL by dry run; P1/P2 run on SQLite), a stub-chat
   turn through the deployed stack. The deploy order and smoke are the design's "Deploy" section.
-- `vision_sidecar/harness/w2a_step0.py` `build_turn` calls `run_turn` directly with a turn that has no
-  `dialog_columns` (nor `tenant_defaults`); that driver would now end each turn in a setup error. Not in the
-  design; not changed.
+- Fixed in `91ff4bd14` and `81dd48983`: the two drivers that call `run_turn` directly with a turn they build
+  (`vision_sidecar/harness/w2a_step0.py` and the revendor gate-8 recorder
+  `audits/vision_critical_path_20261018/s3b/record_answer_shapes.py`, bound over it by the `revendor_r36/gate8`
+  compose files) read the four column texts in `go_rows` and set `dialog_columns` on every turn. `test_w2a_step0`:
+  98 OK; neither driver's DB read is exercised by a test (they need the lab DB).
 - `JSONField.python_value` returns the class-level `default_value` dict for empty or null text, the same shared
   object a Peewee row read of NULL gives; unchanged fork behaviour.
 - The design's U4 ledger line and register entry are not written (the brief forbids touching them).
 - The `run_turn` pins (P4–P7) apply the overlay to a namespace dialog in the scripted probe; the real-`Dialog`
   setattr/read-back is pinned only by `DialogColumnsDecodeTests`.
-- `docs/develop/go_lab_rebase_prompt.md` records the answer frame's `tenant_defaults` seam (L38) and has no
-  `dialog_columns` entry; the design does not name it, so it is not changed here.
+- `docs/develop/go_lab_rebase_prompt.md`: L80 added (`91ff4bd14`).
+
+## Code review
+
+- gpt-6-astra r1 (one narrow pass on the wire contract, 2026-11-23): SHIP WITH CHANGES. Verified clean: the SELECT
+  runs read-only on lab MySQL 8 (29 dialog columns + 4 aliases, no collision; alias = source on every valid row),
+  byte fidelity through the frame and `python_value`, placement in `run_turn` for both entries, one Go frame
+  producer. F1 (Low): the gate-8 recorder lacked `dialog_columns`; fixed in `81dd48983`. Record: session scratchpad
+  `rc250_code_astra_r1.md`.
