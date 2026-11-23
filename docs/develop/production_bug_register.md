@@ -4445,7 +4445,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Live: a throwaway dataset keeps `symbol_domain`, `visual_graph_enabled: false` and `vision_autocrop: false`
       through a `{"chunk_method": "book"}` update, in the API and the profile row; no due marker.
 - **RC-240 (fork web, prod + lab, pre-existing, Medium (visible, cosmetic): the GraphRAG effective-limits lines show
-  raw `{name}` placeholders; found 2026-11-21 by the lab sol review of the RC-231 port, r1 F3):**
+  raw `{name}` placeholders; found 2026-11-21 by the lab sol review of the RC-231 port, r1 F3; fixed prod
+  `dbb928d07`, deployed prod 2026-11-22 (confirmed 2026-11-23), lab 2026-11-21):**
   - Where: en and zh `knowledgeConfiguration.graphRagEffectiveLimits{Context,Tokens,Concurrency,Ceilings}`.
     - lab: `web/src/locales/en.ts:766-777`; prod: the same keys (`ef9e210d8` `en.ts:1037-1038`, and its zh port).
     - Rendered by `graph-rag-form-fields.tsx` (lab `:580-615`), which passes the values as `t()` options.
@@ -4454,7 +4455,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     {configured}, …" literally whenever the effective-limits block is shown.
   - Fix direction: switch the 4 strings to `{{ }}` in every locale that has them, and pin with a real i18next
     interpolation.
-  - Production status: FIXED in code 2026-11-21, not live. The web build in `ragflow_test` awaits the operator's OK.
+  - Production status: FIXED in code 2026-11-21; **DEPLOYED** (confirmed 2026-11-23, prod audit `d1e0a8181`). No
+    separate build: the RC-233/237 gate build of 2026-11-22 18:20:21Z already contained `dbb928d07`, and no `web/`
+    commit followed it. Served-bundle check (read-only): locale en/zh carry the 4 keys with `{{name}}` placeholders
+    only (0 single-brace hits), and zh `applyVisionRagSettings` is translated. No browser check.
     - Fork `dbb928d07`, invariant 252: `{{ }}` in en and zh. Also zh `knowledgeDetails.applyVisionRagSettings` is
       translated.
     - Pin: `components/parse-configuration/__tests__/graph-rag-effective-limits-locale.test.ts`. It reads the option
