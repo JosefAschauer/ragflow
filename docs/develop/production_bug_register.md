@@ -4652,6 +4652,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: one snapshot — Go passes the dialog it checked to the sidecar, or the sidecar re-applies the
     refusal set on the row it loads. Needs a small design (which refusals depend on the reloaded row).
   - Production status: not applicable (prod has no Go/sidecar split). Lab: open, candidate.
+    - Enumeration r1 (lab, 2026-11-23, sol r1 APPROVE WITH CHANGES applied):
+      `audits/rc250_dialog_snapshot_20261123/enum.md` on branch `lab/rc250-dialog-snapshot`. Four dialog columns are
+      read fresh and gate refused features (`prompt_config`, `llm_setting`, `meta_data_filter`, `kb_ids`). The body
+      and the dataset rows are already one snapshot.
+- **RC-251 (fork + lab, pre-existing, Low, candidate: the fork's two reasoning predicates disagree, so a body
+  `reasoning: false` does not turn off a dialog's reasoning; found 2026-11-23 by the lab sol r1 review of the RC-250
+  enumeration, F1):**
+  - Where (vendored fork-equal): `rag_agent` (`api/db/services/dialog_service.py:5427-5430`) decides by the body key
+    when present, else by the dialog's `prompt_config.reasoning` (truthy and not `"0"`). `async_chat` (`:1565`, `:1897`)
+    uses `prompt_config.get("reasoning", False) or kwargs.get("reasoning")`, so a truthy dialog value wins.
+  - Bug: a body `reasoning: false` on a dialog with reasoning on still runs `DeepResearcher` in `async_chat`. A dialog
+    value `"0"` is off for `rag_agent` but on for `async_chat`. The non-stream path reaches it through `rag_agent`'s
+    fallback (`:5429`), the stream path directly.
+  - Lab reach: Go's refusal `reasoning` (`internal/service/chat_fork.go:369-375`) uses `rag_agent`'s predicate, so Go
+    serves such a turn and the sidecar runs the reasoning branch the lab means to refuse. No race needed.
+  - Evidence: verified from source by the lab; not run live.
+  - Fix direction: one predicate. Either the fork's `async_chat` reads the same rule as `rag_agent` (prod decides the
+    contract; the lab vendors it), or, if the union is the intended contract, Go's refusal checks the union.
+  - Production status: open, candidate (reported to the ragflow_p1 session). Lab: open, candidate.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
