@@ -4559,8 +4559,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: report liveness during the guarded call (heartbeat), not once per call. Details are in the RC-230
     design's Register section.
   - Production status: **FIXED in the fork 2026-11-23** (`c3b07bc96`, invariant 258; prod handover `2adb088bd`;
-    design `audits/prodbug_round4_20261025/rc243_design_20261123.md` in the fork). Not live until the `ragflow_test`
-    restart (operator OK pending).
+    design `audits/prodbug_round4_20261025/rc243_design_20261123.md` in the fork). **DEPLOYED in prod 2026-11-23**:
+    `ragflow_test` restarted 18:38:50Z with the operator's OK (prod audit `dbe2cd77d`); live md5 of `chat_model.py`,
+    `liveness.py`, `chat_api.py` and `llm_service.py` equal to `c3b07bc96`; healthz 200; no ERROR or Traceback since.
     - The fix is in `rag/llm/chat_model.py`, not at `llm_service.py:625` (the pointer above): `report_liveness()` is
       the first statement of the chunk loop in `Base._async_chat_guarded` and of the qwq loop in `Base._async_chat`;
       the non-stream `async_chat_with_tools` of `Base` and `LiteLLMBase` reports after each round reply and after each
@@ -4572,8 +4573,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `fd2165c3` unchanged; record `audits/rc243_vendor_20261123/`): `chat_model.py` and the pin file vendored at
     `c3b07bc96`; `llm_service.py`, `common/liveness.py` and `chat_api.py` not vendored (comment-only; `chat_api.py` at
     `c3b07bc96` also carries `c4ac83413`, held at base). sol r1 SHIP. Gaps: the 10 pins cannot collect in the lab
-    harness (`api.apps`, RC-142 class); no live paced-stream turn (the stub cannot pace chunks). Runs ahead of prod's
-    runtime until the `ragflow_test` restart.
+    harness (`api.apps`, RC-142 class); no live paced-stream turn (the stub cannot pace chunks). Prod and lab both
+    run it since 18:38:50Z.
     - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
       r1 F1.
 - **RC-244 (fork, pre-existing, Low, candidate: a cancelled `thread_pool_exec` await still waits for its worker;
