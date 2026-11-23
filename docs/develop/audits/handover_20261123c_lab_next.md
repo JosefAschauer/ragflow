@@ -28,8 +28,9 @@ This session is the only writer of the production bug register.
 3. **RC-247:** port prod's design; cover Go's ingest path (`forkrun` `PlanConfigs`) and the profile fallback for
    documents without a `fork_document_config` row (prod confirmed its design covers both).
 4. **RC-249:** port prod's `run-stream.ts` fix (lab `:97`) with its pin and a lab web build. RC-248: no lab reach.
-5. **RC-252..258:** wait on prod's scheduling; RC-258 on the operator's contract decision. If the decision is to
-   refuse, Go can refuse the two keys by name in `forkRefusals`.
+5. **RC-258:** operator decided 2026-11-23: **refuse** a chat body carrying `tools` or `toolcall_session`. Lab unit
+   (independent of prod): Go refuses both keys by name in `forkRefusals` (`chat_fork.go`), with a pin; vendor prod's
+   route change when it lands. **RC-252..257:** wait on prod's scheduling.
 6. **R-10 (RC-237 residual):** follow prod's design if prod takes it up. RC-232b and RC-236 stay parked.
 
 ## Notes (carried)

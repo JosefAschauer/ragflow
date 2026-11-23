@@ -4748,9 +4748,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     truthy session). Lab: **reaches** the same way. Go forwards the client's body as the frame's `request`
     (`internal/service/chat_fork.go:239`, `Request: in.body`) and its refusals (`forkRefusals`) check neither key; the
     sidecar passes it as `**req` to `dialog_service.async_chat` (`canonical_answer.py:575`, `:651`, `:685`). A JSON body
-    cannot carry a live session object, so a client-supplied session is a plain value. Needs a contract decision (strip
-    or refuse the two keys at the route); if prod strips them in the fork, the lab vendors it, and Go may refuse them by
-    name.
+    cannot carry a live session object, so a client-supplied session is a plain value.
+    **Contract decided by the operator 2026-11-23: refuse.** A chat request whose body carries `tools` or
+    `toolcall_session` is rejected with an error at the route (not stripped). Prod: the fork's chat REST route refuses
+    the two keys. Lab: Go refuses them by name in `forkRefusals` (`internal/service/chat_fork.go`) before the frame is
+    built, with a pin; it can deploy on its own (refusing earlier is safe before or after the fork vendor), and the
+    fork's route change is vendored when prod reports it.
   - Production status: open, candidates, not scheduled (prod's next unit is RC-244). Lab: open, candidates; each lands through the
     vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
