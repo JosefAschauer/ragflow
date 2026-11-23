@@ -19,8 +19,10 @@ RC-239) with the sidecar tree of merge `c0efb9fd1` (manifest `b45aea1c1231e603`)
 
 1. **RC-242, RC-243, RC-244:** prod's queue (prod continues with RC-242). Vendor each fix when prod reports it; the
    RC-241 record is the template for a pure-vendor port.
-2. **RC-241 prod restart:** mark it deployed in prod when prod reports it.
-3. **RC-246, RC-247, RC-248:** candidates; follow prod's decision or design. RC-247 needs a design that covers the
+2. RC-241 is deployed in prod too (`ragflow_test` restart 2026-11-23 08:05:56Z, prod audit `5c2025f71`). RC-242's
+   vendor scope is announced in the register (prod's full gate was running on 2026-11-23).
+3. **RC-246, RC-247, RC-248, RC-249:** candidates (RC-249: the chat stream's flush merge drops a delta's audio; lab
+   web has the same code at `run-stream.ts:97`); follow prod's decision or design. RC-247 needs a design that covers the
    lab's Go ingest path (`forkrun` `PlanConfigs`) and the profile fallback for documents without a
    `fork_document_config` row.
 4. **R-10 (RC-237 residual):** follow prod's design if prod takes it up.

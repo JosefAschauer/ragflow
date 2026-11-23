@@ -4470,15 +4470,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Not seen live: the smoke page did not show the block.
 - **RC-241 (fork + lab vendored, pre-existing, Low: `structured_citation_attribution` is read with raw
   `bool()`; found 2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session; fixed prod
-  `c6a22f151`, lab deployed 2026-11-23):**
+  `c6a22f151`, deployed prod and lab 2026-11-23):**
   - Where: prod `api/db/services/dialog_service.py:2274`; lab vendored copy, same line
     (`vision_sidecar/vendor/api/db/services/dialog_service.py:2274`).
   - Bug: `bool(dialog.llm_setting.get("structured_citation_attribution", False))` makes the string `"false"` true. This
     is the same class as RC-230 U1 (`answer_revision_enabled`), which moves to `_coerce_bool`.
   - Impact: a setting stored as a string turns claim-anchor attribution on against the operator's intent.
   - Fix direction: read it through `VisionToggleState` / `_coerce_bool`, like U1.
-  - Production status: **FIXED in code 2026-11-23**, fork `c6a22f151` (invariant 256). Not live: the `ragflow_test`
-    restart awaits the operator's OK. The lab runs it ahead of prod's runtime.
+  - Production status: **FIXED in code 2026-11-23**, fork `c6a22f151` (invariant 256). **DEPLOYED 2026-11-23**:
+    `ragflow_test` restarted 08:05:56Z (operator OK; prod audit `5c2025f71`). healthz ok; live md5 of
+    `dialog_service.py` and `vision_toggles.py` equal the repo at `c6a22f151`; no ERROR/Traceback since; typed
+    `visual_graph` executor started again; 0 documents running. A stored `"false"` turn was not run in prod (it is
+    covered by the lab's live stub check).
     - `vision_toggles.py`: `STRUCTURED_CITATION_ATTRIBUTION_DEFAULT = False` and the field
       `VisionToggleState.structured_citation_attribution`, resolved with `_coerce_bool`. `async_chat` reads the
       local from `toggle_state`; the six downstream uses are unchanged.
@@ -4505,7 +4508,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Bug: a hard cap. A longer answer is read aloud only up to character 500, without notice. This conflicts with the
     no-hard-caps contract.
   - Fix direction: needs a design (chunk the text for the TTS provider, or let the provider's own limit decide).
-  - Production status: open, candidate. Lab: open, candidate (vendor prod's fix).
+  - A second copy of the 500-character cut is inline in `agent/canvas.py` `Canvas.tts` (prod's enumeration,
+    2026-11-23); the fix covers both copies.
+  - Prod reach today: none (0 of 5 tenants resolve a default TTS model, 0 dialogs have `tts` on, 0 of 6 canvases have
+    `auto_play` on).
+  - Production status: in progress (2026-11-23): design `ed1399553`/`d4032799f` (sol r1 BLOCK, r2 APPROVE WITH CHANGES),
+    code sol APPROVE, full gate running. Vendor scope announced: `rag/utils/tts_cache.py`,
+    `api/db/services/dialog_service.py`, `agent/canvas.py`, five test stubs (`test_canvas_at_split`,
+    `test_canvas_batch_readiness`, `test_canvas_session_reset`, `test_graph_load_missing_path`,
+    `test_gaussdb_dialog_sql`) and the new `test_rc242_tts_sentences.py`. Lab: open (vendor prod's fix).
 - **RC-243 (fork, pre-existing, Low, candidate: on the stream-suppressed path liveness is reported once per call, so the
   chat REST relay can cancel a healthy, long, guarded provider stream; found 2026-11-22 by prod's sol r1 of the
   RC-230 design, reported by the ragflow_p1 session):**
@@ -4593,6 +4604,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`api/utils/api_utils.py:446-461`), so these tests fail against the fork. RC-239 leaves this unchanged.
   - Evidence: by code read; not run live (needs a server).
   - Production status: open, candidate. Lab: not checked.
+- **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
+  later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
+  reported by the ragflow_p1 session):**
+  - Where: `web/src/pages/next-chats/chat-stream/run-stream.ts` (prod `:94`, lab `:97`, same code):
+    `pendingChunk = pendingChunk ? { ...pendingChunk, ...chunk } : chunk;`.
+  - Bug: events that arrive within one flush interval (`AnswerFlushIntervalMs`) are merged by object spread, so a
+    later event's `audio_binary: null` overwrites an earlier delta's audio. The backend sends exactly that shape: the
+    delta with `tts(...)` audio, then the final with `audio_binary = None` (vendored `dialog_service.py:4187-4189`).
+  - Impact: the spoken answer for that delta is lost in the chat UI whenever TTS is on and the final follows within
+    the interval.
+  - Reach: prod none today (no tenant resolves a TTS model; RC-242). Lab: the same web code; runtime reach (TTS
+    configured in the lab) not checked.
+  - Fix direction: merge `audio_binary` explicitly (keep or queue a non-null audio instead of overwriting it with
+    null), with a pin that streams a delta with audio followed by a null-audio final inside one interval.
+  - Production status: open, candidate. Lab: open, candidate (port prod's fix).
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
