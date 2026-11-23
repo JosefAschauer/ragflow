@@ -4634,6 +4634,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: merge `audio_binary` explicitly (keep or queue a non-null audio instead of overwriting it with
     null), with a pin that streams a delta with audio followed by a null-audio final inside one interval.
   - Production status: open, candidate. Lab: open, candidate (port prod's fix).
+- **RC-250 (lab only, pre-existing, Low, candidate: the fork-chat refusals are checked on Go's dialog snapshot, and
+  the sidecar re-reads the dialog; found 2026-11-23 by the lab sol r1 review of the RC-242 vendor, F1):**
+  - Where: Go `forkRefusals` (`internal/service/chat_fork.go:351` for `tts`, the other `prompt_config` refusals
+    beside it) runs on Go's dialog copy; the sidecar then reloads the dialog by id
+    (`vision_sidecar/canonical_answer.py:594`, `DialogService.get_by_id`), and the vendored `get_models`
+    (`dialog_service.py:685`) builds `tts_mdl` from that fresh row.
+  - Bug: a time-of-check/time-of-use gap. A chat update that lands between the two reads lets one turn run with a
+    setting Go refuses (e.g. TTS: since RC-242, one provider call per sentence on a worker thread). The worker's
+    endpoint check still gates model construction.
+  - Evidence: verified from source by the lab; no live race exercised.
+  - Fix direction: one snapshot — Go passes the dialog it checked to the sidecar, or the sidecar re-applies the
+    refusal set on the row it loads. Needs a small design (which refusals depend on the reloaded row).
+  - Production status: not applicable (prod has no Go/sidecar split). Lab: open, candidate.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
