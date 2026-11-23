@@ -2639,6 +2639,23 @@ def test_rc26_claim_anchor_mode_stage2_still_sends_no_penalties(monkeypatch, cap
     assert answer_mdl.gen_confs and [_penalty_keys(c) for c in answer_mdl.gen_confs] == [[]] * len(answer_mdl.gen_confs)
 
 
+@pytest.mark.p2
+@pytest.mark.parametrize(
+    "raw,expected",
+    [(True, True), ("true", True), (False, False), ("false", False), ("0", False), ("off", False), (None, False)],
+)
+def test_rc241_stage2_claim_anchor_mode_follows_the_coerced_setting(monkeypatch, raw, expected):
+    """Invariant 256 (RC-241): async_chat reads structured_citation_attribution through the toggle state, so a stored
+    string "false" keeps the Stage-2 prompt out of claim-anchor mode. `_drive_grounding` presets the key to False, so
+    the None cell is a stored null (default), not an absent key; the loader pins cover the absent key."""
+    setting = {"structured_citation_attribution": raw}
+    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
+    _, answer_mdl = _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0."], batched=False, setting=setting)
+
+    assert f"claim_anchor_mode={expected}" in answer_mdl.prompts[-1]
+    assert f"claim_anchor_mode={not expected}" not in answer_mdl.prompts[-1]
+
+
 def _load_generation_params():
     import importlib.util
     from pathlib import Path

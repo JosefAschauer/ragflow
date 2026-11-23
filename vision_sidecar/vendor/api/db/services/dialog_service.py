@@ -2271,7 +2271,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
     # every quote-on turn keeps its pre-RC-232a behaviour.
     citations_requested = bool(prompt_config.get("quote", True) and kwargs.get("quote", True))
     citation_enabled = bool(knowledges and citations_requested and not passage_extraction_query)
-    structured_citation_attribution = bool(dialog.llm_setting.get("structured_citation_attribution", False))
+    structured_citation_attribution = toggle_state.structured_citation_attribution  # RC-241 (inv-256): coerced once
     if citation_enabled:
         prompt4citation = citation_prompt()
     answer_penalties_disclosed = False
