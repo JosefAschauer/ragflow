@@ -52,7 +52,10 @@ GENERATION_PARAMS = "api/apps/restful_apis/_generation_params.py"
 HTTPS_MODEL_TYPES = ("chat", "image2text")
 START_FIELDS = ("type", "gateway_url", "allow", "settings", "database")
 ANSWER_FIELDS = ("type", "request_id", "token", "chat_id", "session_id", "message_id", "tenant_ids", "kbs",
-                 "conversation", "request", "tenant_defaults")
+                 "conversation", "request", "tenant_defaults", "dialog_columns")
+# The dialog columns Go's refusals read (forkRoute, forkRefusals). Go sends their text from the read it checked
+# (`dialog_columns`); run_turn sets them on the dialog it loads, decoded as the fork's model decodes a row.
+DIALOG_COLUMNS = ("prompt_config", "llm_setting", "meta_data_filter", "kb_ids")
 # The fork Tenant model's default-model columns (db_models.py Tenant) that upstream Go v1.0.0-rc3 moved from the tenant
 # row to the tenant's owner user_tenant row (migrateTenantDefaultModels, D15 option A). Go sends the dialog tenant's
 # owner-row values in the answer frame (`tenant_defaults`); TenantDefaultColumn answers them for that tenant only.
@@ -557,8 +560,9 @@ async def run_turn(modules, turn, emit, reporting=None):
     """One turn: the lines of session_completion (chat_api.py:1648-1872) §3.3 lists, in the fork's order; its digest
     is pinned (test_canonical_answer.RouteCopyDriftTests).
 
-    `turn` = {"chat_id", "session_id", "message_id", "conversation", "request"}; `conversation.message` already
-    ends with the question Go stored. `emit(data)` receives each stream payload's `data`; `reporting(llm_setting)`,
+    `turn` = {"chat_id", "session_id", "message_id", "conversation", "request", "dialog_columns"};
+    `conversation.message` already ends with the question Go stored; `dialog_columns` replaces those columns of the
+    loaded dialog (apply_dialog_columns). `emit(data)` receives each stream payload's `data`; `reporting(llm_setting)`,
     when given, is the context a stream turn's generation runs in (Frames.reporting). Returns
     {"data": <non-stream answer | None>, "persist": …, "rerank_fallback": [...]}; raises TurnError, SetupAnswer (the
     route's "Chat not found!" answer) and, before its first await, BoundaryError for the shapes Go refuses."""
@@ -595,6 +599,8 @@ async def run_turn(modules, turn, emit, reporting=None):
         e, dia = found
         if not e:
             raise SetupAnswer(get_data_error_result(message="Chat not found!"))
+        # Lab line (RC-250): the columns Go's refusals read are the ones it checked, from the frame.
+        apply_dialog_columns(modules["db_models"].Dialog, dia, turn["dialog_columns"])
         # store, not pass_all (chat_api.py:1698-1707), on the stored history that already holds the question.
         msg = []
         for m in conv.message:
@@ -794,7 +800,24 @@ def read_answer(frame):
         raise BoundaryError("request")
     turn = {key: frame[key] for key in ("chat_id", "session_id", "message_id", "conversation", "request")}
     turn["tenant_defaults"] = read_tenant_defaults(frame["tenant_defaults"])
+    turn["dialog_columns"] = read_dialog_columns(frame["dialog_columns"])
     return turn, binding
+
+
+def read_dialog_columns(columns):
+    """The answer frame's `dialog_columns`: the text of each of DIALOG_COLUMNS as Go's dialog read returned it, a
+    string or null (SQL NULL)."""
+    fields(columns, DIALOG_COLUMNS)
+    if any(value is not None and not isinstance(value, str) for value in columns.values()):
+        raise BoundaryError("dialog_columns")
+    return dict(columns)
+
+
+def apply_dialog_columns(dialog_model, dia, columns):
+    """Set each of DIALOG_COLUMNS on `dia` to its frame text decoded by the column's own field, as a row read
+    decodes it (JSONField.python_value: empty or null gives the field's default value)."""
+    for name in DIALOG_COLUMNS:
+        setattr(dia, name, dialog_model._meta.fields[name].python_value(columns[name]))
 
 
 def read_tenant_defaults(defaults):

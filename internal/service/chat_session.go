@@ -56,6 +56,7 @@ type chatSessionStore interface {
 	DeleteByID(ctx context.Context, db *gorm.DB, id string) error
 	ListByResourceIDs(ctx context.Context, db *gorm.DB, chatID string, sessionIDs []string, sessionID, name, sessionUserID string, terms []dao.OrderTerm, page, pageSize int, options ...dao.ConversationHistoryOptions) ([]*entity.ChatSession, int64, error)
 	GetDialogByID(ctx context.Context, db *gorm.DB, chatID string) (*entity.Chat, error)
+	GetDialogWithColumnTexts(ctx context.Context, db *gorm.DB, chatID string) (*entity.Chat, dao.DialogColumnTexts, error)
 }
 
 type chatSessionPermissionChecker interface {
@@ -1237,13 +1238,14 @@ func (s *ChatSessionService) ChatCompletions(
 
 	// --- 3. Resolve dialog and session ---
 	var dialog *entity.Chat
+	var dialogTexts dao.DialogColumnTexts
 	var session *entity.ChatSession
 	if chatID != "" {
 		if err = s.permissionChecker.CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChat, ID: chatID}, permission.OperationRun); err != nil {
 			code, normalizedErr := permissionresponse.NormalizeHidden(err)
 			return fail(common.NewCodedError(code, normalizedErr.Error()))
 		}
-		dialog, err = s.chatSessionDAO.GetDialogByID(ctx, dao.DB, chatID)
+		dialog, dialogTexts, err = s.chatSessionDAO.GetDialogWithColumnTexts(ctx, dao.DB, chatID)
 		if err != nil {
 			return fail(common.NewCodedError(common.CodeDataError, "Chat not found!"))
 		}
@@ -1269,9 +1271,9 @@ func (s *ChatSessionService) ChatCompletions(
 			return fail(err)
 		}
 		if fork {
-			result, err := s.forkTurn(ctx, forkTurnInput{userID: userID, chatID: chatID, dialog: dialog, session: session,
-				rows: rows, body: forkBody, messageID: messageID, receivedAt: receivedAt, stream: stream && streamChan != nil,
-				send: sendBounded})
+			result, err := s.forkTurn(ctx, forkTurnInput{userID: userID, chatID: chatID, dialog: dialog, dialogColumns: dialogTexts,
+				session: session, rows: rows, body: forkBody, messageID: messageID, receivedAt: receivedAt,
+				stream: stream && streamChan != nil, send: sendBounded})
 			if err != nil {
 				return fail(err)
 			}

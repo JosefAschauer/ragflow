@@ -29,7 +29,8 @@ type fakeSessionStore struct {
 	mu            sync.Mutex
 	sessions      map[string]*entity.ChatSession
 	dialogs       map[string]*entity.Chat
-	dialogExists  map[string]bool // key: tenantID|chatID
+	dialogTexts   map[string]dao.DialogColumnTexts // nil map: every text NULL
+	dialogExists  map[string]bool                  // key: tenantID|chatID
 	getByIDErr    error
 	createErr     error
 	updateByIDErr error
@@ -200,6 +201,16 @@ func (f *fakeSessionStore) GetDialogByID(ctx context.Context, db *gorm.DB, chatI
 		return nil, errors.New("dialog not found")
 	}
 	return d, nil
+}
+
+// GetDialogWithColumnTexts answers the seeded dialog and its seeded column
+// texts (raw strings, as a row holds them).
+func (f *fakeSessionStore) GetDialogWithColumnTexts(ctx context.Context, db *gorm.DB, chatID string) (*entity.Chat, dao.DialogColumnTexts, error) {
+	d, err := f.GetDialogByID(ctx, db, chatID)
+	if err != nil {
+		return nil, dao.DialogColumnTexts{}, err
+	}
+	return d, f.dialogTexts[chatID], nil
 }
 
 func (f *fakeSessionStore) CheckResource(ctx context.Context, ref permission.ResourceRef, operation permission.Operation) error {

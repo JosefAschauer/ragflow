@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {"name": "values",
+     "dialog_columns": {"prompt_config": "{\"tts\": false, \"t\": 1.0, \"n\": 9007199254740993}",
+                        "llm_setting": "\"{\\\"temperature\\\": 0.1}\"",
+                        "meta_data_filter": null,
+                        "kb_ids": "[\"kb1\", \"kb2\", \"kb1\"]"},
+     "decoded": {"prompt_config": {"tts": false, "t": 1.0, "n": 9007199254740993},
+                 "llm_setting": "{\"temperature\": 0.1}",
+                 "meta_data_filter": {},
+                 "kb_ids": ["kb1", "kb2", "kb1"]}},
+    {"name": "empty",
+     "dialog_columns": {"prompt_config": "", "llm_setting": "{}", "meta_data_filter": "{\"method\": \"manual\"}",
+                        "kb_ids": "[]"},
+     "decoded": {"prompt_config": {}, "llm_setting": {}, "meta_data_filter": {"method": "manual"}, "kb_ids": []}}
+  ]
+}

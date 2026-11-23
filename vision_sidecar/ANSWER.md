@@ -56,7 +56,8 @@ from `/run/secrets/answer-db-password` before `ready`.
  "conversation": {"id": "<session_id>", "dialog_id": "<chat_id>", "name": "…", "user_id": "…",
                   "message": [...], "reference": [...]},
  "request": {<the client's body>},
- "tenant_defaults": {"tenant_id": "<the dialog's tenant>", "values": {"llm_id": "…", "tenant_llm_id": null, …}}}
+ "tenant_defaults": {"tenant_id": "<the dialog's tenant>", "values": {"llm_id": "…", "tenant_llm_id": null, …}},
+ "dialog_columns": {"prompt_config": "<column text>", "llm_setting": "…", "meta_data_filter": null, "kb_ids": "…"}}
 ```
 
 - Exact key set. `type` ≠ `answer` or an invalid `request_id` is a protocol error (`fatal`, exit 1).
@@ -75,6 +76,15 @@ from `/run/secrets/answer-db-password` before `ready`.
   `tenant_*` twins), each a string or null (absent = null); anything else answers `boundary` `tenant_defaults`. It
   never travels inside `request` (an `llm_id` there is a model override). Golden:
   `testdata/answer_tenant_defaults.json` (Go `TestTenantDefaultsGolden`, Python `TenantDefaultsTests`).
+- `dialog_columns` is the text of the four dialog columns Go's refusals read (`forkRoute`, `forkRefusals`):
+  `prompt_config`, `llm_setting`, `meta_data_filter` and `kb_ids`, each the column text as Go's refusal read of the
+  dialog returned it (same statement, `status` valid), or null for SQL NULL. Exactly these keys (otherwise
+  `boundary` `envelope_fields`); a value that is neither a string nor null answers `boundary` `dialog_columns`.
+  `run_turn` sets the four attributes of the dialog it loads to the column's own `JSONField.python_value` of the
+  text (empty or null: the field's default value, `{}` for all four), right after `get_by_id` and before the
+  `llm_id` default and `merge_generation_config`; a decode error is a setup error. Every other dialog column is the
+  worker's own read. The texts count toward the 16 MiB request frame cap. Golden:
+  `testdata/answer_dialog_columns.json` (Go `TestDialogColumnsGolden`, Python `DialogColumnsTests`).
 
 ### event (worker → parent, 0..n per answer)
 

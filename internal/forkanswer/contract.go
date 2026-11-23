@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
@@ -80,6 +81,25 @@ type AnswerFrame struct {
 	// TenantDefaults is the dialog tenant's default models (never inside
 	// Request, which is the client's body).
 	TenantDefaults TenantDefaults `json:"tenant_defaults"`
+	// DialogColumns is the text of the dialog columns Go's refusals read,
+	// from the same read (ANSWER.md "dialog_columns").
+	DialogColumns DialogColumns `json:"dialog_columns"`
+}
+
+// DialogColumns is the frame value of dao.DialogColumnTexts: each column's
+// text as the row holds it, null for SQL NULL. The worker decodes each the
+// way the fork's model reads the column.
+type DialogColumns struct {
+	PromptConfig   *string `json:"prompt_config"`
+	LLMSetting     *string `json:"llm_setting"`
+	MetaDataFilter *string `json:"meta_data_filter"`
+	KBIDs          *string `json:"kb_ids"`
+}
+
+// DialogColumnsOf is the frame value of the dialog read's column texts.
+func DialogColumnsOf(texts dao.DialogColumnTexts) DialogColumns {
+	return DialogColumns{PromptConfig: texts.PromptConfig, LLMSetting: texts.LLMSetting,
+		MetaDataFilter: texts.MetaDataFilter, KBIDs: texts.KBIDs}
 }
 
 // TenantDefaults is a tenant's default models as the fork's tenant columns
