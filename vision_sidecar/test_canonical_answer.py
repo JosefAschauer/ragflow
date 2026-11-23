@@ -986,7 +986,6 @@ DIALOG_COLUMNS_GOLDEN = HERE / "testdata" / "answer_dialog_columns.json"
 
 DIALOG_COLUMNS_PROBE = r"""
 import json, os, sys
-from types import SimpleNamespace
 sys.path.insert(0, "/sidecar")
 import canonical as c, canonical_answer as ca, canonical_bootstrap as b
 b.write_inert_config()
@@ -996,12 +995,14 @@ os.chdir("/sidecar/vendor")
 from api.db import db_models
 out = {}
 for case in json.loads(sys.argv[1])["cases"]:
-    dia = SimpleNamespace()
+    # A fork Dialog instance (as get_by_id returns) whose fresh values differ from every golden value.
+    dia = db_models.Dialog(prompt_config={"fresh": True}, llm_setting={"fresh": True},
+                           meta_data_filter={"fresh": True}, kb_ids=["fresh"])
     ca.apply_dialog_columns(db_models.Dialog, dia, ca.read_dialog_columns(case["dialog_columns"]))
     out[case["name"]] = {name: [getattr(dia, name), type(getattr(dia, name)).__name__] for name in ca.DIALOG_COLUMNS}
     out[case["name"] + ":t"] = type(getattr(dia, "prompt_config").get("t")).__name__
 try:
-    ca.apply_dialog_columns(db_models.Dialog, SimpleNamespace(),
+    ca.apply_dialog_columns(db_models.Dialog, db_models.Dialog(),
                             {"prompt_config": " ", "llm_setting": None, "meta_data_filter": None, "kb_ids": None})
     out["whitespace"] = "decoded"
 except Exception as error:

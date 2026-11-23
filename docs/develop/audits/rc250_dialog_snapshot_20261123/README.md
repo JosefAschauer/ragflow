@@ -65,7 +65,10 @@ answer-worker launcher's dialog fake: its `grounding-off` llm_setting moved into
 | lab runtime: `ragflow-go-lab-app:local`, the README's mounts given explicitly with `/sidecar` = the worktree's `vision_sidecar` (read-only; `--network none`), `-B -m unittest -v test_canonical_answer`; inside, `'dialog_columns' in ca.ANSWER_FIELDS` printed `True` from `/sidecar/canonical_answer.py` | Ran 120 in 566 s, OK (skipped 3: `LabDatabaseTests` ×2, `LabTenantDefaultsTests`, need the lab DB network and secret) |
 | `pyright --project vision_sidecar/pyrightconfig.lab.json` in the worktree | 6 errors, all unresolved imports (`minio`, `docling`, `pypdf`, …) because the worktree has no `.runtime/vision/site-packages` |
 | same config with `extraPaths` site-packages pointed at `/home/jo/rf/ragflow_go/.runtime/vision/site-packages` (temporary copy in `vision_sidecar/`, removed) | 32 source files, 0 errors, 0 warnings (main checkout: 32 files, 0/0) |
-| `python3 -B vision_sidecar/vendor_tool.py verify` | exit 0, `verified: true`, 1371 files (vendor tree untouched) |
+| `python3 -B vision_sidecar/vendor_tool.py verify` | exit 0, `verified: true`, 1371 files (vendor tree untouched); rerun last: `verified: true`, no `__pycache__`/`.pyc` under `vision_sidecar` |
+| `go-lab-test.sh ./internal/handler/... ./internal/server/...` (the handler's answerers receive the frame) | exit 0; handler, handler/components_testpkg, server, server/{api,bootstrap,config,deepdoc} ok |
+| `go-lab-test.sh` service, dao, forkanswer, handler, server `-v` (final tree) | exit 0; 23 packages ok; 3547 top-level `--- PASS`, 0 `--- FAIL`, 1 `--- SKIP` (`TestCreateDataset_ParseTypePipelineIgnoresParserID`: needs canvas seed data, pre-existing) |
+| lab runtime `DialogColumnsDecodeTests` + `DialogColumnsTests` after the decode probe moved onto a real `db_models.Dialog` instance (fresh values set, then overwritten) | Ran 4, OK |
 
 ## Mutation checks (each applied to the committed tree, run, then `git checkout --`; status clean after each)
 
@@ -75,7 +78,7 @@ answer-worker launcher's dialog fake: its `grounding-off` llm_setting moved into
 | M2 overlay only in the stream branch, before its `try` | lab | killed, but not by a named pin: the probe process exits with a traceback from `run()` (`setUpClass` error), presumably the undecodable cell raising outside the route's `try`; M2b is the variant that reaches the pins |
 | M2b overlay only in the stream branch, inside its `try` | lab | P4n, P5n, P6n, P7n (and P5s: the overlay is then after the merge), undecodable cell |
 | M3 overlay after `merge_generation_config` | lab | P5s, P5n, `test_generation_keys…` |
-| M4 `meta_data_filter` skipped | lab | P7s, P7n; `DialogColumnsDecodeTests` setUpClass (attribute missing) |
+| M4 `meta_data_filter` skipped | lab | P7s, P7n; `DialogColumnsDecodeTests` setUpClass (attribute missing on the earlier namespace probe); rerun on the real `Dialog` probe: `test_the_decode_is_the_goldens` (values, empty), `test_the_decoded_types` |
 | M5 DAO fills `prompt_config` text by `json.Marshal` of the decoded `JSONMap` | Go | P1 |
 | M6 `python_value` → `json.loads` | lab | P4–P7 (null → `TypeError` setup error) and every other RunTurn cell; `DialogColumnsDecodeTests` setUpClass |
 | M7 no value-type check in `read_dialog_columns` | host | P8 `test_refusals` (`dialog_columns` cells ×2), `test_request_errors_answer_boundary` |
@@ -97,3 +100,7 @@ Mutant driver: session scratchpad `mutate.py` (not committed); logs in the sessi
 - `JSONField.python_value` returns the class-level `default_value` dict for empty or null text, the same shared
   object a Peewee row read of NULL gives; unchanged fork behaviour.
 - The design's U4 ledger line and register entry are not written (the brief forbids touching them).
+- The `run_turn` pins (P4–P7) apply the overlay to a namespace dialog in the scripted probe; the real-`Dialog`
+  setattr/read-back is pinned only by `DialogColumnsDecodeTests`.
+- `docs/develop/go_lab_rebase_prompt.md` records the answer frame's `tenant_defaults` seam (L38) and has no
+  `dialog_columns` entry; the design does not name it, so it is not changed here.
