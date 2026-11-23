@@ -4476,7 +4476,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     is the same class as RC-230 U1 (`answer_revision_enabled`), which moves to `_coerce_bool`.
   - Impact: a setting stored as a string turns claim-anchor attribution on against the operator's intent.
   - Fix direction: read it through `VisionToggleState` / `_coerce_bool`, like U1.
-  - Production status: open, candidate. Lab: open, candidate (vendor prod's fix).
+  - Production status: **FIXED in code 2026-11-23**, fork `c6a22f151` (invariant 256). Not live: the `ragflow_test`
+    restart awaits the operator's OK.
+    - `vision_toggles.py`: `STRUCTURED_CITATION_ATTRIBUTION_DEFAULT = False` and the field
+      `VisionToggleState.structured_citation_attribution`, resolved with `_coerce_bool`. `async_chat` reads the
+      local from `toggle_state`; the six downstream uses are unchanged.
+    - Deliberate change: a non-bool, non-string value (e.g. int `1`) now resolves to the default (False), like every
+      other toggle. The UI writes only booleans.
+    - Gate: invariant 21's runtime-default line now checks the constant in `vision_toggles.py`; the invariant 256 block
+      rejects a quoted key read in `dialog_service.py` and runs the two pins by node id.
+    - Pins: `test_vision_toggles.py::test_rc241_structured_citation_attribution_is_coerced` (14 cells),
+      `test_dialog_service_final_answer.py::test_rc241_stage2_claim_anchor_mode_follows_the_coerced_setting` (7 cells,
+      through `async_chat`). 3 mutants killed; surrounding set 394; full gate EXIT=0.
+  - Lab: open (vendor prod's fix). The vendored Python is the only reader (no Go reader; the web writes booleans).
 - **RC-242 (fork + lab vendored, pre-existing, Low, candidate: TTS cuts the answer text to 500 characters; found
   2026-11-22 by prod's sol r1 of the RC-230 design, reported by the ragflow_p1 session):**
   - Where: `clean_tts_text` in prod `api/db/services/dialog_service.py:4884`, `MAX_LEN = 500` at `:4905-4907`; the lab's
