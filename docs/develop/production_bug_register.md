@@ -4558,7 +4558,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (`canonical_answer.py`, `ALIVE_MIN_INTERVAL`).
   - Fix direction: report liveness during the guarded call (heartbeat), not once per call. Details are in the RC-230
     design's Register section.
-  - Production status: open, candidate. Lab: open, candidate; reach confirmed in code (not reproduced live).
+  - Production status: **FIXED in the fork 2026-11-23** (`c3b07bc96`, invariant 258; prod handover `2adb088bd`;
+    design `audits/prodbug_round4_20261025/rc243_design_20261123.md` in the fork). Not live until the `ragflow_test`
+    restart (operator OK pending).
+    - The fix is in `rag/llm/chat_model.py`, not at `llm_service.py:625` (the pointer above): `report_liveness()` is
+      the first statement of the chunk loop in `Base._async_chat_guarded` and of the qwq loop in `Base._async_chat`;
+      the non-stream `async_chat_with_tools` of `Base` and `LiteLLMBase` reports after each round reply and after each
+      tool batch. Progress-driven, no timer, so a wedged call is still reaped and the Go relay needs no change.
+      `llm_service.py`, `common/liveness.py` and `chat_api.py` change only in comments.
+    - Pins `test/unit_test/rag/llm/test_rc243_guarded_liveness.py` (10; real SDK and the fork's relay); 12/12 mutants
+      killed.
+  - Lab: open, candidate; reach confirmed in code (not reproduced live). Port in progress (2026-11-23): vendor
+    `chat_model.py` and the pin file at `c3b07bc96` (record `audits/rc243_vendor_20261123/`).
     - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
       r1 F1.
 - **RC-244 (fork, pre-existing, Low, candidate: a cancelled `thread_pool_exec` await still waits for its worker;
@@ -4702,6 +4713,42 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     deploy together with the vendored fork fix: before the vendor, a served body `"0"` would run `DeepResearcher` in
     `async_chat`. The other cells (body `false` over a dialog with reasoning on; dialog `"0"` without a body key) are
     already served by Go and become correct with the vendor alone.
+- **RC-252 to RC-258 (fork + lab vendored, pre-existing, Low, candidates: silent units under the chat REST liveness
+  reporter; found 2026-11-23 by prod's sol r1 of the RC-243 code, checked by its reviewer, reported by the ragflow_p1
+  session as R1 to R7):** each unit below emits nothing and calls `report_liveness` at most once when it ends, so a
+  long one can exceed the relay's silence bound (RC-243's class). Fork line numbers are prod's at `c3b07bc96`. Lab
+  reach is by code read on 2026-11-23, not reproduced live. The lab reporter is installed only around a stream turn's
+  generation (`canonical_answer.py`, `Frames.reporting`), as in prod.
+  - **RC-252 (R1):** `BaiduYiyanChat.async_chat_streamly` drains the whole provider stream in `to_thread` and yields
+    once (`chat_model.py` ~`:1995-2022`); errors are swallowed into `"**ERROR**"`. Lab: vendored fork-equal
+    (`chat_model.py`, class at `:1947`); reaches only a dialog on a Baidu Yiyan model (none in the lab).
+  - **RC-253 (R2):** the streaming tool rounds yield nothing while tool-argument chunks arrive (`chat_model.py`
+    ~`:1081-1096`; LiteLLM ~`:3103`, `:3251`). Lab: vendored fork-equal; reaches only a turn with tools bound, which
+    in the lab chat route means RC-258.
+  - **RC-254 (R3):** `_finished_answer_events` awaits `_tts_async` on the whole answer, one provider call per sentence
+    since RC-242, with no report between calls; Fish Audio uses `timeout=None`. Lab: **not reached** on the chat
+    route: Go refuses a dialog with `prompt_config.tts` (`internal/service/chat_fork.go:355`). The vendored code is
+    fork-equal (`dialog_service.py:4165`, `tts_model.py:174`).
+  - **RC-255 (R4):** `expand_vision_hits` makes up to 2 sequential `LLMBundle.describe_with_prompt` calls, and that
+    method has no liveness decorator (`vision_pipeline.py` ~`:6289`, `:6312`). Lab: reaches; the vendored
+    `vision_pipeline.py` (`expand_vision_hits` at `:6226`) runs on the lab's fork answer path, and
+    `describe_with_prompt` (`llm_service.py:394`) is undecorated.
+  - **RC-256 (R5):** the `GptV4.async_chat` in-body retry sleeps with no report (`cv_model.py` ~`:293-315`); errors are
+    swallowed into `"**ERROR**"`. Lab: reaches; the lab's grounding model runs through `OpenRouterCV(GptV4)`
+    (`cv_model.py:808`).
+  - **RC-257 (R6):** `HuggingfaceRerank.post` sends batches of 8 one after another (timeout 30 each) inside retrieval,
+    which reports only when it exits. Lab: vendored (`rerank_model.py:1133`); reaches only a dataset whose rerank model
+    is a HuggingFace one (the lab uses `jina-reranker-m0`).
+  - **RC-258 (R7, wire contract):** the chat REST stream route forwards the raw body (`**req`), so `async_chat` binds
+    a `toolcall_session` and `tools` the client supplies (`dialog_service.py:1319-1321`; `Base.bind_tools` accepts any
+    truthy session). Lab: **reaches** the same way. Go forwards the client's body as the frame's `request`
+    (`internal/service/chat_fork.go:239`, `Request: in.body`) and its refusals (`forkRefusals`) check neither key; the
+    sidecar passes it as `**req` to `dialog_service.async_chat` (`canonical_answer.py:575`, `:651`, `:685`). A JSON body
+    cannot carry a live session object, so a client-supplied session is a plain value. Needs a contract decision (strip
+    or refuse the two keys at the route); if prod strips them in the fork, the lab vendors it, and Go may refuse them by
+    name.
+  - Production status: open, candidates, not scheduled (prod's next unit is RC-244). Lab: open, candidates; each lands through the
+    vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
