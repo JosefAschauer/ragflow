@@ -4681,8 +4681,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: open, candidate; **confirmed by prod 2026-11-23** (`rag_agent` `:5427-5428` vs `async_chat`
     `:1565`, `:1897`; `:1897` is the fork's follow-up retry check from `3a2738cca`). Contract decision with the
     operator. Prod's recommendation: `rag_agent`'s rule as the single predicate (the body key wins when present;
-    falsy or `"0"` is off), which matches upstream 0.27.x (`:2035`) and the lab's Go refusal. Not to be built on until
-    prod confirms the decision. Lab: open, candidate.
+    falsy or `"0"` is off), which matches upstream 0.27.x (`:2035`) and the lab's Go refusal. **Contract decided by
+    the operator 2026-11-23 (prod message):** `rag_agent`'s rule is the single predicate: the body `reasoning` key wins
+    when present, else the dialog's `prompt_config.reasoning`; falsy or `"0"` (stripped, `str()`) is off. Prod fix
+    queued after RC-244: one shared helper used at `rag_agent` `:5427`, `async_chat` `:1565` and `:1897`; the lab may
+    build on the contract and vendors the fork commit when prod reports it. Lab: open.
+  - Lab unit (with the vendor, one deploy): Go's refusal differs from the decided rule in one cell. It refuses a body
+    `reasoning: "0"` (`chat_fork.go:371-375`, pin `chat_fork_test.go:549`; W0 v2 §6 chose this because today's
+    `async_chat` treats `"0"` as on). Under the decided rule a body `"0"` is off, so Go serves it. The Go change must
+    deploy together with the vendored fork fix: before the vendor, a served body `"0"` would run `DeepResearcher` in
+    `async_chat`. The other cells (body `false` over a dialog with reasoning on; dialog `"0"` without a body key) are
+    already served by Go and become correct with the vendor alone.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.

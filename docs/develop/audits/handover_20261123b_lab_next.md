@@ -26,9 +26,11 @@ sidecar tree of merge `7af71ad69` (manifest `a936171684021883`, unchanged by RC-
 
 1. **RC-243, then RC-244:** prod's queue (prod confirmed the order 2026-11-23). Vendor each fix when prod reports it;
    the RC-241 record is the template for a pure-vendor port.
-2. **RC-251:** prod confirmed the finding; the contract decision is with the operator. Prod recommends `rag_agent`'s
-   rule as the single predicate (matches upstream 0.27.x and the lab's Go refusal, so the lab would only vendor the
-   fork's `async_chat` fix). Do not build on it until prod confirms the decision.
+2. **RC-251:** the operator decided the contract (prod message 2026-11-23): `rag_agent`'s rule is the single predicate
+   (body `reasoning` key wins when present, else the dialog's; falsy or `"0"` is off). Prod's fix (one shared helper
+   at `:5427`, `:1565`, `:1897`) is queued after RC-244. Lab unit, when the fork commit lands: vendor it, and in the
+   same deploy make Go serve a body `reasoning: "0"` (today refused, `chat_fork.go:371-375`, pin
+   `chat_fork_test.go:549` flips to served). Never deploy the Go change before the vendor (register RC-251).
 3. **RC-246, RC-247, RC-248, RC-249:** decisions with the operator (prod 2026-11-23). RC-247 needs a design that
    covers the lab's Go ingest path (`forkrun` `PlanConfigs`) and the profile fallback for documents without a
    `fork_document_config` row.
