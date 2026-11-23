@@ -1,0 +1,24 @@
+/home/jo/rf/ragflow_go-rc241/spikes/visioncontract/capture/python_oracle_trial.py
+  /home/jo/rf/ragflow_go-rc241/spikes/visioncontract/capture/python_oracle_trial.py:163:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+/home/jo/rf/ragflow_go-rc241/tools/golabinfra/probe.py
+  /home/jo/rf/ragflow_go-rc241/tools/golabinfra/probe.py:99:12 - warning: Import "pymysql" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/tools/golabinfra/probe.py:127:58 - error: Cannot assign to attribute "_body" for class "HTTPResponse"
+    Attribute "_body" is unknown (reportAttributeAccessIssue)
+  /home/jo/rf/ragflow_go-rc241/tools/golabinfra/probe.py:149:10 - error: Import "minio" could not be resolved (reportMissingImports)
+/home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:424:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:481:10 - error: Import "docling.document_converter" could not be resolved (reportMissingImports)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:482:10 - error: Import "docling.datamodel.base_models" could not be resolved (reportMissingImports)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:537:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:592:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/canonical_bootstrap.py:627:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+/home/jo/rf/ragflow_go-rc241/vision_sidecar/harness/w2a_step0.py
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/harness/w2a_step0.py:247:12 - warning: Import "pymysql" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/harness/w2a_step0.py:429:10 - error: Import "minio" could not be resolved (reportMissingImports)
+/home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_plan.py
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_plan.py:44:14 - error: Import "pypdf" could not be resolved (reportMissingImports)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_plan.py:48:10 - warning: Import "reportlab.pdfgen" could not be resolved from source (reportMissingModuleSource)
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_plan.py:48:34 - warning: Import "reportlab.pdfgen.canvas" could not be resolved from source (reportMissingModuleSource)
+/home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_vg.py
+  /home/jo/rf/ragflow_go-rc241/vision_sidecar/test_canonical_vg.py:478:12 - warning: Import "peewee" could not be resolved from source (reportMissingModuleSource)
+6 errors, 10 warnings, 0 informations

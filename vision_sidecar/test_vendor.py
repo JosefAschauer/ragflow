@@ -34,6 +34,9 @@ RC233_COMMIT = "1a9bd566059e693e39d30039947715589cc2b506"
 # RC-239 (fork invariant 255): a chunk-method switch keeps the method-independent fork keys; the pin file only, the
 # service hunks are part of the dataset_api_service.py lab change (audits/rc239_port_20261122/)
 RC239_COMMIT = "540a3fffb8bf78d22cc49b437f67566f003f54e0"
+# RC-241 (fork invariant 256): structured_citation_attribution is read through the coerced toggle state
+# (audits/rc241_vendor_20261123/)
+RC241_COMMIT = "c6a22f151ea84ff38d178b6947ac28a3a8424ec5"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -304,16 +307,10 @@ class VendorTests(unittest.TestCase):
             RC232A_COMMIT, "76034466e756d7d26afa412e9c779ebbd7e9b5943298b08e18ecb1b8d825a4da"),
         "test/unit_test/api/apps/restful_apis/test_openai_stream_no_duplicate.py": (
             RC232A_COMMIT, "110b3087629ac6030bd40ce9a30d9e0a77914ea06072d759403dc5108812ab02"),
-        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
-            RC232A_COMMIT, "21330703a4a11367688cdd2b860e8b6df3efcbc61d8a9e03b5eeceabc3ebf5c9"),
         "test/unit_test/api/db/services/test_rc209_answer_tail.py": (
             RC232A_COMMIT, "8e927bb6ffe0a9c44388a02535f91d442420b48555f65c8465d66a077f218c65"),
         "test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py": (
             RC232A_COMMIT, "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"),
-        "api/db/services/dialog_service.py": (
-            RC230_COMMIT, "d7585c134b0d449d0fa8500b26d09d73646c5775bee88df14fb3c18c067466fb"),
-        "api/db/services/vision_toggles.py": (
-            RC230_COMMIT, "05820147de56dc79b8d765b722dce8380636d6e69f96af60d4421502660a8e03"),
         "test/unit_test/api/db/services/test_rc230_revision_stream.py": (
             RC230_COMMIT, "2560e27b876116b02d11f24342cdb20f95d4effdd0e9c4811087472f35b9d924"),
         "api/apps/restful_apis/coverage_api.py": (
@@ -324,6 +321,14 @@ class VendorTests(unittest.TestCase):
             RC233_COMMIT, "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"),
         "test/unit_test/api/apps/services/test_dataset_api_service.py": (
             RC239_COMMIT, "0f08fced07b368dfe8c18612c2d4639d1c43e62cdb38383ebb0ae7b0eee2874d"),
+        "api/db/services/dialog_service.py": (
+            RC241_COMMIT, "e7b91fd302d67e4a735bb43f38b15619c2ff166ec144d024ae2eecdef243df6f"),
+        "api/db/services/vision_toggles.py": (
+            RC241_COMMIT, "0cd5e51fe1b54ea4797954c21810fbc213dd6666a1d00bf13ca569070ebd200e"),
+        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
+            RC241_COMMIT, "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b"),
+        "test/unit_test/api/db/services/test_vision_toggles.py": (
+            RC241_COMMIT, "908799e6c8e0d108e54b207ddcb19d5c650b5de61bc7eae0939776be1ee6289d"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

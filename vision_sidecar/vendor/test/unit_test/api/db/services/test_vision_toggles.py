@@ -134,6 +134,31 @@ def test_string_truthy_values_coerce(raw, expected):
     assert state.grounding_enabled is expected
 
 
+@pytest.mark.parametrize(
+    "setting,expected",
+    [
+        ({}, False),
+        ({"structured_citation_attribution": None}, False),
+        ({"structured_citation_attribution": True}, True),
+        ({"structured_citation_attribution": False}, False),
+        ({"structured_citation_attribution": "true"}, True),
+        ({"structured_citation_attribution": "1"}, True),
+        ({"structured_citation_attribution": "false"}, False),
+        ({"structured_citation_attribution": "False"}, False),
+        ({"structured_citation_attribution": "0"}, False),
+        ({"structured_citation_attribution": "off"}, False),
+        ({"structured_citation_attribution": ""}, False),
+        ({"structured_citation_attribution": "garbage"}, False),
+        # deliberate change from raw bool(): a non-bool, non-string value falls back to the default, like every toggle
+        ({"structured_citation_attribution": 1}, False),
+        ({"structured_citation_attribution": 0}, False),
+    ],
+)
+def test_rc241_structured_citation_attribution_is_coerced(setting, expected):
+    """Invariant 256 (RC-241): a string "false" must not turn claim-anchor attribution on."""
+    assert load_toggle_state(_dialog(**setting)).structured_citation_attribution is expected
+
+
 def test_unknown_string_falls_back_to_default():
     state = load_toggle_state(_dialog(vision_grounding_enabled="garbage"))
     assert state.grounding_enabled is VISION_GROUNDING_ENABLED_DEFAULT

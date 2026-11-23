@@ -29,6 +29,7 @@ CONVERSATION_MEMORY_CONTEXT_SIZE_MAX = 32000
 REFINE_MULTITURN_DEFAULT = True
 ANSWER_FAITHFULNESS_CHECK_DEFAULT = True
 ANSWER_REVISION_DEFAULT = False
+STRUCTURED_CITATION_ATTRIBUTION_DEFAULT = False
 
 
 def _coerce_bool(value: Any, default: bool) -> bool:
@@ -78,6 +79,9 @@ class VisionToggleState:
     # RC-230 (U1): the opt-in faithfulness revision. Its only reader is the revision site in `decorate_answer`;
     # the stream gate in `async_chat` reads it too, so both see the same coerced value.
     answer_revision_enabled: bool = ANSWER_REVISION_DEFAULT
+    # RC-241 (invariant 256): claim-anchor attribution. A stored string "false" must stay off, so it is coerced here
+    # like every other toggle instead of a raw `bool()` in `async_chat`.
+    structured_citation_attribution: bool = STRUCTURED_CITATION_ATTRIBUTION_DEFAULT
 
 
 def load_toggle_state(dialog: Any) -> VisionToggleState:
@@ -121,5 +125,9 @@ def load_toggle_state(dialog: Any) -> VisionToggleState:
         answer_revision_enabled=_coerce_bool(
             llm_setting.get("answer_revision_enabled"),
             ANSWER_REVISION_DEFAULT,
+        ),
+        structured_citation_attribution=_coerce_bool(
+            llm_setting.get("structured_citation_attribution"),
+            STRUCTURED_CITATION_ATTRIBUTION_DEFAULT,
         ),
     )
