@@ -1,0 +1,44 @@
+{
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-23T07:46:27Z",
+ "cases": {
+  "B0": {
+   "stored": "false",
+   "status": 200,
+   "seconds": 49.8,
+   "stage2_claim_anchor_mode": [
+    [
+     "False"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-b0-1795419987\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-b0-1795419987\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-b0-1795419987.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"87f39609c4e28cbce2ae46a3e40747e4d5d4c6134b593a4186e3157d28092b91\", \"seconds\": 50.0}"
+  },
+  "S0": {
+   "stored": "\"false\"",
+   "status": 200,
+   "seconds": 40.4,
+   "stage2_claim_anchor_mode": [
+    [
+     "True"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-s0-1795420037\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-s0-1795420037\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-s0-1795420037.bodies.jsonl\", \"requests\": 6, \"hits\": 6, \"misses\": 0, \"statuses\": {\"200\": 6}, \"kinds\": {\"batch\": 6}, \"distinct_hashes\": 6, \"multiset_sha256\": \"ea74bd211f769871b598e1130cacc35f2e0a23a3254b8653f2bde40be2195e55\", \"seconds\": 40.6}"
+  },
+  "B1": {
+   "stored": "true",
+   "status": 200,
+   "seconds": 40.1,
+   "stage2_claim_anchor_mode": [
+    [
+     "True"
+    ]
+   ],
+   "stub_begin": "{\"run\": \"rc241-b1-1795420078\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc241-b1-1795420078\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc241-b1-1795420078.bodies.jsonl\", \"requests\": 6, \"hits\": 6, \"misses\": 0, \"statuses\": {\"200\": 6}, \"kinds\": {\"batch\": 6}, \"distinct_hashes\": 6, \"multiset_sha256\": \"e8068491522fd2a516b7f653d2771be84229bab3f2565164f793a0a52bb8261b\", \"seconds\": 40.3}"
+  }
+ },
+ "restored": "false",
+ "ended": "2026-11-23T07:48:39Z"
+}
