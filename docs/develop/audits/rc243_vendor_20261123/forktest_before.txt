@@ -1,0 +1,192 @@
+collected 11 test/unit_test/agent/component/test_llm_cited_penalties.py
+collected 169 test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
+collected 15 test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py
+collected 5 test/unit_test/api/db/services/test_llm_bundle_tool_routing.py
+collected 12 test/unit_test/api/db/services/test_llm_call_kind_inv231.py
+collected 16 test/unit_test/api/db/services/test_llm_service_shared_runtime.py
+collected 11 test/unit_test/api/db/services/test_llm_setting_penalties_round3.py
+collected 39 test/unit_test/api/db/services/test_structure_task_anchor_inv230.py
+collected 2 test/unit_test/api/utils/test_tenant_utils.py
+collected 3 test/unit_test/rag/graphrag/test_community_report_refresh.py
+collected 2 test/unit_test/rag/graphrag/test_entity_resolution.py
+collected 16 test/unit_test/rag/graphrag/test_extraction_performance_slice.py
+collected 56 test/unit_test/rag/graphrag/test_extractor_reliability.py
+collected 4 test/unit_test/rag/graphrag/test_extractor_temperature_zero.py
+collected 2 test/unit_test/rag/graphrag/test_graphrag_extractors.py
+collected 6 test/unit_test/rag/graphrag/test_lock_lease.py
+collected 3 test/unit_test/rag/graphrag/test_merge_graph_nodes.py
+collected 3 test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py
+collected 4 test/unit_test/rag/llm/test_bedrock_api_key_auth.py
+collected 7 test/unit_test/rag/llm/test_chat_model_qwen3_transport.py
+collected 24 test/unit_test/rag/llm/test_chat_model_rc144_stop.py
+collected 28 test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py
+collected 35 test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py
+collected 9 test/unit_test/rag/llm/test_chat_model_reasoning_stream.py
+collected 62 test/unit_test/rag/llm/test_chat_model_thinking_policy.py
+collected 3 test/unit_test/rag/llm/test_chat_retry_ownership.py
+collected 17 test/unit_test/rag/llm/test_clean_conf_whitelist.py
+collected 3 test/unit_test/rag/llm/test_cv_chat_create_kwargs.py
+collected 8 test/unit_test/rag/llm/test_cv_model_safe_content.py
+collected 6 test/unit_test/rag/llm/test_empty_tools_request.py
+collected 2 test/unit_test/rag/llm/test_length_notification.py
+collected 21 test/unit_test/rag/llm/test_mws.py
+collected 36 test/unit_test/rag/llm/test_provider_reply_errors.py
+collected 9 test/unit_test/rag/llm/test_terminal_tool_short_circuit.py
+collected 5 test/unit_test/rag/llm/test_vision_patch_layout_inv206.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+collected 16 test/unit_test/rag/nlp/test_group_collapse.py
+collected 22 test/unit_test/rag/nlp/test_query_prodbug_fixes.py
+collected 13 test/unit_test/rag/nlp/test_rerank_image_refusal.py
+collected 160 test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py
+collected 92 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py
+collected 30 test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py
+collected 8 test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py
+collected 74 test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1113 items
+
+test/unit_test/agent/component/test_llm_cited_penalties.py ...........   [  0%]
+test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py . [  1%]
+........................................................................ [  7%]
+........................................................................ [ 14%]
+........................                                                 [ 16%]
+test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py ...... [ 16%]
+.........                                                                [ 17%]
+test/unit_test/api/db/services/test_llm_bundle_tool_routing.py .....     [ 17%]
+test/unit_test/api/db/services/test_llm_call_kind_inv231.py ............ [ 19%]
+                                                                         [ 19%]
+test/unit_test/api/db/services/test_llm_service_shared_runtime.py ...... [ 19%]
+..........                                                               [ 20%]
+test/unit_test/api/db/services/test_llm_setting_penalties_round3.py .... [ 20%]
+.......                                                                  [ 21%]
+test/unit_test/api/db/services/test_structure_task_anchor_inv230.py .... [ 21%]
+...................................                                      [ 24%]
+test/unit_test/api/utils/test_tenant_utils.py ..                         [ 25%]
+test/unit_test/rag/graphrag/test_community_report_refresh.py ...         [ 25%]
+test/unit_test/rag/graphrag/test_entity_resolution.py ..                 [ 25%]
+test/unit_test/rag/graphrag/test_extraction_performance_slice.py ....... [ 26%]
+.........                                                                [ 27%]
+test/unit_test/rag/graphrag/test_extractor_reliability.py .............. [ 28%]
+..........................................                               [ 32%]
+test/unit_test/rag/graphrag/test_extractor_temperature_zero.py ....      [ 32%]
+test/unit_test/rag/graphrag/test_graphrag_extractors.py ..               [ 32%]
+test/unit_test/rag/graphrag/test_lock_lease.py ......                    [ 33%]
+test/unit_test/rag/graphrag/test_merge_graph_nodes.py ...                [ 33%]
+test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py ...      [ 33%]
+test/unit_test/rag/llm/test_bedrock_api_key_auth.py ....                 [ 34%]
+test/unit_test/rag/llm/test_chat_model_qwen3_transport.py .......        [ 34%]
+test/unit_test/rag/llm/test_chat_model_rc144_stop.py ................... [ 36%]
+.....                                                                    [ 36%]
+test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py ........... [ 37%]
+.................                                                        [ 39%]
+test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py ........... [ 40%]
+........................                                                 [ 42%]
+test/unit_test/rag/llm/test_chat_model_reasoning_stream.py .........     [ 43%]
+test/unit_test/rag/llm/test_chat_model_thinking_policy.py .............. [ 44%]
+................................................                         [ 48%]
+test/unit_test/rag/llm/test_chat_retry_ownership.py ...                  [ 49%]
+test/unit_test/rag/llm/test_clean_conf_whitelist.py .................    [ 50%]
+test/unit_test/rag/llm/test_cv_chat_create_kwargs.py ...                 [ 50%]
+test/unit_test/rag/llm/test_cv_model_safe_content.py ........            [ 51%]
+test/unit_test/rag/llm/test_empty_tools_request.py ......                [ 52%]
+test/unit_test/rag/llm/test_length_notification.py ..                    [ 52%]
+test/unit_test/rag/llm/test_mws.py .....................                 [ 54%]
+test/unit_test/rag/llm/test_provider_reply_errors.py ................... [ 55%]
+.................                                                        [ 57%]
+test/unit_test/rag/llm/test_terminal_tool_short_circuit.py .........     [ 58%]
+test/unit_test/rag/llm/test_vision_patch_layout_inv206.py ....s          [ 58%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 60%]
+......................                                                   [ 62%]
+test/unit_test/rag/nlp/test_group_collapse.py ................           [ 64%]
+test/unit_test/rag/nlp/test_query_prodbug_fixes.py ..................... [ 66%]
+.                                                                        [ 66%]
+test/unit_test/rag/nlp/test_rerank_image_refusal.py .............        [ 67%]
+test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py . [ 67%]
+........................................................................ [ 73%]
+........................................................................ [ 80%]
+...............                                                          [ 81%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py . [ 81%]
+........................................................................ [ 88%]
+...................                                                      [ 89%]
+test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py ..... [ 90%]
+.........................                                                [ 92%]
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py . [ 92%]
+...FF..                                                                  [ 93%]
+test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py ....... [ 93%]
+...................................................................      [100%]
+
+=================================== FAILURES ===================================
+_______________ test_chunk_api_create_encodes_the_canonical_row ________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:177: in test_chunk_api_create_encodes_the_canonical_row
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+____ test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update _____
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:186: in test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_create_encodes_the_canonical_row
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+================== 2 failed, 1110 passed, 1 skipped in 33.54s ==================
+before rc=1

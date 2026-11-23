@@ -945,6 +945,7 @@ class Base(ABC):
                     for round_attempt in range(self.max_retries + 1):
                         response = await self.async_client.chat.completions.create(model=self.model_name, messages=history, **self._tool_request_kwargs(), **gen_conf, **extra_request_kwargs)
                         _add_round_usage(response)
+                        report_liveness()  # RC-243 (invariant 258): each tool round's reply is one unit of silent work
                         try:
                             check_tool_round_reply(response, self.model_name)
                             break
@@ -983,6 +984,7 @@ class Base(ABC):
 
                     logging.info(f"Response tool_calls={response.choices[0].message.tool_calls}")
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in response.choices[0].message.tool_calls])
+                    report_liveness()  # RC-243 (invariant 258): the round's tool batch is one unit of silent work
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:
                         ans += terminal_answer
@@ -1233,6 +1235,8 @@ class Base(ABC):
             tol_token = 0
             stream_kwargs = dict(kwargs, repetition_guard=guard) if guard is not None else kwargs
             async for delta, tol in self._async_chat_streamly(history, gen_conf, with_reasoning=False, **stream_kwargs):
+                # RC-243 (invariant 258): a stream read inside a non-stream call reports per chunk, reasoning included.
+                report_liveness()
                 if delta.startswith("<think>") or delta.endswith("</think>"):
                     continue
                 final_ans += delta
@@ -1293,6 +1297,9 @@ class Base(ABC):
         finish_reason = None
         try:
             async for chunk in response:
+                # RC-243 (invariant 258): every chunk is progress (reasoning, empty deltas and usage included); the
+                # relay sees no deltas on the suppressed path, so a report only at the call's end let it cut this.
+                report_liveness()
                 last_chunk = chunk
                 if getattr(chunk, "usage", None) is not None:
                     usage_chunk = chunk
@@ -2976,6 +2983,7 @@ class LiteLLMBase(ABC):
                         )
 
                         _add_usage(response)
+                        report_liveness()  # RC-243 (invariant 258): each tool round's reply is one unit of silent work
                         try:
                             check_tool_round_reply(response, self.model_name, in_body_first=True)
                             break
@@ -3016,6 +3024,7 @@ class LiteLLMBase(ABC):
 
                     logging.info(f"Response tool_calls={message.tool_calls}")
                     results = await asyncio.gather(*[_exec_tool(tc) for tc in message.tool_calls])
+                    report_liveness()  # RC-243 (invariant 258): the round's tool batch is one unit of silent work
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:
                         ans += terminal_answer
