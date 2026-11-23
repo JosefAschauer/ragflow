@@ -4409,8 +4409,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     component-scoped keys the fork update refuses (`errForkSettingsPage`).
   - Prod confirmed that its own update keeps the key (`UpdateDatasetReq` dump and `_merge_parser_config`).
 - **RC-239 (fork + lab, pre-existing, Low: a chunk-method switch alone resets `symbol_domain`; reported by the
-  ragflow_p1 session 2026-11-21 from code reading, lab mirror confirmed by code reading; fixed prod 540a3fffb, lab
-  deployed 2026-11-22):**
+  ragflow_p1 session 2026-11-21 from code reading, lab mirror confirmed by code reading; fixed prod 540a3fffb,
+  deployed prod 2026-11-23, lab 2026-11-22):**
   - Where:
     - prod: `update_dataset` in `api/apps/services/dataset_api_service.py`, the `chunk_method != kb.parser_id`
       branch;
@@ -4428,7 +4428,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `VISION_PARSER_CONFIG_KEYS | METHOD_INDEPENDENT_FORK_KEYS` as stored (an absent key stays absent, false and null
     are kept). `VISION_PARSER_CONFIG_KEYS` is unchanged (it also drives document propagation).
   - Production status: **FIXED in code 2026-11-22**, fork `540a3fffb` (invariant 255; plan sol r1 APPROVE WITH CHANGES,
-    code sol r1 SHIP WITH FIXES, 6 mutants killed). Not live: the `ragflow_test` restart awaits the operator's OK.
+    code sol r1 SHIP WITH FIXES, 6 mutants killed). **DEPLOYED 2026-11-23** to `ragflow_test` (operator OK; prod
+    record `bb78202ed`, audit entry "2026-11-23: RC-239 (invariant 255) deployed to ragflow_test"): preflight
+    0 running documents, healthz ok, typed `visual_graph` executor restarted, live md5 of `dataset_api_service.py`
+    equals the repo, no ERROR/Traceback in the server log. A real switch was not exercised in prod (it would write
+    a prod dataset); the lab's throwaway-dataset run below is the live evidence.
   - Lab: **FIXED and DEPLOYED 2026-11-22** (merge `774f04996`, binary `11955eef`; record
     `audits/rc239_port_20261122/README.md`).
     - Go: `methodIndependentForkKeys` (`internal/forksettings/parser_config.go`), carried in
@@ -4440,7 +4444,6 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       vendored whole at `540a3fffb`.
     - Live: a throwaway dataset keeps `symbol_domain`, `visual_graph_enabled: false` and `vision_autocrop: false`
       through a `{"chunk_method": "book"}` update, in the API and the profile row; no due marker.
-    - The lab runs RC-239 ahead of prod's runtime until prod restarts.
 - **RC-240 (fork web, prod + lab, pre-existing, Medium (visible, cosmetic): the GraphRAG effective-limits lines show
   raw `{name}` placeholders; found 2026-11-21 by the lab sol review of the RC-231 port, r1 F3):**
   - Where: en and zh `knowledgeConfiguration.graphRagEffectiveLimits{Context,Tokens,Concurrency,Ceilings}`.
