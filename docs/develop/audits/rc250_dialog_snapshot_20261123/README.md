@@ -101,7 +101,7 @@ Mutant driver: session scratchpad `mutate.py` (not committed); logs in the sessi
   98 OK; neither driver's DB read is exercised by a test (they need the lab DB).
 - `JSONField.python_value` returns the class-level `default_value` dict for empty or null text, the same shared
   object a Peewee row read of NULL gives; unchanged fork behaviour.
-- The design's U4 ledger line and register entry are not written (the brief forbids touching them).
+- The register entry is written with the deploy (RC-250 in `production_bug_register.md`).
 - The `run_turn` pins (P4–P7) apply the overlay to a namespace dialog in the scripted probe; the real-`Dialog`
   setattr/read-back is pinned only by `DialogColumnsDecodeTests`.
 - `docs/develop/go_lab_rebase_prompt.md`: L80 added (`91ff4bd14`).
@@ -113,3 +113,29 @@ Mutant driver: session scratchpad `mutate.py` (not committed); logs in the sessi
   byte fidelity through the frame and `python_value`, placement in `run_turn` for both entries, one Go frame
   producer. F1 (Low): the gate-8 recorder lacked `dialog_columns`; fixed in `81dd48983`. Record: session scratchpad
   `rc250_code_astra_r1.md`.
+
+## Deploy
+
+2026-11-23 12:05Z.
+
+- Preflight: 0 active `ingestion_task` rows (COMPLETED 142, FAILED 14, STOPPED 4). `task` rows below 1: 31
+  `artifact_enrichment` at progress -1 (failed, not running) and the 3 idle `visual_graph_due` markers.
+- Binary: sha256 `fd2165c37ee5c476`, built with `build.sh --go` in the offline builder (root `build-u2adm`, output
+  `bin-rc250`), linker Ubuntu LLD 20.1.8, from the worktree at `0eb2ab51d` (code equal to the merge). `--api`,
+  `--ingestor` and `--admin --help` print usage inside `ragflow-go-lab-app:local` (`deploy/help--*.txt`, exit 1 as
+  expected). Build log `deploy/build.txt`.
+- Merge `7af71ad69` into the main checkout (12:05:51Z), then at once:
+  - the previous binary backed up as `ragflow-go-lab/backups/ragflow_server.pre-rc250-20261123T120551`
+    (`11955eef`);
+  - the new binary written and renamed into `build/bin`;
+  - api, ingestor and admin recreated with `--no-deps --pull never --force-recreate` (started by 12:06:03Z).
+- In each container: binary `fd2165c3`, `/sidecar/manifest.json` sha256 equal to the repo's (`a936171684021883`),
+  `canonical_answer.py` with `dialog_columns`, `vendor_tool.py verify` → verified, 1371 files, 0 restarts.
+- Stub smoke (`e2e_rc250.py`, `e2e_after/`): stream and non-stream turn on chat `966f337e`, both http 200 with the
+  stub's answer, 5 stub requests each; api `fork answer turn` outcome `final`, no refusals, `retire` false. This runs
+  `GetDialogWithColumnTexts` on MySQL through GORM, the frame's `dialog_columns` and the overlay on both entries
+  (closes the "real MySQL read" and "deployed turn" gaps above). The race itself is pinned by unit tests only.
+- Retrieval smoke 3/3 (Psychology, music, TCM): http 200, code 0, 30 chunks each (`deploy/retrieval_smoke.txt`).
+- Logs since the recreate (`deploy/logs_*.txt`): api 66, ingestor 53, admin 40 lines; 0 `byte drift|traceback|
+  panic`, 0 error lines.
+- Rollback: restore the backup into `build/bin` (write and rename), revert the merge, recreate the three services.

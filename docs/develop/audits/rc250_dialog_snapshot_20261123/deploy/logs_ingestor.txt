@@ -1,0 +1,53 @@
+2026-11-23 12:06:03.239+00:00	info	ingestor_server	in-process DeepDoc backend registered (production backend)	{"pid": 49, "model_dir": "/ragflow-go/rag/res/deepdoc"}
+2026-11-23 12:06:03.239+00:00	info	ingestor_server	in-process DeepDoc inference limit registered	{"pid": 49, "max_concurrent_inference": 1, "cpu_cores_per_inference": 1, "total_cpu_cores_budget": 1, "gomaxprocs": 8}
+2026-11-23 12:06:03.239+00:00	info	ingestor_server	in-process DeepDoc page worker pool registered	{"pid": 49, "page_concurrency": 2}
+2026-11-23 12:06:03.239+00:00	info	ingestor_server	Starting ingestor server: ingestor_server, mode: release	{"pid": 49}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	=== All Configurations ===	{"pid": 49}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "clickhouse", "value": {"database":"ragflow_go","host":"clickhouse-go","password":"<redacted>","port":9000,"user":"golab"}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "minio", "value": {"bucket":"ragflow-go","host":"minio-go:9000","password":"<redacted>","prefix_path":"","region":"","secure":false,"user":"c144179f6cda48bc0f0a","verify":true}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "fork_sidecar", "value": {"abstain":{"endpoints":["chat-stub:18090"]},"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090"],"workers":1},"canonical_lookahead_children":5,"canonical_lookahead_slots":1,"canonical_parallel":2,"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","child_sample_interval":"200ms","dir":"/sidecar","embedding_runtime_endpoints":["model-egress:18080"],"env":[],"eval_store":{"dir":"/ragflow-go/eval-store"},"index_slots":3,"probe":{"coverage_covered_rank":3,"coverage_max_queries":0,"coverage_top_k":10,"endpoints":["model-egress:18080"],"eval_top_k":10,"max_rss_mib":2048,"queue":2,"startup_budget":"120s","timeout":"120s","workers":1},"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1},"vision_slots":3}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "log", "value": {"level":"info"}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "mysql", "value": {"charset":"utf8mb4","host":"mysql-go","max_allowed_packet":67108864,"max_connections":50,"name":"ragflow_go","password":"<redacted>","port":3306,"stale_timeout":300,"user":"golab"}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "kvrocks", "value": {"db":1,"host":"kvrocks-go:6379","password":"<redacted>","username":""}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":5,"mq_type":"nats"}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	config	{"pid": 49, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-11-23 12:06:03.240+00:00	info	ingestor_server	=== End Configurations ===	{"pid": 49}
+2026-11-23 12:06:03.339+00:00	warn	ingestor_server	No template directories found, skipping canvas template seeding	{"pid": 49}
+2026-11-23 12:06:03.339+00:00	info	ingestor_server	Database connected and migrated successfully	{"pid": 49}
+2026-11-23 12:06:03.349+00:00	info	ingestor_server	Model providers loaded successfully	{"pid": 49}
+2026-11-23 12:06:03.358+00:00	warn	ingestor_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 49, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-23 12:06:03.358+00:00	info	ingestor_server	Doc engine initialized	{"pid": 49, "type": "qdrant"}
+2026-11-23 12:06:03.358+00:00	info	ingestor_server	Kvrocks client initialized	{"pid": 49, "host": "kvrocks-go", "port": 6379, "db": 1}
+2026-11-23 12:06:03.358+00:00	info	ingestor_server	Storage initialized: minio	{"pid": 49}
+2026-11-23 12:06:03.359+00:00	info	ingestor_server	NATS stream create successfully at nats://nats-go:4222	{"pid": 49}
+2026-11-23 12:06:03.359+00:00	info	ingestor_server	NATS stream RAGFLOW_TASKS ready at nats://nats-go:4222	{"pid": 49}
+2026-11-23 12:06:03.359+00:00	info	ingestor_server	Server variables initialized successfully	{"pid": 49}
+2026-11-23 12:06:03.359+00:00	info	ingestor_server	Initializing analyzer pool	{"pid": 49, "dict_path": "/usr/share/infinity/resource", "min_size": 32, "max_size": 256, "idle_timeout": 300, "acquire_timeout": 10}
+2026-11-23 12:06:03.473+00:00	info	ingestor_server	Analyzer pool initialized successfully	{"pid": 49, "pre_warmed": 32, "current_size": 32}
+2026-11-23 12:06:03.525+00:00	info	ingestor_server	embedding tokenizer counters	{"pid": 49, "available": ["cl100k_base"]}
+2026-11-23 12:06:03.525+00:00	warn	ingestor_server	embedding tokenizers unavailable; models that declare them cannot be ingested until the asset is restored	{"pid": 49, "unavailable": ["xlmr-spm", "bert-wordpiece", "qwen-bpe", "llama-bpe"], "hint": "run `uv run deps/download_deps.py`, or set MODEL_ASSETS_DIR to a directory holding them"}
+2026-11-23 12:06:03.525+00:00	info	ingestor_server	Ingestor 2e7571cf435d43b0bf7b27d8d1570763 initialized	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker pool started with 5 workers	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker 0 started	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker 2 started	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker 4 started	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker 3 started	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	Worker 1 started	{"pid": 49}
+2026-11-23 12:06:03.526+00:00	info	ingestor_server	fork admission: cgroup memory signal	{"pid": 49, "root": "/sys/fs/cgroup", "limit": 21474836480, "used": 103227856, "keys": ["anon", "kernel_stack", "pagetables", "percpu", "sock", "shmem", "slab_unreclaimable"], "tmp": "/tmp", "tmp_avail": 1073741824, "meminfo": "/proc/meminfo", "host_avail": 35096375296}
+2026-11-23 12:06:03.542+00:00	info	ingestor_server	
+    ____                      __  _
+   /  _/___  ____ ____  _____/ /_(_)___  ____     ________  ______   _____  _____
+   / // __ \/ __ `/ _ \/ ___/ __/ / __ \/ __ \   / ___/ _ \/ ___/ | / / _ \/ ___/
+ _/ // / / / /_/ /  __(__  ) /_/ / /_/ / / / /  (__  )  __/ /   | |/ /  __/ /
+/___/_/ /_/\__, /\___/____/\__/_/\____/_/ /_/  /____/\___/_/    |___/\___/_/
+          /____/
+	{"pid": 49}
+2026-11-23 12:06:03.542+00:00	info	ingestor_server	RAGFlow ingestion service version: unknown	{"pid": 49}
+2026-11-23 12:06:03.542+00:00	info	ingestor_server	Heartbeat HTTP client initialized	{"pid": 49, "admin_host": "0.0.0.0", "admin_port": 9381}
+2026-11-23 12:06:03.543+00:00	warn	ingestor_server	Admin server is unavailable, code: 1, reason: Post "http://0.0.0.0:9381/api/v1/admin/reports": dial tcp 0.0.0.0:9381: connect: connection refused	{"pid": 49}
+2026-11-23 12:06:03.543+00:00	info	ingestor_server	Task started	{"pid": 49, "name": "Heartbeat reporter"}

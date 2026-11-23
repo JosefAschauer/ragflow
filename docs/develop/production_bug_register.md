@@ -4651,11 +4651,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Evidence: verified from source by the lab; no live race exercised.
   - Fix direction: one snapshot — Go passes the dialog it checked to the sidecar, or the sidecar re-applies the
     refusal set on the row it loads. Needs a small design (which refusals depend on the reloaded row).
-  - Production status: not applicable (prod has no Go/sidecar split). Lab: open, candidate.
-    - Enumeration r1 (lab, 2026-11-23, sol r1 APPROVE WITH CHANGES applied):
-      `audits/rc250_dialog_snapshot_20261123/enum.md` on branch `lab/rc250-dialog-snapshot`. Four dialog columns are
-      read fresh and gate refused features (`prompt_config`, `llm_setting`, `meta_data_filter`, `kb_ids`). The body
-      and the dataset rows are already one snapshot.
+  - Production status: not applicable (prod has no Go/sidecar split). Lab: **FIXED and DEPLOYED 2026-11-23** (merge
+    `7af71ad69`, binary `fd2165c3`; record `audits/rc250_dialog_snapshot_20261123/README.md`).
+    - Enumeration r1 (`enum.md`, sol r1 APPROVE WITH CHANGES applied): four dialog columns are read fresh and gate
+      refused features (`prompt_config`, `llm_setting`, `meta_data_filter`, `kb_ids`). The body and the dataset rows
+      were already one snapshot.
+    - Fix (design r1, sol r1 APPROVE WITH CHANGES applied; astra r1 SHIP WITH CHANGES, F1 fixed): Go's refusal read
+      `GetDialogWithColumnTexts` returns the four columns' text from the same SELECT; the answer frame carries them
+      as `dialog_columns`; `run_turn` sets them on the loaded dialog with the fork model's `python_value` before the
+      `llm_id` default and `merge_generation_config`. Shared golden `testdata/answer_dialog_columns.json`. Rebase
+      prompt L80.
+    - Evidence: Go unit tier 23 packages ok; `test_canonical_answer` 120 OK (host and lab runtime); pyright 0;
+      `vendor_tool verify` true; mutation table in the record. Deploy: stub stream and non-stream turns `final`,
+      retrieval smoke 3/3, logs clean. The race itself is pinned by unit tests, not exercised live.
 - **RC-251 (fork + lab, pre-existing, Low, candidate: the fork's two reasoning predicates disagree, so a body
   `reasoning: false` does not turn off a dialog's reasoning; found 2026-11-23 by the lab sol r1 review of the RC-250
   enumeration, F1):**
