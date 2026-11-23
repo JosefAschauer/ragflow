@@ -31,9 +31,14 @@ sidecar tree of merge `7af71ad69` (manifest `a936171684021883`, unchanged by RC-
    at `:5427`, `:1565`, `:1897`) is queued after RC-244. Lab unit, when the fork commit lands: vendor it, and in the
    same deploy make Go serve a body `reasoning: "0"` (today refused, `chat_fork.go:371-375`, pin
    `chat_fork_test.go:549` flips to served). Never deploy the Go change before the vendor (register RC-251).
-3. **RC-246, RC-247, RC-248, RC-249:** decisions with the operator (prod 2026-11-23). RC-247 needs a design that
-   covers the lab's Go ingest path (`forkrun` `PlanConfigs`) and the profile fallback for documents without a
-   `fork_document_config` row.
+3. **RC-246 to RC-249** (operator decisions 2026-11-23, prod handover `382cda776`; prod order RC-243, RC-244, RC-251,
+   RC-247, then RC-249 and RC-248):
+   - RC-246: closed as intended behaviour; nothing to do.
+   - RC-247: port prod's design (ingest overlays the six vision keys from the dataset; a query asks only for vectors
+     the document has). The port must cover Go's ingest path (`forkrun` `PlanConfigs`) and the profile fallback for
+     documents without a `fork_document_config` row.
+   - RC-249: port prod's `run-stream.ts` fix (lab `:97`) with its pin and a lab web build.
+   - RC-248: test-only in prod; no lab reach (the lab does not carry the test file).
 4. **R-10 (RC-237 residual):** follow prod's design if prod takes it up.
 5. RC-232b and RC-236 stay parked.
 

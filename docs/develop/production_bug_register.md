@@ -4596,8 +4596,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `task_page_size`.
   - Not a plain bug: upstream's own HTTP contract resets the config to the method defaults on a switch, so carrying
     these keys changes upstream API behaviour. Needs an operator decision; not folded into RC-239.
-  - Production status: open, candidate (operator decision). Lab: open, candidate; same reach (the lab's Go branch is
-    the port of the fork's).
+  - Production status: **closed, intended behaviour** (operator decision 2026-11-23, prod handover `382cda776`): keep
+    upstream's reset on a chunk-method switch; no fix in prod or lab. Lab: closed, intended behaviour (the lab's Go
+    branch keeps the same reset).
 - **RC-247 (fork + lab vendored, pre-existing, Low/Medium, candidate: six vision ingestion keys outside
   `VISION_PARSER_CONFIG_KEYS` never reach already-uploaded documents; found 2026-11-22 by prod's RC-239 enumeration
   (C2), reported by the ragflow_p1 session):**
@@ -4616,14 +4617,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     so it does pick up the change on its next parse.
   - Fix direction: needs a design (propagate these keys to the document snapshots, or overlay them at ingest like
     `VISION_PARSER_CONFIG_KEYS`; the query side must not ask for vectors a document lacks).
-  - Production status: open, candidate. Lab: open, candidate; reach confirmed in code, not reproduced live.
+  - Production status: open, **fix decided** (operator 2026-11-23, prod handover `382cda776`): ingest overlays the six
+    keys from the dataset like `VISION_PARSER_CONFIG_KEYS`, and a query asks only for vectors the document has. Prod
+    writes the design; prod order RC-243, RC-244, RC-251, RC-247. Lab: open; reach confirmed in code, not reproduced
+    live. The lab ports prod's design; the port must cover Go's ingest path (`forkrun` `PlanConfigs`) and the profile
+    fallback for documents without a `fork_document_config` row.
 - **RC-248 (fork, pre-existing, Low, candidate: the upstream HTTP chunk-method switch tests are red against the fork;
   found 2026-11-22 by prod's RC-239 enumeration (C4), reported by the ragflow_p1 session):**
   - Where: `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py:795-839` (prod).
   - Bug: the assertions expect exactly 4 keys after a switch. The fork's method defaults also carry 13 vision keys
     (`api/utils/api_utils.py:446-461`), so these tests fail against the fork. RC-239 leaves this unchanged.
   - Evidence: by code read; not run live (needs a server).
-  - Production status: open, candidate. Lab: not checked.
+  - Production status: open, **fix decided** (operator 2026-11-23, prod handover `382cda776`): test-only update; the
+    upstream switch tests expect the fork's key set. Prod order: after RC-249. Lab: no reach (the lab tree does not
+    carry `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py`; checked 2026-11-23).
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
@@ -4638,7 +4645,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     configured in the lab) not checked.
   - Fix direction: merge `audio_binary` explicitly (keep or queue a non-null audio instead of overwriting it with
     null), with a pin that streams a delta with audio followed by a null-audio final inside one interval.
-  - Production status: open, candidate. Lab: open, candidate (port prod's fix).
+  - Production status: open, **fix decided** (operator 2026-11-23, prod handover `382cda776`): fix in `run-stream.ts`
+    (a null `audio_binary` must not overwrite a delta's audio), with a pin and a web build. Prod order: after RC-247.
+    Lab: open; port prod's fix (lab `run-stream.ts:97`), with the pin and a lab web build.
 - **RC-250 (lab only, pre-existing, Low, candidate: the fork-chat refusals are checked on Go's dialog snapshot, and
   the sidecar re-reads the dialog; found 2026-11-23 by the lab sol r1 review of the RC-242 vendor, F1):**
   - Where: Go `forkRefusals` (`internal/service/chat_fork.go:351` for `tts`, the other `prompt_config` refusals
