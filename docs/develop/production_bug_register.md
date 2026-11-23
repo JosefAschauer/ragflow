@@ -4753,7 +4753,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `toolcall_session` is rejected with an error at the route (not stripped). Prod: the fork's chat REST route refuses
     the two keys. Lab: Go refuses them by name in `forkRefusals` (`internal/service/chat_fork.go`) before the frame is
     built, with a pin; it can deploy on its own (refusing earlier is safe before or after the fork vendor), and the
-    fork's route change is vendored when prod reports it.
+    fork's route change is vendored when prod reports it. Prod queued it right after RC-244 (prod handover
+    `abf1e487f`); its impact step covers every route that forwards `**req` into `async_chat`, not only
+    `chat_api.py:1847`.
   - Production status: open, candidates, not scheduled (prod's next unit is RC-244). Lab: open, candidates; each lands through the
     vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
