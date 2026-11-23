@@ -4568,8 +4568,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `llm_service.py`, `common/liveness.py` and `chat_api.py` change only in comments.
     - Pins `test/unit_test/rag/llm/test_rc243_guarded_liveness.py` (10; real SDK and the fork's relay); 12/12 mutants
       killed.
-  - Lab: open, candidate; reach confirmed in code (not reproduced live). Port in progress (2026-11-23): vendor
-    `chat_model.py` and the pin file at `c3b07bc96` (record `audits/rc243_vendor_20261123/`).
+  - Lab: **FIXED and DEPLOYED 2026-11-23** (merge `8df2853fd`, api/ingestor/admin recreated 15:55Z, binary
+    `fd2165c3` unchanged; record `audits/rc243_vendor_20261123/`): `chat_model.py` and the pin file vendored at
+    `c3b07bc96`; `llm_service.py`, `common/liveness.py` and `chat_api.py` not vendored (comment-only; `chat_api.py` at
+    `c3b07bc96` also carries `c4ac83413`, held at base). sol r1 SHIP. Gaps: the 10 pins cannot collect in the lab
+    harness (`api.apps`, RC-142 class); no live paced-stream turn (the stub cannot pace chunks). Runs ahead of prod's
+    runtime until the `ragflow_test` restart.
     - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
       r1 F1.
 - **RC-244 (fork, pre-existing, Low, candidate: a cancelled `thread_pool_exec` await still waits for its worker;

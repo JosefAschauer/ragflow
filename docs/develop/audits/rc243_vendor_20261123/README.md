@@ -62,7 +62,23 @@ is cheap and throttled per call, safe from worker threads, cannot write after `d
 
 ## Deploy
 
-DEPLOY_SECTION
+2026-11-23 15:54Z.
+
+- Preflight at 15:54:47Z: 0 active `ingestion_task` rows (COMPLETED 142, FAILED 14, STOPPED 4). `task` rows below 1:
+  31 `artifact_enrichment` at progress -1 (failed, not running) and the 3 idle `visual_graph_due` markers.
+- Merge `8df2853fd` into the main checkout (15:55:00Z), then at once api, ingestor and admin recreated with
+  `docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --no-deps --pull never --force-recreate`
+  (started by 15:55:10Z). No Go change, so no binary build: the binary stays `fd2165c3`.
+- In each container: binary `fd2165c3`, `/sidecar/manifest.json` sha256 equal to the repo's (`20d43384424e7ca4`),
+  `vendor_tool.py verify` → verified, 1372 files, 0 restarts; `/sidecar/vendor/rag/llm/chat_model.py` sha256
+  `3888a8fc…` (the fork's `c3b07bc96` blob).
+- Stub turns (`rc250_dialog_snapshot_20261123/e2e_rc250.py`, chat `966f337e`, nothing paid; `e2e_after/`): stream and
+  non-stream, http 200, 5 stub requests each, api `fork answer turn` outcome `final`, no refusals.
+- Retrieval smoke 3/3 (Psychology, music, TCM; `w6_f2_gap_20261120/g9_smoke/smoke_retrieval.sh`): http 200, code 0,
+  30 chunks each (`deploy/retrieval_smoke.txt`).
+- Logs since the recreate (`deploy/logs_*.txt`): api 63, ingestor 53, admin 38 lines; 0 `byte drift|traceback|panic`,
+  0 error lines.
+- Rollback: revert the merge and recreate the three services the same way.
 
 ## Gaps
 
