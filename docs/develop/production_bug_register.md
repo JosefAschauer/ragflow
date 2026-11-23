@@ -4512,11 +4512,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     2026-11-23); the fix covers both copies.
   - Prod reach today: none (0 of 5 tenants resolve a default TTS model, 0 dialogs have `tts` on, 0 of 6 canvases have
     `auto_play` on).
-  - Production status: in progress (2026-11-23): design `ed1399553`/`d4032799f` (sol r1 BLOCK, r2 APPROVE WITH CHANGES),
-    code sol APPROVE, full gate running. Vendor scope announced: `rag/utils/tts_cache.py`,
-    `api/db/services/dialog_service.py`, `agent/canvas.py`, five test stubs (`test_canvas_at_split`,
-    `test_canvas_batch_readiness`, `test_canvas_session_reset`, `test_graph_load_missing_path`,
-    `test_gaussdb_dialog_sql`) and the new `test_rc242_tts_sentences.py`. Lab: open (vendor prod's fix).
+  - Production status: **FIXED in code 2026-11-23**, fork `e71a89ee4` (invariant 257). Not live: the `ragflow_test`
+    restart awaits the operator's OK.
+    - Design `ed1399553`/`d4032799f` (sol r1 BLOCK, r2 APPROVE WITH CHANGES); code sol APPROVE; 20 pins
+      (`test_rc242_tts_sentences.py`), 9 mutants killed, surrounding set 213, full gate EXIT=0.
+    - `tts_cache.py`: `TTS_SENTENCE_END`, `split_tts_sentences`, `synthesize_text`. `clean_tts_text` (dialog_service
+      and canvas) has no cap and keeps line breaks; `tts()` and `Canvas.tts` call `synthesize_text`;
+      `dialog_service` gains `_tts_async` and all ten tts sites are `await _tts_async(...)`.
+    - Behaviour changes: one provider call per sentence; a sentence without audio makes the whole result None with
+      an ERROR line ("sentence i of n yielded no audio"); synthesis runs in the default executor
+      (`asyncio.to_thread`).
+    - Vendor scope: `rag/utils/tts_cache.py`, `api/db/services/dialog_service.py`, `agent/canvas.py`, five test stubs
+      (`test_canvas_at_split`, `test_canvas_batch_readiness`, `test_canvas_session_reset`,
+      `test_graph_load_missing_path`, `test_gaussdb_dialog_sql`) and the new `test_rc242_tts_sentences.py`.
+  - Lab: vendor in progress (2026-11-23, branch `lab/rc242-vendor`). Lab runtime reach: none. The Go fork-chat route
+    refuses TTS (`internal/service/chat_fork.go:351`, `RefuseTTS`), and agents are Go-owned
+    (`internal/agent/component/message.go:296` sends the whole rendered text; no length cut in
+    `internal/agent/audio/`).
 - **RC-243 (fork, pre-existing, Low, candidate: on the stream-suppressed path liveness is reported once per call, so the
   chat REST relay can cancel a healthy, long, guarded provider stream; found 2026-11-22 by prod's sol r1 of the
   RC-230 design, reported by the ragflow_p1 session):**
