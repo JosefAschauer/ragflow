@@ -30,6 +30,7 @@ from __future__ import annotations
 import contextvars
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -128,7 +129,7 @@ def _load_canvas_and_pipeline(monkeypatch):
     )
     _stub(monkeypatch, "rag.prompts.generator", chunks_format=lambda *_args: [])
     _stub(monkeypatch, "rag.utils.redis_conn", REDIS_CONN=SimpleNamespace())
-    _stub(monkeypatch, "rag.utils.tts_cache", synthesize_with_cache=lambda *_args, **_kwargs: None)
+    _stub(monkeypatch, "rag.utils.tts_cache", synthesize_text=lambda *_args, **_kwargs: None, TTS_SENTENCE_END=re.compile(r"\n"))
 
     repo_root = Path(__file__).resolve().parents[3]
 

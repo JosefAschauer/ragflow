@@ -1,0 +1,35 @@
+test_dataset_lookup_answers_only_the_requests_dataset (test_canonical_vg.AdapterTests.test_dataset_lookup_answers_only_the_requests_dataset) ... ok
+test_harvest_is_denied (test_canonical_vg.AdapterTests.test_harvest_is_denied) ... ok
+test_image_encodes_count_images_at_the_bundle_class (test_canonical_vg.AdapterTests.test_image_encodes_count_images_at_the_bundle_class) ... ok
+test_point_family (test_canonical_vg.AdapterTests.test_point_family) ... ok
+test_row_counter_counts_accepted_inserts_by_family (test_canonical_vg.AdapterTests.test_row_counter_counts_accepted_inserts_by_family) ... ok
+test_isolation_mode_and_budget (test_canonical_vg.DispatchTests.test_isolation_mode_and_budget) ... ok
+test_schema_selects_the_vg_mode (test_canonical_vg.DispatchTests.test_schema_selects_the_vg_mode) ... ok
+test_golden_shape (test_canonical_vg.GoldenFileTests.test_golden_shape) ... ok
+test_every_side_effect_is_replaced_by_name (test_canonical_vg.InstallTests.test_every_side_effect_is_replaced_by_name) ... ok
+test_without_the_vision_slot_both_lookups_deny (test_canonical_vg.InstallTests.test_without_the_vision_slot_both_lookups_deny) ... ok
+test_a_fork_exception_is_status_error_with_its_text (test_canonical_vg.LabBuildTests.test_a_fork_exception_is_status_error_with_its_text) ... ok
+test_a_409_extend_ends_in_the_forks_own_abort (test_canonical_vg.LabForkLeaseTests.test_a_409_extend_ends_in_the_forks_own_abort) ... ok
+test_a_foreign_key_is_refused_before_any_route (test_canonical_vg.LabForkLeaseTests.test_a_foreign_key_is_refused_before_any_route) ... ok
+test_acquire_409_is_the_forks_own_refusal (test_canonical_vg.LabForkLeaseTests.test_acquire_409_is_the_forks_own_refusal) ... ok
+test_capture_equals_the_golden (test_canonical_vg.LabGoldenTests.test_capture_equals_the_golden) ... ok
+test_acquire_200_true_409_false_else_refused (test_canonical_vg.LeaseTests.test_acquire_200_true_409_false_else_refused) ... ok
+test_extend_409_raises_an_ordinary_exception_and_owned_is_false_after (test_canonical_vg.LeaseTests.test_extend_409_raises_an_ordinary_exception_and_owned_is_false_after) ... ok
+test_only_the_requests_own_build_key_is_admitted (test_canonical_vg.LeaseTests.test_only_the_requests_own_build_key_is_admitted) ... ok
+test_owned_false_from_go_marks_an_acquired_lease_lost (test_canonical_vg.LeaseTests.test_owned_false_from_go_marks_an_acquired_lease_lost) ... ok
+test_release_200_else_refused (test_canonical_vg.LeaseTests.test_release_200_else_refused) ... ok
+test_the_lease_client_outlives_the_index_budget (test_canonical_vg.LeaseTests.test_the_lease_client_outlives_the_index_budget) ... ok
+test_exception_text_wins_and_is_bounded (test_canonical_vg.OutcomeTests.test_exception_text_wins_and_is_bounded) ... ok
+test_negative_progress_without_exception_is_an_error (test_canonical_vg.OutcomeTests.test_negative_progress_without_exception_is_an_error) ... ok
+test_ok_only_after_the_final_progress_without_failure (test_canonical_vg.OutcomeTests.test_ok_only_after_the_final_progress_without_failure) ... ok
+test_return_without_completion_is_an_error (test_canonical_vg.OutcomeTests.test_return_without_completion_is_an_error) ... ok
+test_serializer_accepts_exactly_the_wire_shape (test_canonical_vg.OutcomeTests.test_serializer_accepts_exactly_the_wire_shape) ... ok
+test_endpoints (test_canonical_vg.RequestTests.test_endpoints) ... ok
+test_envelope_scope_task_and_collection_refusals (test_canonical_vg.RequestTests.test_envelope_scope_task_and_collection_refusals) ... ok
+test_valid_request_round_trips (test_canonical_vg.RequestTests.test_valid_request_round_trips) ... ok
+test_vision_slot_present_exactly_when_the_handler_resolves_one (test_canonical_vg.RequestTests.test_vision_slot_present_exactly_when_the_handler_resolves_one) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 67.325s
+
+OK

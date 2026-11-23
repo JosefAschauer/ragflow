@@ -33,6 +33,7 @@ which lets these tests run without a live DB / Redis / MinIO stack.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -146,7 +147,7 @@ def _load_canvas_module(monkeypatch):
     _stub_module("common.exceptions", TaskCanceledException=type("TaskCanceledException", (Exception,), {}))
     _stub_module("rag.prompts.generator", chunks_format=MagicMock())
     _stub_module("rag.utils.redis_conn", REDIS_CONN=MagicMock())
-    _stub_module("rag.utils.tts_cache", synthesize_with_cache=MagicMock())
+    _stub_module("rag.utils.tts_cache", synthesize_text=MagicMock(), TTS_SENTENCE_END=re.compile(r"\n"))
 
     spec = importlib.util.spec_from_file_location("agent.canvas", repo_root / "agent" / "canvas.py")
     canvas_mod = importlib.util.module_from_spec(spec)

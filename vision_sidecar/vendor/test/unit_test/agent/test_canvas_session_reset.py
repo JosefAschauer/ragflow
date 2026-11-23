@@ -1,5 +1,6 @@
 import contextvars
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -39,7 +40,7 @@ def _load_canvas_module(monkeypatch):
     )
     _stub(monkeypatch, "rag.prompts.generator", chunks_format=lambda *_args: [])
     _stub(monkeypatch, "rag.utils.redis_conn", REDIS_CONN=SimpleNamespace())
-    _stub(monkeypatch, "rag.utils.tts_cache", synthesize_with_cache=lambda *_args, **_kwargs: None)
+    _stub(monkeypatch, "rag.utils.tts_cache", synthesize_text=lambda *_args, **_kwargs: None, TTS_SENTENCE_END=re.compile(r"\n"))
 
     module_path = Path(__file__).resolve().parents[3] / "agent" / "canvas.py"
     spec = importlib.util.spec_from_file_location("test_canvas_session_reset_module", module_path)

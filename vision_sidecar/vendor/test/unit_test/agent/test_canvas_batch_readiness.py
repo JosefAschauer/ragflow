@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import re
 import sys
 import threading
 import time
@@ -81,7 +82,7 @@ def _load_canvas_stack(monkeypatch):
     _stub("api.db.services.task_service", has_canceled=MagicMock(return_value=False))
     _stub("rag.prompts.generator", chunks_format=MagicMock())
     _stub("rag.utils.redis_conn", REDIS_CONN=MagicMock())
-    _stub("rag.utils.tts_cache", synthesize_with_cache=MagicMock())
+    _stub("rag.utils.tts_cache", synthesize_text=MagicMock(), TTS_SENTENCE_END=re.compile(r"\n"))
 
     _real("common.misc_utils", "common/misc_utils.py")
     _real("agent.settings", "agent/settings.py")
