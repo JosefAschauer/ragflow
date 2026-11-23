@@ -212,6 +212,40 @@ func (dao *ChatSessionDAO) GetDialogByID(ctx context.Context, db *gorm.DB, chatI
 	return &dialog, nil
 }
 
+// DialogColumnTexts is the text of the dialog columns that gate the fork
+// chat's refusals, as the row holds it; nil is SQL NULL.
+type DialogColumnTexts struct {
+	PromptConfig   *string
+	LLMSetting     *string
+	MetaDataFilter *string
+	KBIDs          *string
+}
+
+// dialogWithColumnTexts is a dialog row and its DialogColumnTexts from one
+// SELECT.
+type dialogWithColumnTexts struct {
+	entity.Chat
+	PromptConfigText   *string `gorm:"column:prompt_config_text"`
+	LLMSettingText     *string `gorm:"column:llm_setting_text"`
+	MetaDataFilterText *string `gorm:"column:meta_data_filter_text"`
+	KBIDsText          *string `gorm:"column:kb_ids_text"`
+}
+
+// GetDialogWithColumnTexts is GetDialogByID's read that also returns the
+// text of the columns DialogColumnTexts names, from the same statement.
+func (dao *ChatSessionDAO) GetDialogWithColumnTexts(ctx context.Context, db *gorm.DB, chatID string) (*entity.Chat, DialogColumnTexts, error) {
+	var row dialogWithColumnTexts
+	err := db.WithContext(ctx).Model(&entity.Chat{}).
+		Select("dialog.*, prompt_config AS prompt_config_text, llm_setting AS llm_setting_text, "+
+			"meta_data_filter AS meta_data_filter_text, kb_ids AS kb_ids_text").
+		Where("id = ? AND status = ?", chatID, common.StatusDialogValid).First(&row).Error
+	if err != nil {
+		return nil, DialogColumnTexts{}, err
+	}
+	return &row.Chat, DialogColumnTexts{PromptConfig: row.PromptConfigText, LLMSetting: row.LLMSettingText,
+		MetaDataFilter: row.MetaDataFilterText, KBIDs: row.KBIDsText}, nil
+}
+
 // DeleteByDialogIDs deletes chat sessions by dialog IDs (hard delete)
 func (dao *ChatSessionDAO) DeleteByDialogIDs(ctx context.Context, db *gorm.DB, dialogIDs []string) (int64, error) {
 	if len(dialogIDs) == 0 {

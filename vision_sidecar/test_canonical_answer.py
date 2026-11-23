@@ -666,6 +666,7 @@ from lab_imports import activate, VENDOR
 activate(resource_base="/lab-assets")
 os.chdir("/sidecar/vendor")
 from api.db.services import conversation_service, dialog_service as real
+from api.db import db_models
 spec = importlib.util.spec_from_file_location("gp", VENDOR / ca.GENERATION_PARAMS)
 gp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gp)
@@ -679,12 +680,18 @@ class Dialogs:
     def get_by_id(pid):
         if cell == "dialog_missing":
             return False, None
+        # The fresh row differs from the frame's dialog_columns in every column the frame carries.
         return True, SimpleNamespace(id=pid, llm_id="" if cell.startswith("empty_llm") else "m@i@p",
-                                     tenant_id="t", llm_setting={"temperature": 0.1})
+                                     tenant_id="t", llm_setting={"temperature": 0.1, "vision_rerank_id": "vr@x"},
+                                     prompt_config={"tts": True}, kb_ids=[], meta_data_filter={"method": "auto"})
+
+def columns_of(dia):
+    return {"prompt_config": dia.prompt_config, "llm_setting": dia.llm_setting,
+            "meta_data_filter": dia.meta_data_filter, "kb_ids": dia.kb_ids}
 
 async def async_chat(dia, msg, stream, **kwargs):
     seen.update(msg=msg, stream=stream, kwargs=sorted(kwargs), prior=kwargs.get("prior_reference"),
-                llm_setting=dia.llm_setting, llm_id=dia.llm_id)
+                llm_setting=dia.llm_setting, llm_id=dia.llm_id, async_chat_columns=columns_of(dia))
     if cell == "error_before_yield":
         raise RuntimeError("boom")
     yield {"answer": "Part one ", "reference": {}, "final": False}
@@ -693,7 +700,7 @@ async def async_chat(dia, msg, stream, **kwargs):
     yield {"answer": "Part one <think>hidden</think>answer [ID:0]", "reference": dict(FINAL_REF), "final": True}
 
 async def rag_agent(dia, msg, stream, **kwargs):
-    seen.update(rag_agent=True)
+    seen.update(rag_agent=True, rag_agent_columns=columns_of(dia))
     async for ans in async_chat(dia, msg, stream, **kwargs):
         yield ans
 
@@ -706,7 +713,7 @@ fake = SimpleNamespace(DialogService=Dialogs, async_chat=async_chat, rag_agent=r
                        _extract_visible_answer=real._extract_visible_answer)
 recorder = cq.RerankFallbackRecorder("/sidecar/vendor/rag/nlp/search.py")
 modules = {"dialog_service": fake, "conversation_service": conversation_service, "generation_params": gp,
-           "user_service": SimpleNamespace(TenantService=Tenants), "rerank_fallback": recorder}
+           "user_service": SimpleNamespace(TenantService=Tenants), "rerank_fallback": recorder, "db_models": db_models}
 def run(name):
     global cell
     cell = name
@@ -716,7 +723,15 @@ def run(name):
     if cell == "follow_up":
         history += [{"role": "user", "content": "q0", "id": "u0"}, {"role": "assistant", "content": "a0", "id": "u0"}]
         reference = [{}, {"chunks": [{"chunk_id": "p"}], "doc_aggs": []}]
-    request = {"question": "q1", "session_id": "s", "stream": cell != "non_stream"}
+    request = {"question": "q1", "session_id": "s", "stream": cell not in ("non_stream", "columns_non_stream")}
+    columns = {"prompt_config": None, "llm_setting": '{"temperature": 0.1}', "meta_data_filter": None, "kb_ids": None}
+    if cell in ("columns", "columns_non_stream"):
+        # Go's checked texts: tts off, no vision rerank, no metadata filter (NULL), one dataset.
+        columns = {"prompt_config": '{"tts": false}', "llm_setting": '{"temperature": 0.1, "max_tokens": 512}',
+                   "meta_data_filter": None, "kb_ids": '["kb1"]'}
+        request.update(temperature=0.7)
+    if cell == "columns_undecodable":
+        columns = dict(columns, prompt_config=" ")
     if cell == "generation":
         request.update(temperature=0.7, top_p=0.5, top_p_enabled=False)
     if cell == "legacy":
@@ -724,7 +739,7 @@ def run(name):
     if cell in ("pass_all", "no_store", "llm_override"):
         request.update({"pass_all": {"pass_all_history": "on"}, "no_store": {"store_history": "no"},
                         "llm_override": {"llm_id": "other"}}[cell])
-    turn = {"chat_id": "d", "session_id": "s", "message_id": "m1", "request": request,
+    turn = {"chat_id": "d", "session_id": "s", "message_id": "m1", "request": request, "dialog_columns": columns,
             "conversation": {"id": "s", "dialog_id": "d", "name": "n", "user_id": "u",
                              "message": history + [{"role": "user", "content": "q1", "id": "m1"}], "reference": reference}}
     events = []
@@ -753,7 +768,8 @@ class RunTurnTests(unittest.TestCase):
     async_chat, one cell per route branch §3.3 serves."""
 
     CELLS = ("stream", "follow_up", "non_stream", "generation", "legacy", "dialog_missing", "error_before_yield",
-             "error_after_yield", "empty_llm", "empty_llm_missing", "pass_all", "no_store", "llm_override")
+             "error_after_yield", "empty_llm", "empty_llm_missing", "pass_all", "no_store", "llm_override",
+             "columns", "columns_non_stream", "columns_undecodable")
     results: dict = {}
 
     @classmethod
@@ -832,6 +848,41 @@ class RunTurnTests(unittest.TestCase):
                 self.assertEqual(result["boundary"], code)
                 self.assertEqual(result["seen"], {})
 
+    # RC-250 P4-P7: the entry each mode calls (stream: async_chat; non-stream: rag_agent) receives the dialog with
+    # the frame's dialog_columns, decoded, where the fresh row holds other values.
+    ENTRIES = (("columns", "async_chat_columns"), ("columns_non_stream", "rag_agent_columns"))
+
+    def entry_columns(self):
+        for cell, key in self.ENTRIES:
+            result = self.run_cell(cell)
+            self.assertTrue(result["ok"], result)
+            yield cell, result["seen"][key]
+
+    def test_p4_prompt_config_is_the_frames(self):
+        for cell, columns in self.entry_columns():
+            with self.subTest(cell=cell):
+                self.assertEqual(columns["prompt_config"], {"tts": False})
+
+    def test_p5_llm_setting_is_the_frames_merged_with_the_bodys_generation_config(self):
+        for cell, columns in self.entry_columns():
+            with self.subTest(cell=cell):
+                self.assertEqual(columns["llm_setting"], {"temperature": 0.7, "max_tokens": 512})
+
+    def test_p6_kb_ids_are_the_frames(self):
+        for cell, columns in self.entry_columns():
+            with self.subTest(cell=cell):
+                self.assertEqual(columns["kb_ids"], ["kb1"])
+
+    def test_p7_a_null_meta_data_filter_is_the_field_default(self):
+        for cell, columns in self.entry_columns():
+            with self.subTest(cell=cell):
+                self.assertEqual(columns["meta_data_filter"], {})
+
+    def test_an_undecodable_column_text_is_a_setup_error(self):
+        result = self.run_cell("columns_undecodable")
+        self.assertEqual((result["phase"], result["error"], result["persist"]), ("setup", "JSONDecodeError", None))
+        self.assertEqual(result["seen"], {})
+
 
 # ---------------------------------------------------------------- answer frames (w2b_design.md §4, host pins)
 TOKEN = "answer-token-0123456789"
@@ -851,9 +902,15 @@ def answer_frame(rid, request, chat_id="d", session_id="s", message_id="m1", **c
                               "message": [{"role": "assistant", "content": "Hi"},
                                           {"role": "user", "content": "q1", "id": message_id}],
                               "reference": []},
-             "request": request, "tenant_defaults": {"tenant_id": "t1", "values": {"llm_id": "chat@factory"}}}
+             "request": request, "tenant_defaults": {"tenant_id": "t1", "values": {"llm_id": "chat@factory"}},
+             "dialog_columns": dialog_columns()}
     frame.update(changes)
     return frame
+
+
+def dialog_columns(llm_setting='{"temperature": 0.1}'):
+    """An answer frame's dialog_columns: the dialog's llm_setting text, the other columns NULL."""
+    return {"prompt_config": None, "llm_setting": llm_setting, "meta_data_filter": None, "kb_ids": None}
 
 
 def read_frames(fd):
@@ -882,9 +939,11 @@ class AnswerFrameTests(unittest.TestCase):
 
     def test_valid_frame(self):
         turn, binding = ca.read_answer(answer_frame("a-1", {"question": "q1"}))
-        self.assertEqual(sorted(turn), ["chat_id", "conversation", "message_id", "request", "session_id",
-                                        "tenant_defaults"])
+        self.assertEqual(sorted(turn), ["chat_id", "conversation", "dialog_columns", "message_id", "request",
+                                        "session_id", "tenant_defaults"])
         self.assertEqual(turn["tenant_defaults"], {"tenant_id": "t1", "values": {"llm_id": "chat@factory"}})
+        self.assertEqual(turn["dialog_columns"], {"prompt_config": None, "llm_setting": '{"temperature": 0.1}',
+                                                  "meta_data_filter": None, "kb_ids": None})
         self.assertEqual((binding.binding.token, binding.binding.tenant_ids), (TOKEN, ["t1"]))
 
     def test_refusals(self):
@@ -909,10 +968,95 @@ class AnswerFrameTests(unittest.TestCase):
             (dict(good, tenant_defaults={"tenant_id": "t1", "values": {"vision_rerank_id": "x"}}), "tenant_defaults"),
             (dict(good, tenant_defaults={"tenant_id": "t1", "values": {"llm_id": 7}}), "tenant_defaults"),
             (dict(good, tenant_defaults={"tenant_id": "t1", "values": []}), "tenant_defaults"),
+            # RC-250 P8: dialog_columns is required, its keys exact, each value a string or null.
+            ({k: v for k, v in good.items() if k != "dialog_columns"}, "envelope_fields"),
+            (dict(good, dialog_columns=dict(good["dialog_columns"], top_n="6")), "envelope_fields"),
+            (dict(good, dialog_columns={k: v for k, v in good["dialog_columns"].items() if k != "kb_ids"}),
+             "envelope_fields"),
+            (dict(good, dialog_columns=["prompt_config"]), "envelope_fields"),
+            (dict(good, dialog_columns=dict(good["dialog_columns"], kb_ids=7)), "dialog_columns"),
+            (dict(good, dialog_columns=dict(good["dialog_columns"], prompt_config={"tts": False})), "dialog_columns"),
         )
         for frame, code in cells:
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
                 ca.read_answer(frame)
+
+
+DIALOG_COLUMNS_GOLDEN = HERE / "testdata" / "answer_dialog_columns.json"
+
+DIALOG_COLUMNS_PROBE = r"""
+import json, os, sys
+from types import SimpleNamespace
+sys.path.insert(0, "/sidecar")
+import canonical as c, canonical_answer as ca, canonical_bootstrap as b
+b.write_inert_config()
+from lab_imports import activate
+activate(resource_base="/lab-assets")
+os.chdir("/sidecar/vendor")
+from api.db import db_models
+out = {}
+for case in json.loads(sys.argv[1])["cases"]:
+    dia = SimpleNamespace()
+    ca.apply_dialog_columns(db_models.Dialog, dia, ca.read_dialog_columns(case["dialog_columns"]))
+    out[case["name"]] = {name: [getattr(dia, name), type(getattr(dia, name)).__name__] for name in ca.DIALOG_COLUMNS}
+    out[case["name"] + ":t"] = type(getattr(dia, "prompt_config").get("t")).__name__
+try:
+    ca.apply_dialog_columns(db_models.Dialog, SimpleNamespace(),
+                            {"prompt_config": " ", "llm_setting": None, "meta_data_filter": None, "kb_ids": None})
+    out["whitespace"] = "decoded"
+except Exception as error:
+    out["whitespace"] = type(error).__name__
+print(json.dumps(out))
+"""
+
+
+class DialogColumnsTests(unittest.TestCase):
+    """RC-250 P9 (host): the shared golden (Go's TestDialogColumnsGolden encodes the same frame value) is a valid
+    frame value over DIALOG_COLUMNS."""
+
+    def setUp(self):
+        with open(DIALOG_COLUMNS_GOLDEN) as stream:
+            self.cases = json.load(stream)["cases"]
+
+    def test_the_golden_is_a_valid_frame_value(self):
+        self.assertEqual([case["name"] for case in self.cases], ["values", "empty"])
+        for case in self.cases:
+            with self.subTest(case=case["name"]):
+                self.assertEqual(tuple(case["dialog_columns"]), ca.DIALOG_COLUMNS)
+                self.assertEqual(ca.read_dialog_columns(case["dialog_columns"]), case["dialog_columns"])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class DialogColumnsDecodeTests(unittest.TestCase):
+    """RC-250 P9 (lab runtime): apply_dialog_columns decodes the golden's texts with the fork Dialog model's own
+    JSONField: floats stay floats, integers above 2^53 exact, a JSON-encoded string stays a str, null and "" give the
+    field default {}, a duplicate kb id stays; whitespace-only text is a decode error."""
+
+    @classmethod
+    def setUpClass(cls):
+        done = subprocess.run([sys.executable, "-B", "-c", DIALOG_COLUMNS_PROBE, DIALOG_COLUMNS_GOLDEN.read_text()],
+                              capture_output=True, timeout=300, cwd=str(HERE), env={"PATH": "/usr/bin:/bin"})
+        if done.returncode != 0:
+            raise AssertionError(done.stderr.decode()[-3000:])
+        cls.results = json.loads(done.stdout.decode().splitlines()[-1])
+        cls.cases = json.loads(DIALOG_COLUMNS_GOLDEN.read_text())["cases"]
+
+    def test_the_decode_is_the_goldens(self):
+        for case in self.cases:
+            with self.subTest(case=case["name"]):
+                decoded = {name: value for name, (value, _) in self.results[case["name"]].items()}
+                self.assertEqual(decoded, case["decoded"])
+
+    def test_the_decoded_types(self):
+        values = self.results["values"]
+        self.assertEqual(self.results["values:t"], "float")
+        self.assertEqual(values["prompt_config"][0]["n"], 9007199254740993)
+        self.assertEqual(values["llm_setting"], ['{"temperature": 0.1}', "str"])
+        self.assertEqual(values["meta_data_filter"], [{}, "dict"])
+        self.assertEqual(self.results["empty"]["prompt_config"], [{}, "dict"])
+
+    def test_whitespace_only_text_is_a_decode_error(self):
+        self.assertEqual(self.results["whitespace"], "JSONDecodeError")
 
 
 class TenantDefaultsTests(unittest.TestCase):
@@ -982,8 +1126,10 @@ class HandleValidationTests(unittest.TestCase):
 
     def test_request_errors_answer_boundary(self):
         good = answer_frame("a-1", {"question": "q1"})
+        no_columns = {k: v for k, v in good.items() if k != "dialog_columns"}
         for frame, code in ((dict(good, documents=None), "envelope_fields"), (dict(good, token="short"), "token"),
-                            (dict(good, request="x"), "request")):
+                            (dict(good, request="x"), "request"), (no_columns, "envelope_fields"),
+                            (dict(good, dialog_columns=dict(good["dialog_columns"], kb_ids=7)), "dialog_columns")):
             with self.subTest(code=code):
                 self.assertEqual(self.handle(frame), [{"type": "boundary", "request_id": "a-1", "seq": 1,
                                                        "code": code, "retire": False}])
@@ -1186,11 +1332,8 @@ def install_script(modules):
             if chat_id == "setup-fallback":
                 fallbacks()
                 raise RuntimeError("after a fallback")
-            setting = {"temperature": 0.1}
-            if chat_id == "grounding-off":
-                setting["vision_grounding_request_timeout_seconds"] = 0
-            return True, SimpleNamespace(id=chat_id, llm_id="" if chat_id == "no-llm" else "m@i@p", tenant_id="t1",
-                                         llm_setting=setting)
+            # llm_setting and the other dialog_columns come from the frame (run_turn sets them).
+            return True, SimpleNamespace(id=chat_id, llm_id="" if chat_id == "no-llm" else "m@i@p", tenant_id="t1")
 
     class Tenants:
         @staticmethod
@@ -1698,7 +1841,8 @@ class AnswerWorkerTests(unittest.TestCase):
         # The fork's default: max(LLM_TIMEOUT_SECONDS 600, grounding 600) + the keepalive interval.
         self.assertEqual((self.liveness[0]["idle_timeout"], self.liveness[0]["keepalive_interval"]), (615, 15))
         # L4: a dialog whose grounding timeout is 0 has no bound.
-        self.assert_final(self.ask({"question": "q1", "script": "plain"}, chat_id="grounding-off"))
+        grounding_off = dialog_columns('{"temperature": 0.1, "vision_grounding_request_timeout_seconds": 0}')
+        self.assert_final(self.ask({"question": "q1", "script": "plain"}, dialog_columns=grounding_off))
         self.assertEqual(self.liveness[0]["idle_timeout"], 0)
         self.assert_final(self.ask({"question": "q1", "script": "plain", "stream": False}))
         self.assertEqual(self.kinds(), ["draining"])

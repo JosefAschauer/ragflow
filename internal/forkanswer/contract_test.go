@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forkquery/worker"
@@ -66,12 +67,14 @@ func TestAnswerFrameEncode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"chat_id", "conversation", "kbs", "message_id", "request", "request_id", "session_id", "tenant_defaults", "tenant_ids", "token", "type"}
+	want := []string{"chat_id", "conversation", "dialog_columns", "kbs", "message_id", "request", "request_id", "session_id",
+		"tenant_defaults", "tenant_ids", "token", "type"}
 	if got := sortedKeys(t, body); !reflect.DeepEqual(got, want) {
 		t.Errorf("answer keys %v\nwant %v", got, want)
 	}
 	for _, part := range []string{`"request":{"question":"<b>","n":9007199254740993,"f":1.50}`,
-		`"content":"<think> & 9007199254740993"`, `"conversation":{"id":"s","dialog_id":"c","name":"n","user_id":"u",`} {
+		`"content":"<think> & 9007199254740993"`, `"conversation":{"id":"s","dialog_id":"c","name":"n","user_id":"u",`,
+		`"dialog_columns":{"prompt_config":null,"llm_setting":null,"meta_data_filter":null,"kb_ids":null}`} {
 		if !strings.Contains(string(body), part) {
 			t.Errorf("answer frame %s\nlacks %s", body, part)
 		}
@@ -307,5 +310,55 @@ func TestTenantDefaultsGolden(t *testing.T) {
 	}
 	if len(golden.Owner) != 14 {
 		t.Fatalf("golden owner has %d columns, want the fork's 14", len(golden.Owner))
+	}
+}
+
+// TestDialogColumnsGolden (RC-250 P9) pins the dialog_columns frame value
+// against the golden the sidecar's tests read too (vision_sidecar/testdata/
+// answer_dialog_columns.json, test_canonical_answer.DialogColumnsTests): the
+// column texts as the dialog read returns them (a float, an integer above
+// 2^53, a JSON-encoded string, NULL, "", a duplicate kb id) reach the encoded
+// frame byte for byte, NULL as null.
+func TestDialogColumnsGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../vision_sidecar/testdata/answer_dialog_columns.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Cases []struct {
+			Name          string             `json:"name"`
+			DialogColumns map[string]*string `json:"dialog_columns"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	if len(golden.Cases) != 2 {
+		t.Fatalf("golden has %d cases, want 2", len(golden.Cases))
+	}
+	for _, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			texts := dao.DialogColumnTexts{PromptConfig: c.DialogColumns["prompt_config"], LLMSetting: c.DialogColumns["llm_setting"],
+				MetaDataFilter: c.DialogColumns["meta_data_filter"], KBIDs: c.DialogColumns["kb_ids"]}
+			body, err := (&AnswerFrame{DialogColumns: DialogColumnsOf(texts)}).Encode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var frame struct {
+				DialogColumns map[string]*string `json:"dialog_columns"`
+			}
+			if err := json.Unmarshal(body, &frame); err != nil {
+				t.Fatal(err)
+			}
+			if len(frame.DialogColumns) != 4 || len(c.DialogColumns) != 4 {
+				t.Fatalf("frame %s; golden %v: want the four columns", body, c.DialogColumns)
+			}
+			for name, want := range c.DialogColumns {
+				got, ok := frame.DialogColumns[name]
+				if !ok || (got == nil) != (want == nil) || (got != nil && *got != *want) {
+					t.Errorf("%s: frame %s, want %v", name, body, want)
+				}
+			}
+		})
 	}
 }

@@ -833,7 +833,7 @@ func TestForkTurnFrame(t *testing.T) {
 	}
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(encoded, &keys)
-	if _, ok := keys["documents"]; ok || len(keys) != 11 {
+	if _, ok := keys["documents"]; ok || len(keys) != 12 {
 		t.Errorf("frame keys %v", keys)
 	}
 }

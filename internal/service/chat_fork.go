@@ -129,12 +129,15 @@ func (s *ChatSessionService) forkRoute(ctx context.Context, dialog *entity.Chat,
 type forkTurnInput struct {
 	userID, chatID string
 	dialog         *entity.Chat
-	session        *entity.ChatSession // nil: the turn creates one
-	rows           []route.Knowledgebase
-	body           json.RawMessage
-	messageID      string
-	receivedAt     float64
-	stream         bool
+	// dialogColumns is the text of the refusal-gating columns from the
+	// dialog's read; the frame carries it so the worker serves on it.
+	dialogColumns dao.DialogColumnTexts
+	session       *entity.ChatSession // nil: the turn creates one
+	rows          []route.Knowledgebase
+	body          json.RawMessage
+	messageID     string
+	receivedAt    float64
+	stream        bool
 	// send is the stream's bounded send: false when the request or the
 	// given bound ends first (chat_fork_stream.go).
 	send func(bound context.Context, data string) bool
@@ -233,7 +236,8 @@ func (s *ChatSessionService) forkTurn(ctx context.Context, in forkTurnInput) (ma
 		SessionID: session.ID, MessageID: in.messageID, TenantIDs: tenantIDs, KBs: kbs,
 		Conversation: forkanswer.Conversation{ID: session.ID, DialogID: in.chatID, Name: name, UserID: in.userID,
 			Message: message, Reference: referenceJSON},
-		Request: in.body, TenantDefaults: forkanswer.TenantDefaultsOf(in.dialog.TenantID, defaults)}
+		Request: in.body, TenantDefaults: forkanswer.TenantDefaultsOf(in.dialog.TenantID, defaults),
+		DialogColumns: forkanswer.DialogColumnsOf(in.dialogColumns)}
 	return s.forkRelay(ctx, in, forkTurnState{answer: answer, token: token, frame: frame, session: session})
 }
 
