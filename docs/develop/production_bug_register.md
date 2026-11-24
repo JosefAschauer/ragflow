@@ -4784,7 +4784,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     when present, else the dialog's `prompt_config.reasoning`; falsy or `"0"` (stripped, `str()`) is off. Prod fix
     queued after RC-244: one shared helper used at `rag_agent` `:5427`, `async_chat` `:1565` and `:1897`; the lab may
     build on the contract and vendors the fork commit when prod reports it. Prod confirmed that the helper treats a
-    body `"0"` as off, with its own pin (prod handover `d7c9cf367`). Lab: open.
+    body `"0"` as off, with its own pin (prod handover `d7c9cf367`).
+  - Production status: **FIXED in the fork and DEPLOYED in prod 2026-11-24 21:30Z** (fork `8985087cc`, docs
+    `4ac9f7fa4`, invariant 261). New `dialog_service.reasoning_enabled(prompt_config, kwargs)`: the body value when the
+    key is present, else `prompt_config.reasoning` (default 0); on when `bool(value)` and `str(value).strip() != "0"`.
+    Used at the `async_chat` `DeepResearcher` branch, the `async_chat` follow-up retry gate and the `rag_agent` entry;
+    the old union is gone (the gate checks 0 occurrences). Pins: `test_rc251_reasoning_predicate.py`, 52 cases, each
+    through `async_chat` stream and `rag_agent` non-stream (off: body false, `"0"`, None, `" 0 "` over a dialog on;
+    body absent over dialog `"0"`; body `"0"` over dialog off; both absent. On: body 1 over off, body `"2"` over
+    `"0"`, body absent over on); 8/8 mutants killed. Reviews: sol design r1 REVISE (all applied), sol code r1 SHIP WITH
+    FIXES (F1, F2 applied, test and gate only). Behaviour note (not a defect): the web sends
+    `reasoning: Number(thinkingLevel)` every turn, so the client toggle now decides web turns even on a dialog with
+    reasoning on; prod has 0 dialogs with reasoning on. No new RC entries.
+  - Lab: open. Vendor set: `api/db/services/dialog_service.py` only, at `8985087cc` (plus the new pin file).
   - Lab unit (with the vendor, one deploy): Go's refusal differs from the decided rule in one cell. It refuses a body
     `reasoning: "0"` (`chat_fork.go:371-375`, pin `chat_fork_test.go:549`; W0 v2 §6 chose this because today's
     `async_chat` treats `"0"` as on). Under the decided rule a body `"0"` is off, so Go serves it. The Go change must
