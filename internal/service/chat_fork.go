@@ -351,6 +351,14 @@ func forkRefusals(body map[string]interface{}, dialog *entity.Chat, rows []route
 	if pyTruthy(body["llm_id"]) {
 		return forkanswer.Refuse(forkanswer.RefuseChatModelOverride)
 	}
+	// RC-258 (operator decision 2026-11-23: refuse): the worker passes the body
+	// as **req to async_chat, which binds a client's tools and toolcall_session
+	// to the chat model. Either key present, whatever its value, is refused.
+	for _, key := range []string{"tools", "toolcall_session"} {
+		if _, ok := body[key]; ok {
+			return forkanswer.Refuse(forkanswer.RefuseClientTools)
+		}
+	}
 	promptConfig := map[string]interface{}(dialog.PromptConfig)
 	if pyTruthy(promptConfig["tts"]) {
 		return forkanswer.Refuse(forkanswer.RefuseTTS)

@@ -2644,7 +2644,8 @@ delegation, owns every write and relays the worker's frames:
   answer workers → `dao.ErrForkChat`.
 - Refusals (`forkanswer.LabError`, text `lab refused <code>: <reason>`, `Unwrap` → a code-102 `CodedError`): the
   W0 §6 set (`invalid_messages`, `question_and_messages`, `no_store_history`, `pass_all_history`,
-  `chat_model_override`, `tts`, `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
+  `chat_model_override`, `client_tools` (RC-258: the body carries `tools` or `toolcall_session`, any value), `tts`,
+  `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
   `has_web_search_provider` knows and the request's flag true), `reasoning`, `keyword`, `cross_languages`,
   `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter_auto` (method `auto` or `semi_auto`),
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
