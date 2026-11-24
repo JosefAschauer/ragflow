@@ -4622,7 +4622,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Prod sol r2 B1 is accepted as a recorded gap and filed as RC-259.
     - Production status: **FIXED 2026-11-24** in fork `395392803` (invariant 259): `thread_pool_exec` drains a
       cancelled worker off the loop; `cancel_and_wait` at S1 and S2. 16 pins, 14/14 mutants killed; full gate EXIT=0;
-      sol SHIP WITH FIXES (applied), astra SHIP. Not live: needs an operator-approved `ragflow_test` restart. Lab: open;
+      sol SHIP WITH FIXES (applied), astra SHIP. **DEPLOYED 2026-11-24** (operator-approved `ragflow_test` restart
+      08:03:49Z, prod deploy record `08abd154f`): healthz 200 at 08:04:16Z, typed `visual_graph` executor restarted,
+      live md5 of `misc_utils.py` (`06138a02`), `index.py` (`4c1cfe54`) and `dialog_service.py` (`7ba0042a`) equal to
+      the repo, no ERROR/Traceback since. A client disconnect is not exercised live (the pins cover it). Lab: open;
       vendor the commit's six files (`common/misc_utils.py`, `api/db/services/dialog_service.py`,
       `rag/graphrag/general/index.py` and three test files; all vendored fork-equal at `395392803^`).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
