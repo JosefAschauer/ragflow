@@ -4836,7 +4836,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (presence, not truthiness). Pins per input cell, stream and non-stream; mutants M1 (check off) and M2 (truthy)
       killed; sol r1 SHIP WITH CHANGES (rebase prompt, register line, two cells applied). Live probe: a stream body
       with `tools` and a non-stream body with `toolcall_session: null` answer code 102 `lab refused client_tools`, no
-      conversation written. Open: vendor the fork's route change when prod reports it.
+      conversation written. Open: vendor the fork's route change (below).
+    - Production status (RC-258): **FIXED in the fork 2026-11-24** at `41ef6466e` (invariant 260); not live (needs an
+      operator-approved `ragflow_test` restart). Refusal on key presence (null, `[]`, `{}`, 0 and false included), the
+      first statement after `get_request_json()`, before any write or stream setup; code 102, the message names the
+      key(s). Routes: `session_completion` (POST `/chat/completions`), its alias
+      `backward_compat.deprecated_chat_completions` (`/chats/<id>/completions`) and `bot_api.chatbot_completions`
+      (`/chatbots/<id>/completions`). Not covered by design (stated assumption, the operator may reverse): the
+      OpenAI-compatible route (`tools` is a standard field there and the server passes None for both keys, so the bind
+      is unreachable); the lab must not refuse on its OpenAI route on RC-258's account. Vendor set: new
+      `api/utils/chat_request_refusals.py`, `chat_api.py` and `bot_api.py` (an import and a 4-line refusal each), new
+      `test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py` (109 cells). Evidence: 7/7 mutants
+      killed, full gate EXIT=0, sol design r1 APPROVE WITH CHANGES, code r1 SHIP WITH FIXES (test-only fixes
+      applied); design `docs/develop/audits/prodbug_round4_20261025/rc258_design_20261124.md` (fork).
+    - Lab vendor note: the lab holds `chat_api.py` at base `22bb64331` on purpose (RC-216 "Remaining, by design");
+      the fork's file at `41ef6466e` also carries `c4ac83413` (`vision_section_panel_max_pages` default) and
+      `c3b07bc96`. The vendor must carry only RC-258's hunk there (or record why the file stays at base: the lab's
+      answer path does not use the fork route, it uses Go plus the sidecar's route copy).
   - Production status (RC-252..257): open, candidates, not scheduled (prod's next unit is RC-258). Lab: open, candidates; each lands through the
     vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
