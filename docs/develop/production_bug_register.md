@@ -4620,9 +4620,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - D-2: two cleanup sites are fixed inside RC-244 through a new `common/misc_utils.py` helper `cancel_and_wait`:
       S1 `_RenewingLockLease.__aexit__` (graphrag) and S2 the `rag_agent` stream `finally`.
     - Prod sol r2 B1 is accepted as a recorded gap and filed as RC-259.
-    - Production status: code written and pinned (13 mutants killed), gate and code review running; not committed or
-      live. Lab: open; vendor `common/misc_utils.py` (fork-equal) when prod reports the commit.
-- **RC-259 to RC-263 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
+    - Production status: **FIXED 2026-11-24** in fork `395392803` (invariant 259): `thread_pool_exec` drains a
+      cancelled worker off the loop; `cancel_and_wait` at S1 and S2. 16 pins, 14/14 mutants killed; full gate EXIT=0;
+      sol SHIP WITH FIXES (applied), astra SHIP. Not live: needs an operator-approved `ragflow_test` restart. Lab: open;
+      vendor the commit's six files (`common/misc_utils.py`, `api/db/services/dialog_service.py`,
+      `rag/graphrag/general/index.py` and three test files; all vendored fork-equal at `395392803^`).
+- **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach not yet read.
   - **RC-259 (RC-244 sol r2 B1, default-gather early resume):** a parent above `asyncio.gather(return_exceptions=False)`
     resumes when the first child settles (the error path today, the cancel path too after RC-244) while sibling
@@ -4643,6 +4646,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `if self._lost_error is not None: raise` before the `cancelled_while_draining` re-raise), so an enclosing
     `asyncio.timeout` or `gather` sees `GraphRAGExtractionError` instead of `CancelledError` when ownership was also
     lost.
+  - **RC-264 (RC-244 sol code review F3, GraphRAG lease tracking reset skipped):** in
+    `_RenewingLockLease.__aexit__`, if the renewal task ends with an `Exception` (for example `self._callback` raising
+    inside `_renew_loop`'s except handler), `cancel_and_wait` (and the old `await self._renewal_task`) raises it, so
+    `_persistent_store_tracking.__exit__` is skipped (it is not in a nested `finally`) and the exception replaces a
+    `CancelledError` the owner was unwinding. Prod's sol probe: "S1 progress failure left tracker set: True".
+  - **RC-265 (RC-244 sol code review F4, `rag_agent` think-log sink leak):** if the stream generator is closed from a
+    different task, `reset_think_log_sink(token)` resets the `ContextVar` token in a foreign context;
+    `rag/advanced_rag/think_log.py:92-95` swallows the `ValueError` (`except Exception: pass`), so the sink silently
+    stays installed.
   - Production status: open, candidates, not scheduled. Lab: open, candidates; reach to be read per entry (the lab
     serves HTTP in Go, so the Quart-side parts of RC-259 do not apply; the vendored sidecar modules may).
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
