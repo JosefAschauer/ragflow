@@ -251,13 +251,86 @@ async def thread_pool_exec(func, *args, **kwargs):
     # Use a short-lived executor per call instead of a shared singleton. Python
     # 3.13's executor reuse can deadlock in this environment when the same helper
     # is awaited repeatedly inside one event loop.
+    #
+    # RC-244 (invariant 259): on cancel, wait for the worker *on the loop* before
+    # leaving the ``with`` block. Leaving it with the worker still running calls
+    # ``shutdown(wait=True)``, which joins the thread on the event loop's thread and
+    # freezes every other task until the worker ends. The cancelled caller is still
+    # released only after its worker ends, so its own cleanup (DNS pins, locks,
+    # slots, open files) never runs under a live worker; the CancelledError is then
+    # re-raised. Callers that must be released at once use
+    # ``thread_pool_exec_long_time``.
     loop = asyncio.get_running_loop()
     ctx = contextvars.copy_context()
     with ThreadPoolExecutor(max_workers=1) as executor:
         if kwargs:
-            inner = functools.partial(func, *args, **kwargs)
-            return await loop.run_in_executor(executor, ctx.run, inner)
-        return await loop.run_in_executor(executor, ctx.run, func, *args)
+            work_item = executor.submit(ctx.run, functools.partial(func, *args, **kwargs))
+        else:
+            work_item = executor.submit(ctx.run, func, *args)
+        future = asyncio.wrap_future(work_item, loop=loop)
+        try:
+            await asyncio.wait((future,))
+        except asyncio.CancelledError:
+            work_item.cancel()  # an item that has not started never runs
+            await _drain_cancelled_worker(future, func)
+            raise
+        return future.result()
+
+
+async def _drain_cancelled_worker(future, func):
+    """Wait for a cancelled ``thread_pool_exec`` worker without blocking the loop.
+
+    ``asyncio.wait`` neither cancels ``future`` nor raises its exception, so a
+    further cancel cannot end the wait early and a late worker exception cannot
+    replace the caller's CancelledError. A late exception is logged instead.
+    """
+    while not future.done():
+        try:
+            await asyncio.wait((future,))
+        except asyncio.CancelledError:
+            continue
+    if not future.cancelled() and future.exception() is not None:
+        # ``func`` is formatted lazily by logging, which handles a failing repr
+        # itself, so it cannot replace the caller's CancelledError (code review F1).
+        logger.warning("thread_pool_exec: %r raised after its caller was cancelled", func, exc_info=future.exception())
+
+
+async def cancel_and_wait(task):
+    """Cancel ``task``, wait for it to settle, and keep a cancel aimed at the caller.
+
+    For a cleanup path that cancels a child task and waits for it. A child inside
+    ``thread_pool_exec`` settles only when its worker ends (RC-244), so a cancel
+    aimed at the caller can arrive during the wait. The wait uses
+    ``asyncio.wait``, which does not pass the caller's cancel on to the child, and
+    the caller's cancel is re-raised whatever the child's outcome; a child
+    exception that coincides with it is logged. Without a caller cancel the child's
+    result is returned, its exception propagates, and its own cancel is absorbed
+    (``None``). A CancelledError the caller was already unwinding when it called
+    this is not raised again here; it propagates when the caller's handler ends.
+    """
+    # A cancel aimed at the caller while it waits always surfaces as a
+    # CancelledError at ``asyncio.wait`` (3.13; both reviewers' race probes), so
+    # catching it there is the whole detection.
+    caller_cancel = None
+    if not task.done():
+        task.cancel()
+    while not task.done():
+        try:
+            await asyncio.wait((task,))
+        except asyncio.CancelledError as exc:
+            caller_cancel = exc
+    if task.cancelled():
+        if caller_cancel is not None:
+            raise caller_cancel
+        return None
+    exc = task.exception()
+    if caller_cancel is not None:
+        if exc is not None:
+            logger.warning("cancel_and_wait: %r raised while its caller was cancelled", task, exc_info=exc)
+        raise caller_cancel
+    if exc is not None:
+        raise exc
+    return task.result()
 
 
 async def thread_pool_exec_long_time(func, *args, **kwargs):
@@ -265,14 +338,13 @@ async def thread_pool_exec_long_time(func, *args, **kwargs):
 
     Use this for synchronous work that can outlive the HTTP request, such as
     large document or dataset cleanup. Do not use ``thread_pool_exec`` for
-    those paths: it creates a temporary executor with a ``with`` block, and
-    leaving that block calls ``shutdown(wait=True)``. If the client disconnects
-    or the HTTP request times out while the worker is still running, request
-    cancellation can unwind the coroutine into that shutdown path and wait for
-    the long worker to finish anyway.
+    those paths: a cancelled ``thread_pool_exec`` holds its task until the
+    worker ends (RC-244; it no longer blocks the event loop meanwhile). If the
+    client disconnects or the HTTP request times out while the worker is still
+    running, the request task stays alive until the long worker finishes.
 
-    This helper uses a process-level executor instead, so there is no per-call
-    executor shutdown during request cancellation. The running sync callable is
+    This helper uses a process-level executor instead, so a cancelled await
+    returns at once and releases the request task. The running sync callable is
     still not force-cancelled by Python; it continues in the long-task pool. The
     important behavior is that the Quart event loop/request task can be released
     and continue serving other API calls. The pool is bounded by

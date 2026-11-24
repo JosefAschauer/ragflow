@@ -27,7 +27,7 @@ from common import settings
 from common.connection_utils import timeout
 from common.doc_store.doc_store_base import OrderByExpr
 from common.exceptions import TaskCanceledException
-from common.misc_utils import thread_pool_exec
+from common.misc_utils import cancel_and_wait, thread_pool_exec
 from rag.graphrag.cancel import has_canceled
 from rag.graphrag.checkpoints import (
     COMMUNITY_CHECKPOINT,
@@ -757,11 +757,13 @@ class _RenewingLockLease:
             cancelled_while_draining = await self._drain_persistent_store_operations()
         finally:
             if self._renewal_task is not None:
-                self._renewal_task.cancel()
+                # RC-244 (invariant 259): a renewal inside thread_pool_exec settles
+                # only when its renew call ends. A cancel aimed at the owner during
+                # that wait is kept and raised below, after the tracking reset.
                 try:
-                    await self._renewal_task
+                    await cancel_and_wait(self._renewal_task)
                 except asyncio.CancelledError:
-                    pass
+                    cancelled_while_draining = True
             if self._persistent_store_tracking is not None:
                 self._persistent_store_tracking.__exit__(exc_type, exc, traceback)
         if self._lost_error is not None:

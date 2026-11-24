@@ -47,6 +47,7 @@ from api.db.services.llm_service import LLMBundle, resolve_llm_setting
 from api.db.services.reference_payload import citation_text_for_chunk, sanitize_reference_for_persistence
 from api.db.services.user_service import TenantService
 from common.metadata_utils import apply_meta_data_filter
+from common.misc_utils import cancel_and_wait
 from common.llm_call_kind import call_kind, call_kind_stream, trace_enabled, trace_record
 from api.utils.reference_metadata_utils import (
     enrich_chunks_with_document_metadata,
@@ -4930,7 +4931,8 @@ def tts(tts_mdl, text):
 async def _tts_async(tts_mdl, text):
     """Fork (RC-242, invariant 257): synthesis blocks for one provider call per sentence, so it runs off the event
     loop. With no model or no text, `tts` returns at once, so it is called inline (no thread hop). `to_thread`, not
-    `thread_pool_exec`: a cancelled await must not wait for the worker (RC-244)."""
+    `thread_pool_exec`: a cancelled `thread_pool_exec` await still holds its task until the worker ends (RC-244,
+    invariant 259), while a cancelled `to_thread` await releases it."""
     if not tts_mdl or not text:
         return tts(tts_mdl, text)
     return await asyncio.to_thread(tts, tts_mdl, text)
@@ -5724,12 +5726,11 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                     yield output
         finally:
             reset_think_log_sink(token)
-            if not drive.done():
-                drive.cancel()
+            # RC-244 (invariant 259): a drive inside thread_pool_exec settles only
+            # when its worker ends; a cancel aimed at the consumer during that wait
+            # propagates instead of being swallowed with the drive's own cancel.
             try:
-                await drive
-            except asyncio.CancelledError:
-                pass
+                await cancel_and_wait(drive)
             except Exception:
                 logging.exception("rag_agent: drive task error")
 

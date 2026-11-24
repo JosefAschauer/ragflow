@@ -25,8 +25,8 @@ from unittest.mock import patch
 
 import pytest
 
-from common import ssrf_guard
-from common.misc_utils import convert_bytes, download_img, get_uuid, hash_str2int, once, thread_pool_exec
+from common import misc_utils, ssrf_guard
+from common.misc_utils import cancel_and_wait, convert_bytes, download_img, get_uuid, hash_str2int, once, thread_pool_exec
 
 
 class _Hdr:
@@ -168,6 +168,387 @@ class TestThreadPoolExec:
 
         result = asyncio.run(thread_pool_exec(read_var))
         assert result == "default"
+
+    def test_worker_exception_propagates_with_its_type(self):
+        """RC-244 P6: the normal path still returns the worker's exception unchanged."""
+
+        def boom():
+            raise KeyError("worker")
+
+        with pytest.raises(KeyError, match="worker"):
+            asyncio.run(thread_pool_exec(boom))
+
+
+# RC-244 (invariant 259): a cancelled thread_pool_exec waits for its worker without blocking the event loop.
+# Every worker gate is a threading.Event with a bounded wait, and the worker records whether a sibling coroutine
+# released it (True) or the bound ran out (False). On the pre-RC-244 code the cancel joins the worker on the loop
+# thread, so no sibling can run and every gate times out. Every async wait in these pins is bounded as well.
+_GATE_S = 5.0
+_ASYNC_BOUND_S = 10.0
+
+
+class _BlockedWorker:
+    def __init__(self, raise_after: BaseException | None = None):
+        self.started = threading.Event()
+        self.gate = threading.Event()
+        self.released_by_sibling = None
+        self.finished = threading.Event()
+        self._raise_after = raise_after
+
+    def __call__(self):
+        self.started.set()
+        self.released_by_sibling = self.gate.wait(_GATE_S)
+        self.finished.set()
+        if self._raise_after is not None:
+            raise self._raise_after
+        return "done"
+
+
+async def _until(event: threading.Event, bound=_ASYNC_BOUND_S):
+    assert await asyncio.to_thread(event.wait, bound), "the worker never signalled"
+
+
+async def _turns(n=3):
+    for _ in range(n):
+        await asyncio.sleep(0)
+
+
+def _run_bounded(scenario):
+    async def bounded():
+        loop_errors = []
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx.get("message")))
+        async with asyncio.timeout(_ASYNC_BOUND_S * 2):
+            result = await scenario()
+        return result, loop_errors
+
+    return asyncio.run(bounded())
+
+
+class TestThreadPoolExecCancel:
+    """RC-244 P1-P5b, P8: the cancel path of thread_pool_exec."""
+
+    def test_cancel_keeps_the_loop_running_and_waits_for_the_worker(self):
+        """P1: the cancelled await ends only after the worker, and a sibling ran meanwhile."""
+        worker = _BlockedWorker()
+
+        async def scenario():
+            task = asyncio.create_task(thread_pool_exec(worker))
+            await _until(worker.started)
+            task.cancel()
+            await _turns()
+            assert not task.done(), "the cancelled await returned before its worker ended"
+            worker.gate.set()  # only reachable if the loop is not frozen
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+            return worker.finished.is_set()
+
+        finished, loop_errors = _run_bounded(scenario)
+        assert finished
+        assert worker.released_by_sibling is True
+        assert loop_errors == []
+
+    def test_caller_cleanup_runs_after_the_worker_ends(self):
+        """P2: the caller's own finally still runs after its worker, as before RC-244."""
+        worker = _BlockedWorker()
+        seen = {}
+
+        async def caller():
+            try:
+                await thread_pool_exec(worker)
+            finally:
+                seen["worker_finished_at_cleanup"] = worker.finished.is_set()
+
+        async def scenario():
+            task = asyncio.create_task(caller())
+            await _until(worker.started)
+            task.cancel()
+            await _turns()
+            worker.gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+
+        _run_bounded(scenario)
+        assert seen == {"worker_finished_at_cleanup": True}
+        assert worker.released_by_sibling is True
+
+    def test_second_cancel_during_the_drain_does_not_end_it(self):
+        """P3: a second cancel is processed by the drain before the worker is released; the drain keeps waiting
+        and the loop keeps running."""
+        worker = _BlockedWorker()
+
+        async def scenario():
+            task = asyncio.create_task(thread_pool_exec(worker))
+            await _until(worker.started)
+            task.cancel()
+            await _turns()  # the first cancel reached the drain
+            task.cancel()
+            await _turns()  # the drain processed the second cancel before the release below
+            assert not task.done(), "a second cancel ended the drain before the worker"
+            worker.gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+            return worker.finished.is_set()
+
+        finished, loop_errors = _run_bounded(scenario)
+        assert finished
+        assert worker.released_by_sibling is True
+        assert loop_errors == []
+
+    def test_worker_exception_after_cancel_is_logged_not_raised(self, caplog):
+        """P4: the caller sees CancelledError; the late worker exception is logged once and never reaches the
+        loop's 'exception was never retrieved' path."""
+        worker = _BlockedWorker(raise_after=ValueError("late worker failure"))
+
+        async def scenario():
+            task = asyncio.create_task(thread_pool_exec(worker))
+            await _until(worker.started)
+            task.cancel()
+            await _turns()
+            worker.gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+            del task
+            import gc
+
+            gc.collect()
+            await _turns()
+
+        with caplog.at_level("WARNING", logger="common.misc_utils"):
+            _, loop_errors = _run_bounded(scenario)
+        late = [r for r in caplog.records if r.levelname == "WARNING" and "_BlockedWorker" in r.getMessage()]
+        assert len(late) == 1
+        assert isinstance(late[0].exc_info[1], ValueError)
+        assert worker.released_by_sibling is True
+        assert loop_errors == []
+
+    def test_timeout_raises_after_the_worker_ends(self):
+        """P5: asyncio.timeout still converts the cancel to TimeoutError, after the worker, with no leftover
+        cancellation on the task."""
+        worker = _BlockedWorker()
+
+        armed = {}
+
+        async def releaser():
+            await _until(worker.started)
+            # Arm the timeout only once the worker runs, so it never cancels an unstarted item (code review F7).
+            armed["cm"].reschedule(asyncio.get_running_loop().time() + 0.1)
+            await asyncio.sleep(0.3)  # well after the 0.1 s timeout fired
+            worker.gate.set()
+
+        async def scenario():
+            release = asyncio.create_task(releaser())
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(None) as armed["cm"]:
+                    await thread_pool_exec(worker)
+            finished = worker.finished.is_set()
+            await release
+            return finished, asyncio.current_task().cancelling()
+
+        (finished, cancelling), loop_errors = _run_bounded(scenario)
+        assert finished
+        assert cancelling == 0
+        assert worker.released_by_sibling is True
+        assert loop_errors == []
+
+    def test_timeout_then_external_cancel_raises_cancelled(self):
+        """P5b: a timeout fires, then an external cancel arrives during the drain: CancelledError, after the worker."""
+        worker = _BlockedWorker()
+        seen = {}
+
+        armed = {}
+
+        async def caller():
+            try:
+                async with asyncio.timeout(None) as armed["cm"]:
+                    await thread_pool_exec(worker)
+            finally:
+                seen["worker_finished_at_cleanup"] = worker.finished.is_set()
+
+        async def scenario():
+            task = asyncio.create_task(caller())
+            await _until(worker.started)
+            # Arm the timeout only once the worker runs (code review F7).
+            armed["cm"].reschedule(asyncio.get_running_loop().time() + 0.05)
+            await asyncio.sleep(0.2)  # the timeout fired and the drain is waiting
+            assert not task.done()
+            task.cancel()
+            await _turns()
+            worker.gate.set()
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+
+        _run_bounded(scenario)
+        assert seen == {"worker_finished_at_cleanup": True}
+        assert worker.released_by_sibling is True
+
+    def test_a_cancelled_work_item_that_has_not_started_never_runs(self, monkeypatch):
+        """P8: the cancel path cancels the queued work item, so it never runs once its worker frees up."""
+        blocker_gate = threading.Event()
+        blocker_started = threading.Event()
+        calls = []
+
+        class _BusyExecutor(misc_utils.ThreadPoolExecutor):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.submit(self._blocker)
+
+            @staticmethod
+            def _blocker():
+                blocker_started.set()
+                blocker_gate.wait(_GATE_S)
+
+            def shutdown(self, *args, **kwargs):
+                blocker_gate.set()
+                return super().shutdown(*args, **kwargs)
+
+        monkeypatch.setattr(misc_utils, "ThreadPoolExecutor", _BusyExecutor)
+
+        async def scenario():
+            task = asyncio.create_task(thread_pool_exec(lambda: calls.append("ran")))
+            await _until(blocker_started)
+            await _turns()
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=2.0)
+            if not done:
+                blocker_gate.set()  # free the worker so the queued item can show whether it was cancelled
+            with pytest.raises(asyncio.CancelledError):
+                async with asyncio.timeout(_ASYNC_BOUND_S):
+                    await task
+            return bool(done)
+
+        ended_promptly, _ = _run_bounded(scenario)
+        assert calls == []
+        assert ended_promptly
+
+
+class TestCancelAndWait:
+    """RC-244 P7a: cancel a child and wait for it, without losing a cancel aimed at the caller."""
+
+    @staticmethod
+    def _absorbing_child(release: asyncio.Event, outcome, seen=None):
+        async def child():
+            try:
+                await asyncio.sleep(_ASYNC_BOUND_S)
+            except asyncio.CancelledError:
+                # A child that absorbs every cancel until released, like a thread_pool_exec drain.
+                while not release.is_set():
+                    try:
+                        await release.wait()
+                    except asyncio.CancelledError:
+                        continue
+                if seen is not None:
+                    # The helper's own cancel only: the caller's cancel must not be passed on (code review F2).
+                    seen["child_cancelling"] = asyncio.current_task().cancelling()
+                if isinstance(outcome, BaseException):
+                    raise outcome
+                return outcome
+
+        return child
+
+    def _cancel_caller_during_wait(self, outcome):
+        release = asyncio.Event()
+        seen = {}
+
+        child_seen = {}
+
+        async def scenario():
+            child = asyncio.create_task(self._absorbing_child(release, outcome, child_seen)())
+            try:
+                await _turns()
+
+                async def caller():
+                    try:
+                        seen["returned"] = await cancel_and_wait(child)
+                    except BaseException as exc:
+                        seen["raised"] = type(exc)
+                        raise
+
+                task = asyncio.create_task(caller())
+                await _turns()
+                task.cancel()  # aimed at the caller while it waits for the child
+                await _turns()
+                held = not task.done()  # the caller stays until the child settles (code review F2)
+            finally:
+                release.set()  # never leave the absorbing child behind (code review F5)
+            async with asyncio.timeout(_ASYNC_BOUND_S):
+                await asyncio.wait({task})
+            return task.cancelled() and held, child.done()
+
+        (caller_cancelled, child_done), _ = _run_bounded(scenario)
+        assert child_seen == {"child_cancelling": 1}
+        return caller_cancelled, child_done, seen
+
+    def test_caller_cancel_is_kept_when_the_child_ends_cancelled(self):
+        caller_cancelled, child_done, seen = self._cancel_caller_during_wait(asyncio.CancelledError())
+        assert caller_cancelled and child_done
+        assert seen == {"raised": asyncio.CancelledError}
+
+    def test_caller_cancel_is_kept_when_the_child_returns_normally(self):
+        """Sol r2 C1: the child absorbs its cancel and returns; the caller's cancel must not be lost."""
+        caller_cancelled, child_done, seen = self._cancel_caller_during_wait("normal")
+        assert caller_cancelled and child_done
+        assert seen == {"raised": asyncio.CancelledError}
+
+    def test_caller_cancel_wins_over_a_child_exception_which_is_logged(self, caplog):
+        """Sol r2 C1: the child raises another exception after absorbing its cancel; the caller's cancel wins."""
+        with caplog.at_level("WARNING", logger="common.misc_utils"):
+            caller_cancelled, child_done, seen = self._cancel_caller_during_wait(ValueError("child failure"))
+        assert caller_cancelled and child_done
+        assert seen == {"raised": asyncio.CancelledError}
+        assert any(r.exc_info and isinstance(r.exc_info[1], ValueError) for r in caplog.records)
+
+    def test_the_childs_own_cancel_is_not_raised(self):
+        async def scenario():
+            child = asyncio.create_task(asyncio.sleep(_ASYNC_BOUND_S))
+            await _turns()
+            return await cancel_and_wait(child), child.cancelled()
+
+        (returned, child_cancelled), _ = _run_bounded(scenario)
+        assert returned is None and child_cancelled
+
+    def test_a_child_exception_propagates_without_a_caller_cancel(self):
+        release = asyncio.Event()
+
+        async def scenario():
+            child = asyncio.create_task(self._absorbing_child(release, ValueError("child failure"))())
+            await _turns()
+            release.set()
+            with pytest.raises(ValueError, match="child failure"):
+                await cancel_and_wait(child)
+
+        _run_bounded(scenario)
+
+    def test_a_cancel_already_propagating_is_not_raised_again_by_the_helper(self):
+        """A caller already unwinding a CancelledError (S2's finally) lets the pending cancel propagate itself."""
+        release = asyncio.Event()
+        seen = {}
+
+        async def scenario():
+            child = asyncio.create_task(self._absorbing_child(release, None)())
+
+            async def caller():
+                try:
+                    await asyncio.sleep(_ASYNC_BOUND_S)
+                finally:
+                    seen["helper"] = await cancel_and_wait(child)
+
+            task = asyncio.create_task(caller())
+            await _turns()
+            task.cancel()
+            await _turns()
+            release.set()
+            async with asyncio.timeout(_ASYNC_BOUND_S):
+                await asyncio.wait({task})
+            return task.cancelled(), task.cancelling() if not task.done() else None
+
+        (caller_cancelled, _), _ = _run_bounded(scenario)
+        assert caller_cancelled
+        assert seen == {"helper": None}
 
 
 class TestGetUuid:
