@@ -76,6 +76,7 @@ const (
 	RefuseNoStoreHistory      = "no_store_history"
 	RefusePassAllHistory      = "pass_all_history"
 	RefuseChatModelOverride   = "chat_model_override"
+	RefuseClientTools         = "client_tools"
 	RefuseTTS                 = "tts"
 	RefuseUseKG               = route.RefuseUseKG
 	RefuseSQLRetrieval        = "sql_retrieval"
@@ -101,6 +102,7 @@ var refusalReasons = map[string]string{
 	RefuseNoStoreHistory:      "fork chats always store their history (store_history_messages false is not served)",
 	RefusePassAllHistory:      "pass_all_history_messages is not served on fork chats (the stored history is the turn's)",
 	RefuseChatModelOverride:   "llm_id is not served on fork chats (the dialog's chat model answers)",
+	RefuseClientTools:         "`tools` and `toolcall_session` are not accepted in a chat request (client tool binding is refused)",
 	RefuseTTS:                 "text-to-speech is not served on fork chats",
 	RefuseUseKG:               "knowledge-graph retrieval is not served on fork chats",
 	RefuseSQLRetrieval:        "datasets with a field_map (SQL retrieval) are not served on fork chats",

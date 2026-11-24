@@ -34,7 +34,7 @@ func TestLabErrorForms(t *testing.T) {
 		t.Errorf("own reason %q", text)
 	}
 	for _, code := range []string{RefuseProfile, RefuseParserConfig, RefuseInvalidMessages, RefuseQuestionAndMessages, RefuseNoStoreHistory,
-		RefusePassAllHistory, RefuseChatModelOverride, RefuseTTS, RefuseUseKG, RefuseSQLRetrieval, RefuseWebSearch, RefuseReasoning,
+		RefusePassAllHistory, RefuseChatModelOverride, RefuseClientTools, RefuseTTS, RefuseUseKG, RefuseSQLRetrieval, RefuseWebSearch, RefuseReasoning,
 		RefuseKeyword, RefuseCrossLanguages, RefuseTocEnhance, RefuseTagKBs, RefuseAttachments, RefuseVisionRerank, RefuseMetaFilterAuto,
 		RefuseVisualGraphHarvest} {
 		if _, ok := refusalReasons[code]; !ok {
