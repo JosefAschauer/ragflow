@@ -4820,7 +4820,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **RC-258 (R7, wire contract):** the chat REST stream route forwards the raw body (`**req`), so `async_chat` binds
     a `toolcall_session` and `tools` the client supplies (`dialog_service.py:1319-1321`; `Base.bind_tools` accepts any
     truthy session). Lab: **reaches** the same way. Go forwards the client's body as the frame's `request`
-    (`internal/service/chat_fork.go:239`, `Request: in.body`) and its refusals (`forkRefusals`) check neither key; the
+    (`internal/service/chat_fork.go:239`, `Request: in.body`) and, before RC-258's lab fix, its refusals checked neither key; the
     sidecar passes it as `**req` to `dialog_service.async_chat` (`canonical_answer.py:575`, `:651`, `:685`). A JSON body
     cannot carry a live session object, so a client-supplied session is a plain value.
     **Contract decided by the operator 2026-11-23: refuse.** A chat request whose body carries `tools` or
@@ -4830,7 +4830,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     fork's route change is vendored when prod reports it. Prod queued it right after RC-244 (prod handover
     `abf1e487f`); its impact step covers every route that forwards `**req` into `async_chat`, not only
     `chat_api.py:1847`.
-  - Production status: open, candidates, not scheduled (prod's next unit is RC-244). Lab: open, candidates; each lands through the
+    - Lab (RC-258): **FIXED and DEPLOYED 2026-11-24** (commit `eb9c9ed6d`, merge `a91d58cd0`, binary `a5bff5a5`,
+      recreate 09:06Z; record `audits/rc258_client_tools_20261124/README.md`). Go refusal `client_tools` in
+      `forkRefusals`: either key present in the body, any value (null and `[]` included), refused before any write
+      (presence, not truthiness). Pins per input cell, stream and non-stream; mutants M1 (check off) and M2 (truthy)
+      killed; sol r1 SHIP WITH CHANGES (rebase prompt, register line, two cells applied). Live probe: a stream body
+      with `tools` and a non-stream body with `toolcall_session: null` answer code 102 `lab refused client_tools`, no
+      conversation written. Open: vendor the fork's route change when prod reports it.
+  - Production status (RC-252..257): open, candidates, not scheduled (prod's next unit is RC-258). Lab: open, candidates; each lands through the
     vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**

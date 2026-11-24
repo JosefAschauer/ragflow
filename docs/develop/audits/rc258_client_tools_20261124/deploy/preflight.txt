@@ -1,0 +1,8 @@
+2026-11-24T09:06:15Z
+status	count(*)
+COMPLETED	142
+FAILED	14
+STOPPED	4
+task_type	count(*)
+artifact_enrichment	31
+visual_graph_due	3
