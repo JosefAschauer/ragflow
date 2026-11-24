@@ -4577,7 +4577,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     run it since 18:38:50Z.
     - Since the RC-230 vendor (2026-11-22, merge `2be75b00c`) the revision path is in the lab too. It is RC-230 sol
       r1 F1.
-- **RC-244 (fork, pre-existing, Low, candidate: a cancelled `thread_pool_exec` await still waits for its worker;
+- **RC-244 (fork, pre-existing, Medium since 2026-11-24 (was Low), fix decided: a cancelled `thread_pool_exec` await still waits for its worker;
   found 2026-11-22 by prod's astra review of RC-233/237 (C1), reported by the ragflow_p1 session):**
   - Where: `common/misc_utils.py` `thread_pool_exec` (fork; lab vendored fork-equal at `:245`).
   - Bug: each call makes a one-worker `ThreadPoolExecutor` in a `with` block. When the awaiting coroutine is
@@ -4614,6 +4614,37 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       in the lab. The sidecar runs each turn on its own loop (`canonical_answer.py` `TurnTasks`, `drain`); the
       vendored `wait_for` and gather-then-cancel sites run there, so a freeze stalls that sidecar turn (including its
       `alive` reports to the Go relay), not the Go API. Lands through the vendor of `common/misc_utils.py`.
+  - **Ruling 2026-11-24 (operator, prod message): Low → Medium; drain on cancel accepted.**
+    - D-1: a cancelled `thread_pool_exec` still holds its task until the worker ends; only the event loop is freed.
+      This replaces the pin wording under "Fix direction" above ("a cancelled await returns before its worker ends").
+    - D-2: two cleanup sites are fixed inside RC-244 through a new `common/misc_utils.py` helper `cancel_and_wait`:
+      S1 `_RenewingLockLease.__aexit__` (graphrag) and S2 the `rag_agent` stream `finally`.
+    - Prod sol r2 B1 is accepted as a recorded gap and filed as RC-259.
+    - Production status: code written and pinned (13 mutants killed), gate and code review running; not committed or
+      live. Lab: open; vendor `common/misc_utils.py` (fork-equal) when prod reports the commit.
+- **RC-259 to RC-263 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
+  of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach not yet read.
+  - **RC-259 (RC-244 sol r2 B1, default-gather early resume):** a parent above `asyncio.gather(return_exceptions=False)`
+    resumes when the first child settles (the error path today, the cancel path too after RC-244) while sibling
+    `thread_pool_exec` workers still run, so the parent's cleanup can run under live workers. Example:
+    `api/apps/restful_apis/agent_api.py:1011` gathers `FileService.upload_info` workers that read request files
+    (`file_service.py:1111-1112`), which Quart closes at teardown. About 74 default-gather sites are unclassified. Fix
+    direction: enumerate, then gather-and-settle (`return_exceptions=True` plus re-raise) at the parents that hold
+    resources.
+  - **RC-260 (shared DNS pin):** `pin_dns_global` has no per-holder ownership (`common/ssrf_guard.py:85-91`); a
+    concurrent request to the same host removes the pin while another worker still resolves. Fix direction: a
+    refcount or a token.
+  - **RC-261 (nav lock lease never renewed):** the 30 s `RedisDistributedLock` lease in `delete_nav_node`
+    (`api/apps/services/dataset_api_service.py:4291-4357`, `dataset_nav.py:65`) is not renewed during a long delete.
+  - **RC-262 (swallowed outer cancel):** `_run_verification` turns an outer `CancelledError` into an error tuple on
+    every path (`api/apps/services/provider_api_service.py:885-887`).
+  - **RC-263 (RC-244 sol r2 N2, GraphRAG lease precedence):** `_RenewingLockLease.__aexit__`
+    (`rag/graphrag/general/index.py`) raises `_lost_error` ahead of a caller cancel (the
+    `if self._lost_error is not None: raise` before the `cancelled_while_draining` re-raise), so an enclosing
+    `asyncio.timeout` or `gather` sees `GraphRAGExtractionError` instead of `CancelledError` when ownership was also
+    lost.
+  - Production status: open, candidates, not scheduled. Lab: open, candidates; reach to be read per entry (the lab
+    serves HTTP in Go, so the Quart-side parts of RC-259 do not apply; the vendored sidecar modules may).
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
   ragflow_p1 session 2026-11-22):**
   - Bug: two gate blocks failed while the code was correct.
