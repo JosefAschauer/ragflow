@@ -4625,9 +4625,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       sol SHIP WITH FIXES (applied), astra SHIP. **DEPLOYED 2026-11-24** (operator-approved `ragflow_test` restart
       08:03:49Z, prod deploy record `08abd154f`): healthz 200 at 08:04:16Z, typed `visual_graph` executor restarted,
       live md5 of `misc_utils.py` (`06138a02`), `index.py` (`4c1cfe54`) and `dialog_service.py` (`7ba0042a`) equal to
-      the repo, no ERROR/Traceback since. A client disconnect is not exercised live (the pins cover it). Lab: open;
-      vendor the commit's six files (`common/misc_utils.py`, `api/db/services/dialog_service.py`,
-      `rag/graphrag/general/index.py` and three test files; all vendored fork-equal at `395392803^`).
+      the repo, no ERROR/Traceback since. A client disconnect is not exercised live (the pins cover it).
+    - Lab: **FIXED and DEPLOYED 2026-11-24** (merge `0d854a3c9`, recreate 09:02Z; record
+      `audits/rc244_vendor_20261124/README.md`). The commit's six code and test files vendored fork-equal; forktest
+      failure set identical (+16 new pins pass); sidecar suite identical to RC-243's; sol r1 SHIP. Lab reach:
+      `thread_pool_exec` on the sidecar's turn loop (a cancelled worker now drains with the loop running; `drain` and
+      `TurnTasks.unclean` still class it clean); S2 not on the lab path (the lab calls `rag_agent` with
+      `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
+      live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach not yet read.
   - **RC-259 (RC-244 sol r2 B1, default-gather early resume):** a parent above `asyncio.gather(return_exceptions=False)`

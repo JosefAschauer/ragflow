@@ -1,0 +1,25 @@
+{
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-24T09:03:07Z",
+ "cases": {
+  "stream": {
+   "label": "rc250-stream-1795510987",
+   "status": 200,
+   "seconds": 49.3,
+   "stub_requests": 5,
+   "pass": true,
+   "stub_begin": "{\"run\": \"rc250-stream-1795510987\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc250-stream-1795510987\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc250-stream-1795510987.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"b9553b9ed6c512a818497cb39755b10f082fb01b0d17a7db1892dbe10affce19\", \"seconds\": 49.5}"
+  },
+  "non_stream": {
+   "label": "rc250-nonstream-1795511037",
+   "status": 200,
+   "seconds": 39.2,
+   "stub_requests": 5,
+   "pass": true,
+   "stub_begin": "{\"run\": \"rc250-nonstream-1795511037\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"rc250-nonstream-1795511037\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"rc250-nonstream-1795511037.bodies.jsonl\", \"requests\": 5, \"hits\": 5, \"misses\": 0, \"statuses\": {\"200\": 5}, \"kinds\": {\"batch\": 5}, \"distinct_hashes\": 5, \"multiset_sha256\": \"4a9596db263bf5063cf2738a2e0777068f6469050c26c2231562beb2db3155bd\", \"seconds\": 39.4}"
+  }
+ },
+ "ended": "2026-11-24T09:04:37Z"
+}

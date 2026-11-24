@@ -1,0 +1,15 @@
+== api restarts=0 running
+fd2165c3
+b0867dacaea346b0
+afb84789
+{"files": 1372, "bytes": 20522424, "verified": true, "static
+== ingestor restarts=0 running
+fd2165c3
+b0867dacaea346b0
+afb84789
+{"files": 1372, "bytes": 20522424, "verified": true, "static
+== admin restarts=0 running
+fd2165c3
+b0867dacaea346b0
+afb84789
+{"files": 1372, "bytes": 20522424, "verified": true, "static
