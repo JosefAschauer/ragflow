@@ -22,10 +22,11 @@ This session is the only writer of the production bug register.
 
 ## Next units
 
-1. **RC-258 fork route change:** committed in the fork at `41ef6466e` (invariant 260; not live in prod yet). Vendor
+1. **RC-258 fork route change:** fork `41ef6466e` (invariant 260), live in prod since 2026-11-24 14:00:27Z. Vendor
    set and the `chat_api.py` caveat (the file carries `c4ac83413`, held at base in the lab) are in the register's
    RC-258 entry. Check the sidecar route-copy drift test (`RouteCopyDriftTests`). Do not refuse on the lab's
-   OpenAI-compatible route on RC-258's account until the operator rules on that route (open decision; register). The lab's Go refusal stays.
+   OpenAI-compatible route on RC-258's account (operator 2026-11-24 via prod: not refused; see register). The lab's
+   Go refusal stays.
 2. **RC-251:** when the fork commit lands, vendor it and in the same deploy make Go serve a body `reasoning: "0"`
    (`chat_fork.go:371-375`, pin `chat_fork_test.go:549` flips to served). Never deploy the Go change before the vendor.
 3. **RC-247:** port prod's design; cover Go's ingest path (`forkrun` `PlanConfigs`) and the profile fallback.

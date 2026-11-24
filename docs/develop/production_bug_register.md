@@ -4837,16 +4837,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       killed; sol r1 SHIP WITH CHANGES (rebase prompt, register line, two cells applied). Live probe: a stream body
       with `tools` and a non-stream body with `toolcall_session: null` answer code 102 `lab refused client_tools`, no
       conversation written. Open: vendor the fork's route change (below).
-    - Production status (RC-258): **FIXED in the fork 2026-11-24** at `41ef6466e` (invariant 260); not live (needs an
-      operator-approved `ragflow_test` restart). Refusal on key presence (null, `[]`, `{}`, 0 and false included), the
+    - Production status (RC-258): **FIXED in the fork 2026-11-24** at `41ef6466e` (invariant 260); **DEPLOYED in prod
+      2026-11-24 14:00:27Z** (`ragflow_test` restart, operator-approved; prod audit commit `cac685482`). In-container md5
+      equal to the repo (`chat_request_refusals.py` `8a2983a1`, `chat_api.py` `d9cd4a28`, `bot_api.py` `ceb904b6`).
+      Live probe: POST `/api/v1/chat/completions`, `/chats/<id>/completions` and `/chatbots/<id>/completions` with
+      `stream: true`, `tools: []` and a nonexistent id each answer HTTP 200 JSON code 102 ("`tools` cannot be set in a
+      chat request body; tools are bound by the server only."); control: the chatbot body without `tools` passes the
+      refusal and stops at the access check. Refusal on key presence (null, `[]`, `{}`, 0 and false included), the
       first statement after `get_request_json()`, before any write or stream setup; code 102, the message names the
       key(s). Routes: `session_completion` (POST `/chat/completions`), its alias
       `backward_compat.deprecated_chat_completions` (`/chats/<id>/completions`) and `bot_api.chatbot_completions`
-      (`/chatbots/<id>/completions`). **Open operator decision: the OpenAI-compatible route.** The fork does not
-      refuse there (stated assumption: `tools` is a standard field there and the server passes None for both keys, so
-      the bind is unreachable) until the operator rules; the raw sol design r1 verdict was REVISE with F2 (this route)
-      as a BLOCK (correction 2026-11-24, fork docs `6797706dc`; code unchanged). Until the ruling the lab does not
-      refuse on its OpenAI route on RC-258's account (that route already refuses fork datasets in `forkGuard`). Vendor set: new
+      (`/chatbots/<id>/completions`). **OpenAI-compatible route: not refused** (operator 2026-11-24, as reported by
+      prod: "approved" to both asks, the restart and prod's recommendation; prod read it as accepting the
+      recommendation and told the operator it is reversible if only the restart was meant). Reason: `tools` is a
+      standard field there and the server passes None for both keys, so the bind is unreachable. The raw sol design r1
+      verdict was REVISE with F2 (this route) as a BLOCK (fork docs `6797706dc`). The lab does not refuse on its OpenAI
+      route on RC-258's account (that route already refuses fork datasets in `forkGuard`). Vendor set: new
       `api/utils/chat_request_refusals.py`, `chat_api.py` and `bot_api.py` (an import and a 4-line refusal each), new
       `test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py` (109 cells). Evidence: 7/7 mutants
       killed, full gate EXIT=0, sol design r1 REVISE (F2 BLOCK, the open decision above), code r1 SHIP WITH FIXES (test-only fixes
