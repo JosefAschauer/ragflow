@@ -1,0 +1,67 @@
+test_a_call_residue_survives_an_unrelated_signature_change (test_vendor.ClosureTests.test_a_call_residue_survives_an_unrelated_signature_change) ... ok
+test_r1_a_module_present_in_the_fork_must_be_vendored (test_vendor.ClosureTests.test_r1_a_module_present_in_the_fork_must_be_vendored) ... ok
+test_r2_a_name_must_be_bound_by_the_vendored_importee (test_vendor.ClosureTests.test_r2_a_name_must_be_bound_by_the_vendored_importee) ... ok
+test_r3_an_importer_keeps_the_names_it_takes (test_vendor.ClosureTests.test_r3_an_importer_keeps_the_names_it_takes) ... ok
+test_r4_attribute_reads_of_a_module_are_bound (test_vendor.ClosureTests.test_r4_attribute_reads_of_a_module_are_bound) ... ok
+test_r4_dotted_chains_resolve_by_the_longest_vendored_prefix (test_vendor.ClosureTests.test_r4_dotted_chains_resolve_by_the_longest_vendored_prefix) ... ok
+test_r4_r6_reach_a_submodule_its_package_binds (test_vendor.ClosureTests.test_r4_r6_reach_a_submodule_its_package_binds) ... ok
+test_r5_prompts_loaded_by_literal_name_must_be_vendored (test_vendor.ClosureTests.test_r5_prompts_loaded_by_literal_name_must_be_vendored) ... ok
+test_r6_call_shapes_bind_in_both_directions (test_vendor.ClosureTests.test_r6_call_shapes_bind_in_both_directions) ... ok
+test_r6_follows_pythons_binding_rules (test_vendor.ClosureTests.test_r6_follows_pythons_binding_rules) ... ok
+test_r6_resolves_what_a_name_stands_for (test_vendor.ClosureTests.test_r6_resolves_what_a_name_stands_for) ... ok
+test_r6_star_imports_bind_like_python (test_vendor.ClosureTests.test_r6_star_imports_bind_like_python) ... ok
+test_tests_required_follows_every_re_export_hop (test_vendor.ClosureTests.test_tests_required_follows_every_re_export_hop) ... ok
+test_tests_required_lists_the_updated_tests_and_the_importers_tests (test_vendor.ClosureTests.test_tests_required_lists_the_updated_tests_and_the_importers_tests) ... ok
+test_the_residue_is_a_multiset (test_vendor.ClosureTests.test_the_residue_is_a_multiset) ... ok
+test_the_residue_never_blocks_and_only_the_introduced_violation_is_named (test_vendor.ClosureTests.test_the_residue_never_blocks_and_only_the_introduced_violation_is_named) ... ok
+test_an_entry_off_the_base_blob_is_refused (test_vendor.MigrationTests.test_an_entry_off_the_base_blob_is_refused) ... skipped "the migration script lives in the lab repository's docs tree"
+test_conversion_preconditions_each_refuse_with_nothing_written (test_vendor.MigrationTests.test_conversion_preconditions_each_refuse_with_nothing_written) ... skipped "the migration script lives in the lab repository's docs tree"
+test_migration_keeps_lab_changes_sets_the_base_commit_and_converts_the_listed_entry (test_vendor.MigrationTests.test_migration_keeps_lab_changes_sets_the_base_commit_and_converts_the_listed_entry) ... skipped "the migration script lives in the lab repository's docs tree"
+test_migration_without_conversions_keeps_every_entry_at_the_base (test_vendor.MigrationTests.test_migration_without_conversions_keeps_every_entry_at_the_base) ... skipped "the migration script lives in the lab repository's docs tree"
+test_a_commit_off_the_base_line_is_refused (test_vendor.ProvenanceTests.test_a_commit_off_the_base_line_is_refused) ... ok
+test_a_lab_change_is_checked_by_its_fork_digest (test_vendor.ProvenanceTests.test_a_lab_change_is_checked_by_its_fork_digest) ... ok
+test_passes_on_mixed_commits_and_names_the_file_and_both_digests (test_vendor.ProvenanceTests.test_passes_on_mixed_commits_and_names_the_file_and_both_digests) ... ok
+test_a_lab_change_the_fork_left_alone_keeps_its_bytes (test_vendor.UpdateTests.test_a_lab_change_the_fork_left_alone_keeps_its_bytes) ... ok
+test_a_lab_change_the_fork_moved_needs_the_retire_flag (test_vendor.UpdateTests.test_a_lab_change_the_fork_moved_needs_the_retire_flag) ... ok
+test_a_new_entry_is_added_at_the_commit (test_vendor.UpdateTests.test_a_new_entry_is_added_at_the_commit) ... ok
+test_an_entry_never_moves_backward_or_sideways (test_vendor.UpdateTests.test_an_entry_never_moves_backward_or_sideways) ... ok
+test_audit_is_the_committed_tree_in_format_2 (test_vendor.UpdateTests.test_audit_is_the_committed_tree_in_format_2) ... ok
+test_audit_reports_the_fork_against_the_manifest (test_vendor.UpdateTests.test_audit_reports_the_fork_against_the_manifest) ... ok
+test_dependency_block_is_recomputed (test_vendor.UpdateTests.test_dependency_block_is_recomputed) ... ok
+test_git_calls_never_take_optional_locks (test_vendor.UpdateTests.test_git_calls_never_take_optional_locks) ... ok
+test_per_file_update_moves_only_the_named_files (test_vendor.UpdateTests.test_per_file_update_moves_only_the_named_files) ... ok
+test_refuses_an_executable_blob (test_vendor.UpdateTests.test_refuses_an_executable_blob) ... ok
+test_refuses_blob_hash_mismatch (test_vendor.UpdateTests.test_refuses_blob_hash_mismatch) ... ok
+test_refuses_link_in_commit (test_vendor.UpdateTests.test_refuses_link_in_commit) ... ok
+test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor (test_vendor.UpdateTests.test_refuses_non_allowlisted_path_missing_blob_and_drifted_vendor) ... fatal: Needed a single revision
+ok
+test_the_commit_must_descend_from_the_base (test_vendor.UpdateTests.test_the_commit_must_descend_from_the_base) ... ok
+test_whole_tree_update_moves_the_base (test_vendor.UpdateTests.test_whole_tree_update_moves_the_base) ... ok
+test_written_files_keep_the_vendor_modes (test_vendor.UpdateTests.test_written_files_keep_the_vendor_modes) ... ok
+test_all_links_forbidden_including_internal (test_vendor.VendorTests.test_all_links_forbidden_including_internal) ... ok
+test_byte_drift_and_missing_and_unexpected (test_vendor.VendorTests.test_byte_drift_and_missing_and_unexpected) ... ok
+test_cached_foreign_module_fails (test_vendor.VendorTests.test_cached_foreign_module_fails) ... ok
+test_dependency_drift (test_vendor.VendorTests.test_dependency_drift) ... ok
+test_escaping_spec_fails (test_vendor.VendorTests.test_escaping_spec_fails) ... ok
+test_format_1_is_refused_by_every_action (test_vendor.VendorTests.test_format_1_is_refused_by_every_action) ... ok
+test_lab_changes_are_exactly_the_recorded_ones (test_vendor.VendorTests.test_lab_changes_are_exactly_the_recorded_ones) ... ok
+test_metadata_sensitive_urls_and_catalog (test_vendor.VendorTests.test_metadata_sensitive_urls_and_catalog) ... ok
+test_origins_entrypoint_does_not_import_executor (test_vendor.VendorTests.test_origins_entrypoint_does_not_import_executor) ... ok
+test_path_allowlist (test_vendor.VendorTests.test_path_allowlist) ... ok
+test_per_file_commits_are_exactly_the_recorded_ones (test_vendor.VendorTests.test_per_file_commits_are_exactly_the_recorded_ones) ... ok
+test_real_manifest_bytes_and_origins (test_vendor.VendorTests.test_real_manifest_bytes_and_origins) ... ok
+test_real_manifest_is_format_2_with_a_commit_per_entry (test_vendor.VendorTests.test_real_manifest_is_format_2_with_a_commit_per_entry) ... ok
+test_real_tree_closure_residue_is_exactly_the_recorded_one (test_vendor.VendorTests.test_real_tree_closure_residue_is_exactly_the_recorded_one) ... ok
+test_record_lab_changes_keeps_the_fork_digest_and_commit_and_refuses_bad_records (test_vendor.VendorTests.test_record_lab_changes_keeps_the_fork_digest_and_commit_and_refuses_bad_records) ... ok
+test_test_data_allowlist (test_vendor.VendorTests.test_test_data_allowlist)
+RC-214: JSON test data under the test roots and test/fixtures/, and the scripts the vendored tests read. ... ok
+test_unit_conftest_and_its_isolation_module_move_together (test_vendor.VendorTests.test_unit_conftest_and_its_isolation_module_move_together)
+RC-216: the root conftest loads _db_isolation.py by path, which neither the closure nor `dependencies` sees. ... ok
+test_unit_tree_isolation_allowlist (test_vendor.VendorTests.test_unit_tree_isolation_allowlist)
+RC-216: RC-166's isolation module and its pins, by name; the rest of test/unit_test/ stays closed. ... ok
+test_verify_is_offline (test_vendor.VendorTests.test_verify_is_offline) ... ok
+
+----------------------------------------------------------------------
+Ran 58 tests in 39.400s
+
+OK (skipped=4)

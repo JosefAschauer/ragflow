@@ -43,6 +43,9 @@ RC242_COMMIT = "e71a89ee4c92a30d4ff5c895117e19600c70b34c"
 # RC-243 (fork invariant 258): a provider stream read inside a non-stream call reports liveness per chunk, and tool
 # rounds per reply and tool batch (audits/rc243_vendor_20261123/)
 RC243_COMMIT = "c3b07bc96a6d48c6cf5d088002d634dced37f379"
+# RC-244 (fork invariant 259): a cancelled thread_pool_exec drains its worker off the event loop; cancel_and_wait at
+# the graphrag lock lease and the rag_agent stream finally (audits/rc244_vendor_20261124/)
+RC244_COMMIT = "395392803618f08de1d1b6730e1181b8141fa0d3"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -331,8 +334,6 @@ class VendorTests(unittest.TestCase):
             RC241_COMMIT, "908799e6c8e0d108e54b207ddcb19d5c650b5de61bc7eae0939776be1ee6289d"),
         "agent/canvas.py": (
             RC242_COMMIT, "a1615733506dffecc28f7d04ec51fb527113328fc61dec60d83eee7d2aeb9e18"),
-        "api/db/services/dialog_service.py": (
-            RC242_COMMIT, "5de522f8a711defa4d6d93800b8a838cd298198d9c996f3560220579b71d682b"),
         "rag/utils/tts_cache.py": (
             RC242_COMMIT, "97f11d1233031a0b25120442d279e3f694eff9776cc7d889bd6e138eae1ca7ca"),
         "test/unit_test/agent/test_canvas_at_split.py": (
@@ -351,6 +352,18 @@ class VendorTests(unittest.TestCase):
             RC243_COMMIT, "3888a8fc2e48ecd240233a69bfc294bf35d8c6f39d854c9efd6e58d7261b1780"),
         "test/unit_test/rag/llm/test_rc243_guarded_liveness.py": (
             RC243_COMMIT, "aaf1790523f608648ba7be401039eda49a15e799f7c9b6a58b0bf5e75229eca4"),
+        "api/db/services/dialog_service.py": (
+            RC244_COMMIT, "25f78afd6041b8fc624bcf858c877a8fd4982acb9b54883e0083fbbd48b41c4c"),
+        "common/misc_utils.py": (
+            RC244_COMMIT, "afb84789b9cbecb35e91d337ccc7e666d33c656dd977da8ddf00d69a5d397dd7"),
+        "rag/graphrag/general/index.py": (
+            RC244_COMMIT, "692882e20d80fbe5ee22529f90fe8dab742960300c7f37413ffc2d9263de18a9"),
+        "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": (
+            RC244_COMMIT, "8df894b01afc32fa113f0728d467ad402bcb125f98df2cac486966b024f643a0"),
+        "test/unit_test/common/test_misc_utils.py": (
+            RC244_COMMIT, "3a05c7cd52217324a76b45b8fa1aac8bcf47743ef3c8e5ff01aa117ccdbd9332"),
+        "test/unit_test/rag/graphrag/test_lock_lease.py": (
+            RC244_COMMIT, "154fb9e2fa4fc0a77c5872089effcc0fa5e2883ff1ff4dd59f0a82d601e85849"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

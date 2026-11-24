@@ -1,0 +1,35 @@
+test_isolation_mode_and_budget (test_canonical_abstain.DispatchTests.test_isolation_mode_and_budget) ... ok
+test_schema_selects_the_abstain_mode (test_canonical_abstain.DispatchTests.test_schema_selects_the_abstain_mode) ... ok
+test_accepted_frames_and_their_endpoints (test_canonical_abstain.FrameTests.test_accepted_frames_and_their_endpoints) ... ok
+test_cloud_slot_needs_its_key (test_canonical_abstain.FrameTests.test_cloud_slot_needs_its_key) ... ok
+test_records_carry_nonfinite_values_and_python_floats (test_canonical_abstain.FrameTests.test_records_carry_nonfinite_values_and_python_floats) ... ok
+test_refused_frames_by_code (test_canonical_abstain.FrameTests.test_refused_frames_by_code) ... ok
+test_result_frames_are_the_serializers (test_canonical_abstain.FrameTests.test_result_frames_are_the_serializers) ... ok
+test_serializer_refusals (test_canonical_abstain.FrameTests.test_serializer_refusals) ... ok
+test_the_generator_prints_the_committed_frames (test_canonical_abstain.FrameTests.test_the_generator_prints_the_committed_frames) ... ok
+test_a_short_lane_is_a_boundary_failure (test_canonical_abstain.LabABTests.test_a_short_lane_is_a_boundary_failure) ... ok
+test_crop_paths (test_canonical_abstain.LabABTests.test_crop_paths) ... ok
+test_duplicate_keys_call_twice_and_keep_the_later_decision (test_canonical_abstain.LabABTests.test_duplicate_keys_call_twice_and_keep_the_later_decision) ... ok
+test_every_record_is_called_without_a_cap_or_a_store (test_canonical_abstain.LabABTests.test_every_record_is_called_without_a_cap_or_a_store) ... ok
+test_lane_off_producers (test_canonical_abstain.LabABTests.test_lane_off_producers) ... ok
+test_language_reaches_the_bundle (test_canonical_abstain.LabABTests.test_language_reaches_the_bundle) ... ok
+test_s11_sends_the_crop_order_ids (test_canonical_abstain.LabABTests.test_s11_sends_the_crop_order_ids) ... ok
+test_engine_settings_and_denied_reads (test_canonical_abstain.LabExportTests.test_engine_settings_and_denied_reads) ... ok
+test_missing_collection_is_zero_candidates (test_canonical_abstain.LabExportTests.test_missing_collection_is_zero_candidates) ... ok
+test_records_are_the_forks_with_the_s11_fix (test_canonical_abstain.LabExportTests.test_records_are_the_forks_with_the_s11_fix) ... ok
+test_ungrouped_config_reads_nothing (test_canonical_abstain.LabExportTests.test_ungrouped_config_reads_nothing) ... ok
+test_decision_store_is_never_built (test_canonical_abstain.LookupTests.test_decision_store_is_never_built) ... ok
+test_no_slot_denies (test_canonical_abstain.LookupTests.test_no_slot_denies) ... ok
+test_the_slots_triple_answers_its_config (test_canonical_abstain.LookupTests.test_the_slots_triple_answers_its_config) ... ok
+test_unresolvable_raises_lookup_error_for_exactly_its_triple (test_canonical_abstain.LookupTests.test_unresolvable_raises_lookup_error_for_exactly_its_triple) ... ok
+test_a_moved_vendored_record_is_loud (test_canonical_abstain.RecordTests.test_a_moved_vendored_record_is_loud) ... ok
+test_crop_member_ids_follow_crop_img_ids_and_the_version_is_bumped (test_canonical_abstain.RecordTests.test_crop_member_ids_follow_crop_img_ids_and_the_version_is_bumped) ... ok
+test_exists_status_matrix (test_canonical_abstain.StorageTests.test_exists_status_matrix) ... ok
+test_get_status_matrix (test_canonical_abstain.StorageTests.test_get_status_matrix) ... ok
+test_no_write (test_canonical_abstain.StorageTests.test_no_write) ... ok
+test_transport_failure_is_none_and_false (test_canonical_abstain.StorageTests.test_transport_failure_is_none_and_false) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 420.420s
+
+OK

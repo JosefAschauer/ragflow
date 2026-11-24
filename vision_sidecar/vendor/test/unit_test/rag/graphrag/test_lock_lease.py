@@ -22,7 +22,7 @@ import pytest
 
 from rag.graphrag.general.extractor import GraphRAGExtractionError
 from rag.graphrag.general.index import _RenewingLockLease, _new_graphrag_write_lock
-from rag.graphrag.utils import persistent_store_exec
+from rag.graphrag.utils import _PERSISTENT_STORE_OPERATION_TRACKER, persistent_store_exec
 import rag.utils.redis_conn as redis_conn_module
 from rag.utils.redis_conn import RedisDistributedLock
 
@@ -225,3 +225,62 @@ def test_cancellation_keeps_renewing_while_a_submitted_store_write_drains():
             await task
 
     asyncio.run(scenario())
+
+
+def test_rc244_owner_cancel_during_the_renewal_wait_reaches_the_caller():
+    """RC-244 P7b (invariant 259): ``__aexit__`` cancels the renewal task and waits for it. When the renewal is
+    inside ``thread_pool_exec``, that wait lasts until the renew call ends. A cancel aimed at the lease owner in
+    that window must reach the owner's caller as CancelledError, and the store-operation tracking must still be
+    reset. (With ownership also lost, ``_lost_error`` takes precedence, as before RC-244.)"""
+    renew_started = threading.Event()
+    renew_gate = threading.Event()
+    state = {}
+
+    class _BlockingRenewLock:
+        timeout = 1
+
+        @staticmethod
+        def renew():
+            renew_started.set()
+            state["released_by_sibling"] = renew_gate.wait(5)
+            return True
+
+    async def scenario():
+        lease = _RenewingLockLease(_BlockingRenewLock(), "test lock", renewal_interval_seconds=0.01)
+        drain = lease._drain_persistent_store_operations
+        aexit_started = asyncio.Event()
+
+        async def record_exit_start():
+            aexit_started.set()
+            return await drain()
+
+        lease._drain_persistent_store_operations = record_exit_start
+
+        async def owner():
+            try:
+                async with lease:
+                    assert await asyncio.to_thread(renew_started.wait, 5)
+                state["owner_completed"] = True
+            finally:
+                state["tracker_after_exit"] = _PERSISTENT_STORE_OPERATION_TRACKER.get()
+
+        task = asyncio.create_task(owner())
+        async with asyncio.timeout(5):
+            await aexit_started.wait()
+        for _ in range(3):
+            await asyncio.sleep(0)  # the owner left its body and waits for the renewal task
+        assert not task.done()
+        task.cancel()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        state["held_after_cancel"] = not task.done()  # the owner waits for the renew call (code review F2)
+        renew_gate.set()
+        async with asyncio.timeout(10):
+            await asyncio.wait({task})
+        return task.cancelled()
+
+    assert asyncio.run(scenario()) is True
+    assert state.get("released_by_sibling") is True
+    assert state["held_after_cancel"] is True
+    assert "owner_completed" not in state
+    assert state["tracker_after_exit"] is None

@@ -346,3 +346,68 @@ def test_stream_relay_keeps_the_models_answer_after_an_empty_rag_call(monkeypatc
 
     events = _drive_stream_relay(monkeypatch, outer)
     assert any(e.get("answer") == "The model's own answer." and not e.get("final") for e in events)
+
+
+@pytest.mark.p2
+def test_rc244_consumer_cancel_during_the_drive_wait_propagates(monkeypatch):
+    """RC-244 P7c (invariant 259): closing the stream cancels the drive task and waits for it. When the drive is
+    inside ``thread_pool_exec``, that wait lasts until the worker ends. A cancel aimed at the consumer in that window
+    must propagate instead of being swallowed with the drive task's own cancel."""
+    import threading
+
+    from common.misc_utils import thread_pool_exec
+
+    worker_started = threading.Event()
+    worker_gate = threading.Event()
+    state = {}
+
+    def blocked_provider_call():
+        worker_started.set()
+        state["released_by_sibling"] = worker_gate.wait(5)
+
+    async def outer(_tools):
+        await thread_pool_exec(blocked_provider_call)
+        yield "unreachable"
+
+    class _Model(_RecordingChatModel):
+        async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
+            async for piece in outer(_CapturingRAGTools.last):
+                yield piece
+
+    chat_mdl = _Model()
+    monkeypatch.setattr(dialog_service, "get_models", lambda _dialog, **_kw: ([_KB], None, None, chat_mdl, None, None))
+    monkeypatch.setattr(dialog_service, "RAGTools", _CapturingRAGTools)
+    monkeypatch.setattr(dialog_service, "tts", lambda _mdl, _text: None)
+
+    async def scenario():
+        agen = dialog_service.rag_agent(_DIALOG, [{"role": "user", "content": "q"}], True, reasoning="2")
+        closing = asyncio.Event()
+
+        async def consumer():
+            first = await agen.__anext__()
+            state["first_event"] = first.get("start_to_think")
+            assert await asyncio.to_thread(worker_started.wait, 5)
+            closing.set()
+            await agen.aclose()
+            state["consumer_completed"] = True
+
+        task = asyncio.create_task(consumer())
+        async with asyncio.timeout(5):
+            await closing.wait()
+        for _ in range(3):
+            await asyncio.sleep(0)  # the consumer is inside the generator's finally, waiting for the drive task
+        assert not task.done()
+        task.cancel()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        state["held_after_cancel"] = not task.done()  # the consumer waits for the drive task (code review F2)
+        worker_gate.set()
+        async with asyncio.timeout(10):
+            await asyncio.wait({task})
+        return task.cancelled()
+
+    assert asyncio.run(scenario()) is True
+    assert state["first_event"] is True
+    assert state.get("released_by_sibling") is True
+    assert state["held_after_cancel"] is True
+    assert "consumer_completed" not in state

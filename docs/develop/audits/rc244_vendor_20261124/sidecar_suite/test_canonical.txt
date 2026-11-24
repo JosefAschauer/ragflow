@@ -1,0 +1,59 @@
+test_actual_config_loader_uses_local_override_and_lock (test_canonical.BoundaryTests.test_actual_config_loader_uses_local_override_and_lock) ... ok
+test_allowed_root_symlink_cannot_escape (test_canonical.BoundaryTests.test_allowed_root_symlink_cannot_escape) ... ok
+test_audit_denials_are_not_swallowed_by_exception_handlers (test_canonical.BoundaryTests.test_audit_denials_are_not_swallowed_by_exception_handlers) ... ok
+test_captured_actual_bytes_conflicts_and_scope (test_canonical.BoundaryTests.test_captured_actual_bytes_conflicts_and_scope) ... ok
+test_cli_fails_without_approved_runtime_and_empty_stdout (test_canonical.BoundaryTests.test_cli_fails_without_approved_runtime_and_empty_stdout) ... skipped 'the lab runtime is the approved runtime'
+test_cli_fake_build_unit_only_suppresses_native_logs (test_canonical.BoundaryTests.test_cli_fake_build_unit_only_suppresses_native_logs) ... ok
+test_cli_runtime_failure_diagnostic_unit_only (test_canonical.BoundaryTests.test_cli_runtime_failure_diagnostic_unit_only) ... ok
+test_cli_sanitizes_import_failure_unit_only (test_canonical.BoundaryTests.test_cli_sanitizes_import_failure_unit_only) ... ok
+test_complete_chunks_are_preserved_with_fork_timestamps (test_canonical.BoundaryTests.test_complete_chunks_are_preserved_with_fork_timestamps) ... ok
+test_duplicate_nonfinite_and_multiple_json (test_canonical.BoundaryTests.test_duplicate_nonfinite_and_multiple_json) ... ok
+test_epub_is_admitted_on_the_forks_one_task (test_canonical.BoundaryTests.test_epub_is_admitted_on_the_forks_one_task) ... ok
+test_epub_refusals (test_canonical.BoundaryTests.test_epub_refusals) ... ok
+test_failure_diagnostic_has_only_class_and_module (test_canonical.BoundaryTests.test_failure_diagnostic_has_only_class_and_module) ... ok
+test_fake_build_only_unit_contract (test_canonical.BoundaryTests.test_fake_build_only_unit_contract) ... ok
+test_image_mime_registry_read_only (test_canonical.BoundaryTests.test_image_mime_registry_read_only) ... ok
+test_input_and_depth_bounds (test_canonical.BoundaryTests.test_input_and_depth_bounds) ... ok
+test_invalid_requests (test_canonical.BoundaryTests.test_invalid_requests) ... ok
+test_invalid_result_and_output_bounds (test_canonical.BoundaryTests.test_invalid_result_and_output_bounds) ... ok
+test_llm_extras_follow_the_forks_gates (test_canonical.BoundaryTests.test_llm_extras_follow_the_forks_gates) ... ok
+test_local_layout_parsers_admitted (test_canonical.BoundaryTests.test_local_layout_parsers_admitted) ... ok
+test_metadata_capture_records_one_scoped_delta (test_canonical.BoundaryTests.test_metadata_capture_records_one_scoped_delta) ... ok
+test_original_recording_context_restored_after_build_success_and_failure (test_canonical.BoundaryTests.test_original_recording_context_restored_after_build_success_and_failure) ... ok
+test_pdf_pages_and_layout_stay_bounded (test_canonical.BoundaryTests.test_pdf_pages_and_layout_stay_bounded) ... ok
+test_pinned_runtime_stdlib_read_only (test_canonical.BoundaryTests.test_pinned_runtime_stdlib_read_only) ... ok
+test_process_creation_is_recorded_not_denied (test_canonical.BoundaryTests.test_process_creation_is_recorded_not_denied) ... ok
+test_process_inventory_is_thread_safe (test_canonical.BoundaryTests.test_process_inventory_is_thread_safe) ... ok
+test_process_inventory_program_names_and_bounds (test_canonical.BoundaryTests.test_process_inventory_program_names_and_bounds) ... ok
+test_progress_accepts_fork_task_context_binding (test_canonical.BoundaryTests.test_progress_accepts_fork_task_context_binding) ... ok
+test_required_content_preserves_optional_absence (test_canonical.BoundaryTests.test_required_content_preserves_optional_absence) ... ok
+test_result_carries_metadata_delta_and_rejects_delimiter_children (test_canonical.BoundaryTests.test_result_carries_metadata_delta_and_rejects_delimiter_children) ... ok
+test_result_records_executed_programs (test_canonical.BoundaryTests.test_result_records_executed_programs) ... ok
+test_source_name_admits_folder_segments (test_canonical.BoundaryTests.test_source_name_admits_folder_segments) ... ok
+test_valid_request_keeps_complete_settings (test_canonical.BoundaryTests.test_valid_request_keeps_complete_settings) ... ok
+test_canonical_mode_takes_the_per_call_directory_of_exactly_the_go_shape (test_canonical.CanonicalWorkdirTests.test_canonical_mode_takes_the_per_call_directory_of_exactly_the_go_shape) ... ok
+test_isolate_puts_the_docling_copy_and_the_inert_config_in_the_per_call_directory (test_canonical.CanonicalWorkdirTests.test_isolate_puts_the_docling_copy_and_the_inert_config_in_the_per_call_directory) ... ok
+test_other_modes_keep_the_shared_directory (test_canonical.CanonicalWorkdirTests.test_other_modes_keep_the_shared_directory) ... ok
+test_partial_docling_conversion_fails_closed (test_canonical.DoclingBoundaryTests.test_partial_docling_conversion_fails_closed) ... ok
+test_epub_every_image_is_its_own_image_chunk (test_canonical.EpubParseTests.test_epub_every_image_is_its_own_image_chunk) ... ok
+test_epub_images_over_the_object_budget_fail_the_range (test_canonical.EpubParseTests.test_epub_images_over_the_object_budget_fail_the_range) ... ok
+test_epub_parses_with_text_and_images (test_canonical.EpubParseTests.test_epub_parses_with_text_and_images) ... ok
+test_a_code_like_message_line_never_reaches_stderr (test_canonical.FailureDocumentTests.test_a_code_like_message_line_never_reaches_stderr) ... ok
+test_a_failing_document_write_keeps_the_code (test_canonical.FailureDocumentTests.test_a_failing_document_write_keeps_the_code) ... ok
+test_a_failure_without_a_negative_progress_writes_nothing (test_canonical.FailureDocumentTests.test_a_failure_without_a_negative_progress_writes_nothing) ... ok
+test_a_negative_callback_reaches_the_document (test_canonical.FailureDocumentTests.test_a_negative_callback_reaches_the_document) ... ok
+test_a_raised_ocr_refusal_reaches_the_document (test_canonical.FailureDocumentTests.test_a_raised_ocr_refusal_reaches_the_document) ... ok
+test_an_unprintable_message_records_nothing (test_canonical.FailureDocumentTests.test_an_unprintable_message_records_nothing) ... ok
+test_index_mode_records_into_the_main_modules_holder (test_canonical.FailureDocumentTests.test_index_mode_records_into_the_main_modules_holder) ... ok
+test_no_document_after_a_partial_result (test_canonical.FailureDocumentTests.test_no_document_after_a_partial_result) ... ok
+test_success_writes_the_result_only (test_canonical.FailureDocumentTests.test_success_writes_the_result_only) ... ok
+test_the_golden_documents (test_canonical.FailureDocumentTests.test_the_golden_documents) ... ok
+test_isolate_sets_no_address_space_limit_raises_oom_score_and_seeds_no_rng (test_canonical.ResourceLimitTests.test_isolate_sets_no_address_space_limit_raises_oom_score_and_seeds_no_rng) ... ok
+test_isolate_shows_the_gpu_only_to_parse_and_index_modes_with_the_device (test_canonical.ResourceLimitTests.test_isolate_shows_the_gpu_only_to_parse_and_index_modes_with_the_device) ... ok
+test_figure_lookup_takes_the_fork_no_default_path (test_canonical.TenantLookupTests.test_figure_lookup_takes_the_fork_no_default_path) ... ok
+test_tenant_row_serves_only_the_task_model_columns (test_canonical.TenantLookupTests.test_tenant_row_serves_only_the_task_model_columns) ... ok
+
+----------------------------------------------------------------------
+Ran 54 tests in 277.275s
+
+OK (skipped=1)
