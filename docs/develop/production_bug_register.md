@@ -4842,12 +4842,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       first statement after `get_request_json()`, before any write or stream setup; code 102, the message names the
       key(s). Routes: `session_completion` (POST `/chat/completions`), its alias
       `backward_compat.deprecated_chat_completions` (`/chats/<id>/completions`) and `bot_api.chatbot_completions`
-      (`/chatbots/<id>/completions`). Not covered by design (stated assumption, the operator may reverse): the
-      OpenAI-compatible route (`tools` is a standard field there and the server passes None for both keys, so the bind
-      is unreachable); the lab must not refuse on its OpenAI route on RC-258's account. Vendor set: new
+      (`/chatbots/<id>/completions`). **Open operator decision: the OpenAI-compatible route.** The fork does not
+      refuse there (stated assumption: `tools` is a standard field there and the server passes None for both keys, so
+      the bind is unreachable) until the operator rules; the raw sol design r1 verdict was REVISE with F2 (this route)
+      as a BLOCK (correction 2026-11-24, fork docs `6797706dc`; code unchanged). Until the ruling the lab does not
+      refuse on its OpenAI route on RC-258's account (that route already refuses fork datasets in `forkGuard`). Vendor set: new
       `api/utils/chat_request_refusals.py`, `chat_api.py` and `bot_api.py` (an import and a 4-line refusal each), new
       `test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py` (109 cells). Evidence: 7/7 mutants
-      killed, full gate EXIT=0, sol design r1 APPROVE WITH CHANGES, code r1 SHIP WITH FIXES (test-only fixes
+      killed, full gate EXIT=0, sol design r1 REVISE (F2 BLOCK, the open decision above), code r1 SHIP WITH FIXES (test-only fixes
       applied); design `docs/develop/audits/prodbug_round4_20261025/rc258_design_20261124.md` (fork).
     - Lab vendor note: the lab holds `chat_api.py` at base `22bb64331` on purpose (RC-216 "Remaining, by design");
       the fork's file at `41ef6466e` also carries `c4ac83413` (`vision_section_panel_max_pages` default) and
