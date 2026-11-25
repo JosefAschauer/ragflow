@@ -49,6 +49,7 @@ from api.utils.reference_metadata_utils import (
     enrich_chunks_with_document_metadata,
     resolve_reference_metadata_preferences,
 )
+from api.utils.chat_request_refusals import refused_client_chat_keys, refused_client_chat_keys_message
 from api.utils.pagination_utils import DEFAULT_PAGE, DEFAULT_PAGE_SIZE, validate_rest_api_page, validate_rest_api_page_size
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,10 @@ async def _accessible_kbs(kb_ids, tenant_id):
 @add_tenant_id_to_kwargs
 async def chatbot_completions(dialog_id, tenant_id=None):
     req = await get_request_json()
+    # RC-258 (invariant 260): async_chat binds tools from **req; refuse client tools before any side effect.
+    refused_keys = refused_client_chat_keys(req)
+    if refused_keys:
+        return get_error_data_result(message=refused_client_chat_keys_message(refused_keys))
 
     exists, dialog = DialogService.get_by_id(dialog_id)
     if not exists or getattr(dialog, "tenant_id", None) != tenant_id or str(getattr(dialog, "status", "")) != StatusEnum.VALID.value:
