@@ -4634,7 +4634,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
       live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
-  of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach not yet read.
+  of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
+  (status bullet below).
   - **RC-259 (RC-244 sol r2 B1, default-gather early resume):** a parent above `asyncio.gather(return_exceptions=False)`
     resumes when the first child settles (the error path today, the cancel path too after RC-244) while sibling
     `thread_pool_exec` workers still run, so the parent's cleanup can run under live workers. Example:
@@ -4663,8 +4664,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     different task, `reset_think_log_sink(token)` resets the `ContextVar` token in a foreign context;
     `rag/advanced_rag/think_log.py:92-95` swallows the `ValueError` (`except Exception: pass`), so the sink silently
     stays installed.
-  - Production status: open, candidates, not scheduled. Lab: open, candidates; reach to be read per entry (the lab
-    serves HTTP in Go, so the Quart-side parts of RC-259 do not apply; the vendored sidecar modules may).
+  - Production status: open, candidates, not scheduled. Lab: reach read 2026-11-25 (code reads, no lab run; record
+    `audits/rc259_265_lab_reach_20261125/README.md`). RC-259: the prod shape (`chunk_post_processor.py:1286`) is
+    reached only through `TaskHandler.handle`, which no sidecar entrypoint calls; the chunk path's gathers drain
+    siblings on a child raise (not on a child cancel); some vendored sites are unclassified. RC-260, RC-261: no reach
+    (Go's DNS check keeps no shared pin; Go's nav delete takes no lease). RC-262: Go's `verifyProviderModel` also
+    reports a cancel as a verification failure (or success if a type already passed), but nothing is persisted (same
+    cancelled context); Low, no fix.
+    RC-263, RC-264, RC-265: code vendored, no reach (no sidecar entrypoint builds GraphRAG; the lab calls `rag_agent`
+    with `stream=False`, so no think-log sink is set). The lab follows prod's fixes when vendored.
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
   ragflow_p1 session 2026-11-22):**
   - Bug: two gate blocks failed while the code was correct.
