@@ -1,0 +1,12 @@
+Usage: /x/ragflow_server --admin [OPTIONS]
+
+RAGFlow Admin Server
+
+Options:
+  -f --config string		Path to configuration file
+  --port int    			Server port (overrides config file)
+  --init-superuser			Initialize superuser account
+  -v, --version  			Print version information and exit
+  --log-level string		Log level: debug, info, warn, error (default: warn)
+  --profile      			Enable pprof server
+  -h, --help     			Show this help message and exit
