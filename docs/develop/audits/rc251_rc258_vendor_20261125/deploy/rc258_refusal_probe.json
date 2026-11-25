@@ -1,0 +1,12 @@
+{
+ "tools_stream": {
+  "http": 200,
+  "pass": true,
+  "body": "data:{\"code\": 102, \"message\": \"lab refused client_tools: `tools` and `toolcall_session` are not accepted in a chat request (client tool binding is refused)\", \"data\": {\"answer\": \"lab refused client_tools: `tools` and `toolcall_session` are not accepted in a chat request (client tool binding is refused)\", \"reference\": []}}\n\n"
+ },
+ "session_non_stream": {
+  "http": 200,
+  "pass": true,
+  "body": "{\"code\":102,\"message\":\"lab refused client_tools: `tools` and `toolcall_session` are not accepted in a chat request (client tool binding is refused)\"}"
+ }
+}

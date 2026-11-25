@@ -1,0 +1,32 @@
+{
+ "phase": "on",
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-25T12:42:05Z",
+ "cases": {
+  "body0_stream": {
+   "label": "rc251-body0stream-1795610525",
+   "http": 200,
+   "want": "served",
+   "stub_requests": 5,
+   "pass": true,
+   "body": ": keepalive\n\n: keepalive\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"chunks\": []}, \"audio_binary\": null, \"final\": false, \"id\": \"b36377a9661f4f1ca70ef6ff2e93701c\", \"session_id\": \"ac112919dd254dd8a573bc2825c324cd\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \"content\": \"\\n"
+  },
+  "body0_non_stream": {
+   "label": "rc251-body0nonstream-1795610566",
+   "http": 200,
+   "want": "served",
+   "stub_requests": 5,
+   "pass": true,
+   "body": "{\"code\": 0, \"message\": \"success\", \"data\": {\"answer\": \"The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \"content\": \"\\nSpleen Pi controls the digestion of food and is responsible for the intake of fluids. It assimilates the Qi from nutrition, transforms it and nourishes the internal organs and moves and nourishes the blood and the muscles. The spleen governs the connective tissue and holds the organs in place. It opens to the mouth and manifests its strength in the color and shape of the l"
+  },
+  "nokey_stream": {
+   "label": "rc251-nokeystream-1795610606",
+   "http": 200,
+   "want": "refused",
+   "stub_requests": 0,
+   "pass": true,
+   "body": "data:{\"code\": 102, \"message\": \"lab refused reasoning: the agentic reasoning loop is not served on fork chats\", \"data\": {\"answer\": \"lab refused reasoning: the agentic reasoning loop is not served on fork chats\", \"reference\": []}}\n\n"
+  }
+ },
+ "ended": "2026-11-25T12:43:27Z"
+}

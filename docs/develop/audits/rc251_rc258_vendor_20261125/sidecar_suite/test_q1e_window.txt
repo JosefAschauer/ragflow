@@ -1,0 +1,263 @@
+test_served_config_equals_the_fork_config_only_with_the_mirrored_extra (test_q1e_window.ConfAndRerankTests.test_served_config_equals_the_fork_config_only_with_the_mirrored_extra) ... ok
+test_stored_key_follows_route_models_go (test_q1e_window.ConfAndRerankTests.test_stored_key_follows_route_models_go) ... ok
+test_window_conf_replaces_each_line_exactly_once (test_q1e_window.ConfAndRerankTests.test_window_conf_replaces_each_line_exactly_once) ... ok
+test_a_crash_inside_the_conf_write_is_restored_from_the_backup (test_q1e_window.EnterLeaveTests.test_a_crash_inside_the_conf_write_is_restored_from_the_backup) ... ok
+test_a_d_mismatch_keeps_state_but_still_starts_the_ingestor (test_q1e_window.EnterLeaveTests.test_a_d_mismatch_keeps_state_but_still_starts_the_ingestor) ... ok
+test_a_leftover_standin_fails_l8_before_the_probes (test_q1e_window.EnterLeaveTests.test_a_leftover_standin_fails_l8_before_the_probes) ... ok
+test_a_partial_conf_backup_is_deleted_and_the_conf_left_untouched (test_q1e_window.EnterLeaveTests.test_a_partial_conf_backup_is_deleted_and_the_conf_left_untouched) ... ok
+test_a_production_lookup_that_does_not_land_on_the_measured_rows_refuses_enter (test_q1e_window.EnterLeaveTests.test_a_production_lookup_that_does_not_land_on_the_measured_rows_refuses_enter) ... ok
+test_a_reranker_that_differs_from_production_refuses_enter (test_q1e_window.EnterLeaveTests.test_a_reranker_that_differs_from_production_refuses_enter) ... ok
+test_a_retried_l6_stops_the_ingestor_again_and_restarts_it (test_q1e_window.EnterLeaveTests.test_a_retried_l6_stops_the_ingestor_again_and_restarts_it) ... ok
+test_a_retried_l6_that_fails_quiescence_still_restarts_the_ingestor (test_q1e_window.EnterLeaveTests.test_a_retried_l6_that_fails_quiescence_still_restarts_the_ingestor) ... ok
+test_a_second_enter_refuses_and_touches_nothing (test_q1e_window.EnterLeaveTests.test_a_second_enter_refuses_and_touches_nothing) ... ok
+test_a_standin_left_by_the_down_probes_fails_l8 (test_q1e_window.EnterLeaveTests.test_a_standin_left_by_the_down_probes_fails_l8) ... ok
+test_an_existing_backup_of_the_run_refuses_enter_and_is_kept (test_q1e_window.EnterLeaveTests.test_an_existing_backup_of_the_run_refuses_enter_and_is_kept) ... ok
+test_an_existing_default_vllm_instance_refuses_enter (test_q1e_window.EnterLeaveTests.test_an_existing_default_vllm_instance_refuses_enter) ... ok
+test_an_existing_vllm_provider_is_reused_and_never_inserted_or_deleted (test_q1e_window.EnterLeaveTests.test_an_existing_vllm_provider_is_reused_and_never_inserted_or_deleted) ... ok
+test_an_l6_retry_after_l7_lost_its_done_flag_still_stops_the_ingestor (test_q1e_window.EnterLeaveTests.test_an_l6_retry_after_l7_lost_its_done_flag_still_stops_the_ingestor) ... ok
+test_an_unknown_status_refuses_enter (test_q1e_window.EnterLeaveTests.test_an_unknown_status_refuses_enter) ... ok
+test_conf_restore_checks_the_backup_before_truncating (test_q1e_window.EnterLeaveTests.test_conf_restore_checks_the_backup_before_truncating) ... ok
+test_db_change_rereads_the_default_guard_right_before_it_inserts (test_q1e_window.EnterLeaveTests.test_db_change_rereads_the_default_guard_right_before_it_inserts) ... ok
+test_each_active_status_refuses_enter_before_the_ingestor_stops (test_q1e_window.EnterLeaveTests.test_each_active_status_refuses_enter_before_the_ingestor_stops) ... ok
+test_every_buildconfig_extra_key_is_mirrored_and_the_check_passes (test_q1e_window.EnterLeaveTests.test_every_buildconfig_extra_key_is_mirrored_and_the_check_passes) ... ok
+test_full_enter_then_leave_restores_everything_in_the_final_order (test_q1e_window.EnterLeaveTests.test_full_enter_then_leave_restores_everything_in_the_final_order) ... ok
+test_jina_egress_keeps_running_and_a_stopped_jina_egress_fails_l8 (test_q1e_window.EnterLeaveTests.test_jina_egress_keeps_running_and_a_stopped_jina_egress_fails_l8) ... ok
+test_l10_makes_the_archive_durable_before_removing_state (test_q1e_window.EnterLeaveTests.test_l10_makes_the_archive_durable_before_removing_state) ... ok
+test_l3_runs_when_only_conf_change_started (test_q1e_window.EnterLeaveTests.test_l3_runs_when_only_conf_change_started) ... ok
+test_leave_after_a_failed_dump_restarts_the_ingestor (test_q1e_window.EnterLeaveTests.test_leave_after_a_failed_dump_restarts_the_ingestor) ... ok
+test_leave_after_a_failure_at_each_later_step_restores (test_q1e_window.EnterLeaveTests.test_leave_after_a_failure_at_each_later_step_restores) ... ok
+test_leave_after_a_refusal_once_the_ingestor_stopped_restarts_it_and_removes_state (test_q1e_window.EnterLeaveTests.test_leave_after_a_refusal_once_the_ingestor_stopped_restarts_it_and_removes_state) ... ok
+test_leave_after_an_early_refusal_skips_every_undo_and_removes_state (test_q1e_window.EnterLeaveTests.test_leave_after_an_early_refusal_skips_every_undo_and_removes_state) ... ok
+test_leave_resumes_after_a_failed_step_without_repeating_done_steps (test_q1e_window.EnterLeaveTests.test_leave_resumes_after_a_failed_step_without_repeating_done_steps) ... ok
+test_leave_with_no_window_is_a_no_op (test_q1e_window.EnterLeaveTests.test_leave_with_no_window_is_a_no_op) ... ok
+test_the_run_stores_of_every_block_of_the_run_refuse_enter (test_q1e_window.EnterLeaveTests.test_the_run_stores_of_every_block_of_the_run_refuse_enter) ... ok
+test_the_single_active_default_fallback_is_recorded (test_q1e_window.EnterLeaveTests.test_the_single_active_default_fallback_is_recorded) ... ok
+test_a_killed_run_still_removes_the_standin (test_q1e_window.ProbesScriptTests.test_a_killed_run_still_removes_the_standin) ... FAIL
+test_a_partial_discovery_with_a_failed_inspect_fails (test_q1e_window.ProbesScriptTests.test_a_partial_discovery_with_a_failed_inspect_fails) ... ok
+test_an_empty_discovery_fails_before_any_probe (test_q1e_window.ProbesScriptTests.test_an_empty_discovery_fails_before_any_probe) ... ok
+test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) ... 
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='MY') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='KV') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='MI') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='NA') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='CS') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='down', var='JE') ... FAIL
+  test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='down', var='CS') ... FAIL
+test_the_stub_lab_passes_and_the_standin_is_removed (test_q1e_window.ProbesScriptTests.test_the_stub_lab_passes_and_the_standin_is_removed) ... 
+  test_the_stub_lab_passes_and_the_standin_is_removed (test_q1e_window.ProbesScriptTests.test_the_stub_lab_passes_and_the_standin_is_removed) (phase='up') ... FAIL
+  test_the_stub_lab_passes_and_the_standin_is_removed (test_q1e_window.ProbesScriptTests.test_the_stub_lab_passes_and_the_standin_is_removed) (phase='down') ... FAIL
+test_idle_counts_a_null_update_time_as_active (test_q1e_window.ProdRoGuardTests.test_idle_counts_a_null_update_time_as_active) ... FAIL
+test_non_read_statements_are_refused_before_any_docker_call (test_q1e_window.ProdRoGuardTests.test_non_read_statements_are_refused_before_any_docker_call) ... ok
+test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) ... 
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, provider_name FROM tenant_mod') ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, instance_name, status, extra,') ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, model_name, model_type, statu') ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT * FROM knowledgebase WHERE id IN ') ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='DESCRIBE SELECT * FROM knowledgebase WHE') ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q="SELECT id, JSON_EXTRACT(parser_config, '") ... FAIL
+  test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, kb_ids, similarity_threshold,') ... FAIL
+test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) ... FAIL
+test_inspect_is_tri_state (test_q1e_window.RealOpsTests.test_inspect_is_tri_state) ... ok
+test_minio_digest_fails_on_a_missing_root_or_an_unreadable_directory (test_q1e_window.RealOpsTests.test_minio_digest_fails_on_a_missing_root_or_an_unreadable_directory) ... ok
+test_network_exists_is_tri_state (test_q1e_window.RealOpsTests.test_network_exists_is_tri_state) ... ok
+test_standins_lists_only_prefixed_names_and_fails_on_a_docker_error (test_q1e_window.RealOpsTests.test_standins_lists_only_prefixed_names_and_fails_on_a_docker_error) ... ok
+test_the_column_list_query_runs_with_the_raised_group_concat_limit (test_q1e_window.RealOpsTests.test_the_column_list_query_runs_with_the_raised_group_concat_limit) ... ok
+test_the_dump_password_never_reaches_an_argv (test_q1e_window.RealOpsTests.test_the_dump_password_never_reaches_an_argv) ... ok
+
+======================================================================
+FAIL: test_a_killed_run_still_removes_the_standin (test_q1e_window.ProbesScriptTests.test_a_killed_run_still_removes_the_standin)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1048, in test_a_killed_run_still_removes_the_standin
+    self.assertNotIn("result=", r.stdout)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'result=' unexpectedly found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='MY')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address MY' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='KV')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address KV' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='MI')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address MI' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='NA')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address NA' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='up', var='CS')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address CS' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='down', var='JE')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address JE' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_every_lab_address_used_by_a_probe_is_required (test_q1e_window.ProbesScriptTests.test_every_lab_address_used_by_a_probe_is_required) (phase='down', var='CS')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1043, in test_every_lab_address_used_by_a_probe_is_required
+    self.assertIn("missing address %s" % var, r.stdout)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'missing address CS' not found in 'production network inspect failed\nresult=FAIL (discovery)\n'
+
+======================================================================
+FAIL: test_the_stub_lab_passes_and_the_standin_is_removed (test_q1e_window.ProbesScriptTests.test_the_stub_lab_passes_and_the_standin_is_removed) (phase='up')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1013, in test_the_stub_lab_passes_and_the_standin_is_removed
+    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : production network inspect failed
+result=FAIL (discovery)
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_stub_lab_passes_and_the_standin_is_removed (test_q1e_window.ProbesScriptTests.test_the_stub_lab_passes_and_the_standin_is_removed) (phase='down')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 1013, in test_the_stub_lab_passes_and_the_standin_is_removed
+    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : production network inspect failed
+result=FAIL (discovery)
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_idle_counts_a_null_update_time_as_active (test_q1e_window.ProdRoGuardTests.test_idle_counts_a_null_update_time_as_active)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 972, in test_idle_counts_a_null_update_time_as_active
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 4 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, provider_name FROM tenant_mod')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, instance_name, status, extra,')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, model_name, model_type, statu')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT * FROM knowledgebase WHERE id IN ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='DESCRIBE SELECT * FROM knowledgebase WHE')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q="SELECT id, JSON_EXTRACT(parser_config, '")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command) (q='SELECT id, kb_ids, similarity_threshold,')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 962, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(r.returncode, 0, r.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 126 != 0 : timeout: failed to run command ‘docker’: Permission denied
+timeout: failed to run command ‘docker’: Permission denied
+
+
+======================================================================
+FAIL: test_the_in_tree_statements_pass_and_run_without_the_system_command (test_q1e_window.ProdRoGuardTests.test_the_in_tree_statements_pass_and_run_without_the_system_command)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_q1e_window.py", line 964, in test_the_in_tree_statements_pass_and_run_without_the_system_command
+    self.assertEqual(len(mysql), len(statements))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 7
+
+----------------------------------------------------------------------
+Ran 48 tests in 0.307s
+
+FAILED (failures=19)

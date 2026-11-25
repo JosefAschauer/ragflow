@@ -1,0 +1,16 @@
+== ragflow-go-app-api-1 restarts=0 running
+b2e3405f060cd5f6
+38395c1b1a056465
+5c306e4d38a31333
+b2cdbf5d4b57d62d
+== ragflow-go-app-ingestor-1 restarts=0 running
+b2e3405f060cd5f6
+38395c1b1a056465
+5c306e4d38a31333
+b2cdbf5d4b57d62d
+== ragflow-go-app-admin-1 restarts=0 running
+b2e3405f060cd5f6
+38395c1b1a056465
+5c306e4d38a31333
+b2cdbf5d4b57d62d
+{"files": 1375, "bytes": 20543468, "verified": true, "static_dependency_complete": false, "missing_local_imports": ["dee

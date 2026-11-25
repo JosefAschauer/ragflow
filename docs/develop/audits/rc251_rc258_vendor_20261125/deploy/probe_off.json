@@ -1,0 +1,16 @@
+{
+ "phase": "off",
+ "chat": "966f337eca2d4e2f89ae273e8808daea",
+ "started": "2026-11-25T12:41:06Z",
+ "cases": {
+  "plain_stream": {
+   "label": "rc251-plainstream-1795610466",
+   "http": 200,
+   "want": "served",
+   "stub_requests": 5,
+   "pass": true,
+   "body": ": keepalive\n\n: keepalive\n\n: keepalive\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"chunks\": []}, \"audio_binary\": null, \"final\": false, \"id\": \"a18636d0f56640f080ff768c6c61784a\", \"session_id\": \"72954fdaa5cf4c61a5b4de7c014b411a\", \"chat_id\": \"966f337eca2d4e2f89ae273e8808daea\"}}\n\ndata:{\"code\": 0, \"message\": \"\", \"data\": {\"answer\": \"The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]\", \"reference\": {\"total\": 136, \"chunks\": [{\"id\": \"98f84e395139cb45\", \""
+  }
+ },
+ "ended": "2026-11-25T12:41:59Z"
+}

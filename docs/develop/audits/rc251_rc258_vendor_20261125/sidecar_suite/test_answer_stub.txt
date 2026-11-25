@@ -1,0 +1,15 @@
+test_an_unknown_prompt_is_a_miss_answered_with_an_error_text (test_answer_stub.ClassificationTests.test_an_unknown_prompt_is_a_miss_answered_with_an_error_text) ... ok
+test_each_row_is_classified_by_its_own_prompt (test_answer_stub.ClassificationTests.test_each_row_is_classified_by_its_own_prompt) ... ok
+test_the_citation_prompt_alone_without_a_system_message_is_a_miss (test_answer_stub.ClassificationTests.test_the_citation_prompt_alone_without_a_system_message_is_a_miss) ... ok
+test_answers_cite_the_prompt_ids_and_never_claim_anchors (test_answer_stub.ReplyTests.test_answers_cite_the_prompt_ids_and_never_claim_anchors) ... ok
+test_extraction_grounding_reply_is_a_plain_passage (test_answer_stub.ReplyTests.test_extraction_grounding_reply_is_a_plain_passage) ... ok
+test_grounding_reply_has_one_block_per_listed_region_and_no_page (test_answer_stub.ReplyTests.test_grounding_reply_has_one_block_per_listed_region_and_no_page) ... ok
+test_planner_reply_is_schema_json_with_the_case_mode (test_answer_stub.ReplyTests.test_planner_reply_is_schema_json_with_the_case_mode) ... ok
+test_region_numbers_outside_the_evidence_sections_are_not_echoed (test_answer_stub.ReplyTests.test_region_numbers_outside_the_evidence_sections_are_not_echoed) ... ok
+test_shape_rewrite_intent_faithfulness_attribution (test_answer_stub.ReplyTests.test_shape_rewrite_intent_faithfulness_attribution) ... ok
+test_non_stream_and_stream_answers_and_records (test_answer_stub.ServerTests.test_non_stream_and_stream_answers_and_records) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.510s
+
+OK

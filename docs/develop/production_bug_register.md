@@ -4796,8 +4796,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     FIXES (F1, F2 applied, test and gate only). Behaviour note (not a defect): the web sends
     `reasoning: Number(thinkingLevel)` every turn, so the client toggle now decides web turns even on a dialog with
     reasoning on; prod has 0 dialogs with reasoning on. No new RC entries.
-  - Lab: open. Vendor set: `api/db/services/dialog_service.py` only, at `8985087cc` (plus the new pin file).
-  - Lab unit (with the vendor, one deploy): Go's refusal differs from the decided rule in one cell. It refuses a body
+  - Lab: **FIXED and DEPLOYED 2026-11-25** (vendor `cea3c1d05`, Go `e73b8271d` + `7aca9ee4c`, merge `088ac73e3`,
+    binary `b2e3405f`, recreate 12:40:45Z; record `audits/rc251_rc258_vendor_20261125/README.md`). `dialog_service.py`
+    and the pin file at `8985087cc` (fork-equal); Go's `reasoning` refusal is `reasoning_enabled` (body key when
+    present, else the dialog value; on when truthy and not `"0"` after trimming), 19 cells stream/non-stream, mutants
+    M1-M3 killed; sol r1 SHIP WITH CHANGES (record + 6 cells, applied). forktest +52 (the pin file) with an identical
+    failure set. Live: on a dialog with reasoning on, a body `reasoning: "0"` is served stream and non-stream with the
+    baseline's 5 stub requests (no `DeepResearcher`); no body key is refused. Divergence in the safe direction: Go's
+    `TrimSpace` does not strip U+001C..U+001F (Python does), so Go refuses such a padded `"0"`.
+  - Lab unit as planned (kept for the record): Go's refusal differs from the decided rule in one cell. It refuses a body
     `reasoning: "0"` (`chat_fork.go:371-375`, pin `chat_fork_test.go:549`; W0 v2 §6 chose this because today's
     `async_chat` treats `"0"` as on). Under the decided rule a body `"0"` is off, so Go serves it. The Go change must
     deploy together with the vendored fork fix: before the vendor, a served body `"0"` would run `DeepResearcher` in
@@ -4873,6 +4880,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the fork's file at `41ef6466e` also carries `c4ac83413` (`vision_section_panel_max_pages` default) and
       `c3b07bc96`. The vendor must carry only RC-258's hunk there (or record why the file stays at base: the lab's
       answer path does not use the fork route, it uses Go plus the sidecar's route copy).
+    - Lab vendor (RC-258): **DONE and DEPLOYED 2026-11-25** with RC-251 (vendor `cea3c1d05`, merge `088ac73e3`,
+      recreate 12:40:45Z; record `audits/rc251_rc258_vendor_20261125/README.md`). `bot_api.py`,
+      `chat_request_refusals.py` and the pin file at `41ef6466e` (fork-equal); `chat_api.py` **held at base** for the
+      reason above (its `RouteCopyDriftTests` digest unchanged; `run_turn` does not mirror the refusal, Go refuses
+      first). Gap: the pin file imports `api.apps` and cannot collect in the lab harness (RC-142), before and after
+      alike. Live re-probe: Go's `client_tools` refusal still answers code 102.
   - Production status (RC-252..257): open, candidates, not scheduled (prod's next unit is RC-258). Lab: open, candidates; each lands through the
     vendor unless noted.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
