@@ -4799,10 +4799,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab: **FIXED and DEPLOYED 2026-11-25** (vendor `cea3c1d05`, Go `e73b8271d` + `7aca9ee4c`, merge `088ac73e3`,
     binary `b2e3405f`, recreate 12:40:45Z; record `audits/rc251_rc258_vendor_20261125/README.md`). `dialog_service.py`
     and the pin file at `8985087cc` (fork-equal); Go's `reasoning` refusal is `reasoning_enabled` (body key when
-    present, else the dialog value; on when truthy and not `"0"` after trimming), 19 cells stream/non-stream, mutants
-    M1-M3 killed; sol r1 SHIP WITH CHANGES (record + 6 cells, applied). forktest +52 (the pin file) with an identical
+    present, else the dialog value; on when truthy and not `"0"` after trimming), 19 cells stream/non-stream; six
+    mutants on the final pin set each killed (17 of 19 cells have a killer; numeric 0 is off by both guards); sol r1 SHIP WITH CHANGES (record + 6 cells, applied). forktest +52 (the pin file) with an identical
     failure set. Live: on a dialog with reasoning on, a body `reasoning: "0"` is served stream and non-stream with the
-    baseline's 5 stub requests (no `DeepResearcher`); no body key is refused. Divergence in the safe direction: Go's
+    baseline's 5 stub requests and no `DeepResearcher` sufficiency-check prompt in the stub transcripts (no positive
+    control: Go refuses every reasoning-on turn); no body key is refused. Divergence in the safe direction: Go's
     `TrimSpace` does not strip U+001C..U+001F (Python does), so Go refuses such a padded `"0"`.
   - Lab unit as planned (kept for the record): Go's refusal differs from the decided rule in one cell. It refuses a body
     `reasoning: "0"` (`chat_fork.go:371-375`, pin `chat_fork_test.go:549`; W0 v2 §6 chose this because today's
@@ -4855,7 +4856,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       (presence, not truthiness). Pins per input cell, stream and non-stream; mutants M1 (check off) and M2 (truthy)
       killed; sol r1 SHIP WITH CHANGES (rebase prompt, register line, two cells applied). Live probe: a stream body
       with `tools` and a non-stream body with `toolcall_session: null` answer code 102 `lab refused client_tools`, no
-      conversation written. Open: vendor the fork's route change (below).
+      conversation written. The fork's route change was vendored 2026-11-25 (below).
     - Production status (RC-258): **FIXED in the fork 2026-11-24** at `41ef6466e` (invariant 260); **DEPLOYED in prod
       2026-11-24 14:00:27Z** (`ragflow_test` restart, operator-approved; prod audit commit `cac685482`). In-container md5
       equal to the repo (`chat_request_refusals.py` `8a2983a1`, `chat_api.py` `d9cd4a28`, `bot_api.py` `ceb904b6`).

@@ -61,14 +61,13 @@ deploy). Prod deployed RC-258 2026-11-24 14:00:27Z (fork `41ef6466e`, invariant 
 | `vendor_tool.py provenance --source ragflow_p1` | 1375 checked, 14 lab changes; 3 files at `41ef6466e`, 2 at `8985087cc` | `provenance.txt` |
 | Host pytest `test_canonical.py test_vendor.py` | 104 passed, 8 skipped (baseline) | `host_pytest.txt` |
 | `go-lab-test.sh ./internal/service/... ./internal/forkanswer/... -v` (final tree) | EXIT 0, 13 packages ok, 0 `--- FAIL`; 19 reasoning cells × stream/non-stream pass | `go_test.txt` |
-| Mutant M1: the old body rule (`"0"` refused) | 8 subtests fail | `mutant_m1_body_old.txt` |
-| Mutant M2: dialog value wins (the old `async_chat` union) | 10 subtests fail | `mutant_m2_dialog_wins.txt` |
-| Mutant M3: no trimming | 4 subtests fail | `mutant_m3_no_trim.txt` |
+| Mutants on the 13-cell set (before F2): M1 old body rule, M2 dialog wins, M3 no trim | 8, 10, 4 subtests fail | `mutant_m*.txt` |
+| Mutants on the final 19-cell set (`7aca9ee4c`, mutated file overlaid read-only): M1 old body rule, M2 dialog wins (the old `async_chat` union), M3 no trim, M4 check disabled, M5 `"0"` comparison dropped, M6 `pyTruthy` dropped | 8, 12, 4, 14, 12, 6 subtests fail; 17 of 19 cells have a killer | `mutants_final/`, `mutants_final/matrix.md` |
 | `forktest.sh` before (main checkout; 76 files) / after (worktree; 77 files) | 5 failed, 1686 passed / 5 failed, 1738 passed; failure set identical; +52 = `test_rc251_reasoning_predicate.py` (52 collected, all pass) | `forktest_before.txt`, `forktest_after.txt`, `*.failed` |
 | `forktest.sh --lab-services`, the 10 `api.apps` files one by one, before and after | every file: collection error `NameError: name 'manager' is not defined` (`evaluation_api.py:25` → `chunk_api.py:312`), identical before and after | `labsvc/` |
 | Sidecar lab-runtime suite (`rc144_lab_port_20261118/run_sidecar_wt.sh`, worktree) | 41 modules; per-module test counts identical to RC-244's run; only `test_q1e_window` fails (19, pre-existing); `RouteCopyDriftTests` passes | `sidecar_suite/`, `sidecar_suite_run.txt` |
 | pyright (lab config), worktree | 6 errors, 10 warnings; identical to RC-244's run (modulo line numbers) | `pyright.txt` |
-| Build | `build.sh --go`, offline builder, root `build-u2adm`, output `bin-rc251`; sha256 `b2e3405f060cd5f6`; Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin --help` print usage in `ragflow-go-lab-app:local` | `deploy/build.txt`, `deploy/help-*.txt` |
+| Build | from the worktree at `e73b8271d` (`git diff --stat e73b8271d 088ac73e3 -- '*.go'`: only `chat_fork_test.go`, so the Go code equals the merge); `build.sh --go`, offline builder, root `build-u2adm`, output `bin-rc251`; sha256 `b2e3405f060cd5f6`; Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin --help` print usage in `ragflow-go-lab-app:local` | `deploy/build.txt`, `deploy/help-*.txt` |
 
 Notes:
 
@@ -111,7 +110,10 @@ sol r1 (`review_sol_r1.md`, Codex gpt-6.2-sol): SHIP WITH CHANGES, no code defec
   - phase off (dialog `reasoning: false`): a plain stream turn, http 200, 5 stub requests (`probe_off.json`);
   - phase on (dialog `prompt_config.reasoning` set to `true` in the lab MySQL, `dialog_toggle.txt`): body
     `reasoning: "0"` stream and non-stream served, http 200, the stub's text, 5 stub requests each (equal to the
-    baseline: no `DeepResearcher` round); no body key: `lab refused reasoning`, 0 stub requests (`probe_on.json`);
+    baseline), and no request in their transcripts carries `DeepResearcher`'s first prompt (`sufficiency_check.md`,
+    "information retrieval evaluation expert": 0 hits in all four runs). No positive control exists (Go refuses every
+    reasoning-on turn), so the predicate itself rests on the 52 fork pins in forktest; no body key: `lab refused
+    reasoning`, 0 stub requests (`probe_on.json`);
   - the dialog restored to `reasoning: false` right after (`dialog_toggle.txt`).
 - RC-258 refusal re-probe (`rc258_client_tools_20261124/deploy/refusal_probe.py`): both cases code 102 `lab refused
   client_tools` (`deploy/rc258_refusal_probe.json`).
@@ -126,5 +128,9 @@ sol r1 (`review_sol_r1.md`, Codex gpt-6.2-sol): SHIP WITH CHANGES, no code defec
 - G1: `test_rc258_refuse_client_tools.py` (and the 9 other `api.apps` files of `tests_required`) cannot collect in the
   lab harness (RC-142). RC-258's route change is covered by prod's run of the pins (109 cells, 7/7 mutants killed);
   in the lab only `bot_api.py` carries it, and no lab path imports it.
+- G3: the two numeric-0 cells (`body 0`, `config 0`) have no single-point killer: number 0 is off by both guards
+  (`pyTruthy` false, and `Sprint` gives `"0"`); only removing both flips them.
+- Process: `test_vendor.py` was edited with a heredoc script rather than the editor tool (result verified by host
+  pytest 104/8 and the sidecar suite).
 - G2: the RC-251 `async_chat` follow-up retry gate (`dialog_service.py:1908`) is covered by prod's pins and the lab
   forktest run of them, not by a live lab turn.
