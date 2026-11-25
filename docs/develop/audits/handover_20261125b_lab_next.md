@@ -27,7 +27,11 @@ register RC-247 entry (2026-11-25 update). Prod's lab items:
    `rag/svr/task_executor_refactor/artifact_enrichment.py`, `scripts/backfill_vision_structural.py`,
    `scripts/backfill_vision_frames.py` the lab carries, plus the commit's pins. Read handover (e) of 2026-11-22
    "Notes for the next vendor" before vendoring `dataset_api_service.py`. Check what else the fork blobs carry beyond
-   `7639b5cf2` (the RC-258 `chat_api.py` lesson).
+   `7639b5cf2` (the RC-258 `chat_api.py` lesson). **Prod announced one RC-247 follow-up commit** (sha to come by
+   message; check `git -C /home/jo/rf/ragflow_p1 log --oneline 7639b5cf2..` ): a full-render autocrop box is
+   normalised to none before the B1 frame-geometry comparison (a false `ambiguous_frame` on full-bleed pages), and
+   the invariant-208 B2 gate line. Vendor up to that commit, not `7639b5cf2` alone; prod says the lab port items are
+   unchanged.
 2. **Go ingest overlay:** `forkrun` `PlanConfigs` takes the six keys (`vision_use_toolkit`, `vision_pool_strategy`,
    `vision_pool_max_rows`, `vision_autocrop`, `vision_autocrop_threshold`, `vision_search_stages`) from the dataset;
    a document without a `fork_document_config` row falls back to the profile. A stored threshold 0 stays 0.
