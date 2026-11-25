@@ -4633,6 +4633,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `TurnTasks.unclean` still class it clean); S2 not on the lab path (the lab calls `rag_agent` with
       `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
       live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
+- **RC-270 and RC-271 (fork tests, pre-existing, Low, candidates; found 2026-11-25 by prod's per-subtree
+  `test/unit_test` sweep for the RC-247 follow-up `121177aa2`, reported by the ragflow_p1 session; neither imports a
+  module RC-247 changed):**
+  - **RC-270 (stale dtype pin):** `test/unit_test/deepdoc/test_text_provenance.py::test_the_hf_runtime_passes_its_dtype_on_every_device`
+    fails with "docker/jina_runtime/server.py no longer sets MODEL_KWARGS['dtype']". Prod's `server.py` no longer
+    has `MODEL_KWARGS` at all (last change `9d657566c`, invariant 239, the native jina-v4 loader), so the AST pin
+    (test `:180-193`) targets a removed shape. Fix direction: re-target the pin at the new loader's dtype pass, or
+    drop it if the loader pins its dtype elsewhere. Lab: the vendored test equals prod's; the vendored `server.py`
+    predates `9d657566c` (still sets `MODEL_KWARGS`, 6 hits), so the lab copy fails only once that file is
+    re-vendored.
+  - **RC-271 (xdist-only failure):** `test/unit_test/rag/test_search_pagination.py` fails under `-n 6` and passes
+    alone (123). Likely shared state between workers; not triaged. Lab: file vendored; lab runs are not xdist.
+  - Also observed: `test_gaussdb_table_chunk_column_roles.py` 3 collection errors (`cannot import name 'Document'
+    from 'api.db.db_models'`, stub drift); already RC-95.
+  - Production status: open, candidates, not scheduled. Lab: open, candidates.
 - **RC-266 to RC-269 (fork, candidates; found 2026-11-25 by prod's RC-247 work (invariant 262, fork `7639b5cf2`),
   reported by the ragflow_p1 session):** fork line numbers are prod's; lab reach not yet read (read with the RC-247
   lab port).
