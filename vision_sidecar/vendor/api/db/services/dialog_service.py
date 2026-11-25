@@ -1255,6 +1255,16 @@ def _empty_response_applies(knowledges: list, text_attachments_content: str, ima
     return not knowledges and not text_attachments_content and not image_attachments and not image_files
 
 
+def reasoning_enabled(prompt_config, kwargs) -> bool:
+    """The one reasoning predicate for a chat turn (invariant 261, RC-251).
+
+    The body ``reasoning`` key wins when present, else the dialog's ``prompt_config.reasoning``. A falsy value, or
+    one whose ``str().strip()`` is "0", is off; that holds for the body value too, so a present ``None`` is off.
+    ``rag_agent`` and both ``async_chat`` reads use this, so a stream turn and a non-stream turn agree."""
+    value = kwargs["reasoning"] if "reasoning" in kwargs else (prompt_config or {}).get("reasoning", 0)
+    return bool(value) and str(value).strip() != "0"
+
+
 async def async_chat(dialog, messages, stream=True, **kwargs):
     logging.debug("Begin async_chat")
     assert messages[-1]["role"] == "user", "The last content of this conversation is not from user."
@@ -1563,7 +1573,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 len(kbinfos.get("chunks", [])),
                 len(kbinfos.get("doc_aggs", [])),
             )
-        elif prompt_config.get("reasoning", False) or kwargs.get("reasoning"):
+        elif reasoning_enabled(prompt_config, kwargs):
             reasoner = DeepResearcher(
                 chat_mdl,
                 prompt_config,
@@ -1895,7 +1905,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
         embd_mdl
         and not retrieval_skipped_by_gate
         and not follow_up_plan.skip_retrieval
-        and not (prompt_config.get("reasoning", False) or kwargs.get("reasoning"))
+        and not reasoning_enabled(prompt_config, kwargs)
         and toggle_state.refine_multiturn_enabled
         and _should_retry_followup_retrieval(
             latest_query=latest_query,
@@ -5426,8 +5436,7 @@ def dialog_model_vision_capable(dialog) -> bool:
 async def rag_agent(dialog, messages, stream=True, **kwargs):
     prompt_config = dialog.prompt_config or {}
     assert messages[-1]["role"] == "user", "The last content of this conversation is not from user."
-    reasoning = kwargs["reasoning"] if "reasoning" in kwargs else prompt_config.get("reasoning", 0)
-    if not reasoning or str(reasoning).strip() == "0":
+    if not reasoning_enabled(prompt_config, kwargs):
         async for ans in async_chat(dialog, messages, stream, **kwargs):
             yield ans
         return

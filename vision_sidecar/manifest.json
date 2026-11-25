@@ -289,6 +289,7 @@
       "tenki_sandbox",
       "test",
       "test_dialog_service_final_answer",
+      "test_dialog_service_nonstream_first_event",
       "test_dialog_service_rag_agent_image_routing",
       "test_dialog_service_rag_agent_messages",
       "test_document_service_purge",
@@ -849,9 +850,9 @@
       "sha256": "d16ea9a9ff492a63903f0ba57b0e58c000ee1486b52b30b37d19d5ea299993f9"
     },
     "api/apps/restful_apis/bot_api.py": {
-      "bytes": 25928,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "32d9cf93a9580730df2709567e09f1d1b3699f0e54de71ebd790d8e29c021334"
+      "bytes": 26303,
+      "commit": "41ef6466e46207ba52985b1b0d9cfb23a07561f5",
+      "sha256": "b2cdbf5d4b57d62df9912b174cd7f5c9333921792bd3dff96caf56742b277355"
     },
     "api/apps/restful_apis/chat_api.py": {
       "bytes": 84250,
@@ -1313,9 +1314,9 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 304702,
-      "commit": "395392803618f08de1d1b6730e1181b8141fa0d3",
-      "sha256": "25f78afd6041b8fc624bcf858c877a8fd4982acb9b54883e0083fbbd48b41c4c"
+      "bytes": 305175,
+      "commit": "8985087ccf55b206a7372129d296b248487771cf",
+      "sha256": "5c306e4d38a31333715861534ef5bd9a60e1d0213b7a49b9de1c7d7d2200a8c8"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -1531,6 +1532,11 @@
       "bytes": 622,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "0455a34f00b4d543b9f5dbbfbf4b062f846d852196fb96892f71b02a61b6a53e"
+    },
+    "api/utils/chat_request_refusals.py": {
+      "bytes": 1526,
+      "commit": "41ef6466e46207ba52985b1b0d9cfb23a07561f5",
+      "sha256": "f47176d7c3ec4aca603f34442855059b477efb1c220e90a52b6764eeede6dc8a"
     },
     "api/utils/commands.py": {
       "bytes": 3338,
@@ -4654,6 +4660,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "d1d6bfe19eebf1f63711efa1fc0360de54571188865c34c998de314c32f207fa"
     },
+    "test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py": {
+      "bytes": 10121,
+      "commit": "41ef6466e46207ba52985b1b0d9cfb23a07561f5",
+      "sha256": "1b7c127082cbc2d14836fafcb10aae020f135771f89a01a981c9d4be0e0aa277"
+    },
     "test/unit_test/api/apps/restful_apis/test_rerun_agent_authorization.py": {
       "bytes": 10654,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -5193,6 +5204,11 @@
       "bytes": 7639,
       "commit": "e71a89ee4c92a30d4ff5c895117e19600c70b34c",
       "sha256": "f5db337c2e747bf1a805dd1075873cc16c8310006da3f295ea1aad70b4a05c22"
+    },
+    "test/unit_test/api/db/services/test_rc251_reasoning_predicate.py": {
+      "bytes": 8549,
+      "commit": "8985087ccf55b206a7372129d296b248487771cf",
+      "sha256": "059b49a4179c664f1c1ca39797b85796998b4f0301cc8de72493e610ae040f8d"
     },
     "test/unit_test/api/db/services/test_reference_payload.py": {
       "bytes": 5442,

@@ -1,0 +1,284 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestForkRefusals
+=== RUN   TestForkRefusals/question_and_messages_stream
+=== RUN   TestForkRefusals/question_and_messages_non-stream
+=== RUN   TestForkRefusals/question_and_messages_via_query_stream
+=== RUN   TestForkRefusals/question_and_messages_via_query_non-stream
+=== RUN   TestForkRefusals/flag_store_history_no_stream
+=== RUN   TestForkRefusals/flag_store_history_no_non-stream
+=== RUN   TestForkRefusals/flag_store_history_messages_false_stream
+=== RUN   TestForkRefusals/flag_store_history_messages_false_non-stream
+=== RUN   TestForkRefusals/flag_pass_all_history_1_stream
+=== RUN   TestForkRefusals/flag_pass_all_history_1_non-stream
+=== RUN   TestForkRefusals/flag_pass_all_history_messages_on_stream
+=== RUN   TestForkRefusals/flag_pass_all_history_messages_on_non-stream
+=== RUN   TestForkRefusals/flag_pass_all_history_0_served_stream
+=== RUN   TestForkRefusals/flag_pass_all_history_0_served_non-stream
+=== RUN   TestForkRefusals/flag_store_history_yes_served_stream
+=== RUN   TestForkRefusals/flag_store_history_yes_served_non-stream
+=== RUN   TestForkRefusals/chat_model_override_stream
+=== RUN   TestForkRefusals/chat_model_override_non-stream
+=== RUN   TestForkRefusals/client_tools_tools_and_session_stream
+=== RUN   TestForkRefusals/client_tools_tools_and_session_non-stream
+=== RUN   TestForkRefusals/client_tools_tools_only_stream
+=== RUN   TestForkRefusals/client_tools_tools_only_non-stream
+=== RUN   TestForkRefusals/client_tools_session_only_stream
+=== RUN   TestForkRefusals/client_tools_session_only_non-stream
+=== RUN   TestForkRefusals/client_tools_empty_list_stream
+=== RUN   TestForkRefusals/client_tools_empty_list_non-stream
+=== RUN   TestForkRefusals/client_tools_null_session_stream
+=== RUN   TestForkRefusals/client_tools_null_session_non-stream
+=== RUN   TestForkRefusals/client_tools_null_tools_stream
+=== RUN   TestForkRefusals/client_tools_null_tools_non-stream
+=== RUN   TestForkRefusals/client_tools_new_session_stream
+=== RUN   TestForkRefusals/client_tools_new_session_non-stream
+=== RUN   TestForkRefusals/client_tools_other_key_spelling_served_stream
+=== RUN   TestForkRefusals/client_tools_other_key_spelling_served_non-stream
+=== RUN   TestForkRefusals/tts_stream
+=== RUN   TestForkRefusals/tts_non-stream
+=== RUN   TestForkRefusals/use_kg_stream
+=== RUN   TestForkRefusals/use_kg_non-stream
+=== RUN   TestForkRefusals/keyword_stream
+=== RUN   TestForkRefusals/keyword_non-stream
+=== RUN   TestForkRefusals/cross_languages_stream
+=== RUN   TestForkRefusals/cross_languages_non-stream
+=== RUN   TestForkRefusals/cross_languages_empty_served_stream
+=== RUN   TestForkRefusals/cross_languages_empty_served_non-stream
+=== RUN   TestForkRefusals/toc_enhance_stream
+=== RUN   TestForkRefusals/toc_enhance_non-stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_served_stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_served_non-stream
+=== RUN   TestForkRefusals/reasoning_body_0_number_served_stream
+=== RUN   TestForkRefusals/reasoning_body_0_number_served_non-stream
+=== RUN   TestForkRefusals/reasoning_body_true_stream
+=== RUN   TestForkRefusals/reasoning_body_true_non-stream
+=== RUN   TestForkRefusals/reasoning_body_1_over_config_off_stream
+=== RUN   TestForkRefusals/reasoning_body_1_over_config_off_non-stream
+=== RUN   TestForkRefusals/reasoning_body_2_string_over_config_0_string_stream
+=== RUN   TestForkRefusals/reasoning_body_2_string_over_config_0_string_non-stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_over_config_on_served_stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_over_config_on_served_non-stream
+=== RUN   TestForkRefusals/reasoning_body_padded_0_string_over_config_on_served_stream
+    chat_fork_test.go:639: 0 answer frames, want one (error lab refused reasoning: the agentic reasoning loop is not served on fork chats)
+=== RUN   TestForkRefusals/reasoning_body_padded_0_string_over_config_on_served_non-stream
+    chat_fork_test.go:639: 0 answer frames, want one (error lab refused reasoning: the agentic reasoning loop is not served on fork chats)
+=== RUN   TestForkRefusals/reasoning_body_false_over_config_on_served_stream
+=== RUN   TestForkRefusals/reasoning_body_false_over_config_on_served_non-stream
+=== RUN   TestForkRefusals/reasoning_body_null_over_config_on_served_stream
+=== RUN   TestForkRefusals/reasoning_body_null_over_config_on_served_non-stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_over_config_off_served_stream
+=== RUN   TestForkRefusals/reasoning_body_0_string_over_config_off_served_non-stream
+=== RUN   TestForkRefusals/reasoning_config_stream
+=== RUN   TestForkRefusals/reasoning_config_non-stream
+=== RUN   TestForkRefusals/reasoning_config_0_string_served_stream
+=== RUN   TestForkRefusals/reasoning_config_0_string_served_non-stream
+=== RUN   TestForkRefusals/reasoning_config_padded_0_string_served_stream
+    chat_fork_test.go:639: 0 answer frames, want one (error lab refused reasoning: the agentic reasoning loop is not served on fork chats)
+=== RUN   TestForkRefusals/reasoning_config_padded_0_string_served_non-stream
+    chat_fork_test.go:639: 0 answer frames, want one (error lab refused reasoning: the agentic reasoning loop is not served on fork chats)
+=== RUN   TestForkRefusals/web_search_body_internet_1_stream
+=== RUN   TestForkRefusals/web_search_body_internet_1_non-stream
+=== RUN   TestForkRefusals/web_search_provider_without_body_key_served_stream
+=== RUN   TestForkRefusals/web_search_provider_without_body_key_served_non-stream
+=== RUN   TestForkRefusals/web_search_internet_without_provider_served_stream
+=== RUN   TestForkRefusals/web_search_internet_without_provider_served_non-stream
+=== RUN   TestForkRefusals/web_search_querit_stream
+=== RUN   TestForkRefusals/web_search_querit_non-stream
+=== RUN   TestForkRefusals/web_search_youcom_keyless_stream
+=== RUN   TestForkRefusals/web_search_youcom_keyless_non-stream
+=== RUN   TestForkRefusals/web_search_brave_unknown_to_the_fork_served_stream
+=== RUN   TestForkRefusals/web_search_brave_unknown_to_the_fork_served_non-stream
+=== RUN   TestForkRefusals/web_search_tavily_without_key_served_stream
+=== RUN   TestForkRefusals/web_search_tavily_without_key_served_non-stream
+=== RUN   TestForkRefusals/sql_retrieval_field_map_stream
+=== RUN   TestForkRefusals/sql_retrieval_field_map_non-stream
+=== RUN   TestForkRefusals/tag_kb_ids_stream
+=== RUN   TestForkRefusals/tag_kb_ids_non-stream
+=== RUN   TestForkRefusals/attachments_last_message_files_stream
+=== RUN   TestForkRefusals/attachments_last_message_files_non-stream
+=== RUN   TestForkRefusals/attachments_question_files_stream
+=== RUN   TestForkRefusals/attachments_question_files_non-stream
+=== RUN   TestForkRefusals/vision_rerank_stream
+=== RUN   TestForkRefusals/vision_rerank_non-stream
+=== RUN   TestForkRefusals/vision_rerank_tenant_stream
+=== RUN   TestForkRefusals/vision_rerank_tenant_non-stream
+=== RUN   TestForkRefusals/meta_data_filter_auto_stream
+=== RUN   TestForkRefusals/meta_data_filter_auto_non-stream
+=== RUN   TestForkRefusals/meta_data_filter_semi_auto_stream
+=== RUN   TestForkRefusals/meta_data_filter_semi_auto_non-stream
+=== RUN   TestForkRefusals/meta_data_filter_manual_served_stream
+=== RUN   TestForkRefusals/meta_data_filter_manual_served_non-stream
+=== RUN   TestForkRefusals/reference_metadata_served_stream
+=== RUN   TestForkRefusals/reference_metadata_served_non-stream
+=== RUN   TestForkRefusals/visual_graph_harvest_stream
+=== RUN   TestForkRefusals/visual_graph_harvest_non-stream
+=== RUN   TestForkRefusals/parser_config_not_an_object_stream
+=== RUN   TestForkRefusals/parser_config_not_an_object_non-stream
+=== RUN   TestForkRefusals/parser_config_non-finite_stream
+=== RUN   TestForkRefusals/parser_config_non-finite_non-stream
+=== RUN   TestForkRefusals/invalid_messages_without_content_stream
+=== RUN   TestForkRefusals/invalid_messages_without_content_non-stream
+=== RUN   TestForkRefusals/invalid_messages_earlier_item_stream
+=== RUN   TestForkRefusals/invalid_messages_earlier_item_non-stream
+--- FAIL: TestForkRefusals (0.01s)
+    --- PASS: TestForkRefusals/question_and_messages_stream (0.00s)
+    --- PASS: TestForkRefusals/question_and_messages_non-stream (0.00s)
+    --- PASS: TestForkRefusals/question_and_messages_via_query_stream (0.00s)
+    --- PASS: TestForkRefusals/question_and_messages_via_query_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_no_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_no_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_messages_false_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_messages_false_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_1_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_1_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_messages_on_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_messages_on_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_0_served_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_pass_all_history_0_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_yes_served_stream (0.00s)
+    --- PASS: TestForkRefusals/flag_store_history_yes_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/chat_model_override_stream (0.00s)
+    --- PASS: TestForkRefusals/chat_model_override_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_tools_and_session_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_tools_and_session_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_tools_only_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_tools_only_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_session_only_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_session_only_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_empty_list_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_empty_list_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_null_session_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_null_session_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_null_tools_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_null_tools_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_new_session_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_new_session_non-stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_other_key_spelling_served_stream (0.00s)
+    --- PASS: TestForkRefusals/client_tools_other_key_spelling_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/tts_stream (0.00s)
+    --- PASS: TestForkRefusals/tts_non-stream (0.00s)
+    --- PASS: TestForkRefusals/use_kg_stream (0.00s)
+    --- PASS: TestForkRefusals/use_kg_non-stream (0.00s)
+    --- PASS: TestForkRefusals/keyword_stream (0.00s)
+    --- PASS: TestForkRefusals/keyword_non-stream (0.00s)
+    --- PASS: TestForkRefusals/cross_languages_stream (0.00s)
+    --- PASS: TestForkRefusals/cross_languages_non-stream (0.00s)
+    --- PASS: TestForkRefusals/cross_languages_empty_served_stream (0.00s)
+    --- PASS: TestForkRefusals/cross_languages_empty_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/toc_enhance_stream (0.00s)
+    --- PASS: TestForkRefusals/toc_enhance_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_number_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_number_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_true_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_true_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_1_over_config_off_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_1_over_config_off_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_2_string_over_config_0_string_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_2_string_over_config_0_string_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_over_config_on_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_over_config_on_served_non-stream (0.00s)
+    --- FAIL: TestForkRefusals/reasoning_body_padded_0_string_over_config_on_served_stream (0.00s)
+    --- FAIL: TestForkRefusals/reasoning_body_padded_0_string_over_config_on_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_false_over_config_on_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_false_over_config_on_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_null_over_config_on_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_null_over_config_on_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_over_config_off_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_body_0_string_over_config_off_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_config_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_config_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_config_0_string_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reasoning_config_0_string_served_non-stream (0.00s)
+    --- FAIL: TestForkRefusals/reasoning_config_padded_0_string_served_stream (0.00s)
+    --- FAIL: TestForkRefusals/reasoning_config_padded_0_string_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_body_internet_1_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_body_internet_1_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_provider_without_body_key_served_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_provider_without_body_key_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_internet_without_provider_served_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_internet_without_provider_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_querit_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_querit_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_youcom_keyless_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_youcom_keyless_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_brave_unknown_to_the_fork_served_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_brave_unknown_to_the_fork_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_tavily_without_key_served_stream (0.00s)
+    --- PASS: TestForkRefusals/web_search_tavily_without_key_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/sql_retrieval_field_map_stream (0.00s)
+    --- PASS: TestForkRefusals/sql_retrieval_field_map_non-stream (0.00s)
+    --- PASS: TestForkRefusals/tag_kb_ids_stream (0.00s)
+    --- PASS: TestForkRefusals/tag_kb_ids_non-stream (0.00s)
+    --- PASS: TestForkRefusals/attachments_last_message_files_stream (0.00s)
+    --- PASS: TestForkRefusals/attachments_last_message_files_non-stream (0.00s)
+    --- PASS: TestForkRefusals/attachments_question_files_stream (0.00s)
+    --- PASS: TestForkRefusals/attachments_question_files_non-stream (0.00s)
+    --- PASS: TestForkRefusals/vision_rerank_stream (0.00s)
+    --- PASS: TestForkRefusals/vision_rerank_non-stream (0.00s)
+    --- PASS: TestForkRefusals/vision_rerank_tenant_stream (0.00s)
+    --- PASS: TestForkRefusals/vision_rerank_tenant_non-stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_auto_stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_auto_non-stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_semi_auto_stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_semi_auto_non-stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_manual_served_stream (0.00s)
+    --- PASS: TestForkRefusals/meta_data_filter_manual_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/reference_metadata_served_stream (0.00s)
+    --- PASS: TestForkRefusals/reference_metadata_served_non-stream (0.00s)
+    --- PASS: TestForkRefusals/visual_graph_harvest_stream (0.00s)
+    --- PASS: TestForkRefusals/visual_graph_harvest_non-stream (0.00s)
+    --- PASS: TestForkRefusals/parser_config_not_an_object_stream (0.00s)
+    --- PASS: TestForkRefusals/parser_config_not_an_object_non-stream (0.00s)
+    --- PASS: TestForkRefusals/parser_config_non-finite_stream (0.00s)
+    --- PASS: TestForkRefusals/parser_config_non-finite_non-stream (0.00s)
+    --- PASS: TestForkRefusals/invalid_messages_without_content_stream (0.00s)
+    --- PASS: TestForkRefusals/invalid_messages_without_content_non-stream (0.00s)
+    --- PASS: TestForkRefusals/invalid_messages_earlier_item_stream (0.00s)
+    --- PASS: TestForkRefusals/invalid_messages_earlier_item_non-stream (0.00s)
+=== RUN   TestForkRefusalsStreamFlag
+=== RUN   TestForkRefusalsStreamFlag/null_stream
+=== RUN   TestForkRefusalsStreamFlag/null_non-stream
+=== RUN   TestForkRefusalsStreamFlag/false_non-stream
+=== RUN   TestForkRefusalsStreamFlag/true_stream
+=== RUN   TestForkRefusalsStreamFlag/false_stream
+=== RUN   TestForkRefusalsStreamFlag/true_non-stream
+--- PASS: TestForkRefusalsStreamFlag (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/null_stream (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/null_non-stream (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/false_non-stream (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/true_stream (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/false_stream (0.00s)
+    --- PASS: TestForkRefusalsStreamFlag/true_non-stream (0.00s)
+FAIL
+FAIL	ragflow/internal/service	0.030s
+FAIL

@@ -46,6 +46,12 @@ RC243_COMMIT = "c3b07bc96a6d48c6cf5d088002d634dced37f379"
 # RC-244 (fork invariant 259): a cancelled thread_pool_exec drains its worker off the event loop; cancel_and_wait at
 # the graphrag lock lease and the rag_agent stream finally (audits/rc244_vendor_20261124/)
 RC244_COMMIT = "395392803618f08de1d1b6730e1181b8141fa0d3"
+# RC-258 (fork invariant 260): the chat REST routes refuse a body carrying tools or toolcall_session; chat_api.py
+# stays at base (audits/rc251_rc258_vendor_20261125/)
+RC258_COMMIT = "41ef6466e46207ba52985b1b0d9cfb23a07561f5"
+# RC-251 (fork invariant 261): one reasoning predicate (reasoning_enabled) for async_chat and rag_agent
+# (audits/rc251_rc258_vendor_20261125/)
+RC251_COMMIT = "8985087ccf55b206a7372129d296b248487771cf"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -352,8 +358,6 @@ class VendorTests(unittest.TestCase):
             RC243_COMMIT, "3888a8fc2e48ecd240233a69bfc294bf35d8c6f39d854c9efd6e58d7261b1780"),
         "test/unit_test/rag/llm/test_rc243_guarded_liveness.py": (
             RC243_COMMIT, "aaf1790523f608648ba7be401039eda49a15e799f7c9b6a58b0bf5e75229eca4"),
-        "api/db/services/dialog_service.py": (
-            RC244_COMMIT, "25f78afd6041b8fc624bcf858c877a8fd4982acb9b54883e0083fbbd48b41c4c"),
         "common/misc_utils.py": (
             RC244_COMMIT, "afb84789b9cbecb35e91d337ccc7e666d33c656dd977da8ddf00d69a5d397dd7"),
         "rag/graphrag/general/index.py": (
@@ -364,6 +368,16 @@ class VendorTests(unittest.TestCase):
             RC244_COMMIT, "3a05c7cd52217324a76b45b8fa1aac8bcf47743ef3c8e5ff01aa117ccdbd9332"),
         "test/unit_test/rag/graphrag/test_lock_lease.py": (
             RC244_COMMIT, "154fb9e2fa4fc0a77c5872089effcc0fa5e2883ff1ff4dd59f0a82d601e85849"),
+        "api/apps/restful_apis/bot_api.py": (
+            RC258_COMMIT, "b2cdbf5d4b57d62df9912b174cd7f5c9333921792bd3dff96caf56742b277355"),
+        "api/utils/chat_request_refusals.py": (
+            RC258_COMMIT, "f47176d7c3ec4aca603f34442855059b477efb1c220e90a52b6764eeede6dc8a"),
+        "test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py": (
+            RC258_COMMIT, "1b7c127082cbc2d14836fafcb10aae020f135771f89a01a981c9d4be0e0aa277"),
+        "api/db/services/dialog_service.py": (
+            RC251_COMMIT, "5c306e4d38a31333715861534ef5bd9a60e1d0213b7a49b9de1c7d7d2200a8c8"),
+        "test/unit_test/api/db/services/test_rc251_reasoning_predicate.py": (
+            RC251_COMMIT, "059b49a4179c664f1c1ca39797b85796998b4f0301cc8de72493e610ae040f8d"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

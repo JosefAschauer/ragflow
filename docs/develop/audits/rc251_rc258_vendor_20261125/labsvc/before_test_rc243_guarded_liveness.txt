@@ -1,0 +1,36 @@
+Grants for forktest_20261125114936_2879166@%
+GRANT USAGE ON *.* TO `forktest_20261125114936_2879166`@`%`
+GRANT ALL PRIVILEGES ON `forktest\\_20261125114936\\_2879166`.* TO `forktest_20261125114936_2879166`@`%`
+lab services: database forktest_20261125114936_2879166, qdrant forktest_20261125114936_2879166_qdrant on forktest_20261125114936_2879166, lab network ragflow-go-lab_qdrant-go-private (MySQL)
+lab services: fork schema created in forktest_20261125114936_2879166
+
+==================================== ERRORS ====================================
+____ ERROR collecting test/unit_test/rag/llm/test_rc243_guarded_liveness.py ____
+test/unit_test/rag/llm/test_rc243_guarded_liveness.py:18: in <module>
+    from api.apps.restful_apis import chat_api
+api/apps/__init__.py:383: in <module>
+    client_urls_prefix = [register_page(path) for directory in pages_dir for path in search_pages_path(directory)]
+                          ^^^^^^^^^^^^^^^^^^^
+api/apps/__init__.py:367: in register_page
+    spec.loader.exec_module(page)
+api/apps/restful_apis/evaluation_api.py:25: in <module>
+    from api.apps.restful_apis.chunk_api import _resolve_kb_embedding_model_config
+api/apps/restful_apis/chunk_api.py:312: in <module>
+    @manager.route("/datasets/<dataset_id>/chunks", methods=["POST"])  # noqa: F821
+     ^^^^^^^
+E   NameError: name 'manager' is not defined
+------------------------------- Captured stderr --------------------------------
+[nltk_data] Error loading wordnet: <urlopen error pathsec.urlopen: no
+[nltk_data]     validated address for host
+[nltk_data]     'raw.githubusercontent.com'; refusing to connect by
+[nltk_data]     unvalidated hostname>
+[92m11:49:54 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+WARNING:root:Redis can't be connected. Error: 'host'
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+WARNING:root:Realtime synonym is disabled, since no redis connection.
+=========================== short test summary info ============================
+ERROR test/unit_test/rag/llm/test_rc243_guarded_liveness.py - NameError: name...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+no tests collected, 1 error in 8.85s
+collection failed
+lab services: removed what the run created (database 1, user 1, network 1, qdrant 1)
