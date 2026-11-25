@@ -2646,7 +2646,9 @@ delegation, owns every write and relays the worker's frames:
   W0 §6 set (`invalid_messages`, `question_and_messages`, `no_store_history`, `pass_all_history`,
   `chat_model_override`, `client_tools` (RC-258: the body carries `tools` or `toolcall_session`, any value), `tts`,
   `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
-  `has_web_search_provider` knows and the request's flag true), `reasoning`, `keyword`, `cross_languages`,
+  `has_web_search_provider` knows and the request's flag true), `reasoning` (RC-251: the fork's `reasoning_enabled`,
+  the body key when present, else the dialog's `prompt_config.reasoning`; on when truthy and not `"0"` after
+  trimming), `keyword`, `cross_languages`,
   `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter_auto` (method `auto` or `semi_auto`),
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
   from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is

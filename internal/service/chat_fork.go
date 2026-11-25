@@ -376,13 +376,14 @@ func forkRefusals(body map[string]interface{}, dialog *entity.Chat, rows []route
 			return forkanswer.Refuse(forkanswer.RefuseWebSearch)
 		}
 	}
-	// reasoning: the body key present and truthy ("0" included, W0 v2 §6),
-	// else the dialog's prompt_config.reasoning truthy and not 0 / "0".
-	if value, ok := body["reasoning"]; ok {
-		if pyTruthy(value) {
-			return forkanswer.Refuse(forkanswer.RefuseReasoning)
-		}
-	} else if value := promptConfig["reasoning"]; pyTruthy(value) && strings.TrimSpace(fmt.Sprint(value)) != "0" {
+	// reasoning: the fork's reasoning_enabled (RC-251, invariant 261): the body
+	// key when present, else the dialog's prompt_config.reasoning; on when
+	// truthy and not "0" after trimming.
+	reasoning, ok := body["reasoning"]
+	if !ok {
+		reasoning = promptConfig["reasoning"]
+	}
+	if pyTruthy(reasoning) && strings.TrimSpace(fmt.Sprint(reasoning)) != "0" {
 		return forkanswer.Refuse(forkanswer.RefuseReasoning)
 	}
 	if pyTruthy(promptConfig["keyword"]) {
