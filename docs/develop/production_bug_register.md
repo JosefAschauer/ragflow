@@ -4633,6 +4633,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `TurnTasks.unclean` still class it clean); S2 not on the lab path (the lab calls `rag_agent` with
       `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
       live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
+- **RC-266 to RC-269 (fork, candidates; found 2026-11-25 by prod's RC-247 work (invariant 262, fork `7639b5cf2`),
+  reported by the ragflow_p1 session):** fork line numbers are prod's; lab reach not yet read (read with the RC-247
+  lab port).
+  - **RC-266 (R1, multi-KB stages):** a query over several datasets reads `vision_search_stages` from
+    `parser_configs[0]` only, so the other datasets' stages are ignored.
+  - **RC-267 (R2, check-then-write windows):** the F-SET-17 settings check-then-save window, and the count-then-delete
+    window inside `drop_vision_idx_if_empty` (RC-247 sol code r1 #1): a parse admitted after the active-parse check
+    can write points between the count and the delete. Qdrant has no conditional delete. After RC-247 the stages step
+    also reaches that helper.
+  - **RC-268 (R3, legacy migration ignores stages):** `migrate_vision_legacy_collection.py --apply` copies the legacy
+    collection's schema whatever the target dataset's stages are.
+  - **RC-269 (R4, missing-key asymmetry):** the ingest overlay skips a dataset value of `None`, while the query and the
+    U2 read treat a missing `vision_search_stages` as 2.
+  - Also observed again during RC-247: RC-189 (2 failures in `test_update_document_name_only.py`).
+  - Production status: open, candidates, not scheduled. Lab: open, candidates.
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -4719,6 +4734,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     writes the design; prod order RC-243, RC-244, RC-251, RC-247. Lab: open; reach confirmed in code, not reproduced
     live. The lab ports prod's design; the port must cover Go's ingest path (`forkrun` `PlanConfigs`) and the profile
     fallback for documents without a `fork_document_config` row.
+  - Update 2026-11-25: operator ruled D-1..D-4 all (a). Prod: **FIXED, committed, not deployed** (fork `7639b5cf2`,
+    invariant 262; design `audits/prodbug_round4_20261025/rc247_design_20261125.md`; pins 30 + 11 + 26, mutants
+    28/28, sol code r1 APPROVE WITH CHANGES applied; a `ragflow_test` restart needs the operator's OK). Lab port (from
+    prod's message): the six keys in Go `forkrun` `PlanConfigs` from the dataset with the profile fallback; vendor
+    `dataset_api_service.py`, `qdrant_conn.py` and the carried `vision_rag.py`, `artifact_enrichment.py` and backfill scripts; Go gateway
+    `checkMaxSim`/`parseFilter` admit U3's two-prefetch `has_vector` shape; Go `planForkVisionSteps` gets the U2
+    owner-collection table; precondition: no lab dataset at stage 3 on a collection without `vision_global`. Follow-ups
+    RC-266..269.
+  - Lab precondition read 2026-11-25 (read-only; lab MySQL `fork_dataset_profile`, qdrant-go `172.20.0.2`): two live
+    datasets are at stage 3, `a23e8bff…` (`gv-o2-stages3`) and `199eae84…` (`gv-smoke170-stages3`); both per-KB
+    `_vision` collections carry `vision_dense`, `vision_global` and `vision_late` (10 points each). Holds; the other 25
+    are at 2 or unset. Lab port: open, next unit.
 - **RC-248 (fork, pre-existing, Low, candidate: the upstream HTTP chunk-method switch tests are red against the fork;
   found 2026-11-22 by prod's RC-239 enumeration (C4), reported by the ragflow_p1 session):**
   - Where: `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py:795-839` (prod).
