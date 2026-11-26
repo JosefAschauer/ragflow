@@ -3,7 +3,8 @@
 Register RC-247 (prod fixed in code: fork `7639b5cf2` + follow-up `121177aa2`, invariant 262, prod gate EXIT=0, not
 deployed in prod). Prod design: `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/rc247_design_20261125.md`
 (units U1-U4, binding notes N1-N8, operator ruling D-1..D-4 all (a)). Worktree `/home/jo/rf/ragflow_go-rc247`, branch
-`lab/rc247-port` from `3b3027b66`. Status: DRAFT r0, for review (TIER regular, plan).
+`lab/rc247-port` from `3b3027b66`. Status: r1 (sol r1 REVISE, raw Codex DO NOT SHIP; F1, F2, F4-F7 applied, F3 taken,
+F8-F10 recorded; file `scratchpad/rc247_plan_sol_r1.md` of this session).
 
 ## Hard facts (verified 2026-11-26 in this session)
 
@@ -55,7 +56,10 @@ deployed in prod). Prod design: `ragflow_p1/docs/develop/audits/prodbug_round4_2
   therefore already a vision change today; moving the six adds no refusal class to it.
 - **Vendor provenance** (fork log since the vendored blobs): `qdrant_conn.py`, `artifact_enrichment.py`,
   `backfill_vision_structural.py`, `test_settings_prodbug_fixes.py`, `test_backfill_vision_structural_inv208.py`,
-  `test_qdrant_conn.py`: only `7639b5cf2` since base `22bb64331`. `backfill_vision_frames.py`: `7639b5cf2`,
+  `test_qdrant_conn.py`: only `7639b5cf2` since base `22bb64331`. `c4ac83413`'s own test
+  (`test/unit_test/api/db/services/test_section_panel_setting_inv231.py`) reads `chat_api.py` by AST (`:34`), which
+  the lab holds at base (RC-216, rebase prompt L74: "still at the base, moving with their code: the tests of …
+  `c4ac83413`"). `backfill_vision_frames.py`: `7639b5cf2`,
   `121177aa2`. `test_dataset_api_service.py` (at `540a3fffb`): only `7639b5cf2`. `vision_rag.py`: `7639b5cf2` and
   `c4ac83413` (S-E: adds `vision_section_panel_max_pages` + its default, no reader). `dataset_api_service.py`: lab
   change (RC-119, RC-239) on base; the fork blob also carries `c05eedf06` (not vendored, handover 11-22 e).
@@ -79,10 +83,13 @@ update route can change stages on a populated dataset; create and import make a 
 - Input: the fork at `121177aa2`. Output: the vendored files below, `manifest.json`, `test_vendor.py` records.
 - `vendor_tool.py update --commit 121177aa2 --path …` for the plain blobs: `rag/utils/qdrant_conn.py`,
   `rag/svr/task_executor_refactor/artifact_enrichment.py`, `scripts/backfill_vision_structural.py`,
-  `scripts/backfill_vision_frames.py`, the three test files above, and the three new pin files.
-- `rag/utils/vision_rag.py`: **the fork blob** (proposal). It brings `c4ac83413`'s resolver, which nothing in the lab
-  reads; the lab's hold on `c4ac83413` (RC-216) is about `chat_api.py`'s route behaviour, not this inert function.
-  A hunk-only lab change would add a 15th lab-change record for no behavioural gain. Record the choice.
+  `scripts/backfill_vision_frames.py`, the four test files above (`test_settings_prodbug_fixes.py`,
+  `test_backfill_vision_structural_inv208.py`, `test_qdrant_conn.py`, and `test_dataset_api_service.py`, whose stub
+  gains `vision_search_stages`, needed by the ported service; sol F5), and the three new pin files.
+- `rag/utils/vision_rag.py`: **a lab change** with only `7639b5cf2`'s two hunks on the base bytes (r0 proposed the
+  fork blob; sol F8). The blob would bring `c4ac83413`'s resolver without its test, which cannot pass while
+  `chat_api.py` is held at base (L74); the lab keeps `c4ac83413` whole at base, code and test together. The record
+  names RC-247 and the hold; it retires when the lab takes `c4ac83413`.
 - `api/apps/services/dataset_api_service.py`: apply only `7639b5cf2`'s hunks onto the lab bytes; re-record the lab
   change (RC-119, RC-239, RC-247) with its new digest. Nothing in the lab runtime calls this module's update path
   (Go owns dataset updates); it is kept consistent for the vendored pins.
@@ -92,7 +99,12 @@ update route can change stages on a populated dataset; create and import make a 
 ### U-K — Go key sets follow U1
 - Move the six keys from `methodIndependentForkKeys` to `visionParserConfigKeys`; fix both comments.
 - Regenerate `fork_settings_golden.json` with `gen_fork_settings_golden.py` from the new vendor (its two set cases
-  move); update the Go digests (`golden_test.go:43-44`). Add one golden case for the effective-stages port (U-S).
+  move); update the Go digests (`golden_test.go:43-44`) and the Python size assertions
+  (`test_fork_settings_golden.py:159` 19 → 25, `:165` 25 → 19; sol F4). Add golden cases for the effective-stages
+  port (U-S).
+- A null or absent six-key still lets a document's own value decide (the overlay skips None; the lab's null rule
+  `visionRunKeys`, `fork_vision_settings.go:98`, covers four keys). That is RC-269's class; no lab dataset has a null
+  six-key today; recorded under RC-269, not changed (sol F10).
 - Consequences (intended, as prod's D-2): a change of one of the six now takes the vision write-time rules (V22-8,
   lock, generation bump, propagation to unparsed documents); `DatasetConfigForDocument` keeps a document's own six
   values (the overlay makes the dataset win at ingest). An API save that changes one of the six on a dataset whose
@@ -107,9 +119,15 @@ update route can change stages on a populated dataset; create and import make a 
 - New `qdrant.Client.VisionCollectionState(ctx, collection) (exists, hasGlobal bool, points int, err error)`:
   `GET /exists`, `GET` info (`config.params.vectors` has `vision_global`), `POST /points/count {"exact": true}`; any
   error is returned, never read as absent. Added to `forkVisionStore`.
-- In `planForkVisionSteps`, after the existing empty-dataset drop decision and before the wipe/quantize decisions,
-  when `forkTruthy(next.enable_vision_rag)` and `Effective(stored) < 3 <= Effective(next)`, unless `steps.drop` is
-  already set:
+- **The existing empty-dataset drop counts the whole collection (sol F1).** Today it decides "empty" with a
+  dataset-scoped `ScrollPoints` (`fork_vision_settings.go:371-381`, `kb_id` filter), so a point without the dataset's
+  `kb_id` is dropped with the collection; the fork's `drop_vision_idx_if_empty` counts the whole collection exactly
+  (`qdrant_conn.py@121177aa2:1252`) and refuses such a drop. The drop now reads `VisionCollectionState` and drops
+  only at `points == 0`; with points it stays "populated", as today for a scroll hit. Pre-existing (the fork's N1
+  class), newly reached by stage changes; fixed here.
+- In `planForkVisionSteps`, after that drop decision and before the wipe/quantize decisions, when
+  `forkTruthy(next.enable_vision_rag)` and `Effective(stored) < 3 <= Effective(next)`, unless `steps.drop` is already
+  set (the drop now proves the whole collection empty, so the stage step has nothing left to check):
 
   | Per-dataset collection (owner's name) | Result |
   |---|---|
@@ -122,8 +140,8 @@ update route can change stages on a populated dataset; create and import make a 
   The active-parse rows of prod's table are answered earlier: V22-8 refuses any vision change while an ingestion
   task of the dataset is active, before and under the lock. Every other stages change (≥3→<3, equal, vision off)
   makes no read.
-- `forkVisionChange` must carry the stage transition so `applyInTx`'s re-plan equality covers it (a stages change is
-  in `changed` already; the equality on `changed` suffices — verify in a pin).
+- `applyInTx`'s re-plan equality on `changed` covers a stages change **only after U-K** (stages is then a vision
+  key, so a concurrent stages save also changes `changed`). U-S depends on U-K (sol F9); a pin covers it.
 - Failure state: refusal with a message; nothing saved (the route's existing contract). A drop that fails refuses
   with the existing reset message.
 
@@ -133,15 +151,26 @@ update route can change stages on a populated dataset; create and import make a 
      filter `{"must": [<base>, {"has_vector": "vision_global"}]}`.
   2. The plain branch: `vision_dense` with filter `{"must": [<base>], "must_not": [{"has_vector": "vision_global"}]}`.
   - `<base>` passes `checkFilter(visionSearchLeaf)` on both branches and is deep-equal between them; `has_vector`
-    must be exactly `vision_global`; nothing else in either wrapper. The base-less forms (`query_filter` None) stay
-    refused: they carry no `kb_id` scope. The old single-cascade S23 body is refused (no sender remains).
+    must be exactly `vision_global`; nothing else in either wrapper. The two branches' pooled `vision_dense` query
+    and their `stage1_limit` must be equal, as the fork sends them (sol F3, taken). The base-less forms
+    (`query_filter` None) stay refused: they carry no `kb_id` scope. The old single-cascade S23 body is refused (no
+    sender remains). The sparse expression is a separate request (S20), so no third prefetch exists.
 - A new small parser for the wrapper; `parseFilter` is unchanged for every other shape.
-- **Golden (both sides):** the fake gateway gains a per-collection vision info with `vision_global`; a new worker test
-  in `test_canonical_query.py` drives a stages-3 vision query (fixture override, toolkit on) once against a collection
-  with `vision_global` and once without; the recorded sequences (GET info, then the split body / S19 body) are written
-  to `internal/forkquery/testdata/rc247_stages3_requests.json` by the r36 recorder method. Python asserts the worker
-  sends exactly the golden sequence; Go (`gateway_test.go`) admits every request of it and refuses its mutants.
-  `recorded_requests.json` case V3 is replaced by the recorded split sequence.
+- **The admitted vision query shape is counted per shape** (sol F7): `gateway.go:208` discards the shape
+  `checkQuery` returns; a vision query is now admitted as `vision_query_<shape>` (S19, S23s), so the live smoke can
+  tell S23s from a fallback. Tests asserting `vision_query` move with it.
+- **Fake gateway first (sol F2).** `harness/q1_fake_gateway.py` cannot evaluate the split body: `cond_ok`
+  (`:245-279`) raises on `has_vector`, and `all_filters` ANDs every filter in the body (`:292`, `:484`), so sibling
+  prefetches would match nothing. It gains: `has_vector` evaluated on the point's vectors, the union of stage-1
+  branches (each branch's filter on its own), per-collection vision info (with or without `vision_global`), and
+  point fixtures with and without `vision_global`.
+- **Golden (both sides):** a new worker test in `test_canonical_query.py` drives a stages-3 vision query (fixture
+  override, toolkit on) once against a collection with `vision_global` (mixed points: both come back, a point outside
+  the base filter stays out) and once without; the recorded sequences (GET info, then the split body / S19 body) go to
+  `internal/forkquery/testdata/rc247_stages3_requests.json` by the r36 recorder method. Python asserts the worker sends
+  exactly the golden sequence; Go (`gateway_test.go`) admits every request of it and refuses its mutants.
+  `recorded_requests.json` case V3 is replaced by the recorded split sequence, and its mutant "three-stage leaf
+  without kb_id" (`gateway_test.go:815`) moves into the nested base.
 - Failure state: a recorded body the gateway refuses → the Go shape is corrected, never the golden by hand.
 
 ### U-R — RC-266..269 lab reach (record only)
@@ -162,15 +191,18 @@ update route can change stages on a populated dataset; create and import make a 
 - **P-S** (service tests with a fake store): S-err refused; S-abs allowed (no drop); S-has allowed; S-empty dropped +
   record cleared; S-pts refused with the text, nothing saved; S-noread for 3→2, 2→2, 3→3 and vision off + 3 (zero
   state reads); S-on3 (vision off→on at 3) checked like 2→3; S-active refused by V22-8 before any read; S-owner a team
-  member's update reads the owner's name; S-predrop: the existing empty-dataset drop set, no stage read.
+  member's update reads the owner's name; S-predrop: the existing empty-dataset drop set, no stage read; S-orphan: a
+  chunk-zero schema change plus 2→3 on a collection holding one point without the dataset's `kb_id` is not dropped
+  and is refused (sol F1); S-race: a stages save between the two passes refuses `fork_vision_settings_concurrent`.
   **P-S-int** (`integration` tag, real `qdrant-go`): `VisionCollectionState` on absent / with global / without global
   empty / without global with a point (exact count), and the drop.
 - **P-G** gateway: the golden sequence admitted; refused mutants: `has_vector` dropped from either branch, swapped
   between branches, another vector name, the base missing `kb_id`, the bases differing, a foreign `kb_id`, a third
-  prefetch, the old S23 body, the base-less forms.
+  prefetch, the old S23 body, the base-less forms, unequal pooled queries, unequal stage-1 limits.
 - **Mutants** (each must fail a pin): six-key move reverted for one key; stage step gated on old vision; stage step
   skipped; refusal inverted; count read from the dataset-scoped scroll instead of the whole collection; a read error
-  read as absent; drop skipped on the empty row; gateway accepts `has_vector` missing; gateway accepts unequal bases.
+  read as absent; drop skipped on the empty row; the existing drop back on the dataset-scoped scroll; gateway accepts
+  `has_vector` missing; gateway accepts unequal bases.
 
 ## Verification
 
@@ -183,13 +215,16 @@ P-S-int; forktest over the union of `tests_required` (api.apps files one by one,
 ## Deploy (one step, order bound)
 
 The new `qdrant_conn.py` under the old gateway fails every 3-stage query (S23s refused), and the new gateway refuses
-the old sidecar's S23: merge (sidecar is bind-mounted) and binary go together. Preflight: 0 active ingestion tasks
-and the enrichment `task` rows. Merge, back up the binary, write and rename the new one, recreate api/ingestor/admin
-(manifest change). Checks: binary and manifest digests in each container, `vendor_tool.py verify` in the api
+the old sidecar's S23. `/sidecar` is a live directory bind mount (`docker/compose.go-app.yml:91`) and worker slots
+respawn from it (`internal/forkquery/worker/pool.go:224`), so a merge before the recreate lets a respawned worker
+meet the old gateway (sol F6). Order: preflight (0 active ingestion tasks; the enrichment `task` rows), **stop**
+api/ingestor/admin, back up the binary, merge, write and rename the new binary, then **start** the three (recreate,
+manifest change). Checks: binary and manifest digests in each container, `vendor_tool.py verify` in the api
 container, retrieval smoke 3/3, **one stages-3 retrieval** on a throwaway dataset with one small PDF (stages 3, the
-collection created with `vision_global`; the gateway log shows `vision_info` then an admitted S23s query), and a 2→3
-change on a populated stages-2 throwaway refused with the text; logs clean of `byte drift|traceback|panic`. Rollback
-as RC-251: binary first, then revert the merge, then recreate.
+collection created with `vision_global`; the admission counters show `vision_info` and `vision_query_S23s`), and a
+2→3 change on a populated stages-2 throwaway refused with the text; logs clean of `byte drift|traceback|panic`.
+Rollback: stop the three, restore the binary, revert the merge, start them. The without-global fallback cannot be
+smoked live (the guard prevents that state); the golden covers it.
 
 ## Review route
 
