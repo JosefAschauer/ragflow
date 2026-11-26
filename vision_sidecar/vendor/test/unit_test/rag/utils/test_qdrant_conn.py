@@ -98,6 +98,11 @@ class _PayloadField:
         self.key = key
 
 
+class _HasVectorCondition:
+    def __init__(self, has_vector):
+        self.has_vector = has_vector
+
+
 class _IsEmptyCondition:
     def __init__(self, is_empty):
         self.is_empty = is_empty
@@ -603,6 +608,7 @@ def _load_qdrant_module(monkeypatch):
         FieldCondition=_FieldCondition,
         Filter=_Filter,
         PayloadField=_PayloadField,
+        HasVectorCondition=_HasVectorCondition,
         IsEmptyCondition=_IsEmptyCondition,
         PointStruct=_PointStruct,
         PointIdsList=_PointIdsList,
@@ -1867,6 +1873,9 @@ def test_query_points_multivector_three_stage_sparse_contract_snapshot(monkeypat
     conn = module.QdrantConnection()
     captured = {}
     monkeypatch.setattr(conn.client, "query_points", lambda **kwargs: captured.update(kwargs) or SimpleNamespace(points=[]))
+    # RC-247 (invariant 262): the collection's schema holds the global vector, so the 3-stage shape applies.
+    monkeypatch.setattr(conn.client, "get_collection", lambda _name: SimpleNamespace(
+        config=SimpleNamespace(params=SimpleNamespace(vectors={"vision_global": object()}))))
 
     multi = MatchMultiVectorExpr(
         "vision_late",
@@ -1894,9 +1903,9 @@ def test_query_points_multivector_three_stage_sparse_contract_snapshot(monkeypat
     assert captured["with_vectors"] is False
     assert captured["search_params"].quantization.rescore is True
     assert captured["search_params"].quantization.oversampling == 2.5
-    assert len(captured["prefetch"]) == 2
+    assert len(captured["prefetch"]) == 3
 
-    pooled, visual_sparse = captured["prefetch"]
+    pooled, plain, visual_sparse = captured["prefetch"]
     assert pooled.using == "vision_dense"
     assert pooled.query == [0.5, 0.6]
     assert pooled.limit == 11
@@ -1905,6 +1914,9 @@ def test_query_points_multivector_three_stage_sparse_contract_snapshot(monkeypat
     assert pooled.prefetch.query == [0.7, 0.8]
     assert pooled.prefetch.limit == 19
     assert pooled.prefetch.filter is not None
+    # RC-247: the points without the global vector get a plain stage-1 prefetch beside the cascade.
+    assert (plain.using, plain.query, plain.limit, plain.prefetch) == ("vision_dense", [0.5, 0.6], 11, None)
+    assert [c.has_vector for c in plain.filter.must_not] == ["vision_global"]
     assert visual_sparse.using == "sparse"
     assert visual_sparse.limit == 13
     assert visual_sparse.filter is not None

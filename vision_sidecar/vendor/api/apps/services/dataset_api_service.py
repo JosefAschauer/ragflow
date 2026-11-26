@@ -62,9 +62,11 @@ _VALID_INDEX_TYPES = {"graph", "raptor", "mindmap", "wiki", "artifact", "skill",
 
 # RC-239: fork-owned dataset settings that mean the same thing under every chunk method.
 # A chunk-method switch without a parser_config keeps them, together with
-# VISION_PARSER_CONFIG_KEYS. This set is deliberately NOT folded into
-# VISION_PARSER_CONFIG_KEYS: that set also drives document propagation, the
-# executor overlay and the vision point sync. Classification and evidence:
+# VISION_PARSER_CONFIG_KEYS. They stay out of VISION_PARSER_CONFIG_KEYS, which
+# also drives document propagation, the executor overlay and the vision point sync;
+# folding a key in is a per-key decision. RC-247 (invariant 262) moved the six
+# vision ingestion keys (toolkit, pooling, autocrop, stages) into it, because the
+# query reads them from the dataset. Classification and evidence:
 # docs/develop/audits/prodbug_round4_20261025/rc239_enumeration_20261122.md.
 METHOD_INDEPENDENT_FORK_KEYS = frozenset(
     {
@@ -85,12 +87,6 @@ METHOD_INDEPENDENT_FORK_KEYS = frozenset(
         "vision_iou_threshold",
         "vision_patch_percentile",
         "vision_patch_snap",
-        "vision_use_toolkit",
-        "vision_search_stages",
-        "vision_pool_strategy",
-        "vision_pool_max_rows",
-        "vision_autocrop",
-        "vision_autocrop_threshold",
         "ocr",
         "ocr_override",
     }
@@ -379,18 +375,71 @@ def _vision_schema_settings(cfg: dict) -> tuple:
     )
 
 
+_VISION_PARSE_ACTIVE = "Vision settings cannot change while a document of this dataset is being parsed; retry when the parse has finished."
+
+
+def _effective_vision_stages(cfg: dict, vision_search_stages) -> int:
+    """The stages a dataset ingests with: its setting while vision is on, else 2 (no global vector is written)."""
+    return vision_search_stages(cfg) if cfg.get("enable_vision_rag") else 2
+
+
+def _reset_empty_vision_collection(store, collection: str) -> str | None:
+    """Drop an empty per-KB vision collection; a refusal message, or None (RC-247 N1).
+
+    Existence is read strictly, so a read error refuses instead of reading as "absent". A collection
+    proved absent needs no drop. An existing one must be dropped (True); anything else refuses."""
+    try:
+        if store.vision_collection_state(collection) is None:
+            return None
+        dropped = store.drop_vision_idx_if_empty(collection)
+    except Exception as exc:
+        return f"Vision settings were not applied: the dataset's vision collection {collection} could not be reset ({exc})."
+    if dropped is not True:
+        return f"Vision settings were not applied: the dataset's vision collection {collection} could not be reset (it was not dropped)."
+    return None
+
+
+def _vision_stage_change_refusal(store, collection: str, parse_active) -> str | None:
+    """A change to 3 vision search stages (RC-247 D-1, the U2 table); a refusal message, or None."""
+    try:
+        state = store.vision_collection_state(collection)
+    except Exception as exc:
+        return f"Vision search stages were not changed: the dataset's vision collection {collection} could not be read ({exc})."
+    if state is None:
+        # The next ingest creates the collection with the global vector, unless a parse
+        # admitted under the old settings creates it first.
+        return _VISION_PARSE_ACTIVE if parse_active() else None
+    if state["global_vector"]:
+        return None
+    if state["points"]:
+        return (f"Vision search stages cannot change to 3: the dataset's vision collection {collection} was built "
+                f"without the global vector and holds {state['points']} point(s), and Qdrant cannot add a vector to an "
+                "existing collection. Empty the collection first (delete the dataset's documents; points left without "
+                "a document need an operator cleanup), or create a new dataset with 3 stages.")
+    if parse_active():
+        return _VISION_PARSE_ACTIVE
+    return _reset_empty_vision_collection(store, collection)
+
+
 def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: dict, new_cfg: dict) -> str | None:
     """Apply a dataset's vision-setting change to its collections; an error refuses the update.
 
     Fork (F-SET-9/16/17): runs after every refusal of update_dataset, and a failed store
     step refuses the update instead of saving the new settings over unchanged vectors.
     """
-    from rag.utils.vision_rag import vision_quantization, vision_token_pool
+    from rag.utils.vision_rag import vision_quantization, vision_search_stages, vision_token_pool
 
     store = settings.docStoreConn
-    per_kb_collection = vision_index_name(tenant_id, dataset_id)
+    # RC-247 D-4 (invariant 262): the collections are the OWNER's, as the executor writes them
+    # (Knowledgebase.tenant_id). The caller may be a team member with another tenant id.
+    owner_tenant_id = kb.tenant_id
+    per_kb_collection = vision_index_name(owner_tenant_id, dataset_id)
     old_vision = bool(old_cfg.get("enable_vision_rag", False))
     new_vision = bool(new_cfg.get("enable_vision_rag", False))
+
+    def parse_active() -> bool:
+        return bool(DocumentService.query(kb_id=dataset_id, run=TaskStatus.RUNNING) or
+                    DocumentService.query(kb_id=dataset_id, run=TaskStatus.SCHEDULE))
 
     # F-SET-17: an empty dataset whose vision settings change gets a fresh per-KB
     # collection at its next ingest. A collection left from earlier settings (another
@@ -400,16 +449,23 @@ def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: di
             and hasattr(store, "drop_vision_idx_if_empty"):
         # chunk_num stays 0 during a first ingest, which creates the collection just before
         # writing its points: never reset it under a running parse.
-        active = DocumentService.query(kb_id=dataset_id, run=TaskStatus.RUNNING) or \
-            DocumentService.query(kb_id=dataset_id, run=TaskStatus.SCHEDULE)
-        if active:
-            return "Vision settings cannot change while a document of this dataset is being parsed; retry when the parse has finished."
-        try:
-            dropped = store.drop_vision_idx_if_empty(per_kb_collection)
-        except Exception as exc:
-            return f"Vision settings were not applied: the dataset's vision collection {per_kb_collection} could not be reset ({exc})."
-        logging.info("Vision settings changed on empty dataset %s: per-KB collection %s reset=%s", dataset_id, per_kb_collection, dropped)
+        if parse_active():
+            return _VISION_PARSE_ACTIVE
+        refusal = _reset_empty_vision_collection(store, per_kb_collection)
+        if refusal:
+            return refusal
+        logging.info("Vision settings changed on empty dataset %s: per-KB collection %s reset", dataset_id, per_kb_collection)
         return None
+
+    # RC-247 D-1 (invariant 262): the global vector is part of the collection's schema, and Qdrant
+    # cannot add a named vector to an existing collection. A change to 3 stages is allowed only when
+    # the next ingest can write it. Gated on new_vision, compared on the EFFECTIVE stages (2 while
+    # vision is off), so turning vision on at 3 stages is checked like a 2 -> 3 change.
+    if new_vision and _effective_vision_stages(old_cfg, vision_search_stages) < 3 <= _effective_vision_stages(new_cfg, vision_search_stages) \
+            and hasattr(store, "vision_collection_state"):
+        refusal = _vision_stage_change_refusal(store, per_kb_collection, parse_active)
+        if refusal:
+            return refusal
 
     if not old_vision:
         return None
@@ -438,7 +494,7 @@ def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: di
     )
     if new_sparse_key != old_sparse_key:
         cleared = 0
-        for collection_name in (per_kb_collection, vision_index_name(tenant_id)):
+        for collection_name in (per_kb_collection, vision_index_name(owner_tenant_id)):
             try:
                 cleared += int(store.delete_sparse_vectors_by_kb(collection_name, dataset_id) or 0)
             except Exception as exc:

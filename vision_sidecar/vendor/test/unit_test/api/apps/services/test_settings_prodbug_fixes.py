@@ -43,10 +43,19 @@ def _dataset_service(monkeypatch):
 
 
 class _Store:
-    def __init__(self, fail=None, points=0):
+    def __init__(self, fail=None, points=0, exists=True, global_vector=False):
         self.calls = []
         self.fail = fail or set()
         self.points = points
+        self.exists = exists
+        self.global_vector = global_vector
+
+    def vision_collection_state(self, collection):
+        # RC-247 (invariant 262): the strict read the store steps use before a drop.
+        self.calls.append(("state", collection))
+        if "state" in self.fail:
+            raise RuntimeError("qdrant down")
+        return {"global_vector": self.global_vector, "points": self.points} if self.exists else None
 
     def delete_sparse_vectors_by_kb(self, collection, kb_id):
         self.calls.append(("sparse", collection))
@@ -170,7 +179,8 @@ async def test_empty_dataset_vision_change_resets_its_own_collection(monkeypatch
     _update_stubs(monkeypatch, svc, _kb(dict(VISION), chunk_num=0), store, written)
     ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
     assert ok is True
-    assert store.calls == [("drop", svc.vision_index_name("tenant-1", "kb-1"))]
+    name = svc.vision_index_name("tenant-1", "kb-1")
+    assert store.calls == [("state", name), ("drop", name)]
 
 
 @pytest.mark.asyncio

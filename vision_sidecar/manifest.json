@@ -1005,18 +1005,19 @@
       "sha256": "6d8800e5c903f2f27518df07e70a9015f4948531f5ea7e2d5bed3c15b19e8654"
     },
     "api/apps/services/dataset_api_service.py": {
-      "bytes": 242806,
+      "bytes": 246130,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
         "plan": "docs/develop/audits/vision_critical_path_20261018/rc119_parent_child_design.md",
-        "reason": "RC-119: update_dataset leaves the chunking keys untouched when every one the request carries equals the stored value (a GET body sent back); the off branch stores parent_child {use_parent_child: false, children_delimiter: D} instead of {} (the recursive merge kept a stored use_parent_child: true); RC-239: fork 540a3fffb's two hunks (METHOD_INDEPENDENT_FORK_KEYS; the chunk-method switch carries the stored keys of VISION_PARSER_CONFIG_KEYS | that set) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c05eedf06's _delete_datasets_sync hunk, which calls FileService.release_document_file (absent from the vendored file_service.py); plan docs/develop/audits/rc239_port_20261122/plan.md",
+        "reason": "RC-119: update_dataset leaves the chunking keys untouched when every one the request carries equals the stored value (a GET body sent back); the off branch stores parent_child {use_parent_child: false, children_delimiter: D} instead of {} (the recursive merge kept a stored use_parent_child: true); RC-239: fork 540a3fffb's two hunks (METHOD_INDEPENDENT_FORK_KEYS; the chunk-method switch carries the stored keys of VISION_PARSER_CONFIG_KEYS | that set) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c05eedf06's _delete_datasets_sync hunk, which calls FileService.release_document_file (absent from the vendored file_service.py); plan docs/develop/audits/rc239_port_20261122/plan.md; RC-247: fork 7639b5cf2's hunks (the six vision ingestion keys out of METHOD_INDEPENDENT_FORK_KEYS, the owner-tenant collection names, _reset_empty_vision_collection, _vision_stage_change_refusal) applied on the same lab bytes, for the same reason; plan docs/develop/audits/rc247_lab_port_20261126/plan.md",
         "register": [
           "RC-119",
-          "RC-239"
+          "RC-239",
+          "RC-247"
         ]
       },
-      "sha256": "ae207af3a1b47cb61825145afb5c31950e0bdcf54953aafebc823ab378c171c2"
+      "sha256": "eedc2c406d3b1d2fde99a1e1f93d36273486b89237cf053fc20a77b870bccec0"
     },
     "api/apps/services/document_api_service.py": {
       "bytes": 15519,
@@ -3812,9 +3813,9 @@
       "sha256": "9d71b0c22e56b5c7e6b333a80aa83ce9de844f3c0a5ef4e65755660b67d54354"
     },
     "rag/svr/task_executor_refactor/artifact_enrichment.py": {
-      "bytes": 104445,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "8fb47a4c1e38324a99526ba91e8360242fb078e4ec2f2fc71410cfc6f5cb941e"
+      "bytes": 104729,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "9d321761af50fd13d0b162d6e6333022838d4158d1bf18f9a9a3ba5667d3f958"
     },
     "rag/svr/task_executor_refactor/chunk_builder.py": {
       "bytes": 6413,
@@ -4086,9 +4087,9 @@
       "sha256": "3e46f8fb10eedc9ec604e4a02138554c548de9e18b4fca7a1a5468c26012b62e"
     },
     "rag/utils/qdrant_conn.py": {
-      "bytes": 96559,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "a400650af4f42f237519e3342b5c8d7ba9d7744a95ff7996526fd8940342cc4a"
+      "bytes": 99870,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "809a36d777af0110e7d60e201efbfa2a8e821560f2f2c3b108979c5e59f778e4"
     },
     "rag/utils/querit_conn.py": {
       "bytes": 4618,
@@ -4206,9 +4207,17 @@
       "sha256": "694c85e81e8a8427276de3ff015c2839359235891727113e9f4bbefad5a5b561"
     },
     "rag/utils/vision_rag.py": {
-      "bytes": 29196,
+      "bytes": 29725,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8"
+      "lab_change": {
+        "fork_sha256": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
+        "plan": "docs/develop/audits/rc247_lab_port_20261126/plan.md",
+        "reason": "RC-247: fork 7639b5cf2's two hunks (the six ingestion keys in VISION_PARSER_CONFIG_KEYS; vision_autocrop_threshold reads a stored 0 as 0) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c4ac83413's vision_section_panel_max_pages, whose test reads chat_api.py, which the lab holds at base (RC-216, rebase prompt L74); retires when the lab takes c4ac83413",
+        "register": [
+          "RC-247"
+        ]
+      },
+      "sha256": "0c8e43c2f4e4f00bb6a9d0ad60d0f3d0361d259022a73072ec25b5294007e7bb"
     },
     "rag/utils/vision_sparse.py": {
       "bytes": 6049,
@@ -4251,9 +4260,9 @@
       "sha256": "5bf04bfe7665202071384322d544ba7b430898583fac73729760215d7044baf5"
     },
     "scripts/backfill_vision_frames.py": {
-      "bytes": 20023,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "c2548fb692630ff99a5d51f747f1b0a510865664560107c5a2eba5a1600838cb"
+      "bytes": 22753,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "2f5e2932e7d910f41036426470d8ff0983135a04d3632f4a2f347c4ad2632dad"
     },
     "scripts/backfill_vision_page_sizes.py": {
       "bytes": 12054,
@@ -4261,9 +4270,9 @@
       "sha256": "e5961c8dc0643f16e1c8ad8056998b70c69a5fa2ec55da0f63a4f18abd88333f"
     },
     "scripts/backfill_vision_structural.py": {
-      "bytes": 47107,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "18f5412075334756324b6a4c67dba6ee85b9fc43aad059b3425e07190d5bab4d"
+      "bytes": 48862,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "754a49d79c94f9bd9f834a7802036300687e4295244f17e0a8c8f5f5a4efef8a"
     },
     "scripts/corpus_gap_probe.py": {
       "bytes": 11653,
@@ -4701,9 +4710,9 @@
       "sha256": "a2c3df01ec68afddbdf91e011bf4abd646a843e278f860383b017f8f8a3b59bc"
     },
     "test/unit_test/api/apps/services/test_dataset_api_service.py": {
-      "bytes": 63707,
-      "commit": "540a3fffb8bf78d22cc49b437f67566f003f54e0",
-      "sha256": "0f08fced07b368dfe8c18612c2d4639d1c43e62cdb38383ebb0ae7b0eee2874d"
+      "bytes": 63959,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "f44fda138d9a7603ac50063621b4fce7d3617fb859ea62a3c08057cd5a201fb7"
     },
     "test/unit_test/api/apps/services/test_dataset_api_service_create_language.py": {
       "bytes": 8281,
@@ -4775,10 +4784,15 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "fd72fcf56da67dc266c9c54fe16957692cc043fe3fafb83c6faa127bf6d5d1a8"
     },
+    "test/unit_test/api/apps/services/test_rc247_stage_guard.py": {
+      "bytes": 17114,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "7eed5856b638b1ec856b69185a1f53b7d2f948158c849956dcde652b0122c625"
+    },
     "test/unit_test/api/apps/services/test_settings_prodbug_fixes.py": {
-      "bytes": 22184,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "26e2cd209238cca4b3b69d85226d250a19db3e71e01bb1055a457c57bdeeba33"
+      "bytes": 22689,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "9c616693615fb08cf82b4405cea39bbbcab2ad5974109561b2103e1007db526f"
     },
     "test/unit_test/api/apps/services/test_structure_graph_common.py": {
       "bytes": 9191,
@@ -6782,9 +6796,9 @@
       "sha256": "d0876900e7c61047145e93dfccf7d2f294e6d6283e10aa17bda331fd756bf3f5"
     },
     "test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py": {
-      "bytes": 51699,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "762a5095962cf5412fffd96c083d76feca56b22420c3e506bc0631b6b8d4efcf"
+      "bytes": 51952,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "634f99b67e7135878c3eee12983351ce2c383b23cc55d8e59e7b34f26dc1b370"
     },
     "test/unit_test/rag/svr/test_cancel_settle.py": {
       "bytes": 5366,
@@ -6815,6 +6829,11 @@
       "bytes": 4555,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "32e673efec652f530b637850072e3d7b4ab10efd29ec40f948b9c7abd64fe5c4"
+    },
+    "test/unit_test/rag/svr/test_rc247_ingest_keys.py": {
+      "bytes": 14604,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "1eb95c832c9d5f5d0557e1974969d7fe9bfc4a039f586f5db811e8171b8cd05e"
     },
     "test/unit_test/rag/svr/test_structural_vision_ocr.py": {
       "bytes": 3111,
@@ -7128,9 +7147,9 @@
       "sha256": "8f6a8646d4f375a36ff7c538ce268affbeaaf4492ecb7264ced5e2ca360e4468"
     },
     "test/unit_test/rag/utils/test_qdrant_conn.py": {
-      "bytes": 79180,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "d19a9829771369863eea3567d290959809629a8571b078dd6597efaf5b7ac4aa"
+      "bytes": 79913,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "3df0bad1c20fe8fa44f0ebd944238a19672c64e80a1e9c5fca93a13cedd7208c"
     },
     "test/unit_test/rag/utils/test_qdrant_exists_filter.py": {
       "bytes": 3365,
@@ -7166,6 +7185,11 @@
       "bytes": 17921,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "b5d03ec752313ebf47938777e6ce82e2d84f6e6d5455fa9056557f0f2ea308ea"
+    },
+    "test/unit_test/rag/utils/test_rc247_query_vectors.py": {
+      "bytes": 12080,
+      "commit": "121177aa2037cf2910c8e11cfb31e91f95127d64",
+      "sha256": "1fda66fb5241e68f4ff3fc6feff46cf9752a31f70dd779db80949467653afab5"
     },
     "test/unit_test/rag/utils/test_s3_bucket_region.py": {
       "bytes": 5178,

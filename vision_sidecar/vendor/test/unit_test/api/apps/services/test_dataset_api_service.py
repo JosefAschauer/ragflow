@@ -146,8 +146,11 @@ def _load_dataset_api_service_module(monkeypatch):
     # from the real module rather than restated, so this stub cannot drift from
     # the surface it is standing in for.
     from rag.utils.vision_rag import VISION_PARSER_CONFIG_KEYS as _real_vision_keys
+    from rag.utils.vision_rag import vision_search_stages as _real_vision_search_stages
 
     fake_vision_rag.VISION_PARSER_CONFIG_KEYS = _real_vision_keys
+    # RC-247 (invariant 262): the store step's stages guard resolves stages like ingest does.
+    fake_vision_rag.vision_search_stages = _real_vision_search_stages
 
     fake_checkpoints = types.ModuleType("rag.graphrag.checkpoints")
     fake_checkpoints.advance_checkpoint_generation = lambda *_args, **_kwargs: 1

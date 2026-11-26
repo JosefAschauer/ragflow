@@ -120,6 +120,10 @@ class _Conn:
         self.client.set_payload(collection, payload=fields, points=[_SID(point_id)], wait=True)
         return {}
 
+    def collection_has_vision_global(self, collection):
+        # As QdrantConnection.collection_has_vision_global (RC-247): the schema, read on every call.
+        return "vision_global" in self.client.get_collection(collection).config.params.vectors
+
     def retrieve_vision_vectors(self, ids, collection):
         records = self.client.retrieve(collection, ids=[_SID(i) for i in ids], with_payload=True, with_vectors=["vision_late"])
         return {r.payload["id"]: {"vision_late": r.vector["vision_late"]} for r in records if "vision_late" in r.vector}
