@@ -4084,3 +4084,26 @@ Record: `audits/rc250_dialog_snapshot_20261123/` (enumeration, design, sol revie
   values the worker serves. Shared golden `vision_sidecar/testdata/answer_dialog_columns.json` (Go
   `TestDialogColumnsGolden`, Python `DialogColumnsTests`, lab runtime `DialogColumnsDecodeTests`).
 - Go and the sidecar change the frame key set together: deploy the Go binary and the sidecar in one step.
+
+## L81 — The six vision ingestion keys follow the dataset; stages is a collection-schema setting (register RC-247; fork invariant 262; 2026-11-26)
+
+Record: `audits/rc247_lab_port_20261126/` (plan, reviews, evidence).
+
+- Vendored: fork `121177aa2` blobs of `qdrant_conn.py`, `artifact_enrichment.py`, both vision backfill scripts and the
+  RC-247 pins; `vision_rag.py` and `dataset_api_service.py` carry only `7639b5cf2`'s hunks as lab changes
+  (`vision_rag.py` until the lab takes `c4ac83413` with its test).
+- Go `forksettings.visionParserConfigKeys` holds the six keys (`vision_use_toolkit`, `vision_pool_strategy`,
+  `vision_pool_max_rows`, `vision_autocrop`, `vision_autocrop_threshold`, `vision_search_stages`) like the fork's
+  `VISION_PARSER_CONFIG_KEYS`; the shared `fork_settings_golden.json` pins both sets. Ingest needs no Go overlay: the
+  task's `kb_parser_config` is the profile, and the sidecar overlays with the vendored set.
+- `planForkVisionSteps`: on an effective-stages raise to 3 with vision on, the owner's per-dataset collection is read
+  with `VisionCollectionState` (exact whole-collection count): read error refuse, absent allow, `vision_global` allow,
+  empty drop, points refuse. The empty-dataset drop uses the same whole-collection count. Keep both on any change of
+  the settings route; the stage raise is part of the locked re-plan equality.
+- Gateway S23s (`checkSplitStage1`): exactly the fork's split stage 1 (cascade `must:[base, has_vector]`, plain
+  `must:[base] must_not:[has_vector]`, equal bases, the final query on both branches, equal stage-1 limits, global limit
+  ≥ it); the single-cascade S23 is refused. Shared golden `internal/forkquery/testdata/rc247_stages3_requests.json`
+  (Go `TestStagesThree*`, sidecar `StagesThreeTests`). Re-record it when the fork changes `_query_points_multivector`.
+- Vision queries are counted per shape (`vision_query_<shape>`).
+- The new sidecar and the old gateway refuse each other's 3-stage query: deploy the binary and the sidecar in one step
+  with the app services stopped (the sidecar mount is live and workers respawn from it).

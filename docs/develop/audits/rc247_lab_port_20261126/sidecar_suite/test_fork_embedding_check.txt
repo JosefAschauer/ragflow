@@ -1,0 +1,37 @@
+test_the_copy_is_the_vendored_statements (test_fork_embedding_check.CopyDriftTests.test_the_copy_is_the_vendored_statements) ... ok
+test_the_vendored_function_is_the_reviewed_one (test_fork_embedding_check.CopyDriftTests.test_the_vendored_function_is_the_reviewed_one) ... ok
+test_the_copy_answers_every_case_as_the_fork (test_fork_embedding_check.GoldenTests.test_the_copy_answers_every_case_as_the_fork) ... WARNING:root:check_embedding: dataset=kb-golden not_effective avg_cos_sim=0.0 valid=2
+WARNING:root:check_embedding: dataset=kb-golden no comparable chunks
+WARNING:root:check_embedding: dataset=kb-golden no comparable chunks
+WARNING:root:check_embedding: dataset=kb-golden not_effective avg_cos_sim=0.899999 valid=1
+ok
+test_the_edge_case_sits_on_the_edge (test_fork_embedding_check.GoldenTests.test_the_edge_case_sits_on_the_edge) ... ok
+test_the_generator_prints_the_committed_golden (test_fork_embedding_check.GoldenTests.test_the_generator_prints_the_committed_golden) ... FAIL
+test_the_golden_is_generated_from_the_vendored_file (test_fork_embedding_check.GoldenTests.test_the_golden_is_generated_from_the_vendored_file) ... FAIL
+
+======================================================================
+FAIL: test_the_generator_prints_the_committed_golden (test_fork_embedding_check.GoldenTests.test_the_generator_prints_the_committed_golden)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_embedding_check.py", line 109, in test_the_generator_prints_the_committed_golden
+    self.assertEqual(json.loads(done.stdout), self.golden)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'cas[12070 chars]6': 'eedc2c406d3b1d2fde99a1e1f93d36273486b8923[20 chars]ec0'} != {'cas[12070 chars]6': 'ae207af3a1b47cb61825145afb5c31950e0bdcf54[20 chars]1c2'}
+Diff is 26783 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_the_golden_is_generated_from_the_vendored_file (test_fork_embedding_check.GoldenTests.test_the_golden_is_generated_from_the_vendored_file)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_fork_embedding_check.py", line 87, in test_the_golden_is_generated_from_the_vendored_file
+    self.assertEqual(self.golden["source_sha256"], hashlib.sha256(SOURCE.read_bytes()).hexdigest())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'ae207af3a1b47cb61825145afb5c31950e0bdcf54953aafebc823ab378c171c2' != 'eedc2c406d3b1d2fde99a1e1f93d36273486b89237cf053fc20a77b870bccec0'
+- ae207af3a1b47cb61825145afb5c31950e0bdcf54953aafebc823ab378c171c2
++ eedc2c406d3b1d2fde99a1e1f93d36273486b89237cf053fc20a77b870bccec0
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.554s
+
+FAILED (failures=2)

@@ -1,0 +1,50 @@
+test_a_decorated_helper_is_drift (test_canonical_validate.ExtractionTests.test_a_decorated_helper_is_drift)
+The digest starts at the first decorator: a re-vendor that decorates a pinned helper is drift (the worker ... ok
+test_extraction_is_pinned (test_canonical_validate.ExtractionTests.test_extraction_is_pinned) ... ok
+test_normaliser_digest_equals_the_golden (test_canonical_validate.ExtractionTests.test_normaliser_digest_equals_the_golden) ... ok
+test_route_bindings_are_pinned (test_canonical_validate.ExtractionTests.test_route_bindings_are_pinned)
+review_f_b_fix.md finding 3: a re-vendor that re-points or rebinds a name the routes resolve and the worker ... ok
+test_route_functions_are_pinned (test_canonical_validate.ExtractionTests.test_route_functions_are_pinned)
+Each route function is pinned whole: a statement inserted where no pinned text sat before (the ownership ... ok
+test_bounds_equal_the_go_client (test_canonical_validate.FrameTests.test_bounds_equal_the_go_client)
+validate.MaxBody, MaxContentType, MaxDatasetID (TestBodyBoundFitsTheFrame pins the same numbers): a body of ... ok
+test_request_frame (test_canonical_validate.FrameTests.test_request_frame) ... ok
+test_start_frame (test_canonical_validate.FrameTests.test_start_frame) ... ok
+test_invalid_start_frame_is_fatal (test_canonical_validate.ProtocolTests.test_invalid_start_frame_is_fatal) ... ok
+test_isolation_of_validate_mode (test_canonical_validate.ProtocolTests.test_isolation_of_validate_mode) ... ok
+test_other_dependency_versions_refuse_to_start (test_canonical_validate.ProtocolTests.test_other_dependency_versions_refuse_to_start) ... ok
+test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean (test_canonical_validate.ProtocolTests.test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean) ... ok
+test_body_decoding (test_canonical_validate.ValidateWorkerTests.test_body_decoding) ... ok
+test_create_full_dump_with_aliases_and_defaults (test_canonical_validate.ValidateWorkerTests.test_create_full_dump_with_aliases_and_defaults)
+dataset_api.py:149-158: every field default is filled; parser_config holds only the sent keys (F-SET-15), ... ok
+test_document_body_and_model (test_canonical_validate.ValidateWorkerTests.test_document_body_and_model) ... ok
+test_document_body_decoding (test_canonical_validate.ValidateWorkerTests.test_document_body_decoding) ... ok
+test_document_form_limits_are_the_forks (test_canonical_validate.ValidateWorkerTests.test_document_form_limits_are_the_forks)
+The fork app's Quart limits (MAX_FORM_PARTS 1000, MAX_FORM_MEMORY_SIZE 500 000): over them the form parser ... ok
+test_document_messages (test_canonical_validate.ValidateWorkerTests.test_document_messages) ... ok
+test_document_normaliser_equals_the_golden (test_canonical_validate.ValidateWorkerTests.test_document_normaliser_equals_the_golden) ... ok
+test_exceptions_the_route_does_not_catch (test_canonical_validate.ValidateWorkerTests.test_exceptions_the_route_does_not_catch)
+Reach the fork's app error handler (code 100, repr): answered as error frames. ... ok
+test_ext_envelope_travels_as_validated (test_canonical_validate.ValidateWorkerTests.test_ext_envelope_travels_as_validated)
+The dump's ext is answered beside the dump, unfiltered: Go applies the fork's _dataset_ext_fields ... ok
+test_golden_validated_flags (test_canonical_validate.ValidateWorkerTests.test_golden_validated_flags)
+`validated: false` marks exactly the golden route inputs the fork's request models refuse; through the ... ok
+test_lone_surrogate_is_a_boundary (test_canonical_validate.ValidateWorkerTests.test_lone_surrogate_is_a_boundary)
+json.loads admits a lone surrogate ("\ud800"); UTF-8 cannot carry it, so an answer holding it is refused ... ok
+test_non_finite_number_is_a_boundary (test_canonical_validate.ValidateWorkerTests.test_non_finite_number_is_a_boundary)
+json.loads admits NaN; a result carrying it cannot cross a JSON frame: refused by name. ... ok
+test_ready_frame (test_canonical_validate.ValidateWorkerTests.test_ready_frame) ... ok
+test_request_frame_failure_is_a_boundary (test_canonical_validate.ValidateWorkerTests.test_request_frame_failure_is_a_boundary) ... ok
+test_strict_types_see_the_raw_bytes (test_canonical_validate.ValidateWorkerTests.test_strict_types_see_the_raw_bytes)
+F9: the raw body is decoded in Python, so 512.0 is a float the strict model refuses. ... ok
+test_the_request_model_types_the_ext_envelope (test_canonical_validate.ValidateWorkerTests.test_the_request_model_types_the_ext_envelope) ... ok
+test_update_partial_dump (test_canonical_validate.ValidateWorkerTests.test_update_partial_dump) ... ok
+test_update_path_id (test_canonical_validate.ValidateWorkerTests.test_update_path_id)
+F8: the path id is injected over the body's, validated, and stripped from the dump. ... ok
+test_vision_selection_is_checked_on_create_only (test_canonical_validate.ValidateWorkerTests.test_vision_selection_is_checked_on_create_only)
+F-SET-3: CreateDatasetReq checks the vision selection; an update's partial config is checked by Go on the ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 23.050s
+
+OK

@@ -1,0 +1,13 @@
+Usage: /x --api [OPTIONS]
+
+RAGFlow API Server
+
+Options:
+  --port int     		Server port (overrides config file)
+  -f --config string	Path to configuration file
+  -v, --version 	 	Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile          		Enable pprof server
+  -h, --help       	  	Show this help message and exit
+
+MCP settings: service_conf.yaml mcp section or RAGFLOW_MCP_* environment variables.
