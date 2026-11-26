@@ -1,8 +1,29 @@
 import { MessageType } from '@/constants/chat';
 import { IAnswer, IMessage } from '@/interfaces/database/chat';
+import { CompletionChunk } from '@/services/chat-completion-stream';
 import { buildMessageUuid } from '@/utils/chat';
 import { omit } from 'lodash';
 import { PrologueMessageIdPrefix } from './constants';
+
+/**
+ * Coalesces a streamed chunk into the chunks buffered within one flush
+ * interval. Fields merge newest-wins, except `audio_binary` (fork, RC-249):
+ * each chunk's audio is its own spoken segment, hex-encoded the way the
+ * backend already joins per-sentence audio, so the segments within one window
+ * are concatenated in arrival order, and a chunk without audio (the final
+ * carries `audio_binary: null`) never erases a buffered segment. The buffer
+ * resets on each flush, so a segment is handed to the player exactly once.
+ */
+export function mergePendingChunk(
+  pending: CompletionChunk | undefined,
+  chunk: CompletionChunk,
+): CompletionChunk {
+  if (!pending) return chunk;
+  const audio = (pending.audio_binary || '') + (chunk.audio_binary || '');
+  return audio
+    ? { ...pending, ...chunk, audio_binary: audio }
+    : { ...pending, ...chunk };
+}
 
 /** Builds the assistant message that replaces the trailing placeholder. */
 export function buildAssistantMessageFromAnswer(answer: IAnswer): IMessage {
