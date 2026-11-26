@@ -4853,9 +4853,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     configured in the lab) not checked.
   - Fix direction: merge `audio_binary` explicitly (keep or queue a non-null audio instead of overwriting it with
     null), with a pin that streams a delta with audio followed by a null-audio final inside one interval.
-  - Production status: open, **fix decided** (operator 2026-11-23, prod handover `382cda776`): fix in `run-stream.ts`
-    (a null `audio_binary` must not overwrite a delta's audio), with a pin and a web build. Prod order: after RC-247.
-    Lab: open; port prod's fix (lab `run-stream.ts:97`), with the pin and a lab web build.
+  - Production status: **fixed and deployed** in fork `6c30804bc` (invariant 263; `mergePendingChunk` in
+    `chat-stream/utils.ts`, pins `run-stream-audio.test.ts` 8 cells, 5 mutants killed), live in ragflow_test through a
+    `web/dist` rebuild 2026-11-26 (gate EXIT=0; reported by the ragflow_p1 session).
+  - Lab: **fixed and deployed** 2026-11-26 (record `audits/rc249_lab_port_20261126/README.md`, rebase prompt L82):
+    the fork's two source hunks, merge `39eb53552`, web `dist-39eb53552` (rollback `dist-554587c6a`). The pin file is
+    the fork's plus two cells from the lab sol r1 review (a time-closed window, a final's audio appended; mutants M6,
+    M7 survive the fork's 8 cells), offered to prod. No live spoken answer: RC-276 drops delta audio on the Go stream.
 - **RC-250 (lab only, pre-existing, Low, candidate: the fork-chat refusals are checked on Go's dialog snapshot, and
   the sidecar re-reads the dialog; found 2026-11-23 by the lab sol r1 review of the RC-242 vendor, F1):**
   - Where: Go `forkRefusals` (`internal/service/chat_fork.go:351` for `tts`, the other `prompt_config` refusals

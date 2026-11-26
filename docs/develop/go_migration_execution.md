@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-26: RC-249 ported from fork `6c30804bc` (invariant 263); web `dist-39eb53552`
+
+Record `audits/rc249_lab_port_20261126/README.md`, rebase prompt L82. Branch `lab/rc249-port` (`2c7668aa3`,
+`178b6d225`), merged as `39eb53552`.
+
+- **Unit:** `mergePendingChunk` (fork-equal) replaces the flush buffer's object spread in `run-stream.ts`; a window's
+  `audio_binary` segments are concatenated, a null/empty/absent audio never erases one. Pin file = the fork's (lab
+  driver takes `question`) plus two review cells.
+- **Gates:** pins 10/10; mutants M1-M7 killed; full web Jest 232/232 suites, 1819 tests; oxfmt clean; tsc 61
+  pre-existing, 0 touched. Review sol r1 SHIP WITH FIXES (F1, F2 cells applied; F3 → RC-276).
+- **Deploy:** `current` → `dist-39eb53552` (rollback `dist-554587c6a`), web container recreated; `/` 200, API 200,
+  missing asset 404, served chunk carries the fix, log 0 errors. No live spoken answer (RC-276).
+- **Register:** RC-249 fixed and deployed in prod and lab; new RC-275 (fork + lab web `useSpeech`, from prod) and
+  RC-276 (lab Go stream drops delta TTS audio, upstream code).
+
 ## 2026-11-26: RC-247 ported from fork `7639b5cf2` + `121177aa2` (invariant 262); Go binary `475d3e53`
 
 Record `audits/rc247_lab_port_20261126/README.md` (plan FINAL r2), rebase prompt L81. Branch `lab/rc247-port` (units
