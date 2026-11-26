@@ -126,6 +126,25 @@ describe('runChatCompletionStream audio within one flush window (RC-249)', () =>
     expect(audios).toEqual(['aa11', null, null]);
   });
 
+  it('keeps buffered audio when a later non-final chunk closes the window by time', async () => {
+    const { audios } = await run([
+      opener,
+      { at: 1010, chunk: delta('a', 'aa11') },
+      { at: 2000, chunk: delta('b', null) },
+      { at: 3000, chunk: final(null) },
+    ]);
+    expect(audios).toEqual([undefined, 'aa11', null]);
+  });
+
+  it('appends a final audio to the audio already buffered in its window', async () => {
+    const { audios } = await run([
+      opener,
+      { at: 1000, chunk: delta('a', 'aa11') },
+      { at: 1000, chunk: final('ff00') },
+    ]);
+    expect(audios).toEqual([undefined, 'aa11ff00']);
+  });
+
   it('delivers buffered audio on abort through the finally flush', async () => {
     const { audios, result } = await run([
       opener,

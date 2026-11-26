@@ -4107,3 +4107,13 @@ Record: `audits/rc247_lab_port_20261126/` (plan, reviews, evidence).
 - Vision queries are counted per shape (`vision_query_<shape>`).
 - The new sidecar and the old gateway refuse each other's 3-stage query: deploy the binary and the sidecar in one step
   with the app services stopped (the sidecar mount is live and workers respawn from it).
+
+## L82 — The chat stream's flush buffer keeps every chunk's audio (register RC-249; fork invariant 263; 2026-11-26)
+
+Record: `audits/rc249_lab_port_20261126/` (evidence, review).
+
+- `web/src/pages/next-chats/chat-stream/run-stream.ts` coalesces a flush window's chunks with `mergePendingChunk`
+  (`chat-stream/utils.ts`), never with a plain object spread: newest-wins for every field except `audio_binary`, whose
+  non-empty segments are concatenated in arrival order; a null, empty or absent audio never erases a buffered one.
+- Keep it on any upstream change of the stream driver or of `CompletionChunk`. Pins:
+  `chat-stream/__tests__/run-stream-audio.test.ts` (the fork's file; the lab driver takes `question`, not `messages`).
