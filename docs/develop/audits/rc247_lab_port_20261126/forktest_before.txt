@@ -1,0 +1,1217 @@
+collected 5 test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py
+collected 2 test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py
+collected 47 test/unit_test/api/apps/services/test_dataset_api_service.py
+collected 7 test/unit_test/api/apps/services/test_delete_skill_inv213.py
+collected 28 test/unit_test/api/apps/services/test_settings_prodbug_fixes.py
+collected 3 test/unit_test/api/db/services/test_doc_metadata_service_pagination.py
+collected 13 test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py
+collected 12 test/unit_test/api/db/services/test_document_service_purge.py
+collected 16 test/unit_test/api/db/services/test_llm_service_shared_runtime.py
+collected 39 test/unit_test/api/db/services/test_structure_task_anchor_inv230.py
+collected 17 test/unit_test/api/db/test_gaussdb_adaptation_points.py
+collected 42 test/unit_test/api/db/test_gaussdb_peewee.py
+collected 3 test/unit_test/api/db/test_model_reference_schema_migration.py
+collected 11 test/unit_test/api/db/test_oceanbase_peewee.py
+collected 10 test/unit_test/api/test_retrieval_warmup.py
+collected 9 test/unit_test/api/utils/test_api_utils_parser_config.py
+collected 4 test/unit_test/common/test_data_source_factory.py
+collected 11 test/unit_test/common/test_delete_query_construction.py
+collected 88 test/unit_test/common/test_doc_store_delete_inv225_226.py
+collected 47 test/unit_test/common/test_infinity_condition.py
+collected 20 test/unit_test/common/test_settings_queue.py
+collected 2 test/unit_test/common/test_settings_torch_check.py
+collected 14 test/unit_test/memory/utils/test_infinity_memory_maintenance.py
+collected 20 test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py
+collected 3 test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py
+collected 19 test/unit_test/rag/app/test_table_chunk_column_roles.py
+collected 25 test/unit_test/rag/flow/test_prodbug_email_extractor.py
+collected 16 test/unit_test/rag/nlp/test_group_collapse.py
+collected 9 test/unit_test/rag/nlp/test_ingest_prodbug_rag.py
+collected 22 test/unit_test/rag/nlp/test_query_prodbug_fixes.py
+collected 8 test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py
+collected 13 test/unit_test/rag/nlp/test_rerank_image_refusal.py
+collected 6 test/unit_test/rag/nlp/test_search_rerank.py
+collected 8 test/unit_test/rag/nlp/test_tokenizer_language_context.py
+collected 160 test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py
+collected 6 test/unit_test/rag/svr/task_executor_refactor/test_chunk_checkpoint_inv170.py
+collected 12 test/unit_test/rag/svr/task_executor_refactor/test_delete_before_insert_inv213.py
+collected 5 test/unit_test/rag/svr/task_executor_refactor/test_enrichment_progress_lease_inv215.py
+collected 27 test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py
+collected 27 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py
+collected 92 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py
+collected 22 test/unit_test/rag/svr/task_executor_refactor/test_skill_paths_inv228.py
+collected 30 test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py
+collected 6 test/unit_test/rag/svr/task_executor_refactor/test_task_handler_embedding_model.py
+collected 7 test/unit_test/rag/svr/task_executor_refactor/test_task_raptor_utils.py
+collected 16 test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py
+collected 8 test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py
+collected 74 test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py
+collected 3 test/unit_test/rag/svr/test_gaussdb_table_column_roles_helpers.py
+collected 6 test/unit_test/rag/test_search_fusion_weight.py
+collected 28 test/unit_test/rag/test_structure_rows_excluded_inv229.py
+collected 35 test/unit_test/rag/test_visual_graph.py
+collected 34 test/unit_test/rag/test_visual_graph_refresh.py
+collected 3 test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py
+collected 25 test/unit_test/rag/utils/test_doc_store_replace_inv228.py
+collected 10 test/unit_test/rag/utils/test_infinity_conn_helpers.py
+collected 4 test/unit_test/rag/utils/test_minio_conn_get_miss.py
+collected 52 test/unit_test/rag/utils/test_prodbug_text_vectors_store.py
+collected 21 test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py
+collected 56 test/unit_test/rag/utils/test_qdrant_conn.py
+collected 6 test/unit_test/rag/utils/test_qdrant_exists_filter.py
+collected 6 test/unit_test/rag/utils/test_qdrant_kg_checkpoint_vector.py
+collected 16 test/unit_test/rag/utils/test_qdrant_set_payload_fields.py
+collected 15 test/unit_test/rag/utils/test_s3_bucket_region.py
+collected 4 test/unit_test/rag/utils/test_s3_conn.py
+collected 11 test/unit_test/rag/utils/test_s3_remove_bucket.py
+collected 7 test/unit_test/rag/utils/test_storage_inventory.py
+collected 2 test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py
+collected 1 test/unit_test/rag/utils/test_structure_key_sort_es_inv230.py
+collected 95 test/unit_test/rag/utils/test_vectorless_rows_inv228.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1531 items
+
+test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py . [  0%]
+....                                                                     [  0%]
+test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py . [  0%]
+.                                                                        [  0%]
+test/unit_test/api/apps/services/test_dataset_api_service.py ........... [  1%]
+....................................                                     [  3%]
+test/unit_test/api/apps/services/test_delete_skill_inv213.py .......     [  3%]
+test/unit_test/api/apps/services/test_settings_prodbug_fixes.py ........ [  4%]
+..............FFF...                                                     [  5%]
+test/unit_test/api/db/services/test_doc_metadata_service_pagination.py . [  5%]
+..                                                                       [  6%]
+test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py . [  6%]
+............                                                             [  6%]
+test/unit_test/api/db/services/test_document_service_purge.py .......... [  7%]
+..                                                                       [  7%]
+test/unit_test/api/db/services/test_llm_service_shared_runtime.py ...... [  8%]
+..........                                                               [  8%]
+test/unit_test/api/db/services/test_structure_task_anchor_inv230.py .... [  8%]
+...................................                                      [ 11%]
+test/unit_test/api/db/test_gaussdb_adaptation_points.py ..............FF [ 12%]
+F                                                                        [ 12%]
+test/unit_test/api/db/test_gaussdb_peewee.py ........................... [ 14%]
+...............                                                          [ 15%]
+test/unit_test/api/db/test_model_reference_schema_migration.py ...       [ 15%]
+test/unit_test/api/db/test_oceanbase_peewee.py ...........               [ 16%]
+test/unit_test/api/test_retrieval_warmup.py F.........                   [ 16%]
+test/unit_test/api/utils/test_api_utils_parser_config.py .........       [ 17%]
+test/unit_test/common/test_data_source_factory.py ....                   [ 17%]
+test/unit_test/common/test_delete_query_construction.py ...........      [ 18%]
+test/unit_test/common/test_doc_store_delete_inv225_226.py .............. [ 19%]
+........................................................................ [ 23%]
+..                                                                       [ 23%]
+test/unit_test/common/test_infinity_condition.py ....................... [ 25%]
+........................                                                 [ 27%]
+test/unit_test/common/test_settings_queue.py ....................        [ 28%]
+test/unit_test/common/test_settings_torch_check.py ..                    [ 28%]
+test/unit_test/memory/utils/test_infinity_memory_maintenance.py ........ [ 29%]
+......                                                                   [ 29%]
+test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py . [ 29%]
+...................                                                      [ 30%]
+test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py ...      [ 30%]
+test/unit_test/rag/app/test_table_chunk_column_roles.py ................ [ 31%]
+...                                                                      [ 32%]
+test/unit_test/rag/flow/test_prodbug_email_extractor.py ................ [ 33%]
+.........                                                                [ 33%]
+test/unit_test/rag/nlp/test_group_collapse.py ................           [ 34%]
+test/unit_test/rag/nlp/test_ingest_prodbug_rag.py .........              [ 35%]
+test/unit_test/rag/nlp/test_query_prodbug_fixes.py ..................... [ 36%]
+.                                                                        [ 36%]
+test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py ........    [ 37%]
+test/unit_test/rag/nlp/test_rerank_image_refusal.py .............        [ 38%]
+test/unit_test/rag/nlp/test_search_rerank.py ......                      [ 38%]
+test/unit_test/rag/nlp/test_tokenizer_language_context.py ........       [ 39%]
+test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py . [ 39%]
+........................................................................ [ 43%]
+........................................................................ [ 48%]
+...............                                                          [ 49%]
+test/unit_test/rag/svr/task_executor_refactor/test_chunk_checkpoint_inv170.py . [ 49%]
+.....                                                                    [ 49%]
+test/unit_test/rag/svr/task_executor_refactor/test_delete_before_insert_inv213.py . [ 50%]
+...........                                                              [ 50%]
+test/unit_test/rag/svr/task_executor_refactor/test_enrichment_progress_lease_inv215.py . [ 50%]
+....                                                                     [ 51%]
+test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py . [ 51%]
+........................F.                                               [ 52%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_dataflow_vectors.py . [ 52%]
+..........................                                               [ 54%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py . [ 54%]
+........................................................................ [ 59%]
+...................                                                      [ 60%]
+test/unit_test/rag/svr/task_executor_refactor/test_skill_paths_inv228.py . [ 60%]
+.....................                                                    [ 62%]
+test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py ..... [ 62%]
+.........................                                                [ 64%]
+test/unit_test/rag/svr/task_executor_refactor/test_task_handler_embedding_model.py . [ 64%]
+.....                                                                    [ 64%]
+test/unit_test/rag/svr/task_executor_refactor/test_task_raptor_utils.py . [ 64%]
+......                                                                   [ 64%]
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv171.py . [ 64%]
+...............                                                          [ 65%]
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py . [ 65%]
+...FF..                                                                  [ 66%]
+test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py ....... [ 66%]
+...................................................................      [ 71%]
+test/unit_test/rag/svr/test_gaussdb_table_column_roles_helpers.py ...    [ 71%]
+test/unit_test/rag/test_search_fusion_weight.py ......                   [ 71%]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py ............FF [ 72%]
+FFFFF.......F.                                                           [ 73%]
+test/unit_test/rag/test_visual_graph.py ..........................FF.... [ 75%]
+...                                                                      [ 75%]
+test/unit_test/rag/test_visual_graph_refresh.py .FFFFF...FFFFFF.F....... [ 77%]
+..F.......                                                               [ 78%]
+test/unit_test/rag/utils/test_bookkeeping_insert_results_inv198.py ...   [ 78%]
+test/unit_test/rag/utils/test_doc_store_replace_inv228.py .............. [ 79%]
+...........                                                              [ 80%]
+test/unit_test/rag/utils/test_infinity_conn_helpers.py ..........        [ 80%]
+test/unit_test/rag/utils/test_minio_conn_get_miss.py ....                [ 80%]
+test/unit_test/rag/utils/test_prodbug_text_vectors_store.py ............ [ 81%]
+........................................                                 [ 84%]
+test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py ............... [ 85%]
+......                                                                   [ 85%]
+test/unit_test/rag/utils/test_qdrant_conn.py ........................... [ 87%]
+.............................                                            [ 89%]
+test/unit_test/rag/utils/test_qdrant_exists_filter.py ......             [ 89%]
+test/unit_test/rag/utils/test_qdrant_kg_checkpoint_vector.py ......      [ 90%]
+test/unit_test/rag/utils/test_qdrant_set_payload_fields.py ............. [ 90%]
+...                                                                      [ 91%]
+test/unit_test/rag/utils/test_s3_bucket_region.py ...............        [ 92%]
+test/unit_test/rag/utils/test_s3_conn.py ....                            [ 92%]
+test/unit_test/rag/utils/test_s3_remove_bucket.py ...........            [ 93%]
+test/unit_test/rag/utils/test_storage_inventory.py .......               [ 93%]
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py FF   [ 93%]
+test/unit_test/rag/utils/test_structure_key_sort_es_inv230.py .          [ 93%]
+test/unit_test/rag/utils/test_vectorless_rows_inv228.py ................ [ 94%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+
+=================================== FAILURES ===================================
+________________________ test_document_ext_is_flattened ________________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/apps/services/test_settings_prodbug_fixes.py:386: in test_document_ext_is_flattened
+    from api.apps.services.document_api_service import merge_document_parser_config
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+________________ test_chunk_method_change_keeps_stored_settings ________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/apps/services/test_settings_prodbug_fixes.py:397: in test_chunk_method_change_keeps_stored_settings
+    from api.apps.services import document_api_service as das
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+___________________ test_a_refused_reparse_writes_no_config ____________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/api/apps/services/test_settings_prodbug_fixes.py:414: in test_a_refused_reparse_writes_no_config
+    from api.apps.restful_apis import document_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+__________ test_docker_config_files_expose_gaussdb_metadata_settings ___________
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:351: in test_docker_config_files_expose_gaussdb_metadata_settings
+    env_text = read_repo_file("docker/.env")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:19: in read_repo_file
+    return (REPO_ROOT / path).read_text()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/docker/.env'
+____ test_docker_compose_metadata_profile_does_not_force_mysql_for_gaussdb _____
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:366: in test_docker_compose_metadata_profile_does_not_force_mysql_for_gaussdb
+    env_text = read_repo_file("docker/.env")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:19: in read_repo_file
+    return (REPO_ROOT / path).read_text()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/docker/.env'
+_________ test_docker_launch_scripts_skip_mysql_migration_for_gaussdb __________
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:388: in test_docker_launch_scripts_skip_mysql_migration_for_gaussdb
+    entrypoint = read_repo_file("docker/entrypoint.sh")
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/api/db/test_gaussdb_adaptation_points.py:19: in read_repo_file
+    return (REPO_ROOT / path).read_text()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/docker/entrypoint.sh'
+______________ test_the_models_to_warm_are_read_from_the_datasets ______________
+test/unit_test/api/test_retrieval_warmup.py:25: in test_the_models_to_warm_are_read_from_the_datasets
+    assert retrieval_warmup._declared_sparse_models() == {
+E   AssertionError: assert set() == {('fastembed'...-distilbert')}
+E     
+E     Extra items in the right set:
+E     ('sentence_transformers', 'naver/splade-v3-distilbert')
+E     ('fastembed', 'prithivida/Splade_PP_en_v1')
+E     Use -v to get more diff
+________________ test_the_document_toggle_excludes_parent_rows _________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py:449: in test_the_document_toggle_excludes_parent_rows
+    from api.apps.services.document_api_service import DOCUMENT_TOGGLE_EXCLUDED_FIELDS
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_______________ test_chunk_api_create_encodes_the_canonical_row ________________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:177: in test_chunk_api_create_encodes_the_canonical_row
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+____ test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update _____
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py:186: in test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+    from api.apps.restful_apis import chunk_api
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+___ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant] ___
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______ test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:314: in test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+    condition = _wipe_condition(monkeypatch, "infinity")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______________ test_explicit_kind_wipe_gets_no_compile_exclusion _______________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:321: in test_explicit_kind_wipe_gets_no_compile_exclusion
+    condition = _wipe_condition(monkeypatch, "qdrant", knowledge_graph_kwd=["entity", "relation"], scope_kwd=["dataset"])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:327: in test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+    condition = _wipe_condition(monkeypatch, "qdrant")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______ test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:335: in test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+    condition = _wipe_condition(monkeypatch, "qdrant", knowledge_graph_kwd=["entity", "relation"], scope_kwd=["dataset"])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+__________ test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion __________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:385: in test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+    condition = _wipe_condition(monkeypatch, "oceanbase")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+________________ test_a_second_build_on_the_same_kb_is_refused _________________
+test/unit_test/rag/test_visual_graph.py:823: in test_a_second_build_on_the_same_kb_is_refused
+    asyncio.run(_both())
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph.py:813: in _both
+    async with visual_graph._kb_build_lock("kb-contended"):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+______________________ test_a_different_kb_is_not_blocked ______________________
+test/unit_test/rag/test_visual_graph.py:837: in test_a_different_kb_is_not_blocked
+    asyncio.run(_two_kbs())
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph.py:833: in _two_kbs
+    async with visual_graph._kb_build_lock("kb-a"):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+___ test_only_the_shared_space_rail_is_replaced_and_everything_else_survives ___
+test/unit_test/rag/test_visual_graph_refresh.py:352: in test_only_the_shared_space_rail_is_replaced_and_everything_else_survives
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_____ test_a_grounding_edge_is_preserved_and_its_pair_is_never_overwritten _____
+test/unit_test/rag/test_visual_graph_refresh.py:386: in test_a_grounding_edge_is_preserved_and_its_pair_is_never_overwritten
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+____________ test_an_unreadable_provenance_is_preserved_and_counted ____________
+test/unit_test/rag/test_visual_graph_refresh.py:402: in test_an_unreadable_provenance_is_preserved_and_counted
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+___ test_only_moved_rank_flt_values_are_rewritten_and_nothing_is_re_embedded ___
+test/unit_test/rag/test_visual_graph_refresh.py:413: in test_only_moved_rank_flt_values_are_rewritten_and_nothing_is_re_embedded
+    result = await _refresh(embedding_model=embedder)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_ test_alignment_edges_to_figures_the_graph_does_not_hold_are_dropped_and_counted _
+test/unit_test/rag/test_visual_graph_refresh.py:444: in test_alignment_edges_to_figures_the_graph_does_not_hold_are_dropped_and_counted
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_____________ test_a_store_that_lost_rows_is_not_a_refreshed_rail ______________
+test/unit_test/rag/test_visual_graph_refresh.py:504: in test_a_store_that_lost_rows_is_not_a_refreshed_rail
+    await _refresh()
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+__________ test_a_rail_that_did_not_come_out_as_written_fails_closed ___________
+test/unit_test/rag/test_visual_graph_refresh.py:520: in test_a_rail_that_did_not_come_out_as_written_fails_closed
+    await _refresh()
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_________________ test_damaging_a_preserved_edge_fails_closed __________________
+test/unit_test/rag/test_visual_graph_refresh.py:541: in test_damaging_a_preserved_edge_fails_closed
+    await _refresh()
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_____ test_a_failed_rank_rewrite_aborts_instead_of_leaving_a_stale_ranking _____
+test/unit_test/rag/test_visual_graph_refresh.py:550: in test_a_failed_rank_rewrite_aborts_instead_of_leaving_a_stale_ranking
+    await _refresh()
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+___________ test_a_rank_rewrite_that_silently_did_nothing_is_caught ____________
+test/unit_test/rag/test_visual_graph_refresh.py:563: in test_a_rank_rewrite_that_silently_did_nothing_is_caught
+    await _refresh()
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_____ test_a_pair_that_became_grounding_while_alignment_ran_is_not_deleted _____
+test/unit_test/rag/test_visual_graph_refresh.py:594: in test_a_pair_that_became_grounding_while_alignment_ran_is_not_deleted
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_____ test_an_alignment_that_found_no_mutual_pair_still_replaces_the_rail ______
+test/unit_test/rag/test_visual_graph_refresh.py:627: in test_an_alignment_that_found_no_mutual_pair_still_replaces_the_rail
+    result = await _refresh()
+             ^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_________ test_a_refresh_reports_degraded_entities_instead_of_refusing _________
+test/unit_test/rag/test_visual_graph_refresh.py:1135: in test_a_refresh_reports_degraded_entities_instead_of_refusing
+    result = await _refresh(callback=lambda fraction, message: reported.append(message))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_visual_graph_refresh.py:340: in _refresh
+    return await visual_graph.refresh_depicted_in_for_kb(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:2617: in refresh_depicted_in_for_kb
+    async with _kb_build_lock(kb_id) as build_lock:
+               ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/contextlib.py:214: in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+rag/visual_graph.py:1777: in _kb_build_lock
+    lock = RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:145: in __init__
+    self.register_scripts()
+/lab-python/lib/python3.13/site-packages/valkey/lock.py:151: in register_scripts
+    cls.lua_release = client.register_script(cls.LUA_RELEASE_SCRIPT)
+                      ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'register_script'
+_ test_a_parse_merges_in_document_scope_and_makes_no_w4_call[dataset-merge-template] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py:55: in test_a_parse_merges_in_document_scope_and_makes_no_w4_call
+    asyncio.run(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/advanced_rag/knowlege_compile/runner.py:310: in run_structure_compile_over_batches
+    from api.apps.restful_apis.chunk_api import _compilation_template_kind
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+___ test_a_parse_merges_in_document_scope_and_makes_no_w4_call[doc-template] ___
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py:55: in test_a_parse_merges_in_document_scope_and_makes_no_w4_call
+    asyncio.run(
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:195: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py:725: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+rag/advanced_rag/knowlege_compile/runner.py:310: in run_structure_compile_over_batches
+    from api.apps.restful_apis.chunk_api import _compilation_template_kind
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_document_ext_is_flattened
+FAILED test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_chunk_method_change_keeps_stored_settings
+FAILED test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_a_refused_reparse_writes_no_config
+FAILED test/unit_test/api/db/test_gaussdb_adaptation_points.py::test_docker_config_files_expose_gaussdb_metadata_settings
+FAILED test/unit_test/api/db/test_gaussdb_adaptation_points.py::test_docker_compose_metadata_profile_does_not_force_mysql_for_gaussdb
+FAILED test/unit_test/api/db/test_gaussdb_adaptation_points.py::test_docker_launch_scripts_skip_mysql_migration_for_gaussdb
+FAILED test/unit_test/api/test_retrieval_warmup.py::test_the_models_to_warm_are_read_from_the_datasets
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_parent_embed_inv227.py::test_the_document_toggle_excludes_parent_rows
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_create_encodes_the_canonical_row
+FAILED test/unit_test/rag/svr/task_executor_refactor/test_text_sparse_inv172.py::test_chunk_api_edit_encodes_the_stored_payload_merged_with_the_update
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_explicit_kind_wipe_gets_no_compile_exclusion
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+FAILED test/unit_test/rag/test_visual_graph.py::test_a_second_build_on_the_same_kb_is_refused
+FAILED test/unit_test/rag/test_visual_graph.py::test_a_different_kb_is_not_blocked
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_only_the_shared_space_rail_is_replaced_and_everything_else_survives
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_grounding_edge_is_preserved_and_its_pair_is_never_overwritten
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_an_unreadable_provenance_is_preserved_and_counted
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_only_moved_rank_flt_values_are_rewritten_and_nothing_is_re_embedded
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_alignment_edges_to_figures_the_graph_does_not_hold_are_dropped_and_counted
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_store_that_lost_rows_is_not_a_refreshed_rail
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_rail_that_did_not_come_out_as_written_fails_closed
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_damaging_a_preserved_edge_fails_closed
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_failed_rank_rewrite_aborts_instead_of_leaving_a_stale_ranking
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_rank_rewrite_that_silently_did_nothing_is_caught
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_pair_that_became_grounding_while_alignment_ran_is_not_deleted
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_an_alignment_that_found_no_mutual_pair_still_replaces_the_rail
+FAILED test/unit_test/rag/test_visual_graph_refresh.py::test_a_refresh_reports_degraded_entities_instead_of_refusing
+FAILED test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py::test_a_parse_merges_in_document_scope_and_makes_no_w4_call[dataset-merge-template]
+FAILED test/unit_test/rag/utils/test_structure_graph_rebuild_visibility.py::test_a_parse_merges_in_document_scope_and_makes_no_w4_call[doc-template]
+======================= 35 failed, 1496 passed in 44.41s =======================
+EXIT=1
