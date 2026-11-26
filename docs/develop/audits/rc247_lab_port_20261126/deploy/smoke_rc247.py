@@ -24,7 +24,9 @@ TOKEN = Path("/home/jo/rf/config_go/secrets/identity/tcm-copy-api-token").read_t
 TENANT = "18ae692a25c011f0b40b0242ac140007"
 STUB = "lab-chat-stub@chat-stub@OpenAI-API-Compatible"
 STUB_CHAT = "966f337eca2d4e2f89ae273e8808daea"
-PDF = Path("/home/jo/rf/ragflow_go-rc247/test/benchmark/test_docs/Doc1.pdf")
+# A page with an image: a born-digital text-only page is no vision unit (the fork's source-provenance rule), so the
+# first run with test/benchmark/test_docs/Doc1.pdf created no vision collection (smoke_run1/).
+PDF = Path(sys.argv[2] if len(sys.argv) > 2 else "/home/jo/rf/ragflow_go/.runtime/vision/capture/seam-mixed.pdf")
 EMBED = "jinaai/jina-embeddings-v4@default@HuggingFace"
 QUESTION = "What is the purpose of RAGFlow?"
 REFUSAL = "Vision search stages cannot change to 3"
@@ -111,12 +113,13 @@ def upload_and_parse(label, ds):
         st, j = call("GET", f"/datasets/{ds}/documents?id={doc}")
         rows = ((j.get("data") or {}).get("docs") or [])
         state = rows[0] if rows else None
-        if state and (state.get("run") in ("DONE", "FAIL", "CANCEL") or float(state.get("progress") or 0) >= 1
-                      or float(state.get("progress") or 0) < 0):
+        # The Go listing reports ingestion_status (handler/document.go:1233), not the fork's run.
+        if state and (state.get("ingestion_status") not in ("UNSTART", "CREATED", "SCHEDULED", "RUNNING", "STOPPING")
+                      or float(state.get("progress") or 0) >= 1 or float(state.get("progress") or 0) < 0):
             break
         time.sleep(10)
-    run = state and state.get("run")
-    check(f"{label} parse done", run == "DONE" and int(state.get("chunk_count") or 0) > 0,
+    run = state and state.get("ingestion_status")
+    check(f"{label} parse done", run in ("COMPLETED", "DONE") and int(state.get("chunk_count") or 0) > 0,
           f"run={run} progress={state and state.get('progress')} chunks={state and state.get('chunk_count')} msg={(state or {}).get('progress_msg', '')[-200:]}")
     return doc
 

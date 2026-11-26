@@ -50,6 +50,38 @@ review fixes `d3779405a`.
 | Mutants of the review fixes | final query unchecked, global limit unchecked, missing exists flag, info without vectors: each killed by its cell | `mutants_review/` |
 | Build | `build.sh --go` from `d3779405a`, offline builder, root `build-u2adm`, output `bin-rc247`, sha256 `475d3e532f4dcfc2`, Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin --help` print usage | `deploy/build.txt`, `deploy/help-*.txt` |
 
+| Sidecar lab-runtime suite (41 modules, `run_sidecar_g.sh`) | as RC-251's: only `test_q1e_window` (19, pre-existing); `test_fork_embedding_check` first failed on the golden's `source_sha256` of the RC-247 `dataset_api_service.py` (function unchanged), green after the regenerated golden (byte-equal to its generator); `test_canonical_query` re-run after the review fix, 72 OK | `sidecar_suite_run.txt`, `sidecar_suite/`, `sidecar_suite_rerun/` |
+
+## Deploy
+
+2026-11-26 13:57Z.
+
+- Preflight 13:57:01Z (`deploy/preflight.txt`): 0 active `ingestion_task` rows (COMPLETED 142, FAILED 14, STOPPED 4);
+  `task` rows below 1: the 31 `artifact_enrichment` and 3 `visual_graph_due` (by design).
+- Order (plan, sol F6): api, ingestor and admin stopped 13:57:11Z; binary `b2e3405f` backed up as
+  `ragflow-go-lab/backups/ragflow_server.pre-rc247-<ts>` (`deploy/backup_name.txt`); merge `8f4460622` into the main
+  checkout; `bin-rc247` written and renamed into `build/bin`; the three recreated (`--no-deps --pull never
+  --force-recreate`), started 13:57:22Z.
+- Containers (`deploy/containers.txt`): binary `475d3e532f4dcfc2`, `/sidecar/manifest.json` `4723677c970d43a8` (= repo),
+  0 restarts; `vendor_tool.py verify` in the api container: verified, 1378 files.
+- Retrieval smoke 3/3 (Psychology, music, TCM; http 200, code 0, 30 chunks each; `deploy/retrieval_smoke.txt`).
+- RC-247 live smoke (`deploy/smoke_rc247.py`, final run `deploy/smoke/`, 19 checks, FAILS 0):
+  - A: a stage-2 throwaway with one page holding an image parsed (COMPLETED, 1 chunk); its collection has
+    `vision_dense`, `vision_late`, 1 point; a PUT raising stages to 3 is refused (code 102, the stage-step text) and
+    stages stays 2.
+  - B: a stage-3 throwaway parsed; its collection has `vision_dense`, `vision_global`, `vision_late`; one non-stream
+    stub turn (every model call on the chat stub) answered; its `fork answer turn` line admits `vision_info` 1 and
+    `vision_query_S23s` 1, refusals `[]` (`deploy/smoke/fork_answer_turn.txt`). This is the split stage 1 through the
+    live gateway to `qdrant-go` 1.19.0.
+  - C: both datasets deleted, both collections gone; the three throwaway chats are soft-deleted (`deploy/leftovers.txt`).
+  - Earlier runs kept as evidence: `smoke_run1/` used a born-digital text page (`Doc1.pdf`), which the fork's
+    source-provenance rule does not index for vision, so no collection existed and the 2→3 raise was correctly allowed
+    ("absent" row); `smoke_run2/` passed every RC-247 check but read the listing's `run` key, which the Go listing names
+    `ingestion_status` (script fixed).
+- Logs since the restart (`deploy/logs_*.txt`): api 208, ingestor 140, admin 60 lines; 0 `byte drift|traceback|panic`,
+  0 error lines.
+- Rollback: stop the three, restore the backup into `build/bin` (write and rename), revert the merge, start them.
+
 ## Reviews
 
 - Plan: sol r1 REVISE (F1-F10, applied), sol r2 SHIP WITH FIXES (R2-1 kept divergence, R2-2..R2-4 applied). Cap

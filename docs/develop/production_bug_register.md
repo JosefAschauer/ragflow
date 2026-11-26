@@ -4633,6 +4633,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `TurnTasks.unclean` still class it clean); S2 not on the lab path (the lab calls `rag_agent` with
       `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
       live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
+- **RC-272 to RC-274 (lab, pre-existing, Low, candidates; found 2026-11-26 by the RC-247 lab port's reviews, record
+  `audits/rc247_lab_port_20261126/README.md`):**
+  - **RC-272 (lab Go, a stored infinite `vision_search_stages`):** a profile `parser_config` holding a value Python
+    reads as infinity (JSON `1e400`) cannot be decoded by any `entity.JSONMap` read of the row (`GetVisionSettings`,
+    `ReadVisionState`); the RC-247 settings planner refuses such a stored value by name (`fork_vision_settings_stages`),
+    before V22-8, where the fork's `int()` would raise only after its empty-dataset branch (sol code r1 #1). New values
+    are bounded by the validator (2..3); no lab row holds such a value. Fix direction: none needed unless a writer
+    other than the validated route appears.
+  - **RC-273 (lab test harness, fake gateway gaps):** `vision_sidecar/harness/q1_fake_gateway.py` answers a `sparse`
+    query on vision fixture points that carry no sparse vector (sol code r1 #6), so the S19 fallback golden carries
+    sparse votes real Qdrant would not give; `harness/gen_retrieval_goldens.py` keeps its own copy of the fake with AND
+    semantics and no `has_vector`, which would fail on an S23s body if ever driven at stages 3. Fix direction: one fake,
+    vectors honoured per point.
+  - **RC-274 (lab vs fork divergence, kept):** a chunk-zero schema change over a per-dataset vision collection that
+    still holds points: the fork refuses the update (`drop_vision_idx_if_empty` raises); the lab treats the collection
+    as populated (review_f_f finding 4) and lets the other steps decide. No point is lost either way (RC-247 plan sol r2
+    R2-1, decided).
+  - Production status: not applicable (lab only). Lab: open, candidates; RC-274 a recorded divergence.
 - **RC-270 and RC-271 (fork tests, pre-existing, Low, candidates; found 2026-11-25 by prod's per-subtree
   `test/unit_test` sweep for the RC-247 follow-up `121177aa2`, reported by the ragflow_p1 session; neither imports a
   module RC-247 changed):**
@@ -4662,7 +4680,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **RC-269 (R4, missing-key asymmetry):** the ingest overlay skips a dataset value of `None`, while the query and the
     U2 read treat a missing `vision_search_stages` as 2.
   - Also observed again during RC-247: RC-189 (2 failures in `test_update_document_name_only.py`).
-  - Production status: open, candidates, not scheduled. Lab: open, candidates.
+  - Production status: open, candidates, not scheduled. Lab: open, candidates. Lab reach read 2026-11-26 with the
+    RC-247 port (`audits/rc247_lab_port_20261126/plan.md`, U-R): RC-266 reaches (vendored `search.py:524`; its
+    conflict guard does not compare stages; after RC-247 harmless per collection). RC-267 does not reach the lab's
+    stage step or empty-dataset drop: the settings route holds the tenant index lock exclusively from before planning
+    until the save, and every writer of a vision collection holds it (index calls, enrichment group writer, visual
+    graph lease). RC-268: no reach (the script is not vendored). RC-269 reaches the sidecar overlay as in prod (the
+    lab's null rule covers four keys, not the six); no lab vision dataset has a null six-key.
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -4761,6 +4785,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     datasets are at stage 3, `a23e8bff…` (`gv-o2-stages3`) and `199eae84…` (`gv-smoke170-stages3`); both per-KB
     `_vision` collections carry `vision_dense`, `vision_global` and `vision_late` (10 points each). Holds; the other 25
     are at 2 or unset. Lab port: open, next unit.
+  - Lab: **FIXED and DEPLOYED 2026-11-26** (merge `8f4460622`, binary `475d3e532f4dcfc2`, services restarted
+    13:57:22Z; record `audits/rc247_lab_port_20261126/README.md`, rebase prompt L81). Vendor up to `121177aa2`
+    (`vision_rag.py` and `dataset_api_service.py` as lab changes with `7639b5cf2`'s hunks); Go key sets follow the six
+    keys (no `PlanConfigs` change: the sidecar overlays from the profile); `planForkVisionSteps` stage step on the
+    owner's collection with an exact whole-collection count; gateway S23s replaces S23 (shared golden recorded from the
+    worker). Live: a populated stage-2 throwaway refused 2→3 with the stage-step text (stages kept 2); a stage-3
+    throwaway (collection with `vision_global`) answered a stub turn admitted as `vision_query_S23s`, refusals `[]`;
+    retrieval smoke 3/3; logs clean. Kept divergence RC-274; new candidates RC-272, RC-273.
 - **RC-248 (fork, pre-existing, Low, candidate: the upstream HTTP chunk-method switch tests are red against the fork;
   found 2026-11-22 by prod's RC-239 enumeration (C4), reported by the ragflow_p1 session):**
   - Where: `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py:795-839` (prod).
