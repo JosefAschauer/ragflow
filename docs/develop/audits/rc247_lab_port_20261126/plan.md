@@ -3,7 +3,8 @@
 Register RC-247 (prod fixed in code: fork `7639b5cf2` + follow-up `121177aa2`, invariant 262, prod gate EXIT=0, not
 deployed in prod). Prod design: `ragflow_p1/docs/develop/audits/prodbug_round4_20261025/rc247_design_20261125.md`
 (units U1-U4, binding notes N1-N8, operator ruling D-1..D-4 all (a)). Worktree `/home/jo/rf/ragflow_go-rc247`, branch
-`lab/rc247-port` from `3b3027b66`. Status: r1 (sol r1 REVISE, raw Codex DO NOT SHIP; F1, F2, F4-F7 applied, F3 taken,
+`lab/rc247-port` from `3b3027b66`. Status: FINAL r2 (sol r2 SHIP WITH FIXES: R2-1 decided as a kept divergence,
+R2-2..R2-4 applied; review cap reached; file `scratchpad/rc247_plan_sol_r2.md`). r1: sol r1 REVISE, raw Codex DO NOT SHIP; F1, F2, F4-F7 applied, F3 taken,
 F8-F10 recorded; file `scratchpad/rc247_plan_sol_r1.md` of this session).
 
 ## Hard facts (verified 2026-11-26 in this session)
@@ -124,7 +125,12 @@ update route can change stages on a populated dataset; create and import make a 
   `kb_id` is dropped with the collection; the fork's `drop_vision_idx_if_empty` counts the whole collection exactly
   (`qdrant_conn.py@121177aa2:1252`) and refuses such a drop. The drop now reads `VisionCollectionState` and drops
   only at `points == 0`; with points it stays "populated", as today for a scroll hit. Pre-existing (the fork's N1
-  class), newly reached by stage changes; fixed here.
+  class), newly reached by stage changes; fixed here. `ScrollPoints` then leaves `forkVisionStore` (no other user;
+  sol r2 R2-4) and the fake-store journals (`fork_vision_settings_test.go:87,283,295,380,464`) move to the state read.
+- **Kept divergence (sol r2 R2-1, decided):** on a chunk-zero schema change over a collection that holds points, the
+  fork refuses the whole update (`drop_vision_idx_if_empty` raises); the lab keeps its reviewed rule (review_f_f
+  finding 4) and treats the collection as populated, so the other steps (quantize in place, the model check, the
+  stage step) decide. No point is lost either way. Recorded in the register as a lab divergence, not changed here.
 - In `planForkVisionSteps`, after that drop decision and before the wipe/quantize decisions, when
   `forkTruthy(next.enable_vision_rag)` and `Effective(stored) < 3 <= Effective(next)`, unless `steps.drop` is already
   set (the drop now proves the whole collection empty, so the stage step has nothing left to check):
@@ -157,8 +163,9 @@ update route can change stages on a populated dataset; create and import make a 
     sender remains). The sparse expression is a separate request (S20), so no third prefetch exists.
 - A new small parser for the wrapper; `parseFilter` is unchanged for every other shape.
 - **The admitted vision query shape is counted per shape** (sol F7): `gateway.go:208` discards the shape
-  `checkQuery` returns; a vision query is now admitted as `vision_query_<shape>` (S19, S23s), so the live smoke can
-  tell S23s from a fallback. Tests asserting `vision_query` move with it.
+  `checkQuery` returns; a vision query is now admitted as `vision_query_<shape>` (S19, S23s, S20), so the live smoke
+  can tell S23s from a fallback. The only production reader of the counters is the chat "fork answer turn" log
+  (`chat_fork_stream.go:73`); no test asserts `vision_query`; historical logs keep the old key.
 - **Fake gateway first (sol F2).** `harness/q1_fake_gateway.py` cannot evaluate the split body: `cond_ok`
   (`:245-279`) raises on `has_vector`, and `all_filters` ANDs every filter in the body (`:292`, `:484`), so sibling
   prefetches would match nothing. It gains: `has_vector` evaluated on the point's vectors, the union of stage-1
@@ -193,7 +200,9 @@ update route can change stages on a populated dataset; create and import make a 
   state reads); S-on3 (vision off→on at 3) checked like 2→3; S-active refused by V22-8 before any read; S-owner a team
   member's update reads the owner's name; S-predrop: the existing empty-dataset drop set, no stage read; S-orphan: a
   chunk-zero schema change plus 2→3 on a collection holding one point without the dataset's `kb_id` is not dropped
-  and is refused (sol F1); S-race: a stages save between the two passes refuses `fork_vision_settings_concurrent`.
+  and is refused (sol F1); S-race: a save of a *different* stages value between the two passes refuses
+  `fork_vision_settings_concurrent` (the same value re-plans to no change; fixture as
+  `TestUpdateForkDatasetVisionReplansUnderTheLock`, sol r2 R2-3).
   **P-S-int** (`integration` tag, real `qdrant-go`): `VisionCollectionState` on absent / with global / without global
   empty / without global with a point (exact count), and the drop.
 - **P-G** gateway: the golden sequence admitted; refused mutants: `has_vector` dropped from either branch, swapped
@@ -220,8 +229,10 @@ respawn from it (`internal/forkquery/worker/pool.go:224`), so a merge before the
 meet the old gateway (sol F6). Order: preflight (0 active ingestion tasks; the enrichment `task` rows), **stop**
 api/ingestor/admin, back up the binary, merge, write and rename the new binary, then **start** the three (recreate,
 manifest change). Checks: binary and manifest digests in each container, `vendor_tool.py verify` in the api
-container, retrieval smoke 3/3, **one stages-3 retrieval** on a throwaway dataset with one small PDF (stages 3, the
-collection created with `vision_global`; the admission counters show `vision_info` and `vision_query_S23s`), and a
+container, retrieval smoke 3/3, **one stages-3 answer turn** on a throwaway dataset with one small PDF (stages 3, the
+collection created with `vision_global`), run as a stub chat turn (every model call on the chat stub, the ledger's
+P5 step-0 pattern; `/retrieval` releases its delegation without logging the counters, sol r2 R2-2): its "fork answer
+turn" log line shows `vision_info` and `vision_query_S23s`; and a
 2→3 change on a populated stages-2 throwaway refused with the text; logs clean of `byte drift|traceback|panic`.
 Rollback: stop the three, restore the binary, revert the merge, start them. The without-global fallback cannot be
 smoked live (the guard prevents that state); the golden covers it.
