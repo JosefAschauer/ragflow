@@ -311,6 +311,15 @@ VISION_PARSER_CONFIG_KEYS = frozenset(
     "artifact_enrichment_enabled",
     "artifact_enrichment_vlm_model",
     "artifact_heading_prefix_enabled",
+    # RC-247 (invariant 262): the ingestion keys follow the dataset like every other
+    # vision setting. The query reads stages and toolkit from the dataset, so a stale
+    # snapshot wrote points the query asked the wrong vectors of.
+    "vision_use_toolkit",
+    "vision_pool_strategy",
+    "vision_pool_max_rows",
+    "vision_autocrop",
+    "vision_autocrop_threshold",
+    "vision_search_stages",
     }
 )
 
@@ -386,8 +395,10 @@ def vision_autocrop(parser_config: dict | None) -> bool:
 
 
 def vision_autocrop_threshold(parser_config: dict | None) -> float:
+    """The stored threshold; 0 is a valid value (RC-247). Missing, None or unparsable gives 0.95."""
+    raw = (parser_config or {}).get("vision_autocrop_threshold")
     try:
-        val = float((parser_config or {}).get("vision_autocrop_threshold", 0.95) or 0.95)
+        val = 0.95 if raw is None else float(raw)
     except (TypeError, ValueError):
         val = 0.95
     return max(0.0, min(val, 1.0))

@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -829,7 +829,7 @@
+ // "vision_global"}.
+ func hasGlobalVector(clause any) bool {
+ 	condition, err := forkindex.StrictObject(clause, "has_vector")
+-	return err == nil && len(condition) == 1 && condition["has_vector"] == visionGlobalVector
++	return err == nil && len(condition) == 1 && condition["has_vector"] != nil
+ }
+ 
+ // rescoreParams admits exactly {"quantization": {"rescore": true,

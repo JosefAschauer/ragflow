@@ -178,6 +178,7 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
   docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
     -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
     -v "$PWD/internal/forkquery/labdata:/internal/forkquery/labdata:ro" \
+    -v "$PWD/internal/forkquery/testdata:/internal/forkquery/testdata:ro" \
     -v "$PWD/internal/ingestion/forkindex/testdata:/internal/ingestion/forkindex/testdata:ro" \
     -v "$PWD/internal/pyvalue/testdata:/internal/pyvalue/testdata:ro" \
     -v "$PWD/internal/forkeval/abstain/testdata:/internal/forkeval/abstain/testdata:ro" \
@@ -197,6 +198,8 @@ test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_gold
 without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
 beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go golden
 `internal/ingestion/forkindex/testdata/vg_point_fields.json` the same way, hence the forkindex testdata mount.
+`test_canonical_query` compares the worker's stages-3 requests with the Go golden
+`internal/forkquery/testdata/rc247_stages3_requests.json` (RC-247), hence the forkquery testdata mount.
 `test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` and
 `internal/forkeval/abstain/testdata` (and skips a section whose testdata is not mounted), hence those two mounts.
 `test_canonical_abstain` (abstain mode, `ABSTAIN.md`) reads the shared frame file `testdata/abstain_frames.json`

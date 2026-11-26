@@ -55,6 +55,9 @@ from rag.nlp import is_english, rag_tokenizer
 ATTEMPT_TIME = 2
 INIT_ATTEMPT_TIME = 24
 DEFAULT_SCROLL_BATCH_SIZE = 256
+# RC-247: the collections a 3-stage query fell back to 2 stages for, so the warning is logged once per process.
+# Only the warning is remembered; the schema is read on every query.
+_VISION_GLOBAL_MISSING_WARNED: set[str] = set()
 METADATA_VECTOR_SIZE = 1
 METADATA_INDEX_PREFIX = "ragflow_doc_meta_"
 DEFAULT_TEXT_TOKENIZER = "multilingual"
@@ -744,8 +747,23 @@ class QdrantConnection(DocStoreConnection):
             prefetch_query = multi_expr.prefetch_vector.tolist() if hasattr(multi_expr.prefetch_vector, "tolist") else multi_expr.prefetch_vector
             stage1_limit = max(limit, multi_expr.prefetch_topn or limit, 1)
 
-            # 3-stage cascade: wrap stage-1 pooled prefetch inside a global ANN outer prefetch.
+            # RC-247 (invariant 262): ask a collection only for vectors its points have. The global vector is a
+            # collection-schema property, read fresh on every call; a collection without it gets the 2-stage shape.
+            if global_vector is not None and not self.collection_has_vision_global(collection_name):
+                if collection_name not in _VISION_GLOBAL_MISSING_WARNED:
+                    _VISION_GLOBAL_MISSING_WARNED.add(collection_name)
+                    self.logger.warning(
+                        "Vision collection %s has no %s vector: 3-stage search falls back to 2 stages for it. "
+                        "Re-index its documents into a collection built for 3 stages to use the global vector.",
+                        collection_name, VISION_GLOBAL_VECTOR_NAME,
+                    )
+                global_vector = None
+
+            # 3-stage cascade: wrap stage-1 pooled prefetch inside a global ANN outer prefetch. Only points that
+            # hold the global vector can pass it, so the points without it get a plain stage-1 prefetch beside it
+            # (disjoint by has_vector; one late MaxSim stage ranks both, so the scores stay comparable).
             if global_vector is not None:
+                has_global = models.HasVectorCondition(has_vector=VISION_GLOBAL_VECTOR_NAME)
                 stage1_prefetch.append(
                     models.Prefetch(
                         query=prefetch_query,
@@ -754,9 +772,20 @@ class QdrantConnection(DocStoreConnection):
                         prefetch=models.Prefetch(
                             query=global_vector,
                             using=VISION_GLOBAL_VECTOR_NAME,
-                            filter=query_filter,
+                            filter=models.Filter(must=[query_filter, has_global] if query_filter is not None else [has_global]),
                             limit=max(global_prefetch_k, stage1_limit),
                         ),
+                    )
+                )
+                stage1_prefetch.append(
+                    models.Prefetch(
+                        query=prefetch_query,
+                        using=multi_expr.prefetch_vector_name,
+                        filter=models.Filter(
+                            must=[query_filter] if query_filter is not None else None,
+                            must_not=[has_global],
+                        ),
+                        limit=stage1_limit,
                     )
                 )
             else:
@@ -1192,6 +1221,25 @@ class QdrantConnection(DocStoreConnection):
             },
         )
         return True
+
+    def vision_collection_state(self, index_name: str) -> dict | None:
+        """Strict read of a vision collection (RC-247, invariant 262): None when it does not exist, else
+        ``{"global_vector": bool, "points": int}`` with an exact count. A read error raises; it is never read as
+        "absent" (``index_exist`` answers False on an error)."""
+        if not self._is_vision_index(index_name):
+            raise ValueError(f"{index_name} is not a vision collection")
+        if not self._retry(self.client.collection_exists, collection_name=index_name):
+            return None
+        has_global = self._retry(self.collection_has_vision_global, index_name)
+        count = self._retry(self.client.count, collection_name=index_name, exact=True).count
+        return {"global_vector": bool(has_global), "points": int(count or 0)}
+
+    def collection_has_vision_global(self, collection_name: str) -> bool:
+        """Whether a collection's schema holds the 3-stage global vector. Read on every call, never cached: a
+        collection can be recreated under the same name with another schema (RC-247)."""
+        info = self.client.get_collection(collection_name)
+        vectors = self._get_attr(info, "config", "params", "vectors")
+        return isinstance(vectors, dict) and VISION_GLOBAL_VECTOR_NAME in vectors
 
     def drop_vision_idx_if_empty(self, index_name: str) -> bool:
         """Drop a vision collection that holds no points, so the next ingest recreates it

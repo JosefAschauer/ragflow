@@ -1,0 +1,41 @@
+test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests) ... FAIL
+test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests) ... FAIL
+
+======================================================================
+FAIL: test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/pymut/fake_points_without_global/vision_sidecar/test_canonical_query.py", line 230, in test_branches_by_has_vector_and_their_union
+    self.assertEqual(ids(cascade), ["vp1pk", "vr1pk"])
+AssertionError: Lists differ: [] != ['vp1pk', 'vr1pk']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'vp1pk'
+
+- []
++ ['vp1pk', 'vr1pk']
+
+======================================================================
+FAIL: test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/pymut/fake_points_without_global/vision_sidecar/test_canonical_query.py", line 240, in test_global_schema_and_vectors_only_under_the_flag
+    self.assertEqual([p["payload"]["id"] for p in store if "vision_global" in p["vector"]],
+AssertionError: Lists differ: ['vforg'] != ['vp1pk', 'vr1pk', 'vctxpk', 'vg1', 'vforg']
+
+First differing element 0:
+'vforg'
+'vp1pk'
+
+Second list contains 4 additional elements.
+First extra element 1:
+'vr1pk'
+
+- ['vforg']
++ ['vp1pk', 'vr1pk', 'vctxpk', 'vg1', 'vforg']
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.011s
+
+FAILED (failures=2)

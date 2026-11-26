@@ -44,10 +44,12 @@ from rag.utils.vision_rag import (
     VISION_SCOPE_FIELD,
     VISION_SCOPE_GROUP,
     VISION_SOURCE_CHUNK_IDS_FIELD,
+    is_toolkit_available,
     vision_index_name,
     vision_pool_max_rows,
     vision_pool_strategy,
     vision_search_stages,
+    vision_use_toolkit,
 )
 
 # Fields the discovery walk needs, exactly as they are PERSISTED on a tier0 chunk
@@ -1723,8 +1725,11 @@ def pool_group_vectors(member_lates: list, vision_model, parser_config: dict) ->
 
     target = max(m.shape[0] for m in member_lates)
     group_late = vision_model.pool_multivector_rows(np.vstack(member_lates), max_rows=target)
+    # The page writer's rule (_encode_vision_units): without the toolkit the dataset strategy is not used (RC-247).
+    use_toolkit = vision_use_toolkit(parser_config) and is_toolkit_available()
     vision_dense = vision_model.pool_multivector_toolkit(
-        group_late, strategy=vision_pool_strategy(parser_config), max_rows=vision_pool_max_rows(parser_config),
+        group_late, strategy=vision_pool_strategy(parser_config) if use_toolkit else "row_mean",
+        max_rows=vision_pool_max_rows(parser_config),
         model_name=parser_config.get("vision_retrieval_id") or "",
     )
     vectors = {

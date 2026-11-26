@@ -1,0 +1,74 @@
+# RC-247 lab port: vendor fork `7639b5cf2` + `121177aa2`; Go keys, planner stage step, gateway S23s (2026-11-26)
+
+Register RC-247 (prod: fork `7639b5cf2`, follow-up `121177aa2`, invariant 262, committed, not deployed in prod).
+Plan: `plan.md` (FINAL r2; sol r1 REVISE, sol r2 SHIP WITH FIXES). Worktree `/home/jo/rf/ragflow_go-rc247`, branch
+`lab/rc247-port`; units on `lab/rc247-ks` (U-K, U-S) and `lab/rc247-g` (U-G), merged `d3b985961`, `de5c3adfd`; code
+review fixes `d3779405a`.
+
+## Outcome
+
+- **U-V vendor** (`654e119a4`, `259d0f5bd`): plain blobs at `121177aa2` (`qdrant_conn.py`, `artifact_enrichment.py`,
+  `backfill_vision_frames.py`, `backfill_vision_structural.py`, four test files, three new pin files); `vision_rag.py`
+  and `dataset_api_service.py` as lab changes carrying only `7639b5cf2`'s hunks (their changed lines equal the fork's;
+  `vision_rag.py`'s fork blob also carries `c4ac83413`, held at base with its test, whose AST read of `chat_api.py`
+  cannot pass while that file is at base). `plan_enrichment_golden.json` source digest moved.
+- **U-K** (`1b50c7813`): the six keys moved from Go `methodIndependentForkKeys` to `visionParserConfigKeys`; the shared
+  `fork_settings_golden.json` regenerated (`gen_fork_settings_golden.py`, two new helper pieces: `vision_search_stages`
+  26 cases, `_effective_vision_stages` 40 cases). No `PlanConfigs` change: the sidecar overlays from the task's
+  `kb_parser_config` (the profile) with the vendored key set; pinned on both sides (P-K3, threshold 0 stays 0).
+- **U-S** (`1b50c7813`, `f9a40ccd9`): `qdrant.Client.VisionCollectionState` (exists, `vision_global`, exact
+  whole-collection count; every read error and a malformed answer is an error); `planForkVisionSteps` reads it once,
+  the existing empty-dataset drop now counts the whole collection (sol F1), and the stage step follows the U2 table on
+  the owner's collection. `forkVisionChange` carries `stagesRaised` into the locked re-plan equality. A stored
+  infinite `vision_search_stages` is refused (`fork_vision_settings_stages`), as Python's `int()` raises.
+- **U-G** (`d13ccf59d`, `d5d4d2940`, `d3779405a`): the gateway admits the split stage 1 as S23s and refuses the old
+  single-cascade S23; both branches carry the final MaxSim query and the same stage-1 limit, the nested global limit is
+  at least it, the base filter is equal on both and passes the vision leaf. Vision queries are counted per shape
+  (`vision_query_S19|S23s|S20`). Shared golden `internal/forkquery/testdata/rc247_stages3_requests.json` recorded from
+  the worker (two identical recordings); `recorded_requests.json` V3 replaced by the recorded split sequence. The fake
+  gateway evaluates `has_vector` and the union of stage-1 branches; the 80 earlier r36 sequences record identically.
+- **RC-266..269 lab reach** (plan U-R): RC-266 reaches (vendored `search.py:524`); RC-267 does not reach the stage step
+  (tenant lock held by every collection writer and by the settings route); RC-268 no reach (script not vendored);
+  RC-269 reaches the sidecar overlay as in prod, no lab dataset has a null six-key.
+
+## Evidence
+
+| Check | Result | File |
+|---|---|---|
+| `vendor_tool.py update --commit 121177aa2` (11 paths) | 8 updated, 3 new; closure introduced 0, resolved 0 | `update_121177aa2.json` |
+| `vendor_tool.py verify` / `provenance` | verified 1378 files; 15 lab changes, 11 files at `121177aa2` | `verify.txt`, `provenance.txt` |
+| Host pytest `test_canonical.py test_vendor.py` | 104 passed, 8 skipped (baseline) | `host_pytest.txt` |
+| forktest before (main) / after (worktree), 73 files | 35 failed, 1496 passed / 35 failed, 1565 passed; identical failure set; +69 = the three RC-247 pin files | `forktest_*.txt`, `*.failed` |
+| forktest `--lab-services`, the one `api.apps` file | collection error `NameError: manager` (RC-142), identical before and after | `forktest_labsvc_*.txt` |
+| pyright (lab config), worktree | 6 errors, 10 warnings, as RC-251's run | `pyright.txt` |
+| Lab image `test_canonical_plan` after the golden digest | 46 OK | `sidecar_uv/` |
+| Go `go-lab-test.sh` forkquery, engine/qdrant, service/dataset, forksettings, ingestion/forkrun, service/document (merged + fixes) | all ok | `go_test_merged.txt` |
+| Integration tier on `qdrant-go` | `TestIntegrationForkVisionStoreStepsOnQdrant`, `TestIntegrationForkVisionStageStepOnQdrant` PASS; no leftover collections | `go_integration_ks.txt` |
+| Lab image `test_fork_settings_golden` 28 OK, `test_canonical_validate` 31 OK, `test_canonical_query` 72 OK, `test_canonical_probe` 34 OK | unit runs | `py_*_ks.txt`, `sidecar_g/` |
+| Mutants U-K/U-S | 15 killed (M5, M8 only by the integration tier: the unit fake has no other-dataset points) | `mutants_ks/` |
+| Mutants U-G | 14 gateway + 4 fake killed | `mutants_g/` |
+| Mutants of the review fixes | final query unchecked, global limit unchecked, missing exists flag, info without vectors: each killed by its cell | `mutants_review/` |
+| Build | `build.sh --go` from `d3779405a`, offline builder, root `build-u2adm`, output `bin-rc247`, sha256 `475d3e532f4dcfc2`, Ubuntu LLD 20.1.8; `--api`, `--ingestor`, `--admin --help` print usage | `deploy/build.txt`, `deploy/help-*.txt` |
+
+## Reviews
+
+- Plan: sol r1 REVISE (F1-F10, applied), sol r2 SHIP WITH FIXES (R2-1 kept divergence, R2-2..R2-4 applied). Cap
+  reached.
+- Code: sol r1 SHIP WITH FIXES (raw), wrapper SHIP. Applied #2 (strict exists/info decode), #3 (integration cleanup
+  after the collision check), #4 (S23s final query and global limit), #5 (answered ids as a set). Recorded: #1 (the
+  overflow refusal runs before V22-8, not after the empty-dataset drop as in the fork; reachable only by a stored
+  infinite value, which the profile row read cannot decode either), #6 (the fake answers `sparse` on vision points
+  without sparse vectors; pre-existing fake behaviour).
+- astra, one narrow pass on `shapes.go` + planner: SHIP; Q1 wire contract clean, Q2 state machine clean given the
+  writer-lock premise (enumerated in the plan's hard facts).
+
+## Gaps and kept divergences
+
+- Kept divergence (R2-1): a chunk-zero schema change over a collection with points stays "populated" (the fork refuses).
+- No pin sends S23s to a real Qdrant; the deploy smoke is the first real exercise (`qdrant-go` 1.19.0; prod measured the
+  shape on it, cell B4).
+- `harness/gen_retrieval_goldens.py` keeps its own copy of the fake (AND semantics, no `has_vector`); it would fail on a
+  split body if driven at stages 3 with a global schema.
+- The full sidecar suite runner of RC-144 does not mount `internal/forkquery/testdata`; use `run_sidecar_g.sh`.
+- Process: `parser_config.go` was edited with a heredoc by the U-K implementer; two patch hunks were applied with
+  `git apply` (changed lines verified equal to the fork's).

@@ -1,6 +1,7 @@
 package forksettings
 
 import (
+	"errors"
 	"strings"
 
 	"ragflow/internal/pyvalue"
@@ -85,6 +86,56 @@ func visionSparseModelID(config map[string]any) (string, bool) {
 		return "", false
 	}
 	return pyvalue.Strip(text), true
+}
+
+// VisionSearchStages ports vision_rag.vision_search_stages:
+// int(value or 2), 2 when int() refuses it (TypeError, ValueError), and 2
+// for any result but 2 or 3. Python's int() of an infinite float raises
+// OverflowError, which the fork does not catch: that is ErrOverflow here.
+func VisionSearchStages(config map[string]any) (int, error) {
+	raw := config["vision_search_stages"]
+	if !truthy(raw) {
+		return 2, nil
+	}
+	n, err := pyInt(raw)
+	switch {
+	case errors.Is(err, ErrOverflow):
+		return 0, err
+	case err != nil:
+		return 2, nil
+	case n.IsInt64() && (n.Int64() == 2 || n.Int64() == 3):
+		return int(n.Int64()), nil
+	}
+	return 2, nil
+}
+
+// EffectiveVisionStages ports _effective_vision_stages
+// (dataset_api_service.py, RC-247): the stages a dataset ingests with, its
+// setting while vision is on, else 2 (no global vector is written).
+func EffectiveVisionStages(config map[string]any) (int, error) {
+	if !truthy(config["enable_vision_rag"]) {
+		return 2, nil
+	}
+	return VisionSearchStages(config)
+}
+
+// VisionStagesRaised is the condition of _apply_vision_store_changes's stage
+// step (RC-247 D-1, invariant 262), in its evaluation order: vision on in
+// next, and the effective stages going from below 3 to 3. Turning vision on
+// at 3 stages counts as a raise.
+func VisionStagesRaised(stored, next map[string]any) (bool, error) {
+	if !truthy(next["enable_vision_rag"]) {
+		return false, nil
+	}
+	before, err := EffectiveVisionStages(stored)
+	if err != nil || before >= 3 {
+		return false, err
+	}
+	after, err := EffectiveVisionStages(next)
+	if err != nil {
+		return false, err
+	}
+	return after >= 3, nil
 }
 
 // CopyConfig deep-copies a decoded config (objects and lists; scalars are

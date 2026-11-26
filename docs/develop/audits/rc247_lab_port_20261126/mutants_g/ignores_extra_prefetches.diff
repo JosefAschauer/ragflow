@@ -1,0 +1,15 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -743,10 +743,8 @@
+ 			return "", err
+ 		}
+ 		return shapeVision, e.checkFilter(stage1["filter"], visionSearchLeaf)
+-	case 2:
+-		return shapeVisionSplit, e.checkSplitStage1(prefetch[0], prefetch[1])
+-	}
+-	return "", refuse(RefusalBody)
++	}
++	return shapeVisionSplit, e.checkSplitStage1(prefetch[0], prefetch[1])
+ }
+ 
+ // plainStage1 checks a vision_dense stage-1 prefetch: query, using, filter

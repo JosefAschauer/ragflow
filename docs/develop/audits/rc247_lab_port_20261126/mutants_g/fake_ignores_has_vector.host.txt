@@ -1,0 +1,24 @@
+test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests) ... FAIL
+test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests) ... ok
+
+======================================================================
+FAIL: test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/pymut/fake_ignores_has_vector/vision_sidecar/test_canonical_query.py", line 230, in test_branches_by_has_vector_and_their_union
+    self.assertEqual(ids(cascade), ["vp1pk", "vr1pk"])
+AssertionError: Lists differ: ['vp1pk', 'vr1pk', 'vp2pk'] != ['vp1pk', 'vr1pk']
+
+First list contains 1 additional elements.
+First extra element 2:
+'vp2pk'
+
+- ['vp1pk', 'vr1pk', 'vp2pk']
+?                  ---------
+
++ ['vp1pk', 'vr1pk']
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.011s
+
+FAILED (failures=1)

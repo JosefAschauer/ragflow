@@ -1,0 +1,22 @@
+test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests) ... FAIL
+test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests) ... ok
+
+======================================================================
+FAIL: test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/pymut/fake_ands_sibling_prefetches/vision_sidecar/test_canonical_query.py", line 232, in test_branches_by_has_vector_and_their_union
+    self.assertEqual(ids(body), ["vp1pk", "vr1pk", "vp2pk"])
+AssertionError: Lists differ: [] != ['vp1pk', 'vr1pk', 'vp2pk']
+
+Second list contains 3 additional elements.
+First extra element 0:
+'vp1pk'
+
+- []
++ ['vp1pk', 'vr1pk', 'vp2pk']
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.011s
+
+FAILED (failures=1)

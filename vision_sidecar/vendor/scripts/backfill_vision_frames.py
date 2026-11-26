@@ -84,30 +84,75 @@ def _encode_like_writer(image) -> bytes:
     return captured["binary"]
 
 
-def reproduce_page(image, parser_config: dict, stored: bytes, *, te) -> tuple[dict | None, list]:
-    """``(unit, sizes)``: the writer's page unit (frame steps recorded) whose stored bytes equal ``stored``, or None,
-    and the image size of each branch tried.
+def _legacy_autocrop_threshold(raw) -> float:
+    """The threshold the writer used before RC-247: a stored 0 read as 0.95 (``or 0.95``)."""
+    try:
+        value = float(raw or 0.95)
+    except (TypeError, ValueError):
+        value = 0.95
+    return max(0.0, min(value, 1.0))
+
+
+def autocrop_thresholds(parser_config: dict, snapshot_config: dict | None, *, te) -> list[float]:
+    """Each distinct threshold a stored page may have been cropped with, the overlaid (dataset) value first.
+
+    The threshold a page was cropped with is not recorded (RC-247 U1b): before RC-247 the writer read the document
+    snapshot, after it the dataset; and before RC-247 a stored 0 cropped at 0.95 (sol r2 N3). The stored bytes decide.
+    """
+    thresholds = []
+    for config in (parser_config or {}, snapshot_config or {}):
+        for value in (te.vision_autocrop_threshold(config), _legacy_autocrop_threshold(config.get("vision_autocrop_threshold"))):
+            if value not in thresholds:
+                thresholds.append(value)
+    return thresholds
+
+
+def reproduce_page(image, parser_config: dict, stored: bytes, *, te,
+                   snapshot_config: dict | None = None) -> tuple[dict | None, list, str]:
+    """``(unit, sizes, reason)``: the writer's page unit (frame steps recorded) whose stored bytes equal ``stored``,
+    or None, the image size of each branch tried, and ``"ambiguous_frame"`` when matching branches disagree.
 
     ``image`` is the render of a page that passed the frame gate. Both autocrop branches are writer outputs; the
-    current setting's branch is tried first.
+    current setting's branch is tried first. The autocrop branch is tried once per candidate threshold
+    (``autocrop_thresholds``).
     """
     from deepdoc.parser.landscape import upright_landscape_for_encoder
 
     encoder_image = upright_landscape_for_encoder(image, logging.getLogger("vision_frame_backfill"))
     if encoder_image is not image:  # a frame page is portrait; the writer records no frame for a rotated copy
-        return None, []
+        return None, [], ""
     current = bool(te.vision_autocrop(parser_config) and te.vision_use_toolkit(parser_config) and te.is_toolkit_available())
-    branches = [current, not current] if te.is_toolkit_available() else [False]
-    sizes = []
-    for autocrop in branches:
+    cropped = [dict(parser_config, vision_autocrop_threshold=t) for t in autocrop_thresholds(parser_config, snapshot_config, te=te)]
+    if not te.is_toolkit_available():
+        branches = [None]
+    else:
+        branches = [*cropped, None] if current else [None, *cropped]
+    sizes, matches = [], []
+    for crop_config in branches:
         unit = {"id": "replay", "image": image, "frame_render_size": image.size}
-        if autocrop:
-            te._autocrop_vision_units([unit], parser_config)
+        if crop_config is not None:
+            te._autocrop_vision_units([unit], crop_config)
         te._pad_unit_images_to_aspect_limit([unit])
         sizes.append(unit["image"].size)
         if _encode_like_writer(unit["image"]) == stored:
-            return unit, sizes
-    return None, sizes
+            matches.append(unit)
+    # Equal bytes do not prove one frame: cropping a uniform margin and padding it back can give the same pixels
+    # with another crop box (RC-247 sol code r1 #3). Every branch is tried; branches that match with different
+    # geometry leave the frame unproven.
+    if len({_frame_geometry(unit) for unit in matches}) > 1:
+        return None, sizes, "ambiguous_frame"
+    return (matches[0] if matches else None), sizes, ""
+
+
+def _frame_geometry(unit: dict) -> tuple:
+    """The page frame a branch implies. A crop box covering the whole render is no crop, and a (0, 0) pad is no pad:
+    autocrop reports a full-image box on a full-bleed page where the no-crop branch reports none."""
+    width, height = unit.get("frame_render_size") or unit["image"].size
+    crop = tuple(unit["frame_crop_box"]) if unit.get("frame_crop_box") is not None else None
+    if crop == (0, 0, width, height):
+        crop = None
+    pad = tuple(unit["frame_pad"]) if unit.get("frame_pad") is not None else (0, 0)
+    return crop, pad, unit["image"].size
 
 
 def frames_for_document(binary: bytes, task: dict, payloads: list[dict], stored_object, *, te) -> dict:
@@ -146,11 +191,12 @@ def frames_for_document(binary: bytes, task: dict, payloads: list[dict], stored_
             image = images.get(page)
             for payload in by_page[page]:
                 results[payload["id"]] = _frame_for_point(payload, image, geometry.get(page), parser, parser_config,
-                                                          scale, stored_object, te=te)
+                                                          scale, stored_object, te=te,
+                                                          snapshot_config=task.get("parser_config") or {})
     return results
 
 
-def _frame_for_point(payload, image, geometry, parser, parser_config, scale, stored_object, *, te):
+def _frame_for_point(payload, image, geometry, parser, parser_config, scale, stored_object, *, te, snapshot_config=None):
     if image is None:
         return None, "page_not_rendered"
     reason = page_frame_support(geometry, parser)
@@ -162,7 +208,9 @@ def _frame_for_point(payload, image, geometry, parser, parser_config, scale, sto
     stored, reason = stored_object(img_id)
     if stored is None:
         return None, reason
-    unit, sizes = reproduce_page(image, parser_config, stored, te=te)
+    unit, sizes, ambiguity = reproduce_page(image, parser_config, stored, te=te, snapshot_config=snapshot_config)
+    if ambiguity:
+        return None, ambiguity
     if unit is None:
         if not sizes:
             return None, "rotated_for_encoder"

@@ -1,0 +1,16 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -738,6 +738,13 @@
+ 	}
+ 	switch len(prefetch) {
+ 	case 1:
++		if cascade, ok := prefetch[0].(map[string]any); ok && cascade["prefetch"] != nil {
++			global, err := requireKeys(cascade["prefetch"], []string{"query", "using", "filter", "limit"})
++			if err != nil {
++				return "", err
++			}
++			return shapeVisionSplit, e.checkFilter(global["filter"], visionSearchLeaf)
++		}
+ 		stage1, _, err := plainStage1(prefetch[0])
+ 		if err != nil {
+ 			return "", err

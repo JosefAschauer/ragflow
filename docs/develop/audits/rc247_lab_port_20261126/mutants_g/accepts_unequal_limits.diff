@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -816,7 +816,7 @@
+ 	if !reflect.DeepEqual(cascade["query"], plain["query"]) {
+ 		return refuse(RefusalBody)
+ 	}
+-	if plainLimit != limit {
++	if plainLimit != limit && false {
+ 		return refuse(RefusalLimit)
+ 	}
+ 	if !reflect.DeepEqual(must[0], plainMust[0]) {

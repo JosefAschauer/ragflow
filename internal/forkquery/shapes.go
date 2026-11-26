@@ -44,12 +44,14 @@ const (
 // a text collection (s3c_design.md §2, recorded in
 // testdata/answer_requests.json): the page window of one document
 // (S29, section_evidence.py PageChunks.prefetch) and one page of one document
-// (S30, the continuation pull-in of vision_pipeline.py).
+// (S30, the continuation pull-in of vision_pipeline.py). S23s is the split
+// stage 1 of a stages-3 vision query on a collection with vision_global
+// (RC-247, recorded in testdata/rc247_stages3_requests.json).
 const (
 	shapeHybrid         = "S2/S10/S13/S15"
 	shapeDense          = "S14"
 	shapeVision         = "S19"
-	shapeVisionStages3  = "S23"
+	shapeVisionSplit    = "S23s"
 	shapeVisionSparse   = "S20"
 	shapeDocumentScroll = "S16"
 	shapeHydration      = "S21"
@@ -250,7 +252,7 @@ var (
 	documentScrollLeaf = leafSpec{anyRequired: []string{"kb_id", "doc_id"},
 		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, emptyOptional: []string{"compile_kwd"}, availableInt: true,
 		structureGraphRows: true}
-	// Vision retrieval leaves (S19/S23 innermost prefetch, S20).
+	// Vision retrieval leaves (S19 prefetch, the S23s base filter, S20).
 	visionSearchLeaf = leafSpec{anyRequired: []string{"kb_id"}, anyOptional: []string{"doc_id"}, docRequiredWhenRestricted: true,
 		emptyRequired: []string{"artifact_group_kind", "navigation_kind_kwd"}, availableInt: true, visionContextOnly: true}
 	// S21: hydration of vision hits' source chunks by id (no doc_id, even when
@@ -704,9 +706,9 @@ func (e *delegation) checkDenseOnly(body any) error {
 }
 
 // checkMaxSim admits _query_points_multivector as search.py's vision branch
-// calls it: one vision_dense stage-1 prefetch (filtered), or the three-stage
-// cascade with the filtered vision_global prefetch nested inside it; an
-// optional score threshold and the quantization rescore params.
+// calls it: one vision_dense stage-1 prefetch (filtered, S19), or on a
+// collection with vision_global the split stage 1 (S23s, checkSplitStage1);
+// an optional score threshold and the quantization rescore params.
 func (e *delegation) checkMaxSim(body any) (string, error) {
 	top, err := requireKeys(body, []string{"prefetch", "query", "using", "limit", "with_vector", "with_payload"}, "score_threshold", "params")
 	if err != nil {
@@ -731,48 +733,110 @@ func (e *delegation) checkMaxSim(body any) (string, error) {
 		return "", err
 	}
 	prefetch, ok := top["prefetch"].([]any)
-	if !ok || len(prefetch) != 1 {
-		return "", refuse(RefusalBody)
-	}
-	stage1, ok := prefetch[0].(map[string]any)
 	if !ok {
 		return "", refuse(RefusalBody)
 	}
-	if _, nested := stage1["prefetch"]; !nested {
-		inner, err := requireKeys(stage1, []string{"query", "using", "filter", "limit"})
+	switch len(prefetch) {
+	case 1:
+		stage1, _, err := plainStage1(prefetch[0])
 		if err != nil {
 			return "", err
 		}
-		if inner["using"] != visionDenseVector || !multiVectorQuery(inner["query"]) {
-			return "", refuse(RefusalBody)
-		}
-		if _, err := checkLimit(inner["limit"]); err != nil {
-			return "", err
-		}
-		return shapeVision, e.checkFilter(inner["filter"], visionSearchLeaf)
+		return shapeVision, e.checkFilter(stage1["filter"], visionSearchLeaf)
+	case 2:
+		return shapeVisionSplit, e.checkSplitStage1(query, prefetch[0], prefetch[1])
 	}
-	outer, err := requireKeys(stage1, []string{"query", "using", "limit", "prefetch"})
+	return "", refuse(RefusalBody)
+}
+
+// plainStage1 checks a vision_dense stage-1 prefetch: query, using, filter
+// and limit, nothing else (a nested prefetch is refused), and returns it with
+// its limit.
+func plainStage1(value any) (map[string]any, uint64, error) {
+	stage, err := requireKeys(value, []string{"query", "using", "filter", "limit"})
 	if err != nil {
-		return "", err
+		return nil, 0, err
 	}
-	if outer["using"] != visionDenseVector || !multiVectorQuery(outer["query"]) {
-		return "", refuse(RefusalBody)
+	if stage["using"] != visionDenseVector || !multiVectorQuery(stage["query"]) {
+		return nil, 0, refuse(RefusalBody)
 	}
-	if _, err := checkLimit(outer["limit"]); err != nil {
-		return "", err
+	limit, err := checkLimit(stage["limit"])
+	if err != nil {
+		return nil, 0, err
+	}
+	return stage, limit, nil
+}
+
+// checkSplitStage1 admits the split stage 1 qdrant_conn.py
+// _query_points_multivector sends to a collection with vision_global (RC-247,
+// invariant 262): the global cascade, whose nested vision_global prefetch
+// keeps the points holding that vector ({"must": [<base>, has_vector]}),
+// beside a plain vision_dense prefetch of the points without it ({"must":
+// [<base>], "must_not": [has_vector]}). The base filter is the same on both
+// branches and admitted as the vision leaf; both branches carry the final
+// MaxSim query (search.py sends prefetch_vector=query_multivector) and the same
+// stage-1 limit, and the nested global limit is at least that limit
+// (max(global_prefetch_k, stage1_limit)). The base-less forms carry no kb_id
+// scope.
+func (e *delegation) checkSplitStage1(final, first, second any) error {
+	cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"})
+	if err != nil {
+		return err
+	}
+	if cascade["using"] != visionDenseVector || !multiVectorQuery(cascade["query"]) {
+		return refuse(RefusalBody)
+	}
+	limit, err := checkLimit(cascade["limit"])
+	if err != nil {
+		return err
 	}
 	// The cascade nests one prefetch object (not a list).
-	global, err := requireKeys(outer["prefetch"], []string{"query", "using", "filter", "limit"})
+	global, err := requireKeys(cascade["prefetch"], []string{"query", "using", "filter", "limit"})
 	if err != nil {
-		return "", err
+		return err
 	}
 	if global["using"] != visionGlobalVector || !denseQuery(global["query"]) {
-		return "", refuse(RefusalBody)
+		return refuse(RefusalBody)
 	}
-	if _, err := checkLimit(global["limit"]); err != nil {
-		return "", err
+	globalLimit, err := checkLimit(global["limit"])
+	if err != nil {
+		return err
 	}
-	return shapeVisionStages3, e.checkFilter(global["filter"], visionSearchLeaf)
+	if globalLimit < limit {
+		return refuse(RefusalLimit)
+	}
+	withGlobal, err := forkindex.StrictObject(global["filter"], "must")
+	must, ok := withGlobal["must"].([]any)
+	if err != nil || !ok || len(must) != 2 || !hasGlobalVector(must[1]) {
+		return refuse(RefusalFilter)
+	}
+	plain, plainLimit, err := plainStage1(second)
+	if err != nil {
+		return err
+	}
+	withoutGlobal, err := forkindex.StrictObject(plain["filter"], "must", "must_not")
+	plainMust, mustOK := withoutGlobal["must"].([]any)
+	mustNot, mustNotOK := withoutGlobal["must_not"].([]any)
+	if err != nil || !mustOK || !mustNotOK || len(plainMust) != 1 || len(mustNot) != 1 || !hasGlobalVector(mustNot[0]) {
+		return refuse(RefusalFilter)
+	}
+	if !reflect.DeepEqual(cascade["query"], plain["query"]) || !reflect.DeepEqual(cascade["query"], final) {
+		return refuse(RefusalBody)
+	}
+	if plainLimit != limit {
+		return refuse(RefusalLimit)
+	}
+	if !reflect.DeepEqual(must[0], plainMust[0]) {
+		return refuse(RefusalFilter)
+	}
+	return e.checkFilter(must[0], visionSearchLeaf)
+}
+
+// hasGlobalVector reports whether clause is exactly {"has_vector":
+// "vision_global"}.
+func hasGlobalVector(clause any) bool {
+	condition, err := forkindex.StrictObject(clause, "has_vector")
+	return err == nil && len(condition) == 1 && condition["has_vector"] == visionGlobalVector
 }
 
 // rescoreParams admits exactly {"quantization": {"rescore": true,

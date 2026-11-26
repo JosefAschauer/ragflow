@@ -29,6 +29,9 @@ HERE = Path(__file__).resolve().parent
 VG2_NAME = "VG2 visual-graph neighbours with document_ids [DV] (the fork appends the cross-document neighbour)"
 LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir()
 GOLDEN = HERE / "testdata" / "q1_retrieval_goldens.json"
+# RC-247: the stages-3 request sequences, recorded from StagesThreeTests and admitted by the Go gateway's tests (the
+# lab-runtime suite mounts internal/forkquery/testdata beside /sidecar).
+STAGES3_GOLDEN = HERE.parent / "internal" / "forkquery" / "testdata" / "rc247_stages3_requests.json"
 # RC-21: the worker's result frame for a rerank that fell back; Go's strict decoder admits the same file.
 RERANK_FALLBACK_RESULT = HERE / "testdata" / "q1_rerank_fallback_result.json"
 KEY_MAPPING = {"chunk_id": "id", "content_with_weight": "content", "doc_id": "document_id",
@@ -74,6 +77,14 @@ SHAPES = {
         {"filter": sorted(FILTER_VISION + ["doc_id"]), "limit": 128, "query": "multivector", "using": "vision_dense"}]}),
     "S20/doc": ("query", "vision", {"filter": sorted(FILTER_VISION + ["doc_id"]), "limit": 24, "query": "nearest:sparse",
                                     "using": "sparse"}),
+    # RC-247 (invariant 262): a stages-3 query on a collection with vision_global splits stage 1 by has_vector,
+    # the global cascade beside a plain vision_dense prefetch (the Go gateway's S23s).
+    "S23s": ("query", "vision", {"limit": 20, "query": "nearest:multivector", "using": "vision_late", "prefetch": [
+        {"limit": 128, "query": "multivector", "using": "vision_dense", "prefetch": [
+            {"filter": sorted(FILTER_VISION + ["has_vector:vision_global"]), "limit": 512, "query": "dense128",
+             "using": "vision_global"}]},
+        {"filter": sorted(FILTER_VISION + ["has_vector:vision_global"]), "limit": 128, "query": "multivector",
+         "using": "vision_dense"}]}),
     "S21": ("scroll", "text", {"filter": ["available_int", "id", "kb_id"], "limit": 256, "query": "none"}),
     "S22": ("scroll", "vision", {"filter": ["doc_id", "id", "kb_id"], "limit": 256, "query": "none"}),
     # Q1-vg (q1vg_plan.md): the visual-graph relation scrolls (no availability exclusion) and the by-id fetch.
@@ -201,6 +212,33 @@ def start_frame(port, **changes):
              "settings": {"qdrant": dict(bootstrap.QDRANT_TEXT_SPARSE)}}
     frame.update(changes)
     return frame
+
+
+class FakeGatewaySplitTests(unittest.TestCase):
+    """The fake evaluates RC-247's split stage 1 as Qdrant does (runs anywhere): has_vector on the point's vectors,
+    each stage-1 branch with its own filter, the branches' union; the vision_global schema only under its flag."""
+    PER_DATASET = "ragflow_%s_%s_vision" % (fg.TA, fg.KBV)
+
+    def test_branches_by_has_vector_and_their_union(self):
+        sequence = json.loads(STAGES3_GOLDEN.read_text(encoding="utf-8"))["cases"]["with_global"]
+        body = next(r["body"] for r in sequence if r["path"].endswith(self.PER_DATASET + "/points/query"))
+        points = fg.World({"vision": True, "vision_global": True}).store[self.PER_DATASET]
+
+        def ids(node):
+            return [p["payload"]["id"] for p in points if p["searchable"] and fg.body_ok(p, node)]
+        cascade, plain = body["prefetch"]
+        self.assertEqual(ids(cascade), ["vp1pk", "vr1pk"])
+        self.assertEqual(ids(plain), ["vp2pk"])
+        self.assertEqual(ids(body), ["vp1pk", "vr1pk", "vp2pk"])
+
+    def test_global_schema_and_vectors_only_under_the_flag(self):
+        for cfg, want in (({"vision": True}, False), ({"vision": True, "vision_global": True}, True)):
+            vectors = fg.coll_info(self.PER_DATASET, cfg)["config"]["params"]["vectors"]
+            self.assertEqual("vision_global" in vectors, want)
+            self.assertFalse("vision_global" in fg.coll_info("ragflow_%s_vision" % fg.TA, cfg)["config"]["params"]["vectors"])
+            store = fg.World(cfg).store[self.PER_DATASET]
+            self.assertEqual([p["payload"]["id"] for p in store if "vision_global" in p["vector"]],
+                             ["vp1pk", "vr1pk", "vctxpk", "vg1", "vforg"] if want else [])
 
 
 class FrameTests(unittest.TestCase):
@@ -1268,6 +1306,57 @@ class SingleWorker(unittest.TestCase):
     def golden(self, name):
         goldens, id_map = golden_cases()
         return goldens[name]["response"]["json"], id_map
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class StagesThreeTests(SingleWorker):
+    """RC-247 (invariant 262): a stages-3 vision query (the TCM fixture's toolkit on) reads each collection's schema
+    first; a collection with vision_global gets the split stage 1 (S23s), one without gets S19. One fresh worker per
+    case, so its sequence holds every existence read; the sequences are STAGES3_GOLDEN, recorded from these tests
+    (docs/develop/audits/rc247_lab_port_20261126/record_g)."""
+    PER_DATASET = "ragflow_%s_%s_vision" % (fg.TA, fg.KBV)
+    LEGACY = "ragflow_%s_vision" % fg.TA
+
+    def run_case(self, cfg):
+        gateway, worker = self.run_worker()
+        answer = worker.ask(retrieve(gateway.port, "s3", [fg.KBV], vision=True, cfg=cfg), TOKEN_A, (), **cfg)
+        self.assertTrue(answer["ok"], answer)
+        records = gateway.recorded()
+        self.assertEqual([s for s in map(shape_of, records) if s and s.startswith("unrecorded")], [])
+        maxsim = [r for r in records if r["kind"] == "query" and "prefetch" in r["body"] and
+                  fg.collection_kind(r["collection"]).endswith("vision")]
+        for record in maxsim:  # the schema read comes right before each MaxSim query
+            before = records[records.index(record) - 1]
+            self.assertEqual((before["method"], before["kind"], before["collection"]), ("GET", "info", record["collection"]))
+        return gateway, answer, records, maxsim
+
+    def assert_golden_sequence(self, records, case):
+        golden = json.loads(STAGES3_GOLDEN.read_text(encoding="utf-8"))["cases"][case]
+        sent = [{"method": r["method"], "path": r["path"], "body": fg.truncated(r["body"])} for r in records]
+        self.assertEqual(sent, golden)
+
+    def test_with_global_splits_stage_one_and_returns_points_with_and_without_it(self):
+        gateway, _, records, maxsim = self.run_case({"vision": True, "stages": 3, "vision_global": True})
+        self.assertEqual([(r["collection"], shape_of(r)) for r in maxsim], [(self.PER_DATASET, "S23s"), (self.LEGACY, "S19")])
+        # vp1pk and vr1pk hold the global vector and pass the cascade, vp2pk does not and passes the plain branch:
+        # all three come back. vforg/vforp (another dataset, one with the global vector) stay out by the base
+        # filter; vctxpk and vg1 by its exclusions.
+        points = gateway.world.store[self.PER_DATASET]
+
+        def ids(node):
+            return [p["payload"]["id"] for p in points if p["searchable"] and fg.body_ok(p, node)]
+        cascade, plain = maxsim[0]["body"]["prefetch"]
+        self.assertEqual((ids(cascade), ids(plain)), (["vp1pk", "vr1pk"], ["vp2pk"]))
+        # A set: real Qdrant ranks the union by MaxSim, the fake answers in store order.
+        self.assertEqual(set(maxsim[0]["answered"]), {fg.qid(p) for p in ("vp1pk", "vr1pk", "vp2pk")})
+        self.assert_golden_sequence(records, "with_global")
+
+    def test_without_global_sends_the_two_stage_body(self):
+        _, answer, records, maxsim = self.run_case({"vision": True, "stages": 3})
+        self.assertEqual([(r["collection"], shape_of(r)) for r in maxsim], [(self.PER_DATASET, "S19"), (self.LEGACY, "S19")])
+        golden, id_map = self.golden("V1 vision")
+        self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)
+        self.assert_golden_sequence(records, "without_global")
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")

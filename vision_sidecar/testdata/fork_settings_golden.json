@@ -62,6 +62,10 @@
     {
      "reason": "the active-parse lookup before an empty-dataset reset: per-case fixture",
      "statement": "DocumentService.query(kb_id=dataset_id, run=...)"
+    },
+    {
+     "reason": "the RC-247 stage step reads store.vision_collection_state, which the fixture store lacks: the lab's stage step is its own rule (internal/service/dataset planForkVisionSteps), pinned by its tests; its stage comparison is the `_effective_vision_stages` golden",
+     "statement": "_vision_stage_change_refusal(store, per_kb_collection, parse_active)"
     }
    ],
    "_graphrag_effective_limits": [
@@ -220,10 +224,10 @@
    "METHOD_INDEPENDENT_FORK_KEYS": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     69,
-     97
+     71,
+     93
     ],
-    "sha256": "c3468663fdc91abc15b601331e1913aea4628abde873aacbf1a1047ed9af2d24"
+    "sha256": "bbd43b88c49c500561273b3bde4efac295bb48d7b3ab9564f9d05451eca053e3"
    },
    "OcrLanguage (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
@@ -285,31 +289,31 @@
     "file": "rag/utils/vision_rag.py",
     "lines": [
      286,
-     315
+     324
     ],
-    "sha256": "71dd936005adee6090a9e31c8a0ae6373dead9da7697c9810a48a68e3e62d3f5"
+    "sha256": "b18f6e6405315d3136829b5bc79b71886b8278b34d621bf00e771051324fe500"
    },
    "_DATASET_EXT_FIELDS": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     341,
-     341
+     337,
+     337
     ],
     "sha256": "165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d"
    },
    "_apply_vision_store_changes": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     382,
-     457
+     424,
+     513
     ],
-    "sha256": "4b409e40f57a735722699bac158caa7c82b8bb6f4f1a2f2e5642ea73eaf2de8e"
+    "sha256": "c01b454481ca37ec238bde70dbe375f3e36cf912e96dc06fdf54b5c60af2438a"
    },
    "_auto_metadata_parser_fields": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     361,
-     366
+     357,
+     362
     ],
     "sha256": "2e5a05632e613df6b56e10371fa2007cb6e46cf22c8e10f6c93c64cbe56b0265"
    },
@@ -324,32 +328,40 @@
    "_dataset_ext_fields": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     344,
-     358
+     340,
+     354
     ],
     "sha256": "808bedfad674349f18a948b328fdaa5d38c0adbf47e1717519a7b65a900fa68f"
    },
    "_deployment_limit": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     130,
-     134
+     126,
+     130
     ],
     "sha256": "d78041472498d7cdaa51b4669bd9faa513c8360b783c7fb05965c02a4bb5b556"
+   },
+   "_effective_vision_stages": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     381,
+     383
+    ],
+    "sha256": "b08ce63056f85ef0078edd73c7f12c3708de6cf5ba8d3a87b793c555b8627ab6"
    },
    "_flatten_parser_config_ext": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     322,
-     334
+     318,
+     330
     ],
     "sha256": "9d0eb9774d66b0a7dd52a1a8e74a87f1aac19a83c96559a6815a38b198bc0a3c"
    },
    "_graphrag_effective_limits": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     137,
-     182
+     133,
+     178
     ],
     "sha256": "358136fa588e25033b0e45c9624cd36bf85c182079f5a96eac902e35d1f0e3cc"
    },
@@ -372,8 +384,8 @@
    "_merge_parser_config": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     460,
-     466
+     516,
+     522
     ],
     "sha256": "bcd647d3ae5b53a2f1decf274aa1b876eedc93fe570936f18ed09aa59bf2a495"
    },
@@ -404,8 +416,8 @@
    "_propagate_vision_settings_to_unparsed_documents": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     202,
-     270
+     198,
+     266
     ],
     "sha256": "b3daa8fb7c9246bec7a8efc8ae2c549a15ce0f80a874072c625d6c2d24170125"
    },
@@ -420,8 +432,8 @@
    "_vision_schema_settings": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     369,
-     379
+     365,
+     375
     ],
     "sha256": "c37f7d058ba97d8d0d88e8f3cbfd44bcee1c854acf890a0765b70bde10f94a2d"
    },
@@ -516,40 +528,40 @@
    "update_dataset chunk-method block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     814,
-     831
+     870,
+     887
     ],
     "sha256": "93c29c20aa468ed8fa6b86d74bdf42e8ef6ab805a03d16f7d8b9c440170c6cb3"
    },
    "update_dataset embedding guard + pagerank refusal": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     850,
-     875
+     906,
+     931
     ],
     "sha256": "40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef"
    },
    "update_dataset ext + auto_metadata_config block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     741,
-     751
+     797,
+     807
     ],
     "sha256": "8ff12d3259a69c9b12839b5737d00c398dca5206ccea5fd320de746a0696ef64"
    },
    "update_dataset parent_child + merge block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     761,
-     789
+     817,
+     845
     ],
     "sha256": "9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f"
    },
    "update_dataset vision guard block": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
-     792,
-     809
+     848,
+     865
     ],
     "sha256": "c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884"
    },
@@ -641,11 +653,19 @@
     ],
     "sha256": "680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d"
    },
+   "vision_search_stages": {
+    "file": "rag/utils/vision_rag.py",
+    "lines": [
+     407,
+     412
+    ],
+    "sha256": "5a90b8abb20baac4c43b1d592e6b4800a6c0ca16c04dbde6eae1c6ef294ea95e"
+   },
    "vision_token_pool": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     318,
-     326
+     327,
+     335
     ],
     "sha256": "d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb"
    }
@@ -659,7 +679,7 @@
   },
   "sources": {
    "api/apps/restful_apis/document_api.py": "3f7b987ad78aa7404fd51765e909b24938ed853c66272a140e975ddab31bd9aa",
-   "api/apps/services/dataset_api_service.py": "ae207af3a1b47cb61825145afb5c31950e0bdcf54953aafebc823ab378c171c2",
+   "api/apps/services/dataset_api_service.py": "eedc2c406d3b1d2fde99a1e1f93d36273486b89237cf053fc20a77b870bccec0",
    "api/apps/services/document_api_service.py": "bfcc7a6b5966b57744331d3dd87efacfad125424d23a8ffa51e19c61d70994f4",
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
    "api/db/__init__.py": "10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6",
@@ -671,7 +691,7 @@
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0",
    "rag/utils/ocr_config.py": "6e95d2187e73c0497863baa6e1776026b8683afbcf7f7e8b2be02218be9ef92e",
-   "rag/utils/vision_rag.py": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8"
+   "rag/utils/vision_rag.py": "0c8e43c2f4e4f00bb6a9d0ad60d0f3d0361d259022a73072ec25b5294007e7bb"
   }
  },
  "helpers": {
@@ -1365,17 +1385,11 @@
       "ocr",
       "ocr_override",
       "symbol_domain",
-      "vision_autocrop",
-      "vision_autocrop_threshold",
       "vision_global_prefetch_k",
       "vision_iou_threshold",
       "vision_patch_percentile",
       "vision_patch_snap",
-      "vision_pool_max_rows",
-      "vision_pool_strategy",
       "vision_score_threshold",
-      "vision_search_stages",
-      "vision_use_toolkit",
       "visual_graph_adjacency_radius",
       "visual_graph_align_k",
       "visual_graph_cluster_size",
@@ -1408,18 +1422,24 @@
       "tenant_vision_retrieval_id",
       "vision_adaptive_scope",
       "vision_answer_expansion",
+      "vision_autocrop",
+      "vision_autocrop_threshold",
       "vision_batch_size",
       "vision_candidate_k",
       "vision_page_dpi",
+      "vision_pool_max_rows",
+      "vision_pool_strategy",
       "vision_quantization",
       "vision_retrieval_id",
       "vision_rrf_k",
       "vision_rrf_weights",
+      "vision_search_stages",
       "vision_sparse_mode",
       "vision_sparse_model_id",
       "vision_sparse_topk",
       "vision_token_pool",
-      "vision_topk"
+      "vision_topk",
+      "vision_use_toolkit"
      ]
     }
    ],
@@ -1433,7 +1453,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -1563,7 +1584,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 0
+       "chunk_num": 0,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -1696,7 +1718,8 @@
        "sparse_deleted": 12
       },
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -1839,7 +1862,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -1982,7 +2006,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 0
+       "chunk_num": 0,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2125,7 +2150,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2263,7 +2289,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2414,7 +2441,8 @@
        "quantization": false
       },
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2549,7 +2577,8 @@
        "quantization_applied": false
       },
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2687,7 +2716,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2819,7 +2849,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -2951,7 +2982,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -3084,7 +3116,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 0
+       "chunk_num": 0,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -3216,7 +3249,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "auto_keywords": 0,
@@ -3411,7 +3445,8 @@
     {
      "input": {
       "kb": {
-       "chunk_num": 7
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
       },
       "new_cfg": {
        "artifact_enrichment_enabled": true,
@@ -3651,13 +3686,283 @@
       "calls": [],
       "return": null
      }
+    },
+    {
+     "input": {
+      "kb": {
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
+      },
+      "new_cfg": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": true,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_quantization": "none",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_search_stages": 3,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "old_cfg": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": true,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_quantization": "none",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_search_stages": 2,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     },
+     "name": "RC-247: stages 2 -> 3 makes no step on this store",
+     "output": {
+      "calls": [],
+      "return": null
+     }
+    },
+    {
+     "input": {
+      "kb": {
+       "chunk_num": 7,
+       "tenant_id": "<tenant>"
+      },
+      "new_cfg": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": true,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_quantization": "none",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_search_stages": 2,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      },
+      "old_cfg": {
+       "auto_keywords": 0,
+       "auto_questions": 0,
+       "children_delimiter": "",
+       "chunk_token_num": 512,
+       "delimiter": "\n",
+       "enable_vision_rag": true,
+       "graphrag": {
+        "batch_chunk_token_size": 4096,
+        "build_subgraph_min_timeout_seconds": 600,
+        "build_subgraph_timeout_per_chunk_seconds": 300,
+        "community_timeout_seconds": 1800,
+        "entity_types": [
+         "organization",
+         "person",
+         "geo",
+         "event",
+         "category"
+        ],
+        "lock_acquire_timeout_seconds": 600,
+        "merge_timeout_seconds": 180,
+        "method": "light",
+        "resolution_timeout_seconds": 1800,
+        "retry_attempts": 2,
+        "retry_backoff_max_seconds": 60.0,
+        "retry_backoff_seconds": 2.0,
+        "use_graphrag": true
+       },
+       "html4excel": false,
+       "image_context_size": 0,
+       "layout_recognize": "DeepDOC",
+       "parent_child": {
+        "children_delimiter": "\n",
+        "use_parent_child": false
+       },
+       "raptor": {
+        "clustering_ratio": 0.5,
+        "clustering_threshold": 0.1,
+        "max_cluster": 64,
+        "max_token": 256,
+        "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+        "random_seed": 0,
+        "use_raptor": true
+       },
+       "table_context_size": 0,
+       "tenant_vision_retrieval_id": null,
+       "topn_tags": 3,
+       "vision_answer_expansion": false,
+       "vision_batch_size": 8,
+       "vision_candidate_k": 128,
+       "vision_page_dpi": 144,
+       "vision_quantization": "none",
+       "vision_retrieval_id": "vis-model@inst@Provider",
+       "vision_rrf_k": 60,
+       "vision_rrf_weights": "0.25,0.10,0.65",
+       "vision_search_stages": 3,
+       "vision_sparse_mode": "sentence_transformers",
+       "vision_sparse_model_id": "naver/splade-v3-distilbert",
+       "vision_sparse_topk": 24,
+       "vision_topk": 20
+      }
+     },
+     "name": "RC-247: stages 3 -> 2 makes no step",
+     "output": {
+      "calls": [],
+      "return": null
+     }
     }
    ],
-   "note": "update_dataset runs it after every refusal (F-SET-9) on the stored dataset config (`old_cfg`) and the request's merged config (`new_cfg`); `kb` holds chunk_num. `calls` are the store steps in order: quantization in place, then the sparse wipes, the irreversible step last (F-SET-16); `return` a refusal message or None. `docstore` fixes the steps' results (`quantization` false: the store has no set_vision_quantization). The store has no drop_vision_idx_if_empty, so the F-SET-17 empty-dataset reset is not run here: the lab's reset is its own rule over the recorded collection settings (internal/service/dataset planForkVisionSteps, L31), pinned by its tests",
+   "note": "update_dataset runs it after every refusal (F-SET-9) on the stored dataset config (`old_cfg`) and the request's merged config (`new_cfg`); `kb` holds chunk_num and the owner's tenant_id. `calls` are the store steps in order: quantization in place, then the sparse wipes, the irreversible step last (F-SET-16); `return` a refusal message or None. `docstore` fixes the steps' results (`quantization` false: the store has no set_vision_quantization). The store has no drop_vision_idx_if_empty and no vision_collection_state, so neither the F-SET-17 empty-dataset reset nor the RC-247 stage step runs here: the lab's reset and stage step are its own rules over the recorded collection settings and the collection's state (internal/service/dataset planForkVisionSteps, L31), pinned by its tests",
    "sources": [
     "api/apps/services/dataset_api_service.py:_apply_vision_store_changes",
-    "api/apps/services/dataset_api_service.py:_vision_schema_settings",
-    "rag/utils/vision_rag.py:vision_index_name, vision_quantization, vision_token_pool"
+    "api/apps/services/dataset_api_service.py:_vision_schema_settings, _effective_vision_stages",
+    "rag/utils/vision_rag.py:vision_index_name, vision_quantization, vision_token_pool, vision_search_stages"
    ]
   },
   "_compilation_template_group_id_changed": {
@@ -3760,6 +4065,401 @@
    "note": null,
    "sources": [
     "api/apps/restful_apis/document_api.py:_compilation_template_group_id_changed"
+   ]
+  },
+  "_effective_vision_stages": {
+   "cases": [
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": true,
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision on, stages 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": true,
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision on, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": true,
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision on, stages str 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": true,
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision on, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": true
+      }
+     },
+     "name": "vision on, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 1,
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision 1, stages 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 1,
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision 1, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 1,
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision 1, stages str 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 1,
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision 1, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 1
+      }
+     },
+     "name": "vision 1, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "yes",
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision str, stages 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "yes",
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision str, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "yes",
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision str, stages str 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "yes",
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision str, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "yes"
+      }
+     },
+     "name": "vision str, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": false,
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision off, stages 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": false,
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision off, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": false,
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision off, stages str 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": false,
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision off, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": false
+      }
+     },
+     "name": "vision off, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": null,
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision null, stages 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": null,
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision null, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": null,
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision null, stages str 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": null,
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision null, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": null
+      }
+     },
+     "name": "vision null, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 0,
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision 0, stages 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 0,
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision 0, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 0,
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision 0, stages str 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 0,
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision 0, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": 0
+      }
+     },
+     "name": "vision 0, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "",
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision empty str, stages 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "",
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision empty str, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "",
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision empty str, stages str 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": "",
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision empty str, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "enable_vision_rag": ""
+      }
+     },
+     "name": "vision empty str, stages absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "vision_search_stages": 3
+      }
+     },
+     "name": "vision absent, stages 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "vision_search_stages": 2
+      }
+     },
+     "name": "vision absent, stages 2",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "vision absent, stages str 3",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {
+       "vision_search_stages": 4
+      }
+     },
+     "name": "vision absent, stages 4",
+     "output": 2
+    },
+    {
+     "input": {
+      "cfg": {}
+     },
+     "name": "vision absent, stages absent",
+     "output": 2
+    }
+   ],
+   "note": "the stages a dataset ingests with: its setting while vision is on, else 2",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:_effective_vision_stages",
+    "rag/utils/vision_rag.py:vision_search_stages"
    ]
   },
   "_flatten_parser_config_ext": {
@@ -92073,6 +92773,248 @@
    "sources": [
     "api/apps/services/document_api_service.py:validate_document_update_fields",
     "api/utils/validation_utils.py:validate_immutable_fields, validate_document_name, validate_chunk_method"
+   ]
+  },
+  "vision_search_stages": {
+   "cases": [
+    {
+     "input": {
+      "parser_config": null
+     },
+     "name": "config None",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {}
+     },
+     "name": "absent",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": null
+      }
+     },
+     "name": "null",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 2
+      }
+     },
+     "name": "2",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 3
+      }
+     },
+     "name": "3",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 1
+      }
+     },
+     "name": "1",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 4
+      }
+     },
+     "name": "4",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 0
+      }
+     },
+     "name": "0",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": -3
+      }
+     },
+     "name": "-3",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": true
+      }
+     },
+     "name": "true",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": false
+      }
+     },
+     "name": "false",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 3.7
+      }
+     },
+     "name": "float 3.7 truncates",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 2.9
+      }
+     },
+     "name": "float 2.9 truncates",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 3.0
+      }
+     },
+     "name": "float 3.0",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 0.0
+      }
+     },
+     "name": "float 0.0",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": "3"
+      }
+     },
+     "name": "str 3",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": " 3\n"
+      }
+     },
+     "name": "str padded",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": "+3"
+      }
+     },
+     "name": "str +3",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": "0_3"
+      }
+     },
+     "name": "str underscore",
+     "output": 3
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": "3.0"
+      }
+     },
+     "name": "str 3.0",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": ""
+      }
+     },
+     "name": "str empty",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": "three"
+      }
+     },
+     "name": "str word",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": 1000000000000000000000000000000
+      }
+     },
+     "name": "big int",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": [
+        3
+       ]
+      }
+     },
+     "name": "list",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": []
+      }
+     },
+     "name": "empty list",
+     "output": 2
+    },
+    {
+     "input": {
+      "parser_config": {
+       "vision_search_stages": {
+        "v": 3
+       }
+      }
+     },
+     "name": "object",
+     "output": 2
+    }
+   ],
+   "note": null,
+   "sources": [
+    "rag/utils/vision_rag.py:vision_search_stages"
    ]
   }
  }

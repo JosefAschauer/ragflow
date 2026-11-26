@@ -465,15 +465,21 @@ def _renew(lock) -> None:
         raise LeaseLost("the document's lock lapsed")
 
 
-def _write_ahead(log: JsonlLog, backup: str, doc_id: str, vectors: dict[str, dict]) -> None:
+def _write_ahead(log: JsonlLog, backup: str, doc_id: str, vectors: dict[str, dict],
+                 payloads: dict[str, list[str]] | None = None) -> None:
     """Before a vector write: the full vectors each point will hold once it lands, fsynced, then a ``prestep`` line
-    (review r3). Rollback accepts a planned payload only with these vectors, so a foreign vector write is refused."""
+    (review r3). Rollback accepts a planned payload only with these vectors, so a foreign vector write is refused.
+    ``payloads`` limits a point's vectors to the payload digests they can be stored with (RC-247 sol code r1 #2);
+    without it, any planned payload of the point (journals written before RC-247 have none)."""
     path = f"{backup}.prestep{sum(1 for _ in Path(backup).parent.glob(Path(backup).name + '.prestep*'))}"
     with open(path, "wb") as fh:
         pickle.dump(vectors, fh)
         fh.flush()
         os.fsync(fh.fileno())
-    log.write({"op": "prestep", "doc_id": doc_id, "vectors": path})
+    record = {"op": "prestep", "doc_id": doc_id, "vectors": path}
+    if payloads:
+        record["payloads"] = payloads
+    log.write(record)
 
 
 def apply_document(plan: dict, *, conn, storage, log: JsonlLog, backup_dir: Path, runtime, te, ae, lock_factory) -> str:
@@ -536,8 +542,12 @@ def apply_document(plan: dict, *, conn, storage, log: JsonlLog, backup_dir: Path
                     raise RuntimeError(f"insert: {errors}")
             log.write({"op": "step", "doc_id": doc_id, "states": read_states(conn, collection, [p["id"] for p in points])})
             _write_groups(conn, collection, doc_id, kb_id, plan["groups"], new_groups, vision_model, task, ae, log, lock,
-                          ahead=lambda gid, vectors: _write_ahead(log, backup, doc_id,
-                                                                  {gid: dict(saved[gid]["vector"], **vectors)}))
+                          ahead=lambda gid, vectors, drop=(), before_payload_only=False: _write_ahead(
+                              log, backup, doc_id,
+                              {gid: {name: value for name, value in dict(saved[gid]["vector"], **vectors).items()
+                                     if name not in drop}},
+                              # The map a later delete replaces is only ever stored with the old payload.
+                              {gid: planned[gid][:1]} if before_payload_only else None))
             if plan["deleted"]:
                 _renew(lock)
                 conn.delete({"id": list(plan["deleted"]), "doc_id": doc_id}, collection, kb_id)
@@ -569,6 +579,8 @@ def _write_groups(conn, collection, doc_id, kb_id, group_members, new_groups, vi
     if not group_members:
         return
     parser_config = _effective_vision_parser_config(task)
+    # RC-247 U2b: a group pooled without a global vector must not keep one from its old membership.
+    collection_has_global = conn.collection_has_vision_global(collection)
     lates = conn.retrieve_vision_vectors(sorted({rid for ids in new_groups.values() for rid in ids}), collection)
     for gid, members in group_members.items():
         member_lates = []
@@ -578,11 +590,20 @@ def _write_groups(conn, collection, doc_id, kb_id, group_members, new_groups, vi
                 raise RuntimeError(f"group {gid}: a member has no stored late")
             member_lates.append(np.vstack(arrays))
         vectors = {_VECTOR_NAMES[k]: v for k, v in ae.pool_group_vectors(member_lates, vision_model, parser_config).items()}
-        ahead(gid, vectors)
+        drop_global = collection_has_global and VISION_GLOBAL_VECTOR_NAME not in vectors
+        ahead(gid, vectors, before_payload_only=drop_global)
         _renew(lock)
         conn.client.update_vectors(collection, wait=True, points=[models.PointVectors(
             id=conn._to_qdrant_point_id(gid), vector=vectors)])
         log.write({"op": "step", "doc_id": doc_id, "states": read_states(conn, collection, [gid])})
+        if drop_global:
+            # update_vectors keeps every named vector it is not sent. The map the delete leaves is written
+            # ahead too, so a stop between the delete and its step line still rolls back (sol r2 N4).
+            ahead(gid, vectors, drop={VISION_GLOBAL_VECTOR_NAME})
+            _renew(lock)
+            conn.client.delete_vectors(collection, vectors=[VISION_GLOBAL_VECTOR_NAME], wait=True,
+                                       points=models.PointIdsList(points=[conn._to_qdrant_point_id(gid)]))
+            log.write({"op": "step", "doc_id": doc_id, "states": read_states(conn, collection, [gid])})
         _renew(lock)
         if conn.set_payload_fields(collection, kb_id, gid, {"artifact_group_region_ids": new_groups[gid]}, doc_id) is None:
             raise RuntimeError(f"group {gid}: payload not written")
@@ -637,12 +658,12 @@ def rollback_document(conn, records: list[dict], log: JsonlLog | None, *, storag
         for pid, state in record.get("states", {}).items():
             allowed.setdefault(pid, set()).add(state)
     planned = intent.get("planned", {})
-    ahead: dict[str, list[dict]] = {}
+    ahead: dict[str, list[tuple[dict, list | None]]] = {}
     for record in records[intent_at + 1:]:
         if record["op"] == "prestep":
             with open(record["vectors"], "rb") as fh:
                 for pid, vectors in pickle.load(fh).items():
-                    ahead.setdefault(pid, []).append(vectors)
+                    ahead.setdefault(pid, []).append((vectors, (record.get("payloads") or {}).get(pid)))
     with open(intent["backup"], "rb") as fh:
         saved = pickle.load(fh)
     current = _read(conn, collection, allowed)
@@ -652,7 +673,8 @@ def rollback_document(conn, records: list[dict], log: JsonlLog | None, *, storag
         state, payload, vector = current[pid]
         if payload not in planned.get(pid, []):
             return False
-        return state == ABSENT or any(vectors_match(vector, sent) for sent in ahead.get(pid, []))
+        return state == ABSENT or any(vectors_match(vector, sent) and (payloads is None or payload in payloads)
+                                      for sent, payloads in ahead.get(pid, []))
 
     refused = sorted(pid for pid, states in allowed.items() if current[pid][0] not in states and not landed(pid))
     if refused:

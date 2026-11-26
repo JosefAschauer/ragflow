@@ -1,0 +1,72 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+--- FAIL: TestVisionCollectionStateWire (0.00s)
+    --- FAIL: TestVisionCollectionStateWire/info_without_named_vectors (0.00s)
+panic: invalid WriteHeader code 0 [recovered, repanicked]
+
+goroutine 1397 [running]:
+testing.tRunner.func1.2({0x1ee6560, 0x3e7c15e94a90})
+	/usr/local/go/src/testing/testing.go:2123 +0x232
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2126 +0x329
+panic({0x1ee6560?, 0x3e7c15e94a90?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+net/http/httptest.checkWriteHeaderCode(...)
+	/usr/local/go/src/net/http/httptest/recorder.go:160
+net/http/httptest.(*ResponseRecorder).WriteHeader(0x1e26240?, 0x3e7c15ccd230?)
+	/usr/local/go/src/net/http/httptest/recorder.go:170 +0x374
+ragflow/internal/engine/qdrant.TestVisionCollectionStateWire.func2.1({0x20af030, 0x3e7c1677be00}, 0x3e7c16561680)
+	/src/internal/engine/qdrant/vision_state_test.go:73 +0x3d0
+ragflow/internal/engine/qdrant.fixtureClient.func1(0x3e7c16561680)
+	/src/internal/engine/qdrant/connector_test.go:17 +0xbd
+ragflow/internal/engine/qdrant.roundTripFunc.RoundTrip(0x3e7c16561680?, 0x209f830?)
+	/src/internal/engine/qdrant/connector_test.go:29 +0x19
+net/http.send(0x3e7c16561540, {0x209f830, 0x3e7c15e946d0}, {0x3e7c1687d898?, 0x2584266?, 0x6aabea0?})
+	/usr/local/go/src/net/http/client.go:266 +0x654
+net/http.(*Client).send(0x3e7c15ccc600, 0x3e7c16561540, {0x2c9b68?, 0x1?, 0x6aabea0?})
+	/usr/local/go/src/net/http/client.go:187 +0x250
+net/http.(*Client).do(0x3e7c15ccc600, 0x3e7c16561540)
+	/usr/local/go/src/net/http/client.go:745 +0x9f7
+net/http.(*Client).Do(...)
+	/usr/local/go/src/net/http/client.go:604
+ragflow/internal/engine/qdrant.(*Client).send(0x3e7c16b0db18, {0x20b2b18, 0x6aef7a0}, {0x217f73, 0x4}, {0x3e7c1689ba40?, 0x3e7c1687dd30?}, {0x1e26240, 0x3e7c15cccd20}, {0x1d94a00, ...})
+	/src/internal/engine/qdrant/connector.go:104 +0x3af
+ragflow/internal/engine/qdrant.(*Client).request(0x3e7c16b0db18, {0x20b2b18, 0x6aef7a0}, {0x217f73, 0x4}, {0x24892e, 0x13}, {0x2378ec, 0xd}, {0x1e26240, ...}, ...)
+	/src/internal/engine/qdrant/connector.go:80 +0x1a5
+ragflow/internal/engine/qdrant.(*Client).VisionCollectionState(0x3e7c16b0db18, {0x20b2b18, 0x6aef7a0}, {0x24892e, 0x13})
+	/src/internal/engine/qdrant/vision.go:217 +0x237
+ragflow/internal/engine/qdrant.TestVisionCollectionStateWire.func2(0x3e7c160b9448)
+	/src/internal/engine/qdrant/vision_state_test.go:79 +0x16a
+testing.tRunner(0x3e7c160b9448, 0x3e7c16514600)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1394
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+FAIL	ragflow/internal/engine/qdrant	0.114s
+FAIL
