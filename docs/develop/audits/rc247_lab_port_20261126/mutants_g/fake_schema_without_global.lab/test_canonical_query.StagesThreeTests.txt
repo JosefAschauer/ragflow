@@ -20,6 +20,6 @@ First differing element 0:
    ('ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision', 'S19')]
 
 ----------------------------------------------------------------------
-Ran 2 tests in 48.380s
+Ran 2 tests in 45.901s
 
 FAILED (failures=1)

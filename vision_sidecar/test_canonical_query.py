@@ -1328,7 +1328,7 @@ class StagesThreeTests(SingleWorker):
         for record in maxsim:  # the schema read comes right before each MaxSim query
             before = records[records.index(record) - 1]
             self.assertEqual((before["method"], before["kind"], before["collection"]), ("GET", "info", record["collection"]))
-        return answer, records, maxsim
+        return gateway, answer, records, maxsim
 
     def assert_golden_sequence(self, records, case):
         golden = json.loads(STAGES3_GOLDEN.read_text(encoding="utf-8"))["cases"][case]
@@ -1336,15 +1336,22 @@ class StagesThreeTests(SingleWorker):
         self.assertEqual(sent, golden)
 
     def test_with_global_splits_stage_one_and_returns_points_with_and_without_it(self):
-        _, records, maxsim = self.run_case({"vision": True, "stages": 3, "vision_global": True})
+        gateway, _, records, maxsim = self.run_case({"vision": True, "stages": 3, "vision_global": True})
         self.assertEqual([(r["collection"], shape_of(r)) for r in maxsim], [(self.PER_DATASET, "S23s"), (self.LEGACY, "S19")])
-        # vp1pk and vr1pk hold the global vector, vp2pk does not: all three come back. vforg/vforp (another
-        # dataset, one with the global vector) stay out by the base filter; vctxpk and vg1 by its exclusions.
+        # vp1pk and vr1pk hold the global vector and pass the cascade, vp2pk does not and passes the plain branch:
+        # all three come back. vforg/vforp (another dataset, one with the global vector) stay out by the base
+        # filter; vctxpk and vg1 by its exclusions.
+        points = gateway.world.store[self.PER_DATASET]
+
+        def ids(node):
+            return [p["payload"]["id"] for p in points if p["searchable"] and fg.body_ok(p, node)]
+        cascade, plain = maxsim[0]["body"]["prefetch"]
+        self.assertEqual((ids(cascade), ids(plain)), (["vp1pk", "vr1pk"], ["vp2pk"]))
         self.assertEqual(maxsim[0]["answered"], [fg.qid(p) for p in ("vp1pk", "vr1pk", "vp2pk")])
         self.assert_golden_sequence(records, "with_global")
 
     def test_without_global_sends_the_two_stage_body(self):
-        answer, records, maxsim = self.run_case({"vision": True, "stages": 3})
+        _, answer, records, maxsim = self.run_case({"vision": True, "stages": 3})
         self.assertEqual([(r["collection"], shape_of(r)) for r in maxsim], [(self.PER_DATASET, "S19"), (self.LEGACY, "S19")])
         golden, id_map = self.golden("V1 vision")
         self.assertEqual(named(route_body(answer["ranks"]), id_map), golden)

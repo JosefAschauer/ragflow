@@ -28,52 +28,52 @@ check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime o
 CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
 CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
 === RUN   TestRecordedRequestsAreAdmitted
-=== RUN   TestRecordedRequestsAreAdmitted/T7
-=== RUN   TestRecordedRequestsAreAdmitted/T9
 === RUN   TestRecordedRequestsAreAdmitted/T13
-=== RUN   TestRecordedRequestsAreAdmitted/Vint8
 === RUN   TestRecordedRequestsAreAdmitted/VG
 === RUN   TestRecordedRequestsAreAdmitted/VGdoc
-=== RUN   TestRecordedRequestsAreAdmitted/T1
-=== RUN   TestRecordedRequestsAreAdmitted/T13d
 === RUN   TestRecordedRequestsAreAdmitted/SIM
-=== RUN   TestRecordedRequestsAreAdmitted/V1
 === RUN   TestRecordedRequestsAreAdmitted/V2
-=== RUN   TestRecordedRequestsAreAdmitted/Vdoc
-=== RUN   TestRecordedRequestsAreAdmitted/Vcomp
-=== RUN   TestRecordedRequestsAreAdmitted/T3
-=== RUN   TestRecordedRequestsAreAdmitted/T7d
-=== RUN   TestRecordedRequestsAreAdmitted/P1
+=== RUN   TestRecordedRequestsAreAdmitted/T1
+=== RUN   TestRecordedRequestsAreAdmitted/T7
 === RUN   TestRecordedRequestsAreAdmitted/T8
 === RUN   TestRecordedRequestsAreAdmitted/T12
+=== RUN   TestRecordedRequestsAreAdmitted/Vdoc
 === RUN   TestRecordedRequestsAreAdmitted/VT
-=== RUN   TestRecordedRequestsAreAdmitted/T2
+=== RUN   TestRecordedRequestsAreAdmitted/P1
+=== RUN   TestRecordedRequestsAreAdmitted/T13d
+=== RUN   TestRecordedRequestsAreAdmitted/V1
 === RUN   TestRecordedRequestsAreAdmitted/V3
 === RUN   TestRecordedRequestsAreAdmitted/Vthr
+=== RUN   TestRecordedRequestsAreAdmitted/Vint8
+=== RUN   TestRecordedRequestsAreAdmitted/Vcomp
+=== RUN   TestRecordedRequestsAreAdmitted/T2
+=== RUN   TestRecordedRequestsAreAdmitted/T3
+=== RUN   TestRecordedRequestsAreAdmitted/T7d
+=== RUN   TestRecordedRequestsAreAdmitted/T9
 === RUN   TestRecordedRequestsAreAdmitted/TB
---- PASS: TestRecordedRequestsAreAdmitted (0.24s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T7 (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T9 (0.01s)
+--- PASS: TestRecordedRequestsAreAdmitted (0.25s)
     --- PASS: TestRecordedRequestsAreAdmitted/T13 (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/Vint8 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/VG (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/VGdoc (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T1 (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T13d (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/SIM (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/V1 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/V2 (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/Vdoc (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/Vcomp (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T3 (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T7d (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/P1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T7 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/T8 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/T12 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vdoc (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/VT (0.01s)
-    --- PASS: TestRecordedRequestsAreAdmitted/T2 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/P1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T13d (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/V1 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/V3 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/Vthr (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vint8 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vcomp (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T2 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T3 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T7d (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T9 (0.01s)
     --- PASS: TestRecordedRequestsAreAdmitted/TB (0.01s)
 === RUN   TestRefusals
 === RUN   TestRefusals/create_collection
@@ -197,7 +197,7 @@ CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice
 === RUN   TestRefusals/group_lookup_(S18)_on_doc-meta
 === RUN   TestRefusals/neighbour_fetch_(S25,_four_ids)_on_doc-meta
 === RUN   TestRefusals/neighbour_fetch_envelope_(one_id,_no_vector)_on_doc-meta
---- PASS: TestRefusals (1.05s)
+--- PASS: TestRefusals (1.06s)
     --- PASS: TestRefusals/create_collection (0.01s)
     --- PASS: TestRefusals/upsert (0.01s)
     --- PASS: TestRefusals/delete_points (0.01s)
@@ -350,7 +350,7 @@ CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice
 === RUN   TestStagesThreeRefusals/filter_on_the_cascade's_outer_stage
 === RUN   TestStagesThreeRefusals/nested_prefetch_in_the_plain_branch
 === RUN   TestStagesThreeRefusals/fallback_S19_with_a_nested_prefetch
---- FAIL: TestStagesThreeRefusals (0.22s)
+--- FAIL: TestStagesThreeRefusals (0.24s)
     --- PASS: TestStagesThreeRefusals/has_vector_dropped_from_the_cascade (0.01s)
     --- PASS: TestStagesThreeRefusals/has_vector_dropped_from_the_plain_branch (0.01s)
     --- PASS: TestStagesThreeRefusals/has_vector_swapped_between_the_branches (0.01s)
@@ -375,5 +375,5 @@ CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice
     --- PASS: TestStagesThreeRefusals/nested_prefetch_in_the_plain_branch (0.01s)
     --- PASS: TestStagesThreeRefusals/fallback_S19_with_a_nested_prefetch (0.01s)
 FAIL
-FAIL	ragflow/internal/forkquery	1.550s
+FAIL	ragflow/internal/forkquery	1.596s
 FAIL

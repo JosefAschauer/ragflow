@@ -246,4 +246,17 @@ func TestStagesThreeRefusals(t *testing.T) {
 			t.Fatalf("recorded body refused: %+v", got)
 		}
 	}
+	// Under a document restriction the split body is admitted with the
+	// document in both bases (search.py adds doc_id to the base, as for S19).
+	v := newEnv(t)
+	token := v.register(TA, datasets(KBV), []string{DV}, true)
+	restricted := mutate(t, split, func(b map[string]any) {
+		bothSplitBases(b, func(base map[string]any) { setAny(base, "doc_id", DV) })
+	})
+	if got := v.send(token, http.MethodPost, visionColl+"/points/query", restricted); got.status != http.StatusOK || got.refusal != "" {
+		t.Fatalf("split body with doc_id under a restriction: %+v %s", got, got.body)
+	}
+	if admitted := v.reg.Admitted(token); admitted["vision_query_S23s"] != 1 {
+		t.Fatalf("admitted %v", admitted)
+	}
 }

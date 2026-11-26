@@ -6,7 +6,7 @@ test_the_database_endpoint_is_refused_in_probe_mode (test_canonical_probe.Bootst
   "germany": AzureAuthorityHosts.AZURE_GERMANY,
 /lab-python/lib/python3.13/site-packages/peewee.py:281: DeprecationWarning: "db_table" has been deprecated in favor of "table_name" for Models.
   warnings.warn(s, DeprecationWarning)
-[92m12:22:50 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+[92m12:39:46 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
 WARNING:LiteLLM:LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
 /lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
   import pkg_resources
@@ -96,7 +96,7 @@ test_w3_retrieve_without_legs (test_canonical_probe.LegsTests.test_w3_retrieve_w
 test_w6_symbol_domains_refusals (test_canonical_probe.LegsTests.test_w6_symbol_domains_refusals) ... ok
 test_w6b_retrieval_by_children_is_a_json_bool_and_legs_exact (test_canonical_probe.LegsTests.test_w6b_retrieval_by_children_is_a_json_bool_and_legs_exact) ... ok
 test_a_ready_frame_announces_the_probe_protocol (test_canonical_probe.ProbeWorkerTests.test_a_ready_frame_announces_the_probe_protocol) ... 
-[probe worker ready] import_seconds=20.79 rss_mib=1369 max_rss_mib=1369
+[probe worker ready] import_seconds=20.504 rss_mib=1368 max_rss_mib=1368
 ok
 test_b_w4_w5_retrievals_equal_the_forks_job_retrievals (test_canonical_probe.ProbeWorkerTests.test_b_w4_w5_retrievals_equal_the_forks_job_retrievals) ... ok
 test_c_symbol_maps_are_the_mounted_maps (test_canonical_probe.ProbeWorkerTests.test_c_symbol_maps_are_the_mounted_maps) ... ok
@@ -114,6 +114,6 @@ test_w5_domains_expand_and_reach_the_alias_leg (test_canonical_probe.RetrieveLeg
 test_the_probe_reader_admits_gos_frames (test_canonical_probe.SharedFrameTests.test_the_probe_reader_admits_gos_frames) ... ok
 
 ----------------------------------------------------------------------
-Ran 34 tests in 70.143s
+Ran 34 tests in 68.692s
 
 OK

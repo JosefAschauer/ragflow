@@ -1,0 +1,379 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestRecordedRequestsAreAdmitted
+=== RUN   TestRecordedRequestsAreAdmitted/V3
+=== RUN   TestRecordedRequestsAreAdmitted/Vdoc
+=== RUN   TestRecordedRequestsAreAdmitted/Vint8
+=== RUN   TestRecordedRequestsAreAdmitted/VG
+=== RUN   TestRecordedRequestsAreAdmitted/P1
+=== RUN   TestRecordedRequestsAreAdmitted/Vthr
+=== RUN   TestRecordedRequestsAreAdmitted/VT
+=== RUN   TestRecordedRequestsAreAdmitted/Vcomp
+=== RUN   TestRecordedRequestsAreAdmitted/VGdoc
+=== RUN   TestRecordedRequestsAreAdmitted/T1
+=== RUN   TestRecordedRequestsAreAdmitted/T2
+=== RUN   TestRecordedRequestsAreAdmitted/T12
+=== RUN   TestRecordedRequestsAreAdmitted/T13
+=== RUN   TestRecordedRequestsAreAdmitted/T13d
+=== RUN   TestRecordedRequestsAreAdmitted/SIM
+=== RUN   TestRecordedRequestsAreAdmitted/V1
+=== RUN   TestRecordedRequestsAreAdmitted/V2
+=== RUN   TestRecordedRequestsAreAdmitted/T9
+=== RUN   TestRecordedRequestsAreAdmitted/TB
+=== RUN   TestRecordedRequestsAreAdmitted/T3
+=== RUN   TestRecordedRequestsAreAdmitted/T7
+=== RUN   TestRecordedRequestsAreAdmitted/T7d
+=== RUN   TestRecordedRequestsAreAdmitted/T8
+--- PASS: TestRecordedRequestsAreAdmitted (0.27s)
+    --- PASS: TestRecordedRequestsAreAdmitted/V3 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vdoc (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vint8 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/VG (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/P1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vthr (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/VT (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/Vcomp (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/VGdoc (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T2 (0.02s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T12 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T13 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T13d (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/SIM (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/V1 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/V2 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T9 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/TB (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T3 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T7 (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T7d (0.01s)
+    --- PASS: TestRecordedRequestsAreAdmitted/T8 (0.01s)
+=== RUN   TestRefusals
+=== RUN   TestRefusals/create_collection
+=== RUN   TestRefusals/upsert
+=== RUN   TestRefusals/delete_points
+=== RUN   TestRefusals/patch_collection
+=== RUN   TestRefusals/delete_collection
+=== RUN   TestRefusals/count
+=== RUN   TestRefusals/list_collections
+=== RUN   TestRefusals/version
+=== RUN   TestRefusals/unknown_endpoint
+=== RUN   TestRefusals/llm_cache
+=== RUN   TestRefusals/exists_by_GET
+=== RUN   TestRefusals/other_tenant's_collection
+=== RUN   TestRefusals/other_tenant's_doc-meta_exists
+=== RUN   TestRefusals/other_tenant's_doc-meta_by_id
+=== RUN   TestRefusals/other_tenant's_doc-meta_scroll
+=== RUN   TestRefusals/vision_collection_without_vision
+=== RUN   TestRefusals/query_string_on_a_read
+=== RUN   TestRefusals/body_on_exists
+=== RUN   TestRefusals/not_strict_json
+=== RUN   TestRefusals/missing_kb_id_on_one_prefetch
+=== RUN   TestRefusals/missing_kb_id_on_both_prefetches
+=== RUN   TestRefusals/foreign_kb
+=== RUN   TestRefusals/empty_kb_list
+=== RUN   TestRefusals/navigation_exclusion_dropped
+=== RUN   TestRefusals/group_exclusion_dropped
+=== RUN   TestRefusals/availability_dropped
+=== RUN   TestRefusals/retired_unembedded-text_clause_on_the_hybrid_leaves
+=== RUN   TestRefusals/retired_unembedded-text_clause_on_S14
+=== RUN   TestRefusals/extra_condition
+=== RUN   TestRefusals/should_clause
+=== RUN   TestRefusals/prefetch_filters_differ
+=== RUN   TestRefusals/foreign_document
+=== RUN   TestRefusals/document_restriction_dropped
+=== RUN   TestRefusals/dense-only_without_doc_id_under_a_restriction
+=== RUN   TestRefusals/vision_filter_without_the_context_exclusion
+=== RUN   TestRefusals/vision_foreign_kb
+=== RUN   TestRefusals/vision_without_doc_id_under_a_restriction
+=== RUN   TestRefusals/three-stage_base_without_kb_id
+=== RUN   TestRefusals/filter_moved_to_the_outer_stage
+=== RUN   TestRefusals/top-level_filter_on_MaxSim
+=== RUN   TestRefusals/vision_sparse_foreign_kb
+=== RUN   TestRefusals/with_vector_true_on_a_query
+=== RUN   TestRefusals/with_vector_list_on_a_query
+=== RUN   TestRefusals/with_vector_on_a_vision_query
+=== RUN   TestRefusals/with_vector_on_a_scroll
+=== RUN   TestRefusals/payload_off
+=== RUN   TestRefusals/weighted_fusion
+=== RUN   TestRefusals/limit_over_Qdrant's_usize
+=== RUN   TestRefusals/negative_limit
+=== RUN   TestRefusals/zero_limit
+=== RUN   TestRefusals/prefetch_limit_differs
+=== RUN   TestRefusals/scroll_page_size
+=== RUN   TestRefusals/case_variant_key
+=== RUN   TestRefusals/rescore_other_oversampling
+=== RUN   TestRefusals/exact_search_params
+=== RUN   TestRefusals/text-lexical_leg
+=== RUN   TestRefusals/scroll_foreign_kb
+=== RUN   TestRefusals/group_lookup_foreign_document
+=== RUN   TestRefusals/unfiltered_scroll
+=== RUN   TestRefusals/kb-only_scroll_(tag/doc-meta_shape)
+=== RUN   TestRefusals/retrieve_two_ids
+=== RUN   TestRefusals/retrieve_with_all_vectors
+=== RUN   TestRefusals/retrieve_with_a_filter
+=== RUN   TestRefusals/relation_scroll_without_vision
+=== RUN   TestRefusals/relation_scroll_foreign_kb
+=== RUN   TestRefusals/relation_scroll_with_the_availability_exclusion
+=== RUN   TestRefusals/relation_scroll_other_marker
+=== RUN   TestRefusals/relation_scroll_other_relation_kind
+=== RUN   TestRefusals/relation_scroll_two_relation_kinds
+=== RUN   TestRefusals/relation_scroll_entity_rows
+=== RUN   TestRefusals/relation_scroll_both_endpoints
+=== RUN   TestRefusals/relation_scroll_without_an_endpoint
+=== RUN   TestRefusals/relation_scroll_name_not_a_figure
+=== RUN   TestRefusals/relation_scroll_empty_names
+=== RUN   TestRefusals/relation_scroll_figure_of_another_document
+=== RUN   TestRefusals/relation_scroll_with_an_exclusion
+=== RUN   TestRefusals/relation_scroll_with_a_vector
+=== RUN   TestRefusals/GraphRAG_subgraph_scroll_(S4)
+=== RUN   TestRefusals/GraphRAG_entity_scroll_(S6)
+=== RUN   TestRefusals/neighbour_fetch_without_vision
+=== RUN   TestRefusals/neighbour_fetch_with_the_dense_vector_(S17_body)
+=== RUN   TestRefusals/neighbour_fetch_with_all_vectors
+=== RUN   TestRefusals/neighbour_fetch_without_payload
+=== RUN   TestRefusals/neighbour_fetch_empty_ids
+=== RUN   TestRefusals/neighbour_fetch_empty_id
+=== RUN   TestRefusals/neighbour_fetch_negative_id
+=== RUN   TestRefusals/neighbour_fetch_with_a_filter
+=== RUN   TestRefusals/neighbour_fetch_on_the_text_collection
+=== RUN   TestRefusals/doc-meta_collection_info
+=== RUN   TestRefusals/doc-meta_query
+=== RUN   TestRefusals/doc-meta_index
+=== RUN   TestRefusals/doc-meta_create_collection
+=== RUN   TestRefusals/doc-meta_upsert
+=== RUN   TestRefusals/doc-meta_delete_points
+=== RUN   TestRefusals/doc-meta_delete_collection
+=== RUN   TestRefusals/doc-meta_by_id_without_the_vector
+=== RUN   TestRefusals/doc-meta_by_id_two_ids
+=== RUN   TestRefusals/doc-meta_by_id_with_a_filter
+=== RUN   TestRefusals/doc-meta_by_datasets_undelegated_dataset
+=== RUN   TestRefusals/doc-meta_by_datasets_with_a_vector
+=== RUN   TestRefusals/doc-meta_by_datasets_with_the_dense_vector
+=== RUN   TestRefusals/doc-meta_by_datasets_other_page_size
+=== RUN   TestRefusals/doc-meta_by_datasets_with_an_exclusion
+=== RUN   TestRefusals/doc-meta_by_datasets_with_an_is_empty_clause
+=== RUN   TestRefusals/doc-meta_by_datasets_with_a_second_key
+=== RUN   TestRefusals/doc-meta_by_datasets_empty_list
+=== RUN   TestRefusals/doc-meta_by_ids_undelegated_dataset
+=== RUN   TestRefusals/doc-meta_by_ids_dataset_not_a_string
+=== RUN   TestRefusals/doc-meta_by_ids_dataset_as_a_list
+=== RUN   TestRefusals/doc-meta_by_ids_empty_ids
+=== RUN   TestRefusals/doc-meta_by_ids_id_not_a_string
+=== RUN   TestRefusals/doc-meta_by_ids_without_the_ids
+=== RUN   TestRefusals/doc-meta_by_ids_with_a_third_clause
+=== RUN   TestRefusals/doc-meta_by_datasets_on_the_text_collection
+=== RUN   TestRefusals/doc-meta_by_ids_on_the_text_collection
+=== RUN   TestRefusals/doc-meta_by_datasets_on_the_vision_collection
+=== RUN   TestRefusals/doc-meta_by_ids_on_the_vision_collection
+=== RUN   TestRefusals/document_scroll_(S16)_on_doc-meta
+=== RUN   TestRefusals/group_lookup_(S18)_on_doc-meta
+=== RUN   TestRefusals/neighbour_fetch_(S25,_four_ids)_on_doc-meta
+=== RUN   TestRefusals/neighbour_fetch_envelope_(one_id,_no_vector)_on_doc-meta
+--- PASS: TestRefusals (1.17s)
+    --- PASS: TestRefusals/create_collection (0.01s)
+    --- PASS: TestRefusals/upsert (0.01s)
+    --- PASS: TestRefusals/delete_points (0.01s)
+    --- PASS: TestRefusals/patch_collection (0.01s)
+    --- PASS: TestRefusals/delete_collection (0.01s)
+    --- PASS: TestRefusals/count (0.01s)
+    --- PASS: TestRefusals/list_collections (0.01s)
+    --- PASS: TestRefusals/version (0.01s)
+    --- PASS: TestRefusals/unknown_endpoint (0.01s)
+    --- PASS: TestRefusals/llm_cache (0.01s)
+    --- PASS: TestRefusals/exists_by_GET (0.01s)
+    --- PASS: TestRefusals/other_tenant's_collection (0.01s)
+    --- PASS: TestRefusals/other_tenant's_doc-meta_exists (0.01s)
+    --- PASS: TestRefusals/other_tenant's_doc-meta_by_id (0.01s)
+    --- PASS: TestRefusals/other_tenant's_doc-meta_scroll (0.01s)
+    --- PASS: TestRefusals/vision_collection_without_vision (0.01s)
+    --- PASS: TestRefusals/query_string_on_a_read (0.01s)
+    --- PASS: TestRefusals/body_on_exists (0.01s)
+    --- PASS: TestRefusals/not_strict_json (0.01s)
+    --- PASS: TestRefusals/missing_kb_id_on_one_prefetch (0.01s)
+    --- PASS: TestRefusals/missing_kb_id_on_both_prefetches (0.01s)
+    --- PASS: TestRefusals/foreign_kb (0.01s)
+    --- PASS: TestRefusals/empty_kb_list (0.01s)
+    --- PASS: TestRefusals/navigation_exclusion_dropped (0.01s)
+    --- PASS: TestRefusals/group_exclusion_dropped (0.01s)
+    --- PASS: TestRefusals/availability_dropped (0.01s)
+    --- PASS: TestRefusals/retired_unembedded-text_clause_on_the_hybrid_leaves (0.01s)
+    --- PASS: TestRefusals/retired_unembedded-text_clause_on_S14 (0.01s)
+    --- PASS: TestRefusals/extra_condition (0.01s)
+    --- PASS: TestRefusals/should_clause (0.01s)
+    --- PASS: TestRefusals/prefetch_filters_differ (0.01s)
+    --- PASS: TestRefusals/foreign_document (0.01s)
+    --- PASS: TestRefusals/document_restriction_dropped (0.01s)
+    --- PASS: TestRefusals/dense-only_without_doc_id_under_a_restriction (0.01s)
+    --- PASS: TestRefusals/vision_filter_without_the_context_exclusion (0.01s)
+    --- PASS: TestRefusals/vision_foreign_kb (0.01s)
+    --- PASS: TestRefusals/vision_without_doc_id_under_a_restriction (0.01s)
+    --- PASS: TestRefusals/three-stage_base_without_kb_id (0.01s)
+    --- PASS: TestRefusals/filter_moved_to_the_outer_stage (0.01s)
+    --- PASS: TestRefusals/top-level_filter_on_MaxSim (0.01s)
+    --- PASS: TestRefusals/vision_sparse_foreign_kb (0.01s)
+    --- PASS: TestRefusals/with_vector_true_on_a_query (0.01s)
+    --- PASS: TestRefusals/with_vector_list_on_a_query (0.01s)
+    --- PASS: TestRefusals/with_vector_on_a_vision_query (0.01s)
+    --- PASS: TestRefusals/with_vector_on_a_scroll (0.01s)
+    --- PASS: TestRefusals/payload_off (0.01s)
+    --- PASS: TestRefusals/weighted_fusion (0.01s)
+    --- PASS: TestRefusals/limit_over_Qdrant's_usize (0.01s)
+    --- PASS: TestRefusals/negative_limit (0.01s)
+    --- PASS: TestRefusals/zero_limit (0.01s)
+    --- PASS: TestRefusals/prefetch_limit_differs (0.01s)
+    --- PASS: TestRefusals/scroll_page_size (0.01s)
+    --- PASS: TestRefusals/case_variant_key (0.01s)
+    --- PASS: TestRefusals/rescore_other_oversampling (0.01s)
+    --- PASS: TestRefusals/exact_search_params (0.01s)
+    --- PASS: TestRefusals/text-lexical_leg (0.01s)
+    --- PASS: TestRefusals/scroll_foreign_kb (0.01s)
+    --- PASS: TestRefusals/group_lookup_foreign_document (0.01s)
+    --- PASS: TestRefusals/unfiltered_scroll (0.01s)
+    --- PASS: TestRefusals/kb-only_scroll_(tag/doc-meta_shape) (0.01s)
+    --- PASS: TestRefusals/retrieve_two_ids (0.01s)
+    --- PASS: TestRefusals/retrieve_with_all_vectors (0.01s)
+    --- PASS: TestRefusals/retrieve_with_a_filter (0.01s)
+    --- PASS: TestRefusals/relation_scroll_without_vision (0.01s)
+    --- PASS: TestRefusals/relation_scroll_foreign_kb (0.01s)
+    --- PASS: TestRefusals/relation_scroll_with_the_availability_exclusion (0.01s)
+    --- PASS: TestRefusals/relation_scroll_other_marker (0.01s)
+    --- PASS: TestRefusals/relation_scroll_other_relation_kind (0.01s)
+    --- PASS: TestRefusals/relation_scroll_two_relation_kinds (0.01s)
+    --- PASS: TestRefusals/relation_scroll_entity_rows (0.01s)
+    --- PASS: TestRefusals/relation_scroll_both_endpoints (0.01s)
+    --- PASS: TestRefusals/relation_scroll_without_an_endpoint (0.01s)
+    --- PASS: TestRefusals/relation_scroll_name_not_a_figure (0.01s)
+    --- PASS: TestRefusals/relation_scroll_empty_names (0.01s)
+    --- PASS: TestRefusals/relation_scroll_figure_of_another_document (0.01s)
+    --- PASS: TestRefusals/relation_scroll_with_an_exclusion (0.01s)
+    --- PASS: TestRefusals/relation_scroll_with_a_vector (0.01s)
+    --- PASS: TestRefusals/GraphRAG_subgraph_scroll_(S4) (0.01s)
+    --- PASS: TestRefusals/GraphRAG_entity_scroll_(S6) (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_without_vision (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_with_the_dense_vector_(S17_body) (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_with_all_vectors (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_without_payload (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_empty_ids (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_empty_id (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_negative_id (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_with_a_filter (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_on_the_text_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_collection_info (0.01s)
+    --- PASS: TestRefusals/doc-meta_query (0.01s)
+    --- PASS: TestRefusals/doc-meta_index (0.01s)
+    --- PASS: TestRefusals/doc-meta_create_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_upsert (0.01s)
+    --- PASS: TestRefusals/doc-meta_delete_points (0.01s)
+    --- PASS: TestRefusals/doc-meta_delete_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_id_without_the_vector (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_id_two_ids (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_id_with_a_filter (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_undelegated_dataset (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_with_a_vector (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_with_the_dense_vector (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_other_page_size (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_with_an_exclusion (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_with_an_is_empty_clause (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_with_a_second_key (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_empty_list (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_undelegated_dataset (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_dataset_not_a_string (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_dataset_as_a_list (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_empty_ids (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_id_not_a_string (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_without_the_ids (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_with_a_third_clause (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_on_the_text_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_on_the_text_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_datasets_on_the_vision_collection (0.01s)
+    --- PASS: TestRefusals/doc-meta_by_ids_on_the_vision_collection (0.01s)
+    --- PASS: TestRefusals/document_scroll_(S16)_on_doc-meta (0.01s)
+    --- PASS: TestRefusals/group_lookup_(S18)_on_doc-meta (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_(S25,_four_ids)_on_doc-meta (0.01s)
+    --- PASS: TestRefusals/neighbour_fetch_envelope_(one_id,_no_vector)_on_doc-meta (0.01s)
+=== RUN   TestStagesThreeRequestsAreAdmitted
+=== RUN   TestStagesThreeRequestsAreAdmitted/with_global
+=== RUN   TestStagesThreeRequestsAreAdmitted/without_global
+--- PASS: TestStagesThreeRequestsAreAdmitted (0.02s)
+    --- PASS: TestStagesThreeRequestsAreAdmitted/with_global (0.01s)
+    --- PASS: TestStagesThreeRequestsAreAdmitted/without_global (0.01s)
+=== RUN   TestStagesThreeRefusals
+=== RUN   TestStagesThreeRefusals/has_vector_dropped_from_the_cascade
+=== RUN   TestStagesThreeRefusals/has_vector_dropped_from_the_plain_branch
+=== RUN   TestStagesThreeRefusals/has_vector_swapped_between_the_branches
+=== RUN   TestStagesThreeRefusals/another_vector_name_in_the_cascade
+=== RUN   TestStagesThreeRefusals/another_vector_name_in_the_plain_branch
+=== RUN   TestStagesThreeRefusals/has_vector_with_another_key
+=== RUN   TestStagesThreeRefusals/base_without_kb_id
+=== RUN   TestStagesThreeRefusals/bases_differ
+=== RUN   TestStagesThreeRefusals/foreign_kb_id
+=== RUN   TestStagesThreeRefusals/base_without_the_context_exclusion
+=== RUN   TestStagesThreeRefusals/no_doc_id_under_a_document_restriction
+=== RUN   TestStagesThreeRefusals/third_prefetch
+=== RUN   TestStagesThreeRefusals/single-cascade_body_(the_former_S23)
+=== RUN   TestStagesThreeRefusals/base-less_forms
+=== RUN   TestStagesThreeRefusals/base-less_cascade
+=== RUN   TestStagesThreeRefusals/base-less_plain_branch
+=== RUN   TestStagesThreeRefusals/unequal_pooled_queries
+=== RUN   TestStagesThreeRefusals/unequal_stage-1_limits
+=== RUN   TestStagesThreeRefusals/extra_key_in_the_cascade_wrapper
+=== RUN   TestStagesThreeRefusals/extra_clause_in_the_plain_wrapper
+    stages3_test.go:234: status 200 refusal "", want "filter" ({"result":{"points":[]},"status":"ok","time":0})
+=== RUN   TestStagesThreeRefusals/filter_on_the_cascade's_outer_stage
+=== RUN   TestStagesThreeRefusals/nested_prefetch_in_the_plain_branch
+=== RUN   TestStagesThreeRefusals/fallback_S19_with_a_nested_prefetch
+--- FAIL: TestStagesThreeRefusals (0.24s)
+    --- PASS: TestStagesThreeRefusals/has_vector_dropped_from_the_cascade (0.01s)
+    --- PASS: TestStagesThreeRefusals/has_vector_dropped_from_the_plain_branch (0.01s)
+    --- PASS: TestStagesThreeRefusals/has_vector_swapped_between_the_branches (0.01s)
+    --- PASS: TestStagesThreeRefusals/another_vector_name_in_the_cascade (0.01s)
+    --- PASS: TestStagesThreeRefusals/another_vector_name_in_the_plain_branch (0.01s)
+    --- PASS: TestStagesThreeRefusals/has_vector_with_another_key (0.01s)
+    --- PASS: TestStagesThreeRefusals/base_without_kb_id (0.01s)
+    --- PASS: TestStagesThreeRefusals/bases_differ (0.01s)
+    --- PASS: TestStagesThreeRefusals/foreign_kb_id (0.01s)
+    --- PASS: TestStagesThreeRefusals/base_without_the_context_exclusion (0.01s)
+    --- PASS: TestStagesThreeRefusals/no_doc_id_under_a_document_restriction (0.01s)
+    --- PASS: TestStagesThreeRefusals/third_prefetch (0.01s)
+    --- PASS: TestStagesThreeRefusals/single-cascade_body_(the_former_S23) (0.01s)
+    --- PASS: TestStagesThreeRefusals/base-less_forms (0.01s)
+    --- PASS: TestStagesThreeRefusals/base-less_cascade (0.01s)
+    --- PASS: TestStagesThreeRefusals/base-less_plain_branch (0.01s)
+    --- PASS: TestStagesThreeRefusals/unequal_pooled_queries (0.01s)
+    --- PASS: TestStagesThreeRefusals/unequal_stage-1_limits (0.01s)
+    --- PASS: TestStagesThreeRefusals/extra_key_in_the_cascade_wrapper (0.01s)
+    --- FAIL: TestStagesThreeRefusals/extra_clause_in_the_plain_wrapper (0.01s)
+    --- PASS: TestStagesThreeRefusals/filter_on_the_cascade's_outer_stage (0.01s)
+    --- PASS: TestStagesThreeRefusals/nested_prefetch_in_the_plain_branch (0.01s)
+    --- PASS: TestStagesThreeRefusals/fallback_S19_with_a_nested_prefetch (0.01s)
+FAIL
+FAIL	ragflow/internal/forkquery	1.722s
+FAIL

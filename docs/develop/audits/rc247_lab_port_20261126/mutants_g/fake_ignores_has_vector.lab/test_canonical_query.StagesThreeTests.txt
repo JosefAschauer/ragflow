@@ -1,7 +1,27 @@
-test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... ok
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... FAIL
 test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ok
 
+======================================================================
+FAIL: test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it)
 ----------------------------------------------------------------------
-Ran 2 tests in 48.582s
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_query.py", line 1349, in test_with_global_splits_stage_one_and_returns_points_with_and_without_it
+    self.assertEqual((ids(cascade), ids(plain)), (["vp1pk", "vr1pk"], ["vp2pk"]))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (['vp1pk', 'vr1pk', 'vp2pk'], []) != (['vp1pk', 'vr1pk'], ['vp2pk'])
 
-OK
+First differing element 0:
+['vp1pk', 'vr1pk', 'vp2pk']
+['vp1pk', 'vr1pk']
+
+- (['vp1pk', 'vr1pk', 'vp2pk'], [])
+?                             ----
+
++ (['vp1pk', 'vr1pk'], ['vp2pk'])
+?                   +  +
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 46.938s
+
+FAILED (failures=1)

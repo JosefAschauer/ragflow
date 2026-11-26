@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -810,7 +810,7 @@
+ 	withoutGlobal, err := forkindex.StrictObject(plain["filter"], "must", "must_not")
+ 	plainMust, mustOK := withoutGlobal["must"].([]any)
+ 	mustNot, mustNotOK := withoutGlobal["must_not"].([]any)
+-	if err != nil || !mustOK || !mustNotOK || len(plainMust) != 1 || len(mustNot) != 1 || !hasGlobalVector(mustNot[0]) {
++	if err != nil || !mustOK || !mustNotOK || len(plainMust) != 1 || len(mustNot) < 1 || !hasGlobalVector(mustNot[0]) {
+ 		return refuse(RefusalFilter)
+ 	}
+ 	if !reflect.DeepEqual(cascade["query"], plain["query"]) {

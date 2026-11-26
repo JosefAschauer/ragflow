@@ -44,6 +44,19 @@ MUTANTS = {
         "\t\t\tif err != nil {\n\t\t\t\treturn \"\", err\n\t\t\t}\n"
         "\t\t\treturn shapeVisionSplit, e.checkFilter(global[\"filter\"], visionSearchLeaf)\n\t\t}\n"
         "\t\tstage1, _, err := plainStage1(prefetch[0])\n"),
+    # the wrappers' and stages' exact key sets
+    "cascade_wrapper_admits_should": (SHAPES,
+        'withGlobal, err := forkindex.StrictObject(global["filter"], "must")',
+        'withGlobal, err := forkindex.StrictObject(global["filter"], "must", "should")'),
+    "plain_wrapper_admits_more_must_not": (SHAPES,
+        "len(mustNot) != 1 || !hasGlobalVector(mustNot[0])",
+        "len(mustNot) < 1 || !hasGlobalVector(mustNot[0])"),
+    "cascade_outer_admits_filter": (SHAPES,
+        'cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"})',
+        'cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"}, "filter")'),
+    "plain_stage_admits_nested_prefetch": (SHAPES,
+        'stage, err := requireKeys(value, []string{"query", "using", "filter", "limit"})',
+        'stage, err := requireKeys(value, []string{"query", "using", "filter", "limit"}, "prefetch")'),
     # the counter
     "vision_query_unsplit_counter": (GATEWAY,
         'e.admit("vision_query_" + shape)',

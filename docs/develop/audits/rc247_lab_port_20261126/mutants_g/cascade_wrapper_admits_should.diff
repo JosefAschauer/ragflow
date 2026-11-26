@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -798,7 +798,7 @@
+ 	if _, err := checkLimit(global["limit"]); err != nil {
+ 		return err
+ 	}
+-	withGlobal, err := forkindex.StrictObject(global["filter"], "must")
++	withGlobal, err := forkindex.StrictObject(global["filter"], "must", "should")
+ 	must, ok := withGlobal["must"].([]any)
+ 	if err != nil || !ok || len(must) != 2 || !hasGlobalVector(must[1]) {
+ 		return refuse(RefusalFilter)

@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -776,7 +776,7 @@
+ // branches and admitted as the vision leaf; both branches carry the same
+ // pooled query and stage-1 limit. The base-less forms carry no kb_id scope.
+ func (e *delegation) checkSplitStage1(first, second any) error {
+-	cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"})
++	cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"}, "filter")
+ 	if err != nil {
+ 		return err
+ 	}
