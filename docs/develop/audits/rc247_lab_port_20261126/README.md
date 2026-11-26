@@ -28,7 +28,9 @@ review fixes `d3779405a`.
   the worker (two identical recordings); `recorded_requests.json` V3 replaced by the recorded split sequence. The fake
   gateway evaluates `has_vector` and the union of stage-1 branches; the 80 earlier r36 sequences record identically.
 - **RC-266..269 lab reach** (plan U-R): RC-266 reaches (vendored `search.py:524`); RC-267 does not reach the stage step
-  (tenant lock held by every collection writer and by the settings route); RC-268 no reach (script not vendored);
+  (tenant lock held by every collection writer and by the settings route; a run admitted before the save fails the
+  settings-generation fence, which every index call re-checks under the lock, `forkrun/sidecar.go:294-299`); RC-268
+  no reach (script not vendored);
   RC-269 reaches the sidecar overlay as in prod, no lab dataset has a null six-key.
 
 ## Evidence
@@ -43,7 +45,9 @@ review fixes `d3779405a`.
 | pyright (lab config), worktree | 6 errors, 10 warnings, as RC-251's run | `pyright.txt` |
 | Lab image `test_canonical_plan` after the golden digest | 46 OK | `sidecar_uv/` |
 | Go `go-lab-test.sh` forkquery, engine/qdrant, service/dataset, forksettings, ingestion/forkrun, service/document (merged + fixes) | all ok | `go_test_merged.txt` |
-| Integration tier on `qdrant-go` | `TestIntegrationForkVisionStoreStepsOnQdrant`, `TestIntegrationForkVisionStageStepOnQdrant` PASS; no leftover collections | `go_integration_ks.txt` |
+| Integration tier on `qdrant-go`, final tree (each package alone, its own prefix) | `TestIntegrationForkVisionStoreStepsOnQdrant`, `TestIntegrationForkVisionStageStepOnQdrant`, `TestVisionStoreQdrant119` PASS; no leftover collections. A first run of both packages in parallel with one shared prefix failed by collection-name collision between the two tests (`go_integration_final_shared_prefix.txt`); not a code defect | `go_integration_final_service_dataset.txt`, `go_integration_final_engine_qdrant.txt` (unit-time run: `go_integration_ks.txt`) |
+| Unit tier of every other package with a test fake answering `/exists` (strict `CollectionExists`) | admin, forkeval/..., ingestion/forkindex ok | `go_test_exists_callers.txt` |
+| pyright on the final tree | 6 errors, 10 warnings, the same set as U-V's | `pyright_final.txt` |
 | Lab image `test_fork_settings_golden` 28 OK, `test_canonical_validate` 31 OK, `test_canonical_query` 72 OK, `test_canonical_probe` 34 OK | unit runs | `py_*_ks.txt`, `sidecar_g/` |
 | Mutants U-K/U-S | 15 killed (M5, M8 only by the integration tier: the unit fake has no other-dataset points) | `mutants_ks/` |
 | Mutants U-G | 14 gateway + 4 fake killed | `mutants_g/` |
@@ -94,9 +98,22 @@ review fixes `d3779405a`.
 - astra, one narrow pass on `shapes.go` + planner: SHIP; Q1 wire contract clean, Q2 state machine clean given the
   writer-lock premise (enumerated in the plan's hard facts).
 
+## Not verified live
+
+- A web save of a non-vision dataset after the key move (argued from the form code: it already sends every vision
+  default, so it was a vision change before too; not run).
+- A dataset value overriding a differing document snapshot at ingest (pinned on both sides, P-K3; the live smoke's
+  datasets had equal values).
+- A collection mixing points with and without `vision_global` (worker test on the fake, and prod's server measurement
+  B4 on `qdrant-go` 1.19; no live lab collection is mixed).
+
 ## Gaps and kept divergences
 
 - Kept divergence (R2-1): a chunk-zero schema change over a collection with points stays "populated" (the fork refuses).
+- Code review round 2 (sol, last round, SHIP; `d3779405a` fixes #2, #3, #5 closed): S23s still admits stage-1 and global
+  limits the fork never sends (the fork sends stage 1 ≥ the final limit and global = max(clamp(k, 64, 4096), stage 1);
+  the gateway checks only global ≥ stage 1). No scope widening (the base filter is checked and equal); S19 has the same
+  stage-1 latitude. Not fixed; binding on the next change of `checkSplitStage1`.
 - No pin sends S23s to a real Qdrant; the deploy smoke is the first real exercise (`qdrant-go` 1.19.0; prod measured the
   shape on it, cell B4).
 - `harness/gen_retrieval_goldens.py` keeps its own copy of the fake (AND semantics, no `has_vector`); it would fail on a

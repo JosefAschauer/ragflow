@@ -183,7 +183,9 @@ update route can change stages on a populated dataset; create and import make a 
 ### U-R — RC-266..269 lab reach (record only)
 - RC-266 (multi-KB stages from `parser_configs[0]`): reaches the lab (vendored `search.py:524`; the conflict guard
   `:515-522` does not compare stages); after U3 harmless per collection. Lab status: as prod, candidate.
-- RC-267 (check-then-save window): does not reach the lab's stage step (tenant lock held, every writer holds it).
+- RC-267 (check-then-save window): does not reach the lab's stage step (tenant lock held, every writer holds it). Added
+  after implementation: a run admitted before the save fails the settings-generation fence every index call re-checks
+  under the lock (`forkrun/sidecar.go:294-299`; the save bumps the generation in `applyInTx`).
 - RC-268 (`migrate_vision_legacy_collection.py`): not vendored, no reach.
 - RC-269 (overlay skips a dataset None; query reads missing as 2): reaches the sidecar's overlay the same way; no lab
   vision dataset lacks the key today.

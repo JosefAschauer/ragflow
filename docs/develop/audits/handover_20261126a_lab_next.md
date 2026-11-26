@@ -29,6 +29,13 @@ production bug register.
 - A vision smoke needs a page with an image: a born-digital text page is not indexed for vision (the fork's
   source-provenance rule). `.runtime/vision/capture/seam-mixed.pdf` works. The Go document listing reports
   `ingestion_status`, not `run`.
+- A vendor that changes `vision_rag.py` or `dataset_api_service.py` must also move the source digests in
+  `vision_sidecar/testdata/plan_enrichment_golden.json` and `embedding_check_golden.json` (regenerate, check only the
+  digest moved): both were missed in RC-247's vendor unit and caught by later test runs.
+- Integration tests that share `QDRANT_CONFORMANCE_PREFIX` collide across packages: run each package alone with its
+  own prefix.
+- A dataset delete keeps its `ingestion_task` rows (59 rows of 50 deleted datasets since 2026-10-07): expected history,
+  not smoke leftovers.
 - `api.apps` pin files of a vendor's `tests_required` cannot collect in the lab harness (RC-142).
 - A Go build from a worktree: offline builder, root `build-u2adm`, output `bin-<topic>`; tests via
   `docker/go-lab-test.sh` with `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
