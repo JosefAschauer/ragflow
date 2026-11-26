@@ -1,0 +1,5 @@
+ragflow-go-app-api-1 bin=475d3e532f4dcfc2 manifest=4723677c970d43a8 restarts=0 running
+ragflow-go-app-ingestor-1 bin=475d3e532f4dcfc2 manifest=4723677c970d43a8 restarts=0 running
+ragflow-go-app-admin-1 bin=475d3e532f4dcfc2 manifest=4723677c970d43a8 restarts=0 running
+repo manifest=4723677c970d43a8
+{"files": 1378, "bytes": 20600942, "verified": true, "static_dependency_complete": false, "missing_local_imports": ["dee

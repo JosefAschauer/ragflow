@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-26: RC-247 ported from fork `7639b5cf2` + `121177aa2` (invariant 262); Go binary `475d3e53`
+
+Record `audits/rc247_lab_port_20261126/README.md` (plan FINAL r2), rebase prompt L81. Branch `lab/rc247-port` (units
+`lab/rc247-ks`, `lab/rc247-g`), merged as `8f4460622`, deployed 2026-11-26 13:57Z.
+
+- **Units:** vendor up to `121177aa2` (`vision_rag.py`, `dataset_api_service.py` as lab changes with `7639b5cf2`'s
+  hunks); Go `visionParserConfigKeys` holds the six ingestion keys (shared golden); `planForkVisionSteps` stage step on
+  the owner's collection (`VisionCollectionState`, exact whole-collection count; the empty-dataset drop uses it too);
+  gateway S23s replaces S23, vision queries counted per shape; shared golden `rc247_stages3_requests.json` recorded
+  from the worker.
+- **Gates:** vendor verify 1378; forktest failure set identical (+69 pins); Go packages and the integration tier
+  green; sidecar suite as RC-251's; mutants U-K/U-S 15, U-G 14 + 4, review fixes 4, all killed; reviews: plan sol r1
+  REVISE → r2 SHIP WITH FIXES, code sol SHIP WITH FIXES (applied), astra SHIP.
+- **Live:** retrieval 3/3; RC-247 smoke 19/19 (2→3 refused on a populated stage-2 dataset; a stage-3 stub turn
+  admitted `vision_query_S23s`); logs clean.
+- **Register:** RC-247 lab deployed; RC-266..269 lab reach; new lab candidates RC-272, RC-273, RC-274 (kept divergence).
+
 ## 2026-11-22: RC-239 ported from fork `540a3fffb` (invariant 255); Go binary `11955eef`
 
 Record `audits/rc239_port_20261122/README.md`. Branch `lab/rc239-port` (`f580812c4`, `e437de7f5`), merged as
