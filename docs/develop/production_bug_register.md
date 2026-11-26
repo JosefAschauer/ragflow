@@ -4685,7 +4685,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     conflict guard does not compare stages; after RC-247 harmless per collection). RC-267 does not reach the lab's
     stage step or empty-dataset drop: the settings route holds the tenant index lock exclusively from before planning
     until the save, and every writer of a vision collection holds it (index calls, enrichment group writer, visual
-    graph lease). RC-268: no reach (the script is not vendored). RC-269 reaches the sidecar overlay as in prod (the
+    graph lease), which closes the count-then-drop race. A run admitted before the save read its config and settings
+    generation from the same profile row (`forkrun/runner.go:411`, `:453`); the save bumps the generation in its
+    transaction (`applyInTx`), and every index call re-checks the generation under the tenant lock before any write
+    (`forkrun/sidecar.go:294-299`; enrichment `enrich.go:327`, visual graph `visualgraph.go:190`), so such a run fails
+    `ErrSettingsChanged` instead of writing with the old stages. RC-268: no reach (the script is not vendored). RC-269 reaches the sidecar overlay as in prod (the
     lab's null rule covers four keys, not the six); no lab vision dataset has a null six-key.
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
