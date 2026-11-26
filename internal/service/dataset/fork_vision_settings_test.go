@@ -14,7 +14,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
-	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
@@ -35,8 +34,10 @@ const (
 type visionFakes struct {
 	journal  []string
 	existing map[string]bool
-	// points are the collections that hold points of the dataset.
-	points map[string]bool
+	// points are the collections' point counts (every dataset's points);
+	// global are the collections built with the global vector.
+	points map[string]int
+	global map[string]bool
 	fail   map[string]error
 	busy   bool
 	// busySlot is a key of the slotted tenant lock that another holder has.
@@ -84,17 +85,14 @@ func (f *visionFakes) SetVisionQuantization(_ context.Context, collection, mode 
 	return f.note("quantize", collection+" "+mode)
 }
 
-func (f *visionFakes) ScrollPoints(_ context.Context, collection string, scope qdrant.Scope, opts qdrant.ScrollOptions) (qdrant.ScrollPage, error) {
-	if scope.DatasetID != "kb-f" || scope.DocID != "" || opts.Limit != 1 {
-		return qdrant.ScrollPage{}, fmt.Errorf("scroll %+v %+v", scope, opts)
+func (f *visionFakes) VisionCollectionState(_ context.Context, collection string) (bool, bool, int, error) {
+	if err := f.note("state", collection); err != nil {
+		return false, false, 0, err
 	}
-	if err := f.note("points", collection); err != nil {
-		return qdrant.ScrollPage{}, err
+	if !f.existing[collection] {
+		return false, false, 0, nil
 	}
-	if f.points[collection] {
-		return qdrant.ScrollPage{Points: []qdrant.PointRecord{{ID: "1"}}}, nil
-	}
-	return qdrant.ScrollPage{}, nil
+	return true, f.global[collection], f.points[collection], nil
 }
 
 func (f *visionFakes) DropVisionCollection(_ context.Context, tenantID, datasetID string) error {
@@ -143,7 +141,7 @@ func visionFixture(t *testing.T, stored string, chunks int64, record map[string]
 // journalling fakes; existing are the collections that exist.
 func installVisionFakes(t *testing.T, existing ...string) *visionFakes {
 	t.Helper()
-	fakes := &visionFakes{existing: map[string]bool{}, points: map[string]bool{}, fail: map[string]error{}}
+	fakes := &visionFakes{existing: map[string]bool{}, points: map[string]int{}, global: map[string]bool{}, fail: map[string]error{}}
 	for _, c := range existing {
 		fakes.existing[c] = true
 	}
@@ -280,7 +278,7 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}},
 		"model change with no chunks drops the collection": {chunks: 0, existing: []string{perDatasetVision},
 			body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
 				"drop " + perDatasetVision + " gen=0", "unlock gen=1"}},
 		"adaptive scope is admitted and keeps the collection": {chunks: 5, existing: []string{perDatasetVision},
 			body:    `{"vision_adaptive_scope":true}`,
@@ -292,7 +290,7 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 			record:  visionRecord(nil)},
 		"vision off with no chunks drops the collection": {chunks: 0, existing: []string{perDatasetVision},
 			body: `{"enable_vision_rag":false}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
 				"drop " + perDatasetVision + " gen=0", "unlock gen=1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -375,9 +373,9 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			message: "vision_adaptive_scope is null or unset"},
 		"points with a zero chunk count": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
 			existing: []string{perDatasetVision},
-			setup:    func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.points[perDatasetVision] = true },
+			setup:    func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.points[perDatasetVision] = 1 },
 			message:  "fork_vision_settings_model",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
 				"unlock gen=0"}},
 		"name taken while waiting for the lock": {body: `{"name":"later","parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
 			existing: []string{perDatasetVision},
@@ -461,7 +459,7 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 				f.fail["drop "+perDatasetVision] = errors.New("qdrant 500")
 			},
 			message: "Vision settings were not applied: the dataset's vision collection " + perDatasetVision + " could not be reset (qdrant 500).",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "points " + perDatasetVision + " gen=0",
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
 				"drop " + perDatasetVision + " gen=0", "unlock gen=0"}},
 		"existence check fails": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
 			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {

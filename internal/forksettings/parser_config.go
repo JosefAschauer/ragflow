@@ -200,13 +200,22 @@ var visionParserConfigKeys = map[string]bool{
 	"artifact_enrichment_enabled":     true,
 	"artifact_enrichment_vlm_model":   true,
 	"artifact_heading_prefix_enabled": true,
+	// RC-247 (invariant 262): the vision ingestion keys follow the dataset
+	// like every other vision setting, because the query reads them from the
+	// dataset.
+	"vision_use_toolkit":        true,
+	"vision_pool_strategy":      true,
+	"vision_pool_max_rows":      true,
+	"vision_autocrop":           true,
+	"vision_autocrop_threshold": true,
+	"vision_search_stages":      true,
 }
 
 // methodIndependentForkKeys is METHOD_INDEPENDENT_FORK_KEYS
 // (dataset_api_service.py, RC-239): fork settings that mean the same under
 // every chunk method. A method switch carries them with
 // visionParserConfigKeys; unlike that set they drive no document
-// propagation.
+// propagation and take no vision write-time rule.
 var methodIndependentForkKeys = map[string]bool{
 	"symbol_domain":                   true,
 	"visual_graph_enabled":            true,
@@ -225,12 +234,6 @@ var methodIndependentForkKeys = map[string]bool{
 	"vision_iou_threshold":            true,
 	"vision_patch_percentile":         true,
 	"vision_patch_snap":               true,
-	"vision_use_toolkit":              true,
-	"vision_search_stages":            true,
-	"vision_pool_strategy":            true,
-	"vision_pool_max_rows":            true,
-	"vision_autocrop":                 true,
-	"vision_autocrop_threshold":       true,
 	"ocr":                             true,
 	"ocr_override":                    true,
 }

@@ -319,10 +319,10 @@ def extract():
 
     vision_rag = "rag/utils/vision_rag.py"
     for name in ("VISION_PARSER_CONFIG_KEYS", "VISION_COLLECTION_SUFFIX", "vision_index_name", "vision_quantization",
-                 "vision_token_pool"):
+                 "vision_token_pool", "vision_search_stages"):
         define(name, vision_rag, name)
     IMPORTS["rag.utils.vision_rag"] = {name: NS[name] for name in ("VISION_PARSER_CONFIG_KEYS", "vision_quantization",
-                                                                   "vision_token_pool")}
+                                                                   "vision_token_pool", "vision_search_stages")}
 
     dataset_service = "api/apps/services/dataset_api_service.py"
     define("_deployment_limit", dataset_service, "_deployment_limit")
@@ -339,14 +339,18 @@ def extract():
         {"statement": "DocumentService.update_parser_config(doc[\"id\"], changed)",
          "reason": "runs the extracted pure part on the listed document's row"}]
     for name in ("_DATASET_EXT_FIELDS", "_dataset_ext_fields", "_auto_metadata_parser_fields", "_vision_schema_settings",
-                 "_apply_vision_store_changes"):
+                 "_effective_vision_stages", "_apply_vision_store_changes"):
         define(name, dataset_service, name)
     CUTS["_apply_vision_store_changes"] = [
         {"statement": "settings.docStoreConn.drop_vision_idx_if_empty / set_vision_quantization / "
                       "delete_sparse_vectors_by_kb",
          "reason": "store steps: recorded calls, results are per-case fixtures"},
         {"statement": "DocumentService.query(kb_id=dataset_id, run=...)",
-         "reason": "the active-parse lookup before an empty-dataset reset: per-case fixture"}]
+         "reason": "the active-parse lookup before an empty-dataset reset: per-case fixture"},
+        {"statement": "_vision_stage_change_refusal(store, per_kb_collection, parse_active)",
+         "reason": "the RC-247 stage step reads store.vision_collection_state, which the fixture store lacks: the "
+                   "lab's stage step is its own rule (internal/service/dataset planForkVisionSteps), pinned by its "
+                   "tests; its stage comparison is the `_effective_vision_stages` golden"}]
     update_dataset = top(dataset_service, "update_dataset")
     i_ext = stmt_index(dataset_service, update_dataset, 'ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))')
     ext_block = update_dataset.body[i_ext:i_ext + 5]
@@ -1410,21 +1414,25 @@ def build():
            kb=with_chunks)
 
     def store(new, old, chunk_num=7, **kwargs):
-        return {"old_cfg": old, "new_cfg": merged(new, old)["parser_config"], "kb": {"chunk_num": chunk_num},
-                **kwargs}
+        return {"old_cfg": old, "new_cfg": merged(new, old)["parser_config"],
+                "kb": {"chunk_num": chunk_num, "tenant_id": "<tenant>"}, **kwargs}
 
     h = helper("_apply_vision_store_changes",
                ["api/apps/services/dataset_api_service.py:_apply_vision_store_changes",
-                "api/apps/services/dataset_api_service.py:_vision_schema_settings",
-                "rag/utils/vision_rag.py:vision_index_name, vision_quantization, vision_token_pool"],
+                "api/apps/services/dataset_api_service.py:_vision_schema_settings, _effective_vision_stages",
+                "rag/utils/vision_rag.py:vision_index_name, vision_quantization, vision_token_pool, "
+                "vision_search_stages"],
                call_vision_store,
                note="update_dataset runs it after every refusal (F-SET-9) on the stored dataset config (`old_cfg`) "
-                    "and the request's merged config (`new_cfg`); `kb` holds chunk_num. `calls` are the store steps in "
+                    "and the request's merged config (`new_cfg`); `kb` holds chunk_num and the owner's tenant_id. "
+                    "`calls` are the store steps in "
                     "order: quantization in place, then the sparse wipes, the irreversible step last (F-SET-16); "
                     "`return` a refusal message or None. `docstore` fixes the steps' results (`quantization` false: "
-                    "the store has no set_vision_quantization). The store has no drop_vision_idx_if_empty, so the "
-                    "F-SET-17 empty-dataset reset is not run here: the lab's reset is its own rule over the recorded "
-                    "collection settings (internal/service/dataset planForkVisionSteps, L31), pinned by its tests")
+                    "the store has no set_vision_quantization). The store has no drop_vision_idx_if_empty and no "
+                    "vision_collection_state, so neither the F-SET-17 empty-dataset reset nor the RC-247 stage step "
+                    "runs here: the lab's reset and stage step are its own rules over the recorded collection "
+                    "settings and the collection's state (internal/service/dataset planForkVisionSteps, L31), "
+                    "pinned by its tests")
     for name, new, old, extra in (
             ("vision off before: no step", {"chunk_token_num": 256}, stored, {}),
             ("enable on a dataset without chunks: no step", {"enable_vision_rag": True, "vision_retrieval_id": vid},
@@ -1449,7 +1457,11 @@ def build():
             ("disable without chunks: no step", {"enable_vision_rag": False}, vision_stored, {"chunk_num": 0}),
             ("UI: defaults save over a vision dataset", defaults_ui, vision_stored, {}),
             ("UI: vision on save over the same vision dataset", vision_ui, merged(vision_ui, stored)["parser_config"],
-             {})):
+             {}),
+            ("RC-247: stages 2 -> 3 makes no step on this store", {"vision_search_stages": 3},
+             dict(vision_stored, vision_search_stages=2), {}),
+            ("RC-247: stages 3 -> 2 makes no step", {"vision_search_stages": 2},
+             dict(vision_stored, vision_search_stages=3), {})):
         chunk_num = extra.pop("chunk_num", 7)
         h.case(name, **store(new, old, chunk_num, **extra))
 
@@ -1521,6 +1533,32 @@ def build():
     h = helper("VISION_PARSER_CONFIG_KEYS", ["rag/utils/vision_rag.py:VISION_PARSER_CONFIG_KEYS"],
                lambda: NS["VISION_PARSER_CONFIG_KEYS"], note="a frozenset, recorded sorted")
     h.case("value")
+
+    # RC-247 (invariant 262): the stage comparison of the update's stage step. Python's int() of an infinite float
+    # raises OverflowError, which neither function catches; JSON cannot carry that input, so the Go unit tests pin it.
+    stage_values = (("absent", None), ("null", None), ("2", 2), ("3", 3), ("1", 1), ("4", 4), ("0", 0), ("-3", -3),
+                    ("true", True), ("false", False), ("float 3.7 truncates", 3.7), ("float 2.9 truncates", 2.9),
+                    ("float 3.0", 3.0), ("float 0.0", 0.0), ("str 3", "3"), ("str padded", " 3\n"), ("str +3", "+3"),
+                    ("str underscore", "0_3"), ("str 3.0", "3.0"), ("str empty", ""), ("str word", "three"),
+                    ("big int", 10 ** 30), ("list", [3]), ("empty list", []), ("object", {"v": 3}))
+    h = helper("vision_search_stages", ["rag/utils/vision_rag.py:vision_search_stages"],
+               lambda parser_config: NS["vision_search_stages"](parser_config))
+    h.case("config None", parser_config=None)
+    for name, value in stage_values:
+        h.case(name, parser_config={} if name == "absent" else {"vision_search_stages": value})
+    h = helper("_effective_vision_stages", ["api/apps/services/dataset_api_service.py:_effective_vision_stages",
+                                            "rag/utils/vision_rag.py:vision_search_stages"],
+               lambda cfg: NS["_effective_vision_stages"](cfg, NS["vision_search_stages"]),
+               note="the stages a dataset ingests with: its setting while vision is on, else 2")
+    for flag_name, flag in (("vision on", True), ("vision 1", 1), ("vision str", "yes"), ("vision off", False),
+                            ("vision null", None), ("vision 0", 0), ("vision empty str", ""), ("vision absent", "absent")):
+        for name, value in (("3", 3), ("2", 2), ("str 3", "3"), ("4", 4), ("absent", "absent")):
+            cfg = {}
+            if flag != "absent":
+                cfg["enable_vision_rag"] = flag
+            if value != "absent":
+                cfg["vision_search_stages"] = value
+            h.case("%s, stages %s" % (flag_name, name), cfg=cfg)
 
     snap = naive_snapshot()
     h = helper("_propagate_vision_settings_to_unparsed_documents",

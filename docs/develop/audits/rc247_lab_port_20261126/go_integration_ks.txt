@@ -1,0 +1,146 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestIntegrationForkVisionStoreStepsOnQdrant
+--- PASS: TestIntegrationForkVisionStoreStepsOnQdrant (0.33s)
+=== RUN   TestIntegrationForkVisionStageStepOnQdrant
+--- PASS: TestIntegrationForkVisionStageStepOnQdrant (0.67s)
+PASS
+ok  	ragflow/internal/service/dataset	1.022s
+
+[1;33m>>> Running native unit tests[0m
+--- FAIL: TestDLARealEnPaperMatchesGolden (0.02s)
+    dla_postprocess_test.go:29: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestPreUnclipMatchesDeepdoc (0.00s)
+    minarearect_test.go:19: contours fixture not found (run with GEN_CONTOURS=1 to regenerate): open testdata/contours.json: no such file or directory
+--- FAIL: TestModelFileDetWiredToPipeline (0.00s)
+    model_file_wiring_test.go:29: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestDLAIntegration (0.00s)
+    --- FAIL: TestDLAIntegration/page0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/page0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_textbook_en_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_textbook_en_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_whitepaper_cn_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_whitepaper_cn_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_paper_eq_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_paper_eq_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_zhtw_ent_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_zhtw_ent_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_bookrag_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_bookrag_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_eq (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_eq.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_cn_report (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_cn_report.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_zhtw (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_zhtw.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_en_paper (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestTSRIntegration (0.00s)
+    --- FAIL: TestTSRIntegration/table0 (0.00s)
+        native_integration_test.go:180: decode: open testdata/table0.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_normal (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_normal.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_rotation (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_rotation.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_06_table_content (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_06_table_content.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_18_table_caption (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_18_table_caption.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_13_crosspage (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_13_crosspage.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_14_interleaved (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_14_interleaved.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_real_report (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_real_report.png: no such file or directory
+--- FAIL: TestTSRExtremeAspect (0.00s)
+    native_integration_test.go:216: decode: open testdata/tsr_table_caption.png: no such file or directory
+--- FAIL: TestOCRRecIntegration (0.00s)
+    --- FAIL: TestOCRRecIntegration/line0 (0.00s)
+        native_integration_test.go:268: decode: open testdata/line0.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_bold (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_bold.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_italic (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_italic.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_serif (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_serif.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_mix (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_mix.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_num (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_num.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn_long (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn_long.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_zhtw (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_zhtw.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_en (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_en.png: no such file or directory
+--- FAIL: TestOCRRecBatchIntegration (0.00s)
+    native_integration_test.go:320: decode line_cn: open testdata/line_cn.png: no such file or directory
+--- FAIL: TestDLASessionReuse (0.00s)
+    native_integration_test.go:397: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestTSRSessionReuse (0.00s)
+    native_integration_test.go:416: decode: open testdata/table0.png: no such file or directory
+--- FAIL: TestOCRRecSessionReuse (0.00s)
+    native_integration_test.go:435: decode: open testdata/line0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyConsistent (0.00s)
+    native_integration_test.go:499: decode dla: open testdata/page0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyMixedStress (0.00s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x8 pc=0x6e95d7]
+
+goroutine 104 [running]:
+testing.tRunner.func1.2({0x490350, 0xf596d0})
+	/usr/local/go/src/testing/testing.go:2123 +0x232
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2126 +0x329
+panic({0x490350?, 0xf596d0?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+ragflow/internal/deepdoc/native.dlaGeom(0x0)
+	/src/internal/deepdoc/native/dla.go:93 +0x17
+ragflow/internal/deepdoc/native.dlaPreprocess(0x0)
+	/src/internal/deepdoc/native/dla_preprocess.go:16 +0x30
+ragflow/internal/deepdoc/native.RunDLA({0x4bb810, 0x2b927e5946e0}, {0x2b927d7b203a, 0x1b}, 0x0)
+	/src/internal/deepdoc/native/dla.go:69 +0x7b
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress.func1({0x4bb810?, 0x2b927e5946e0?})
+	/src/internal/deepdoc/native/native_integration_test.go:580 +0x29
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress(0x2b927e5bcfc8)
+	/src/internal/deepdoc/native/native_integration_test.go:612 +0x4ed
+testing.tRunner(0x2b927e5bcfc8, 0x4bc508)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+FAIL	ragflow/internal/deepdoc/native	0.520s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s
+FAIL

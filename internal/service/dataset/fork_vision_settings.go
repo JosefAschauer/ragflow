@@ -43,7 +43,7 @@ type forkVisionStore interface {
 	DeleteSparseVectorsByDataset(ctx context.Context, collection, datasetID string) (int, error)
 	SetVisionQuantization(ctx context.Context, collection, mode string) error
 	DropVisionCollection(ctx context.Context, tenantID, datasetID string) error
-	ScrollPoints(ctx context.Context, collection string, scope qdrant.Scope, opts qdrant.ScrollOptions) (qdrant.ScrollPage, error)
+	VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error)
 }
 
 var _ forkVisionStore = (*qdrant.Client)(nil)
@@ -156,12 +156,16 @@ type forkVisionChange struct {
 	// rewriteOnly: the change is F13's tenant_vision_retrieval_id rewrite
 	// alone; no store step runs and the record is kept.
 	rewriteOnly bool
+	// stagesRaised: vision stays or turns on and the effective search stages
+	// go from below 3 to 3 (forksettings.VisionStagesRaised), so the
+	// collection must be able to take the global vector (RC-247 D-1).
+	stagesRaised bool
 }
 
 func (c *forkVisionChange) equal(o *forkVisionChange) bool {
 	return o != nil && slices.Equal(c.changed, o.changed) && c.wipeSparse == o.wipeSparse &&
 		c.quantization == o.quantization && (c.settings == nil) == (o.settings == nil) && maps.Equal(c.settings, o.settings) &&
-		c.rewriteOnly == o.rewriteOnly
+		c.rewriteOnly == o.rewriteOnly && c.stagesRaised == o.stagesRaised
 }
 
 // decideForkVision returns the update's vision change (nil when no
@@ -183,7 +187,12 @@ func decideForkVision(stored, next map[string]any, steps *forksettings.VisionSto
 	if enabled && len(refused) > 0 {
 		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf(refusalVisionUnsupported, strings.Join(refused, ", ")))
 	}
-	change := &forkVisionChange{changed: changed, settings: settings}
+	raised, err := forksettings.VisionStagesRaised(stored, next)
+	if err != nil {
+		// The fork's int() raises OverflowError here and fails the update.
+		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision_search_stages cannot be read (%v); nothing was saved (lab refusal fork_vision_settings_stages)", err))
+	}
+	change := &forkVisionChange{changed: changed, settings: settings, stagesRaised: raised}
 	change.rewriteOnly = isF13RewriteOnly(next, changed)
 	if steps != nil {
 		change.wipeSparse, change.quantization = steps.WipeSparse, steps.Quantization
@@ -313,14 +322,26 @@ func (s *forkVisionSteps) ran() string {
 	return strings.Join(done, ", ")
 }
 
+// visionCollectionState is a strict read of the per-dataset vision
+// collection (qdrant.Client.VisionCollectionState): points is the exact
+// count of the whole collection.
+type visionCollectionState struct {
+	exists, hasGlobal bool
+	points            int
+}
+
 // planForkVisionSteps decides the store steps under the tenant lock, where
 // no index call can create or write the vision collection:
 //   - chunk count 0 and an existing per-dataset collection whose record
 //     differs from the settings the change asks for (or vision turned off),
-//     holding no point of the dataset: the collection is dropped (V22-8 and
-//     the fence keep runs out) and the record cleared, so the next vision
-//     ingest creates it with the new settings; with points it is treated as
-//     a populated collection;
+//     holding no point at all: the collection is dropped (V22-8 and the
+//     fence keep runs out) and the record cleared, so the next vision ingest
+//     creates it with the new settings; with points it is treated as a
+//     populated collection;
+//   - a change that raises the effective search stages to 3 (RC-247 D-1)
+//     over an existing collection without the global vector: dropped and
+//     the record cleared when it holds no point, else refused; a collection
+//     with the global vector, or none, takes the change;
 //   - otherwise the fork's steps on what exists: the dataset's sparse
 //     vectors cleared in the per-dataset and the legacy tenant-wide
 //     collection when the sparse mode or model changed on a vision dataset,
@@ -368,16 +389,50 @@ func (d *DatasetService) planForkVisionSteps(ctx context.Context, pending *forkV
 	if r != nil {
 		return nil, r
 	}
+	// The per-dataset collection's state, read at most once per plan.
+	var state *visionCollectionState
+	readState := func() (*visionCollectionState, *validate.RouteError) {
+		if state == nil {
+			exists, hasGlobal, points, err := store.VisionCollectionState(ctx, perDataset)
+			if err != nil {
+				return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection %s could not be read: %v; nothing was saved (lab refusal fork_vision_store)", perDataset, err))
+			}
+			state = &visionCollectionState{exists: exists, hasGlobal: hasGlobal, points: points}
+		}
+		return state, nil
+	}
 	if steps.chunkZero && present && (want == nil || !maps.Equal(record, want)) {
 		// The chunk count is written best-effort after a run (review_f_f
-		// finding 4): the collection itself must hold no point of the
-		// dataset, or it is treated as populated.
-		page, err := store.ScrollPoints(ctx, perDataset, qdrant.Scope{DatasetID: pending.kbID}, qdrant.ScrollOptions{Limit: 1})
-		if err != nil {
-			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection %s could not be read: %v; nothing was saved (lab refusal fork_vision_store)", perDataset, err))
+		// finding 4): the collection must hold no point at all (an exact
+		// count of the whole collection, as the fork's
+		// drop_vision_idx_if_empty), or it is treated as populated.
+		s, r := readState()
+		if r != nil {
+			return nil, r
 		}
-		if len(page.Points) == 0 {
+		if !s.exists || s.points == 0 {
+			steps.drop, present = s.exists, false
+		}
+	}
+	if change.stagesRaised && present {
+		// RC-247 D-1: Qdrant cannot add the global vector to an existing
+		// collection. With it the change goes on; an empty one is dropped so
+		// the next ingest creates it with the vector; one with points refuses.
+		s, r := readState()
+		if r != nil {
+			return nil, r
+		}
+		switch {
+		case !s.exists:
+			present = false
+		case s.hasGlobal:
+		case s.points == 0:
 			steps.drop, present = true, false
+		default:
+			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("Vision search stages cannot change to 3: the dataset's vision collection %s was built "+
+				"without the global vector and holds %d point(s), and Qdrant cannot add a vector to an "+
+				"existing collection. Empty the collection first (delete the dataset's documents; points left without "+
+				"a document need an operator cleanup), or create a new dataset with 3 stages.", perDataset, s.points))
 		}
 	}
 	if change.wipeSparse {
