@@ -197,6 +197,49 @@ func TestUpdateForkDatasetVisionStagesReplanUnderTheLock(t *testing.T) {
 	}
 }
 
+// TestUpdateForkDatasetVisionStagesOverflowRefuses pins the stage
+// comparison's error: a stored stages value Python's int() cannot convert
+// (an infinite float; the fork's OverflowError fails its update) refuses the
+// change before the tenant lock (no lock, so no store step, record or
+// generation write), with the config unchanged. The vision record is not
+// set and not read here: the DAO's record and state reads scan the profile
+// row through entity.JSONMap, which cannot decode such a number.
+func TestUpdateForkDatasetVisionStagesOverflowRefuses(t *testing.T) {
+	svc, _, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_search_stages": json.Number("1e400")}), 5, nil, perDatasetVision)
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_search_stages":3}}`, `{}`)}})
+	before := forkProfileText(t, "kb-f")
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
+	want := "vision_search_stages cannot be read (forksettings: number out of range: int() of an infinite float); nothing was saved (lab refusal fork_vision_settings_stages)"
+	if r := routeError(t, err); r.Code != common.CodeDataError || r.Message != want {
+		t.Fatalf("answer = %+v", r)
+	}
+	if len(fakes.journal) != 0 || forkProfileText(t, "kb-f") != before {
+		t.Fatalf("the refusal took the lock or wrote: journal %v", fakes.journal)
+	}
+}
+
+// TestUpdateForkDatasetVisionStagesLoweringIsReplanned pins the U-K side of
+// the locked re-plan (sol F9): a concurrent save of stages 3 under a change
+// that sends stages 2 makes no raise either way, so only stages being a
+// vision key (its change is in `changed`) refuses it as concurrent.
+func TestUpdateForkDatasetVisionStagesLoweringIsReplanned(t *testing.T) {
+	svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_search_stages": 2}), 5, visionRecord(nil), perDatasetVision)
+	concurrent := visionStored(t, map[string]any{"vision_search_stages": 3})
+	fakes.beforeExists = func() {
+		if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", concurrent, "kb-f").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_search_stages":2,"vision_topk":7}}`, `{}`)}})
+	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
+	if r := routeError(t, err); r.Message != refusalVisionConcurrent {
+		t.Fatalf("answer = %+v", r)
+	}
+	if forkProfileText(t, "kb-f") != concurrent {
+		t.Fatal("the refused change overwrote the concurrent config")
+	}
+}
+
 // TestUpdateForkDatasetVisionStagesRaiseIsReplanned pins the raise as part
 // of the re-planned change: a concurrent save that leaves the same changed
 // keys (stages "x" and "3" both differ from 3) but no raise (the stored
