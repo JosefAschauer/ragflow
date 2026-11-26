@@ -1,0 +1,11 @@
+--- a/internal/forkquery/gateway.go
++++ b/internal/forkquery/gateway.go
+@@ -213,7 +213,7 @@
+ 		// A vision query is counted by shape (S19, S23s, S20), so the answer
+ 		// turn's log tells the split stage 1 from the two-stage body.
+ 		if kind == visionCollection {
+-			e.admit("vision_query_" + shape)
++			e.admit("vision_query" + shape[:0])
+ 		} else {
+ 			e.admit(kindName(kind) + "_query")
+ 		}

@@ -486,7 +486,7 @@ var caseScopes = map[string]struct {
 	"SIM":   {[]string{KB1}, nil, false, []string{"S1", shapeHybrid}},
 	"V1":    {[]string{KBV}, nil, true, visionShapes(shapeVision)},
 	"V2":    {[]string{KBV}, nil, true, visionShapes(shapeVision)},
-	"V3":    {[]string{KBV}, nil, true, visionShapes(shapeVisionStages3)},
+	"V3":    {[]string{KBV}, nil, true, splitShapes()},
 	"Vdoc":  {[]string{KBV}, []string{DV}, true, visionShapes(shapeVision)},
 	"Vthr":  {[]string{KBV}, nil, true, visionShapes(shapeVision)},
 	"Vint8": {[]string{KBV}, nil, true, visionShapes(shapeVision)},
@@ -502,6 +502,12 @@ var caseScopes = map[string]struct {
 
 func visionShapes(maxSim string) []string {
 	return []string{"S1", shapeHybrid, maxSim, maxSim, shapeVisionSparse, shapeVisionSparse, shapeHydration, shapeGroupText, shapeGroupVision}
+}
+
+// splitShapes are V3's (RC-247): stages 3, the per-dataset collection with
+// vision_global (S23s), the legacy collection without it (S19).
+func splitShapes() []string {
+	return []string{"S1", shapeHybrid, shapeVisionSplit, shapeVision, shapeVisionSparse, shapeVisionSparse, shapeHydration, shapeGroupText, shapeGroupVision}
 }
 
 func visualGraphShapes() []string {
@@ -812,9 +818,10 @@ func TestRefusals(t *testing.T) {
 			setAny(prefetchFilter(b, 0), "kb_id", KBX)
 		}), nil, RefusalKBScope},
 		{"vision without doc_id under a restriction", "POST", visionColl + "/points/query", vision.bytes(), []string{DV}, RefusalDocScope},
-		{"three-stage leaf without kb_id", "POST", visionColl + "/points/query", mutate(t, stages3, func(b map[string]any) {
-			leaf := b["prefetch"].([]any)[0].(map[string]any)["prefetch"].(map[string]any)["filter"].(map[string]any)
-			dropMust(leaf, func(c map[string]any) bool { return clauseKey(c) != "kb_id" })
+		{"three-stage base without kb_id", "POST", visionColl + "/points/query", mutate(t, stages3, func(b map[string]any) {
+			bothSplitBases(b, func(base map[string]any) {
+				dropMust(base, func(c map[string]any) bool { return clauseKey(c) != "kb_id" })
+			})
 		}), nil, RefusalFilter},
 		{"filter moved to the outer stage", "POST", visionColl + "/points/query", mutate(t, stages3, func(b map[string]any) {
 			outer := b["prefetch"].([]any)[0].(map[string]any)

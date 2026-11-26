@@ -1,0 +1,9 @@
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... ok
+test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 46.982s
+
+OK
+
+sequences 2 failures 0 errors 0

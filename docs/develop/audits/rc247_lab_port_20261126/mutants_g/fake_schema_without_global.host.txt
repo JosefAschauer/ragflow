@@ -1,0 +1,15 @@
+test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests) ... ok
+test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests) ... FAIL
+
+======================================================================
+FAIL: test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/pymut/fake_schema_without_global/vision_sidecar/test_canonical_query.py", line 237, in test_global_schema_and_vectors_only_under_the_flag
+    self.assertEqual("vision_global" in vectors, want)
+AssertionError: False != True
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.008s
+
+FAILED (failures=1)

@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -813,7 +813,7 @@
+ 	if err != nil || !mustOK || !mustNotOK || len(plainMust) != 1 || len(mustNot) != 1 || !hasGlobalVector(mustNot[0]) {
+ 		return refuse(RefusalFilter)
+ 	}
+-	if !reflect.DeepEqual(cascade["query"], plain["query"]) {
++	if false {
+ 		return refuse(RefusalBody)
+ 	}
+ 	if plainLimit != limit {

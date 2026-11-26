@@ -1,0 +1,2 @@
+base sequences 80, changed 82 (new StagesThreeTests 2)
+sequences differing: 0 []

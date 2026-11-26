@@ -1,0 +1,25 @@
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... FAIL
+test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ok
+
+======================================================================
+FAIL: test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_query.py", line 1340, in test_with_global_splits_stage_one_and_returns_points_with_and_without_it
+    self.assertEqual([(r["collection"], shape_of(r)) for r in maxsim], [(self.PER_DATASET, "S23s"), (self.LEGACY, "S19")])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [('ra[78 chars]', 'S19'), ('ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a[19 chars]19')] != [('ra[78 chars]', 'S23s'), ('ragflow_a1a1a1a1a1a1a1a1a1a1a1a1[20 chars]19')]
+
+First differing element 0:
+('rag[24 chars]1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision', 'S19')
+('rag[24 chars]1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision', 'S23s')
+
+  [('ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision',
+-   'S19'),
++   'S23s'),
+   ('ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision', 'S19')]
+
+----------------------------------------------------------------------
+Ran 2 tests in 48.380s
+
+FAILED (failures=1)

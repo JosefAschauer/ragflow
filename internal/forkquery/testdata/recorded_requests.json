@@ -1,5 +1,5 @@
 {
- "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there). Re-recorded 2026-11-05 (r36, fork 22bb64331, inv-229 RC-12 (c)): the vendored search.py adds must_not knowledge_graph_kwd any [entity, relation] to every ranked text leaf (hybrid prefetches, S14, S16); vision leaves never carry it. Cases T1 T2 T3 T7 T7d P1 T8 T9 T12 T13 V1 V2 VG: every body is the target worker's own (revendor_r36/record/record_r36.py over test_canonical_query in the lab image), equal to the earlier body plus the clause. The other cases (T13d SIM V3 Vdoc Vthr Vint8 VT Vcomp TB VGdoc) have no worker test with their exact configuration: the clause is added by the rule the recorded cases follow (a text-collection query or scroll filter with both is_empty exclusions and the availability must_not), which reproduces the recorded cases exactly.",
+ "provenance": "Recorded 2026-10-08 (Gate Q1 slice Q1-c): every request the Q1-b query worker (vision_sidecar/canonical_query.py, working tree of that day) sent to harness/q1_fake_gateway.py in image ragflow-go-lab-app:local (--network none), driven by the worker harness of test_canonical_query.py. Bodies are verbatim except numeric vectors: dense vectors keep their first 4 values and multivectors their first 2 rows of 4 (the gateway checks vector structure, not dimensions). Ids are the golden generator's (harness/q1_fake_gateway.py). Cases VG and VGdoc were recorded 2026-10-09 (slice Q1-vg) the same way: the visual-graph neighbour expansion (fake world flag visual_graph; VGdoc with document_ids [DV], which the fake gateway refuses at the by-id fetch, so the recording ends there). Re-recorded 2026-11-05 (r36, fork 22bb64331, inv-229 RC-12 (c)): the vendored search.py adds must_not knowledge_graph_kwd any [entity, relation] to every ranked text leaf (hybrid prefetches, S14, S16); vision leaves never carry it. Cases T1 T2 T3 T7 T7d P1 T8 T9 T12 T13 V1 V2 VG: every body is the target worker's own (revendor_r36/record/record_r36.py over test_canonical_query in the lab image), equal to the earlier body plus the clause. The other cases (T13d SIM Vdoc Vthr Vint8 VT Vcomp TB VGdoc) have no worker test with their exact configuration: the clause is added by the rule the recorded cases follow (a text-collection query or scroll filter with both is_empty exclusions and the availability must_not), which reproduces the recorded cases exactly. Case V3 was replaced 2026-11-26 (RC-247, invariant 262) by the recorded with_global sequence of rc247_stages3_requests.json (its provenance): a fresh worker, KBV at stages 3, the per-dataset collection with vision_global (schema read, then the split stage 1 S23s) and the legacy collection without it (S19); replacer docs/develop/audits/rc247_lab_port_20261126/record_g/replace_v3.py.",
  "cases": {
   "T1": [
    {
@@ -3549,6 +3549,15 @@
     }
    },
    {
+    "method": "POST",
+    "path": "/documents/exists",
+    "body": {
+     "ids": [
+      "d0c0000ad0c0000ad0c0000ad0c0000a"
+     ]
+    }
+   },
+   {
     "method": "GET",
     "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision/exists",
     "body": null
@@ -3556,6 +3565,11 @@
    {
     "method": "GET",
     "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/exists",
+    "body": null
+   },
+   {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_c0ffee0ac0ffee0ac0ffee0ac0ffee0a_vision",
     "body": null
    },
    {
@@ -3575,36 +3589,43 @@
         "filter": {
          "must": [
           {
-           "is_empty": {
-            "key": "artifact_group_kind"
-           }
+           "must": [
+            {
+             "is_empty": {
+              "key": "artifact_group_kind"
+             }
+            },
+            {
+             "is_empty": {
+              "key": "navigation_kind_kwd"
+             }
+            },
+            {
+             "key": "kb_id",
+             "match": {
+              "any": [
+               "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+              ]
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "key": "available_int",
+             "range": {
+              "lt": 1.0
+             }
+            },
+            {
+             "key": "vision_context_only_b",
+             "match": {
+              "value": true
+             }
+            }
+           ]
           },
           {
-           "is_empty": {
-            "key": "navigation_kind_kwd"
-           }
-          },
-          {
-           "key": "kb_id",
-           "match": {
-            "any": [
-             "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
-            ]
-           }
-          }
-         ],
-         "must_not": [
-          {
-           "key": "available_int",
-           "range": {
-            "lt": 1.0
-           }
-          },
-          {
-           "key": "vision_context_only_b",
-           "match": {
-            "value": true
-           }
+           "has_vector": "vision_global"
           }
          ]
         },
@@ -3625,6 +3646,69 @@
         ]
        ],
        "using": "vision_dense",
+       "limit": 128
+      },
+      {
+       "query": [
+        [
+         -0.31176470588235294,
+         -0.15098039215686276,
+         0.10784313725490191,
+         0.08823529411764708
+        ],
+        [
+         -0.17843137254901958,
+         0.39803921568627454,
+         -0.49215686274509807,
+         0.4725490196078431
+        ]
+       ],
+       "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "must": [
+           {
+            "is_empty": {
+             "key": "artifact_group_kind"
+            }
+           },
+           {
+            "is_empty": {
+             "key": "navigation_kind_kwd"
+            }
+           },
+           {
+            "key": "kb_id",
+            "match": {
+             "any": [
+              "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+             ]
+            }
+           }
+          ],
+          "must_not": [
+           {
+            "key": "available_int",
+            "range": {
+             "lt": 1.0
+            }
+           },
+           {
+            "key": "vision_context_only_b",
+            "match": {
+             "value": true
+            }
+           }
+          ]
+         }
+        ],
+        "must_not": [
+         {
+          "has_vector": "vision_global"
+         }
+        ]
+       },
        "limit": 128
       }
      ],
@@ -3651,57 +3735,16 @@
     }
    },
    {
+    "method": "GET",
+    "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision",
+    "body": null
+   },
+   {
     "method": "POST",
     "path": "/qdrant/collections/ragflow_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1_vision/points/query",
     "body": {
      "prefetch": [
       {
-       "prefetch": {
-        "query": [
-         -0.34705882352941175,
-         0.292156862745098,
-         0.27254901960784317,
-         -0.18627450980392157
-        ],
-        "using": "vision_global",
-        "filter": {
-         "must": [
-          {
-           "is_empty": {
-            "key": "artifact_group_kind"
-           }
-          },
-          {
-           "is_empty": {
-            "key": "navigation_kind_kwd"
-           }
-          },
-          {
-           "key": "kb_id",
-           "match": {
-            "any": [
-             "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
-            ]
-           }
-          }
-         ],
-         "must_not": [
-          {
-           "key": "available_int",
-           "range": {
-            "lt": 1.0
-           }
-          },
-          {
-           "key": "vision_context_only_b",
-           "match": {
-            "value": true
-           }
-          }
-         ]
-        },
-        "limit": 512
-       },
        "query": [
         [
          -0.31176470588235294,
@@ -3717,6 +3760,42 @@
         ]
        ],
        "using": "vision_dense",
+       "filter": {
+        "must": [
+         {
+          "is_empty": {
+           "key": "artifact_group_kind"
+          }
+         },
+         {
+          "is_empty": {
+           "key": "navigation_kind_kwd"
+          }
+         },
+         {
+          "key": "kb_id",
+          "match": {
+           "any": [
+            "c0ffee0ac0ffee0ac0ffee0ac0ffee0a"
+           ]
+          }
+         }
+        ],
+        "must_not": [
+         {
+          "key": "available_int",
+          "range": {
+           "lt": 1.0
+          }
+         },
+         {
+          "key": "vision_context_only_b",
+          "match": {
+           "value": true
+          }
+         }
+        ]
+       },
        "limit": 128
       }
      ],

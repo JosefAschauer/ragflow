@@ -84,6 +84,8 @@ def parser_config(kb_id, cfg):
             pc["vision_retrieval_id"] = "jina-clip-v2@default@Jina"
         if kb_id == KBV3:
             pc.update(vision_topk=1, vision_sparse_topk=3)
+        if kb_id == KBV and cfg.get("stages"):
+            pc["vision_search_stages"] = cfg["stages"]
         if kb_id == KBV and cfg.get("vision_id_list"):
             pc["vision_retrieval_id"] = [pc["vision_retrieval_id"]]
         if kb_id == KBV and cfg.get("visual_graph"):
@@ -202,6 +204,18 @@ class World:
                    artifact_group_kind="figure_group", display_img_id="%s-group-vg1.png" % KBV,
                    display_members_json=json.dumps({"width": 800, "height": 600, "members": [
                        {"id": "vc2", "top": 0, "width": 800, "height": 300}]})))
+        if cfg.get("vision") and cfg.get("vision_global"):
+            # RC-247: KBV's per-dataset collection is built for 3 stages (its schema: coll_info); its points
+            # are mixed, every point but vp2pk holds the global vector. Two points of another dataset lie outside
+            # the request's base filter, one with the global vector and one without.
+            name = "ragflow_%s_%s_vision" % (TA, KBV)
+            for point in store[name]:
+                if point["payload"]["id"] != "vp2pk":
+                    point["vector"]["vision_global"] = vec(point["payload"]["id"] + "g", 128)
+            outside = [vp("vforg", KBV2, DV2, "page", 6, "%s-page-6-pk.png" % KBV2, ["v2c1"]),
+                       vp("vforp", KBV2, DV2, "page", 7, "%s-page-7-pk.png" % KBV2, ["v2c1"])]
+            outside[0]["vector"]["vision_global"] = vec("vforgg", 128)
+            store[name] += outside
         if cfg.get("vision") and cfg.get("visual_graph"):
             # Q1-vg: KBV's visual graph, as the golden generator builds it (unretrieved neighbours vn1/vn2 on DV's
             # pages 4/5, vnb in DVB, vctxpk context-only; one `adjacent` row and one entity row do not match).
@@ -232,9 +246,12 @@ class World:
         return store
 
 
-def coll_info(name):
+def coll_info(name, cfg):
     if "_vision" in name:
-        return load_fixture("vision_collection_info.json")
+        info = load_fixture("vision_collection_info.json")
+        if cfg.get("vision_global") and name == "ragflow_%s_%s_vision" % (TA, KBV):
+            info["config"]["params"]["vectors"]["vision_global"] = {"size": 128, "distance": "Cosine"}
+        return info
     info = load_fixture("text_collection_info.json")
     if name.startswith("ragflow_doc_meta_"):
         info = copy.deepcopy(info)
@@ -247,6 +264,8 @@ def coll_info(name):
 def cond_ok(point, c):
     if any(k in c for k in ("must", "must_not", "should")):
         return filter_ok(point, c)
+    if "has_vector" in c:
+        return c["has_vector"] in point["vector"]
     payload = point["payload"]
     if "is_empty" in c:
         v = payload.get(c["is_empty"]["key"])
@@ -289,18 +308,14 @@ def filter_ok(point, f):
     return not should or any(cond_ok(point, c) for c in should)
 
 
-def all_filters(body):
-    out = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if "filter" in node:
-                out.append(node["filter"])
-            pre = node.get("prefetch")
-            for p in ([pre] if isinstance(pre, dict) else pre or []):
-                walk(p)
-    walk(body or {})
-    return out
+def body_ok(point, node):
+    """Whether a query/scroll body (or one of its prefetches) can return point: its own filter holds and, when it
+    has prefetches, at least one of them can (Qdrant unions sibling prefetches, as RC-247's split stage 1 needs)."""
+    if "filter" in node and not filter_ok(point, node["filter"]):
+        return False
+    pre = node.get("prefetch")
+    branches = [pre] if isinstance(pre, dict) else pre or []
+    return not branches or any(body_ok(point, p) for p in branches)
 
 
 def filter_keys(f):
@@ -315,6 +330,8 @@ def filter_keys(f):
                     walk(c)
             if "is_empty" in node:
                 keys.add("is_empty:" + node["is_empty"]["key"])
+            if "has_vector" in node:
+                keys.add("has_vector:" + node["has_vector"])
     walk(f)
     return keys
 
@@ -355,6 +372,23 @@ def query_shape(body):
             out["prefetch"] = [q(p) for p in pre]
         return out
     return q(body or {})
+
+
+def truncated(node):
+    """A request body as the Go gateway's recorded fixtures keep it (internal/forkquery/testdata): every numeric
+    query vector cut to its first 4 values, every multivector to its first 2 rows of 4."""
+    if isinstance(node, dict):
+        return {k: (truncated_vector(v) if k in ("query", "nearest") and isinstance(v, list) else truncated(v))
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [truncated(item) for item in node]
+    return node
+
+
+def truncated_vector(value):
+    if value and isinstance(value[0], list):
+        return [row[:4] for row in value[:2]]
+    return value[:4]
 
 
 def classify(method, path):
@@ -478,12 +512,11 @@ class FakeGateway:
         elif kind == "info":
             if coll not in store:
                 return 404, {"status": {"error": "Not found: Collection `%s` doesn't exist!" % coll}, "time": 0}, {}
-            result = coll_info(coll)
+            result = coll_info(coll, cfg)
         elif kind == "WRITE:create-payload-index":
             result = {"operation_id": 1, "status": "completed"}
         elif kind in ("query", "scroll", "count"):
-            filters = all_filters(body)
-            matched = [p for p in points if (p["searchable"] or kind != "query") and all(filter_ok(p, f) for f in filters)]
+            matched = [p for p in points if (p["searchable"] or kind != "query") and body_ok(p, body)]
             if kind == "query" and coll and collection_kind(coll) == "text":
                 self.query_count[coll] = self.query_count.get(coll, 0) + 1
                 if self.query_count[coll] <= cfg.get("zero_text", 0):
@@ -551,10 +584,13 @@ class FakeGateway:
                 except ValueError:
                     body = {"_raw": raw.decode("utf-8", "replace")}
                 kind, coll = classify(method, self.path)
+                record = {"method": method, "path": self.path, "kind": kind, "collection": coll, "body": body,
+                          "token": self.headers.get(TOKEN_HEADER)}
                 with gateway.lock:
-                    gateway.requests.append({"method": method, "path": self.path, "kind": kind, "collection": coll,
-                                             "body": body, "token": self.headers.get(TOKEN_HEADER)})
+                    gateway.requests.append(record)
                     code, payload, headers = gateway._answer(method, self.path, body or {}, raw)
+                    if kind == "query" and code == 200:
+                        record["answered"] = [row["id"] for row in payload["result"]["points"]]
                 out = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
                 self.send_response(code)
                 self.send_header("content-type", headers.pop("content-type", "application/json"))

@@ -1,0 +1,79 @@
+test_everything_denies_without_a_bound_request (test_canonical_query.AdapterTests.test_everything_denies_without_a_bound_request) ... ok
+test_models (test_canonical_query.AdapterTests.test_models) ... ok
+test_rows_documents_objects_are_scoped (test_canonical_query.AdapterTests.test_rows_documents_objects_are_scoped) ... ok
+test_a_non_finite_vector_never_reaches_the_validator (test_canonical_query.CheckFrameTests.test_a_non_finite_vector_never_reaches_the_validator) ... ok
+test_refusals (test_canonical_query.CheckFrameTests.test_refusals) ... ok
+test_valid (test_canonical_query.CheckFrameTests.test_valid) ... ok
+test_code_travels_typed (test_canonical_query.ErrorFrameTests.test_code_travels_typed) ... ok
+test_configure_sets_the_settings_contract (test_canonical_query.ErrorFrameTests.test_configure_sets_the_settings_contract) ... ok
+test_gateway_refused_cannot_be_swallowed (test_canonical_query.ErrorFrameTests.test_gateway_refused_cannot_be_swallowed) ... ok
+test_branches_by_has_vector_and_their_union (test_canonical_query.FakeGatewaySplitTests.test_branches_by_has_vector_and_their_union) ... ok
+test_global_schema_and_vectors_only_under_the_flag (test_canonical_query.FakeGatewaySplitTests.test_global_schema_and_vectors_only_under_the_flag) ... ok
+test_label_question_is_none_without_tag_kbs_and_usage_sites_are_the_known_ones (test_canonical_query.ForkPinTests.test_label_question_is_none_without_tag_kbs_and_usage_sites_are_the_known_ones) ... ok
+test_frame_refusals (test_canonical_query.FrameTests.test_frame_refusals) ... ok
+test_frame_roundtrip_and_eof (test_canonical_query.FrameTests.test_frame_roundtrip_and_eof) ... ok
+test_output_is_finite_json (test_canonical_query.FrameTests.test_output_is_finite_json) ... ok
+test_a_keyed_reranker_needs_the_rerank_key (test_canonical_query.KeyTests.test_a_keyed_reranker_needs_the_rerank_key) ... ok
+test_an_unreadable_key_is_a_named_failure (test_canonical_query.KeyTests.test_an_unreadable_key_is_a_named_failure) ... ok
+test_audit_hook_admits_the_rerank_key_in_query_mode_only (test_canonical_query.KeyTests.test_audit_hook_admits_the_rerank_key_in_query_mode_only) ... ok
+test_each_key_from_its_own_file_and_absent_means_empty (test_canonical_query.KeyTests.test_each_key_from_its_own_file_and_absent_means_empty) ... ok
+test_an_unreadable_key_fails_the_start_before_ready (test_canonical_query.KeyWorkerTests.test_an_unreadable_key_fails_the_start_before_ready) ... ok
+test_keys_are_read_once_at_start (test_canonical_query.KeyWorkerTests.test_keys_are_read_once_at_start) ... ok
+test_rerank_never_receives_the_embedding_key (test_canonical_query.KeyWorkerTests.test_rerank_never_receives_the_embedding_key) ... ok
+test_the_embedding_check_model_receives_the_embedding_key (test_canonical_query.KeyWorkerTests.test_the_embedding_check_model_receives_the_embedding_key) ... ok
+test_invalid_start_frame_is_fatal_before_any_import (test_canonical_query.ProtocolTests.test_invalid_start_frame_is_fatal_before_any_import) ... ok
+test_isolation_of_query_mode (test_canonical_query.ProtocolTests.test_isolation_of_query_mode) ... ok
+test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean (test_canonical_query.ProtocolTests.test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean) ... ok
+test_a_german_tokenizer_changes_the_sparse_query (test_canonical_query.QueryLanguageMutationTests.test_a_german_tokenizer_changes_the_sparse_query) ... ok
+test_backend_failure_at_a_swallow_site_stays_fork_behaviour (test_canonical_query.QueryWorkerTests.test_backend_failure_at_a_swallow_site_stays_fork_behaviour) ... ok
+test_boundary_answers_and_reuse (test_canonical_query.QueryWorkerTests.test_boundary_answers_and_reuse) ... ok
+test_embedding_check_verdicts_and_reuse (test_canonical_query.QueryWorkerTests.test_embedding_check_verdicts_and_reuse) ... ok
+test_error_frames (test_canonical_query.QueryWorkerTests.test_error_frames) ... ok
+test_f_q_4_inconsistent_vision_settings_answer_code_100 (test_canonical_query.QueryWorkerTests.test_f_q_4_inconsistent_vision_settings_answer_code_100) ... ok
+test_include_knowledge_compilation_false (test_canonical_query.QueryWorkerTests.test_include_knowledge_compilation_false) ... ok
+test_p1_scroll_continuation_is_the_first_request_plus_offset (test_canonical_query.QueryWorkerTests.test_p1_scroll_continuation_is_the_first_request_plus_offset) ... ok
+test_rank_feature_is_what_label_question_returns_without_tag_kbs (test_canonical_query.QueryWorkerTests.test_rank_feature_is_what_label_question_returns_without_tag_kbs) ... ok
+test_ready_frame_reports_start_up (test_canonical_query.QueryWorkerTests.test_ready_frame_reports_start_up) ... 
+[query worker ready] import_seconds=20.272 rss_mib=1358 max_rss_mib=1358 executed=[{'program': '/sbin/ldconfig', 'count': 2}, {'program': 'uname', 'count': 1}]
+ok
+test_refusal_at_every_swallow_site_surfaces_and_the_worker_answers_next (test_canonical_query.QueryWorkerTests.test_refusal_at_every_swallow_site_surfaces_and_the_worker_answers_next) ... ok
+test_request_content_never_ends_the_worker (test_canonical_query.QueryWorkerTests.test_request_content_never_ends_the_worker) ... ok
+test_rerank_fallback_on_every_result (test_canonical_query.QueryWorkerTests.test_rerank_fallback_on_every_result) ... ok
+test_t1_text_equals_the_routes_golden (test_canonical_query.QueryWorkerTests.test_t1_text_equals_the_routes_golden) ... ok
+test_t2_tenant_order_follows_the_dataset_ids (test_canonical_query.QueryWorkerTests.test_t2_tenant_order_follows_the_dataset_ids) ... ok
+test_t2_two_tenants (test_canonical_query.QueryWorkerTests.test_t2_two_tenants) ... ok
+test_t3_document_ids (test_canonical_query.QueryWorkerTests.test_t3_document_ids) ... ok
+test_t4_rerank_and_t6_paging (test_canonical_query.QueryWorkerTests.test_t4_rerank_and_t6_paging) ... ok
+test_t7_zero_hit_retry (test_canonical_query.QueryWorkerTests.test_t7_zero_hit_retry) ... ok
+test_t7d_zero_hits_with_documents_scrolls_them (test_canonical_query.QueryWorkerTests.test_t7d_zero_hits_with_documents_scrolls_them) ... ok
+test_t8_children_t9_groups_t13_stop_characters (test_canonical_query.QueryWorkerTests.test_t8_children_t9_groups_t13_stop_characters) ... ok
+test_team_and_children_looks_parents_up_in_every_tenant (test_canonical_query.QueryWorkerTests.test_team_and_children_looks_parents_up_in_every_tenant) ... ok
+test_the_query_tokenises_in_the_datasets_language (test_canonical_query.QueryWorkerTests.test_the_query_tokenises_in_the_datasets_language) ... ok
+test_two_users_share_nothing_but_existence (test_canonical_query.QueryWorkerTests.test_two_users_share_nothing_but_existence) ... ok
+test_unresolvable_vision_model_answers_text_only_as_the_fork (test_canonical_query.QueryWorkerTests.test_unresolvable_vision_model_answers_text_only_as_the_fork) ... ok
+test_v1_vision (test_canonical_query.QueryWorkerTests.test_v1_vision) ... ok
+test_v2_vision_rerank_reads_images_through_the_gateway (test_canonical_query.QueryWorkerTests.test_v2_vision_rerank_reads_images_through_the_gateway) ... ok
+test_vg0_master_gate_sends_no_relation_scroll (test_canonical_query.QueryWorkerTests.test_vg0_master_gate_sends_no_relation_scroll) ... ok
+test_vg1_visual_graph_neighbours_equal_the_golden (test_canonical_query.QueryWorkerTests.test_vg1_visual_graph_neighbours_equal_the_golden) ... ok
+test_vg2_cross_document_neighbour_under_document_ids_is_dropped (test_canonical_query.QueryWorkerTests.test_vg2_cross_document_neighbour_under_document_ids_is_dropped) ... ok
+test_vg_relation_scroll_continues_by_the_chain_rule (test_canonical_query.QueryWorkerTests.test_vg_relation_scroll_continues_by_the_chain_rule) ... ok
+test_vision_settings_are_the_primary_key_first_datasets (test_canonical_query.QueryWorkerTests.test_vision_settings_are_the_primary_key_first_datasets) ... ok
+test_w1_embedding_check_through_the_copied_verdict (test_canonical_query.QueryWorkerTests.test_w1_embedding_check_through_the_copied_verdict) ... ok
+test_embedding_check_constructs_the_real_model_without_a_binding (test_canonical_query.RealModelTests.test_embedding_check_constructs_the_real_model_without_a_binding) ... ok
+test_real_splade_and_real_client_construction (test_canonical_query.RealModelTests.test_real_splade_and_real_client_construction) ... ok
+test_refusals (test_canonical_query.RequestTests.test_refusals) ... ok
+test_valid_text_and_vision (test_canonical_query.RequestTests.test_valid_text_and_vision) ... ok
+test_vision_models_must_match_the_forks_decision (test_canonical_query.RequestTests.test_vision_models_must_match_the_forks_decision) ... ok
+test_engine_flag (test_canonical_query.SettingsMutationTests.test_engine_flag) ... ok
+test_retriever (test_canonical_query.SettingsMutationTests.test_retriever) ... ok
+test_storage (test_canonical_query.SettingsMutationTests.test_storage) ... ok
+test_text_sparse_triple (test_canonical_query.SettingsMutationTests.test_text_sparse_triple) ... ok
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... ok
+test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ok
+test_refusals (test_canonical_query.StartFrameTests.test_refusals) ... ok
+test_valid (test_canonical_query.StartFrameTests.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 72 tests in 379.106s
+
+OK

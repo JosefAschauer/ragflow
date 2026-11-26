@@ -1,0 +1,2 @@
+test_canonical_query rc=0 Ran 72 tests in 379.106s OK 
+test_canonical_probe rc=0 Ran 34 tests in 70.143s OK 
