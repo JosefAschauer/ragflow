@@ -1,0 +1,51 @@
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... ERROR
+test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ERROR
+
+======================================================================
+ERROR: test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_query.py", line 1317, in test_with_global_splits_stage_one_and_returns_points_with_and_without_it
+    self.assert_golden_sequence(records, "with_global")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_query.py", line 1307, in assert_golden_sequence
+    golden = json.loads(STAGES3_GOLDEN.read_text(encoding="utf-8"))["cases"][case]
+                        ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py", line 546, in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py", line 632, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py", line 537, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/internal/forkquery/testdata/rc247_stages3_requests.json'
+
+======================================================================
+ERROR: test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_query.py", line 1324, in test_without_global_sends_the_two_stage_body
+    self.assert_golden_sequence(records, "without_global")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/test_canonical_query.py", line 1307, in assert_golden_sequence
+    golden = json.loads(STAGES3_GOLDEN.read_text(encoding="utf-8"))["cases"][case]
+                        ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py", line 546, in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py", line 632, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py", line 537, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/internal/forkquery/testdata/rc247_stages3_requests.json'
+
+----------------------------------------------------------------------
+Ran 2 tests in 46.270s
+
+FAILED (errors=2)
+
+sequences 2 failures 0 errors 2

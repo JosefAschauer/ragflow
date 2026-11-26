@@ -1,0 +1,25 @@
+test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it) ... FAIL
+test_without_global_sends_the_two_stage_body (test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body) ... ok
+
+======================================================================
+FAIL: test_with_global_splits_stage_one_and_returns_points_with_and_without_it (test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_canonical_query.py", line 1350, in test_with_global_splits_stage_one_and_returns_points_with_and_without_it
+    self.assertEqual(maxsim[0]["answered"], [fg.qid(p) for p in ("vp1pk", "vr1pk", "vp2pk")])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != ['c8bfffa8-05ca-57df-b978-839daf72c43b', '[73 chars]8d6']
+
+Second list contains 3 additional elements.
+First extra element 0:
+'c8bfffa8-05ca-57df-b978-839daf72c43b'
+
+- []
++ ['c8bfffa8-05ca-57df-b978-839daf72c43b',
++  '1fa80c2d-9dbb-5045-a118-de2d3d3b2388',
++  '2a93c4bd-01b5-5afe-99bd-35ee533608d6']
+
+----------------------------------------------------------------------
+Ran 2 tests in 49.609s
+
+FAILED (failures=1)

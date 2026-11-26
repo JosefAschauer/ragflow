@@ -205,11 +205,18 @@ func (g *Gateway) serveQdrant(w http.ResponseWriter, r *http.Request, e *delegat
 	}
 	switch route {
 	case "POST /points/query":
-		if _, err := e.checkQuery(kind, parsed); err != nil {
+		shape, err := e.checkQuery(kind, parsed)
+		if err != nil {
 			refuseHTTP(w, e, refusalCode(err))
 			return
 		}
-		e.admit(kindName(kind) + "_query")
+		// A vision query is counted by shape (S19, S23s, S20), so the answer
+		// turn's log tells the split stage 1 from the two-stage body.
+		if kind == visionCollection {
+			e.admit("vision_query_" + shape)
+		} else {
+			e.admit(kindName(kind) + "_query")
+		}
 		g.relay(w, r, e, path, body)
 	case "POST /points/scroll":
 		g.serveScroll(w, r, e, kind, collection, path, body, parsed)

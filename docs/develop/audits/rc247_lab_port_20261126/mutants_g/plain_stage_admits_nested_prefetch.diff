@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -753,7 +753,7 @@
+ // and limit, nothing else (a nested prefetch is refused), and returns it with
+ // its limit.
+ func plainStage1(value any) (map[string]any, uint64, error) {
+-	stage, err := requireKeys(value, []string{"query", "using", "filter", "limit"})
++	stage, err := requireKeys(value, []string{"query", "using", "filter", "limit"}, "prefetch")
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}

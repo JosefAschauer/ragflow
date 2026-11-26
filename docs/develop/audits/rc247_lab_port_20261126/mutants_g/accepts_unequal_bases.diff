@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -819,7 +819,7 @@
+ 	if plainLimit != limit {
+ 		return refuse(RefusalLimit)
+ 	}
+-	if !reflect.DeepEqual(must[0], plainMust[0]) {
++	if false {
+ 		return refuse(RefusalFilter)
+ 	}
+ 	return e.checkFilter(must[0], visionSearchLeaf)

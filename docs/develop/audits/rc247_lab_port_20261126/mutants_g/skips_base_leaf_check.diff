@@ -1,0 +1,11 @@
+--- a/internal/forkquery/shapes.go
++++ b/internal/forkquery/shapes.go
+@@ -822,7 +822,7 @@
+ 	if !reflect.DeepEqual(must[0], plainMust[0]) {
+ 		return refuse(RefusalFilter)
+ 	}
+-	return e.checkFilter(must[0], visionSearchLeaf)
++	return nil
+ }
+ 
+ // hasGlobalVector reports whether clause is exactly {"has_vector":
