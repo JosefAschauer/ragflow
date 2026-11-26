@@ -9,7 +9,7 @@
       "is_artifact_heading_prefix_enabled_for_doc"
     ],
     "sources": {
-      "rag/utils/vision_rag.py": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
+      "rag/utils/vision_rag.py": "0c8e43c2f4e4f00bb6a9d0ad60d0f3d0361d259022a73072ec25b5294007e7bb",
       "common/constants.py": "d43247c8ceed76b8fcc0ab64d37402c276ea3bbe5bbbebc982508de34f3437b8"
     },
     "case_fields": [
