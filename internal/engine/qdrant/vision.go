@@ -2,6 +2,7 @@ package qdrant
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -177,6 +178,41 @@ func (c *Client) SetVisionQuantization(ctx context.Context, collection, mode str
 	}
 	diff := map[string]any{"quantization_config": quant, "on_disk": mode != "none"}
 	return c.request(ctx, "PATCH", collection, "", map[string]any{"vectors": map[string]any{VisionDenseVector: diff, VisionLateVector: diff}}, nil)
+}
+
+// VisionCollectionState is the fork's strict vision_collection_state
+// (qdrant_conn.py, RC-247 invariant 262): whether the vision collection
+// exists, whether its schema holds the global vector, and the exact point
+// count of the whole collection (every dataset's points). Every read error
+// is returned, never read as absent.
+func (c *Client) VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error) {
+	if !strings.HasSuffix(collection, "_vision") {
+		return false, false, 0, fmt.Errorf("%s is not a vision collection", collection)
+	}
+	if exists, err = c.CollectionExists(ctx, collection); err != nil || !exists {
+		return false, false, 0, err
+	}
+	var info struct {
+		Config struct {
+			Params struct {
+				Vectors map[string]json.RawMessage `json:"vectors"`
+			} `json:"params"`
+		} `json:"config"`
+	}
+	if err := c.request(ctx, "GET", collection, "", nil, &info); err != nil {
+		return false, false, 0, err
+	}
+	_, hasGlobal = info.Config.Params.Vectors[VisionGlobalVector]
+	var count struct {
+		Count *int `json:"count"`
+	}
+	if err := c.request(ctx, "POST", collection, "/points/count", map[string]any{"exact": true}, &count); err != nil {
+		return false, false, 0, err
+	}
+	if count.Count == nil {
+		return false, false, 0, fmt.Errorf("Qdrant count of %s has no count", collection)
+	}
+	return true, hasGlobal, *count.Count, nil
 }
 
 // DropVisionCollection can only target a per-dataset collection. It refuses

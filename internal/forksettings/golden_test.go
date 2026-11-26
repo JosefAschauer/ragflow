@@ -40,10 +40,11 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"UpdateDatasetReq (validation, F-b)":                           {"ed2e94d279ab55f2898192c5a20530217b2bb3e0bb7e797557e036d58ea0354b", "validator worker (F-b)"},
 	"UpdateDocumentReq (validation, F-b)":                          {"8200ddb36b8792f9e3834e1e5d5359ada8df2cd259b72e3a0c883fda47d4493e", "validator worker (F-b); PlanDocumentPatch's model of update_doc_req"},
 	"VISION_COLLECTION_SUFFIX":                                     {"8f24a4c6779361bad507d780a5e59ea5bc84128c777cdf4a6aaf84231f47a6a0", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
-	"METHOD_INDEPENDENT_FORK_KEYS":                                 {"c3468663fdc91abc15b601331e1913aea4628abde873aacbf1a1047ed9af2d24", "methodIndependentForkKeys"},
-	"VISION_PARSER_CONFIG_KEYS":                                    {"71dd936005adee6090a9e31c8a0ae6373dead9da7697c9810a48a68e3e62d3f5", "visionParserConfigKeys"},
+	"METHOD_INDEPENDENT_FORK_KEYS":                                 {"bbd43b88c49c500561273b3bde4efac295bb48d7b3ab9564f9d05451eca053e3", "methodIndependentForkKeys"},
+	"VISION_PARSER_CONFIG_KEYS":                                    {"b18f6e6405315d3136829b5bc79b71886b8278b34d621bf00e771051324fe500", "visionParserConfigKeys"},
 	"_DATASET_EXT_FIELDS":                                          {"165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d", "datasetExtFields"},
-	"_apply_vision_store_changes":                                  {"4b409e40f57a735722699bac158caa7c82b8bb6f4f1a2f2e5642ea73eaf2de8e", "PlanVisionStoreSteps; the steps in service/dataset runForkVisionSteps (F-SET-16 order)"},
+	"_apply_vision_store_changes":                                  {"c01b454481ca37ec238bde70dbe375f3e36cf912e96dc06fdf54b5c60af2438a", "PlanVisionStoreSteps; the steps in service/dataset runForkVisionSteps (F-SET-16 order); the RC-247 stage step is service/dataset planForkVisionSteps (VisionStagesRaised, qdrant VisionCollectionState)"},
+	"_effective_vision_stages":                                     {"b08ce63056f85ef0078edd73c7f12c3708de6cf5ba8d3a87b793c555b8627ab6", "EffectiveVisionStages"},
 	"_auto_metadata_parser_fields":                                 {"2e5a05632e613df6b56e10371fa2007cb6e46cf22c8e10f6c93c64cbe56b0265", "mapAutoMetadataConfig"},
 	"_compilation_template_group_id_changed":                       {"cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b", "templateGroupIDsChanged"},
 	"_dataset_ext_fields":                                          {"808bedfad674349f18a948b328fdaa5d38c0adbf47e1717519a7b65a900fa68f", "DatasetExtFields, extFloat (pyvalue.FloatRepr)"},
@@ -86,6 +87,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"validate_immutable_fields":                                    {"f37466b60623d85faa81a1de609c78d961d5c9136efaf2c25683ef19f3984556", "validateImmutableFields, isClose"},
 	"vision_index_name":                                            {"efff5acc38e8a3b820795c970ae5ceacf8b892e0c9c811c9f8babb690e2abb56", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
 	"vision_quantization":                                          {"680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d", "visionQuantization, pyvalue.Lower"},
+	"vision_search_stages":                                         {"5a90b8abb20baac4c43b1d592e6b4800a6c0ca16c04dbde6eae1c6ef294ea95e", "VisionSearchStages, pyInt"},
 	"vision_token_pool":                                            {"d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb", "none: the fork only logs a token-pool change (no store step, no decision)"},
 }
 
@@ -521,6 +523,14 @@ func goldenRunners() map[string]runner {
 		},
 		"METHOD_INDEPENDENT_FORK_KEYS": func(t *testing.T, g *golden, in map[string]any) result {
 			return result{out: sortedKeys(methodIndependentForkKeys)}
+		},
+		"vision_search_stages": func(t *testing.T, g *golden, in map[string]any) result {
+			stages, err := VisionSearchStages(obj(in["parser_config"]))
+			return result{out: stages, err: err}
+		},
+		"_effective_vision_stages": func(t *testing.T, g *golden, in map[string]any) result {
+			stages, err := EffectiveVisionStages(obj(in["cfg"]))
+			return result{out: stages, err: err}
 		},
 		"_propagate_vision_settings_to_unparsed_documents": runPropagation,
 		"merge_document_parser_config": func(t *testing.T, g *golden, in map[string]any) result {

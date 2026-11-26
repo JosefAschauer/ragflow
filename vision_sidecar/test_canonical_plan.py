@@ -783,6 +783,24 @@ class ForkPlanTests(unittest.TestCase):
                     self.assertEqual(cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS), expected)
                     self.assertEqual(doc, task["parser_config"])
 
+    def test_effective_config_takes_the_datasets_ingest_keys(self):
+        # RC-247 P-K3 (invariant 262): the six vision ingestion keys follow the dataset over the document's snapshot,
+        # and a dataset autocrop threshold of 0 stays 0 (the overlay skips only None).
+        import importlib
+        executor = importlib.import_module("rag.svr.task_executor")
+        vision_rag = self.fork["vision_rag"]
+        doc = {"vision_use_toolkit": True, "vision_pool_strategy": "auto", "vision_pool_max_rows": 32,
+               "vision_autocrop": True, "vision_autocrop_threshold": 0.95, "vision_search_stages": 2}
+        kb = {"enable_vision_rag": True, "vision_use_toolkit": False, "vision_pool_strategy": "gaussian",
+              "vision_pool_max_rows": 16, "vision_autocrop": False, "vision_autocrop_threshold": 0,
+              "vision_search_stages": 3}
+        effective = cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS)
+        self.assertEqual(effective, kb)
+        self.assertEqual(effective, executor._effective_vision_parser_config(
+            {"parser_config": copy.deepcopy(doc), "kb_parser_config": copy.deepcopy(kb), "type": "pdf"}))
+        self.assertEqual(vision_rag.vision_autocrop_threshold(effective), 0.0)
+        self.assertEqual(vision_rag.vision_search_stages(effective), 3)
+
     def test_plan_flag_equals_index_mode_decision(self):
         import importlib
         executor = importlib.import_module("rag.svr.task_executor")

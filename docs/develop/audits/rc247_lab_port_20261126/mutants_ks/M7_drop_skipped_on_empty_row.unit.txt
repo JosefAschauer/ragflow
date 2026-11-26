@@ -1,0 +1,1902 @@
+mutant M7_drop_skipped_on_empty_row (unit) on internal/service/dataset/fork_vision_settings.go
+--- /home/jo/rf/ragflow_go-rc247ks/internal/service/dataset/fork_vision_settings.go	2026-11-26 11:59:12.006277519 +0000
++++ /tmp/claude-1000/-home-jo-rf-ragflow-go/b03a518c-9083-41df-b324-9732c5924bd5/scratchpad/mut/M7_drop_skipped_on_empty_row/fork_vision_settings.go	2026-11-26 12:11:22.061926563 +0000
+@@ -427,7 +427,7 @@
+ 			present = false
+ 		case s.hasGlobal:
+ 		case s.points == 0:
+-			steps.drop, present = true, false
++			present = false
+ 		default:
+ 			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("Vision search stages cannot change to 3: the dataset's vision collection %s was built "+
+ 				"without the global vector and holds %d point(s), and Qdrant cannot add a vector to an "+
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+
+2026/11/26 12:13:56 [31;1m/src/internal/service/dataset/compilation_status.go:61 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `knowledge_compile_docs` WHERE dataset_id = "kb-no-row" ORDER BY `knowledge_compile_docs`.`dataset_id` LIMIT 1
+
+2026/11/26 12:13:56 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:56 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.062ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.065ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "outsider" AND tenant_id = "tenant-1" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.066ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embedding-test@default@OpenAI" LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embedding-test@default@OpenAI" LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "0cd87cab916b4e958b1568cca2bf9248" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "2f32fec5b29f4198bacefa9d97470d9b" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "46a39c0feb7646dfb1b053df51e0194b" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-b" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-b" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [34;1m/src/internal/dao/locktest/locktest.go:110
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:110
+
+2026/11/26 12:13:57 [34;1m/src/internal/dao/locktest/locktest.go:111
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:111
+
+2026/11/26 12:13:57 [34;1m/src/internal/dao/locktest/locktest.go:112
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:112
+
+2026/11/26 12:13:57 [34;1m/src/internal/dao/locktest/locktest.go:113
+[0m[35m[warn] [0mremoving callback `locktest:1` from /src/internal/dao/locktest/locktest.go:113
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:57 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/fork_profile.go:27 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `fork_dataset_profile` WHERE kb_id = "kb-1" ORDER BY `fork_dataset_profile`.`kb_id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.109ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("renamed-partial") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "outsider" AND tenant_id = "tenant-1" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:58 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/kb.go:382 [35;1mrecord not found
+[0m[33m[0.079ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "kb-gone" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "bge-m3@Builtin" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "bge-m3@Builtin" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "tenant-1" AND user_id = "tenant-1" AND LOWER(provider_name) = LOWER("Builtin") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.021ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.021ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.074ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.081ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.080ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.079ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.074ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.105ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.080ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.082ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.109ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "bge-m3@Builtin" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "bge-m3@Builtin" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.083ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "tenant-1" AND user_id = "tenant-1" AND LOWER(provider_name) = LOWER("Builtin") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.087ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "bge-m3@Builtin" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "bge-m3@Builtin" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "tenant-1" AND user_id = "tenant-1" AND LOWER(provider_name) = LOWER("Builtin") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:13:59 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-1" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-current" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-inherits" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.086ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.027ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.110ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.075ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.074ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.025ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/update.go:570 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND name = "Fork" LIMIT 1
+
+2026/11/26 12:14:00 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:130
+[0m[35m[warn] [0mremoving callback `test:fail-file-update` from /src/internal/service/dataset/fork_rename_folder_test.go:130
+
+2026/11/26 12:14:00 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:130
+[0m[35m[warn] [0mremoving callback `test:fail-file-update` from /src/internal/service/dataset/fork_rename_folder_test.go:130
+
+2026/11/26 12:14:00 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:161
+[0m[35m[warn] [0mremoving callback `test:record-lock` from /src/internal/service/dataset/fork_rename_folder_test.go:161
+
+2026/11/26 12:14:00 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:162
+[0m[35m[warn] [0mremoving callback `test:record-update` from /src/internal/service/dataset/fork_rename_folder_test.go:162
+
+2026/11/26 12:14:00 [34;1m/src/internal/dao/locktest/locktest.go:110
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:110
+
+2026/11/26 12:14:00 [34;1m/src/internal/dao/locktest/locktest.go:111
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:111
+
+2026/11/26 12:14:00 [34;1m/src/internal/dao/locktest/locktest.go:112
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:112
+
+2026/11/26 12:14:00 [34;1m/src/internal/dao/locktest/locktest.go:113
+[0m[35m[warn] [0mremoving callback `locktest:2` from /src/internal/dao/locktest/locktest.go:113
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:00 [34;1m/src/internal/service/dataset/fork_routes_test.go:288
+[0m[35m[warn] [0mremoving callback `test:fork-update-locks` from /src/internal/service/dataset/fork_routes_test.go:288
+
+2026/11/26 12:14:01 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:01 [31;1m/src/internal/dao/visual_graph_ledger.go:153 [35;1mSQL logic error: no such table: task (1)
+[0m[33m[0.033ms] [34;1m[rows:0][0m INSERT INTO `task` (`id`,`doc_id`,`from_page`,`to_page`,`task_type`,`priority`,`begin_at`,`process_duration`,`progress`,`progress_msg`,`retry_count`,`digest`,`chunk_ids`,`create_time`,`create_date`,`update_time`,`update_date`) VALUES ("824308b2fbd38cc3","kb-f",0,100000000,"visual_graph_due",0,NULL,0,0,"visual graph due: its inputs changed",0,NULL,"{""revision"":""8e6077fea2704f08be1ecff82bd19c25""}",1795695241528,"2026-11-26 12:14:01",1795695241528,"2026-11-26 12:14:01") ON CONFLICT (`id`) DO UPDATE SET `chunk_ids`=`excluded`.`chunk_ids`,`update_time`=`excluded`.`update_time`,`update_date`=`excluded`.`update_date`,`progress_msg`=`excluded`.`progress_msg`
+
+2026/11/26 12:14:01 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:02 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+--- FAIL: TestUpdateForkDatasetVisionStageStep (0.34s)
+    --- FAIL: TestUpdateForkDatasetVisionStageStep/S-empty:_no_global_vector,_no_point (0.03s)
+        fork_vision_stage_test.go:129: journal =
+            lock gen=0
+            exists ragflow_tenant-1_kb-f_vision gen=0
+            state ragflow_tenant-1_kb-f_vision gen=0
+            unlock gen=1
+            want
+            lock gen=0
+            exists ragflow_tenant-1_kb-f_vision gen=0
+            state ragflow_tenant-1_kb-f_vision gen=0
+            drop ragflow_tenant-1_kb-f_vision gen=0
+            unlock gen=1
+
+2026/11/26 12:14:03 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@x" LIMIT 1
+
+2026/11/26 12:14:03 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "user-1" AND user_id = "user-1" AND LOWER(provider_name) = LOWER("x") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+
+2026/11/26 12:14:03 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:03 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:03 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "user-1" AND tenant_id = "user-2" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "user-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "owner-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/dao/tenant.go:57 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "missing-tenant" AND status = "1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/dao/tenant.go:57 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "missing-tenant" AND status = "1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.114ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("kb-preserve-renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.107ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [34;1m/src/internal/service/dataset/rename_conflict_test.go:36
+[0m[35m[warn] [0mremoving callback `test:lock-conflict` from /src/internal/service/dataset/rename_conflict_test.go:36
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.117ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [34;1m/src/internal/service/dataset/rename_conflict_test.go:36
+[0m[35m[warn] [0mremoving callback `test:lock-conflict` from /src/internal/service/dataset/rename_conflict_test.go:36
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.108ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.109ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.176ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:570 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND name = "Original" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.118ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.104ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:570 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND name = "Original" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.106ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("RENAMED") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.110ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:570 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND name = "Original" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.109ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:551 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = "root" AND name = ".knowledgebase" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.107ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.115ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:04 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.104ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.108ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.110ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.110ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:470 [35;1mconstraint failed: rename rejected (1811)
+[0m[33m[0.063ms] [34;1m[rows:0][0m UPDATE `knowledgebase` SET `update_date`="2026-11-26 12:14:05",`update_time`=1795695245069,`name`="Renamed" WHERE id = "kb-1"
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.109ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:588 [35;1mconstraint failed: rename rejected (1811)
+[0m[33m[0.055ms] [34;1m[rows:0][0m UPDATE `file` SET `update_date`="2026-11-26 12:14:05",`update_time`=1795695245093,`name`="Renamed" WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND (id = "original" AND type = "folder")
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.059ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.104ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.104ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.107ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.103ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.154ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资资") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.060ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:05 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.022ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed-model@default@Stub" LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@x" LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "user-1" AND user_id = "user-1" AND LOWER(provider_name) = LOWER("x") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/file.go:58 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "file-dead" AND tenant_id = "user-1" ORDER BY `file`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.147ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed Dataset") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/user_canvas_version.go:195 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `user_canvas_version` WHERE user_canvas_id = "abcdef0123456789abcdef0123456789" ORDER BY create_time DESC,`user_canvas_version`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/kb.go:150 [35;1mrecord not found
+[0m[33m[0.106ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE id = "missing-kb" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.111ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed by team member") AND tenant_id = "owner-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "owner-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/connector.go:473 [35;1mrecord not found
+[0m[33m[0.065ms] [34;1m[rows:0][0m SELECT * FROM `sync_logs` WHERE connector_id = "connector-1" AND kb_id = "kb-1" AND task_type = "sync" AND status = "5" ORDER BY update_time DESC,`sync_logs`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/connector.go:497 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `sync_logs` WHERE connector_id = "connector-1" AND kb_id = "kb-1" AND task_type = "sync" AND status = "3" ORDER BY update_time DESC,`sync_logs`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/connector.go:145 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `connector` WHERE id = "connector-1" AND tenant_id = "tenant-1" ORDER BY `connector`.`id` LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.087ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embedding-2@test@ZHIPU-AI" LIMIT 1
+
+2026/11/26 12:14:06 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embedding-2@test@ZHIPU-AI" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.108ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed Only") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.114ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Updated Name") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/user_canvas_version.go:195 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `user_canvas_version` WHERE user_canvas_id = "canvas-1" ORDER BY create_time DESC,`user_canvas_version`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/user_canvas_version.go:195 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `user_canvas_version` WHERE user_canvas_id = "canvas-1" ORDER BY create_time DESC,`user_canvas_version`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.128ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.108ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Manuals") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@instance@Provider" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@instance@Provider" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.119ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Manuals") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.074ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@instance@Provider" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "embed@instance@Provider" LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/create_test.go:21 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `tenant` WHERE id = "tenant-1" ORDER BY `tenant`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:239 [35;1mrecord not found
+[0m[33m[0.105ms] [34;1m[rows:0][0m SELECT * FROM `knowledgebase` WHERE LOWER(name) = LOWER("Renamed") AND tenant_id = "tenant-1" AND status = "1" ORDER BY `knowledgebase`.`id` LIMIT 1
+
+2026/11/26 12:14:07 [31;1m/src/internal/service/dataset/update.go:539 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id AND type = "folder" LIMIT 1
+FAIL
+FAIL	ragflow/internal/service/dataset	10.722s
+FAIL

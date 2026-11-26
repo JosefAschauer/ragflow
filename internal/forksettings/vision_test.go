@@ -2,6 +2,7 @@ package forksettings
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -75,5 +76,45 @@ func TestCopyConfigIsDeep(t *testing.T) {
 	copied["parser_config"].(map[string]any)["a"].([]any)[0] = "x"
 	if original["parser_config"].(map[string]any)["a"].([]any)[0] != json.Number("1") {
 		t.Fatal("CopyConfig shares nested values")
+	}
+}
+
+// TestVisionStagesRaised pins the stage step's condition (RC-247 D-1): vision
+// on in the new config and the effective stages going from below 3 to 3; an
+// infinite float (Python's int() raises OverflowError, uncaught by the fork)
+// is an error, never read as 2. The value ports are the golden's.
+func TestVisionStagesRaised(t *testing.T) {
+	for name, c := range map[string]struct {
+		stored, next string
+		raised       bool
+		overflow     bool
+	}{
+		"2 to 3":                          {stored: `{"enable_vision_rag":true,"vision_search_stages":2}`, next: `{"enable_vision_rag":true,"vision_search_stages":3}`, raised: true},
+		"absent to 3":                     {stored: `{"enable_vision_rag":true}`, next: `{"enable_vision_rag":true,"vision_search_stages":3}`, raised: true},
+		"vision off to on at 3":           {stored: `{"enable_vision_rag":false,"vision_search_stages":3}`, next: `{"enable_vision_rag":true,"vision_search_stages":3}`, raised: true},
+		"3 to 3":                          {stored: `{"enable_vision_rag":true,"vision_search_stages":3}`, next: `{"enable_vision_rag":true,"vision_search_stages":3}`},
+		"3 to 2":                          {stored: `{"enable_vision_rag":true,"vision_search_stages":3}`, next: `{"enable_vision_rag":true,"vision_search_stages":2}`},
+		"2 to 2":                          {stored: `{"enable_vision_rag":true,"vision_search_stages":2}`, next: `{"enable_vision_rag":true,"vision_search_stages":2}`},
+		"vision off at 3":                 {stored: `{"enable_vision_rag":true,"vision_search_stages":2}`, next: `{"enable_vision_rag":false,"vision_search_stages":3}`},
+		"2 to an invalid 4":               {stored: `{"enable_vision_rag":true,"vision_search_stages":2}`, next: `{"enable_vision_rag":true,"vision_search_stages":4}`},
+		"stored overflow":                 {stored: `{"enable_vision_rag":true,"vision_search_stages":1e400}`, next: `{"enable_vision_rag":true,"vision_search_stages":3}`, overflow: true},
+		"next overflow":                   {stored: `{"enable_vision_rag":true,"vision_search_stages":2}`, next: `{"enable_vision_rag":true,"vision_search_stages":1e400}`, overflow: true},
+		"next overflow after a stored 3":  {stored: `{"enable_vision_rag":true,"vision_search_stages":3}`, next: `{"enable_vision_rag":true,"vision_search_stages":-1e400}`},
+		"overflow while vision stays off": {stored: `{"vision_search_stages":1e400}`, next: `{"enable_vision_rag":false,"vision_search_stages":1e400}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stored, err := DecodeConfig([]byte(c.stored))
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, err := DecodeConfig([]byte(c.next))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raised, err := VisionStagesRaised(stored, next)
+			if c.overflow != errors.Is(err, ErrOverflow) || (!c.overflow && err != nil) || raised != c.raised {
+				t.Fatalf("VisionStagesRaised = %v, %v; want %v (overflow %v)", raised, err, c.raised, c.overflow)
+			}
+		})
 	}
 }
