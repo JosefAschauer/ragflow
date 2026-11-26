@@ -4859,7 +4859,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Lab: **fixed and deployed** 2026-11-26 (record `audits/rc249_lab_port_20261126/README.md`, rebase prompt L82):
     the fork's two source hunks, merge `39eb53552`, web `dist-39eb53552` (rollback `dist-554587c6a`). The pin file is
     the fork's plus two cells from the lab sol r1 review (a time-closed window, a final's audio appended; mutants M6,
-    M7 survive the fork's 8 cells), offered to prod. No live spoken answer: RC-276 drops delta audio on the Go stream.
+    M7 survive the fork's 8 cells), adopted by prod in `138d67202` (test-only; 10/10). No live spoken answer: RC-276 drops delta audio on the Go stream.
 - **RC-250 (lab only, pre-existing, Low, candidate: the fork-chat refusals are checked on Go's dialog snapshot, and
   the sidecar re-reads the dialog; found 2026-11-23 by the lab sol r1 review of the RC-242 vendor, F1):**
   - Where: Go `forkRefusals` (`internal/service/chat_fork.go:351` for `tts`, the other `prompt_config` refusals
