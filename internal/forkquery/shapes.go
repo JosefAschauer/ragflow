@@ -744,7 +744,7 @@ func (e *delegation) checkMaxSim(body any) (string, error) {
 		}
 		return shapeVision, e.checkFilter(stage1["filter"], visionSearchLeaf)
 	case 2:
-		return shapeVisionSplit, e.checkSplitStage1(prefetch[0], prefetch[1])
+		return shapeVisionSplit, e.checkSplitStage1(query, prefetch[0], prefetch[1])
 	}
 	return "", refuse(RefusalBody)
 }
@@ -773,9 +773,12 @@ func plainStage1(value any) (map[string]any, uint64, error) {
 // keeps the points holding that vector ({"must": [<base>, has_vector]}),
 // beside a plain vision_dense prefetch of the points without it ({"must":
 // [<base>], "must_not": [has_vector]}). The base filter is the same on both
-// branches and admitted as the vision leaf; both branches carry the same
-// pooled query and stage-1 limit. The base-less forms carry no kb_id scope.
-func (e *delegation) checkSplitStage1(first, second any) error {
+// branches and admitted as the vision leaf; both branches carry the final
+// MaxSim query (search.py sends prefetch_vector=query_multivector) and the same
+// stage-1 limit, and the nested global limit is at least that limit
+// (max(global_prefetch_k, stage1_limit)). The base-less forms carry no kb_id
+// scope.
+func (e *delegation) checkSplitStage1(final, first, second any) error {
 	cascade, err := requireKeys(first, []string{"query", "using", "limit", "prefetch"})
 	if err != nil {
 		return err
@@ -795,8 +798,12 @@ func (e *delegation) checkSplitStage1(first, second any) error {
 	if global["using"] != visionGlobalVector || !denseQuery(global["query"]) {
 		return refuse(RefusalBody)
 	}
-	if _, err := checkLimit(global["limit"]); err != nil {
+	globalLimit, err := checkLimit(global["limit"])
+	if err != nil {
 		return err
+	}
+	if globalLimit < limit {
+		return refuse(RefusalLimit)
 	}
 	withGlobal, err := forkindex.StrictObject(global["filter"], "must")
 	must, ok := withGlobal["must"].([]any)
@@ -813,7 +820,7 @@ func (e *delegation) checkSplitStage1(first, second any) error {
 	if err != nil || !mustOK || !mustNotOK || len(plainMust) != 1 || len(mustNot) != 1 || !hasGlobalVector(mustNot[0]) {
 		return refuse(RefusalFilter)
 	}
-	if !reflect.DeepEqual(cascade["query"], plain["query"]) {
+	if !reflect.DeepEqual(cascade["query"], plain["query"]) || !reflect.DeepEqual(cascade["query"], final) {
 		return refuse(RefusalBody)
 	}
 	if plainLimit != limit {

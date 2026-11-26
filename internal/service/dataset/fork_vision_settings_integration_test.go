@@ -70,8 +70,15 @@ func newQdrantVisionRoute(t *testing.T, kbPrefix string) *qdrantVisionRoute {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	r.ctx = ctx
+	t.Cleanup(cancel)
+	// The collision check runs before the drop is registered: a collection that
+	// existed before the test is never dropped by it.
+	for _, c := range []string{r.perDataset, r.legacy} {
+		if exists, err := client.CollectionExists(ctx, c); err != nil || exists {
+			t.Fatalf("%s exists before the test: %v, %v", c, exists, err)
+		}
+	}
 	t.Cleanup(func() {
-		cancel()
 		_ = client.DropVisionCollection(context.Background(), r.tenantID, r.kbID)
 		// The legacy tenant-wide name is never dropped by the client; this
 		// throwaway one goes by a plain DELETE.
@@ -81,11 +88,6 @@ func newQdrantVisionRoute(t *testing.T, kbPrefix string) *qdrantVisionRoute {
 			}
 		}
 	})
-	for _, c := range []string{r.perDataset, r.legacy} {
-		if exists, err := client.CollectionExists(ctx, c); err != nil || exists {
-			t.Fatalf("%s exists before the test: %v, %v", c, exists, err)
-		}
-	}
 
 	r.db = setupDatasetUpdateTestDB(t)
 	pushServiceDB(t, r.db)

@@ -38,12 +38,16 @@ var _ VisionStore = (*Client)(nil)
 
 func (c *Client) CollectionExists(ctx context.Context, collection string) (bool, error) {
 	var result struct {
-		Exists bool `json:"exists"`
+		Exists *bool `json:"exists"`
 	}
 	if err := c.request(ctx, "GET", collection, "/exists", nil, &result); err != nil {
 		return false, err
 	}
-	return result.Exists, nil
+	// An answer without the flag is an error, never "absent".
+	if result.Exists == nil {
+		return false, fmt.Errorf("Qdrant exists answer for %s has no exists flag", collection)
+	}
+	return *result.Exists, nil
 }
 
 type vectorConfig struct {
@@ -201,6 +205,10 @@ func (c *Client) VisionCollectionState(ctx context.Context, collection string) (
 	}
 	if err := c.request(ctx, "GET", collection, "", nil, &info); err != nil {
 		return false, false, 0, err
+	}
+	// A schema without named vectors is an error, never "no global vector".
+	if info.Config.Params.Vectors == nil {
+		return false, false, 0, fmt.Errorf("Qdrant info of %s has no named vectors", collection)
 	}
 	_, hasGlobal = info.Config.Params.Vectors[VisionGlobalVector]
 	var count struct {

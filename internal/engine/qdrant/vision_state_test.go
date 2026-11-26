@@ -46,6 +46,9 @@ func TestVisionCollectionStateWire(t *testing.T) {
 			count: answer{500, nil}, calls: []string{"GET /exists", "GET ", "POST /points/count"}, fails: true},
 		"count without a count": {exists: answer{200, map[string]any{"exists": true}}, info: answer{200, info(false)},
 			count: answer{200, map[string]any{}}, calls: []string{"GET /exists", "GET ", "POST /points/count"}, fails: true},
+		"exists answer without the flag": {exists: answer{200, map[string]any{}}, calls: []string{"GET /exists"}, fails: true},
+		"info without named vectors": {exists: answer{200, map[string]any{"exists": true}}, info: answer{200, map[string]any{}},
+			calls: []string{"GET /exists", "GET "}, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var calls []string

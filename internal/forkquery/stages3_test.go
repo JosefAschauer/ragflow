@@ -207,6 +207,13 @@ func TestStagesThreeRefusals(t *testing.T) {
 		{"unequal stage-1 limits", mutate(t, split, func(b map[string]any) {
 			splitBranch(b, 1)["limit"] = 64
 		}), nil, RefusalLimit},
+		{"final query differs from the stage-1 query", mutate(t, split, func(b map[string]any) {
+			rows := b["query"].(map[string]any)["nearest"].([]any)
+			rows[0] = append([]any{json.Number("0.5")}, rows[0].([]any)[1:]...)
+		}), nil, RefusalBody},
+		{"global limit below the stage-1 limit", mutate(t, split, func(b map[string]any) {
+			b["prefetch"].([]any)[0].(map[string]any)["prefetch"].(map[string]any)["limit"] = 64
+		}), nil, RefusalLimit},
 		{"extra key in the cascade wrapper", mutate(t, split, func(b map[string]any) {
 			splitWrapper(b, 0)["should"] = []any{}
 		}), nil, RefusalFilter},

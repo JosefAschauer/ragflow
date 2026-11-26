@@ -1347,7 +1347,8 @@ class StagesThreeTests(SingleWorker):
             return [p["payload"]["id"] for p in points if p["searchable"] and fg.body_ok(p, node)]
         cascade, plain = maxsim[0]["body"]["prefetch"]
         self.assertEqual((ids(cascade), ids(plain)), (["vp1pk", "vr1pk"], ["vp2pk"]))
-        self.assertEqual(maxsim[0]["answered"], [fg.qid(p) for p in ("vp1pk", "vr1pk", "vp2pk")])
+        # A set: real Qdrant ranks the union by MaxSim, the fake answers in store order.
+        self.assertEqual(set(maxsim[0]["answered"]), {fg.qid(p) for p in ("vp1pk", "vr1pk", "vp2pk")})
         self.assert_golden_sequence(records, "with_global")
 
     def test_without_global_sends_the_two_stage_body(self):
