@@ -13,6 +13,7 @@ import {
 import { mergeAnswerChunk } from '@/utils/chat';
 import { AnswerFlushIntervalMs } from './constants';
 import { useChatStreamStore } from './store';
+import { mergePendingChunk } from './utils';
 
 export type RunChatCompletionStreamParams = {
   conversationId: string;
@@ -57,7 +58,8 @@ export async function runChatCompletionStream({
   // single store write per AnswerFlushIntervalMs. Fields are merged rather than
   // replaced so a `reference` or `prompt` that arrived on a skipped chunk isn't
   // lost; the buffer resets on each flush, matching the legacy "newest chunk
-  // wins" semantics across flush windows.
+  // wins" semantics across flush windows. Audio segments within a window are
+  // concatenated, never overwritten (mergePendingChunk, RC-249).
   let pendingChunk: CompletionChunk | undefined;
   let lastFlushAt = 0;
 
@@ -94,7 +96,7 @@ export async function runChatCompletionStream({
     try {
       for await (const chunk of parseCompletionEventStream(response)) {
         accumulatedAnswer = mergeAnswerChunk(accumulatedAnswer, chunk);
-        pendingChunk = pendingChunk ? { ...pendingChunk, ...chunk } : chunk;
+        pendingChunk = mergePendingChunk(pendingChunk, chunk);
 
         // The first chunk flushes immediately (lastFlushAt is 0), so the empty
         // placeholder is replaced without waiting out an interval.

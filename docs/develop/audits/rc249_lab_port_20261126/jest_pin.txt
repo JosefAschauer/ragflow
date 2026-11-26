@@ -1,0 +1,20 @@
+npm notice run npx
+npm notice run 'jest' src/pages/next-chats/chat-stream/__tests__/run-stream-audio.test.ts
+PASS src/pages/next-chats/chat-stream/__tests__/run-stream-audio.test.ts
+  runChatCompletionStream audio within one flush window (RC-249)
+    ✓ keeps a delta audio when the null-audio final follows in the same window (2 ms)
+    ✓ concatenates two delta audios in arrival order (1 ms)
+    ✓ keeps audio that follows a null-audio marker chunk
+    ✓ is not erased by a chunk with an empty-string audio or no audio key (1 ms)
+    ✓ hands a flushed audio to the store once, not again in the next window
+    ✓ keeps buffered audio when a later non-final chunk closes the window by time
+    ✓ appends a final audio to the audio already buffered in its window (1 ms)
+    ✓ delivers buffered audio on abort through the finally flush
+    ✓ keeps the audio of a single-shot final answer
+    ✓ leaves newest-wins unchanged when no chunk in the window has audio
+
+Test Suites: 1 passed, 1 total
+Tests:       10 passed, 10 total
+Snapshots:   0 total
+Time:        0.424 s, estimated 1 s
+Ran all test suites matching /src\/pages\/next-chats\/chat-stream\/__tests__\/run-stream-audio.test.ts/i.

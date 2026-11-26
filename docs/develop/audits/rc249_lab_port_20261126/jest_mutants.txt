@@ -1,0 +1,9 @@
+M1-old-spread exit=1 Tests:       3 failed, 5 passed, 8 total
+M2-newest-audio-only exit=1 Tests:       1 failed, 7 passed, 8 total
+M3-reversed-order exit=1 Tests:       1 failed, 7 passed, 8 total
+M4-first-wins exit=1 Tests:       1 failed, 7 passed, 8 total
+M5-always-set exit=1 Tests:       1 failed, 7 passed, 8 total
+-- r1 fix cells (sol r1 F1/F2), 10 pins
+M1-old-spread exit=1 Tests:       5 failed, 5 passed, 10 total  ✕ keeps a delta audio when the null-audio final follows in the same window (4 ms); ✕ concatenates two delta audios in arrival order (1 ms); ✕ is not erased by a chunk with an empty-string audio or no audio key; ✕ keeps buffered audio when a later non-final chunk closes the window by time; ✕ appends a final audio to the audio already buffered in its window;
+M6-time-flush-replaces exit=1 Tests:       1 failed, 9 passed, 10 total  ✕ keeps buffered audio when a later non-final chunk closes the window by time (2 ms);
+M7-final-audio-dropped exit=1 Tests:       1 failed, 9 passed, 10 total  ✕ appends a final audio to the audio already buffered in its window (2 ms);

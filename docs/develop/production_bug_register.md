@@ -4633,6 +4633,39 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `TurnTasks.unclean` still class it clean); S2 not on the lab path (the lab calls `rag_agent` with
       `stream=False`); S1 only through a lab graphrag task. Stub turns `final`, retrieval smoke 3/3, logs clean. No
       live cancelled-worker turn (no lab cancel source besides the vendored `wait_for` / gather-then-cancel sites).
+- **RC-275 (fork web + lab web, pre-existing, Low, candidate: the player is fed on an audio string change, so two
+  consecutive flushes carrying an identical audio string feed it once; found 2026-11-26 by prod's RC-249 sol review
+  F1, reported by the ragflow_p1 session):**
+  - Where: `useSpeech` in `web/src/components/next-message-item/hooks.ts:115-126` and
+    `web/src/components/message-item/hooks.ts:114-125` (lab and fork the same; lab `next-message-item/hooks.ts` is
+    byte-identical to fork `6c30804bc`): a `useEffect` keyed on the `audioBinary` string feeds the player.
+  - Bug: since RC-249 each flush hands its own audio segments to the store once. When two back-to-back flush windows
+    (`AnswerFlushIntervalMs`) carry the same string (the same cached sentence audio), the effect does not re-run and
+    the second segment is never played.
+  - Reach: rare; needs a TTS model and identical audio in two consecutive windows. Prod: no tenant resolves a TTS
+    model today (RC-242). Lab: same web code; runtime reach not checked.
+  - Evidence: prod's code read (recorded in the fork `6c30804bc` audit entry); prod's jsdom probe refuted the
+    suspected React-batching loss of a timed flush plus the final flush (the effect saw `[null, "aa11", null]`; not
+    checked in a real browser).
+  - Fix direction: feed the player once per flush (e.g. a flush sequence or id), not on a string change.
+  - Production status: open, candidate (not scheduled). Lab: open, candidate; port the fork's fix when it lands.
+- **RC-276 (lab Go, inherited from upstream, pre-existing, Low by reach, candidate: the Go chat stream drops every
+  delta's TTS audio; found 2026-11-26 by the lab RC-249 port's sol r1 review, F3):**
+  - Where: `internal/service/chat_pipeline.go:1176-1179` synthesizes TTS per streamed delta
+    (`result.AudioBinary = s.synthesizeTTS(...)`, upstream `52cf6fe58`), but the native stream's delta branch in
+    `internal/service/chat_session.go:1526` builds each event with `structureAnswer`, which sets `audio_binary: nil`
+    (`:2173`), and never copies `result.AudioBinary`. Only the final branch copies it (`:1480`), and the streaming
+    final is forced to nil (`chat_pipeline.go:1421`, "audio was already produced per-delta").
+  - Bug: with TTS on, a streamed Go chat turn sends no audio to the browser while still paying for one TTS call per
+    delta. RC-249's web fix cannot take effect on this path.
+  - Reach: upstream-kind chats on the Go pipeline with a TTS model. Fork chats refuse TTS before the pipeline
+    (`chat_fork.go:363`, `RefuseTTS`). Not exercised live; the lab has no TTS model configured (not checked).
+    Not in prod (prod's chat is the Python `dialog_service`).
+  - Evidence: code read of the lines above (reviewer and the lab session, 2026-11-26).
+  - Fix direction: forward `result.AudioBinary` on the delta event (`chat_session.go` delta branch, and the
+    legacy-stream branch near `:1676` if it has the same gap), with a pin through the SSE writer; upstream PR
+    candidate.
+  - Production status: not applicable (Go lab path). Lab: open, candidate.
 - **RC-272 to RC-274 (lab, pre-existing, Low, candidates; found 2026-11-26 by the RC-247 lab port's reviews, record
   `audits/rc247_lab_port_20261126/README.md`):**
   - **RC-272 (lab Go, a stored infinite `vision_search_stages`):** a profile `parser_config` holding a value Python

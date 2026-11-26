@@ -1,0 +1,6 @@
+npm notice run npx
+npm notice run 'oxfmt' --check src/pages/next-chats/chat-stream/utils.ts src/pages/next-chats/chat-stream/run-stream.ts src/pages/next-chats/chat-stream/__tests__/run-stream-audio.test.ts
+Checking formatting...
+
+All matched files use the correct format.
+Finished in 5ms on 3 files using 16 threads.
