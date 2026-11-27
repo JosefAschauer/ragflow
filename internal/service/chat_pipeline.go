@@ -19,6 +19,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2532,7 +2533,9 @@ func (s *ChatPipelineService) synthesizeTTS(ctx context.Context, ttsModel *model
 	if ttsResp == nil || len(ttsResp.Audio) == 0 {
 		return nil
 	}
-	return ttsResp.Audio
+	// Hex is the wire form of audio_binary: Python hexlifies the audio and
+	// the web client decodes hex.
+	return hex.EncodeToString(ttsResp.Audio)
 }
 
 // truncateForLog returns at most n characters of s, appending an

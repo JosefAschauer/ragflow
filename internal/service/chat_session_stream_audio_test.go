@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"ragflow/internal/entity"
+	modelModule "ragflow/internal/entity/models"
 	"ragflow/internal/permission"
 )
 
@@ -130,10 +131,14 @@ func assertEventAudio(t *testing.T, label string, event streamAudioEvent, wantAn
 
 // A streamed delta's audio rides that delta's event, and only that event.
 func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
-	// The type synthesizeTTS returns: the provider's raw audio bytes.
-	firstAudio := []byte{0x49, 0x44, 0x33, 0x01}
-	secondAudio := []byte{0xff, 0xfb, 0x90, 0x02}
-	finalAudio := []byte{0x52, 0x49, 0x46, 0x46}
+	// The first delta's audio comes from synthesizeTTS itself, so the event
+	// pins the wire encoding: the hex of the provider's bytes ("audio").
+	name := "tts"
+	ttsModel := modelModule.NewTTSModel(&ttsSpyDriver{}, &name, nil)
+	firstAudio := (&ChatPipelineService{}).synthesizeTTS(t.Context(), ttsModel, "Hello")
+	const firstAudioWire = "617564696f"
+	secondAudio := "fffb9002"
+	finalAudio := "52494646"
 
 	deltas := []AsyncChatResult{
 		{StartToThink: true},
@@ -217,6 +222,9 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 			wants := append(append([]want{}, tc.deltas...), tc.finals...)
 			if len(events) != len(wants) {
 				t.Fatalf("got %d answer events, want %d", len(events), len(wants))
+			}
+			if raw := events[2].raw; !strings.Contains(raw, `"audio_binary": "`+firstAudioWire+`"`) {
+				t.Fatalf("delta event 2: audio_binary is not the hex string %q in %s", firstAudioWire, raw)
 			}
 			for i, w := range wants {
 				label := "delta"
