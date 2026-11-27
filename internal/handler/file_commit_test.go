@@ -977,6 +977,7 @@ func TestCommitAuthz_H2_SentinelResponses(t *testing.T) {
 		{"duplicate file id (C8)", fmt.Errorf("%w: f1", file.ErrDuplicateCommitFile), common.CodeBadRequest},
 		{"deadlock (X1 unit form)", fmt.Errorf("failed: %w", &mysqldriver.MySQLError{Number: 1213}), common.CodeConflict},
 		{"lock wait timeout (X1 unit form)", fmt.Errorf("failed: %w", &mysqldriver.MySQLError{Number: 1205}), common.CodeConflict},
+		{"folder changed (RC-158)", fmt.Errorf("%w: delete of f1", file.ErrCommitFolderChanged), common.CodeConflict},
 		{"denied", fmt.Errorf("%w: file f1", permission.ErrPermissionDenied), common.CodeNotFound},
 	}
 	for _, tc := range cases {

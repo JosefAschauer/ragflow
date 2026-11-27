@@ -3707,6 +3707,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     and rolls back on the gone knowledgebase (MySQL pin). Accepted inverses: `apply_parser_config`, dataset rename,
     fork update, and the admin user delete (sol r2 R2-4). Residual: a rename between the name lookup and the
     transaction leaves the renamed folder unlocked (RC-148's folder identity).
+  - **Residual (open, Low):** the refusal comes after the pre-transaction cleanup (purge, objects, `RemoveBucket` of
+    the whole bucket, engine data of the snapshot documents, vision drop), so a refused delete leaves the dataset
+    listed but hollowed, and the late document's row without its object (its chunks stay). A repeat delete finishes it.
+    Before the fix that window orphaned the late document under a deleted dataset. Fix direction (design needed): take
+    the document snapshot under the row locks before the irreversible cleanup, or make the cleanup per locked document.
 - **RC-277 (lab, pre-existing, Low, candidate: the async skill-space delete marks the space deleted after two failed
   folder deletes, whatever the error; found 2026-11-27 by the RC-171/172 plan review sol r1 F5):**
   - Where: `internal/service/skill_space.go:603-611`: `DeleteFiles` fails twice (any error, including

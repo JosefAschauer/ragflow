@@ -12,8 +12,10 @@ writer of the production bug register.
   checked by pins, MySQL pins and the astra code pass, not by a third plan review. New RC-277 (async skill-space delete).
 - Register from prod: RC-248 fixed in prod (test-only, lab no reach); RC-278, RC-279 filed (prod candidates, lab no
   reach). Prod adopted the two RC-249 lab pin cells (`138d67202`).
-- Worktrees `ragflow_go-rc249` and `ragflow_go-txgroup` (branches `lab/rc249-port`, `lab/tx-group`, merged): remove
-  `ragflow_go-txgroup` when convenient (`git worktree remove --force`). `ragflow_go-rc251` still waits on the operator.
+- Worktrees `ragflow_go-rc249` and `ragflow_go-txgroup` removed (branches `lab/rc249-port`, `lab/tx-group` kept,
+  merged). `ragflow_go-rc251` still waits on the operator.
+- Open residual on RC-172 (register): a refused dataset delete leaves the dataset hollowed (the cleanup runs before
+  the refusal); needs a design.
 
 ## Next
 

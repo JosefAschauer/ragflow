@@ -54,6 +54,25 @@ refused with `ErrDatasetChanged`, rows kept, no deadlock (astra: right).
   0 error lines.
 - Rollback: stop the three, restore the backup into `build/bin` (write and rename), revert the merge, recreate them.
 
+## After the deploy (advisor check)
+
+- Wiring pins added (test-only; no redeploy): the commit handler answers `ErrCommitFolderChanged` with `CodeConflict`
+  (`TestCommitAuthz_H2_SentinelResponses` cell), and `DeleteDatasets` returns `CodeConflict` for `ErrDatasetChanged`
+  (asserted in `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`); each mutant killed (`wiring_pins.txt`).
+- The U1 mutants in the table first ran on the pre-F1 source; re-run on the final tree with H8, all 10 killed
+  (`u1_mutants_final.txt`).
+
+## Residuals
+
+- **A refused dataset delete leaves the dataset hollowed.** `ErrDatasetChanged` is decided in the row transaction,
+  after the pre-transaction purge, object removal, `RemoveBucket` (which lists and removes every object of the bucket,
+  the late document's included), engine delete (snapshot documents only) and vision drop. The dataset then stays
+  listed with its snapshot content gone and the late document's row without its object (its chunks stay). Before the
+  fix the same window orphaned the late document under a deleted dataset; now any upload or sync in the cleanup window
+  reaches this state, not only a row-transaction error. A repeat delete finishes it. Recorded in RC-172's entry.
+- Accepted lock-order inverse new with U3: the admin user delete (sol r2 R2-4); RC-148's rename residual; U1's
+  strategy changed after the plan cap (no plan re-review).
+
 ## Not verified live
 
 The race windows themselves (late link, late document, concurrent commits) are covered by the seam pins and the MySQL

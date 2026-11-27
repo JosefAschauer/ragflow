@@ -1,0 +1,11 @@
+U1 mutants re-run on the final tree (merge 6e38808aa + F1), pins H1-H8
+M-u1a exit=1 buildfail=0 fails: H1_ChainsOnTheCommitThatLandedMeanwhile H2_DeleteKnownOnlyToTheLandedTreeIsATombstone 
+M-u1b exit=1 buildfail=0 fails: H1_ChainsOnTheCommitThatLandedMeanwhile 
+M-u1c exit=1 buildfail=0 fails: H2_DeleteKnownOnlyToTheLandedTreeIsATombstone H3_UnwalkedLiveDeleteIsAConflictAfterThePermission 
+M-u1d exit=1 buildfail=0 fails: H3_UnwalkedLiveDeleteIsAConflictAfterThePermission 
+M-u1e exit=1 buildfail=0 fails: H3_UnwalkedLiveDeleteIsAConflictAfterThePermission H8_UnknownDeleteIDWalksNoDeleteAncestry 
+M-u1f exit=1 buildfail=0 fails: H5_TimestampsAreStrictlyAboveTheHead 
+M-u1g exit=1 buildfail=0 fails: H5_TimestampsAreStrictlyAboveTheHead 
+M-u1h exit=1 buildfail=0 fails: H6_HeadReadErrorFailsBeforeAnyPut 
+M-u1i exit=1 buildfail=0 fails: H7_TheHeadIsReadPlainlyAfterTheLastLock 
+M-u1j exit=1 buildfail=0 fails: H8_UnknownDeleteIDWalksNoDeleteAncestry 

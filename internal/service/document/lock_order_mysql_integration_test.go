@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
@@ -100,6 +101,7 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	}
 
 	var insertErr, deleteErr error
+	var deleteCode common.ErrorCode
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -119,7 +121,7 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		defer close(deleted)
-		_, _, deleteErr = dataset.NewDatasetService().DeleteDatasets(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"), []string{kbID}, false)
+		_, deleteCode, deleteErr = dataset.NewDatasetService().DeleteDatasets(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"), []string{kbID}, false)
 	}()
 	// Wait until the delete waits on a lock of this test's database (bounded).
 	waiting := mysqltest.AwaitLockWait(t, db, deleted)
@@ -128,8 +130,8 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	if !waiting {
 		t.Fatalf("the dataset delete never waited on the upload's locks (upload = %v, dataset delete = %v)", insertErr, deleteErr)
 	}
-	if insertErr != nil || !errors.Is(deleteErr, dataset.ErrDatasetChanged) {
-		t.Fatalf("upload = %v, dataset delete = %v; want the upload done and the delete refused with ErrDatasetChanged (no deadlock)", insertErr, deleteErr)
+	if insertErr != nil || !errors.Is(deleteErr, dataset.ErrDatasetChanged) || deleteCode != common.CodeConflict {
+		t.Fatalf("upload = %v, dataset delete = %d %v; want the upload done and the delete refused with ErrDatasetChanged, CodeConflict (no deadlock)", insertErr, deleteCode, deleteErr)
 	}
 	for _, c := range []struct {
 		model any
