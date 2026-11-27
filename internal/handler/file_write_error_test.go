@@ -25,6 +25,7 @@ func TestFileWriteErrorCode(t *testing.T) {
 		{"deadlock", fmt.Errorf("lock moved files: %w", &mysqldriver.MySQLError{Number: 1213}), common.CodeConflict},
 		{"lock wait timeout", fmt.Errorf("failed: %w", &mysqldriver.MySQLError{Number: 1205}), common.CodeConflict},
 		{"folder not empty", fmt.Errorf("failed to delete folder: %w", file.ErrFolderNotEmpty), common.CodeConflict},
+		{"file got a link (RC-171)", fmt.Errorf("failed to delete file: %w", file.ErrFileLinked), common.CodeConflict},
 		{"parent gone", fmt.Errorf("x: %w", dao.ErrParentFolderGone), common.CodeBadRequest},
 		{"other MySQL error", &mysqldriver.MySQLError{Number: 1062}, common.CodeBadRequest},
 		{"other error", errors.New("duplicated file name"), common.CodeBadRequest},

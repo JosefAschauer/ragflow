@@ -70,6 +70,15 @@ func (s *FileService) DeleteFiles(ctx context.Context, fileIDs []string) error {
 // the request can be repeated.
 var ErrFolderNotEmpty = errors.New("the folder got a new entry while it was being deleted; try again")
 
+// ErrFileLinked refuses a file delete when a dataset link to the file
+// committed after the delete read the file's links (RC-171): the file, the
+// new link and its document stay, and the request can be repeated.
+var ErrFileLinked = errors.New("the file got a new link while it was being deleted; try again")
+
+// fileLinksReadSeam runs after a file delete read the file's links and before
+// it removes them. Tests only.
+var fileLinksReadSeam func(fileID string)
+
 // deleteFilesSeam runs between DeleteFiles' first read and its row steps.
 // Tests only.
 var deleteFilesSeam func()
@@ -116,7 +125,10 @@ func (s *FileService) deleteSingleFile(ctx context.Context, file *entity.File) e
 
 // deleteFileRow deletes the File row in one transaction that locks it and
 // reads the (parent_id, location) it names, and returns that pair. A row
-// already gone deletes and names nothing.
+// already gone deletes and names nothing. A row that a link names is kept
+// (ErrFileLinked): the link writer locks the File row before it writes the
+// mapping, so the count, the first plain read after the lock, sees every link
+// committed before the lock, and a later one finds the row gone.
 func deleteFileRow(ctx context.Context, fileID string) (*fileObject, bool, error) {
 	var named *fileObject
 	deleted := false
@@ -127,6 +139,13 @@ func deleteFileRow(ctx context.Context, fileID string) (*fileObject, bool, error
 		}
 		if len(rows) == 0 {
 			return nil
+		}
+		links, err := dao.NewFile2DocumentDAO().CountByFileID(ctx, tx, fileID)
+		if err != nil {
+			return fmt.Errorf("count the links of file %s: %w", fileID, err)
+		}
+		if links > 0 {
+			return fmt.Errorf("%w: file %s", ErrFileLinked, fileID)
 		}
 		row := rows[0]
 		if err := tx.Unscoped().Where("id = ?", fileID).Delete(&entity.File{}).Error; err != nil {
@@ -147,8 +166,13 @@ func (s *FileService) deleteSingleFileRecords(ctx context.Context, file *entity.
 	if err != nil {
 		return fmt.Errorf("failed to get file2document mappings: %w", err)
 	}
+	if fileLinksReadSeam != nil {
+		fileLinksReadSeam(file.ID)
+	}
 	if len(informs) > 0 {
+		ids := make([]string, 0, len(informs))
 		for _, inform := range informs {
+			ids = append(ids, inform.ID)
 			if inform.DocumentID == nil {
 				continue
 			}
@@ -160,8 +184,9 @@ func (s *FileService) deleteSingleFileRecords(ctx context.Context, file *entity.
 			}
 		}
 
-		// Delete file2document mapping (outside the loop, called once - matching Python behavior)
-		if err = s.file2DocumentDAO.DeleteByFileID(ctx, dao.DB, file.ID); err != nil {
+		// Only the mappings read above go; a link that committed since stays,
+		// and the row step below refuses the delete for it.
+		if err = s.file2DocumentDAO.DeleteByIDs(ctx, dao.DB, ids); err != nil {
 			return fmt.Errorf("failed to delete file2document mapping: %w", err)
 		}
 	}

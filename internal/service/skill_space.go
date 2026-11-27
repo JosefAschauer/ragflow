@@ -669,11 +669,11 @@ func (s *SkillSpaceService) resolveSpaceFolderOwner(ctx context.Context, folderI
 }
 
 // spaceWriteErrorCode answers a failed folder write of CreateSpace: a lock
-// conflict (MySQL 1213 or 1205: the transaction rolled back) or a folder that
-// got a new entry while it was being deleted is a conflict the caller can
-// repeat; anything else is an operating error.
+// conflict (MySQL 1213 or 1205: the transaction rolled back), a folder that got
+// a new entry or a file that got a new link while it was being deleted is a
+// conflict the caller can repeat; anything else is an operating error.
 func spaceWriteErrorCode(err error) common.ErrorCode {
-	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {
+	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) || errors.Is(err, file.ErrFileLinked) {
 		return common.CodeConflict
 	}
 	return common.CodeOperatingError

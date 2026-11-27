@@ -93,9 +93,21 @@ func (dao *File2DocumentDAO) UnmappedFileIDs(ctx context.Context, db *gorm.DB, f
 	return unmapped, nil
 }
 
-// DeleteByFileID deletes file2document mappings by file ID
-func (dao *File2DocumentDAO) DeleteByFileID(ctx context.Context, db *gorm.DB, fileID string) error {
-	return db.WithContext(ctx).Unscoped().Where("file_id = ?", fileID).Delete(&entity.File2Document{}).Error
+// DeleteByIDs deletes the file2document mappings with these ids. A delete
+// removes the mappings it read, never every mapping of a file: a link that
+// committed after that read stays (RC-171).
+func (dao *File2DocumentDAO) DeleteByIDs(ctx context.Context, db *gorm.DB, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return db.WithContext(ctx).Unscoped().Where("id IN ?", ids).Delete(&entity.File2Document{}).Error
+}
+
+// CountByFileID counts the file2document mappings naming a file.
+func (dao *File2DocumentDAO) CountByFileID(ctx context.Context, db *gorm.DB, fileID string) (int64, error) {
+	var n int64
+	err := db.WithContext(ctx).Model(&entity.File2Document{}).Where("file_id = ?", fileID).Count(&n).Error
+	return n, err
 }
 
 // GetByDocumentID gets file2document mappings by document ID

@@ -57,12 +57,12 @@ func respondFileServiceError(c *gin.Context, err error) {
 
 // fileWriteErrorCode answers a failed upload, folder create, move or delete.
 // A lock conflict (MySQL 1213 or 1205: the transaction rolled back and its
-// objects were released) and a folder that got a new entry while it was being
-// deleted are conflicts the caller can repeat. Anything else, a parent folder
-// deleted under the request included (the same answer as a parent missing at
-// the first check), is the caller's request.
+// objects were released), a folder that got a new entry and a file that got a
+// new link while it was being deleted are conflicts the caller can repeat.
+// Anything else, a parent folder deleted under the request included (the same
+// answer as a parent missing at the first check), is the caller's request.
 func fileWriteErrorCode(err error) common.ErrorCode {
-	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) {
+	if dao.IsLockConflict(err) || errors.Is(err, file.ErrFolderNotEmpty) || errors.Is(err, file.ErrFileLinked) {
 		return common.CodeConflict
 	}
 	return common.CodeBadRequest

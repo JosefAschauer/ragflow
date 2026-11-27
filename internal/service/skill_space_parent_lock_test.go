@@ -237,6 +237,7 @@ func TestSpaceWriteErrorCode(t *testing.T) {
 		"deadlock":         {fmt.Errorf("x: %w", &mysqldriver.MySQLError{Number: 1213}), common.CodeConflict},
 		"lock wait":        {fmt.Errorf("x: %w", &mysqldriver.MySQLError{Number: 1205}), common.CodeConflict},
 		"folder not empty": {fmt.Errorf("failed to delete folder: %w", file.ErrFolderNotEmpty), common.CodeConflict},
+		"file got a link":  {fmt.Errorf("failed to delete file: %w", file.ErrFileLinked), common.CodeConflict},
 		"other":            {errors.New("boom"), common.CodeOperatingError},
 	}
 	for name, tc := range cases {
