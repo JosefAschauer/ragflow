@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"reflect"
 	"testing"
@@ -30,14 +31,17 @@ import (
 //	all upstream         | saved     | saved    | saved      | saved      | TestDifyRetrievalPlainDatasetTakesTheUpstreamPath
 //	mixed                | refused   | refused  | refused    | refused    | TestDifyRetrievalRefusesAMixedSelectionWith400
 //	empty                | saved     | saved    | saved      | saved      | TestDifyRetrieval_MissingArgs
-//	unknown id           | refused as before, not by kind      | saved as before; with a fork id: mixed | TestDifyRetrieval_KBNotFound
+//	unknown id (alone, or next to a fork id) | the access refusal on all four, not the kind refusal | TestDifyRetrieval_KBNotFound
+//	inaccessible fork id (alone, or next to an upstream id) | search PUT: the access refusal, as an unknown id
+//	untrimmed ids        | -         | -        | -          | stored trimmed | n/a
 //	kb_ids not submitted | n/a       | saved    | saved      | saved      | n/a
 //	mixed, fork mode off | saved     | -        | -          | saved      | (forkmode_off_test.go)
 
 // mixedSaveDB is a database with user-1's tenant, a chat model, two
 // fork-profile datasets (kb-fork-a, kb-fork-b) and two datasets without a
 // profile (kb-up-a, kb-up-b), all parsed and on one embedding model, the chat
-// chat-1 and the search app search-1, both without datasets. Fork mode is on.
+// chat-1 and the search app search-1, both without datasets, and user-2's
+// private fork-profile dataset kb-foreign-fork. Fork mode is on.
 func mixedSaveDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	forkmodetest.On(t)
@@ -74,7 +78,11 @@ func mixedSaveDB(t *testing.T) *gorm.DB {
 		rows = append(rows, &entity.Knowledgebase{ID: id, TenantID: "user-1", CreatedBy: "user-1", Name: id, EmbdID: "embd-a",
 			ChunkNum: 1, Permission: string(entity.TenantPermissionMe), Status: &status})
 	}
-	for _, id := range []string{"kb-fork-a", "kb-fork-b"} {
+	rows = append(rows, &entity.Tenant{ID: "user-2", Status: &status},
+		&entity.UserTenant{ID: "owner-user-2", UserID: "user-2", TenantID: "user-2", Role: "owner", Status: &status},
+		&entity.Knowledgebase{ID: "kb-foreign-fork", TenantID: "user-2", CreatedBy: "user-2", Name: "kb-foreign-fork",
+			EmbdID: "embd-a", ChunkNum: 1, Permission: string(entity.TenantPermissionMe), Status: &status})
+	for _, id := range []string{"kb-fork-a", "kb-fork-b", "kb-foreign-fork"} {
 		rows = append(rows, &entity.ForkDatasetProfile{KbID: id, Profile: entity.ForkProfileV1, ParserConfig: entity.JSONMap{}})
 	}
 	for _, row := range rows {
@@ -277,23 +285,28 @@ func TestChatUpdateWithoutDatasetIDsKeepsAStoredMixedSet(t *testing.T) {
 	}
 }
 
-// The search app's writer: the kinds it admits, the mixed sets it refuses
-// (an id without a dataset counts as a dataset without the profile, as at
-// question time), and a save without kb_ids, which is not classified.
+// The search app's writer: the kinds it admits, the mixed sets it refuses,
+// and a save without kb_ids, which is not checked. A dataset the caller
+// cannot use is refused before the set is classified, with the answer of an
+// id without a dataset: the kind refusal tells nothing about it.
 func TestSearchSaveDatasetKinds(t *testing.T) {
+	const saved, mixed, access = 0, 1, 2
 	shapes := []struct {
-		name    string
-		ids     []string
-		refused bool
+		name string
+		ids  []string
+		want int
 	}{
-		{"all fork", []string{"kb-fork-a", "kb-fork-b"}, false},
-		{"all upstream", []string{"kb-up-a", "kb-up-b"}, false},
-		{"empty", []string{}, false},
-		{"unknown id", []string{"kb-absent"}, false},
-		{"mixed", []string{"kb-fork-a", "kb-up-a"}, true},
-		{"mixed, upstream first", []string{"kb-up-b", "kb-fork-b"}, true},
-		{"fork and unknown id", []string{"kb-fork-a", "kb-absent"}, true},
+		{"all fork", []string{"kb-fork-a", "kb-fork-b"}, saved},
+		{"all upstream", []string{"kb-up-a", "kb-up-b"}, saved},
+		{"empty", []string{}, saved},
+		{"mixed", []string{"kb-fork-a", "kb-up-a"}, mixed},
+		{"mixed, upstream first", []string{"kb-up-b", "kb-fork-b"}, mixed},
+		{"unknown id", []string{"kb-absent"}, access},
+		{"fork and unknown id", []string{"kb-fork-a", "kb-absent"}, access},
+		{"inaccessible fork", []string{"kb-foreign-fork"}, access},
+		{"upstream and inaccessible fork", []string{"kb-up-a", "kb-foreign-fork"}, access},
 	}
+	accessAnswers := map[string]bool{}
 	for _, shape := range shapes {
 		t.Run(shape.name, func(t *testing.T) {
 			db := mixedSaveDB(t)
@@ -306,9 +319,15 @@ func TestSearchSaveDatasetKinds(t *testing.T) {
 			if err := db.Take(&search, "id = ?", "search-1").Error; err != nil {
 				t.Fatal(err)
 			}
-			if shape.refused {
-				if code != float64(common.CodeDataError) || message != dao.ErrForkMixedRetrieval.Error() {
+			if shape.want != saved {
+				if shape.want == mixed && (code != float64(common.CodeDataError) || message != dao.ErrForkMixedRetrieval.Error()) {
 					t.Fatalf("code %v message %q, want the mixed refusal", code, message)
+				}
+				if shape.want == access {
+					if code == float64(common.CodeSuccess) || message == "" || message == dao.ErrForkMixedRetrieval.Error() {
+						t.Fatalf("code %v message %q, want the access refusal", code, message)
+					}
+					accessAnswers[fmt.Sprintf("%v %s", code, message)] = true
 				}
 				if got := storedSearchKBs(t, db); !reflect.DeepEqual(got, []string{"kb-up-b"}) || search.Name != "search-1" {
 					t.Errorf("a refused save stored kb_ids %v, name %q", got, search.Name)
@@ -324,9 +343,27 @@ func TestSearchSaveDatasetKinds(t *testing.T) {
 		})
 	}
 
+	// An unknown and an inaccessible dataset are one answer.
+	if len(accessAnswers) != 1 {
+		t.Errorf("access refusals %v, want one answer", accessAnswers)
+	}
+
+	// The ids are stored as the question path reads them: an untrimmed id
+	// would fail the ask route's exact-id access lookup.
+	t.Run("untrimmed ids are stored trimmed", func(t *testing.T) {
+		db := mixedSaveDB(t)
+		code, message := searchSave(t, `{"name": "renamed", "search_config": {"kb_ids": ["  kb-up-a ", "", "kb-up-b"]}}`)
+		if code != float64(common.CodeSuccess) {
+			t.Fatalf("code %v message %q, want the save", code, message)
+		}
+		if got := storedSearchKBs(t, db); !reflect.DeepEqual(got, []string{"kb-up-a", "kb-up-b"}) {
+			t.Errorf("stored %q", got)
+		}
+	})
+
 	t.Run("kb_ids not submitted", func(t *testing.T) {
 		db := mixedSaveDB(t)
-		stored := entity.JSONMap{"kb_ids": []interface{}{"kb-fork-a", "kb-up-a"}}
+		stored := entity.JSONMap{"kb_ids": []interface{}{"kb-fork-a", "kb-up-a", "kb-foreign-fork", "kb-absent"}}
 		if err := db.Model(&entity.Search{}).Where("id = ?", "search-1").Update("search_config", stored).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -334,7 +371,7 @@ func TestSearchSaveDatasetKinds(t *testing.T) {
 		if code != float64(common.CodeSuccess) {
 			t.Fatalf("code %v message %q, want the save", code, message)
 		}
-		if got := storedSearchKBs(t, db); !reflect.DeepEqual(got, []string{"kb-fork-a", "kb-up-a"}) {
+		if got := storedSearchKBs(t, db); !reflect.DeepEqual(got, []string{"kb-fork-a", "kb-up-a", "kb-foreign-fork", "kb-absent"}) {
 			t.Errorf("stored %v", got)
 		}
 	})

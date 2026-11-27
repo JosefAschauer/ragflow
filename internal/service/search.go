@@ -560,10 +560,24 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 		return nil, err
 	}
 
-	// A submitted dataset set is refused when the search app's question path
-	// would refuse it; a save that leaves kb_ids alone is not classified.
+	// Submitted dataset ids are stored as the question path reads them
+	// (trimmed, non-empty). Each must be usable by the caller, as a dialog's
+	// are; only then is the set classified, so the kind refusal says nothing
+	// about a dataset the caller cannot use. A save that leaves kb_ids alone
+	// checks nothing.
+	submittedKBIDs, kbIDsSubmitted := []string(nil), false
 	if value, ok := req.SearchConfig["kb_ids"]; ok {
-		if err := forkprofile.RefuseMixed(ctx, dao.DB, stringSliceFromSearchConfig(value)); err != nil {
+		kbIDsSubmitted = true
+		submittedKBIDs = append([]string{}, stringSliceFromSearchConfig(value)...)
+		for _, datasetID := range submittedKBIDs {
+			if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{
+				Kind: permission.ResourceKindDataset,
+				ID:   datasetID,
+			}, permission.OperationUse); err != nil {
+				return nil, err
+			}
+		}
+		if err := forkprofile.RefuseMixed(ctx, dao.DB, submittedKBIDs); err != nil {
 			return nil, err
 		}
 	}
@@ -581,6 +595,9 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 	// Merge new config
 	for k, v := range req.SearchConfig {
 		mergedConfig[k] = v
+	}
+	if kbIDsSubmitted {
+		mergedConfig["kb_ids"] = submittedKBIDs
 	}
 
 	// Keep ownership and identity fields immutable.
