@@ -206,7 +206,7 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 			legacy: true,
 			final:  AsyncChatResult{Answer: "Hello world!", AudioBinary: finalAudio, Final: true},
 			deltas: legacyDeltas,
-			finals: []want{{streamed, nil}},
+			finals: []want{{streamed, finalAudio}},
 		},
 		{
 			name:   "legacy/error final",

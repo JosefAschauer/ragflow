@@ -1421,6 +1421,12 @@ func (s *ChatSessionService) ChatCompletions(
 					// through to the DAO.
 					s.compactSessionAssistant(session, result.Answer, messageID)
 					finalLegacyAnswer = s.structureAnswer(session, result.Answer, messageID, sessionID, reference)
+					// The final carries the audio only it synthesized (the
+					// empty-response fallback), as the native final does; an
+					// error final carries none.
+					if !strings.Contains(result.Answer, "**ERROR**") {
+						finalLegacyAnswer["audio_binary"] = result.AudioBinary
+					}
 					attachTurnCost(finalLegacyAnswer, result)
 					continue
 				}
