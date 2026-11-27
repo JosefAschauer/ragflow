@@ -4836,9 +4836,34 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Bug: the assertions expect exactly 4 keys after a switch. The fork's method defaults also carry 13 vision keys
     (`api/utils/api_utils.py:446-461`), so these tests fail against the fork. RC-239 leaves this unchanged.
   - Evidence: by code read; not run live (needs a server).
-  - Production status: open, **fix decided** (operator 2026-11-23, prod handover `382cda776`): test-only update; the
-    upstream switch tests expect the fork's key set. Prod order: after RC-249. Lab: no reach (the lab tree does not
-    carry `test/testcases/test_http_api/test_dataset_management/test_update_dataset.py`; checked 2026-11-23).
+  - Production status: **fixed** (test-only, nothing to deploy) in fork `d08d96219` (invariant 255 bullet and gate
+    guard; reported by the ragflow_p1 session 2026-11-27). The 3 HTTP-tier switch cells and, with the same cause,
+    `restful_api/test_datasets.py::test_dataset_update_parser_config_with_chunk_method_change_contract` (Python branch)
+    expect `with_fork_method_defaults` (`test/testcases/configs.py`): upstream's 4 qa keys, 11 fixed vision defaults,
+    and `vision_sparse_mode`/`vision_sparse_model_id` from the dataset's stored config (env-driven on the server).
+    Pin `test_api_tier_switch_expectation_matches_the_server` (`test_dataset_api_service.py`), mutants M1-M3 killed;
+    sol r1 SHIP. The live API-tier run is UNVERIFIED (needs a non-prod server). Review F3 (pre-existing): the HTTP-tier
+    cells have no `IS_GO_PROXY` branch and raise `KeyError` under a Go proxy (before: an assertion failure).
+  - Lab: no reach (re-checked 2026-11-27): the lab tree carries neither the HTTP-tier file nor a `restful_api` tier;
+    its only dataset test tier is `test/testcases/test_sdk_api/` (an older upstream `test_update_dataset.py`, 383
+    lines, no chunk-method switch cells).
+- **RC-278 (fork, upstream-owned test, pre-existing, Low, candidate: the SDK-tier chunk-method switch cells are red
+  against the fork; found 2026-11-27 by prod's RC-248 work, reported by the ragflow_p1 session):**
+  - Where: prod `test/testcases/test_sdk_api/test_dataset_mangement/test_update_dataset.py:690-735` compares against
+    `DataSet.ParserConfig(client, {image_context_size, table_context_size})`.
+  - Bug: the expectation leaves out raptor/graphrag, and the fork SDK's client-side vision defaults
+    (`vision_sparse_mode="off"`, `sdk/python/ragflow_sdk/modules/dataset.py:23-47`) differ from the server's
+    env-driven values, so the cells fail against the fork for more than the vision keys.
+  - Production status: open, candidate (not fixed). Lab: no reach (the lab's SDK-tier file has no switch cells;
+    checked 2026-11-27).
+- **RC-279 (fork, upstream-owned tests, pre-existing, Low, candidate: the `DEFAULT_PARSER_CONFIG` equality tests are red
+  against the fork; found 2026-11-27 by prod's RC-248 work, reported by the ragflow_p1 session):**
+  - Where: prod `test_http_api/.../test_update_dataset.py:781, :792`, `test_create_dataset.py:650-664`, and the SDK and
+    restful equivalents compare against `DEFAULT_PARSER_CONFIG`.
+  - Bug: the constant leaves out the naive raptor/graphrag defaults and all 13 vision keys and embeds a CI `llm_id`;
+    the gap is wider than the fork's keys.
+  - Production status: open, candidate (not fixed). Lab: no reach found: `test/testcases/configs.py:48` defines the
+    constant, and no lab test reads it (checked 2026-11-27).
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
