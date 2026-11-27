@@ -358,7 +358,7 @@ func (h *SkillSearchHandler) CreateSpace(c *gin.Context) {
 		Description: req.Description,
 		EmbdID:      req.EmbdID,
 		RerankID:    req.RerankID,
-	})
+	}, h.docEngine)
 	if err != nil {
 		common.RespondError(c, code, err.Error())
 		return

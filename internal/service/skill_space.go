@@ -171,8 +171,10 @@ func (s *SkillSpaceService) getSkillsFolderID(ctx context.Context, tenantID stri
 	return folderID, nil
 }
 
-// CreateSpace creates a new skills space with associated folder
-func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceRequest) (map[string]interface{}, common.ErrorCode, error) {
+// CreateSpace creates a new skills space with associated folder. docEngine
+// serves the cleanup that a create restarts for a same-name space left in the
+// deleting state.
+func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceRequest, docEngine engine.DocEngine) (map[string]interface{}, common.ErrorCode, error) {
 	userID := permission.UserIDFromContext(ctx)
 	// Validate name
 	if req.Name == "" {
@@ -229,7 +231,17 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 	// Check if there's a space with the same name that is currently being deleted
 	existingSpaceAny, err := s.spaceDAO.GetByTenantAndNameAnyStatus(ctx, dao.DB, tenantID, spaceName)
 	if err == nil && existingSpaceAny != nil && existingSpaceAny.Status == entity.SpaceStatusDeleting {
-		return nil, common.CodeDataError, fmt.Errorf("space with name '%s' is being deleted, please try again later", spaceName)
+		// A space at "2" is in no list, so its name is all a user has left of
+		// it: a cleanup that could not finish would refuse the name for good.
+		// A caller who may delete the space restarts the cleanup, as a repeat
+		// DeleteSpace does, and learns the id; any other caller gets neither.
+		deleteTenantID, deleteErr := resolveSkillSpaceTenantID(ctx, existingSpaceAny.ID, permission.OperationDelete)
+		if deleteErr != nil {
+			return nil, common.CodeDataError, fmt.Errorf("space with name '%s' is being deleted, please try again later", spaceName)
+		}
+		common.Info("Space of the requested name is still deleting, restarting the cleanup", zap.String("spaceID", existingSpaceAny.ID))
+		go s.asyncDeleteSpace(ctx, existingSpaceAny.ID, existingSpaceAny.FolderID, deleteTenantID, docEngine)
+		return nil, common.CodeDataError, fmt.Errorf("space with name '%s' (id %s) is being deleted, please try again later", spaceName, existingSpaceAny.ID)
 	}
 
 	// Check if there's a deleted/non-active space with the same name and permanently delete it
@@ -565,10 +577,9 @@ func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folde
 
 	defer func() {
 		if r := recover(); r != nil {
-			common.Warn("Panic in asyncDeleteSpace, marking space as deleted", zap.Any("recover", r), zap.String("spaceID", spaceID))
-			finalCtx, finalCancel := context.WithTimeout(ctx, 30*time.Second)
-			defer finalCancel()
-			_, _ = s.spaceDAO.CASStatus(finalCtx, dao.DB, spaceID, entity.SpaceStatusDeleting, entity.SpaceStatusDeleted)
+			// The folder may survive a panic, so the space stays at "2" for a
+			// repeat delete, as after a folder delete that failed twice.
+			common.Warn("Panic in asyncDeleteSpace, keeping the space in the deleting state", zap.Any("recover", r), zap.String("spaceID", spaceID))
 		}
 	}()
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -234,5 +235,88 @@ func TestDeleteSpaceRedrivesAFolderDeleteThatFailedTwice(t *testing.T) {
 	}
 	if rows := f.fileRows(t); rows != 0 {
 		t.Fatalf("%d folder rows stay after the repeat delete", rows)
+	}
+}
+
+// TestAsyncDeleteSpaceKeepsDeletingAfterAPanic pins the panic path of the
+// cleanup to the same rule: a panic between the two folder delete attempts
+// leaves the folder in place, so the space stays at "2".
+func TestAsyncDeleteSpaceKeepsDeletingAfterAPanic(t *testing.T) {
+	f := newSpaceDeleteFixture(t)
+	fault := failFileDeletes(t, f.db, func() error { return &mysqldriver.MySQLError{Number: 1213, Message: "injected"} })
+	spaceFolderRetryWait = func() {
+		atomic.AddInt32(f.waits, 1)
+		panic("injected panic in the folder cleanup")
+	}
+	f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	if waits := atomic.LoadInt32(f.waits); waits != 1 || fault.fired.Load() < 1 {
+		t.Fatalf("retry waits %d after %d injected failures; the panic did not run", waits, fault.fired.Load())
+	}
+	if _, err := dao.NewFileDAO().GetByID(context.Background(), f.db, "stale-space"); err != nil {
+		t.Fatalf("the space folder is gone: %v", err)
+	}
+	if got := f.status(t); got != entity.SpaceStatusDeleting {
+		t.Fatalf("space status %q, want deleting: a panic reported the space deleted while its folder stays", got)
+	}
+}
+
+// TestCreateSpaceRedrivesASameNameSpaceLeftDeleting pins the way back for a
+// user who only knows the name (a space at "2" is in no list): after a
+// cleanup that failed twice, a create of the same name by a caller who may
+// delete the space is refused with the space id and restarts the cleanup;
+// once that finished, the same create succeeds.
+func TestCreateSpaceRedrivesASameNameSpaceLeftDeleting(t *testing.T) {
+	f := newSpaceDeleteFixture(t)
+	fault := failFileDeletes(t, f.db, func() error { return &mysqldriver.MySQLError{Number: 1213, Message: "injected"} })
+	f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	if got := f.status(t); got != entity.SpaceStatusDeleting || fault.fired.Load() < 2 {
+		t.Fatalf("precondition: space status %q after %d injected failures, want deleting after two", got, fault.fired.Load())
+	}
+	fault.on.Store(false)
+
+	_, code, err := f.svc.CreateSpace(f.ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil)
+	if err == nil || code != common.CodeDataError || !strings.Contains(err.Error(), "space-1") {
+		t.Fatalf("CreateSpace = (%v, %v), want a refusal that names space-1", code, err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for f.status(t) != entity.SpaceStatusDeleted {
+		if time.Now().After(deadline) {
+			t.Fatalf("space status %q, want deleted: the refused create did not restart the cleanup", f.status(t))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if rows := f.fileRows(t); rows != 0 {
+		t.Fatalf("%d folder rows stay after the restarted cleanup", rows)
+	}
+	created, code, err := f.svc.CreateSpace(f.ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil)
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("second CreateSpace = (%v, %v), want success", code, err)
+	}
+	if created["name"] != "space" || created["id"] == "space-1" {
+		t.Fatalf("second CreateSpace made %v, want a new space named space", created)
+	}
+}
+
+// TestCreateSpaceDoesNotRedriveForACallerWithoutDelete pins the other side: a
+// member who may create spaces but not delete this one is refused without the
+// id, and no cleanup starts (the folder rows and the "2" stay).
+func TestCreateSpaceDoesNotRedriveForACallerWithoutDelete(t *testing.T) {
+	f := newSpaceDeleteFixture(t)
+	createServiceTestMembershipWith(t, f.db, "user-2", "tenant-1", "normal", "1")
+	ctx := permission.WithIdentity(t.Context(), "user-2", "tenant-1")
+	if _, err := resolveSkillSpaceTenantID(ctx, "space-1", permission.OperationDelete); err == nil {
+		t.Fatal("precondition: user-2 may delete space-1; the cell would not tell the callers apart")
+	}
+	_, code, err := f.svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil)
+	if err == nil || code != common.CodeDataError || !strings.Contains(err.Error(), "is being deleted") {
+		t.Fatalf("CreateSpace = (%v, %v), want the being-deleted refusal", code, err)
+	}
+	if strings.Contains(err.Error(), "space-1") {
+		t.Fatalf("the refusal names the space id to a caller without delete: %v", err)
+	}
+	// A cleanup on this fixture ends within milliseconds; none may have run.
+	time.Sleep(300 * time.Millisecond)
+	if got, rows := f.status(t), f.fileRows(t); got != entity.SpaceStatusDeleting || rows != 2 {
+		t.Fatalf("space status %q with %d folder rows, want deleting with both rows: a cleanup ran for a caller without delete", got, rows)
 	}
 }

@@ -42,7 +42,7 @@ func TestCreateSpaceRequiresTheSkillsFolder(t *testing.T) {
 	svc := NewSkillSpaceService(nil)
 	svc.skillsFolderCache["tenant-1"] = "deleted-skills-folder"
 	ctx := permission.WithIdentity(t.Context(), "user-1", "tenant-1")
-	_, _, err = svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"})
+	_, _, err = svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil)
 	if !errors.Is(err, dao.ErrParentFolderGone) {
 		t.Fatalf("CreateSpace err %v, want ErrParentFolderGone", err)
 	}
@@ -119,7 +119,7 @@ func testCreateSpacePurge(t *testing.T, caller string) {
 			t.Fatalf("precondition: %s holds Delete on the leftover folder (%v); the cell would not tell the identities apart", caller, err)
 		}
 	}
-	if _, _, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}); err != nil {
+	if _, _, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var stale int64
@@ -204,7 +204,7 @@ func failOn(t *testing.T, db *gorm.DB, kind, table string, number uint16) {
 func TestCreateSpaceRefusesWhenItsPurgeFails(t *testing.T) {
 	db, svc, ctx, skillsID := createSpaceConflictFixture(t)
 	failOn(t, db, "delete", "file", 1213)
-	_, code, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"})
+	_, code, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil)
 	if err == nil || code != common.CodeConflict || !dao.IsLockConflict(err) {
 		t.Fatalf("CreateSpace = %d, %v; want CodeConflict with the purge's lock conflict", code, err)
 	}
@@ -221,7 +221,7 @@ func TestCreateSpaceRefusesWhenItsPurgeFails(t *testing.T) {
 func TestCreateSpaceAnswersConflictOnItsInsert(t *testing.T) {
 	db, svc, ctx, _ := createSpaceConflictFixture(t)
 	failOn(t, db, "create", "skill_spaces", 1205)
-	if _, code, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}); err == nil || code != common.CodeConflict {
+	if _, code, err := svc.CreateSpace(ctx, &CreateSpaceRequest{Name: "space", EmbdID: "embd"}, nil); err == nil || code != common.CodeConflict {
 		t.Fatalf("CreateSpace = %d, %v; want CodeConflict", code, err)
 	}
 }
