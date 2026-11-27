@@ -211,22 +211,19 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 			return nil, ErrCommitStorageUnavailable
 		}
 	}
-	// 1. Get the latest commit for this folder
-	latestCommit, _ := s.commitDAO.GetLatestByFolderID(ctx, dao.DB, folderID)
-
-	// 2. Build tree state from latest commit
-	treeState := make(map[string]interface{})
-	if latestCommit != nil && latestCommit.TreeState != nil {
-		if err := json.Unmarshal([]byte(*latestCommit.TreeState), &treeState); err != nil {
-			common.Warn("failed to unmarshal previous tree state", zap.Error(err))
-			treeState = make(map[string]interface{})
-		}
+	// Discovery only (RC-158, as the fork's phase A): the head read before the
+	// transaction decides which delete IDs are walked and locked below. The
+	// parent and the tree the commit builds on are read again inside the
+	// transaction, after the last lock.
+	_, preTree, err := readCommitHead(ctx, dao.DB, folderID)
+	if err != nil {
+		return nil, err
+	}
+	if commitHeadPreReadSeam != nil {
+		commitHeadPreReadSeam(folderID)
 	}
 
-	// 3. Create commit record
 	commitID := common.GenerateUUID()
-	nowMs := time.Now().UnixMilli()
-
 	commit := &entity.FileCommit{
 		ID:        commitID,
 		FolderID:  folderID,
@@ -234,11 +231,8 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		AuthorID:  authorID,
 		FileCount: len(changes),
 	}
-
-	if latestCommit != nil {
-		parentID := latestCommit.ID
-		commit.ParentID = &parentID
-	}
+	var treeState map[string]interface{}
+	var nowMs int64
 
 	// All DB operations run inside a single transaction. Each object goes to
 	// the bucket of its File's parent folder, the address every reader uses;
@@ -251,10 +245,25 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		// Authorize the named files against the rows this transaction is about
 		// to write, holding them so a concurrent move cannot relocate a file
 		// between the ancestry check and the update below.
-		targets, err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, treeState)
+		targets, head, tree, err := s.authorizeCommitFiles(ctx, tx, folderID, authorID, changes, preTree)
 		if err != nil {
 			return err
 		}
+		treeState = tree
+		// The commit follows the head committed last under the folder lock,
+		// with a create_time strictly above it, so the next head lookup
+		// (create_time DESC) returns this commit.
+		nowMs = time.Now().UnixMilli()
+		if head != nil {
+			parentID := head.ID
+			commit.ParentID = &parentID
+			if head.CreateTime != nil && *head.CreateTime+1 > nowMs {
+				nowMs = *head.CreateTime + 1
+			}
+		}
+		nowDate := time.UnixMilli(nowMs).Local().Truncate(time.Second)
+		commit.CreateTime, commit.UpdateTime = &nowMs, &nowMs
+		commit.CreateDate, commit.UpdateDate = &nowDate, &nowDate
 
 		// Save commit
 		if err := tx.Create(commit).Error; err != nil {
@@ -369,7 +378,13 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 		if err != nil {
 			return fmt.Errorf("failed to marshal tree state: %w", err)
 		}
-		if err = tx.Model(&entity.FileCommit{}).Where("id = ?", commitID).Update("tree_state", string(treeJSON)).Error; err != nil {
+		// update_* stay the commit's own timestamp (BeforeUpdate keeps
+		// explicit values).
+		if err = tx.Model(&entity.FileCommit{}).Where("id = ?", commitID).Updates(map[string]interface{}{
+			"tree_state":  string(treeJSON),
+			"update_time": nowMs,
+			"update_date": *commit.UpdateDate,
+		}).Error; err != nil {
 			return fmt.Errorf("failed to update tree state: %w", err)
 		}
 		treeStr = string(treeJSON)
@@ -381,9 +396,39 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 	}
 
 	commit.TreeState = &treeStr
-	commit.CreateTime = &nowMs
 
 	return commit, nil
+}
+
+// commitHeadPreReadSeam runs after CreateCommit's discovery read of the head
+// and before its transaction. Tests only.
+var commitHeadPreReadSeam func(folderID string)
+
+// ErrCommitFolderChanged refuses a commit whose delete change names a live
+// File that entered the folder's history after the commit's discovery read:
+// its placement was not locked, so the commit cannot judge it (RC-158). The
+// request can be repeated.
+var ErrCommitFolderChanged = errors.New("the folder changed while this commit was prepared; try again")
+
+// readCommitHead reads a folder's latest commit and its tree, strictly: no
+// commit is (nil, {}); any other read error is returned. Invalid tree JSON
+// resets to an empty tree with a warning.
+func readCommitHead(ctx context.Context, db *gorm.DB, folderID string) (*entity.FileCommit, map[string]interface{}, error) {
+	tree := make(map[string]interface{})
+	head, err := dao.NewFileCommitDAO().GetLatestByFolderID(ctx, db, folderID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, tree, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the latest commit of folder %s: %w", folderID, err)
+	}
+	if head.TreeState != nil {
+		if err := json.Unmarshal([]byte(*head.TreeState), &tree); err != nil {
+			common.Warn("failed to unmarshal previous tree state", zap.Error(err))
+			tree = make(map[string]interface{})
+		}
+	}
+	return head, tree, nil
 }
 
 // authorizeCommitFiles rejects commit changes whose file IDs fall outside the
@@ -406,31 +451,39 @@ func (s *FileCommitService) CreateCommit(ctx context.Context, folderID, authorID
 // files other users committed. The checker reads plainly on tx, so no checker
 // call may come before the last locking read.
 //
-// It returns the locked rows of the targets (every change but delete), by ID.
-func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, treeState map[string]interface{}) (map[string]*entity.File, error) {
+// The delete IDs to walk are chosen from preTree, the tree of CreateCommit's
+// discovery read (RC-158, the fork's phase A): an ID absent from it is never
+// walked, so no ancestor of an ID the commit refuses is locked. After the last
+// locking read the head is read again on tx (the transaction's first plain
+// read, so it sees every commit that held the folder lock before this one);
+// its tree decides the delete rules and is the tree the commit builds on.
+//
+// It returns the locked rows of the targets (every change but delete), by ID,
+// and that head (nil without one) and its tree.
+func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.DB, folderID, authorID string, changes []entity.FileChange, preTree map[string]interface{}) (map[string]*entity.File, *entity.FileCommit, map[string]interface{}, error) {
 	// The checker authorizes the context identity while the commit row
 	// records authorID; both must name the same user.
 	userID := permission.UserIDFromContext(ctx)
 	if strings.TrimSpace(userID) == "" {
-		return nil, permission.ErrUnauthenticated
+		return nil, nil, nil, permission.ErrUnauthenticated
 	}
 	if userID != authorID {
-		return nil, fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
+		return nil, nil, nil, fmt.Errorf("%w: commit author does not match the request identity", permission.ErrPermissionDenied)
 	}
 
 	var folder entity.File
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", folderID).First(&folder).Error; err != nil {
-		return nil, fmt.Errorf("resolve commit folder %s: %w", folderID, err)
+		return nil, nil, nil, fmt.Errorf("resolve commit folder %s: %w", folderID, err)
 	}
 	if folder.Type != FileTypeFolder {
-		return nil, fmt.Errorf("%w: %s is not a folder", permission.ErrResourceNotFound, folderID)
+		return nil, nil, nil, fmt.Errorf("%w: %s is not a folder", permission.ErrResourceNotFound, folderID)
 	}
 
 	operations := make(map[string]string, len(changes))
 	ids := make([]string, 0, len(changes))
 	for _, change := range changes {
 		if change.FileID == "" {
-			return nil, fmt.Errorf("%w: file_id is required", permission.ErrResourceNotFound)
+			return nil, nil, nil, fmt.Errorf("%w: file_id is required", permission.ErrResourceNotFound)
 		}
 		ids = append(ids, change.FileID)
 		operations[change.FileID] = change.Operation
@@ -438,7 +491,7 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 
 	files, err := lockedCommitFiles(tx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("resolve commit files: %w", err)
+		return nil, nil, nil, fmt.Errorf("resolve commit files: %w", err)
 	}
 	existing := make(map[string]*entity.File, len(files))
 	for _, file := range files {
@@ -450,32 +503,56 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 		if operations[id] != "delete" {
 			file, ok := existing[id]
 			if !ok {
-				return nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
+				return nil, nil, nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
 			}
 			scoped[id] = file
 			continue
 		}
-		// A delete change records a tombstone in tree_state and never
-		// writes the file row, so the ID must be one this folder actually
-		// committed before (a file since removed or moved away). An ID
-		// absent from the previous tree never belonged to this history,
-		// whether it still has a live row elsewhere or not.
-		if _, ok := treeState[id]; !ok {
-			return nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
+		// Only a delete ID of the discovery tree is walked; the tree rule
+		// itself is decided on the in-transaction tree below.
+		if _, ok := preTree[id]; !ok {
+			continue
 		}
 		if file, ok := existing[id]; ok {
 			liveDeletes[id] = file
 		}
 	}
-	// One locked walk places the targets and the delete IDs that still have a
-	// row; it is the last locking read before the checker.
+	// One locked walk places the targets and the walked delete IDs that still
+	// have a row; it is the last locking read before the checker.
 	parentOf, err := lockFolderAncestry(tx, folderID, scoped, liveDeletes)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for id := range scoped {
 		if !commitFileInFolder(id, folderID, parentOf) {
-			return nil, fmt.Errorf("%w: file %s is outside folder %s", permission.ErrPermissionDenied, id, folderID)
+			return nil, nil, nil, fmt.Errorf("%w: file %s is outside folder %s", permission.ErrPermissionDenied, id, folderID)
+		}
+	}
+
+	// The head this commit builds on, read strictly on tx right after the
+	// last lock and before the checker's plain reads.
+	head, tree, err := readCommitHead(ctx, tx, folderID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// A delete change records a tombstone in tree_state and never writes the
+	// file row, so the ID must be one this folder actually committed before
+	// (a file since removed or moved away). An ID absent from the tree never
+	// belonged to this history, whether it still has a live row elsewhere or
+	// not. A live ID that entered the tree after the discovery read was not
+	// walked: refused below, after the folder permission.
+	unwalked := make([]string, 0)
+	for _, id := range ids {
+		if operations[id] != "delete" {
+			continue
+		}
+		if _, ok := tree[id]; !ok {
+			return nil, nil, nil, fmt.Errorf("%w: file %s not found in folder %s", permission.ErrPermissionDenied, id, folderID)
+		}
+		if _, walked := liveDeletes[id]; !walked {
+			if _, live := existing[id]; live {
+				unwalked = append(unwalked, id)
+			}
 		}
 	}
 
@@ -488,25 +565,29 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 		Kind: permission.ResourceKindFolder,
 		ID:   folder.ID,
 	}, permission.OperationUpdate); err != nil {
-		return nil, commitPermissionError(err, "folder "+folder.ID)
+		return nil, nil, nil, commitPermissionError(err, "folder "+folder.ID)
 	}
 	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	// A delete of a File that is still in the folder's tree would hide the
 	// live row from GetUncommittedChanges for good: that scan marks every
 	// committed entry as processed and skips tombstones. It is refused here,
 	// after the folder permission (only a caller with Update on the folder
-	// learns that the ID is live) and before any object is written.
+	// learns that the ID is live) and before any object is written. A live ID
+	// that was not walked cannot be placed: the request is repeated.
 	for _, id := range ids {
 		if _, live := liveDeletes[id]; live && commitFileInFolder(id, folderID, parentOf) {
-			return nil, fmt.Errorf("%w: %s", ErrDeleteLiveFile, id)
+			return nil, nil, nil, fmt.Errorf("%w: %s", ErrDeleteLiveFile, id)
 		}
 	}
-	if err := s.checkCommitRenames(ctx, tx, changes, scoped); err != nil {
-		return nil, err
+	if len(unwalked) > 0 {
+		return nil, nil, nil, fmt.Errorf("%w: delete of %s", ErrCommitFolderChanged, unwalked[0])
 	}
-	return scoped, nil
+	if err := s.checkCommitRenames(ctx, tx, changes, scoped); err != nil {
+		return nil, nil, nil, err
+	}
+	return scoped, head, tree, nil
 }
 
 // checkCommitRenames refuses a rename whose name collides, ignoring case,

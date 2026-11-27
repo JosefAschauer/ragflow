@@ -1,0 +1,656 @@
+Grants for goit_20261127090344_727344@%
+GRANT PROCESS ON *.* TO `goit_20261127090344_727344`@`%`
+GRANT ALL PRIVILEGES ON `goit\\_20261127090344\\_727344`.* TO `goit_20261127090344_727344`@`%`
+GRANT SELECT ON `performance_schema`.`data_lock_waits` TO `goit_20261127090344_727344`@`%`
+GRANT SELECT ON `performance_schema`.`data_locks` TO `goit_20261127090344_727344`@`%`
+GRANT SELECT ON `performance_schema`.`metadata_locks` TO `goit_20261127090344_727344`@`%`
+lab mysql: database goit_20261127090344_727344 at 172.20.0.5 on ragflow-go-lab_qdrant-go-private
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestBootstrapIdentityFromEnv
+--- PASS: TestBootstrapIdentityFromEnv (0.06s)
+=== RUN   TestBootstrapRefusesBlankIdentity
+=== RUN   TestBootstrapRefusesBlankIdentity/empty_email
+=== RUN   TestBootstrapRefusesBlankIdentity/whitespace_email
+=== RUN   TestBootstrapRefusesBlankIdentity/empty_nickname
+=== RUN   TestBootstrapRefusesBlankIdentity/whitespace_nickname
+--- PASS: TestBootstrapRefusesBlankIdentity (0.02s)
+    --- PASS: TestBootstrapRefusesBlankIdentity/empty_email (0.00s)
+    --- PASS: TestBootstrapRefusesBlankIdentity/whitespace_email (0.00s)
+    --- PASS: TestBootstrapRefusesBlankIdentity/empty_nickname (0.00s)
+    --- PASS: TestBootstrapRefusesBlankIdentity/whitespace_nickname (0.00s)
+=== RUN   TestBootstrapPasswordPrecedence
+=== RUN   TestBootstrapPasswordPrecedence/admin_first
+=== RUN   TestBootstrapPasswordPrecedence/superuser_when_admin_unset
+=== RUN   TestBootstrapPasswordPrecedence/empty_admin_falls_through
+=== RUN   TestBootstrapPasswordPrecedence/raw_whitespace_kept
+=== RUN   TestBootstrapPasswordPrecedence/whitespace-only_kept
+--- PASS: TestBootstrapPasswordPrecedence (1.03s)
+    --- PASS: TestBootstrapPasswordPrecedence/admin_first (0.21s)
+    --- PASS: TestBootstrapPasswordPrecedence/superuser_when_admin_unset (0.21s)
+    --- PASS: TestBootstrapPasswordPrecedence/empty_admin_falls_through (0.20s)
+    --- PASS: TestBootstrapPasswordPrecedence/raw_whitespace_kept (0.21s)
+    --- PASS: TestBootstrapPasswordPrecedence/whitespace-only_kept (0.20s)
+=== RUN   TestBootstrapGeneratesARandomPasswordFile
+--- PASS: TestBootstrapGeneratesARandomPasswordFile (0.17s)
+=== RUN   TestBootstrapRandomPasswordIsTokenURLSafe18
+--- PASS: TestBootstrapRandomPasswordIsTokenURLSafe18 (0.00s)
+=== RUN   TestBootstrapPasswordFileLocation
+=== RUN   TestBootstrapPasswordFileLocation/RAG_PROJECT_BASE_before_RAG_DEPLOY_BASE
+=== RUN   TestBootstrapPasswordFileLocation/RAG_DEPLOY_BASE
+=== RUN   TestBootstrapPasswordFileLocation/working_directory
+--- PASS: TestBootstrapPasswordFileLocation (0.01s)
+    --- PASS: TestBootstrapPasswordFileLocation/RAG_PROJECT_BASE_before_RAG_DEPLOY_BASE (0.00s)
+    --- PASS: TestBootstrapPasswordFileLocation/RAG_DEPLOY_BASE (0.00s)
+    --- PASS: TestBootstrapPasswordFileLocation/working_directory (0.00s)
+=== RUN   TestBootstrapPasswordFileWriteFailureRefusesTheAdmin
+--- PASS: TestBootstrapPasswordFileWriteFailureRefusesTheAdmin (0.06s)
+=== RUN   TestBootstrapNeedsInitSuperuserToCreate
+--- PASS: TestBootstrapNeedsInitSuperuserToCreate (0.00s)
+=== RUN   TestBootstrapRefusesWhenNoSuperuserIsActive
+--- PASS: TestBootstrapRefusesWhenNoSuperuserIsActive (0.00s)
+=== RUN   TestBootstrapBackfillsTheConfiguredAdminsTenant
+--- PASS: TestBootstrapBackfillsTheConfiguredAdminsTenant (0.00s)
+=== RUN   TestBootstrapKeepsAnExistingTenant
+--- PASS: TestBootstrapKeepsAnExistingTenant (0.00s)
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C2_nothing
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C5_everything
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C7_owner_membership_disabled
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C8_another_user's_membership_of_the_admin's_tenant
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C9_the_admin's_membership_of_another_tenant
+=== RUN   TestBootstrapRepairsTheAdminsOwnerMembership/C4_another_role_only
+--- PASS: TestBootstrapRepairsTheAdminsOwnerMembership (0.03s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C2_nothing (0.00s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C5_everything (0.00s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C7_owner_membership_disabled (0.00s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C8_another_user's_membership_of_the_admin's_tenant (0.00s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C9_the_admin's_membership_of_another_tenant (0.00s)
+    --- PASS: TestBootstrapRepairsTheAdminsOwnerMembership/C4_another_role_only (0.00s)
+=== RUN   TestBootstrapRefusesAConfiguredEmailNoSuperuserHas
+=== RUN   TestBootstrapRefusesAConfiguredEmailNoSuperuserHas/valid_row
+=== RUN   TestBootstrapRefusesAConfiguredEmailNoSuperuserHas/deleted_row
+--- PASS: TestBootstrapRefusesAConfiguredEmailNoSuperuserHas (0.01s)
+    --- PASS: TestBootstrapRefusesAConfiguredEmailNoSuperuserHas/valid_row (0.00s)
+    --- PASS: TestBootstrapRefusesAConfiguredEmailNoSuperuserHas/deleted_row (0.00s)
+=== RUN   TestBootstrapCreatedMembershipHasAnID
+--- PASS: TestBootstrapCreatedMembershipHasAnID (0.06s)
+=== RUN   TestBootstrapPasswordFileReplacesWhatThePathNames
+=== RUN   TestBootstrapPasswordFileReplacesWhatThePathNames/symlink_to_an_existing_file
+=== RUN   TestBootstrapPasswordFileReplacesWhatThePathNames/dangling_symlink
+=== RUN   TestBootstrapPasswordFileReplacesWhatThePathNames/existing_0644_file
+--- PASS: TestBootstrapPasswordFileReplacesWhatThePathNames (0.33s)
+    --- PASS: TestBootstrapPasswordFileReplacesWhatThePathNames/symlink_to_an_existing_file (0.12s)
+    --- PASS: TestBootstrapPasswordFileReplacesWhatThePathNames/dangling_symlink (0.11s)
+    --- PASS: TestBootstrapPasswordFileReplacesWhatThePathNames/existing_0644_file (0.10s)
+=== RUN   TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile
+--- PASS: TestBootstrapPasswordFileFailedReplaceLeavesNoTemporaryFile (0.06s)
+=== RUN   TestBootstrapPasswordFileSyncsItsDirectory
+=== RUN   TestBootstrapPasswordFileSyncsItsDirectory/existing_logs_directory
+=== RUN   TestBootstrapPasswordFileSyncsItsDirectory/created_logs_directory
+=== RUN   TestBootstrapPasswordFileSyncsItsDirectory/failed_directory_sync
+--- PASS: TestBootstrapPasswordFileSyncsItsDirectory (0.17s)
+    --- PASS: TestBootstrapPasswordFileSyncsItsDirectory/existing_logs_directory (0.06s)
+    --- PASS: TestBootstrapPasswordFileSyncsItsDirectory/created_logs_directory (0.05s)
+    --- PASS: TestBootstrapPasswordFileSyncsItsDirectory/failed_directory_sync (0.06s)
+=== RUN   TestBootstrapTenantFailureLeavesNoSuperuser
+=== RUN   TestBootstrapTenantFailureLeavesNoSuperuser/tenant
+=== RUN   TestBootstrapTenantFailureLeavesNoSuperuser/membership
+--- PASS: TestBootstrapTenantFailureLeavesNoSuperuser (0.32s)
+    --- PASS: TestBootstrapTenantFailureLeavesNoSuperuser/tenant (0.16s)
+    --- PASS: TestBootstrapTenantFailureLeavesNoSuperuser/membership (0.16s)
+=== RUN   TestBootstrapBackfillFailureLeavesNoTenant
+--- PASS: TestBootstrapBackfillFailureLeavesNoTenant (0.01s)
+=== RUN   TestBootstrapRefusesOnATenantLookupError
+--- PASS: TestBootstrapRefusesOnATenantLookupError (0.00s)
+=== RUN   TestBootstrapPasswordComesFromCryptoRand
+--- PASS: TestBootstrapPasswordComesFromCryptoRand (0.00s)
+=== RUN   TestAdminEnvironmentsListTheSuperuserEmailButNoPassword
+=== RUN   TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/unset
+=== RUN   TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/raw
+=== RUN   TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/empty
+--- PASS: TestAdminEnvironmentsListTheSuperuserEmailButNoPassword (0.01s)
+    --- PASS: TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/unset (0.00s)
+    --- PASS: TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/raw (0.00s)
+    --- PASS: TestAdminEnvironmentsListTheSuperuserEmailButNoPassword/empty (0.00s)
+=== RUN   TestBootstrapRefusedInsertLeavesNoSuperuser
+=== RUN   TestBootstrapRefusedInsertLeavesNoSuperuser/tenant
+=== RUN   TestBootstrapRefusedInsertLeavesNoSuperuser/user_tenant
+--- PASS: TestBootstrapRefusedInsertLeavesNoSuperuser (0.12s)
+    --- PASS: TestBootstrapRefusedInsertLeavesNoSuperuser/tenant (0.06s)
+    --- PASS: TestBootstrapRefusedInsertLeavesNoSuperuser/user_tenant (0.06s)
+=== RUN   TestBootstrapRefusesOnAMembershipLookupError
+--- PASS: TestBootstrapRefusesOnAMembershipLookupError (0.01s)
+=== RUN   TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds
+=== RUN   TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/bootstrap_tenant=false
+=== RUN   TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/bootstrap_tenant=true
+=== RUN   TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/CreateUser
+--- PASS: TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds (0.07s)
+    --- PASS: TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/bootstrap_tenant=false (0.00s)
+    --- PASS: TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/bootstrap_tenant=true (0.00s)
+    --- PASS: TestAdminWritersLeaveTheOwnerRowTheDefaultsReaderFinds/CreateUser (0.06s)
+=== RUN   TestDeleteUserOffForkModeTouchesNoForkTable
+--- PASS: TestDeleteUserOffForkModeTouchesNoForkTable (0.04s)
+=== RUN   TestPullMessageFromQueueInitializesSharedConsumer
+--- PASS: TestPullMessageFromQueueInitializesSharedConsumer (0.01s)
+=== RUN   TestPullMessageFromQueueRejectsOutOfRangeMessageCount
+=== RUN   TestPullMessageFromQueueRejectsOutOfRangeMessageCount/negative
+=== RUN   TestPullMessageFromQueueRejectsOutOfRangeMessageCount/zero
+=== RUN   TestPullMessageFromQueueRejectsOutOfRangeMessageCount/above_limit
+--- PASS: TestPullMessageFromQueueRejectsOutOfRangeMessageCount (0.00s)
+    --- PASS: TestPullMessageFromQueueRejectsOutOfRangeMessageCount/negative (0.00s)
+    --- PASS: TestPullMessageFromQueueRejectsOutOfRangeMessageCount/zero (0.00s)
+    --- PASS: TestPullMessageFromQueueRejectsOutOfRangeMessageCount/above_limit (0.00s)
+=== RUN   TestSetVariableFlattensNativeJSONScalars
+=== RUN   TestSetVariableFlattensNativeJSONScalars/sso_enable_sends_true
+=== RUN   TestSetVariableFlattensNativeJSONScalars/sso_disable_sends_false
+=== RUN   TestSetVariableFlattensNativeJSONScalars/number_keeps_its_literal
+=== RUN   TestSetVariableFlattensNativeJSONScalars/string_passes_through
+=== RUN   TestSetVariableFlattensNativeJSONScalars/empty_string_is_a_value,_not_a_missing_field
+=== RUN   TestSetVariableFlattensNativeJSONScalars/json_object_keeps_its_encoding
+--- PASS: TestSetVariableFlattensNativeJSONScalars (0.01s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/sso_enable_sends_true (0.00s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/sso_disable_sends_false (0.00s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/number_keeps_its_literal (0.00s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/string_passes_through (0.00s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/empty_string_is_a_value,_not_a_missing_field (0.00s)
+    --- PASS: TestSetVariableFlattensNativeJSONScalars/json_object_keeps_its_encoding (0.00s)
+=== RUN   TestSetVariableUpdatesExistingSetting
+--- PASS: TestSetVariableUpdatesExistingSetting (0.00s)
+=== RUN   TestSetVariableRejectsUnusableRequests
+=== RUN   TestSetVariableRejectsUnusableRequests/missing_value
+=== RUN   TestSetVariableRejectsUnusableRequests/explicit_null_value
+=== RUN   TestSetVariableRejectsUnusableRequests/missing_name
+=== RUN   TestSetVariableRejectsUnusableRequests/empty_name
+=== RUN   TestSetVariableRejectsUnusableRequests/bool-typed_setting_rejects_non_bool
+=== RUN   TestSetVariableRejectsUnusableRequests/zero_is_kept,_not_treated_as_missing
+--- PASS: TestSetVariableRejectsUnusableRequests (0.01s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/missing_value (0.00s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/explicit_null_value (0.00s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/missing_name (0.00s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/empty_name (0.00s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/bool-typed_setting_rejects_non_bool (0.00s)
+    --- PASS: TestSetVariableRejectsUnusableRequests/zero_is_kept,_not_treated_as_missing (0.00s)
+=== RUN   TestSetVariableRejectsMalformedBody
+--- PASS: TestSetVariableRejectsMalformedBody (0.00s)
+=== RUN   TestAdminListHandlersRejectOversizedPagination
+=== RUN   TestAdminListHandlersRejectOversizedPagination/users
+=== RUN   TestAdminListHandlersRejectOversizedPagination/models
+--- PASS: TestAdminListHandlersRejectOversizedPagination (0.00s)
+    --- PASS: TestAdminListHandlersRejectOversizedPagination/users (0.00s)
+    --- PASS: TestAdminListHandlersRejectOversizedPagination/models (0.00s)
+=== RUN   TestValidateSystemSettingValue
+=== RUN   TestValidateSystemSettingValue/string_accepts_arbitrary_text
+=== RUN   TestValidateSystemSettingValue/integer_accepts_digits
+=== RUN   TestValidateSystemSettingValue/integer_rejects_text
+=== RUN   TestValidateSystemSettingValue/bool_accepts_true
+=== RUN   TestValidateSystemSettingValue/bool_accepts_false
+=== RUN   TestValidateSystemSettingValue/bool_rejects_non_bool
+=== RUN   TestValidateSystemSettingValue/json_accepts_object
+=== RUN   TestValidateSystemSettingValue/json_rejects_invalid
+=== RUN   TestValidateSystemSettingValue/unknown_type_rejects
+--- PASS: TestValidateSystemSettingValue (0.00s)
+    --- PASS: TestValidateSystemSettingValue/string_accepts_arbitrary_text (0.00s)
+    --- PASS: TestValidateSystemSettingValue/integer_accepts_digits (0.00s)
+    --- PASS: TestValidateSystemSettingValue/integer_rejects_text (0.00s)
+    --- PASS: TestValidateSystemSettingValue/bool_accepts_true (0.00s)
+    --- PASS: TestValidateSystemSettingValue/bool_accepts_false (0.00s)
+    --- PASS: TestValidateSystemSettingValue/bool_rejects_non_bool (0.00s)
+    --- PASS: TestValidateSystemSettingValue/json_accepts_object (0.00s)
+    --- PASS: TestValidateSystemSettingValue/json_rejects_invalid (0.00s)
+    --- PASS: TestValidateSystemSettingValue/unknown_type_rejects (0.00s)
+=== RUN   TestInferSystemSettingDataType
+--- PASS: TestInferSystemSettingDataType (0.00s)
+=== RUN   TestCommitAdmissionDuringUserDeleteOnMySQL
+=== RUN   TestCommitAdmissionDuringUserDeleteOnMySQL/commit_first
+=== RUN   TestCommitAdmissionDuringUserDeleteOnMySQL/delete_first
+--- PASS: TestCommitAdmissionDuringUserDeleteOnMySQL (1.81s)
+    --- PASS: TestCommitAdmissionDuringUserDeleteOnMySQL/commit_first (0.80s)
+    --- PASS: TestCommitAdmissionDuringUserDeleteOnMySQL/delete_first (1.01s)
+=== RUN   TestDeleteUserKeepsAFileASurvivingDocumentMaps
+--- PASS: TestDeleteUserKeepsAFileASurvivingDocumentMaps (0.04s)
+=== RUN   TestDeleteUserRemovesAFileOnlyItsOwnDocumentMaps
+--- PASS: TestDeleteUserRemovesAFileOnlyItsOwnDocumentMaps (0.04s)
+=== RUN   TestDeleteUserRemovesItsDocumentsMappingOfAKeptFile
+--- PASS: TestDeleteUserRemovesItsDocumentsMappingOfAKeptFile (0.04s)
+=== RUN   TestDeleteUserIgnoresAnotherUsersDocumentInADeletingDataset
+--- PASS: TestDeleteUserIgnoresAnotherUsersDocumentInADeletingDataset (0.04s)
+=== RUN   TestDeleteUserIgnoresADanglingMapping
+--- PASS: TestDeleteUserIgnoresADanglingMapping (0.04s)
+=== RUN   TestDeleteUserKeepsALegacyDatasetFileASurvivorMaps
+--- PASS: TestDeleteUserKeepsALegacyDatasetFileASurvivorMaps (0.04s)
+=== RUN   TestDeleteUserKeepsTheFolderBucketOfAKeptFile
+--- PASS: TestDeleteUserKeepsTheFolderBucketOfAKeptFile (0.04s)
+=== RUN   TestDeleteUserFailsWhenTheKeptSetCannotBeRead
+--- PASS: TestDeleteUserFailsWhenTheKeptSetCannotBeRead (0.04s)
+=== RUN   TestDeleteUserFailsWhenTheTransactionKeptSetCannotBeRead
+--- PASS: TestDeleteUserFailsWhenTheTransactionKeptSetCannotBeRead (0.04s)
+=== RUN   TestDeleteUserKeepsTheRowOfAFileLinkedDuringTheDelete
+--- PASS: TestDeleteUserKeepsTheRowOfAFileLinkedDuringTheDelete (0.04s)
+=== RUN   TestDeleteUserKeepsTheRowOfAFileWhoseLinkWentDuringTheDelete
+--- PASS: TestDeleteUserKeepsTheRowOfAFileWhoseLinkWentDuringTheDelete (0.04s)
+=== RUN   TestDeleteUserReportsTheKeptFiles
+--- PASS: TestDeleteUserReportsTheKeptFiles (0.04s)
+=== RUN   TestDeleteUserRemovesCommitsOfAKeptFile
+--- PASS: TestDeleteUserRemovesCommitsOfAKeptFile (0.04s)
+=== RUN   TestDeleteUserKeepsAnObjectAKeptFileShares
+--- PASS: TestDeleteUserKeepsAnObjectAKeptFileShares (0.04s)
+=== RUN   TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames
+--- PASS: TestDeleteUserKeepsAnObjectAFileOutsideTheDeleteNames (0.04s)
+=== RUN   TestDeleteUserKeepsAnObjectOfAnotherUsersFolder
+--- PASS: TestDeleteUserKeepsAnObjectOfAnotherUsersFolder (0.04s)
+=== RUN   TestDeleteUserKeepsAnObjectARemainingDocumentNames
+--- PASS: TestDeleteUserKeepsAnObjectARemainingDocumentNames (0.04s)
+=== RUN   TestDeleteUserKeepsTheObjectWhenTheKeyLookupFails
+--- PASS: TestDeleteUserKeepsTheObjectWhenTheKeyLookupFails (0.04s)
+=== RUN   TestDeleteUserRowsFollowTheLockOrder
+--- PASS: TestDeleteUserRowsFollowTheLockOrder (0.04s)
+=== RUN   TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL
+    user_delete_mysql_integration_test.go:87: needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only
+--- SKIP: TestRunCreationRacingUserDeleteDoesNotDeadlockOnMySQL (0.00s)
+=== RUN   TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL
+    user_delete_mysql_integration_test.go:215: needs CREATE DATABASE on the server and SELECT on performance_schema; FORKQUERY_TEST_MYSQL_DB grants one database only
+--- SKIP: TestConcurrentUserDeletesRetryAGapDeadlockOnMySQL (0.00s)
+=== RUN   TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames
+=== RUN   TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/new
+=== RUN   TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/old
+--- PASS: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames (0.08s)
+    --- PASS: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/new (0.04s)
+    --- PASS: TestDeleteUserKeepsAnObjectAnotherAuthorsHistoryNames/old (0.04s)
+=== RUN   TestDeleteUserReleasesAnObjectOnlyItsRowsNamed
+--- PASS: TestDeleteUserReleasesAnObjectOnlyItsRowsNamed (0.04s)
+=== RUN   TestDeleteUserReleasesTheHistoryObjectsOfItsFolders
+--- PASS: TestDeleteUserReleasesTheHistoryObjectsOfItsFolders (0.04s)
+=== RUN   TestDeleteUserLeavesTheSameKeyInAnotherBucket
+--- PASS: TestDeleteUserLeavesTheSameKeyInAnotherBucket (0.04s)
+=== RUN   TestDeleteUserRemovesNoFileObjectWhenTheRowsStay
+--- PASS: TestDeleteUserRemovesNoFileObjectWhenTheRowsStay (0.26s)
+=== RUN   TestDeleteUserReportsARetainedObject
+--- PASS: TestDeleteUserReportsARetainedObject (0.04s)
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/member_RUNNING_in_the_transaction
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/member_RUNNING_in_the_pre-check
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/member_STOPPING_in_the_transaction
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/member_STOPPING_in_the_pre-check
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/own_document_RUNNING_in_the_transaction
+=== RUN   TestDeleteUserRefusesWhileAMemberParseIsRunning/own_document_RUNNING_in_the_pre-check
+--- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning (0.23s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/member_RUNNING_in_the_transaction (0.04s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/member_RUNNING_in_the_pre-check (0.04s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/member_STOPPING_in_the_transaction (0.04s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/member_STOPPING_in_the_pre-check (0.04s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/own_document_RUNNING_in_the_transaction (0.04s)
+    --- PASS: TestDeleteUserRefusesWhileAMemberParseIsRunning/own_document_RUNNING_in_the_pre-check (0.04s)
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/COMPLETED
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/CREATED
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/SCHEDULED
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/STOPPED
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/CREATED_with_ranges
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/SCHEDULED_with_ranges
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/STOPPED_with_ranges
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges_on_the_own_document
+=== RUN   TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges_in_a_deleted_dataset
+--- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks (0.42s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/COMPLETED (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/CREATED (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/SCHEDULED (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/STOPPED (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/CREATED_with_ranges (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/SCHEDULED_with_ranges (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/STOPPED_with_ranges (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges_on_the_own_document (0.04s)
+    --- PASS: TestDeleteUserDeletesQueuedAndTerminalMemberTasks/FAILED_with_ranges_in_a_deleted_dataset (0.04s)
+=== RUN   TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence
+--- PASS: TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence (0.04s)
+=== RUN   TestDeleteUserLocksRowsInIdOrder
+--- PASS: TestDeleteUserLocksRowsInIdOrder (0.04s)
+=== RUN   TestDeleteUserRetriesTheTransactionOnALockConflict
+=== RUN   TestDeleteUserRetriesTheTransactionOnALockConflict/a_deadlock_once
+=== RUN   TestDeleteUserRetriesTheTransactionOnALockConflict/a_lock_wait_timeout_once
+=== RUN   TestDeleteUserRetriesTheTransactionOnALockConflict/a_deadlock_every_time
+=== RUN   TestDeleteUserRetriesTheTransactionOnALockConflict/another_MySQL_error
+--- PASS: TestDeleteUserRetriesTheTransactionOnALockConflict (0.46s)
+    --- PASS: TestDeleteUserRetriesTheTransactionOnALockConflict/a_deadlock_once (0.10s)
+    --- PASS: TestDeleteUserRetriesTheTransactionOnALockConflict/a_lock_wait_timeout_once (0.11s)
+    --- PASS: TestDeleteUserRetriesTheTransactionOnALockConflict/a_deadlock_every_time (0.21s)
+    --- PASS: TestDeleteUserRetriesTheTransactionOnALockConflict/another_MySQL_error (0.04s)
+=== RUN   TestDeleteUserDropsBeforeTheProfileRowGoes
+--- PASS: TestDeleteUserDropsBeforeTheProfileRowGoes (0.04s)
+=== RUN   TestDeleteUserDropsOtherTenantDatasetsPerDataset
+--- PASS: TestDeleteUserDropsOtherTenantDatasetsPerDataset (0.04s)
+=== RUN   TestDeleteUserDropsUpstreamStoresAgainAfterTheCommit
+--- PASS: TestDeleteUserDropsUpstreamStoresAgainAfterTheCommit (0.04s)
+=== RUN   TestDeleteUserPostCommitDropFailureIsLogged
+--- PASS: TestDeleteUserPostCommitDropFailureIsLogged (0.04s)
+=== RUN   TestDeleteUserRemovesOwnedDataAndJoinedDocuments
+--- PASS: TestDeleteUserRemovesOwnedDataAndJoinedDocuments (0.04s)
+=== RUN   TestDeleteUserKeepsUserWhenExternalCleanupFails
+--- PASS: TestDeleteUserKeepsUserWhenExternalCleanupFails (0.04s)
+=== RUN   TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails
+--- PASS: TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails (0.04s)
+=== RUN   TestDeleteUserContinuesWhenStorageItemsAreMissing
+--- PASS: TestDeleteUserContinuesWhenStorageItemsAreMissing (0.04s)
+=== RUN   TestDeleteUserStopsOnStorageCheckError
+--- PASS: TestDeleteUserStopsOnStorageCheckError (0.04s)
+=== RUN   TestDeleteUserRollsBackDatabaseCleanup
+--- PASS: TestDeleteUserRollsBackDatabaseCleanup (0.04s)
+=== RUN   TestDeleteUserOnQdrantDropsPerDataset
+--- PASS: TestDeleteUserOnQdrantDropsPerDataset (0.04s)
+=== RUN   TestDeleteUserDropsOwnedDatasetVision
+--- PASS: TestDeleteUserDropsOwnedDatasetVision (0.04s)
+=== RUN   TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage
+--- PASS: TestDeleteUserOnQdrantRefusesMemoriesBeforeTouchingStorage (0.04s)
+=== RUN   TestDeleteUserPurgesForkDocumentOutput
+--- PASS: TestDeleteUserPurgesForkDocumentOutput (0.04s)
+=== RUN   TestDeleteUserRemovesTheDeletedDatasetsVisualGraph
+--- PASS: TestDeleteUserRemovesTheDeletedDatasetsVisualGraph (0.04s)
+=== RUN   TestDeleteUserMarksSurvivingDatasetsDue
+=== RUN   TestDeleteUserMarksSurvivingDatasetsDue/P24
+=== RUN   TestDeleteUserMarksSurvivingDatasetsDue/the_deleted_task_rows_are_locked_before_their_statuses_are_read
+=== RUN   TestDeleteUserMarksSurvivingDatasetsDue/a_failed_marker_write_rolls_the_delete_back
+--- PASS: TestDeleteUserMarksSurvivingDatasetsDue (0.11s)
+    --- PASS: TestDeleteUserMarksSurvivingDatasetsDue/P24 (0.04s)
+    --- PASS: TestDeleteUserMarksSurvivingDatasetsDue/the_deleted_task_rows_are_locked_before_their_statuses_are_read (0.04s)
+    --- PASS: TestDeleteUserMarksSurvivingDatasetsDue/a_failed_marker_write_rolls_the_delete_back (0.04s)
+=== RUN   TestLockDeletedTasksLocksOnMySQL
+--- PASS: TestLockDeletedTasksLocksOnMySQL (0.00s)
+=== RUN   TestListUsersReturnsTotalForEachPage
+=== RUN   TestListUsersReturnsTotalForEachPage/#00
+=== RUN   TestListUsersReturnsTotalForEachPage/?page=1&page_size=10
+=== RUN   TestListUsersReturnsTotalForEachPage/?page=2&page_size=10
+=== RUN   TestListUsersReturnsTotalForEachPage/?page=3&page_size=10
+--- PASS: TestListUsersReturnsTotalForEachPage (0.00s)
+    --- PASS: TestListUsersReturnsTotalForEachPage/#00 (0.00s)
+    --- PASS: TestListUsersReturnsTotalForEachPage/?page=1&page_size=10 (0.00s)
+    --- PASS: TestListUsersReturnsTotalForEachPage/?page=2&page_size=10 (0.00s)
+    --- PASS: TestListUsersReturnsTotalForEachPage/?page=3&page_size=10 (0.00s)
+=== RUN   TestListUsersQueryParameters
+=== RUN   TestListUsersQueryParameters/?keyword=USER&status=active&order=create_time&sort=asc
+=== RUN   TestListUsersQueryParameters/?keyword=missing
+=== RUN   TestListUsersQueryParameters/?status=unknown
+=== RUN   TestListUsersQueryParameters/?order=password
+=== RUN   TestListUsersQueryParameters/?order=email
+=== RUN   TestListUsersQueryParameters/?order=nickname
+=== RUN   TestListUsersQueryParameters/?order=is_active
+=== RUN   TestListUsersQueryParameters/?order=is_superuser
+=== RUN   TestListUsersQueryParameters/?order=id
+=== RUN   TestListUsersQueryParameters/?order=create_date
+=== RUN   TestListUsersQueryParameters/?sort=unknown
+=== RUN   TestListUsersQueryParameters/?top=5&page=1
+=== RUN   TestListUsersQueryParameters/?top=5&page_size=10
+=== RUN   TestListUsersQueryParameters/?top=5&page=
+=== RUN   TestListUsersQueryParameters/?top=0
+=== RUN   TestListUsersQueryParameters/?page=0
+=== RUN   TestListUsersQueryParameters/?page_size=0
+=== RUN   TestListUsersQueryParameters/?page=9223372036854775807&page_size=10
+=== RUN   TestListUsersQueryParameters/?page=4611686018427387905&page_size=4
+=== RUN   TestListUsersQueryParameters/?page=4611686018427387906&page_size=4
+=== RUN   TestListUsersQueryParameters/?status=inactive
+--- PASS: TestListUsersQueryParameters (0.00s)
+    --- PASS: TestListUsersQueryParameters/?keyword=USER&status=active&order=create_time&sort=asc (0.00s)
+    --- PASS: TestListUsersQueryParameters/?keyword=missing (0.00s)
+    --- PASS: TestListUsersQueryParameters/?status=unknown (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=password (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=email (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=nickname (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=is_active (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=is_superuser (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=id (0.00s)
+    --- PASS: TestListUsersQueryParameters/?order=create_date (0.00s)
+    --- PASS: TestListUsersQueryParameters/?sort=unknown (0.00s)
+    --- PASS: TestListUsersQueryParameters/?top=5&page=1 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?top=5&page_size=10 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?top=5&page= (0.00s)
+    --- PASS: TestListUsersQueryParameters/?top=0 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?page=0 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?page_size=0 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?page=9223372036854775807&page_size=10 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?page=4611686018427387905&page_size=4 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?page=4611686018427387906&page_size=4 (0.00s)
+    --- PASS: TestListUsersQueryParameters/?status=inactive (0.00s)
+=== RUN   TestListUsersAcceptsSharedClientParameters
+=== RUN   TestListUsersAcceptsSharedClientParameters/?keyword=User&status=active&role=Reader&plan=Pro&quota=0&days=30&order=create_time&sort=asc&page=1&page_size=1
+=== RUN   TestListUsersAcceptsSharedClientParameters/?keyword=User&status=active&role=Reader&plan=Pro&quota=80&days=30&order=create_time&sort=asc
+=== RUN   TestListUsersAcceptsSharedClientParameters/?keyword=missing&role=Reader&plan=Pro&quota=0
+=== RUN   TestListUsersAcceptsSharedClientParameters/?status=inactive&plan=Pro&days=30
+--- PASS: TestListUsersAcceptsSharedClientParameters (0.00s)
+    --- PASS: TestListUsersAcceptsSharedClientParameters/?keyword=User&status=active&role=Reader&plan=Pro&quota=0&days=30&order=create_time&sort=asc&page=1&page_size=1 (0.00s)
+    --- PASS: TestListUsersAcceptsSharedClientParameters/?keyword=User&status=active&role=Reader&plan=Pro&quota=80&days=30&order=create_time&sort=asc (0.00s)
+    --- PASS: TestListUsersAcceptsSharedClientParameters/?keyword=missing&role=Reader&plan=Pro&quota=0 (0.00s)
+    --- PASS: TestListUsersAcceptsSharedClientParameters/?status=inactive&plan=Pro&days=30 (0.00s)
+=== RUN   TestListUsersWithoutPaginationReturnsEveryUser
+--- PASS: TestListUsersWithoutPaginationReturnsEveryUser (0.00s)
+=== RUN   TestListUsersWithPageOnlyPreservesPagination
+--- PASS: TestListUsersWithPageOnlyPreservesPagination (0.01s)
+=== RUN   TestListUsersWithExplicitPagination
+--- PASS: TestListUsersWithExplicitPagination (0.00s)
+=== RUN   TestGetUserReturnsDetailList
+--- PASS: TestGetUserReturnsDetailList (0.00s)
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/status
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/direction
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/direction_injection
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/field_injection
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/email
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/nickname
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/is_active
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/is_superuser
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/id
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/create_date
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/role
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/plan
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/storage
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/documents
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/index
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/zero_page
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/negative_page
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/negative_page_size
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_negative
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_zero
+=== RUN   TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_positive
+--- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/status (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/direction (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/direction_injection (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/field_injection (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/email (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/nickname (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/is_active (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/is_superuser (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/id (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/create_date (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/role (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/plan (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/storage (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/documents (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/index (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/zero_page (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/negative_page (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/negative_page_size (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_negative (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_zero (0.00s)
+    --- PASS: TestListUsersRejectsInvalidQueryBeforeDatabaseAccess/offset_overflow_to_positive (0.00s)
+=== RUN   TestParseUserListOptionsPaginationBounds
+=== RUN   TestParseUserListOptionsPaginationBounds/normal_page
+=== RUN   TestParseUserListOptionsPaginationBounds/maximum_page_with_unit_size
+=== RUN   TestParseUserListOptionsPaginationBounds/maximum_page_size_on_first_page
+=== RUN   TestParseUserListOptionsPaginationBounds/maximum_valid_offset
+--- PASS: TestParseUserListOptionsPaginationBounds (0.00s)
+    --- PASS: TestParseUserListOptionsPaginationBounds/normal_page (0.00s)
+    --- PASS: TestParseUserListOptionsPaginationBounds/maximum_page_with_unit_size (0.00s)
+    --- PASS: TestParseUserListOptionsPaginationBounds/maximum_page_size_on_first_page (0.00s)
+    --- PASS: TestParseUserListOptionsPaginationBounds/maximum_valid_offset (0.00s)
+=== RUN   TestParseUserListOptionsUnpagedReturnsEveryUser
+--- PASS: TestParseUserListOptionsUnpagedReturnsEveryUser (0.00s)
+=== RUN   TestListUsersFiltersAndOrdering
+=== RUN   TestListUsersFiltersAndOrdering/defaults
+=== RUN   TestListUsersFiltersAndOrdering/blank_defaults
+=== RUN   TestListUsersFiltersAndOrdering/keyword_normalization
+=== RUN   TestListUsersFiltersAndOrdering/active
+=== RUN   TestListUsersFiltersAndOrdering/inactive
+=== RUN   TestListUsersFiltersAndOrdering/combined_normalization
+=== RUN   TestListUsersFiltersAndOrdering/ascending_creation_time
+=== RUN   TestListUsersFiltersAndOrdering/normalized_creation_time
+=== RUN   TestListUsersFiltersAndOrdering/ascending_last_login
+=== RUN   TestListUsersFiltersAndOrdering/descending_last_login
+=== RUN   TestListUsersFiltersAndOrdering/filtered_page
+=== RUN   TestListUsersFiltersAndOrdering/no_matches
+--- PASS: TestListUsersFiltersAndOrdering (0.01s)
+    --- PASS: TestListUsersFiltersAndOrdering/defaults (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/blank_defaults (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/keyword_normalization (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/active (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/inactive (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/combined_normalization (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/ascending_creation_time (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/normalized_creation_time (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/ascending_last_login (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/descending_last_login (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/filtered_page (0.00s)
+    --- PASS: TestListUsersFiltersAndOrdering/no_matches (0.00s)
+PASS
+ok  	ragflow/internal/admin	7.614s
+
+[1;33m>>> Running native unit tests[0m
+--- FAIL: TestDLARealEnPaperMatchesGolden (0.02s)
+    dla_postprocess_test.go:29: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestPreUnclipMatchesDeepdoc (0.00s)
+    minarearect_test.go:19: contours fixture not found (run with GEN_CONTOURS=1 to regenerate): open testdata/contours.json: no such file or directory
+--- FAIL: TestModelFileDetWiredToPipeline (0.00s)
+    model_file_wiring_test.go:29: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestDLAIntegration (0.00s)
+    --- FAIL: TestDLAIntegration/page0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/page0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_textbook_en_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_textbook_en_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_whitepaper_cn_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_whitepaper_cn_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_paper_eq_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_paper_eq_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_zhtw_ent_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_zhtw_ent_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_bookrag_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_bookrag_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_eq (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_eq.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_cn_report (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_cn_report.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_zhtw (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_zhtw.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_en_paper (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestTSRIntegration (0.00s)
+    --- FAIL: TestTSRIntegration/table0 (0.00s)
+        native_integration_test.go:180: decode: open testdata/table0.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_normal (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_normal.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_rotation (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_rotation.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_06_table_content (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_06_table_content.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_18_table_caption (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_18_table_caption.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_13_crosspage (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_13_crosspage.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_14_interleaved (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_14_interleaved.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_real_report (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_real_report.png: no such file or directory
+--- FAIL: TestTSRExtremeAspect (0.00s)
+    native_integration_test.go:216: decode: open testdata/tsr_table_caption.png: no such file or directory
+--- FAIL: TestOCRRecIntegration (0.00s)
+    --- FAIL: TestOCRRecIntegration/line0 (0.00s)
+        native_integration_test.go:268: decode: open testdata/line0.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_bold (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_bold.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_italic (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_italic.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_serif (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_serif.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_mix (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_mix.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_num (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_num.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn_long (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn_long.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_zhtw (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_zhtw.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_en (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_en.png: no such file or directory
+--- FAIL: TestOCRRecBatchIntegration (0.00s)
+    native_integration_test.go:320: decode line_cn: open testdata/line_cn.png: no such file or directory
+--- FAIL: TestDLASessionReuse (0.00s)
+    native_integration_test.go:397: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestTSRSessionReuse (0.00s)
+    native_integration_test.go:416: decode: open testdata/table0.png: no such file or directory
+--- FAIL: TestOCRRecSessionReuse (0.00s)
+    native_integration_test.go:435: decode: open testdata/line0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyConsistent (0.00s)
+    native_integration_test.go:499: decode dla: open testdata/page0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyMixedStress (0.00s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x8 pc=0x6e95d7]
+
+goroutine 92 [running]:
+testing.tRunner.func1.2({0x490350, 0xf596d0})
+	/usr/local/go/src/testing/testing.go:2123 +0x232
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2126 +0x329
+panic({0x490350?, 0xf596d0?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+ragflow/internal/deepdoc/native.dlaGeom(0x0)
+	/src/internal/deepdoc/native/dla.go:93 +0x17
+ragflow/internal/deepdoc/native.dlaPreprocess(0x0)
+	/src/internal/deepdoc/native/dla_preprocess.go:16 +0x30
+ragflow/internal/deepdoc/native.RunDLA({0x4bb810, 0x2e400ffaed20}, {0x2e400fec003a, 0x1b}, 0x0)
+	/src/internal/deepdoc/native/dla.go:69 +0x7b
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress.func1({0x4bb810?, 0x2e400ffaed20?})
+	/src/internal/deepdoc/native/native_integration_test.go:580 +0x29
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress(0x2e400fe99d48)
+	/src/internal/deepdoc/native/native_integration_test.go:612 +0x4ed
+testing.tRunner(0x2e400fe99d48, 0x4bc508)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+FAIL	ragflow/internal/deepdoc/native	0.502s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s
+FAIL
+lab mysql: removed what the run created (database 1, user 1)

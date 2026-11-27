@@ -204,8 +204,10 @@ func (h *FileCommitHandler) CreateCommit(c *gin.Context) {
 			return
 		}
 		// A deadlock or a lock-wait timeout rolled the commit back and released
-		// its objects; the request can be repeated.
-		if dao.IsLockConflict(err) {
+		// its objects, and a delete of a file that entered the folder's history
+		// while the commit was prepared was refused before any write; the
+		// request can be repeated.
+		if dao.IsLockConflict(err) || errors.Is(err, file.ErrCommitFolderChanged) {
 			common.RespondError(c, common.CodeConflict, "the folder is being changed by another request; try again")
 			return
 		}
