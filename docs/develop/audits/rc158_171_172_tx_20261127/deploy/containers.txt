@@ -1,0 +1,3 @@
+api c441ccdb00ffd0c8 restarts=0 running
+ingestor c441ccdb00ffd0c8 restarts=0 running
+admin c441ccdb00ffd0c8 restarts=0 running

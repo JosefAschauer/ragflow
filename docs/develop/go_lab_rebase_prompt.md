@@ -4117,3 +4117,23 @@ Record: `audits/rc249_lab_port_20261126/` (evidence, review).
   non-empty segments are concatenated in arrival order; a null, empty or absent audio never erases a buffered one.
 - Keep it on any upstream change of the stream driver or of `CompletionChunk`. Pins:
   `chat-stream/__tests__/run-stream-audio.test.ts` (the fork's file; the lab driver takes `question`, not `messages`).
+
+## L83 — Commit head, file delete and dataset delete read under their row locks (register RC-158, RC-171, RC-172; 2026-11-27)
+
+Record: `audits/rc158_171_172_tx_20261127/` (enumeration, design r2 FINAL, sol plan reviews, astra code review,
+evidence, deploy).
+
+- **Commit (`file_commit.go` `CreateCommit`/`authorizeCommitFiles`):** the pre-transaction head read only chooses the
+  delete IDs to walk; after `lockFolderAncestry` the head is read again on `tx` (strict, the first plain read) and is
+  the parent, the delete-rule tree and the tree written. Never a locking read on `file_commit` (gap S locks on its
+  folder_id index deadlock commits on different folders). A batch with a delete ID absent from the discovery tree
+  walks no delete ancestry. A live delete ID only in the in-transaction tree: `ErrCommitFolderChanged`, after the
+  folder permission. Timestamps `max(now, head + 1)` on all four fields, kept by the `tree_state` update.
+- **File delete (`file_delete.go`):** delete only the mappings read (`DeleteByIDs`); `deleteFileRow` counts the file's
+  links after the File lock and refuses `ErrFileLinked`. Every writer that maps an existing File must lock its row first.
+- **Dataset delete (`crud.go` `deleteDataset`):** row transaction order: dataset folder rows by id `FOR UPDATE`, the
+  mapping and File steps, the documents `FOR UPDATE` + snapshot compare (`ErrDatasetChanged`), then the rest; errors
+  wrapped with `%w`; `deleteDatasetErrorCode` answers conflicts `CodeConflict`.
+- Keep all three on any upstream change of these paths; MySQL pins: `TestCommitsOnTwoEmptyFoldersBothSucceedOnMySQL`,
+  `TestInsertAfterDatasetDeleteLockedItsDocumentsWaitsOnMySQL`, `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`
+  (now expects the refusal).

@@ -3443,6 +3443,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `ModelInsert`.
     - The head is read strictly on the write path.
     - The residual is RC-198: rows that already share a `create_time` keep an unordered head. Prod has 0 commit rows.
+  - **Lab: fixed and deployed 2026-11-27** (record `audits/rc158_171_172_tx_20261127/`, design U1, rebase prompt L83;
+    merge `6e38808aa`, binary `c441ccdb`), the fork's shape: the pre-transaction head read is discovery only (it picks
+    the delete IDs to walk; its error fails the commit instead of starting a new root); after the last locking read
+    the head is read again on the transaction, strictly, and is the parent, the tree of the delete rules and the tree
+    the commit builds on; a live delete ID that entered the tree after discovery is refused `ErrCommitFolderChanged`
+    (`CodeConflict`) after the folder permission; a batch with a delete ID the discovery tree lacks walks no delete
+    ancestry (astra F1); the four timestamps are `max(now, head + 1)`. No lock on `file_commit` (sol r2 R2-1/R2-2).
+    Pins H1-H8, MySQL two-folder pin; mutants u1a-u1j killed. Live: two commits chain, `create_time` increasing.
+    Residual as the fork's RC-198.
 - **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
   2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
   - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
@@ -3676,7 +3685,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   2026-11-17, by reading; residual of the unit 5 LOCAL-link fix):**
   - A link that commits between the read and the delete's row transaction leaves a mapping to the deleted File.
   - Fix direction: read the mappings under the File row lock inside the delete's transaction (RC-153 unit 3 U5 path).
-  - Not fixed.
+  - **Lab: fixed and deployed 2026-11-27** (record `audits/rc158_171_172_tx_20261127/`, design U2, rebase prompt L83):
+    the delete removes only the mappings it read (`DeleteByIDs`; `DeleteByFileID` also removed a link that committed
+    during the per-document cleanup, whose document then survived unmapped), and `deleteFileRow` counts the file's
+    links as the first plain read after the File lock: any → `ErrFileLinked` (`CodeConflict`), the file and the late
+    link stay. Pins L1-L5, mutants killed. Known gap RC-277 (async skill-space delete). Fork: not checked.
 - **RC-172 (lab: dataset delete reads its document list outside its row transaction; found by the unit 5 code review r1
   (astra) 2026-11-17, VERIFIED by reading; pre-existing; not fixed):**
   - `crud.go:516` reads the documents, then `:596-626` deletes by that list and removes the folder by name.
@@ -3685,6 +3698,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: read the dataset's documents and folder children under the dataset folder lock inside the row
     transaction, in unit 3's lock order.
   - Production: the fork's dataset delete was not checked.
+  - **Lab: fixed and deployed 2026-11-27** (record `audits/rc158_171_172_tx_20261127/`, design U3, rebase prompt L83):
+    the row transaction locks the dataset folder rows by id first (ids read with the existing predicate before it;
+    the predicate's own locking footprint is data-dependent), keeps the mapping and File steps next, then reads the
+    dataset's documents `FOR UPDATE`: an id outside the snapshot → `ErrDatasetChanged` (`CodeConflict`), rolled back.
+    Row-transaction errors keep their cause (`%w`), so a lock conflict answers `CodeConflict`. An upload in flight
+    now makes the delete refuse (it used to orphan the uploaded document); one started after the locking read waits
+    and rolls back on the gone knowledgebase (MySQL pin). Accepted inverses: `apply_parser_config`, dataset rename,
+    fork update, and the admin user delete (sol r2 R2-4). Residual: a rename between the name lookup and the
+    transaction leaves the renamed folder unlocked (RC-148's folder identity).
+- **RC-277 (lab, pre-existing, Low, candidate: the async skill-space delete marks the space deleted after two failed
+  folder deletes, whatever the error; found 2026-11-27 by the RC-171/172 plan review sol r1 F5):**
+  - Where: `internal/service/skill_space.go:603-611`: `DeleteFiles` fails twice (any error, including
+    `ErrFolderNotEmpty`, `ErrFileLinked` or a lock conflict), the space is still marked deleted and its folder rows
+    and objects stay.
+  - Fix direction: keep the space in the deleting state on a retryable error (conflict class), as the `actingUserID`
+    branch above it already does; a repeat delete re-drives the cleanup.
+  - Production status: not checked (Go lab path). Lab: open, candidate.
 - **RC-173 (production venv carries dependency drift that `uv sync` would disturb; reported by the ragflow_p1 session
   during the U0a deploy, 2026-11-17; fork environment; pre-existing; not fixed):**
   - The production venv is the bind-mounted `/ragflow-src/.venv`. It holds a hand-placed cp39 xgboost 1.6.0 wheel that

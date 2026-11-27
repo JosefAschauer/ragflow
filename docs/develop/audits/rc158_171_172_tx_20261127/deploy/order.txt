@@ -1,0 +1,4 @@
+stopped 09:13:17Z
+475d3e532f4dcfc2364e49597f416b1ae1400083a1d618a44cd46a99cdff9bd9  /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server
+c441ccdb00ffd0c828f26e2a76fd8f46c68ba9d961852aa4bf34ca3de7f1a727  /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server
+started 09:13:21Z

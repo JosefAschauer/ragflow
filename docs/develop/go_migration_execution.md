@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-27: RC-158, RC-171, RC-172 fixed and deployed — reads under the row lock; Go binary `c441ccdb`
+
+Record `audits/rc158_171_172_tx_20261127/README.md`, rebase prompt L83. Branch `lab/tx-group` (`2fbc62e06` U2,
+`3f501f2c7` U3, `8db43e7c2` + `7c536be61` U1), merged as `6e38808aa`, deployed 09:13Z.
+
+- **Units:** U1 commit head read on the transaction after the last lock (fork shape; strategy changed after the plan
+  cap, checked by pins and the astra pass); U2 file delete removes only the links it read and refuses a late one; U3
+  dataset delete locks its folder rows first and refuses a document its cleanup did not see; conflicts answer
+  `CodeConflict`.
+- **Gates:** unit packages green; MySQL pins (two-folder commits, late insert, upload race now refused, link races,
+  RC-153 pins, admin user-delete C15) green; mutants U1 10 (+1 MySQL), U2 2, U3 4 (+1 MySQL) killed. Reviews: plan sol
+  r1 REVISE, r2 (cap) binding; code astra U1 SHIP WITH FIXES (F1 applied), U2/U3 SHIP.
+- **Deploy:** backup `ragflow_server.pre-txgroup-20261127T091309`; `c441ccdb` in api/ingestor/admin, 0 restarts; live
+  smoke 18/18 (retrieval 3/3, commit chain, linked-file delete, dataset delete); logs clean.
+- **Register:** RC-158, RC-171, RC-172 lab fixed and deployed; new RC-277 (async skill-space delete marks deleted after
+  failed folder deletes).
+
 ## 2026-11-26: RC-249 ported from fork `6c30804bc` (invariant 263); web `dist-39eb53552`
 
 Record `audits/rc249_lab_port_20261126/README.md`, rebase prompt L82. Branch `lab/rc249-port` (`2c7668aa3`,

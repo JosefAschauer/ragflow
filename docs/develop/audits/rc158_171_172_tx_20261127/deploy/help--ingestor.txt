@@ -1,0 +1,14 @@
+Usage: /b/ragflow_server --ingestor [OPTIONS]
+
+RAGFlow Ingestion Worker - Document ingestion processing
+
+Options:
+  -f --config string	Path to config file
+  --name string			Ingestion server name (default: "default_ingestion")
+  --ingestor-concurrent-workers int	Ingestor NATS worker count K, range [1, 256] (default: 1)
+  --ingestor-page-concurrency int	Process-wide page concurrency N, range [1, 16] (default: 2)
+  --admin-host string	Admin server host:port (overrides config file)
+  -v, --version  		Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile      		Enable pprof server
+  -h, --help     		Show this help message and exit
