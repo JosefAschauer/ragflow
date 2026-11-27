@@ -3502,6 +3502,12 @@ Design `audits/u5_small_20261117/design.md` "Fix 5".
 - Pins: `internal/service/dataset` `TestUpdateForkDatasetRenamesTheDatasetFolder` (R1-R4),
   `TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses` (R5-R7),
   `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock` (R8).
+- This is the lab fix of register RC-126 (2026-11-27 pins): `TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses`
+  (R9 vision second pass, R10 embedding verdict re-run, R11 both: the pass that commits renames once); MySQL
+  (integration tier, `docker/go-lab-mysql-it.sh`) `TestForkRenameUploadDeleteLeavesNoDatasetFolderOnMySQL` in
+  `internal/service/dataset` (fork create, upload, rename, upload, delete: one folder throughout, none after the
+  delete; a case-only rename is its own cell) and the `fork route` cell of
+  `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` in `internal/service/document`.
 
 ## L57 — Fork mode is one process-wide signal; off fork mode no upstream path touches a fork table (handover unit 6, fork predicate, 2026-11-17)
 
