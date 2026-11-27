@@ -79,6 +79,9 @@ type ChatbotSSEFrame struct {
 	// side does.
 	StartToThink bool `json:"-"`
 	EndToThink   bool `json:"-"`
+	// AudioBinary is the synthesized speech of this frame's text,
+	// rendered as audio_binary (null when there is none).
+	AudioBinary any `json:"-"`
 }
 
 // WriteChatbotFrame emits one SSE frame and flushes the underlying
@@ -106,7 +109,7 @@ func WriteChatbotFrame(w http.ResponseWriter, f ChatbotSSEFrame) error {
 		data := map[string]any{
 			"answer":       f.Data,
 			"reference":    f.Reference,
-			"audio_binary": nil,
+			"audio_binary": f.AudioBinary,
 			"id":           nil,
 			"session_id":   f.SessionID,
 		}
@@ -551,10 +554,11 @@ func (s *BotService) streamChatbotTurn(
 					finalData = fullAnswer
 				}
 				if !sendFrame(ChatbotSSEFrame{
-					Data:      finalData,
-					Reference: referenceOrEmpty(finalRef),
-					SessionID: session.ID,
-					Final:     true,
+					Data:        finalData,
+					Reference:   referenceOrEmpty(finalRef),
+					SessionID:   session.ID,
+					Final:       true,
+					AudioBinary: res.AudioBinary,
 				}) {
 					return
 				}
@@ -577,7 +581,13 @@ func (s *BotService) streamChatbotTurn(
 				}) {
 					return
 				}
-				continue
+				// A marker and the text it delimits can ride on the same
+				// result. The marker went out on its own frame because the
+				// front-end appends the tag after a frame's text; the text
+				// follows below.
+				if res.Answer == "" && res.Reasoning == "" {
+					continue
+				}
 			}
 			// Reasoning text arrives through two delivery modes: the
 			// plain streaming path emits it as Answer deltas between
@@ -591,10 +601,7 @@ func (s *BotService) streamChatbotTurn(
 			// (rag/llm/chat_model.py), so forward it as stream text
 			// here; dropping it would leave the widget's think block
 			// empty and persist history without the reasoning.
-			delta := res.Answer
-			if delta == "" {
-				delta = res.Reasoning
-			}
+			delta := res.Reasoning + res.Answer
 			rawAnswer += delta
 			fullAnswer += delta
 			if len(res.Reference) > 0 {
@@ -608,9 +615,10 @@ func (s *BotService) streamChatbotTurn(
 				finalRef = res.Reference
 			}
 			if !sendFrame(ChatbotSSEFrame{
-				Data:      delta,
-				Reference: map[string]any{},
-				SessionID: session.ID,
+				Data:        delta,
+				Reference:   map[string]any{},
+				SessionID:   session.ID,
+				AudioBinary: res.AudioBinary,
 			}) {
 				return
 			}

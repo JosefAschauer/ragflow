@@ -1020,3 +1020,118 @@ verified:
 		}
 	}
 }
+
+// TestStreamChatbotTurn_FramesCarryTheirAudio pins that a frame's audio is the
+// audio of the pipeline result it was built from, through the SSE writer.
+func TestStreamChatbotTurn_FramesCarryTheirAudio(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		finalAudio interface{}
+		wantFinal  string
+	}{
+		{name: "final without audio", wantFinal: `"audio_binary":null`},
+		{name: "final with audio", finalAudio: "52494646", wantFinal: `"audio_binary":"52494646"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupServiceTestDB(t)
+			pushServiceDB(t, db)
+			seedStreamTurnSession(t, "sess-audio", "q", "msg-audio")
+			svc := NewBotService(nil)
+
+			results := make(chan AsyncChatResult, 5)
+			results <- AsyncChatResult{StartToThink: true}
+			results <- AsyncChatResult{Answer: "Hello ", AudioBinary: "49443301"}
+			results <- AsyncChatResult{Answer: "world"}
+			results <- AsyncChatResult{Answer: "!", AudioBinary: "fffb9002"}
+			results <- AsyncChatResult{Answer: "Hello world!", AudioBinary: tc.finalAudio, Final: true}
+			close(results)
+
+			sess := &entity.API4Conversation{ID: "sess-audio", DialogID: "dlg-s1", UserID: "tenant-1"}
+			var wire []string
+			for f := range svc.streamChatbotTurn(t.Context(), sess, "q", "msg-audio", results) {
+				if f.Done {
+					continue
+				}
+				w := &recordingResponseWriter{header: http.Header{}}
+				if err := WriteChatbotFrame(w, f); err != nil {
+					t.Fatalf("WriteChatbotFrame: %v", err)
+				}
+				wire = append(wire, w.body.String())
+			}
+			wants := []string{
+				`"audio_binary":null`,
+				`"audio_binary":"49443301"`,
+				`"audio_binary":null`,
+				`"audio_binary":"fffb9002"`,
+				tc.wantFinal,
+			}
+			if len(wire) != len(wants) {
+				t.Fatalf("got %d frames, want %d: %v", len(wire), len(wants), wire)
+			}
+			for i, want := range wants {
+				if !strings.Contains(wire[i], want) {
+					t.Errorf("frame %d = %s, want it to contain %s", i, wire[i], want)
+				}
+			}
+		})
+	}
+}
+
+// TestStreamChatbotTurn_MarkerResultKeepsItsText pins that a pipeline result
+// carrying a think marker together with text loses neither: the marker goes
+// out on its own frame first (the client appends the tag after a frame's
+// text), then the text with its audio.
+func TestStreamChatbotTurn_MarkerResultKeepsItsText(t *testing.T) {
+	db := setupServiceTestDB(t)
+	pushServiceDB(t, db)
+
+	seedStreamTurnSession(t, "sess-marker", "q", "msg-marker")
+	svc := NewBotService(nil)
+
+	results := make(chan AsyncChatResult, 6)
+	results <- AsyncChatResult{StartToThink: true, Reasoning: "weighing "}
+	results <- AsyncChatResult{Reasoning: "options", Answer: ""}
+	results <- AsyncChatResult{EndToThink: true, Answer: "Hello ", AudioBinary: "49443301"}
+	results <- AsyncChatResult{EndToThink: true}
+	results <- AsyncChatResult{Reasoning: "late ", Answer: "world"}
+	results <- AsyncChatResult{Answer: "Hello world", Final: true}
+	close(results)
+
+	sess := &entity.API4Conversation{ID: "sess-marker", DialogID: "dlg-s1", UserID: "tenant-1"}
+	type frame struct {
+		data       string
+		start, end bool
+		audio      any
+	}
+	var got []frame
+	for f := range svc.streamChatbotTurn(t.Context(), sess, "q", "msg-marker", results) {
+		if f.Done || f.Final {
+			continue
+		}
+		got = append(got, frame{f.Data, f.StartToThink, f.EndToThink, f.AudioBinary})
+	}
+	want := []frame{
+		{start: true},
+		{data: "weighing "},
+		{data: "options"},
+		{end: true},
+		{data: "Hello ", audio: "49443301"},
+		{end: true},
+		{data: "late world"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("frames = %+v\nwant     %+v", got, want)
+	}
+
+	row, err := dao.NewAPI4ConversationDAO().GetBySessionID(t.Context(), dao.DB, "sess-marker", "dlg-s1", true)
+	if err != nil || row == nil {
+		t.Fatalf("re-read session: row=%v err=%v", row, err)
+	}
+	turns := parseChatbotTurns(row.Message)
+	if len(turns) != 2 {
+		t.Fatalf("want user+assistant pair, got %+v", turns)
+	}
+	if got, want := turns[1]["content"], "<think>weighing options</think>Hello </think>late world"; got != want {
+		t.Errorf("persisted assistant content = %v, want %v", got, want)
+	}
+}

@@ -2185,6 +2185,18 @@ func TestSynthesizeTTS_CutsAtFiveHundredCharacters(t *testing.T) {
 	}
 }
 
+// TestSynthesizeTTS_ReturnsHexString pins the audio_binary wire form: the
+// lowercase hex of the provider's bytes, which is what the web client decodes.
+func TestSynthesizeTTS_ReturnsHexString(t *testing.T) {
+	name := "tts"
+	ttsModel := modelModule.NewTTSModel(&ttsSpyDriver{}, &name, nil)
+	s := &ChatPipelineService{}
+	audio := s.synthesizeTTS(t.Context(), ttsModel, "hello")
+	if got, ok := audio.(string); !ok || got != "617564696f" {
+		t.Fatalf("synthesizeTTS = %#v, want the hex string %q", audio, "617564696f")
+	}
+}
+
 func TestCleanTTSText(t *testing.T) {
 	for _, tc := range []struct {
 		name string
