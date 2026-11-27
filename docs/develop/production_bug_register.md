@@ -2550,7 +2550,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Repair §5.4 step 1 (read-only): 3,598 candidates, none with task rows, clustered on 2026-10-08/09/16 (bulk
       resets in October). The selector over-matches, so step 2 is not run and no repair happens without an
       operator-approved list.
-    - Lab: `fix/rc120-reset-retry` (reviewed, merge after the TCM build).
+    - Lab: fixed. `fix/rc120-reset-retry` (tip `add97a5b4`) merged `9942d66ea` (2026-11-07) and is in every lab
+      binary since, the deployed `c441ccdb` included. (Register hygiene 2026-11-27.)
 - **RC-121 (lab RC-120 design, 2026-11-06; fork; pre-existing; code reading on both sides):** a document PATCH that
   carries `meta_fields` and also triggers a reset loses the new metadata.
   - The fork's PATCH writes the metadata first (`document_api.py:361-367`, `DocMetadataService.update_document_metadata`,
@@ -2561,8 +2562,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Solution direction:** the RC-120 rule (write everything the planner reads, and the metadata, after every
     fallible reset step) also fixes this. Design: `rc120_reset_retry_design.md`, branch `fix/rc120-reset-retry`. Pin: a
     reset PATCH with `meta_fields` keeps them.
-  - **Production status:** DEPLOYED 2026-11-07 with RC-120 (ragflow_p1 `1904b91e6`, invariant 232). Lab:
-    `fix/rc120-reset-retry`.
+  - **Production status:** DEPLOYED 2026-11-07 with RC-120 (ragflow_p1 `1904b91e6`, invariant 232). Lab: fixed with
+    RC-120 (`fix/rc120-reset-retry`, merged `9942d66ea`).
 - **RC-122 (lab RC-120 design v2, 2026-11-06; fork; pre-existing; code reading):** the parse start dispatches from an
   unlocked document snapshot.
   - `_run_sync` reads the document at `api/apps/restful_apis/document_api.py:1622`, stamps RUNNING at `:1669` and
@@ -3291,9 +3292,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       does.
     - Separate unit, not started.
   - Production steps: none until fixed. Do not delete a user whose LOCAL files are linked into other tenants' datasets.
-  - Lab: the same gap exists in the Go user delete, in owned and joined Files alike (the RC-146/147 lab-gap line above).
-    The lab design is `docs/develop/audits/rc146_147_linked_files_20261114/user_delete_keep_design.md`, one rule for
-    both.
+  - Lab: fixed. The Go user delete had the same gap in owned and joined Files alike; `lab/userdel-keep` (merged
+    `cf7697442`, tip `0dda58868`, both ancestors of the deployed tree; deployed 2026-11-15 20:26Z, see the RC-146/147
+    lab-gap line above) keeps every File a surviving document outside the delete still maps, one rule for both.
+    Design `docs/develop/audits/rc146_147_linked_files_20261114/user_delete_keep_design.md`. (Register hygiene
+    2026-11-27.) Production: open, as above.
 - **RC-153 (file commits: three defects in the file-manager commit subsystem; found by the lab's sol code review of
   the user-delete keep unit, 2026-11-15; confirmed by reading the lab Go code, upstream origin (`file_commit.go`,
   upstream PRs #21795, #21796); not run; production's Python `api/apps/restful_apis/file_commit_api.py` not checked;
