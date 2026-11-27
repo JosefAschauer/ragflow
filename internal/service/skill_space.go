@@ -550,8 +550,14 @@ func (s *SkillSpaceService) DeleteSpace(ctx context.Context, spaceID string, doc
 	return common.CodeSuccess, nil
 }
 
+// spaceFolderRetryWait is the pause between the two folder delete attempts of
+// asyncDeleteSpace. Tests replace it.
+var spaceFolderRetryWait = func() { time.Sleep(5 * time.Second) }
+
 // asyncDeleteSpace performs the actual deletion work in the background.
 // It deletes the search index, removes files via Go FileService, and soft-deletes the space record.
+// The space is marked deleted only when its folder is gone: a folder delete
+// that fails twice leaves the space in the deleting state.
 func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folderID, tenantID string, docEngine engine.DocEngine) {
 	// Detach from the caller's cancellation: the request context is canceled once
 	// the handler returns, which is before this goroutine reaches the database.
@@ -604,13 +610,19 @@ func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folde
 		if err != nil {
 			common.Error(fmt.Sprintf("Failed to delete space folder via Go FileService during async delete, spaceID=%s, error=%v", spaceID, err), nil)
 			// Retry once with a delay (same ctxFS, still valid)
-			time.Sleep(5 * time.Second)
+			spaceFolderRetryWait()
 			if retryErr := s.fileService.DeleteFiles(ctxFS, []string{folderID}); retryErr != nil {
-				common.Error(fmt.Sprintf("Retry failed to delete space folder, marking space as deleted anyway, spaceID=%s, error=%v", spaceID, retryErr), nil)
-				// Mark as deleted even if folder deletion fails - orphaned folders can be cleaned up later
-			} else {
-				common.Info("Successfully deleted space folder on retry via Go FileService", zap.String("folderID", folderID))
+				// The folder rows or objects survive, whatever the error: a
+				// lock conflict, a folder that got a new entry, a held fork
+				// lease and an expired budget pass; a refused grant does not,
+				// but a space at "0" has no request that reaches its folder
+				// again, and CreateSpace's same-name purge runs this same
+				// delete as the same principal. Keep the space at "2"; a
+				// repeat delete request re-drives this cleanup.
+				common.Error(fmt.Sprintf("Retry failed to delete space folder, keeping the space in the deleting state, spaceID=%s, folderID=%s, error=%v", spaceID, folderID, retryErr), nil)
+				return
 			}
+			common.Info("Successfully deleted space folder on retry via Go FileService", zap.String("folderID", folderID))
 		} else {
 			common.Info("Successfully deleted space folder via Go FileService", zap.String("folderID", folderID))
 		}
