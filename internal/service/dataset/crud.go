@@ -23,7 +23,27 @@ import (
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// ErrDatasetChanged refuses a dataset delete when a document arrived after the
+// delete read the dataset's documents (RC-172): every row stays, and the
+// request can be repeated.
+var ErrDatasetChanged = errors.New("the dataset got a new document while it was being deleted; try again")
+
+// datasetDeleteRowsSeam runs between a dataset delete's pre-transaction steps
+// and its row transaction. Tests only.
+var datasetDeleteRowsSeam func(kbID string)
+
+// deleteDatasetErrorCode answers a failed dataset delete: a document that
+// arrived during the delete and a lock conflict rolled the row transaction
+// back and can be repeated; anything else is a server error.
+func deleteDatasetErrorCode(err error) common.ErrorCode {
+	if errors.Is(err, ErrDatasetChanged) || dao.IsLockConflict(err) {
+		return common.CodeConflict
+	}
+	return common.CodeServerError
+}
 
 // resolvePipelineVersionID determines which canvas version to bind for a
 // dataset/document in Pipeline mode (design section 5 sticky snapshot). When a
@@ -489,7 +509,7 @@ func (d *DatasetService) DeleteDatasets(ctx context.Context, ids []string, delet
 	for _, kb := range kbs {
 		if err := d.deleteDataset(ctx, kb); err != nil {
 			common.Warn("deleteDataset failed", zap.String("dataset", datasetNameAndID(kb)), zap.String("kb_id", kb.ID), zap.Error(err))
-			return nil, common.CodeServerError, err
+			return nil, deleteDatasetErrorCode(err), err
 		}
 		successCount++
 	}
@@ -601,29 +621,78 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		}
 	}
 
+	// The dataset's folder rows, by the predicate the row transaction deletes
+	// them with; the transaction locks them by id first (RC-172).
+	var folderIDs []string
+	if err := dao.DB.Model(&entity.File{}).
+		Where("source_type = ? AND type = ? AND name = ? AND tenant_id = ?",
+			string(entity.FileSourceKnowledgebase), "folder", kb.Name, kb.TenantID).
+		Pluck("id", &folderIDs).Error; err != nil {
+		return fmt.Errorf("read the folder of dataset %s: %w", kb.ID, err)
+	}
+	if datasetDeleteRowsSeam != nil {
+		datasetDeleteRowsSeam(kb.ID)
+	}
+	snapshot := make(map[string]struct{}, len(docIDs))
+	for _, id := range docIDs {
+		snapshot[id] = struct{}{}
+	}
+	stepErr := func(step string, err error) error {
+		return fmt.Errorf("delete dataset %s: %s: %w", kb.ID, step, err)
+	}
+
+	// Lock order (RC-172, design U3): the dataset folder rows, then the
+	// mappings and the dataset's File rows, then the document rows, then the
+	// knowledgebase row, the fork rows and the task rows. The folder lock is
+	// the first statement, so the mapping read below is the first plain read
+	// after it: an upload's File step that committed before the lock is seen
+	// there, one that comes later finds its folder gone (LockParentFolder).
 	if err := dao.DB.Transaction(func(tx *gorm.DB) error {
+		if len(folderIDs) > 0 {
+			var locked []string
+			if err := tx.Model(&entity.File{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("id IN ?", folderIDs).Pluck("id", &locked).Error; err != nil {
+				return stepErr("lock the dataset folder", err)
+			}
+		}
 		if len(docIDs) > 0 {
 			var mappings []entity.File2Document
 			if err := tx.Where("document_id IN ?", docIDs).Find(&mappings).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("read the mappings", err)
 			}
 			fileIDs := extractUniqueFileIDs(mappings)
 
 			if err := tx.Where("document_id IN ?", docIDs).Delete(&entity.File2Document{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("delete the mappings", err)
 			}
 			// A File still mapped to a document of another dataset stays.
 			fileIDs, err := dao.NewFile2DocumentDAO().UnmappedFileIDs(ctx, tx, fileIDs)
 			if err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("read the unmapped files", err)
 			}
 			if len(fileIDs) > 0 {
 				if err := tx.Unscoped().Where("id IN ? AND source_type = ?", fileIDs, string(entity.FileSourceKnowledgebase)).Delete(&entity.File{}).Error; err != nil {
-					return fmt.Errorf("delete dataset error for %s", kb.ID)
+					return stepErr("delete the files", err)
 				}
 			}
+		}
+		// The dataset's documents, by a locking read: it waits for an insert
+		// in flight and holds the kb_id range until the commit, so a later
+		// insert finds no knowledgebase row and rolls back. A document the
+		// cleanup above did not see refuses the delete.
+		var current []string
+		if err := tx.Model(&entity.Document{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("kb_id = ?", kb.ID).Pluck("id", &current).Error; err != nil {
+			return stepErr("lock the documents", err)
+		}
+		for _, id := range current {
+			if _, ok := snapshot[id]; !ok {
+				return fmt.Errorf("%w: dataset %s, document %s", ErrDatasetChanged, kb.ID, id)
+			}
+		}
+		if len(docIDs) > 0 {
 			if err := tx.Where("id IN ?", docIDs).Delete(&entity.Document{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("delete the documents", err)
 			}
 		}
 
@@ -632,18 +701,18 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 			Where("source_type = ? AND type = ? AND name = ? AND tenant_id = ?",
 				string(entity.FileSourceKnowledgebase), "folder", kb.Name, kb.TenantID).
 			Delete(&entity.File{}).Error; err != nil {
-			return fmt.Errorf("delete dataset error for %s", kb.ID)
+			return stepErr("delete the dataset folder", err)
 		}
 
 		// Rebase invariant L18's lock order: the document rows above, then
 		// the knowledgebase row, then the fork rows (InsertDocument takes the
 		// knowledgebase row before the profile row), then the task rows.
 		if err := tx.Where("id = ?", kb.ID).Delete(&entity.Knowledgebase{}).Error; err != nil {
-			return fmt.Errorf("delete dataset error for %s", kb.ID)
+			return stepErr("delete the knowledgebase", err)
 		}
 		if forkmode.Enabled() {
 			if err := dao.NewForkProfileDAO().DeleteByDataset(ctx, tx, kb.ID); err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("delete the fork profile", err)
 			}
 		}
 		// The task rows come last: the index tasks referencing this KB, the
@@ -652,16 +721,16 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		// writes the marker after the knowledgebase and profile rows).
 		if taskIDs := datasetIndexTaskIDs(kb); len(taskIDs) > 0 {
 			if err := tx.Where("id IN ?", taskIDs).Delete(&entity.Task{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("delete the index tasks", err)
 			}
 		}
 		if len(docIDs) > 0 {
 			if err := tx.Where("doc_id IN ?", docIDs).Delete(&entity.Task{}).Error; err != nil {
-				return fmt.Errorf("delete dataset error for %s", kb.ID)
+				return stepErr("delete the document tasks", err)
 			}
 		}
 		if err := dao.DeleteDatasetRows(ctx, tx, []string{kb.ID}); err != nil {
-			return fmt.Errorf("delete dataset error for %s", kb.ID)
+			return stepErr("delete the dataset rows", err)
 		}
 		return nil
 	}); err != nil {

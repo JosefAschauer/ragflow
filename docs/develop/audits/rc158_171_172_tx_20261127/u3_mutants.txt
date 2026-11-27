@@ -1,0 +1,5 @@
+M-u3a (compare-dropped) exit=1 fails: TestDeleteDatasetRefusesALateDocument 
+M-u3b (document-read-unlocked) exit=1 fails: TestDeleteDatasetLocksTheFolderThenTheDocuments 
+M-u3c (folder-lock-removed) exit=1 fails: TestDeleteDatasetLocksTheFolderThenTheDocuments 
+M-u3d (cause-dropped) exit=1 fails: TestDeleteDatasetKeepsALockConflict 
+M-u3b (document-read-unlocked) on MySQL pin: exit=1 --- FAIL: TestInsertAfterDatasetDeleteLockedItsDocumentsWaitsOnMySQL (0.46s)  --- FAIL: TestInsertAfterDatasetDeleteLockedItsDocumentsWaitsOnMySQL/populated=false (0.21s)  --- FAIL: TestInsertAfterDatasetDeleteLockedItsDocumentsWaitsOnMySQL/populated=true (0.25s) 
