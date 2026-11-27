@@ -1020,3 +1020,59 @@ verified:
 		}
 	}
 }
+
+// TestStreamChatbotTurn_FramesCarryTheirAudio pins that a frame's audio is the
+// audio of the pipeline result it was built from, through the SSE writer.
+func TestStreamChatbotTurn_FramesCarryTheirAudio(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		finalAudio interface{}
+		wantFinal  string
+	}{
+		{name: "final without audio", wantFinal: `"audio_binary":null`},
+		{name: "final with audio", finalAudio: "52494646", wantFinal: `"audio_binary":"52494646"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupServiceTestDB(t)
+			pushServiceDB(t, db)
+			seedStreamTurnSession(t, "sess-audio", "q", "msg-audio")
+			svc := NewBotService(nil)
+
+			results := make(chan AsyncChatResult, 5)
+			results <- AsyncChatResult{StartToThink: true}
+			results <- AsyncChatResult{Answer: "Hello ", AudioBinary: "49443301"}
+			results <- AsyncChatResult{Answer: "world"}
+			results <- AsyncChatResult{Answer: "!", AudioBinary: "fffb9002"}
+			results <- AsyncChatResult{Answer: "Hello world!", AudioBinary: tc.finalAudio, Final: true}
+			close(results)
+
+			sess := &entity.API4Conversation{ID: "sess-audio", DialogID: "dlg-s1", UserID: "tenant-1"}
+			var wire []string
+			for f := range svc.streamChatbotTurn(t.Context(), sess, "q", "msg-audio", results) {
+				if f.Done {
+					continue
+				}
+				w := &recordingResponseWriter{header: http.Header{}}
+				if err := WriteChatbotFrame(w, f); err != nil {
+					t.Fatalf("WriteChatbotFrame: %v", err)
+				}
+				wire = append(wire, w.body.String())
+			}
+			wants := []string{
+				`"audio_binary":null`,
+				`"audio_binary":"49443301"`,
+				`"audio_binary":null`,
+				`"audio_binary":"fffb9002"`,
+				tc.wantFinal,
+			}
+			if len(wire) != len(wants) {
+				t.Fatalf("got %d frames, want %d: %v", len(wire), len(wants), wire)
+			}
+			for i, want := range wants {
+				if !strings.Contains(wire[i], want) {
+					t.Errorf("frame %d = %s, want it to contain %s", i, wire[i], want)
+				}
+			}
+		})
+	}
+}

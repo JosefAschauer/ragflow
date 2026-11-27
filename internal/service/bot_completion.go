@@ -79,6 +79,9 @@ type ChatbotSSEFrame struct {
 	// side does.
 	StartToThink bool `json:"-"`
 	EndToThink   bool `json:"-"`
+	// AudioBinary is the synthesized speech of this frame's text,
+	// rendered as audio_binary (null when there is none).
+	AudioBinary any `json:"-"`
 }
 
 // WriteChatbotFrame emits one SSE frame and flushes the underlying
@@ -106,7 +109,7 @@ func WriteChatbotFrame(w http.ResponseWriter, f ChatbotSSEFrame) error {
 		data := map[string]any{
 			"answer":       f.Data,
 			"reference":    f.Reference,
-			"audio_binary": nil,
+			"audio_binary": f.AudioBinary,
 			"id":           nil,
 			"session_id":   f.SessionID,
 		}
@@ -551,10 +554,11 @@ func (s *BotService) streamChatbotTurn(
 					finalData = fullAnswer
 				}
 				if !sendFrame(ChatbotSSEFrame{
-					Data:      finalData,
-					Reference: referenceOrEmpty(finalRef),
-					SessionID: session.ID,
-					Final:     true,
+					Data:        finalData,
+					Reference:   referenceOrEmpty(finalRef),
+					SessionID:   session.ID,
+					Final:       true,
+					AudioBinary: res.AudioBinary,
 				}) {
 					return
 				}
@@ -608,9 +612,10 @@ func (s *BotService) streamChatbotTurn(
 				finalRef = res.Reference
 			}
 			if !sendFrame(ChatbotSSEFrame{
-				Data:      delta,
-				Reference: map[string]any{},
-				SessionID: session.ID,
+				Data:        delta,
+				Reference:   map[string]any{},
+				SessionID:   session.ID,
+				AudioBinary: res.AudioBinary,
 			}) {
 				return
 			}
