@@ -527,7 +527,7 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 	}
 	// One locked walk places the targets and the walked delete IDs that still
 	// have a row; it is the last locking read before the checker.
-	parentOf, err := lockFolderAncestry(tx, folderID, scoped, liveDeletes)
+	parentOf, walked, err := lockFolderAncestry(tx, folderID, scoped, liveDeletes)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -575,7 +575,7 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 	}, permission.OperationUpdate); err != nil {
 		return nil, nil, nil, commitPermissionError(err, "folder "+folder.ID)
 	}
-	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped); err != nil {
+	if err := authorizeCommitTargets(ctx, checker, &folder, ids, scoped, parentOf, walked); err != nil {
 		return nil, nil, nil, err
 	}
 	// A delete of a File that is still in the folder's tree would hide the
@@ -633,12 +633,19 @@ func (s *FileCommitService) checkCommitRenames(ctx context.Context, tx *gorm.DB,
 
 // authorizeCommitTargets checks every row-writing target of a commit, all of
 // them before the first object write: the row belongs to the folder's tenant
-// (G2), the caller holds Update on it (G3), it is not a folder (G4) and its
-// source is LOCAL (G5). Both permission checks run over all targets before
-// the kind checks, so a caller without Update on a row learns nothing about
-// its type or source. Targets are visited in request order, so the error
-// names the first offending ID; any refusal refuses the whole commit.
-func authorizeCommitTargets(ctx context.Context, checker *permission.Checker, folder *entity.File, ids []string, scoped map[string]*entity.File) error {
+// (G2), every row between it and the commit folder is a folder of that tenant
+// (G2a, RC-193), the caller holds Update on it (G3), it is not a folder (G4)
+// and its source is LOCAL (G5). Both permission checks run over all targets
+// before the kind checks, so a caller without Update on a row learns nothing
+// about its type or source. Targets are visited in request order, so the
+// error names the first offending ID; any refusal refuses the whole commit.
+//
+// G2a judges the rows the ancestry walk locked and reads nothing. It answers
+// as a placement failure does (denied), so it says nothing about the tenant
+// or type of a row above the target. The source of an ancestor is not judged:
+// the commit folder may sit above a skill-space or dataset folder. The commit
+// folder's own ancestors are outside the rule.
+func authorizeCommitTargets(ctx context.Context, checker *permission.Checker, folder *entity.File, ids []string, scoped map[string]*entity.File, parentOf map[string]string, rows map[string]*entity.File) error {
 	targets := make([]*entity.File, 0, len(scoped))
 	for _, id := range ids {
 		if file, ok := scoped[id]; ok {
@@ -652,6 +659,9 @@ func authorizeCommitTargets(ctx context.Context, checker *permission.Checker, fo
 	for _, file := range targets {
 		if file.TenantID != folder.TenantID {
 			return fmt.Errorf("%w: file %s is outside the tenant of folder %s", permission.ErrPermissionDenied, file.ID, folder.ID)
+		}
+		if !commitAncestorsInTenant(file, folder, parentOf, rows) {
+			return fmt.Errorf("%w: file %s is outside folder %s", permission.ErrPermissionDenied, file.ID, folder.ID)
 		}
 	}
 
@@ -720,13 +730,37 @@ func lockedCommitFiles(tx *gorm.DB, ids []string) ([]*entity.File, error) {
 	return files, err
 }
 
+// commitAncestorsInTenant reports whether every row strictly between a target
+// and the commit folder is a folder of the commit folder's tenant (RC-193).
+// rows are the locked rows of the ancestry walk. The chain of a placed target
+// ends at the commit folder; one that does not is refused.
+func commitAncestorsInTenant(target, folder *entity.File, parentOf map[string]string, rows map[string]*entity.File) bool {
+	if target.ID == folder.ID {
+		return true
+	}
+	visited := make(map[string]struct{})
+	for current := parentOf[target.ID]; current != folder.ID; current = parentOf[current] {
+		if _, cycle := visited[current]; cycle || current == "" {
+			return false
+		}
+		visited[current] = struct{}{}
+		row, ok := rows[current]
+		if !ok || row.TenantID != folder.TenantID || row.Type != FileTypeFolder {
+			return false
+		}
+	}
+	return true
+}
+
 // lockFolderAncestry locks and resolves the parent chains of the given locked
-// rows up to folderID and returns the parent of every row it read; check
-// placement with commitFileInFolder. Ancestors are resolved one folder level
-// at a time, so a commit places all of its files with one query per tree depth
-// instead of one query per file.
-func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*entity.File) (map[string]string, error) {
+// rows up to folderID and returns the parent of every row it read and those
+// rows (the given ones and the ancestors), by ID; check placement with
+// commitFileInFolder.
+// Ancestors are resolved one folder level at a time, so a commit places all
+// of its files with one query per tree depth instead of one query per file.
+func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*entity.File) (map[string]string, map[string]*entity.File, error) {
 	parentOf := make(map[string]string)
+	loaded := make(map[string]*entity.File)
 	frontier := make([]string, 0)
 	for _, files := range fileSets {
 		for id, file := range files {
@@ -734,6 +768,7 @@ func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*en
 				continue
 			}
 			parentOf[id] = file.ParentID
+			loaded[id] = file
 			frontier = append(frontier, file.ParentID)
 		}
 	}
@@ -759,10 +794,11 @@ func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*en
 		}
 		ancestors, err := lockedCommitFiles(tx, load)
 		if err != nil {
-			return nil, fmt.Errorf("resolve commit file ancestors: %w", err)
+			return nil, nil, fmt.Errorf("resolve commit file ancestors: %w", err)
 		}
 		for _, ancestor := range ancestors {
 			parentOf[ancestor.ID] = ancestor.ParentID
+			loaded[ancestor.ID] = ancestor
 		}
 		frontier = frontier[:0]
 		for _, id := range load {
@@ -774,7 +810,7 @@ func lockFolderAncestry(tx *gorm.DB, folderID string, fileSets ...map[string]*en
 			frontier = append(frontier, parent)
 		}
 	}
-	return parentOf, nil
+	return parentOf, loaded, nil
 }
 
 func commitFileInFolder(fileID, folderID string, parentOf map[string]string) bool {
