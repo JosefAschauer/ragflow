@@ -171,8 +171,10 @@ func (s *SkillSpaceService) getSkillsFolderID(ctx context.Context, tenantID stri
 	return folderID, nil
 }
 
-// CreateSpace creates a new skills space with associated folder
-func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceRequest) (map[string]interface{}, common.ErrorCode, error) {
+// CreateSpace creates a new skills space with associated folder. docEngine
+// serves the cleanup that a create restarts for a same-name space left in the
+// deleting state.
+func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceRequest, docEngine engine.DocEngine) (map[string]interface{}, common.ErrorCode, error) {
 	userID := permission.UserIDFromContext(ctx)
 	// Validate name
 	if req.Name == "" {
@@ -229,7 +231,17 @@ func (s *SkillSpaceService) CreateSpace(ctx context.Context, req *CreateSpaceReq
 	// Check if there's a space with the same name that is currently being deleted
 	existingSpaceAny, err := s.spaceDAO.GetByTenantAndNameAnyStatus(ctx, dao.DB, tenantID, spaceName)
 	if err == nil && existingSpaceAny != nil && existingSpaceAny.Status == entity.SpaceStatusDeleting {
-		return nil, common.CodeDataError, fmt.Errorf("space with name '%s' is being deleted, please try again later", spaceName)
+		// A space at "2" is in no list, so its name is all a user has left of
+		// it: a cleanup that could not finish would refuse the name for good.
+		// A caller who may delete the space restarts the cleanup, as a repeat
+		// DeleteSpace does, and learns the id; any other caller gets neither.
+		deleteTenantID, deleteErr := resolveSkillSpaceTenantID(ctx, existingSpaceAny.ID, permission.OperationDelete)
+		if deleteErr != nil {
+			return nil, common.CodeDataError, fmt.Errorf("space with name '%s' is being deleted, please try again later", spaceName)
+		}
+		common.Info("Space of the requested name is still deleting, restarting the cleanup", zap.String("spaceID", existingSpaceAny.ID))
+		go s.asyncDeleteSpace(ctx, existingSpaceAny.ID, existingSpaceAny.FolderID, deleteTenantID, docEngine)
+		return nil, common.CodeDataError, fmt.Errorf("space with name '%s' (id %s) is being deleted, please try again later", spaceName, existingSpaceAny.ID)
 	}
 
 	// Check if there's a deleted/non-active space with the same name and permanently delete it
@@ -550,19 +562,39 @@ func (s *SkillSpaceService) DeleteSpace(ctx context.Context, spaceID string, doc
 	return common.CodeSuccess, nil
 }
 
+// spaceFolderRetryWait is the pause between the two folder delete attempts of
+// asyncDeleteSpace. Tests replace it.
+var spaceFolderRetryWait = func() { time.Sleep(5 * time.Second) }
+
+// spaceCleanupRunning holds the ids of the spaces whose cleanup runs in this
+// process. DeleteSpace and CreateSpace start a cleanup on every request for a
+// space in the deleting state; a second cleanup of one space would delete the
+// same folder again and, in its last step, the row the first one just marked
+// deleted.
+var spaceCleanupRunning sync.Map
+
 // asyncDeleteSpace performs the actual deletion work in the background.
 // It deletes the search index, removes files via Go FileService, and soft-deletes the space record.
+// The space is marked deleted only when its folder is gone: a folder delete
+// that fails twice leaves the space in the deleting state.
+// One cleanup per space runs at a time in this process: a call made while
+// another one runs returns at once and leaves the status alone.
 func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folderID, tenantID string, docEngine engine.DocEngine) {
 	// Detach from the caller's cancellation: the request context is canceled once
 	// the handler returns, which is before this goroutine reaches the database.
 	ctx = context.WithoutCancel(ctx)
 
+	if _, running := spaceCleanupRunning.LoadOrStore(spaceID, struct{}{}); running {
+		common.Info("Space cleanup is already running, not starting another", zap.String("spaceID", spaceID))
+		return
+	}
+	defer spaceCleanupRunning.Delete(spaceID)
+
 	defer func() {
 		if r := recover(); r != nil {
-			common.Warn("Panic in asyncDeleteSpace, marking space as deleted", zap.Any("recover", r), zap.String("spaceID", spaceID))
-			finalCtx, finalCancel := context.WithTimeout(ctx, 30*time.Second)
-			defer finalCancel()
-			_, _ = s.spaceDAO.CASStatus(finalCtx, dao.DB, spaceID, entity.SpaceStatusDeleting, entity.SpaceStatusDeleted)
+			// The folder may survive a panic, so the space stays at "2" for a
+			// repeat delete, as after a folder delete that failed twice.
+			common.Warn("Panic in asyncDeleteSpace, keeping the space in the deleting state", zap.Any("recover", r), zap.String("spaceID", spaceID))
 		}
 	}()
 
@@ -604,13 +636,19 @@ func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folde
 		if err != nil {
 			common.Error(fmt.Sprintf("Failed to delete space folder via Go FileService during async delete, spaceID=%s, error=%v", spaceID, err), nil)
 			// Retry once with a delay (same ctxFS, still valid)
-			time.Sleep(5 * time.Second)
+			spaceFolderRetryWait()
 			if retryErr := s.fileService.DeleteFiles(ctxFS, []string{folderID}); retryErr != nil {
-				common.Error(fmt.Sprintf("Retry failed to delete space folder, marking space as deleted anyway, spaceID=%s, error=%v", spaceID, retryErr), nil)
-				// Mark as deleted even if folder deletion fails - orphaned folders can be cleaned up later
-			} else {
-				common.Info("Successfully deleted space folder on retry via Go FileService", zap.String("folderID", folderID))
+				// The folder rows or objects survive, whatever the error: a
+				// lock conflict, a folder that got a new entry, a held fork
+				// lease and an expired budget pass; a refused grant does not,
+				// but a space at "0" has no request that reaches its folder
+				// again, and CreateSpace's same-name purge runs this same
+				// delete as the same principal. Keep the space at "2"; a
+				// repeat delete request re-drives this cleanup.
+				common.Error(fmt.Sprintf("Retry failed to delete space folder, keeping the space in the deleting state, spaceID=%s, folderID=%s, error=%v", spaceID, folderID, retryErr), nil)
+				return
 			}
+			common.Info("Successfully deleted space folder on retry via Go FileService", zap.String("folderID", folderID))
 		} else {
 			common.Info("Successfully deleted space folder via Go FileService", zap.String("folderID", folderID))
 		}
