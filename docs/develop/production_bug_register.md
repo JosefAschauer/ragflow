@@ -3722,7 +3722,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     and objects stay.
   - Fix direction: keep the space in the deleting state on a retryable error (conflict class), as the `actingUserID`
     branch above it already does; a repeat delete re-drives the cleanup.
-  - Production status: not checked (Go lab path). Lab: open, candidate.
+  - Production status: not applicable (Go lab path). Lab: fixed 2026-11-27, merged `bb2d5cfbf` (branch
+    `lab/rc277-fix`: `682d9b2f3`, `fcb3e5bcf`, `5878c57a6`); not yet deployed (see the ledger). A folder delete that
+    fails twice, or a panic in the cleanup, leaves the space at "2" whatever the error (class-free on purpose: a space
+    at "0" has no re-drive). A repeat `DELETE /spaces/:id`, or a same-name create by a caller who may delete the space,
+    re-drives the cleanup; that create is refused and names the id (no id for a caller without delete). One cleanup
+    per space runs at a time in a process (`spaceCleanupRunning` claim); the lab runs one api process. Pins
+    `internal/service/skill_space_delete_retry_test.go` (14 cells), 10 mutants killed. Reviews: astra r1 SHIP WITH
+    FIXES (F1 same-name create stranded the name after a transient failure, a regression of the first commit; F2 panic
+    recovery marked deleted; F3 concurrent cleanups), all folded; astra r2 SHIP.
+    - Residual (not defects): a re-drive launched while a cleanup runs is dropped (the next request re-drives); a
+      permanent `DeleteFiles` error strands the name at "2" until the cause is fixed; a failed index drop still ends at
+      deleted (pre-existing); with more than one api process two cleanups of one space could still run, and the later
+      one's `DeletePermanentByName` (`dao/skill_space.go:130`) would hard-delete the row the earlier one set to "0"
+      (no functional harm found; fix direction: a claim on the row).
 - **RC-173 (production venv carries dependency drift that `uv sync` would disturb; reported by the ragflow_p1 session
   during the U0a deploy, 2026-11-17; fork environment; pre-existing; not fixed):**
   - The production venv is the bind-mounted `/ragflow-src/.venv`. It holds a hand-placed cp39 xgboost 1.6.0 wheel that
@@ -4703,7 +4716,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: forward `result.AudioBinary` on the delta event (`chat_session.go` delta branch, and the
     legacy-stream branch near `:1676` if it has the same gap), with a pin through the SSE writer; upstream PR
     candidate.
-  - Production status: not applicable (Go lab path). Lab: open, candidate.
+  - Production status: not applicable (Go lab path). Lab: fixed 2026-11-27, merged `19aa6e99e` (branch
+    `lab/rc276-fix`: `8b86ced27`, `1819be901`, `33eb5e9f7`, `e59dc3e85`, `46eff3d9c`); not yet deployed (see the
+    ledger). Not exercised with a real TTS model or a browser.
+    1. Native and legacy stream deltas forward `result.AudioBinary` (per-delta audio, not cumulative).
+    2. `synthesizeTTS` returns the lowercase hex string the web decodes (`hexStringToUint8Array`), as Python's
+       `tts_cache.py` hexlify does. It returned raw bytes, which JSON turned into base64: no Go audio (final and
+       non-stream included) was playable before.
+    3. The chatbot (widget) stream frame carries its audio (`bot_completion.go`, was hardcoded null).
+    4. A chatbot result carrying a think marker with text, or reasoning with answer, keeps its text (marker frame,
+       then reasoning+answer frame); latent, no current producer emits the combined shape.
+    5. The legacy final carries audio only the final synthesized (the empty-response fallback); an error final none.
+    Pins `TestChatCompletionsStreamDeltaCarriesItsAudio`, `TestSynthesizeTTS_ReturnsHexString`,
+    `TestStreamChatbotTurn_FramesCarryTheirAudio`, `TestStreamChatbotTurn_MarkerResultKeepsItsText`; 22 mutants killed.
+    Reviews: astra r1 SHIP WITH FIXES (F1 = item 5, folded), sol r2 SHIP. Upstream PR candidates: items 1-3 and 5 as
+    one PR, item 4 separately.
+    - Not fixed here, new entries: RC-281 (widget SSE keeps only the newest audio segment), RC-282 (legacy closing
+      frame says `final:false`).
 - **RC-272 to RC-274 (lab, pre-existing, Low, candidates; found 2026-11-26 by the RC-247 lab port's reviews, record
   `audits/rc247_lab_port_20261126/README.md`):**
   - **RC-272 (lab Go, a stored infinite `vision_search_stages`):** a profile `parser_config` holding a value Python
@@ -4902,6 +4931,41 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the gap is wider than the fork's keys.
   - Production status: open, candidate (not fixed). Lab: no reach found: `test/testcases/configs.py:48` defines the
     constant, and no lab test reads it (checked 2026-11-27).
+- **RC-280 (fork, pre-existing, Low-Medium, candidate: a document delete drops the dataset's `parser_config.field_map`
+  one document early; found 2026-11-27 by the lab RC-183 design's sol plan review, confirmed by reading at ragflow_p1
+  `f1fefb0ee`):**
+  - Where: `delete_docs` → `remove_document` deletes the row first (`api/db/services/document_service.py:809`,
+    `delete_document_and_update_kb_counts`); `count_by_kb_id` then counts the documents that remain and
+    `api/db/services/file_service.py:1153-1157` subtracts 1 again. The count also takes DONE documents of every parser,
+    not only table ones (`document_service.py:632-646`). Same family: the run reset `document_service.py:2245-2251`.
+  - Bug: with two DONE table documents, deleting one drops the map, so text-to-SQL stops for the table that remains;
+    conversely a non-table DONE survivor keeps a stale map.
+  - Fix direction: drop the map only when no DONE table document remains after the delete, without the second
+    decrement. Pins: delete one of two (kept), delete the last (dropped), a non-table DONE document as the only
+    survivor (dropped).
+  - Production status: open, candidate (sent to the ragflow_p1 session 2026-11-27). Lab: no reach (no Go writer of
+    `field_map`, RC-183); the RC-183 design takes the correct count.
+- **RC-281 (lab web + fork web, pre-existing, Low, suspected: the shared/widget chat SSE path keeps only the newest
+  `audio_binary`; found 2026-11-27 by the RC-276 astra review, F2):**
+  - Where: `web/src/hooks/logic-hooks.ts:366-372` (lab) has no per-segment audio buffer like the main chat's
+    `mergePendingChunk`; if React batches several frames from one network read into one render, the earlier segments
+    are never played. Same class as RC-249 on another path.
+  - Effect: suspected, not observed (no TTS model in the lab, no browser run).
+  - Fix direction: queue each frame's audio segment as the main chat does. Production status: not checked (the fork's
+    shared path has the same hook unless changed). Lab: open, candidate.
+- **RC-282 (lab Go, pre-existing, Low, candidate: the legacy stream's closing frame says `final:false` and carries the
+  joined deltas; found 2026-11-27 by the RC-276 sol r2 review):**
+  - Where: `internal/service/chat_session.go:~1563`, `:~2188`: the legacy closing frame is built by `structureAnswer`
+    (`final:false`) with `fullAnswer`; Python's `final_chunk = {**final_answer, ...}` keeps `final:true` and the final's
+    visible answer (`api/apps/restful_apis/chat_api.py:1846-1849`).
+  - Effect: a legacy client that applies the final text only when `final:true` misses the decorated answer (client
+    impact suspected). Fix direction: the closing frame takes `final:true` and the final answer as Python does, with a
+    pin in `chat_session_stream_audio_test.go`. Production status: not applicable (Go path). Lab: open, candidate.
+- **RC-283 (lab Go tests, pre-existing, Low, candidate: the link-race MySQL pin checks only counts; found 2026-11-27 by
+  the RC-126 sol review, F6):**
+  - Where: `internal/service/document/link_race_mysql_integration_test.go:193-199` (`linkRows`) counts documents,
+    File rows and mappings, but not that the mapping points at the copied file, that file's parent folder, or that the
+    copied object exists. Fix direction: assert those three. Production status: not applicable. Lab: open, candidate.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
@@ -5548,6 +5612,18 @@ ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
   - A u1 file under a u2 folder inside the commit folder is accepted. Pin P-T12 documents this as lab parity.
   - It needs a mixed-tenant tree. Prod has 0 such rows (OP2).
   - Fix direction: check tenant and kind on every ancestor up to the commit folder. Apply the same rule to the lab.
+  - Lab: fixed 2026-11-27, merged `b97c6f682` (`998ad6134`, branch `lab/rc193-fix`); not yet deployed (see the
+    ledger). `authorizeCommitTargets` (`internal/service/file/file_commit.go`, new G2a `commitAncestorsInTenant`)
+    refuses a row-writing target unless every row between it and the commit folder is a folder (`type == folder`) of
+    the commit folder's tenant; the answer is the plain denial of a file outside the folder (404). It runs on the rows
+    the locking ancestry walk already holds (no added read), after G1 and before G3 and any object write. Not judged:
+    an ancestor's `source_type` (fork plan Q3: `.skills`/`.knowledgebase` intermediates stay accepted), the commit
+    folder's own ancestors, delete-only IDs. Pins P24 (13 cells × add/modify/rename, SQLite and MySQL), P25, P26; 7
+    mutants killed; astra SHIP (no findings). The fork's P-T12 cell is reversed in the lab as cell A4.
+    - Answer change (not a new refusal): a commit above a team member's upload chain (member root → `.knowledgebase`
+      (member) → dataset folder (owner)) now answers 404 where it answered 400 not-LOCAL; those targets were refused
+      before. Fork mirror steps were sent to the ragflow_p1 session 2026-11-27.
+  - **Production status:** open (fork track A of the 2026-11-27 window).
 - **RC-194 (fork O6: the file-manager move and delete authorise only the top-level sources, and the move compares
   tenants only at the top level):**
   - Descendants of another tenant inside a moved or deleted folder are not authorised.
