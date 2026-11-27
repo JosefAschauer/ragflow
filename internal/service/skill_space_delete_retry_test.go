@@ -41,7 +41,26 @@ func newSpaceDeleteFixture(t *testing.T) *spaceDeleteFixture {
 	previous := spaceFolderRetryWait
 	spaceFolderRetryWait = func() { atomic.AddInt32(&waits, 1) }
 	t.Cleanup(func() { spaceFolderRetryWait = previous })
+	t.Cleanup(func() { waitSpaceCleanupIdle(t, "space-1") })
 	return &spaceDeleteFixture{db: db, svc: svc, ctx: ctx, waits: &waits}
+}
+
+// waitSpaceCleanupIdle waits until no cleanup of the space runs: a cleanup a
+// test started in the background releases its claim after its last write, and
+// the next test's cleanup of the same id must not meet it.
+func waitSpaceCleanupIdle(t *testing.T, spaceID string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, running := spaceCleanupRunning.Load(spaceID); !running {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("a cleanup of space %s still runs", spaceID)
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func (f *spaceDeleteFixture) status(t *testing.T) string {
@@ -258,6 +277,13 @@ func TestAsyncDeleteSpaceKeepsDeletingAfterAPanic(t *testing.T) {
 	if got := f.status(t); got != entity.SpaceStatusDeleting {
 		t.Fatalf("space status %q, want deleting: a panic reported the space deleted while its folder stays", got)
 	}
+
+	// The panic released the cleanup claim: the next cleanup runs.
+	fault.on.Store(false)
+	f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	if got, rows := f.status(t), f.fileRows(t); got != entity.SpaceStatusDeleted || rows != 0 {
+		t.Fatalf("space status %q with %d folder rows after the next cleanup, want deleted with none: the panic kept the cleanup claim", got, rows)
+	}
 }
 
 // TestCreateSpaceRedrivesASameNameSpaceLeftDeleting pins the way back for a
@@ -318,5 +344,57 @@ func TestCreateSpaceDoesNotRedriveForACallerWithoutDelete(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if got, rows := f.status(t), f.fileRows(t); got != entity.SpaceStatusDeleting || rows != 2 {
 		t.Fatalf("space status %q with %d folder rows, want deleting with both rows: a cleanup ran for a caller without delete", got, rows)
+	}
+}
+
+// TestAsyncDeleteSpaceRunsOneCleanupPerSpace pins the cleanup claim: while a
+// cleanup of a space runs (held here between its two folder delete attempts),
+// a second one returns at once, deletes nothing and leaves the status alone;
+// once the first has ended, at "2" as its folder delete failed twice, the
+// next cleanup runs and finishes the delete.
+func TestAsyncDeleteSpaceRunsOneCleanupPerSpace(t *testing.T) {
+	f := newSpaceDeleteFixture(t)
+	fault := failFileDeletes(t, f.db, func() error { return &mysqldriver.MySQLError{Number: 1213, Message: "injected"} })
+	held := make(chan struct{})
+	release := make(chan struct{})
+	spaceFolderRetryWait = func() {
+		// Only the first cleanup is held; a second one that got this far
+		// runs on, so a missing claim fails the pin and does not hang it.
+		if atomic.AddInt32(f.waits, 1) == 1 {
+			close(held)
+			<-release
+		}
+	}
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	}()
+	select {
+	case <-held:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("the first cleanup did not reach its retry wait")
+	}
+	firedByFirst := fault.fired.Load()
+
+	f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	fired, waits, status := fault.fired.Load(), atomic.LoadInt32(f.waits), f.status(t)
+	close(release)
+	<-first
+	if fired != firedByFirst || waits != 1 {
+		t.Fatalf("the second cleanup ran its folder delete: %d injected failures (first cleanup %d), %d retry waits", fired, firedByFirst, waits)
+	}
+	if status != entity.SpaceStatusDeleting {
+		t.Fatalf("space status %q after the second cleanup returned, want deleting", status)
+	}
+	if got := f.status(t); got != entity.SpaceStatusDeleting {
+		t.Fatalf("space status %q after the first cleanup failed twice, want deleting", got)
+	}
+
+	fault.on.Store(false)
+	f.svc.asyncDeleteSpace(context.Background(), "space-1", "stale-space", "tenant-1", nil)
+	if got, rows := f.status(t), f.fileRows(t); got != entity.SpaceStatusDeleted || rows != 0 {
+		t.Fatalf("space status %q with %d folder rows after the next cleanup, want deleted with none: the ended cleanup kept its claim", got, rows)
 	}
 }

@@ -566,14 +566,29 @@ func (s *SkillSpaceService) DeleteSpace(ctx context.Context, spaceID string, doc
 // asyncDeleteSpace. Tests replace it.
 var spaceFolderRetryWait = func() { time.Sleep(5 * time.Second) }
 
+// spaceCleanupRunning holds the ids of the spaces whose cleanup runs in this
+// process. DeleteSpace and CreateSpace start a cleanup on every request for a
+// space in the deleting state; a second cleanup of one space would delete the
+// same folder again and, in its last step, the row the first one just marked
+// deleted.
+var spaceCleanupRunning sync.Map
+
 // asyncDeleteSpace performs the actual deletion work in the background.
 // It deletes the search index, removes files via Go FileService, and soft-deletes the space record.
 // The space is marked deleted only when its folder is gone: a folder delete
 // that fails twice leaves the space in the deleting state.
+// One cleanup per space runs at a time in this process: a call made while
+// another one runs returns at once and leaves the status alone.
 func (s *SkillSpaceService) asyncDeleteSpace(ctx context.Context, spaceID, folderID, tenantID string, docEngine engine.DocEngine) {
 	// Detach from the caller's cancellation: the request context is canceled once
 	// the handler returns, which is before this goroutine reaches the database.
 	ctx = context.WithoutCancel(ctx)
+
+	if _, running := spaceCleanupRunning.LoadOrStore(spaceID, struct{}{}); running {
+		common.Info("Space cleanup is already running, not starting another", zap.String("spaceID", spaceID))
+		return
+	}
+	defer spaceCleanupRunning.Delete(spaceID)
 
 	defer func() {
 		if r := recover(); r != nil {

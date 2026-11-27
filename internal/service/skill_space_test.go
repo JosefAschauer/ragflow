@@ -386,6 +386,9 @@ func TestDeleteSpaceRestartsCleanupLeftInTheDeletingState(t *testing.T) {
 		t.Fatalf("create space: %v", err)
 	}
 
+	// The cleanup releases its claim after its last write; the next test
+	// must not meet it.
+	t.Cleanup(func() { waitSpaceCleanupIdle(t, space.ID) })
 	ctx := permission.WithIdentity(context.Background(), "owner-1", "tenant-1")
 	code, err := NewSkillSpaceService(nil).DeleteSpace(ctx, space.ID, nil)
 	if err != nil || code != common.CodeSuccess {
