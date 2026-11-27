@@ -4,6 +4,7 @@ package document
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -34,8 +35,11 @@ func (freeVGFence) Release(context.Context) bool                { return true }
 // (doc_num), a dataset delete of the same dataset starts and waits, then the
 // upload goes on to the profile row. With the delete taking the fork rows
 // before the knowledgebase row, the two wait on each other and InnoDB aborts
-// one of them; in L18's order the delete waits for the upload and both
-// succeed. It runs on the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a server
+// one of them; in L18's order the delete waits for the upload, the upload
+// succeeds, and the delete then sees a document its cleanup did not cover and
+// refuses with ErrDatasetChanged, every row kept (RC-172; before, it deleted
+// the dataset and left the new document behind). Neither side is a deadlock
+// victim. It runs on the MySQL server of FORKQUERY_TEST_MYSQL_DSN (a server
 // DSN ending in "/", never the lab's database), in FORKQUERY_TEST_MYSQL_DB or
 // its own database (mysqltest.Open).
 func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
@@ -124,11 +128,20 @@ func TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL(t *testing.T) {
 	if !waiting {
 		t.Fatalf("the dataset delete never waited on the upload's locks (upload = %v, dataset delete = %v)", insertErr, deleteErr)
 	}
-	if insertErr != nil || deleteErr != nil {
-		t.Fatalf("upload = %v, dataset delete = %v; want both to succeed (no deadlock)", insertErr, deleteErr)
+	if insertErr != nil || !errors.Is(deleteErr, dataset.ErrDatasetChanged) {
+		t.Fatalf("upload = %v, dataset delete = %v; want the upload done and the delete refused with ErrDatasetChanged (no deadlock)", insertErr, deleteErr)
 	}
-	var left int64
-	if err := db.Model(&entity.ForkDatasetProfile{}).Where("kb_id = ?", kbID).Count(&left).Error; err != nil || left != 0 {
-		t.Fatalf("profile rows after the delete = %d, %v; want 0", left, err)
+	for _, c := range []struct {
+		model any
+		where string
+	}{{&entity.Knowledgebase{}, "id = ?"}, {&entity.ForkDatasetProfile{}, "kb_id = ?"}} {
+		var left int64
+		if err := db.Model(c.model).Where(c.where, kbID).Count(&left).Error; err != nil || left != 1 {
+			t.Fatalf("%T rows after the refused delete = %d, %v; want 1", c.model, left, err)
+		}
+	}
+	var docs int64
+	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-new").Count(&docs).Error; err != nil || docs != 1 {
+		t.Fatalf("the uploaded document after the refused delete = %d, %v; want 1", docs, err)
 	}
 }

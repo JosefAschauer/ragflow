@@ -1,0 +1,10 @@
+M-u1c exit=1 fails: TestCommitHead_H2_DeleteKnownOnlyToTheLandedTreeIsATombstone TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/owner
+M-u1d exit=1 fails: TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/owner
+M-u1e exit=1 fails: TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/member_without_folder_update
+M-u1f exit=1 fails: TestCommitHead_H5_TimestampsAreStrictlyAboveTheHead
+M-u1g exit=1 fails: TestCommitHead_H5_TimestampsAreStrictlyAboveTheHead
+M-u1h exit=1 fails: TestCommitHead_H6_HeadReadErrorFailsBeforeAnyPut
+M-u1i exit=1 fails: TestCommitHead_H7_TheHeadIsReadPlainlyAfterTheLastLock
+M-u1a exit=1 fails: TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile TestCommitHead_H2_DeleteKnownOnlyToTheLandedTreeIsATombstone  
+M-u1b exit=1 fails: TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile  
+M-u1j F1 fix removed (delete IDs walked next to an unknown one)   exit=1 fails: H8

@@ -1,0 +1,1235 @@
+Grants for goit_20261127090506_734190@%
+GRANT PROCESS ON *.* TO `goit_20261127090506_734190`@`%`
+GRANT ALL PRIVILEGES ON `goit\\_20261127090506\\_734190`.* TO `goit_20261127090506_734190`@`%`
+GRANT SELECT ON `performance_schema`.`data_lock_waits` TO `goit_20261127090506_734190`@`%`
+GRANT SELECT ON `performance_schema`.`data_locks` TO `goit_20261127090506_734190`@`%`
+GRANT SELECT ON `performance_schema`.`metadata_locks` TO `goit_20261127090506_734190`@`%`
+lab mysql: database goit_20261127090506_734190 at 172.20.0.5 on ragflow-go-lab_qdrant-go-private
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestTenantMemberSeesOnlyReadableFilesAndPaths
+--- PASS: TestTenantMemberSeesOnlyReadableFilesAndPaths (0.01s)
+=== RUN   TestTenantFileBrowsingRejectsNonmember
+
+2026/11/27 09:05:10 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "outsider" AND tenant_id = "owner" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "outsider" AND tenant_id = "owner" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/permission/database_source.go:55 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "reader" AND tenant_id = "owner" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+--- PASS: TestTenantFileBrowsingRejectsNonmember (0.01s)
+=== RUN   TestTenantFileBrowsingRejectsForeignEntries
+--- PASS: TestTenantFileBrowsingRejectsForeignEntries (0.01s)
+=== RUN   TestCreateCommitRejectsFilesOutsideFolder
+=== RUN   TestCreateCommitRejectsFilesOutsideFolder/modify_file_of_another_tenant
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.066ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCreateCommitRejectsFilesOutsideFolder/modify_file_of_a_sibling_workspace
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCreateCommitRejectsFilesOutsideFolder/rename_file_of_a_sibling_workspace
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCreateCommitRejectsFilesOutsideFolder/add_an_unknown_file_id
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCreateCommitRejectsFilesOutsideFolder (0.01s)
+    --- PASS: TestCreateCommitRejectsFilesOutsideFolder/modify_file_of_another_tenant (0.00s)
+    --- PASS: TestCreateCommitRejectsFilesOutsideFolder/modify_file_of_a_sibling_workspace (0.00s)
+    --- PASS: TestCreateCommitRejectsFilesOutsideFolder/rename_file_of_a_sibling_workspace (0.00s)
+    --- PASS: TestCreateCommitRejectsFilesOutsideFolder/add_an_unknown_file_id (0.00s)
+=== RUN   TestCreateCommitAcceptsFilesInsideFolderTree
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.059ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-a" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCreateCommitAcceptsFilesInsideFolderTree (0.01s)
+=== RUN   TestCreateCommitRejectsInvalidRenameTarget
+=== RUN   TestCreateCommitRejectsInvalidRenameTarget/#00
+=== RUN   TestCreateCommitRejectsInvalidRenameTarget/___
+=== RUN   TestCreateCommitRejectsInvalidRenameTarget/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- PASS: TestCreateCommitRejectsInvalidRenameTarget (0.01s)
+    --- PASS: TestCreateCommitRejectsInvalidRenameTarget/#00 (0.00s)
+    --- PASS: TestCreateCommitRejectsInvalidRenameTarget/___ (0.00s)
+    --- PASS: TestCreateCommitRejectsInvalidRenameTarget/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (0.00s)
+=== RUN   TestCreateCommitRejectsMissingFolder
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.064ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "no-such-folder" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/service/file/file_commit.go:475 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "no-such-folder" ORDER BY `file`.`id` LIMIT 1 
+--- PASS: TestCreateCommitRejectsMissingFolder (0.01s)
+=== RUN   TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder
+=== RUN   TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C1_X_in_F_through_F
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C2_X_in_B_through_F
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.067ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C3_X_in_C_through_F
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C4_X_in_a_subfolder_of_R_through_R
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder (0.04s)
+    --- PASS: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C1_X_in_F_through_F (0.01s)
+    --- PASS: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C2_X_in_B_through_F (0.01s)
+    --- PASS: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C3_X_in_C_through_F (0.01s)
+    --- PASS: TestCommitBucket_C1toC4_ObjectGoesToTheParentFolder/C4_X_in_a_subfolder_of_R_through_R (0.01s)
+=== RUN   TestCommitBucket_C2b_LinkedDocumentReadsTheCommittedObject
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C2b_LinkedDocumentReadsTheCommittedObject (0.01s)
+=== RUN   TestCommitBucket_C5_SecondCommitOldSideIsTheFilesBucket
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C5_SecondCommitOldSideIsTheFilesBucket (0.01s)
+=== RUN   TestCommitBucket_C5c_NestedCommitFoldersShareTheFilesBucket
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C5c_NestedCommitFoldersShareTheFilesBucket (0.01s)
+=== RUN   TestCommitBucket_C6_OldSideKeepsTheBucketOfTheOldVersion
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C6_OldSideKeepsTheBucketOfTheOldVersion (0.01s)
+=== RUN   TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut
+=== RUN   TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/modify_and_rename
+=== RUN   TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/add_elsewhere,_then_modify_and_rename
+=== RUN   TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/add_elsewhere,_then_two_modifies
+--- PASS: TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut (0.03s)
+    --- PASS: TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/modify_and_rename (0.01s)
+    --- PASS: TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/add_elsewhere,_then_modify_and_rename (0.01s)
+    --- PASS: TestCommitBucket_C8_DuplicateFileIDRefusedBeforeAnyPut/add_elsewhere,_then_two_modifies (0.01s)
+=== RUN   TestCommitBucket_C9_LiveDeleteRefusedBeforeAnyPut
+--- PASS: TestCommitBucket_C9_LiveDeleteRefusedBeforeAnyPut (0.01s)
+=== RUN   TestCommitBucket_C10_LiveDeleteAnswersDenialWithoutFolderUpdate
+--- PASS: TestCommitBucket_C10_LiveDeleteAnswersDenialWithoutFolderUpdate (0.01s)
+=== RUN   TestCommitBucket_C11_StorageRequiredForContentOnly
+=== RUN   TestCommitBucket_C11_StorageRequiredForContentOnly/C11_add
+=== RUN   TestCommitBucket_C11_StorageRequiredForContentOnly/C11c_rename_only
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C11_StorageRequiredForContentOnly (0.02s)
+    --- PASS: TestCommitBucket_C11_StorageRequiredForContentOnly/C11_add (0.01s)
+    --- PASS: TestCommitBucket_C11_StorageRequiredForContentOnly/C11c_rename_only (0.01s)
+=== RUN   TestCommitBucket_C12_FailedCommitReleasesOnlyUnnamedObjects
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C12_FailedCommitReleasesOnlyUnnamedObjects (0.01s)
+=== RUN   TestCommitBucket_C13_SameContentOneObjectTwoItems
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitBucket_C13_SameContentOneObjectTwoItems (0.01s)
+=== RUN   TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt
+=== RUN   TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14_modify
+=== RUN   TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14_delete
+=== RUN   TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_modify
+=== RUN   TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_delete
+--- PASS: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt (0.04s)
+    --- PASS: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14_modify (0.01s)
+    --- PASS: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14_delete (0.01s)
+    --- PASS: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_modify (0.01s)
+    --- PASS: TestCommitBucket_C14_OldSideOnlyWhenARowStillNamesIt/C14c_delete (0.01s)
+=== RUN   TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone
+--- PASS: TestCreateCommit_DeleteRecordsTombstoneWhenLiveFileIsGone (0.01s)
+=== RUN   TestCreateCommit_RejectsDeleteOfLiveFile
+--- PASS: TestCreateCommit_RejectsDeleteOfLiveFile (0.01s)
+=== RUN   TestCreateCommit_AllowsDeleteOfFileOutsideFolder
+--- PASS: TestCreateCommit_AllowsDeleteOfFileOutsideFolder (0.01s)
+=== RUN   TestCreateCommit_RejectsDeleteOfUnknownFile
+--- PASS: TestCreateCommit_RejectsDeleteOfUnknownFile (0.01s)
+=== RUN   TestCreateCommit_RejectsDeleteOfOutOfFolderFileAbsentFromTree
+--- PASS: TestCreateCommit_RejectsDeleteOfOutOfFolderFileAbsentFromTree (0.01s)
+=== RUN   TestCreateCommitRejectsInvalidRenameBeforeWritingObjects
+--- PASS: TestCreateCommitRejectsInvalidRenameBeforeWritingObjects (0.01s)
+=== RUN   TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot
+=== RUN   TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot/modify
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot/rename
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot (0.02s)
+    --- PASS: TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot/modify (0.01s)
+    --- PASS: TestCommitAuthz_P1_MemberCannotCommitOnTenantRoot/rename (0.01s)
+=== RUN   TestCommitAuthz_P2_MemberCannotTombstoneOnTenantRoot
+--- PASS: TestCommitAuthz_P2_MemberCannotTombstoneOnTenantRoot (0.01s)
+=== RUN   TestCommitAuthz_P2c_OwnerTombstonesOnTenantRoot
+--- PASS: TestCommitAuthz_P2c_OwnerTombstonesOnTenantRoot (0.01s)
+=== RUN   TestCommitAuthz_P3_OwnerCommitsOnTenantRoot
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P3_OwnerCommitsOnTenantRoot (0.01s)
+=== RUN   TestCommitAuthz_P12_FileShareGrantsNoFolderWrite
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P12_FileShareGrantsNoFolderWrite (0.01s)
+=== RUN   TestCommitAuthz_P13_NonMemberDenied
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P13_NonMemberDenied (0.01s)
+=== RUN   TestCommitAuthz_P14_IdentityMustMatchAuthor
+=== RUN   TestCommitAuthz_P14_IdentityMustMatchAuthor/no_user_in_context
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "no-such-folder" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P14_IdentityMustMatchAuthor/context_owner,_author_member
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P14_IdentityMustMatchAuthor/context_member,_author_owner
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P14_IdentityMustMatchAuthor (0.03s)
+    --- PASS: TestCommitAuthz_P14_IdentityMustMatchAuthor/no_user_in_context (0.01s)
+    --- PASS: TestCommitAuthz_P14_IdentityMustMatchAuthor/context_owner,_author_member (0.01s)
+    --- PASS: TestCommitAuthz_P14_IdentityMustMatchAuthor/context_member,_author_owner (0.01s)
+=== RUN   TestCommitAuthz_P0_MemberCommitsOnOwnFolder
+=== RUN   TestCommitAuthz_P0_MemberCommitsOnOwnFolder/tenant-t
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P0_MemberCommitsOnOwnFolder/tenant-other
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P0_MemberCommitsOnOwnFolder (0.02s)
+    --- PASS: TestCommitAuthz_P0_MemberCommitsOnOwnFolder/tenant-t (0.01s)
+    --- PASS: TestCommitAuthz_P0_MemberCommitsOnOwnFolder/tenant-other (0.01s)
+=== RUN   TestCommitAuthz_P4_FolderUpdateDoesNotCoverOthersFile
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P4_FolderUpdateDoesNotCoverOthersFile (0.01s)
+=== RUN   TestCommitAuthz_P5_ForeignTenantRowRefused
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P5_ForeignTenantRowRefused (0.01s)
+=== RUN   TestCommitAuthz_P6_KnowledgebaseFileRefused
+=== RUN   TestCommitAuthz_P6_KnowledgebaseFileRefused/folder-kd/modify
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-kd" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-kd" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P6_KnowledgebaseFileRefused/folder-kd/rename
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-kd" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-kd" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P6_KnowledgebaseFileRefused/root-t/modify
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P6_KnowledgebaseFileRefused/root-t/rename
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P6_KnowledgebaseFileRefused (0.04s)
+    --- PASS: TestCommitAuthz_P6_KnowledgebaseFileRefused/folder-kd/modify (0.01s)
+    --- PASS: TestCommitAuthz_P6_KnowledgebaseFileRefused/folder-kd/rename (0.01s)
+    --- PASS: TestCommitAuthz_P6_KnowledgebaseFileRefused/root-t/modify (0.01s)
+    --- PASS: TestCommitAuthz_P6_KnowledgebaseFileRefused/root-t/rename (0.01s)
+=== RUN   TestCommitAuthz_P7_SkillSpaceSourceRefused
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P7_SkillSpaceSourceRefused (0.01s)
+=== RUN   TestCommitAuthz_P8_LocalSourceAccepted
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P8_LocalSourceAccepted (0.01s)
+=== RUN   TestCommitAuthz_P9_SubfolderTargetRefused
+=== RUN   TestCommitAuthz_P9_SubfolderTargetRefused/modify
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P9_SubfolderTargetRefused/rename
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P9_SubfolderTargetRefused (0.02s)
+    --- PASS: TestCommitAuthz_P9_SubfolderTargetRefused/modify (0.01s)
+    --- PASS: TestCommitAuthz_P9_SubfolderTargetRefused/rename (0.01s)
+=== RUN   TestCommitAuthz_P10_CommitFolderAsTargetRefused
+=== RUN   TestCommitAuthz_P10_CommitFolderAsTargetRefused/folder-o
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P10_CommitFolderAsTargetRefused/root-t
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.060ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.063ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "root-t" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P10_CommitFolderAsTargetRefused (0.02s)
+    --- PASS: TestCommitAuthz_P10_CommitFolderAsTargetRefused/folder-o (0.01s)
+    --- PASS: TestCommitAuthz_P10_CommitFolderAsTargetRefused/root-t (0.01s)
+=== RUN   TestCommitAuthz_P11_DenialBeforeKindChecks
+=== RUN   TestCommitAuthz_P11_DenialBeforeKindChecks/fm-sub-by-o
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P11_DenialBeforeKindChecks/fm-kb-by-o
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-m" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P11_DenialBeforeKindChecks (0.02s)
+    --- PASS: TestCommitAuthz_P11_DenialBeforeKindChecks/fm-sub-by-o (0.01s)
+    --- PASS: TestCommitAuthz_P11_DenialBeforeKindChecks/fm-kb-by-o (0.01s)
+=== RUN   TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused
+=== RUN   TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused/delete_then_rename
+=== RUN   TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused/rename_then_delete
+--- PASS: TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused (0.02s)
+    --- PASS: TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused/delete_then_rename (0.01s)
+    --- PASS: TestCommitAuthz_P15_DeleteAndRenameOfOneIDRefused/rename_then_delete (0.01s)
+=== RUN   TestCommitAuthz_P16_UnknownOperationIsRowWriting
+--- PASS: TestCommitAuthz_P16_UnknownOperationIsRowWriting (0.01s)
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted/fo-nested
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.076ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted/fo-msub-file
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted (0.02s)
+    --- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted/fo-nested (0.01s)
+    --- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted/fo-msub-file (0.01s)
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G2_tenant
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G3_file_permission
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G4_not_a_folder
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G5_local
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G6_rename_collision
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites (0.05s)
+    --- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G2_tenant (0.01s)
+    --- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G3_file_permission (0.01s)
+    --- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G4_not_a_folder (0.01s)
+    --- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G5_local (0.01s)
+    --- PASS: TestCommitAuthz_P22_AllTargetsCheckedBeforeObjectWrites/G6_rename_collision (0.01s)
+=== RUN   TestCommitAuthz_P23_G3CoversEveryPermissionBatch
+=== RUN   TestCommitAuthz_P23_G3CoversEveryPermissionBatch/forbidden_in_second_batch
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.069ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P23_G3CoversEveryPermissionBatch/permitted_in_second_batch
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P23_G3CoversEveryPermissionBatch (0.13s)
+    --- PASS: TestCommitAuthz_P23_G3CoversEveryPermissionBatch/forbidden_in_second_batch (0.05s)
+    --- PASS: TestCommitAuthz_P23_G3CoversEveryPermissionBatch/permitted_in_second_batch (0.08s)
+=== RUN   TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets
+=== RUN   TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets/G4_target_first
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.059ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets/G5_target_first
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets (0.02s)
+    --- PASS: TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets/G4_target_first (0.01s)
+    --- PASS: TestCommitAuthz_P11b_PermissionChecksPrecedeKindChecksAcrossTargets/G5_target_first (0.01s)
+=== RUN   TestCommitAuthz_P17_RenameOntoSiblingRefused
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P17_RenameOntoSiblingRefused (0.01s)
+=== RUN   TestCommitAuthz_P18_InCommitDuplicateNames
+=== RUN   TestCommitAuthz_P18_InCommitDuplicateNames/same_parent
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P18_InCommitDuplicateNames/two_parents
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:10 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P18_InCommitDuplicateNames (0.02s)
+    --- PASS: TestCommitAuthz_P18_InCommitDuplicateNames/same_parent (0.01s)
+    --- PASS: TestCommitAuthz_P18_InCommitDuplicateNames/two_parents (0.01s)
+=== RUN   TestCommitAuthz_P18b_FileRenamedTwiceRefused
+=== RUN   TestCommitAuthz_P18b_FileRenamedTwiceRefused/twice_to_the_same_free_name
+=== RUN   TestCommitAuthz_P18b_FileRenamedTwiceRefused/sibling_name_then_free_name
+=== RUN   TestCommitAuthz_P18b_FileRenamedTwiceRefused/free_name_then_sibling_name
+--- PASS: TestCommitAuthz_P18b_FileRenamedTwiceRefused (0.03s)
+    --- PASS: TestCommitAuthz_P18b_FileRenamedTwiceRefused/twice_to_the_same_free_name (0.01s)
+    --- PASS: TestCommitAuthz_P18b_FileRenamedTwiceRefused/sibling_name_then_free_name (0.01s)
+    --- PASS: TestCommitAuthz_P18b_FileRenamedTwiceRefused/free_name_then_sibling_name (0.01s)
+=== RUN   TestCommitAuthz_P20_RenameToOwnNameInOtherCase
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P20_RenameToOwnNameInOtherCase (0.01s)
+=== RUN   TestCommitsOnTwoEmptyFoldersBothSucceedOnMySQL
+--- PASS: TestCommitsOnTwoEmptyFoldersBothSucceedOnMySQL (0.21s)
+=== RUN   TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile (0.01s)
+=== RUN   TestCommitHead_H2_DeleteKnownOnlyToTheLandedTreeIsATombstone
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitHead_H2_DeleteKnownOnlyToTheLandedTreeIsATombstone (0.01s)
+=== RUN   TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission
+=== RUN   TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/owner
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/member_without_folder_update
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.070ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission (0.02s)
+    --- PASS: TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/owner (0.01s)
+    --- PASS: TestCommitHead_H3_UnwalkedLiveDeleteIsAConflictAfterThePermission/member_without_folder_update (0.01s)
+=== RUN   TestCommitHead_H4_DeleteOutsideBothTreesIsDenied
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitHead_H4_DeleteOutsideBothTreesIsDenied (0.01s)
+=== RUN   TestCommitHead_H5_TimestampsAreStrictlyAboveTheHead
+--- PASS: TestCommitHead_H5_TimestampsAreStrictlyAboveTheHead (0.01s)
+=== RUN   TestCommitHead_H6_HeadReadErrorFailsBeforeAnyPut
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [34;1m/src/internal/service/file/file_commit_head_test.go:180
+[0m[35m[warn] [0mremoving callback `test:rc158-head-error` from /src/internal/service/file/file_commit_head_test.go:180
+--- PASS: TestCommitHead_H6_HeadReadErrorFailsBeforeAnyPut (0.01s)
+=== RUN   TestCommitHead_H7_TheHeadIsReadPlainlyAfterTheLastLock
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [34;1m/src/internal/service/file/file_commit_head_test.go:207
+[0m[35m[warn] [0mremoving callback `test:rc158-order` from /src/internal/service/file/file_commit_head_test.go:207
+--- PASS: TestCommitHead_H7_TheHeadIsReadPlainlyAfterTheLastLock (0.01s)
+=== RUN   TestRecordPageEdit_CreatesCommitAndItem
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestRecordPageEdit_CreatesCommitAndItem (0.00s)
+=== RUN   TestGetPageCommitDetailReadsContentSnapshot
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestGetPageCommitDetailReadsContentSnapshot (0.01s)
+=== RUN   TestRecordPageEdit_SecondEditLinksParent
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestRecordPageEdit_SecondEditLinksParent (0.00s)
+=== RUN   TestRecordPageEdit_FirstGeneratedVersionUsesAdd
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestRecordPageEdit_FirstGeneratedVersionUsesAdd (0.00s)
+=== RUN   TestRecordPageEdit_SkipsNoop
+--- PASS: TestRecordPageEdit_SkipsNoop (0.00s)
+=== RUN   TestRecordPageEdit_IsolatesDatasets
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb2/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestRecordPageEdit_IsolatesDatasets (0.00s)
+=== RUN   TestRecordPageEdit_ConcurrentEditsFormLinearChain
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.116ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/wiki/page-a" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestRecordPageEdit_ConcurrentEditsFormLinearChain (0.00s)
+=== RUN   TestUnifiedDiff_EmptyWhenNoChange
+--- PASS: TestUnifiedDiff_EmptyWhenNoChange (0.00s)
+=== RUN   TestUnifiedDiff_DetectsAddition
+--- PASS: TestUnifiedDiff_DetectsAddition (0.00s)
+=== RUN   TestUnifiedDiff_DetectsRemoval
+--- PASS: TestUnifiedDiff_DetectsRemoval (0.00s)
+=== RUN   TestUnifiedDiff_UsesStandardHunkForLongDiff
+--- PASS: TestUnifiedDiff_UsesStandardHunkForLongDiff (0.00s)
+=== RUN   TestListPageCommits_ReturnsRecordedEdits
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/topic/fireworks display" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestListPageCommits_ReturnsRecordedEdits (0.00s)
+=== RUN   TestListPageCommits_NestedSlugMatchesRecordPageEditKey
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/topic/People/Writers" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/topic/People/Editors" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestListPageCommits_NestedSlugMatchesRecordPageEditKey (0.00s)
+=== RUN   TestListPageCommits_ResolvesNicknamesInSingleBatchedLookup
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:209 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `file_commit_item` WHERE file_id = "kb1/topic/fireworks display" ORDER BY seq DESC,`file_commit_item`.`id` LIMIT 1
+--- PASS: TestListPageCommits_ResolvesNicknamesInSingleBatchedLookup (0.00s)
+=== RUN   TestCommitReader_H1_HistoryReadsTheItemBucket
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_H1_HistoryReadsTheItemBucket (0.01s)
+=== RUN   TestCommitReader_H2_ItemWithoutBucketReadsNothing
+--- PASS: TestCommitReader_H2_ItemWithoutBucketReadsNothing (0.01s)
+=== RUN   TestCommitReader_H3_DeleteItemReadsTheOldSide
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.039ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_H3_DeleteItemReadsTheOldSide (0.01s)
+=== RUN   TestCommitReader_H4_EachVersionFromItsOwnBucket
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.053ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.060ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_H4_EachVersionFromItsOwnBucket (0.01s)
+=== RUN   TestCommitReader_V1_ChangesViewReadsTheFilesBucket
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.065ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_V1_ChangesViewReadsTheFilesBucket (0.01s)
+=== RUN   TestCommitReader_V2_MovedFileWithSameBytesIsUnchanged
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_V2_MovedFileWithSameBytesIsUnchanged (0.01s)
+=== RUN   TestCommitReader_V3toV5_RenameOnlyEntryIsAdd
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitReader_V3toV5_RenameOnlyEntryIsAdd (0.01s)
+=== RUN   TestParseFileContent_DOCXReadsJSONItems
+--- PASS: TestParseFileContent_DOCXReadsJSONItems (0.00s)
+=== RUN   TestMisnamedOfficeContentExtraction
+=== RUN   TestMisnamedOfficeContentExtraction/renamed.doc
+=== RUN   TestMisnamedOfficeContentExtraction/renamed.wps
+=== RUN   TestMisnamedOfficeContentExtraction/renamed.xls
+--- PASS: TestMisnamedOfficeContentExtraction (0.00s)
+    --- PASS: TestMisnamedOfficeContentExtraction/renamed.doc (0.00s)
+    --- PASS: TestMisnamedOfficeContentExtraction/renamed.wps (0.00s)
+    --- PASS: TestMisnamedOfficeContentExtraction/renamed.xls (0.00s)
+=== RUN   TestOfficeContentExtractionWithoutMediaCache
+=== RUN   TestOfficeContentExtractionWithoutMediaCache/file
+=== RUN   TestOfficeContentExtractionWithoutMediaCache/agent
+--- PASS: TestOfficeContentExtractionWithoutMediaCache (0.00s)
+    --- PASS: TestOfficeContentExtractionWithoutMediaCache/file (0.00s)
+    --- PASS: TestOfficeContentExtractionWithoutMediaCache/agent (0.00s)
+=== RUN   TestBytesLooksLikePDF
+--- PASS: TestBytesLooksLikePDF (0.00s)
+=== RUN   TestLooksLikeHTML
+--- PASS: TestLooksLikeHTML (0.00s)
+=== RUN   TestParseFileContent_JSONItems
+--- PASS: TestParseFileContent_JSONItems (0.00s)
+=== RUN   TestParseResultText_JSONItemsPreservesOrderAndFallsBackToJSON
+--- PASS: TestParseResultText_JSONItemsPreservesOrderAndFallsBackToJSON (0.00s)
+=== RUN   TestParseResultText_SpreadsheetSegmentsAreTheirOwnMarkup
+--- PASS: TestParseResultText_SpreadsheetSegmentsAreTheirOwnMarkup (0.00s)
+=== RUN   TestParseResultText_EmailJSONKeepsSearchableHeaders
+--- PASS: TestParseResultText_EmailJSONKeepsSearchableHeaders (0.00s)
+=== RUN   TestParseResultText_EmptyJSONWithoutFallbackReturnsEmpty
+--- PASS: TestParseResultText_EmptyJSONWithoutFallbackReturnsEmpty (0.00s)
+=== RUN   TestParseAgentUploadContent_JSONUsesParsedItemText
+--- PASS: TestParseAgentUploadContent_JSONUsesParsedItemText (0.00s)
+=== RUN   TestParseFileContent_MarkdownOutputFormat
+--- PASS: TestParseFileContent_MarkdownOutputFormat (0.00s)
+=== RUN   TestHTMLContentExtractionWithoutMediaCache
+=== RUN   TestHTMLContentExtractionWithoutMediaCache/file
+=== RUN   TestHTMLContentExtractionWithoutMediaCache/agent
+--- PASS: TestHTMLContentExtractionWithoutMediaCache (0.00s)
+    --- PASS: TestHTMLContentExtractionWithoutMediaCache/file (0.00s)
+    --- PASS: TestHTMLContentExtractionWithoutMediaCache/agent (0.00s)
+=== RUN   TestEPUBContentExtractionWithoutMediaCache
+=== RUN   TestEPUBContentExtractionWithoutMediaCache/file
+=== RUN   TestEPUBContentExtractionWithoutMediaCache/agent
+--- PASS: TestEPUBContentExtractionWithoutMediaCache (0.00s)
+    --- PASS: TestEPUBContentExtractionWithoutMediaCache/file (0.00s)
+    --- PASS: TestEPUBContentExtractionWithoutMediaCache/agent (0.00s)
+=== RUN   TestDeleteLink_L1_LateLinkOnALinkedFileRefusesTheDelete
+--- PASS: TestDeleteLink_L1_LateLinkOnALinkedFileRefusesTheDelete (0.01s)
+=== RUN   TestDeleteLink_L2_LateLinkOnAnUnlinkedFileRefusesTheDelete
+--- PASS: TestDeleteLink_L2_LateLinkOnAnUnlinkedFileRefusesTheDelete (0.01s)
+=== RUN   TestDeleteLink_L3_RepeatDeletesTheFileAndTheLateLink
+--- PASS: TestDeleteLink_L3_RepeatDeletesTheFileAndTheLateLink (0.01s)
+=== RUN   TestDeleteLink_L4_LinkedFileIsDeleted
+--- PASS: TestDeleteLink_L4_LinkedFileIsDeleted (0.01s)
+=== RUN   TestDeleteLink_L5_LateLinkStopsTheFolderDelete
+--- PASS: TestDeleteLink_L5_LateLinkStopsTheFolderDelete (0.01s)
+=== RUN   TestDelete_D1_HistoryKeepsTheObject
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestDelete_D1_HistoryKeepsTheObject (0.01s)
+=== RUN   TestDelete_D2_SiblingFileNamerKeepsTheObject
+--- PASS: TestDelete_D2_SiblingFileNamerKeepsTheObject (0.01s)
+=== RUN   TestDelete_D3_OldSideNamerKeepsTheObject
+--- PASS: TestDelete_D3_OldSideNamerKeepsTheObject (0.01s)
+=== RUN   TestDelete_D4_UnnamedObjectIsRemoved
+--- PASS: TestDelete_D4_UnnamedObjectIsRemoved (0.01s)
+=== RUN   TestDelete_D5_SubfolderFileHistoryKeepsTheObject
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestDelete_D5_SubfolderFileHistoryKeepsTheObject (0.01s)
+=== RUN   TestDelete_D6_FolderDeleteTakesItsHistory
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestDelete_D6_FolderDeleteTakesItsHistory (0.01s)
+=== RUN   TestDelete_D7_HistoryInAnotherFolderPinsTheBucket
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestDelete_D7_HistoryInAnotherFolderPinsTheBucket (0.01s)
+=== RUN   TestDelete_D9_RowFailureKeepsTheObject
+--- PASS: TestDelete_D9_RowFailureKeepsTheObject (0.01s)
+=== RUN   TestDelete_D10_ReleasesThePairTheTransactionDeleted
+--- PASS: TestDelete_D10_ReleasesThePairTheTransactionDeleted (0.01s)
+=== RUN   TestDelete_D11_LateChildRefusesTheFolderDelete
+--- PASS: TestDelete_D11_LateChildRefusesTheFolderDelete (0.01s)
+=== RUN   TestDeleteFolderLeavesNonemptyBucket
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "e2bf50e79e284e60bb5b2898502bd2ed" ORDER BY `file`.`id` LIMIT 1
+--- PASS: TestDeleteFolderLeavesNonemptyBucket (0.01s)
+=== RUN   TestDeleteFolderKeepsTheObjectWhenItsReleaseFails
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "file-1" ORDER BY `file`.`id` LIMIT 1
+--- PASS: TestDeleteFolderKeepsTheObjectWhenItsReleaseFails (0.01s)
+=== RUN   TestDeleteFolderContinuesWhenStorageIsMissing
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "9a24d8ec1d4449209bce89fe2809a2ff" ORDER BY `file`.`id` LIMIT 1
+--- PASS: TestDeleteFolderContinuesWhenStorageIsMissing (0.01s)
+=== RUN   TestDeleteFilesAuthorizesEveryDescendantBeforeDeleting
+--- PASS: TestDeleteFilesAuthorizesEveryDescendantBeforeDeleting (0.01s)
+=== RUN   TestFileService_CheckFileTreeAccessBatchesWideSubtrees
+--- PASS: TestFileService_CheckFileTreeAccessBatchesWideSubtrees (0.04s)
+=== RUN   TestFileService_CreateFolder_RejectsSlashInName
+--- PASS: TestFileService_CreateFolder_RejectsSlashInName (0.00s)
+=== RUN   TestFileService_CreateFolderDedupesDuplicateName
+--- PASS: TestFileService_CreateFolderDedupesDuplicateName (0.01s)
+=== RUN   TestFileService_CreateFolderRecordsRequesterAsOwner
+--- PASS: TestFileService_CreateFolderRecordsRequesterAsOwner (0.01s)
+=== RUN   TestFileService_MoveFiles_RejectsSlashInNewName
+--- PASS: TestFileService_MoveFiles_RejectsSlashInNewName (0.01s)
+=== RUN   TestFileService_MoveFilesRejectsDuplicateName
+--- PASS: TestFileService_MoveFilesRejectsDuplicateName (0.01s)
+=== RUN   TestFileService_MoveFilesRejectsCaseVariantDuplicateInDestinationFolder
+--- PASS: TestFileService_MoveFilesRejectsCaseVariantDuplicateInDestinationFolder (0.01s)
+=== RUN   TestFileService_MoveFilesRejectsCaseVariantDuplicateWithoutRename
+--- PASS: TestFileService_MoveFilesRejectsCaseVariantDuplicateWithoutRename (0.01s)
+=== RUN   TestFileService_ListFilesMissingParentReturnsNotFound
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "missing-folder" ORDER BY `file`.`id` LIMIT 1
+--- PASS: TestFileService_ListFilesMissingParentReturnsNotFound (0.01s)
+=== RUN   TestFileService_AncestryMissingIDReturnsNotFound
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "missing-file" ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "missing-file" ORDER BY `file`.`id` LIMIT 1
+--- PASS: TestFileService_AncestryMissingIDReturnsNotFound (0.01s)
+=== RUN   TestFileService_DatabaseErrorIsNotReportedAsNotFound
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1msql: database is closed
+[0m[33m[0.007ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "any" ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file.go:40 [35;1msql: database is closed
+[0m[33m[0.002ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE id = "any" ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/permission/database_source.go:55 [35;1msql: database is closed
+[0m[33m[0.002ms] [34;1m[rows:0][0m SELECT * FROM `user_tenant` WHERE user_id = "user-1" AND tenant_id = "tenant-1" AND status = "1" ORDER BY `user_tenant`.`id` LIMIT 1
+--- PASS: TestFileService_DatabaseErrorIsNotReportedAsNotFound (0.01s)
+=== RUN   TestFileService_AncestryRejectsUnauthorized
+--- PASS: TestFileService_AncestryRejectsUnauthorized (0.01s)
+=== RUN   TestFileService_GetFileContentRejectsInaccessibleFile
+--- PASS: TestFileService_GetFileContentRejectsInaccessibleFile (0.01s)
+=== RUN   TestFileService_ListFilesRejectsInaccessibleParent
+--- PASS: TestFileService_ListFilesRejectsInaccessibleParent (0.01s)
+=== RUN   TestFileService_CreateFolderRejectsInaccessibleParent
+--- PASS: TestFileService_CreateFolderRejectsInaccessibleParent (0.01s)
+=== RUN   TestFileService_MoveFilesRejectsInaccessibleSource
+--- PASS: TestFileService_MoveFilesRejectsInaccessibleSource (0.01s)
+=== RUN   TestFileService_MoveFilesRejectsInaccessibleDestination
+--- PASS: TestFileService_MoveFilesRejectsInaccessibleDestination (0.01s)
+=== RUN   TestFileService_UploadRejectsInaccessibleParent
+--- PASS: TestFileService_UploadRejectsInaccessibleParent (0.01s)
+=== RUN   TestFileService_UploadRejectsOverlongNameBeforePut
+--- PASS: TestFileService_UploadRejectsOverlongNameBeforePut (0.01s)
+=== RUN   TestMoveFilesRenameUpdatesAllLinkedDocuments
+--- PASS: TestMoveFilesRenameUpdatesAllLinkedDocuments (0.01s)
+=== RUN   TestMoveFilesRejectsBlankRenameTarget
+--- PASS: TestMoveFilesRejectsBlankRenameTarget (0.01s)
+=== RUN   TestMoveFilesRenameRejectsOverlongName
+--- PASS: TestMoveFilesRenameRejectsOverlongName (0.01s)
+=== RUN   TestRenameLinkedDocumentsLookupErrorPropagates
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/document.go:87 [35;1mconstraint failed: rename disabled (1811)
+[0m[33m[0.050ms] [34;1m[rows:0][0m UPDATE `document` SET `update_date`="2026-11-27 09:05:11",`update_time`=1795770311856,`name`="new.pdf" WHERE id = "doc-1"
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/document.go:87 [35;1mconstraint failed: rename disabled (1811)
+[0m[33m[0.041ms] [34;1m[rows:0][0m UPDATE `document` SET `update_date`="2026-11-27 09:05:11",`update_time`=1795770311856,`name`="new.pdf" WHERE id = "doc-1"
+--- PASS: TestRenameLinkedDocumentsLookupErrorPropagates (0.01s)
+=== RUN   TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments
+--- PASS: TestMoveIntoSameFolderRenameUpdatesAllLinkedDocuments (0.01s)
+=== RUN   TestMoveFilesRejectsFolderAndSubfolder
+--- PASS: TestMoveFilesRejectsFolderAndSubfolder (0.01s)
+=== RUN   TestMoveFilesRejectsFolderAndGrandchild
+--- PASS: TestMoveFilesRejectsFolderAndGrandchild (0.01s)
+=== RUN   TestMoveFilesRejectsFolderAndContainedFile
+--- PASS: TestMoveFilesRejectsFolderAndContainedFile (0.01s)
+=== RUN   TestMoveFilesRejectsNestedSourcesInEitherOrder
+--- PASS: TestMoveFilesRejectsNestedSourcesInEitherOrder (0.01s)
+=== RUN   TestMoveFilesAllowsUnrelatedEntries
+--- PASS: TestMoveFilesAllowsUnrelatedEntries (0.01s)
+=== RUN   TestMoveFilesSingleFolderWithSubtreeStillMoves
+--- PASS: TestMoveFilesSingleFolderWithSubtreeStillMoves (0.01s)
+=== RUN   TestMoveFilesRenameOnlyKeepsTheLockConflict
+--- PASS: TestMoveFilesRenameOnlyKeepsTheLockConflict (0.01s)
+=== RUN   TestMove_M1_CommittedSourceStaysForHistory
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestMove_M1_CommittedSourceStaysForHistory (0.01s)
+=== RUN   TestMove_M2_SiblingFileNamerKeepsTheObject
+--- PASS: TestMove_M2_SiblingFileNamerKeepsTheObject (0.01s)
+=== RUN   TestMove_M3_OldSideNamerKeepsTheObject
+--- PASS: TestMove_M3_OldSideNamerKeepsTheObject (0.01s)
+=== RUN   TestMove_M4_UnnamedSourceIsRemoved
+--- PASS: TestMove_M4_UnnamedSourceIsRemoved (0.01s)
+=== RUN   TestMove_M5_CommittedSubfolderFileMoves
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:11 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.033ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestMove_M5_CommittedSubfolderFileMoves (0.01s)
+=== RUN   TestMove_M6_RowFailureReleasesTheCopy
+--- PASS: TestMove_M6_RowFailureReleasesTheCopy (0.01s)
+=== RUN   TestMove_M7_OneTransactionForTheRequest
+--- PASS: TestMove_M7_OneTransactionForTheRequest (0.01s)
+=== RUN   TestMove_M8_FolderMoveReparentsTheRow
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.071ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.066ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "fo-sub" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestMove_M8_FolderMoveReparentsTheRow (0.01s)
+=== RUN   TestMove_M9_FolderRenameInPlaceKeepsTheID
+--- PASS: TestMove_M9_FolderRenameInPlaceKeepsTheID (0.01s)
+=== RUN   TestMove_M10_MoverUsesTheLockedLocation
+--- PASS: TestMove_M10_MoverUsesTheLockedLocation (0.01s)
+=== RUN   TestMove_M12_DestinationKeyAvoidsObjectsAndRows
+--- PASS: TestMove_M12_DestinationKeyAvoidsObjectsAndRows (0.01s)
+=== RUN   TestMove_M13_LiveForkRunRefusesTheMove
+--- PASS: TestMove_M13_LiveForkRunRefusesTheMove (0.01s)
+=== RUN   TestMove_M14_CommitAfterAMoveWritesToTheNewParent
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-g" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-g" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestMove_M14_CommitAfterAMoveWritesToTheNewParent (0.01s)
+=== RUN   TestMove_M15_CycleCheckedUnderTheLock
+--- PASS: TestMove_M15_CycleCheckedUnderTheLock (0.01s)
+=== RUN   TestMove_M15b_DestinationGoneUnderTheLock
+--- PASS: TestMove_M15b_DestinationGoneUnderTheLock (0.01s)
+=== RUN   TestMove_M17_DestinationKeyHasNoSlash
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.066ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-g" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 09:05:12 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-g" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestMove_M17_DestinationKeyHasNoSlash (0.01s)
+=== RUN   TestLockMoveRowsTakesTheRootFirstOnMySQL
+--- PASS: TestLockMoveRowsTakesTheRootFirstOnMySQL (0.00s)
+=== RUN   TestMove_M10b_SourceReparentedAfterThePrecheckIsRefused
+--- PASS: TestMove_M10b_SourceReparentedAfterThePrecheckIsRefused (0.01s)
+=== RUN   TestInitSkillsFolderMergesDuplicates
+--- PASS: TestInitSkillsFolderMergesDuplicates (0.01s)
+=== RUN   TestMoveWaitsForACommitOfTheSameFileOnMySQL
+--- PASS: TestMoveWaitsForACommitOfTheSameFileOnMySQL (0.28s)
+=== RUN   TestCrossingFolderMovesLeaveNoCycleOnMySQL
+--- PASS: TestCrossingFolderMovesLeaveNoCycleOnMySQL (0.29s)
+=== RUN   TestCommitAndMoveDeadlockAnswersConflictOnMySQL
+--- PASS: TestCommitAndMoveDeadlockAnswersConflictOnMySQL (0.28s)
+=== RUN   TestMoveLockWaitTimeoutAnswersConflictOnMySQL
+--- PASS: TestMoveLockWaitTimeoutAnswersConflictOnMySQL (1.25s)
+=== RUN   TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL
+--- PASS: TestUploadAndMoveOfOneNameKeepEachOthersBytesOnMySQL (0.27s)
+=== RUN   TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL
+=== RUN   TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL/move_first
+=== RUN   TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL/dedup_first
+--- PASS: TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL (0.59s)
+    --- PASS: TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL/move_first (0.29s)
+    --- PASS: TestDedupAndFolderMoveSerialiseOnTheRootOnMySQL/dedup_first (0.30s)
+=== RUN   TestMoveIntoAFolderDuringItsDeleteOnMySQL
+=== RUN   TestMoveIntoAFolderDuringItsDeleteOnMySQL/delete_first
+=== RUN   TestMoveIntoAFolderDuringItsDeleteOnMySQL/move_first
+--- PASS: TestMoveIntoAFolderDuringItsDeleteOnMySQL (0.58s)
+    --- PASS: TestMoveIntoAFolderDuringItsDeleteOnMySQL/delete_first (0.30s)
+    --- PASS: TestMoveIntoAFolderDuringItsDeleteOnMySQL/move_first (0.28s)
+=== RUN   TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL
+--- PASS: TestCommitAndHistoryDeleteDeadlockAnswersConflictOnMySQL (0.29s)
+=== RUN   TestDeploymentUploadMaxBytes
+--- PASS: TestDeploymentUploadMaxBytes (0.00s)
+=== RUN   TestReadDeploymentUploadDataLimit
+--- PASS: TestReadDeploymentUploadDataLimit (0.00s)
+=== RUN   TestFileService_GetFileContents_NotAccessible
+--- PASS: TestFileService_GetFileContents_NotAccessible (0.00s)
+=== RUN   TestFileService_GetFileContents_Accessible
+--- PASS: TestFileService_GetFileContents_Accessible (0.00s)
+=== RUN   TestFileService_GetFileContents_ImageAttachmentAsDataURI
+--- PASS: TestFileService_GetFileContents_ImageAttachmentAsDataURI (0.00s)
+=== RUN   TestFileService_GetFileContents_VideoAttachmentReportsNotice
+--- PASS: TestFileService_GetFileContents_VideoAttachmentReportsNotice (0.00s)
+=== RUN   TestFileService_ParseAgentUploads_TextAndImageInRequestOrder
+--- PASS: TestFileService_ParseAgentUploads_TextAndImageInRequestOrder (0.00s)
+=== RUN   TestFileService_ParseAgentUploads_RejectsVideoWithImageMime
+--- PASS: TestFileService_ParseAgentUploads_RejectsVideoWithImageMime (0.00s)
+=== RUN   TestFileService_ParseAgentUploads_RejectsForeignOwner
+--- PASS: TestFileService_ParseAgentUploads_RejectsForeignOwner (0.00s)
+=== RUN   TestFileService_ParseAgentUploads_MissingObjectFails
+--- PASS: TestFileService_ParseAgentUploads_MissingObjectFails (0.00s)
+=== RUN   TestFileService_DownloadAgentFile_Success
+--- PASS: TestFileService_DownloadAgentFile_Success (0.00s)
+=== RUN   TestFileService_DownloadAgentFile_Error
+--- PASS: TestFileService_DownloadAgentFile_Error (0.00s)
+=== RUN   TestFileService_UploadFromURL_PDFAddsExtensionAndStoresToDownloads
+--- PASS: TestFileService_UploadFromURL_PDFAddsExtensionAndStoresToDownloads (0.00s)
+=== RUN   TestFileService_UploadFromURL_HTMLNormalizesReadableContent
+--- PASS: TestFileService_UploadFromURL_HTMLNormalizesReadableContent (0.00s)
+=== RUN   TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit
+=== RUN   TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit/pdf_without_extension
+=== RUN   TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit/docx_keeps_extension
+--- PASS: TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit (0.00s)
+    --- PASS: TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit/pdf_without_extension (0.00s)
+    --- PASS: TestFileService_UploadFromURL_ShortensLongNamesWithinTheLimit/docx_keeps_extension (0.00s)
+=== RUN   TestNormalizeUploadInfoContent_PDFTakesPrecedenceOverHTML
+--- PASS: TestNormalizeUploadInfoContent_PDFTakesPrecedenceOverHTML (0.00s)
+=== RUN   TestReadUploadInfoData_RejectsOversizedInput
+--- PASS: TestReadUploadInfoData_RejectsOversizedInput (0.07s)
+=== RUN   TestUploadInfosRejectsNameOverLimitAfterNormalization
+--- PASS: TestUploadInfosRejectsNameOverLimitAfterNormalization (0.00s)
+=== RUN   TestUpload_UP1_KeyAvoidsObjectsAndRows
+=== RUN   TestUpload_UP1_KeyAvoidsObjectsAndRows/an_object_at_the_key
+=== RUN   TestUpload_UP1_KeyAvoidsObjectsAndRows/a_File_row_naming_the_key,_no_object
+--- PASS: TestUpload_UP1_KeyAvoidsObjectsAndRows (0.02s)
+    --- PASS: TestUpload_UP1_KeyAvoidsObjectsAndRows/an_object_at_the_key (0.01s)
+    --- PASS: TestUpload_UP1_KeyAvoidsObjectsAndRows/a_File_row_naming_the_key,_no_object (0.01s)
+=== RUN   TestUpload_UP2_FailedInsertReleasesItsObject
+=== RUN   TestUpload_UP2_FailedInsertReleasesItsObject/UP2_unnamed
+=== RUN   TestUpload_UP2_FailedInsertReleasesItsObject/UP2b_named_by_another_row
+
+2026/11/27 09:05:16 [34;1m/src/internal/service/file/file_upload_lock_test.go:95
+[0m[35m[warn] [0mremoving callback `test:fail-file-insert` from /src/internal/service/file/file_upload_lock_test.go:95
+--- PASS: TestUpload_UP2_FailedInsertReleasesItsObject (0.02s)
+    --- PASS: TestUpload_UP2_FailedInsertReleasesItsObject/UP2_unnamed (0.01s)
+    --- PASS: TestUpload_UP2_FailedInsertReleasesItsObject/UP2b_named_by_another_row (0.01s)
+=== RUN   TestUpload_UP4_ParentGoneUnderTheLock
+=== RUN   TestUpload_UP4_ParentGoneUnderTheLock/upload
+=== RUN   TestUpload_UP4_ParentGoneUnderTheLock/upload_into_a_new_subfolder
+
+2026/11/27 09:05:16 [31;1m/src/internal/dao/file.go:387 [35;1mrecord not found
+[0m[33m[0.054ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE parent_id = "folder-g" AND name = "sub" ORDER BY `file`.`id` LIMIT 1
+=== RUN   TestUpload_UP4_ParentGoneUnderTheLock/folder_create
+--- PASS: TestUpload_UP4_ParentGoneUnderTheLock (0.03s)
+    --- PASS: TestUpload_UP4_ParentGoneUnderTheLock/upload (0.01s)
+    --- PASS: TestUpload_UP4_ParentGoneUnderTheLock/upload_into_a_new_subfolder (0.01s)
+    --- PASS: TestUpload_UP4_ParentGoneUnderTheLock/folder_create (0.01s)
+=== RUN   TestCheckUploadInfoHealthEnforcesUserQuotaForTenantCreatedDocuments
+--- PASS: TestCheckUploadInfoHealthEnforcesUserQuotaForTenantCreatedDocuments (0.00s)
+=== RUN   TestSanitizeFilename
+--- PASS: TestSanitizeFilename (0.00s)
+=== RUN   TestMoveOffForkModeTakesNoLease
+--- PASS: TestMoveOffForkModeTakesNoLease (0.01s)
+PASS
+ok  	ragflow/internal/service/file	6.055s
+
+[1;33m>>> Running native unit tests[0m
+--- FAIL: TestDLARealEnPaperMatchesGolden (0.02s)
+    dla_postprocess_test.go:29: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestPreUnclipMatchesDeepdoc (0.00s)
+    minarearect_test.go:19: contours fixture not found (run with GEN_CONTOURS=1 to regenerate): open testdata/contours.json: no such file or directory
+--- FAIL: TestModelFileDetWiredToPipeline (0.00s)
+    model_file_wiring_test.go:29: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestDLAIntegration (0.00s)
+    --- FAIL: TestDLAIntegration/page0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/page0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_textbook_en_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_textbook_en_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_whitepaper_cn_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_whitepaper_cn_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_paper_eq_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_paper_eq_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/mp_zhtw_ent_p0 (0.00s)
+        native_integration_test.go:155: decode: open testdata/mp_zhtw_ent_p0.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_bookrag_figcap (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_bookrag_figcap.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_2510_eq (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_2510_eq.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_cn_report (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_cn_report.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_zhtw (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_zhtw.png: no such file or directory
+    --- FAIL: TestDLAIntegration/dla_real_en_paper (0.00s)
+        native_integration_test.go:155: decode: open testdata/dla_real_en_paper.png: no such file or directory
+--- FAIL: TestTSRIntegration (0.00s)
+    --- FAIL: TestTSRIntegration/table0 (0.00s)
+        native_integration_test.go:180: decode: open testdata/table0.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_normal (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_normal.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_table_rotation (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_table_rotation.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_06_table_content (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_06_table_content.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_18_table_caption (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_18_table_caption.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_13_crosspage (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_13_crosspage.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_14_interleaved (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_14_interleaved.png: no such file or directory
+    --- FAIL: TestTSRIntegration/tsr_real_report (0.00s)
+        native_integration_test.go:180: decode: open testdata/tsr_real_report.png: no such file or directory
+--- FAIL: TestTSRExtremeAspect (0.00s)
+    native_integration_test.go:216: decode: open testdata/tsr_table_caption.png: no such file or directory
+--- FAIL: TestOCRRecIntegration (0.00s)
+    --- FAIL: TestOCRRecIntegration/line0 (0.00s)
+        native_integration_test.go:268: decode: open testdata/line0.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_bold (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_bold.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_italic (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_italic.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_en_serif (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_en_serif.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_mix (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_mix.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_num (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_num.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_cn_long (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_cn_long.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_cn (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_cn.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_zhtw (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_zhtw.png: no such file or directory
+    --- FAIL: TestOCRRecIntegration/line_real_en (0.00s)
+        native_integration_test.go:268: decode: open testdata/line_real_en.png: no such file or directory
+--- FAIL: TestOCRRecBatchIntegration (0.00s)
+    native_integration_test.go:320: decode line_cn: open testdata/line_cn.png: no such file or directory
+--- FAIL: TestDLASessionReuse (0.00s)
+    native_integration_test.go:397: decode: open testdata/page0.png: no such file or directory
+--- FAIL: TestTSRSessionReuse (0.00s)
+    native_integration_test.go:416: decode: open testdata/table0.png: no such file or directory
+--- FAIL: TestOCRRecSessionReuse (0.00s)
+    native_integration_test.go:435: decode: open testdata/line0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyConsistent (0.00s)
+    native_integration_test.go:499: decode dla: open testdata/page0.png: no such file or directory
+--- FAIL: TestInferenceConcurrencyMixedStress (0.00s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x8 pc=0x6e95d7]
+
+goroutine 92 [running]:
+testing.tRunner.func1.2({0x490350, 0xf596d0})
+	/usr/local/go/src/testing/testing.go:2123 +0x232
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:2126 +0x329
+panic({0x490350?, 0xf596d0?})
+	/usr/local/go/src/runtime/panic.go:859 +0x125
+ragflow/internal/deepdoc/native.dlaGeom(0x0)
+	/src/internal/deepdoc/native/dla.go:93 +0x17
+ragflow/internal/deepdoc/native.dlaPreprocess(0x0)
+	/src/internal/deepdoc/native/dla_preprocess.go:16 +0x30
+ragflow/internal/deepdoc/native.RunDLA({0x4bb810, 0x1f4bcad34d20}, {0x1f4bcac3603a, 0x1b}, 0x0)
+	/src/internal/deepdoc/native/dla.go:69 +0x7b
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress.func1({0x4bb810?, 0x1f4bcad34d20?})
+	/src/internal/deepdoc/native/native_integration_test.go:580 +0x29
+ragflow/internal/deepdoc/native.TestInferenceConcurrencyMixedStress(0x1f4bcba82008)
+	/src/internal/deepdoc/native/native_integration_test.go:612 +0x4ed
+testing.tRunner(0x1f4bcba82008, 0x4bc508)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+FAIL	ragflow/internal/deepdoc/native	0.493s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s
+FAIL
+lab mysql: removed what the run created (database 1, user 1)
