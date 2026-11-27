@@ -581,7 +581,13 @@ func (s *BotService) streamChatbotTurn(
 				}) {
 					return
 				}
-				continue
+				// A marker and the text it delimits can ride on the same
+				// result. The marker went out on its own frame because the
+				// front-end appends the tag after a frame's text; the text
+				// follows below.
+				if res.Answer == "" && res.Reasoning == "" {
+					continue
+				}
 			}
 			// Reasoning text arrives through two delivery modes: the
 			// plain streaming path emits it as Answer deltas between
@@ -595,10 +601,7 @@ func (s *BotService) streamChatbotTurn(
 			// (rag/llm/chat_model.py), so forward it as stream text
 			// here; dropping it would leave the widget's think block
 			// empty and persist history without the reasoning.
-			delta := res.Answer
-			if delta == "" {
-				delta = res.Reasoning
-			}
+			delta := res.Reasoning + res.Answer
 			rawAnswer += delta
 			fullAnswer += delta
 			if len(res.Reference) > 0 {
