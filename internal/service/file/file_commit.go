@@ -499,6 +499,10 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 	}
 	scoped := make(map[string]*entity.File, len(existing))
 	liveDeletes := make(map[string]*entity.File)
+	// A batch with a delete ID the discovery tree lacks walks no delete ID:
+	// it is denied or refused as a conflict after the head read below, and
+	// must not lock other folders' ancestry first (astra F1).
+	walkDeletes := true
 	for _, id := range ids {
 		if operations[id] != "delete" {
 			file, ok := existing[id]
@@ -511,11 +515,15 @@ func (s *FileCommitService) authorizeCommitFiles(ctx context.Context, tx *gorm.D
 		// Only a delete ID of the discovery tree is walked; the tree rule
 		// itself is decided on the in-transaction tree below.
 		if _, ok := preTree[id]; !ok {
+			walkDeletes = false
 			continue
 		}
 		if file, ok := existing[id]; ok {
 			liveDeletes[id] = file
 		}
+	}
+	if !walkDeletes {
+		liveDeletes = map[string]*entity.File{}
 	}
 	// One locked walk places the targets and the walked delete IDs that still
 	// have a row; it is the last locking read before the checker.

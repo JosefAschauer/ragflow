@@ -7,3 +7,4 @@ M-u1h exit=1 fails: TestCommitHead_H6_HeadReadErrorFailsBeforeAnyPut
 M-u1i exit=1 fails: TestCommitHead_H7_TheHeadIsReadPlainlyAfterTheLastLock
 M-u1a exit=1 fails: TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile TestCommitHead_H2_DeleteKnownOnlyToTheLandedTreeIsATombstone  
 M-u1b exit=1 fails: TestCommitHead_H1_ChainsOnTheCommitThatLandedMeanwhile  
+M-u1j F1 fix removed (delete IDs walked next to an unknown one)   exit=1 fails: H8

@@ -131,6 +131,31 @@ func TestCommitHead_H4_DeleteOutsideBothTreesIsDenied(t *testing.T) {
 	}
 }
 
+// H8 (astra F1): a batch with an unknown delete ID next to a delete ID whose
+// row now sits in another folder is denied without walking that folder's
+// ancestry: the only file locks are the commit folder and the named rows.
+func TestCommitHead_H8_UnknownDeleteIDWalksNoDeleteAncestry(t *testing.T) {
+	f := newCommitGuardFixture(t)
+	f.seedCommit(t, "c-pre", guardFO, `{"fm":{"name":"fm.txt","status":"1","parent_id":"folder-o"}}`)
+	fileLocks := 0
+	if err := f.db.Callback().Query().Before("gorm:query").Register("test:rc158-f1", func(tx *gorm.DB) {
+		if c, ok := tx.Statement.Clauses["FOR"]; ok && tx.Statement.Table == "file" {
+			if l, ok := c.Expression.(clause.Locking); ok && l.Strength == "UPDATE" {
+				fileLocks++
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove("test:rc158-f1") })
+	if _, err := f.commit(t, guardOwner, guardFO, guardDelete("fm"), guardDelete("never-committed")); !errors.Is(err, permission.ErrPermissionDenied) {
+		t.Fatalf("err %v, want the permission denial", err)
+	}
+	if fileLocks != 2 {
+		t.Fatalf("file FOR UPDATE reads = %d; want 2 (the folder, the named rows), no ancestry walk", fileLocks)
+	}
+}
+
 // H5: a head dated in the future: the commit's four timestamps are head + 1,
 // in the stored row and in the response.
 func TestCommitHead_H5_TimestampsAreStrictlyAboveTheHead(t *testing.T) {
