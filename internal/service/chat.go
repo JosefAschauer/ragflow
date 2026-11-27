@@ -26,6 +26,7 @@ import (
 	"ragflow/internal/agentic_rag"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 	"strconv"
@@ -442,6 +443,11 @@ func (s *ChatService) validateCreateDatasetIDs(ctx context.Context, value interf
 		kbs = append(kbs, kb)
 	}
 
+	// After the access checks, before the embedding comparison: a set the
+	// chat's question path refuses is refused by that name.
+	if err := forkprofile.RefuseMixed(ctx, dao.DB, normalizedIDs); err != nil {
+		return nil, err
+	}
 	if err := ValidateDatasetEmbeddingModels(ctx, dao.DB, kbs); err != nil {
 		return nil, err
 	}
@@ -1187,6 +1193,7 @@ func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interfac
 
 	var kbs []*entity.Knowledgebase
 	kbIDs := make(entity.JSONSlice, 0, len(items))
+	datasetIDs := make([]string, 0, len(items))
 	for _, item := range items {
 		if !isTruthy(item) {
 			continue
@@ -1205,6 +1212,12 @@ func (s *ChatService) validateRESTDatasetIDs(ctx context.Context, value interfac
 		}
 		kbs = append(kbs, kb)
 		kbIDs = append(kbIDs, datasetID)
+		datasetIDs = append(datasetIDs, datasetID)
+	}
+	// After the access checks, before the embedding comparison: a set the
+	// chat's question path refuses is refused by that name.
+	if err := forkprofile.RefuseMixed(ctx, dao.DB, datasetIDs); err != nil {
+		return nil, err
 	}
 
 	embeddingModelIDs := make([]string, 0, len(kbs))

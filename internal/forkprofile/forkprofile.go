@@ -26,6 +26,21 @@ func Scope(ctx context.Context, db *gorm.DB, kbIDs []string) (dao.ForkScope, err
 	return dao.NewForkProfileDAO().Classify(ctx, db, kbIDs)
 }
 
+// RefuseMixed is the save-time form of the retrieval entries' mixed-set
+// refusal: dao.ErrForkMixedRetrieval when Scope classifies the datasets as
+// dao.ForkMixed, so a dialog or a search app never stores a set its question
+// path refuses. No ids, and every id off fork mode, pass.
+func RefuseMixed(ctx context.Context, db *gorm.DB, kbIDs []string) error {
+	scope, err := Scope(ctx, db, kbIDs)
+	if err != nil {
+		return err
+	}
+	if scope == dao.ForkMixed {
+		return dao.ErrForkMixedRetrieval
+	}
+	return nil
+}
+
 // Of returns the dataset's fork profile, nil when it has none
 // (dao.ForkProfileDAO.Get). Off fork mode it is nil.
 func Of(ctx context.Context, db *gorm.DB, kbID string) (*entity.ForkDatasetProfile, error) {

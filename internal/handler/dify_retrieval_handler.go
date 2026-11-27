@@ -271,7 +271,7 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 	}
 	switch scope {
 	case dao.ForkMixed:
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, dao.ErrForkMixedRetrieval.Error())
+		common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, dao.ErrForkMixedRetrieval.Error())
 		return
 	case dao.ForkAll:
 		h.retrievalFork(c, ctx, req, pageSize, scoreThreshold)

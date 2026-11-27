@@ -28,6 +28,7 @@ func setupChatRESTUpdateServiceTestDB(t *testing.T) *gorm.DB {
 		&entity.Chat{},
 		&entity.Tenant{},
 		&entity.Knowledgebase{},
+		&entity.ForkDatasetProfile{},
 		&entity.UserTenant{},
 		&entity.TenantModelProvider{},
 		&entity.TenantModelInstance{},

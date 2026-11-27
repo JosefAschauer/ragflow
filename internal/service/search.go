@@ -26,6 +26,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 )
@@ -557,6 +558,14 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 	}
 	if err := NormalizeSimilarityWeights(req.SearchConfig); err != nil {
 		return nil, err
+	}
+
+	// A submitted dataset set is refused when the search app's question path
+	// would refuse it; a save that leaves kb_ids alone is not classified.
+	if value, ok := req.SearchConfig["kb_ids"]; ok {
+		if err := forkprofile.RefuseMixed(ctx, dao.DB, stringSliceFromSearchConfig(value)); err != nil {
+			return nil, err
+		}
 	}
 
 	// Merge the provided search configuration into the stored configuration.
