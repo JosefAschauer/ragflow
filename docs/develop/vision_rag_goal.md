@@ -25,11 +25,18 @@ RAGFlow answers from pages the way the operator's "third librarian" does:
 - Answer: VLM grounding (production TCM: qwen3-vl-235b); `patch_grounding.py` can localise the matched patches.
 - visual-rag-toolkit (checked 2026-11-10): `visual_rag` 0.2.0 imports in the lab api and ingestor and in production;
   TCM, Psychology and music carry production's settings (`vision_use_toolkit` true, `vision_pool_strategy` auto,
-  `vision_autocrop` true, `vision_search_stages` 2). It builds the dense stage-1 vector
-  (`vision_retrieval_model.py:837`) and autocrops at ingest (`task_executor.py:1541`); an import failure falls back to
-  row-mean pooling with only a warning. **Open check (operator, 2026-11-10, when convenient):** prove the toolkit branch
-  ran in a lab parse: a vision child's stderr shows "visual-rag-toolkit … available", or one stored page's
-  `vision_dense` equals the toolkit pooling of its `vision_late`, not the row mean.
+  `vision_autocrop` true, `vision_search_stages` 2). It autocrops at ingest (`task_executor.py:1541`). It does not
+  build the dense stage-1 vector for these datasets: with `vision_pool_strategy` auto, `_auto_pool_strategy`
+  (`vision_retrieval_model.py:856-867`) picks toolkit pooling only for ColQwen/ColPali/ColSmol names and returns
+  `row_mean` for jina-embeddings-v4, so `:837` takes the built-in row mean whether or not the toolkit imports (same
+  code in production).
+  **Open check closed (2026-11-27, lab session):** the toolkit was available in lab vision parses. Stored page points
+  carry an autocrop box (`vision_frame.crop`; 9105 TCM and 183 music points, e.g. TCM `0001eae7-…`, 1187×1591 →
+  [97,3,1113,1582]). That box is written only after the toolkit's `crop_empty` ran (`task_executor.py:1188`, gated by
+  `is_toolkit_available()` at `:1541-1544`). On 20 stored points in 5 collections, `vision_dense` equals the row mean
+  of `vision_late` exactly (max abs diff 0), and not the toolkit's gaussian pooling (cosine 0.969-0.992), as the auto
+  rule says. Toolkit pooling as stage 1 is therefore a comparison candidate (set the strategy explicitly), not today's
+  behaviour.
 
 ## Open questions this goal must answer (not before the vision fork is complete)
 
