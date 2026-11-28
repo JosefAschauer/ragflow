@@ -9,7 +9,7 @@ import (
 )
 
 // testdata/text_layer_space_cells.json holds the fork pin's 56 vectors
-// (test_text_layer_space_rc129c1.py, fork 11db0f569) and three lab cells.
+// (test_text_layer_space_rc129c1.py, fork 11db0f569) and six lab cells.
 // vision_sidecar/test_text_layer_space.py runs the same cells against the
 // vendored Python helper.
 func TestKeepsTextLayerSpaceCells(t *testing.T) {
@@ -26,8 +26,8 @@ func TestKeepsTextLayerSpaceCells(t *testing.T) {
 	if err := json.Unmarshal(data, &golden); err != nil {
 		t.Fatal(err)
 	}
-	if len(golden.Cells) < 59 {
-		t.Fatalf("cells = %d, want at least 59 (56 fork vectors + 3 lab cells)", len(golden.Cells))
+	if len(golden.Cells) != 62 {
+		t.Fatalf("cells = %d, want 62 (56 fork vectors + 6 lab cells)", len(golden.Cells))
 	}
 	for i, c := range golden.Cells {
 		t.Run(strconv.Itoa(i)+"_"+strconv.QuoteToASCII(c.Prev), func(t *testing.T) {

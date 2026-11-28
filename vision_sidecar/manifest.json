@@ -2308,18 +2308,19 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 99317,
+      "bytes": 101996,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
         "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
-        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286) applied on these bytes, the helper alone (its `_chars_text` call site is unit U2); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, unit U1",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286), applied to a `\" \"` glyph in `_chars_text` (a dropped one skips the gap test across it); RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, units U1 and U2",
         "register": [
           "RC-128",
-          "RC-285"
+          "RC-285",
+          "RC-329"
         ]
       },
-      "sha256": "d17ad1b9b9671859fdb50565548e9069a69b2643d1254bba14dc5535eb4fcfb0"
+      "sha256": "365911f093668be29ea9982c30cb0437eeb470e104077c1ab92252fb192e65e0"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,

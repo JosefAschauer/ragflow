@@ -840,7 +840,9 @@ class RAGFlowPdfParser:
         """The text of a run of chars, read line by line along each line, with word spaces recovered from geometry
         (a gap over a quarter of the page's mean glyph advance, never between CJK glyphs) and explicit space glyphs
         kept once. The reference is the page's (``page_chars``), not the line's: a short caption in a small,
-        letter-spaced font would otherwise turn its tracking into word spaces."""
+        letter-spaced font would otherwise turn its tracking into word spaces. A ``" "`` glyph is kept only where
+        ``_keeps_text_layer_space`` keeps it (invariant 286, RC-285); a dropped one also skips the gap test across
+        it, so geometry cannot put it back. Other whitespace glyphs (NBSP, tab) become one ``" "``."""
         reference = chars if page_chars is None else page_chars
         out = []
         for line in cls._char_lines(chars):
@@ -848,15 +850,23 @@ class RAGFlowPdfParser:
             mean_w = cls._mean_advance(reference, upright) or cls._mean_advance(line, upright)
             text = ""
             prev = None
+            suppress = False
             for c in line:
                 t = c["text"]
+                if t == " ":
+                    if cls._keeps_text_layer_space(text):
+                        text += " "
+                    else:
+                        suppress = True
+                    continue
                 if not t.strip():
                     if text and not text.endswith(" "):
                         text += " "
                     continue
-                if prev is not None and text and not text.endswith(" ") and mean_w > 0:
+                if not suppress and prev is not None and text and not text.endswith(" ") and mean_w > 0:
                     if cls._advance_gap(prev, c) > mean_w * gap_ratio and not cls._CJK_PATTERN.search(prev["text"]) and not cls._CJK_PATTERN.search(t):
                         text += " "
+                suppress = False
                 text += t
                 prev = c
             text = text.strip()
@@ -918,6 +928,11 @@ class RAGFlowPdfParser:
         # logging.info(f"__ocr detecting boxes of an image cost ({timer() - start}s)")
 
         # start = timer()
+        # RC-329: the page's encoded whitespace glyphs (page-local centres) are the evidence `_text_merge` restores a
+        # word space from when a box boundary falls on one.
+        self._space_glyphs[pagenum - 1] = [
+            ((c["x0"] + c["x1"]) / 2, (c["top"] + c["bottom"]) / 2) for c in chars if c["text"].isspace() and c.get("upright", True)
+        ]
         if not bxs and not chars:
             self.boxes[pagenum - 1] = []
             return
@@ -944,6 +959,9 @@ class RAGFlowPdfParser:
                 continue
             box_chars = b["chars"]
             b["text"] = self._chars_text(box_chars, page_chars=chars)
+            ink = [c for c in box_chars if c["text"].strip()]
+            if ink:
+                b["text_x0"], b["text_x1"] = min(c["x0"] for c in ink), max(c["x1"] for c in ink)
             letters = [ch for c in box_chars for ch in c["text"] if not ch.isspace()]
             total_count = len(letters)
             garbled_count = sum(1 for ch in letters if self._is_garbled_char(ch))
@@ -986,6 +1004,7 @@ class RAGFlowPdfParser:
         img_np = None
         for b in bxs:
             if not b["text"]:
+                b["text_x0"], b["text_x1"] = b["x0"], b["x1"]
                 if img_np is None:
                     img_np = np.asarray(img)
                 left, right, top, bott = b["x0"] * ZM, b["x1"] * ZM, b["top"] * ZM, b["bottom"] * ZM
@@ -1123,14 +1142,40 @@ class RAGFlowPdfParser:
 
             if abs(self._y_dis(b, b_)) < self.mean_height[bxs[i]["page_number"] - 1] / 3:
                 # merge
+                sep = self._boundary_space(b, b_)
                 bxs[i]["x1"] = b_["x1"]
                 bxs[i]["top"] = (b["top"] + b_["top"]) / 2
                 bxs[i]["bottom"] = (b["bottom"] + b_["bottom"]) / 2
-                bxs[i]["text"] += b_["text"]
+                bxs[i]["text"] += sep + b_["text"]
+                bxs[i]["text_x1"] = b_.get("text_x1")
                 bxs.pop(i + 1)
                 continue
             i += 1
+        for b in bxs:
+            b.pop("text_x0", None)
+            b.pop("text_x1", None)
         self.boxes = bxs
+
+    def _boundary_space(self, cur, nxt):
+        """RC-329: the separator of a horizontal merge of ``cur`` (left) with ``nxt``. One space iff the page's text
+        layer encodes a whitespace glyph between the two texts on this line (centre x within ``cur.text_x1`` ..
+        ``nxt.text_x0``, centre y within both boxes' current top..bottom, in their page_cum_height frame), neither text
+        brings its own whitespace to the join, and invariant 286 keeps a space after ``cur``'s text."""
+        left, right = cur.get("text", ""), nxt.get("text", "")
+        if not left.strip() or not right.strip() or left[-1].isspace() or right[0].isspace():
+            return ""
+        lo, hi = cur.get("text_x1"), nxt.get("text_x0")
+        if lo is None or hi is None or not self._keeps_text_layer_space(left):
+            return ""
+        page = cur["page_number"] - 1
+        glyphs = getattr(self, "_space_glyphs", [])
+        if page >= len(glyphs):
+            return ""
+        shift = self.page_cum_height[page]
+        top, bottom = max(cur["top"], nxt["top"]), min(cur["bottom"], nxt["bottom"])
+        if any(lo <= x <= hi and top <= y + shift <= bottom for x, y in glyphs[page]):
+            return " "
+        return ""
 
     def _naive_vertical_merge(self, zoomin=3):
         # bxs = self._assign_column(self.boxes, zoomin)
@@ -1775,6 +1820,7 @@ class RAGFlowPdfParser:
         self.mean_height = []
         self.mean_width = []
         self.boxes = []
+        self._space_glyphs = []
         self.garbages = {}
         self.page_cum_height = [0]
         self.page_layout = []
@@ -1921,6 +1967,7 @@ class RAGFlowPdfParser:
         start = timer()
 
         self.boxes = [[] for _ in self.page_images]
+        self._space_glyphs = [[] for _ in self.page_images]
         asyncio.run(__img_ocr_launcher())
 
         logging.info(f"__images__ {len(self.page_images)} pages cost {timer() - start}s")

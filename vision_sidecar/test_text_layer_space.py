@@ -7,7 +7,7 @@ read-only at `/internal/deepdoc/parser/pdf/layout`, README "Lab-runtime test sui
 - `text_layer_space_classes.json`, the classes Go's `KeepsTextLayerSpace` decides with, must equal what
   `gen_text_layer_space_classes.py` derives from this runtime's `str.isspace`, `unicodedata` and `regex` (a Python or
   `regex` upgrade that moves a class fails here until the file is regenerated);
-- `testdata/text_layer_space_cells.json` (the fork pin's 56 vectors and three lab cells, also run by Go's
+- `testdata/text_layer_space_cells.json` (the fork pin's 56 vectors and six lab cells, also run by Go's
   `TestKeepsTextLayerSpaceCells`) must hold for the vendored `RAGFlowPdfParser._keeps_text_layer_space`, imported
   through the verified vendor tree in a fresh process.
 """
@@ -63,8 +63,9 @@ class TextLayerSpaceTests(unittest.TestCase):
         self.assertEqual(self.vendored["pattern"], gen.UNSPACED_PATTERN)
 
     def test_cells_hold_for_the_vendored_helper(self):
-        self.assertEqual(len(self.cells), 59)
-        self.assertEqual(sum(c["keep"] for c in self.cells), 36)  # 35 fork keeps + the lone ZWJ
+        self.assertEqual(len(self.cells), 62)
+        # 35 fork keeps + the lone ZWJ + a space reached after a mark, narrow punctuation after a mark, a lone wide comma
+        self.assertEqual(sum(c["keep"] for c in self.cells), 39)
         for cell, got in zip(self.cells, self.vendored["keep"], strict=True):
             with self.subTest(prev=ascii(cell["prev"])):
                 self.assertIs(got, cell["keep"])
