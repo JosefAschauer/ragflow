@@ -40,7 +40,11 @@ beforeAll(() => {
   (globalThis as any).MediaSource = { isTypeSupported: () => true };
 });
 
-let streams: { push: (...frames: object[]) => void; close: () => void }[];
+let streams: {
+  push: (...frames: object[]) => void;
+  pushRaw: (raw: string) => void;
+  close: () => void;
+}[];
 let bodies: any[];
 
 beforeEach(() => {
@@ -64,8 +68,12 @@ beforeEach(() => {
               .join(''),
           ),
         ),
+      pushRaw: (raw) => controller.enqueue(Buffer.from(raw)),
       close: () => controller.close(),
     });
+    init.signal?.addEventListener('abort', () =>
+      controller.error(new DOMException('Aborted', 'AbortError')),
+    );
     return { body, clone: () => ({ json: async () => ({ code: 0 }) }) };
   });
 });
@@ -236,5 +244,56 @@ describe('useSendMessageWithSse send start (RC-281)', () => {
       await new Promise((resolve) => setTimeout(resolve, 1100));
     });
     expect(hook.result.current.answer.answer).toBe('new');
+  });
+
+  it('drops audio left pending by an aborted stream', async () => {
+    const hook = await mount();
+    const { finished: first } = await startSend(hook);
+    await read(text('', 'aa11'));
+    await act(async () => {
+      hook.result.current.stopOutputMessage();
+      await first;
+    });
+    await startSend(hook);
+    await read(text('b'));
+    expect(fedHex()).toEqual([]);
+  });
+});
+
+describe('useSendMessageWithSse stream shapes (RC-281)', () => {
+  it('feeds a final with the full text, its audio and a server id once', async () => {
+    const hook = await mount();
+    await startSend(hook);
+    await read(text('a', 'aa11'));
+    await read({
+      answer: 'a full',
+      audio_binary: 'ff00',
+      id: 'srv-1',
+      final: true,
+    });
+    expect(fedHex()).toEqual(['aa11', 'ff00']);
+    expect(hook.result.current.derivedMessages.at(-1)?.content).toBe('a full');
+  });
+
+  it('joins two audio frames of one render after an earlier delivered one', async () => {
+    const hook = await mount();
+    await startSend(hook);
+    await read(text('a', 'aa11'));
+    await read(text('b', 'bb22'), text('c', 'cc33'));
+    expect(fedHex()).toEqual(['aa11', 'bb22cc33']);
+  });
+
+  it('ignores the boolean end frame and [DONE] without re-feeding', async () => {
+    const hook = await mount();
+    const { finished } = await startSend(hook);
+    await read(text('a', 'aa11'));
+    await act(async () => {
+      const stream = streams.at(-1)!;
+      stream.pushRaw('data: {"code":0,"data":true}\n\ndata: [DONE]\n\n');
+      stream.close();
+      await finished;
+    });
+    expect(fedHex()).toEqual(['aa11']);
+    expect(hook.result.current.derivedMessages.at(-1)?.content).toBe('a');
   });
 });

@@ -115,3 +115,7 @@ CodeGraph `impact`: `useSendMessageWithSse` → next-search `useSendQuestion`/`u
   stale-answer reset, string-only `useSpeech`) all KILLED (`mutants.txt`).
 - Full Jest 236/236 suites, 1850 tests; oxfmt clean on touched files; `tsc --noEmit` 61 errors = baseline, none in
   touched files.
+- sol code r1 (`review_code_r1_sol.md`): SHIP WITH FIXES, fixes = optional cells; added: a final with full text,
+  audio and a server id; two audio frames in one render after a delivered one; the boolean end frame + `[DONE]`; audio
+  left pending by an aborted stream. Shape e (overlapping sends on one instance) registered as an RC-281 residual.
+  Suite now 20 cells; mutants re-run, M1-M8 KILLED (`mutants.txt`).

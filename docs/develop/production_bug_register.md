@@ -4806,7 +4806,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     pages) is unchanged, because its driver carries the last audio across updates. 3 Jest suites, 22 passed; mutants
     M1-M9 killed; sol r2 SHIP. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`; the web build served matches
     `web/dist`, RC-275 in the main chunk). Lab: port pending (check the lab web message-item code against fork
-    `1b086eb2d`).
+    `1b086eb2d`). **Lab: FIXED 2026-11-28** (branch `lab/rc275-web`, record `audits/rc275_rc281_web_20261128/`,
+    rebase prompt L93): the fork hunks verbatim (`useSpeech`, group button, message item, `run-stream`); no request
+    strip in the main chat (the lab request sends only the question); the multi-chat history strips `audioSeq`.
   - Fix direction: feed the player once per flush (e.g. a flush sequence or id), not on a string change.
   - Production status: open, candidate (not scheduled). Lab: open, candidate; port the fork's fix when it lands.
 - **RC-276 (lab Go, inherited from upstream, pre-existing, Low by reach, candidate: the Go chat stream drops every
@@ -5116,6 +5118,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Effect: suspected, not observed (no TTS model in the lab, no browser run).
   - Fix direction: queue each frame's audio segment as the main chat does. Production status: not checked (the fork's
     shared path has the same hook unless changed). Lab: open, candidate.
+  - Production status update (lab code read 2026-11-28): the fork's `useSendMessageWithSse` has the same newest-wins
+    `audio_binary` (fork HEAD `logic-hooks.ts`, only the answer-merge differs), so RC-281 applies to the fork; reach:
+    the chat share page (stream audio plays there: `showLoudspeaker={false}` hides only the button, `SpeechPlayer`
+    falls back to `new Audio()`) and the multi-chat box. Port: the lab fix below. Production status: open, candidate.
+  - **Lab: FIXED 2026-11-28** (branch `lab/rc275-web`, record `audits/rc275_rc281_web_20261128/`, rebase prompt L93):
+    each audio frame gets a module-wide id and joins a pending buffer; every answer carries the undelivered segments
+    under the newest id; a commit with answer text drops them in a layout effect; a send starts with no pending audio,
+    no old text and no stale 1 s reset (the last also fixes a text defect: a send within 1 s of the previous stream's
+    end merged onto the old text and was blanked mid-stream). Pins: `use-send-message-with-sse-audio.test.tsx` (20),
+    `use-send-single-message-audio-seq.test.tsx` (2); mutants M1-M8 killed; sol design r1 and code r1 SHIP WITH FIXES
+    (folded). Not exercised with a TTS model or a browser.
+  - Residual (pre-existing, Low): two overlapping sends on one hook instance share one answer and one buffer (the
+    share page's mount handshake under dev StrictMode, or a handshake racing a user send); the second send's reset
+    clears the first's pending audio. The handshake carries no audio. Candidate, not scheduled.
 - **RC-282 (lab Go, pre-existing, Low, candidate: the legacy stream's closing frame says `final:false` and carries the
   joined deltas; found 2026-11-27 by the RC-276 sol r2 review):**
   - Where: `internal/service/chat_session.go:~1563`, `:~2188`: the legacy closing frame is built by `structureAnswer`
@@ -5171,6 +5187,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-292 (fork web, pre-existing, Low, candidate: the agent audio driver and the legacy per-chunk SSE driver also feed identical audio once, and `SpeechPlayer` drops audio present at mount or fed before `sourceopen`; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: the same class as RC-275 on the agent audio driver and the legacy SSE driver, and `SpeechPlayer`.
   - Production status: open, candidate. Lab: not checked (see RC-275, RC-281).
+  - Lab 2026-11-28 (RC-275/281 sol reviews, F1/F3): the mount gap reaches the lab main chat with a lab-only trigger.
+    The lab request sends only the question, so the first flush swaps the placeholder id for the server turn id
+    (`chat-stream/store.ts:253-266`); the virtualizer key changes, the row remounts and its feed runs before the
+    player exists, so the first audio flush of an answer without reasoning is not played (the fork keeps its client
+    id). A streaming row scrolled out of view likewise remounts without a player (fork the same). Fix with the
+    player-readiness design (a pending feed retried once the player and `sourceopen` are ready, without replaying a
+    fed flush). Lab: open, candidate.
 - **RC-293 (fork, pre-existing, Low, candidate: chunk feedback's 0-100 clamp makes a thumb flip non-invertible; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: the chunk feedback service clamp (see RC-131). Prod reach none (`CHUNK_FEEDBACK_ENABLED` unset).
   - Production status: open, candidate. Lab: not checked.
