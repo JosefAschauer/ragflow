@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings/validate"
 )
 
@@ -177,11 +178,14 @@ func TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock(t *testing.T) {
 	}
 }
 
-// R9-R11 (RC-126): the passes that run the update's transaction more than
-// once rename the folder once, in the pass that commits. A vision change
-// rolls its first pass back and commits the second (updateForkDatasetVision);
-// an embedding change of a dataset with chunks rolls back before the check
-// and re-runs with the verdict; both together roll back twice.
+// R9-R11 (RC-126): the updates that run the transaction more than once rename
+// the folder once, in the pass that commits. R9, a vision change: the first
+// pass and the pass under the tenant lock roll back with the vision pending
+// (fork_vision_settings.go:283), the steps run, the third pass commits (two
+// rollbacks). R10, an embedding change of a dataset with chunks: the first
+// pass rolls back at the guard, the re-run with the verdict commits (one
+// rollback). R11, both: the guard's rollback, then R9's three passes with the
+// verdict (three rollbacks, the fourth pass commits).
 func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
 	vision := []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}
 	for _, test := range []struct {
@@ -234,5 +238,46 @@ func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
 				t.Fatalf("File rows = %d, want %d (no folder created or removed)", got, files)
 			}
 		})
+	}
+}
+
+// R12 (review F1): the folder's refusal answers in the first pass, before any
+// vision store step. R5's shape (the new name is taken in .knowledgebase) with
+// a vision change: the vision fakes' journal stays empty and the name and
+// folder stay as they were.
+func TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionSteps(t *testing.T) {
+	svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_use_toolkit": true}), 0, nil)
+	forkRenameFolders(t, true)
+	insertRenameTestFolder(t, "taken", "kb-root", "tenant-1", "Renamed", "knowledgebase")
+	r := routeError(t, putEmbedding(t, svc, `{"name":"Renamed","parser_config":{"vision_use_toolkit":false}}`))
+	if want := "Dataset folder name 'Renamed' already exists"; r.Code != common.CodeDataError || r.Message != want {
+		t.Fatalf("refusal = %d %q, want %d %q", r.Code, r.Message, common.CodeDataError, want)
+	}
+	if len(fakes.journal) != 0 {
+		t.Fatalf("vision journal = %v, want empty (the refusal precedes the steps)", fakes.journal)
+	}
+	if kb := kbRow(t, db, "kb-f"); kb.Name != "Fork" {
+		t.Fatalf("dataset name = %q, want it unchanged", kb.Name)
+	}
+	if got := folderName(t, db, "fork-folder"); got != "Fork" {
+		t.Fatalf("dataset folder = %q, want it unchanged", got)
+	}
+}
+
+// R13 (review F2): a name change whose embedding check is refused saves
+// nothing: the dataset and its folder keep the old name.
+func TestUpdateForkDatasetRenameRollsBackWhenTheEmbeddingCheckRefuses(t *testing.T) {
+	svc, db, w, _ := checkWorld(t, 5)
+	w.answer = &route.CheckAnswer{OK: true, Verdict: &route.Verdict{Status: "false", Message: "Embedding failure. boom"}}
+	forkRenameFolders(t, true)
+	routeError(t, putEmbedding(t, svc, `{"name":"Renamed","embd_id":"`+checkRef+`"}`))
+	if len(w.frames) != 1 {
+		t.Fatalf("%d embedding checks, want 1 (the refusal came from the check)", len(w.frames))
+	}
+	if kb := kbRow(t, db, "kb-f"); kb.Name != "Fork" {
+		t.Fatalf("dataset name = %q, want it rolled back", kb.Name)
+	}
+	if got := folderName(t, db, "fork-folder"); got != "Fork" {
+		t.Fatalf("dataset folder = %q, want it rolled back", got)
 	}
 }

@@ -378,10 +378,12 @@ func linkRacingRenameHasOneVictim(t *testing.T, f *linkRaceFixture, rename func(
 	switch {
 	case renameErr == nil && attempts.Load() == 2:
 		// The link lost the deadlock, was retried after the rename.
+		t.Logf("race branch: link victim (attempts %d, rename committed)", attempts.Load())
 		if kb.Name != "Renamed" || folder.Name != "Renamed" {
 			t.Fatalf("rename: dataset %q, folder %q; want both renamed", kb.Name, folder.Name)
 		}
 	case renameErr != nil && attempts.Load() == 1:
+		t.Logf("race branch: rename victim (attempts %d, rename = %d %v)", attempts.Load(), renameCode, renameErr)
 		if renameCode != common.CodeConflict {
 			t.Fatalf("rename = %d, %v; want CodeConflict", renameCode, renameErr)
 		}

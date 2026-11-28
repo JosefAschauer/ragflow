@@ -129,6 +129,9 @@ func TestForkRenameUploadDeleteLeavesNoDatasetFolderOnMySQL(t *testing.T) {
 			if _, err := svc.UpdateForkDataset(ctx, id, "tenant-1", nil, []byte(`{}`)); err != nil {
 				t.Fatalf("fork rename = %v", err)
 			}
+			if kb, err := dao.NewKnowledgebaseDAO().GetByID(ctx, db, id); err != nil || kb.Name != test.newName {
+				t.Errorf("after the rename the dataset is named %q (%v), want %q", kb.Name, err, test.newName)
+			}
 			if folders := datasetFolders(); len(folders) != 1 || folders[0].ID != oldFolder || folders[0].Name != test.newName {
 				t.Errorf("after the rename .knowledgebase holds %+v, want the one folder %s named %q", folders, oldFolder, test.newName)
 			}
