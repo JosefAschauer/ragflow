@@ -1,0 +1,3 @@
+Psychology code 0 chunks 30 modalities ['text', 'vision'] 9.3s
+music code 0 chunks 30 modalities ['text', 'vision'] 1.7s
+TCM code 0 chunks 30 modalities ['text', 'vision'] 8.0s

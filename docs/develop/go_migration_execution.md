@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-28: vendor 1128 (fork `317a1ee02`) deployed — RC-127/265, RC-131, RC-284, RC-269, R-10; Go binary `7ffbd6af`
+
+Record `audits/vendor_1128_20261128/deploy/README.md` (plan and reviews in `../plan.md`), rebase prompt L89-L92.
+
+- **Merged:** `lab/vendor-1128` as `ee4d944a8`. A: `vision_pipeline`, `dialog_service`, `think_log`,
+  `chunk_feedback_service`, `redis_conn` and the GraphRAG lease chain (`index.py`, `graphrag/utils.py`,
+  `misc_utils.py`) with their fork pins. B: RC-269 `VISION_DATASET_DEFAULTED_KEYS` on the lab bytes of `vision_rag.py`
+  and `task_executor.py`, mirrored in `canonical_plan.effective_vision_config`. C: R-10 per-request map listing
+  (probe worker frames, Go `SymbolMapsCache` failed-answer refresh, handler precedence, `/symbol_maps` listing port).
+- **Gates:** forktest r3 unchanged failing set; sidecar suite = baseline (`test_q1e_window` 19, environmental); Go
+  47 packages ok; mutants killed; sol/astra reviews folded.
+- **Deploy:** backup `ragflow_server.pre-vendor1128-20261128T153426` (`06dbb076`); api/ingestor/admin on `7ffbd6af`,
+  manifest `d59c4327`, 0 restarts; retrieval 3/3, vision + stub turn smoke 0 FAILS, R-10 live answers, logs clean.
+- **Deferred:** RC-285 (with RC-329, one design); RC-259's non-graphrag sites; the 40+ other fork files ahead.
+
 ## 2026-11-28: window units RC-193, RC-276, RC-277, RC-174/175, RC-131 deployed; Go binary `06dbb076`, web `dist-5fac413c6`
 
 Record `audits/window_20261128_deploy/README.md`, rebase prompt L84-L88. Operator window 2026-11-27/28 (Fable units in

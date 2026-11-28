@@ -2696,6 +2696,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     with a re-vendor of `vision_pipeline.py` and `dialog_service.py` at fork `32e0cbfe3` (invariant 271; vendor them
     together with RC-265's `think_log.py`). Open in the lab until that re-vendor. The sibling readers (RC-295) are
     vendored only.
+    Lab **FIXED and DEPLOYED 2026-11-28 15:35Z**: `vision_pipeline.py`, `dialog_service.py`, `think_log.py` re-vendored
+    at fork `317a1ee02` with the pin `test_evidence_header_anchor_rc127.py` (merge `ee4d944a8`, binary `7ffbd6af`,
+    record `audits/vendor_1128_20261128/`).
 - **RC-128 (lab P5 run 2 parse tail, 2026-11-09; upstream code in the fork; pre-existing; measured in the lab image,
   same line in production):** DeepDOC drops the text layer of a mostly-English PDF and OCRs every text box.
   `deepdoc/parser/pdf_parser.py:1722` (production and the vendored lab copy, identical; upstream since 2025-03)
@@ -2786,7 +2789,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (notes: a vote flipped across the rule change undoes with the new weights; float overflow only at scores ~1e308;
     bool/hex score parsing differs from Python, unreachable). Merged `caa01359d`, deployed 2026-11-28 09:02Z (binary
     `06dbb076`). The vendored `chunk_feedback_service.py` keeps the old rule until re-vendored at
-    `d2cc87e96`.
+    `d2cc87e96`. Vendored half **FIXED and DEPLOYED 2026-11-28 15:35Z**: re-vendored at `317a1ee02` with the pin
+    `test_chunk_feedback_unscored_rc131.py` (merge `ee4d944a8`, record `audits/vendor_1128_20261128/`).
 - **RC-132..RC-136 (fork answer review, 2026-11-12; operator test turns on TCM Test dialog `844279ca`; fork code;
   pre-existing):** answers got broader and showed formatting and annotation defects. Design and fix plan: fork
   `docs/develop/rfc_answer_scope_and_postprocessing.md` (invariant 234). Every defect was reproduced offline, with no
@@ -4497,6 +4501,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Production status update: R-10 **FIXED in the fork** at `fc9848db9` (invariants 283-285): the listing uses
       `scandir`, and a failed listing answers `READ_FAILURE`. **DEPLOYED 2026-11-28** (batch 2). Lab:
       `fork_eval_copy._available_symbol_maps` still reaches; not ported.
+    - Lab **FIXED and DEPLOYED 2026-11-28 15:35Z** (merge `ee4d944a8`, binary `7ffbd6af`; operator decision: re-list
+      per request). `symbol_lexicon.py`, `coverage_api.py` vendored at `317a1ee02`; the probe worker re-lists the map
+      names per `symbol_maps`/`coverage_plan` frame (`available_error`, `listing_errors`, `read_error`); Go's
+      `SymbolMapsCache` marks a failed answer and refreshes it; Auto R2 102 / R3 `auto_ready false` READ_FAILURE,
+      explicit R2 100 on a failed listing, a `read_error` plan fails the job; `GET /symbol_maps` ports the fork's
+      listing. Reviews astra + sol SHIP WITH FIXES, fixes pinned. Remaining divergence (rebase prompt L91): a clean
+      cached answer is not re-listed until the next `coverage_plan` or worker generation.
   - Lab (c): FIXED and DEPLOYED 2026-11-21.
     - Merge `626bbd9e8`, binary `a47e41ef`, record `audits/rc237c_r2_maps_detach_20261121/`.
     - R2 now waits up to 30 s through `SymbolMapsCache.Await`, which joins the detached, single-flight fetch it shares
@@ -4894,6 +4905,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status update (2026-11-27/28, fork `b92b6e154`, invariants 278-282; **DEPLOYED 2026-11-28**, batch 2):
     - RC-269 **FIXED** (stages and toolkit mirror the dataset at ingest: `VISION_DATASET_DEFAULTED_KEYS`). Lab: the
       sidecar overlay needs the same `VISION_DATASET_DEFAULTED_KEYS` mirror; not ported.
+      Lab **FIXED and DEPLOYED 2026-11-28 15:35Z** (merge `ee4d944a8`): `b92b6e154`'s hunks on the lab bytes of
+      `vision_rag.py` and `task_executor.py` (lab changes re-recorded), `canonical_plan.effective_vision_config` mirrors
+      the rule (pins in `test_canonical_plan.py`, 6 mutants killed), plus `test_rc269_dataset_defaulted_keys.py`.
+      Data check before deploy: every lab dataset that sets `vision_search_stages` also sets `vision_use_toolkit`.
     - RC-266 **FIXED**: a mixed multi-KB selection searches each group with its own stages and merges on its own
       score.
     - RC-268 **FIXED**: the legacy migration skips and exits non-zero for a 3-stage dataset without `vision_global`.
@@ -4948,11 +4963,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - RC-263 + RC-264 **FIXED** (invariant 272): `_RenewingLockLease.__aexit__` resets tracking in a nested `finally`,
       fails closed on a failed renewal task, and takes the owner's cancel count at entry (`uncancel`) so a caller
       cancel wins over a lost lease. Precedence: caller cancel, then user stop, then lease error. sol and astra SHIP.
-      Lab: vendored code, no reach today.
+      Lab: vendored code, no reach today. Lab vendored copy **FIXED 2026-11-28** (deployed 15:35Z, merge
+      `ee4d944a8`): `rag/graphrag/general/index.py`, `rag/graphrag/utils.py`, `common/misc_utils.py` and
+      `test_lock_lease.py` at `317a1ee02` (taken with RC-284, whose stub change made the old `test_lock_lease.py` fail).
     - RC-262 **FIXED** (invariant 273): the probe runs as a child task and the caller waits with `asyncio.wait`, so
       only a caller cancel raises `CancelledError`; a self-cancelled probe stays a failure tuple.
     - RC-265 **FIXED** (invariant 274): `context_with_think_log_sink` returns a copied context that only the drive task
       runs in; the token API is removed. Lab: vendor `think_log.py` and `dialog_service.py` together when porting.
+      Lab vendored copy **FIXED 2026-11-28** (deployed 15:35Z, merge `ee4d944a8`): both at `317a1ee02` with the pin
+      `test_rc265_think_log_sink_context.py`; no lab reach (non-stream `rag_agent`).
     - RC-260 **FIXED** (invariant 275): `_global_dns_pins` maps hostname to `{holder token: ip}`, and the newest live
       holder serves.
     - RC-259 **PARTIAL** (invariant 276): `common/misc_utils.gather_settled` at 8 resource-holding sites
@@ -4962,7 +4981,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       for running MCP tool calls on a client disconnect. The soft sites were fixed in `71044b47b` (invariant 276
       amended; record `rc259_soft_sites_20261128.md`): the `set_graph` node and edge batches, the wiki refine and the
       `wiki_incremental` canonical updates wait for every child. **DEPLOYED 2026-11-28** (batch 2). Other
-      default-gather sites stay unclassified.
+      default-gather sites stay unclassified. Lab 2026-11-28 (merge `ee4d944a8`): partial — `gather_settled` and the
+      graphrag sites vendored at `317a1ee02` (pins `test_rc259_gather_settled.py`, `test_rc259_soft_sites_graphrag.py`);
+      the `agent_api`, `canvas`, `chat_model` and `chunk_post_processor` sites stay at their older commits
+      (`test_rc259_store_ops_settle.py` not vendored).
     - RC-261 **FIXED** (batch 2, fork `b92b6e154`, invariants 278-282): new `rag/utils/lock_lease.py` `RenewingLockLease`
       around `delete_nav_node`, `upsert_dataset_nav_doc` and `remove_dataset_nav_doc`. **DEPLOYED 2026-11-28.**
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
@@ -5112,7 +5134,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     acquires and renews through `thread_pool_exec`, so `renew()` answered False off the acquiring thread and the lease
     failed closed at its first renewal; `lock.lock.owned()` likewise. Not observed in prod logs.
   - Production status: **FIXED in the fork 2026-11-28** at `b92b6e154` (`thread_local=False`, invariant 282);
-    **DEPLOYED 2026-11-28** (batch 2). Lab: not checked (vendored `redis_conn.py`).
+    **DEPLOYED 2026-11-28** (batch 2). Lab: not checked (vendored `redis_conn.py`). Lab 2026-11-28: no reach (the
+    sidecar patches `RedisDistributedLock` in both lab users, `canonical_enrich.py`, `canonical_vg.py`); vendored for
+    parity at `317a1ee02` with `test_rc284_lock_token_threads.py` (deployed 15:35Z, merge `ee4d944a8`).
 - **RC-285 (fork + lab vendored, upstream code in the fork, pre-existing, Medium, root candidate of RC-129: the PDF text-layer encoded word space is dropped after characters outside `[0-9a-zA-Zа-яА-Я]`; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the text-layer join in `deepdoc/parser/pdf_parser.py`. An encoded word space after Ukrainian і/ї/є,
     accented Latin, Greek or closing punctuation was dropped, so words fused.
@@ -5124,6 +5148,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     copy must be reconciled with the RC-128 rewrite (the fork patch targets the old `__ocr` loop); the lab keeps an
     encoded space after Han, which the fork now drops. Report-only: Go's geometric-gap recovery uses a CJK script check
     (`pdf.IsCJK` includes Hangul), not Line_Break; `mergeTwoBoxes` (`layout/layout.go:611`) always inserts a space.
+    Lab 2026-11-28: not ported with the `317a1ee02` re-vendor (the patch targets the old `__ocr` loop; porting would
+    newly drop the encoded space after Han); deferred to one design with RC-329.
 - **RC-286 (fork, pre-existing, Low, candidate: a user delete races a link or upload into the deleted tenant's still-existing dataset, so the document survives under a missing dataset; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: user delete against the link and upload paths (astra F2 on the RC-171/172/152/126/193 commit `8d891d91b`).
   - Production status: open, candidate. Lab: not checked.

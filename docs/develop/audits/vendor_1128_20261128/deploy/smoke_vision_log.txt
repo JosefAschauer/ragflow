@@ -1,0 +1,23 @@
+PASS A create (stages 2) id=64055939adb34a23bd791c1ead1798a4 code=0 
+PASS A upload doc=a1e74dd928714fde990c6114d86e030a
+PASS A parse started success
+PASS A parse done run=COMPLETED progress=1 chunks=1 msg=
+PASS A collection lacks vision_global ragflow_18ae692a25c011f0b40b0242ac140007_64055939adb34a23bd791c1ead1798a4_vision vectors=['vision_dense', 'vision_late'] points=1
+PASS A raise to 3 refused with the stage-step text code=102 message=Vision search stages cannot change to 3: the dataset's vision collection ragflow_18ae692a25c011f0b40b0242ac140007_64055939adb34a23bd791c1ead1798a4_vision was built without the global vector and holds 1 point(s), and Qdrant cannot add a vector to an existing collection. Empty the collection first (de
+PASS A stages stays 2 stages=2
+PASS B create (stages 3) id=5da12bdc327b4086ad7b70b5bcb7c553 code=0 
+PASS B upload doc=2dbe8f1d8aa540fc859344ac0dea0e8f
+PASS B parse started success
+PASS B parse done run=COMPLETED progress=1 chunks=1 msg=
+PASS B collection carries vision_global ragflow_18ae692a25c011f0b40b0242ac140007_5da12bdc327b4086ad7b70b5bcb7c553_vision vectors=['vision_dense', 'vision_global', 'vision_late'] points=1
+PASS B stub chat created id=5c5154c30ef14aefb80ef8afaa425e49 success
+{"run": "rc247-smoke-adfd2c6f", "mode": "script", "fixtures": 0}
+{"run": "rc247-smoke-adfd2c6f", "mode": "script", "fail": [], "fixtures": null, "bodies": "rc247-smoke-adfd2c6f.bodies.jsonl", "requests": 3, "hits": 3, "misses": 0, "statuses": {"200": 3}, "kinds": {"batch": 3}, "distinct_hashes": 3, "multiset_sha256": "2f6f9b128842ab1d0cef76da51249cc7ca259c700fdc687210da04b6e4ceaa1e", "seconds": 5.4}
+PASS B turn answered code=0 answer=RAGFlow is an open source RAG engine. [ID:0]
+PASS B turn admitted vision_query_S23s 1 turn line(s)
+PASS B turn refused nothing see fork_answer_turn.txt
+PASS C datasets deleted success
+PASS C 64055939adb34a23bd791c1ead1798a4 vision collection gone ragflow_18ae692a25c011f0b40b0242ac140007_64055939adb34a23bd791c1ead1798a4_vision 404
+PASS C 5da12bdc327b4086ad7b70b5bcb7c553 vision collection gone ragflow_18ae692a25c011f0b40b0242ac140007_5da12bdc327b4086ad7b70b5bcb7c553_vision 404
+FAILS 0
+rc=0

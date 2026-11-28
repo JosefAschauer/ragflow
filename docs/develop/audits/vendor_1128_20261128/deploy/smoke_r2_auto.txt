@@ -1,0 +1,6 @@
+== POST coverage Auto (no symbol_map) Psychology
+{"code":102,"message":"No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']"}
+
+== GET coverage after
+{"code":0,"data":{"auto_error":"No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']","status":"none"},"message":"success"}
+

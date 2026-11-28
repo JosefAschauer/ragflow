@@ -1,0 +1,20 @@
+== GET /symbol_maps
+{"code":0,"message":"success","data":["astrology","chemistry","homeopathy","math","music","tarot","tcm"]}
+== GET coverage Auto 415b04a62bad11f1b4cf95d41b044d0b try 1
+{"code":0,"data":{"auto_error":"lab refused fork_probe: probe workers not ready","auto_ready":false,"status":"none"},"message":"success"}
+
+== GET coverage Auto 415b04a62bad11f1b4cf95d41b044d0b try 2
+{"code":0,"data":{"status":"none","symbol_map":"tcm"},"message":"success"}
+
+== GET coverage Auto fb3d6b9e7c4811f1b87fb7e4956d8186 try 1
+{"code":0,"data":{"status":"none","symbol_map":"music"},"message":"success"}
+
+== GET coverage Auto fb3d6b9e7c4811f1b87fb7e4956d8186 try 2
+{"code":0,"data":{"status":"none","symbol_map":"music"},"message":"success"}
+
+== GET coverage Auto 119fa2d4b2a511f181271de208d4ec14 try 1
+{"code":0,"data":{"auto_error":"No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']","status":"none"},"message":"success"}
+
+== GET coverage Auto 119fa2d4b2a511f181271de208d4ec14 try 2
+{"code":0,"data":{"auto_error":"No symbol map resolves for this dataset. Set the dataset's parser_config.symbol_domain or apply a 'domain' meta field. Available maps: ['astrology', 'chemistry', 'homeopathy', 'math', 'music', 'tarot', 'tcm']","status":"none"},"message":"success"}
+
