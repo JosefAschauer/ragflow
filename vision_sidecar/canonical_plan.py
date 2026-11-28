@@ -314,7 +314,7 @@ def _label(value):
 
 
 def effective_vision_config(doc_config, kb_config, vision_keys, defaulted_keys):
-    """task_executor._effective_vision_parser_config (task_executor.py:427-466) on the
+    """task_executor._effective_vision_parser_config (task_executor.py:439-480) on the
     document and dataset configs, without its logging; pinned equal to it in the lab tests.
     The dataset value of every dataset-owned vision key wins, except that an explicit
     document opt-out (enable_vision_rag false) wins over the dataset toggle. A

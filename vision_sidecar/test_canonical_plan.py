@@ -773,7 +773,8 @@ class ForkPlanTests(unittest.TestCase):
         vision_rag = self.fork["vision_rag"]
         docs = [{}, {"enable_vision_rag": False}, {"enable_vision_rag": True, "vision_quantization": "binary"},
                 {"vision_retrieval_id": "doc@i@p", "vision_sparse_mode": "bm25"}, {"enable_vision_rag": 1, "x": 1},
-                {"vision_search_stages": 3, "vision_use_toolkit": False, "vision_autocrop_threshold": 0.5}]
+                {"vision_search_stages": 3, "vision_use_toolkit": False, "vision_autocrop_threshold": 0.5},
+                {"enable_vision_rag": False, "vision_search_stages": 3, "vision_use_toolkit": True}]
         kbs = [{}, {"enable_vision_rag": True}, {"enable_vision_rag": False}, {"enable_vision_rag": None, "vision_quantization": "int8"},
                {"enable_vision_rag": True, "vision_retrieval_id": "kb@i@p", "vision_sparse_mode": "off", "unrelated": 1},
                {"enable_vision_rag": True, "vision_search_stages": None, "vision_use_toolkit": None,
@@ -813,6 +814,13 @@ class ForkPlanTests(unittest.TestCase):
                 effective = cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
                                                        vision_rag.VISION_DATASET_DEFAULTED_KEYS)
                 self.assertEqual({k: effective[k] for k in keys if k in effective}, {**defaulted, **other})
+        # A document opt-out still mirrors the defaulted keys (the opt-out decides only enable_vision_rag).
+        optout = cp.effective_vision_config(
+            {"enable_vision_rag": False, "vision_search_stages": 3, "vision_use_toolkit": True},
+            {"enable_vision_rag": True, "vision_use_toolkit": None},
+            vision_rag.VISION_PARSER_CONFIG_KEYS, vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+        self.assertEqual({k: optout[k] for k in ("enable_vision_rag", *keys) if k in optout},
+                         {"enable_vision_rag": False, "vision_use_toolkit": None})
         # A stored None reads as the toolkit off, an unset key as on: the two cells differ downstream.
         none = cp.effective_vision_config({}, {"enable_vision_rag": True, "vision_use_toolkit": None},
                                           vision_rag.VISION_PARSER_CONFIG_KEYS, vision_rag.VISION_DATASET_DEFAULTED_KEYS)
