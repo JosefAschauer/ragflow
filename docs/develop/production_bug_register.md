@@ -5349,8 +5349,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **RC-336 (SUSPECTED):** a document-level `vision_sparse_*` survives a None dataset key
     (`validation_utils.py:597-598`, `task_executor.py:449-462`).
 - **RC-337..RC-341 (fork, pre-existing, candidates found by prod's RC-267 step-2 writer enumeration, 2026-11-28;
-  source `docs/develop/audits/prodbug_round4_20261025/rc267_step2_enumeration_20261128.md` "New register candidates";
-  prod has changed no code for these). Production status of each: open, candidate. Lab: not checked; prod points at
+  source `docs/develop/audits/prodbug_round4_20261025/rc267_step2_enumeration_20261128.md` "New register candidates",
+  fork `674a95a49`, post-cap author checks `dc0412514`; prod has changed no code for these). Production status of each: open, candidate. Lab: not checked; prod points at
   the Go analogues of RC-338/339 (full-config `parser_config` writers `internal/dao/kb.go:491`, `:505`; `document.run`
   pass-throughs `document_ingest.go:128`, `document_crud.go:128`), not analysed.**
   - **RC-337:** `run_vision_sidecar` runs the document-wide `cleanup_partial_document_index` from one page task on
@@ -5364,6 +5364,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (codegraph 0, grep 0).
   - **RC-341 (dead code):** `KnowledgebaseService.delete_field_map` (`knowledgebase_service.py:445`) has no callers
     and writes the full config.
+- **RC-342 (fork, pre-existing, candidate: the vision reuse gate in `_queue_tasks` fails open; found 2026-11-28 by
+  prod's RC-267 step-2 work, fork `674a95a49` / `dc0412514`):**
+  - Where: `task_service.py:795-796`: when the dataset read fails the gate only logs "defaulting to reuse", so a
+    vision document can reuse prior task rows at progress 1.0 — the all-or-nothing case the gate exists to prevent
+    (invariant 170, the 2026-07-02 DONE-with-partial-index incident).
+  - Production status: open, candidate; prod notes RC-267's strict dataset read at queue time closes it for the
+    generation design. Lab: not checked.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
