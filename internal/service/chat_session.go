@@ -877,13 +877,29 @@ func allocateFeedbackDeltas(rows []feedbackChunkRow, signedBudget float64, weigh
 		return deltas
 	}
 
+	// A chunk without a retrieval score weighs the mean of the scored ones, so
+	// it never outweighs them; when none is scored every weight stays 0 and
+	// splitFloatBudget splits equally.
 	magnitudes := make([]float64, 0, len(rows))
+	scoredSum, scoredMax, scoredCount := 0.0, 0.0, 0
 	for _, row := range rows {
 		signal := retrievalSignal(row.chunk)
-		if signal <= 0 {
-			signal = 1
+		if signal > 0 {
+			scoredSum += signal
+			scoredMax = math.Max(scoredMax, signal)
+			scoredCount++
 		}
 		magnitudes = append(magnitudes, signal)
+	}
+	if scoredCount > 0 {
+		// Bounded by the best score: float rounding must not lift the mean of
+		// equal scores above them.
+		unscoredWeight := math.Min(scoredSum/float64(scoredCount), scoredMax)
+		for i, magnitude := range magnitudes {
+			if magnitude <= 0 {
+				magnitudes[i] = unscoredWeight
+			}
+		}
 	}
 	parts := splitFloatBudget(magnitudes, math.Abs(signedBudget))
 	sign := math.Copysign(1, signedBudget)
