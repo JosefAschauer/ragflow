@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-28: window units RC-193, RC-276, RC-277, RC-174/175, RC-131 deployed; Go binary `06dbb076`, web `dist-5fac413c6`
+
+Record `audits/window_20261128_deploy/README.md`, rebase prompt L84-L88. Operator window 2026-11-27/28 (Fable units in
+parallel worktrees, every unit reviewed; prod ran its own batches in parallel, both deployed in prod).
+
+- **Units merged:** RC-193 commit-target ancestors (`b97c6f682`), RC-277 skill-space cleanup (`bb2d5cfbf`), RC-276 TTS
+  audio on Go streams (`19aa6e99e`), RC-126 pins (`0f2c6f9c5`; the code fix was already `e75cdd144`), RC-174/175 mixed
+  selections refused at save + Dify 400 (`f9017b637`), RC-131 chunk-feedback weights (`caa01359d`).
+- **Gates:** merged-tree unit tier 20 packages ok; MySQL `service/file` ok (200 PASS); reviews per unit in the record.
+- **Deploy:** backup `ragflow_server.pre-window1128-20261128T090211` (`c441ccdb`); api/ingestor/admin on `06dbb076`,
+  0 restarts; web `dist-5fac413c6` (rollback `dist-39eb53552`); smoke 18/18 + RC-175 live check; logs clean.
+- **Design/docs only:** RC-183 design v2 (`98d0210ae`, v2 not yet re-reviewed); vision goal toolkit check closed
+  (`15b7bd14b`); register hygiene RC-120/121/152; prod window results and new candidates RC-284..RC-329 registered.
+- **Not merged:** `lab/rc129-fix` (rule committed and reverted, net zero; RC-129 stays open, new Go candidate RC-329).
+- **Observed:** NATS slow-consumer warnings on 2026-11-27 15:59-16:02 UTC during parallel test builds (host load
+  11-14); the ingestor recreated its consumer by itself; no task was running.
+
 ## 2026-11-27: RC-158, RC-171, RC-172 fixed and deployed — reads under the row lock; Go binary `c441ccdb`
 
 Record `audits/rc158_171_172_tx_20261127/README.md`, rebase prompt L83. Branch `lab/tx-group` (`2fbc62e06` U2,

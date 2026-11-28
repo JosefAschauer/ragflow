@@ -4143,3 +4143,42 @@ evidence, deploy).
 - Keep all three on any upstream change of these paths; MySQL pins: `TestCommitsOnTwoEmptyFoldersBothSucceedOnMySQL`,
   `TestInsertAfterDatasetDeleteLockedItsDocumentsWaitsOnMySQL`, `TestUploadRacingDatasetDeleteDoesNotDeadlockOnMySQL`
   (now expects the refusal).
+
+## L84 — Commit targets' ancestors are folders of the commit folder's tenant (register RC-193; 2026-11-27)
+
+Record: register RC-193; deploy `audits/window_20261128_deploy/`.
+
+- `authorizeCommitTargets` (`file_commit.go`) runs G2a `commitAncestorsInTenant` after G2: every row between a
+  row-writing target and the commit folder is `type == folder` of the commit folder's tenant, judged on the rows
+  `lockFolderAncestry` already locked (no added read); refusal = the plain denial (404). Not judged: `source_type`
+  (fork plan Q3), the commit folder's own ancestors, delete-only IDs. The fork's P-T12 cell is reversed here.
+- Keep it on any upstream change of the commit path. Pins: P24-P26 (`file_commit_ancestor_test.go`, MySQL
+  `TestCommitAncestorsUpToCommitFolderOnMySQL`).
+
+## L85 — Skill-space cleanup keeps "deleting" until its folder is gone (register RC-277; 2026-11-27)
+
+- `asyncDeleteSpace` (`skill_space.go`) marks a space deleted only when its folder is gone or was deleted; a folder
+  delete that failed twice, or a panic, returns with the space at "2" (class-free). A repeat `DELETE /spaces/:id`, or a
+  same-name `CreateSpace` by a caller with delete on that space (refusal names the id), re-drives it. One cleanup per
+  space per process (`spaceCleanupRunning`). Keep on any upstream change; pins `skill_space_delete_retry_test.go`.
+
+## L86 — Go chat TTS audio is per-delta hex on every stream (register RC-276; 2026-11-27)
+
+- `synthesizeTTS` returns lowercase hex (the web's `hexStringToUint8Array`, Python's hexlify). Native and legacy
+  stream deltas forward `result.AudioBinary`; the legacy final carries the audio only the final synthesized (not on an
+  error final); chatbot SSE frames carry `audio_binary`; a chatbot result with a think marker and text sends the
+  marker frame, then the reasoning+answer frame. Upstream PR candidate. Pins `chat_session_stream_audio_test.go`,
+  `TestSynthesizeTTS_ReturnsHexString`, `TestStreamChatbotTurn_*`.
+
+## L87 — Mixed fork+upstream dataset sets refused at save; Dify refusals are 400 (register RC-174, RC-175; 2026-11-28)
+
+- `forkprofile.RefuseMixed` runs in `validateCreateDatasetIDs`, `validateRESTDatasetIDs` and `UpdateSearch`, after
+  the per-dataset `OperationUse` checks and only on submitted ids. `UpdateSearch` checks every submitted id (checker
+  errors normalised), stores the ids trimmed. Dify answers `ErrForkMixedRetrieval` and `ErrForkRetrieval` 400 /
+  `CodeDataError`. The web list rename sends `search_config: {}`. Pins `fork_mixed_save_test.go`,
+  `dify_retrieval_fork_test.go`.
+
+## L88 — Chunk feedback weighs an unscored chunk min(mean, max) of the scored ones (register RC-131; 2026-11-28)
+
+- `allocateFeedbackDeltas` (`chat_session.go`) keeps the fork's rule (`d2cc87e96`, invariant 265) over upstream's
+  `signal = 1`; equal weights only when none is scored. Pins `TestAllocateFeedbackDeltas_RelevanceShapes`.

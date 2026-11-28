@@ -2779,8 +2779,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   is scored; 34 tests passed. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). Prod reach none
   (`CHUNK_FEEDBACK_ENABLED` unset). Lab: Go `allocateFeedbackDeltas` (`internal/service/chat_session.go`, route
     `PUT …/messages/:msg_id/feedback`) had the same `signal = 1` shape; fixed 2026-11-28 on `lab/rc127-fix`
-    (`cf6fafd08`) with the fork's rule; pins `TestAllocateFeedbackDeltas_RelevanceShapes`, 8 mutants killed; sol review
-    pending at the time of writing. The vendored `chunk_feedback_service.py` keeps the old rule until re-vendored at
+    (`cf6fafd08`) with the fork's rule; pins `TestAllocateFeedbackDeltas_RelevanceShapes`, 8 mutants killed; sol SHIP
+    (notes: a vote flipped across the rule change undoes with the new weights; float overflow only at scores ~1e308;
+    bool/hex score parsing differs from Python, unreachable). Merged `caa01359d`, deployed 2026-11-28 09:02Z (binary
+    `06dbb076`). The vendored `chunk_feedback_service.py` keeps the old rule until re-vendored at
     `d2cc87e96`.
 - **RC-132..RC-136 (fork answer review, 2026-11-12; operator test turns on TCM Test dialog `844279ca`; fork code;
   pre-existing):** answers got broader and showed formatting and annotation defects. Design and fix plan: fork
@@ -3785,7 +3787,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: keep the space in the deleting state on a retryable error (conflict class), as the `actingUserID`
     branch above it already does; a repeat delete re-drives the cleanup.
   - Production status: not applicable (Go lab path). Lab: fixed 2026-11-27, merged `bb2d5cfbf` (branch
-    `lab/rc277-fix`: `682d9b2f3`, `fcb3e5bcf`, `5878c57a6`); not yet deployed (see the ledger). A folder delete that
+    `lab/rc277-fix`: `682d9b2f3`, `fcb3e5bcf`, `5878c57a6`); deployed 2026-11-28 09:02Z (binary `06dbb076`). A folder delete that
     fails twice, or a panic in the cleanup, leaves the space at "2" whatever the error (class-free on purpose: a space
     at "0" has no re-drive). A repeat `DELETE /spaces/:id`, or a same-name create by a caller who may delete the space,
     re-drives the cleanup; that create is refused and names the id (no id for a caller without delete). One cleanup
@@ -3819,14 +3821,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-174 (lab: Dify retrieval answers a mixed fork and upstream dataset selection with HTTP 500; found by the unit 7
   design 2026-11-17, by reading; not run):** `dify_retrieval_handler.go:274`. Fix direction: refuse a mixed selection
   by name, with a 4xx, as the other routes do (unit 7 Q9 keeps mixed selections refused).
-  - Lab: fixed 2026-11-27/28, merged `f9017b637` (branch `lab/rc174-fix`: `fa1b4272f`, `dec63a8f5`, `9e78a9e32`); not yet
-    deployed (see the ledger). The Dify route answers a mixed classification 400 / `CodeDataError` with
+  - Lab: fixed 2026-11-27/28, merged `f9017b637` (branch `lab/rc174-fix`: `fa1b4272f`, `dec63a8f5`, `9e78a9e32`); deployed
+    2026-11-28 09:02Z (binary `06dbb076`, web `dist-5fac413c6`). The Dify route answers a mixed classification 400 / `CodeDataError` with
     `dao.ErrForkMixedRetrieval`, and `dao.ErrForkRetrieval` (fork dataset, query workers off, also from the adapter)
     400 instead of 500. Pins in `internal/handler/dify_retrieval_fork_test.go`. Production: not applicable (Go path).
 - **RC-175 (lab: dialog and search-app saves accept a mixed fork and upstream dataset set and fail only at question time;
   found by the unit 7 design 2026-11-17, by reading):** Fix direction: validate the dataset kinds when saving, using
   the same rule as the question-time refusal. It becomes reachable only once unit 7 lets upstream datasets exist.
-  - Lab: fixed 2026-11-27/28 with RC-174 (merged `f9017b637`); not yet deployed. `forkprofile.RefuseMixed` refuses a
+  - Lab: fixed 2026-11-27/28 with RC-174 (merged `f9017b637`); deployed 2026-11-28 (live check: an unknown id is refused, a rename
+    with an empty config saves). `forkprofile.RefuseMixed` refuses a
     mixed set on chat create, PUT and PATCH and on the search-app update, after the per-dataset access checks and
     only for submitted ids; a stored mixed set stays editable and still fails at question time. The search-app update
     now checks `OperationUse` on every submitted id (an unknown id is refused like an inaccessible one, one answer),
@@ -4809,8 +4812,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     legacy-stream branch near `:1676` if it has the same gap), with a pin through the SSE writer; upstream PR
     candidate.
   - Production status: not applicable (Go lab path). Lab: fixed 2026-11-27, merged `19aa6e99e` (branch
-    `lab/rc276-fix`: `8b86ced27`, `1819be901`, `33eb5e9f7`, `e59dc3e85`, `46eff3d9c`); not yet deployed (see the
-    ledger). Not exercised with a real TTS model or a browser.
+    `lab/rc276-fix`: `8b86ced27`, `1819be901`, `33eb5e9f7`, `e59dc3e85`, `46eff3d9c`); deployed 2026-11-28 09:02Z
+    (binary `06dbb076`). Not exercised with a real TTS model or a browser.
     1. Native and legacy stream deltas forward `result.AudioBinary` (per-delta audio, not cumulative).
     2. `synthesizeTTS` returns the lowercase hex string the web decodes (`hexStringToUint8Array`), as Python's
        `tts_cache.py` hexlify does. It returned raw bytes, which JSON turned into base64: no Go audio (final and
@@ -5913,8 +5916,8 @@ ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
   - A u1 file under a u2 folder inside the commit folder is accepted. Pin P-T12 documents this as lab parity.
   - It needs a mixed-tenant tree. Prod has 0 such rows (OP2).
   - Fix direction: check tenant and kind on every ancestor up to the commit folder. Apply the same rule to the lab.
-  - Lab: fixed 2026-11-27, merged `b97c6f682` (`998ad6134`, branch `lab/rc193-fix`); not yet deployed (see the
-    ledger). `authorizeCommitTargets` (`internal/service/file/file_commit.go`, new G2a `commitAncestorsInTenant`)
+  - Lab: fixed 2026-11-27, merged `b97c6f682` (`998ad6134`, branch `lab/rc193-fix`); deployed 2026-11-28 09:02Z
+    (binary `06dbb076`; live commit chain in the smoke). `authorizeCommitTargets` (`internal/service/file/file_commit.go`, new G2a `commitAncestorsInTenant`)
     refuses a row-writing target unless every row between it and the commit folder is a folder (`type == folder`) of
     the commit folder's tenant; the answer is the plain denial of a file outside the folder (404). It runs on the rows
     the locking ancestry walk already holds (no added read), after G1 and before G3 and any object write. Not judged:

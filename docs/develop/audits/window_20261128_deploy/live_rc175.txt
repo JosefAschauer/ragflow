@@ -1,0 +1,5 @@
+create 200 0
+unknown kb refused 200 404 Resource not found
+rename with empty config 200 0
+delete 200 0
+RESULT PASS

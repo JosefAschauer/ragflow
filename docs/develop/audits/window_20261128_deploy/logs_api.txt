@@ -1,0 +1,90 @@
+2026-11-28 09:02:21.858+00:00	info	api_server	in-process DeepDoc backend registered (production backend)	{"pid": 7, "model_dir": "/ragflow-go/rag/res/deepdoc"}
+2026-11-28 09:02:21.858+00:00	info	api_server	in-process DeepDoc inference limit registered	{"pid": 7, "max_concurrent_inference": 1, "cpu_cores_per_inference": 1, "total_cpu_cores_budget": 1, "gomaxprocs": 8}
+2026-11-28 09:02:21.858+00:00	info	api_server	in-process DeepDoc page worker pool registered	{"pid": 7, "page_concurrency": 2}
+2026-11-28 09:02:21.858+00:00	info	api_server	Starting api server: api_server_9380, mode: release	{"pid": 7}
+2026-11-28 09:02:21.859+00:00	info	api_server	=== All Configurations ===	{"pid": 7}
+2026-11-28 09:02:21.859+00:00	info	api_server	config	{"pid": 7, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-11-28 09:02:21.859+00:00	info	api_server	config	{"pid": 7, "key": "clickhouse", "value": {"database":"ragflow_go","host":"clickhouse-go","password":"<redacted>","port":9000,"user":"golab"}}
+2026-11-28 09:02:21.859+00:00	info	api_server	config	{"pid": 7, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":5,"mq_type":"nats"}}
+2026-11-28 09:02:21.859+00:00	info	api_server	config	{"pid": 7, "key": "fork_sidecar", "value": {"abstain":{"endpoints":["chat-stub:18090"]},"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090"],"workers":1},"canonical_lookahead_children":5,"canonical_lookahead_slots":1,"canonical_parallel":2,"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","child_sample_interval":"200ms","dir":"/sidecar","embedding_runtime_endpoints":["model-egress:18080"],"env":[],"eval_store":{"dir":"/ragflow-go/eval-store"},"index_slots":3,"probe":{"coverage_covered_rank":3,"coverage_max_queries":0,"coverage_top_k":10,"endpoints":["model-egress:18080"],"eval_top_k":10,"max_rss_mib":2048,"queue":2,"startup_budget":"120s","timeout":"120s","workers":1},"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1},"vision_slots":3}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "minio", "value": {"bucket":"ragflow-go","host":"minio-go:9000","password":"<redacted>","prefix_path":"","region":"","secure":false,"user":"c144179f6cda48bc0f0a","verify":true}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "kvrocks", "value": {"db":1,"host":"kvrocks-go:6379","password":"<redacted>","username":""}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "mysql", "value": {"charset":"utf8mb4","host":"mysql-go","max_allowed_packet":67108864,"max_connections":50,"name":"ragflow_go","password":"<redacted>","port":3306,"stale_timeout":300,"user":"golab"}}
+2026-11-28 09:02:21.860+00:00	info	api_server	config	{"pid": 7, "key": "log", "value": {"level":"info"}}
+2026-11-28 09:02:21.860+00:00	info	api_server	=== End Configurations ===	{"pid": 7}
+2026-11-28 09:02:21.948+00:00	warn	api_server	No template directories found, skipping canvas template seeding	{"pid": 7}
+2026-11-28 09:02:21.948+00:00	info	api_server	Database connected and migrated successfully	{"pid": 7}
+2026-11-28 09:02:21.959+00:00	info	api_server	Model providers loaded successfully	{"pid": 7}
+2026-11-28 09:02:21.966+00:00	warn	api_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 7, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-28 09:02:21.966+00:00	info	api_server	Doc engine initialized	{"pid": 7, "type": "qdrant"}
+2026-11-28 09:02:21.969+00:00	info	api_server	Kvrocks client initialized	{"pid": 7, "host": "kvrocks-go", "port": 6379, "db": 1}
+2026-11-28 09:02:21.969+00:00	info	api_server	Storage initialized: minio	{"pid": 7}
+2026-11-28 09:02:21.974+00:00	info	api_server	NATS stream create successfully at nats://nats-go:4222	{"pid": 7}
+2026-11-28 09:02:21.975+00:00	info	api_server	NATS stream RAGFLOW_TASKS ready at nats://nats-go:4222	{"pid": 7}
+2026-11-28 09:02:21.975+00:00	info	api_server	Server variables initialized successfully	{"pid": 7}
+2026-11-28 09:02:21.975+00:00	info	api_server	Initializing analyzer pool	{"pid": 7, "dict_path": "/usr/share/infinity/resource", "min_size": 32, "max_size": 256, "idle_timeout": 300, "acquire_timeout": 10}
+2026-11-28 09:02:22.114+00:00	info	api_server	Analyzer pool initialized successfully	{"pid": 7, "pre_warmed": 32, "current_size": 32}
+2026-11-28 09:02:22.272+00:00	warn	api_server	Realtime synonym is disabled, since no redis connection.	{"pid": 7}
+2026-11-28 09:02:22.272+00:00	info	api_server	agent: retrieval service adapter installed	{"pid": 7}
+2026-11-28 09:02:22.272+00:00	info	api_server	agent: smart-reasoning corpus services installed (grep + bm25)	{"pid": 7}
+2026-11-28 09:02:22.272+00:00	info	api_server	agent: smart-reasoning compiled-knowledge graph service installed	{"pid": 7}
+2026-11-28 09:02:22.272+00:00	info	api_server	agent: runtime retrieval service wired	{"pid": 7}
+2026-11-28 09:02:22.278+00:00	info	api_server	fork probe workers started	{"pid": 7, "workers": 1}
+2026-11-28 09:02:22.278+00:00	info	api_server	fork retrieval route served	{"pid": 7, "workers": 1, "gateway_port": 45497, "fork_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5"}
+2026-11-28 09:02:22.281+00:00	info	api_server	fork re-parse admission served	{"pid": 7, "workers": 1}
+2026-11-28 09:02:22.281+00:00	info	api_server	fork settings validator served	{"pid": 7, "workers": 1}
+2026-11-28 09:02:22.281+00:00	info	api_server	fork answer workers started	{"pid": 7, "workers": 1, "gateway_port": 45497}
+2026-11-28 09:02:22.281+00:00	info	api_server	agent: redis-backed run infra installed (24h TTL on checkpoint store + run tracker; eino default serializer)	{"pid": 7}
+2026-11-28 09:02:22.281+00:00	info	api_server	agent: TTS model-call dispatch installed (audio.Synthesize → ModelCallService.AudioSpeech)	{"pid": 7}
+2026-11-28 09:02:22.285+00:00	info	api_server	
+        ____   ___    ______ ______ __
+       / __ \ /   |  / ____// ____// /____  _      __
+      / /_/ // /| | / / __ / /_   / // __ \| | /| / /
+     / _, _// ___ |/ /_/ // __/  / // /_/ /| |/ |/ /
+    /_/ |_|/_/  |_|\____//_/    /_/ \____/ |__/|__/
+	{"pid": 7}
+2026-11-28 09:02:22.285+00:00	info	api_server	RAGFlow Go Version: unknown	{"pid": 7}
+2026-11-28 09:02:22.285+00:00	info	api_server	Server starting on port: 9380	{"pid": 7}
+2026-11-28 09:02:22.285+00:00	info	api_server_9380	Heartbeat HTTP client initialized	{"pid": 7, "admin_host": "0.0.0.0", "admin_port": 9381}
+2026-11-28 09:02:22.287+00:00	warn	api_server_9380	Admin server is available	{"pid": 7}
+2026-11-28 09:02:22.287+00:00	info	api_server_9380	Task started	{"pid": 7, "name": "Heartbeat reporter"}
+2026-11-28 09:02:27.532+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-validate", "slot": 0, "import_seconds": 4.911, "rss_bytes": 66420736}
+2026-11-28 09:02:45.405+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-admit", "slot": 0, "import_seconds": 22.808, "rss_bytes": 1408090112}
+2026-11-28 09:02:45.935+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-query", "slot": 0, "import_seconds": 23.33, "rss_bytes": 1414819840}
+2026-11-28 09:02:46.057+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-probe", "slot": 0, "import_seconds": 23.454, "rss_bytes": 1422438400}
+2026-11-28 09:02:47.462+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-answer", "slot": 0, "import_seconds": 24.859, "rss_bytes": 1463894016, "masked": "{\"api_4_conversation\":[\"message\",\"reference\"],\"conversation\":[\"message\",\"reference\"],\"document\":[\"parser_config\",\"run\"],\"knowledgebase\":[\"parser_config\",\"structure_task_finish_at\",\"structure_task_id\",\"visual_graph_task_id\"],\"task\":[\"chunk_credit\"],\"tenant\":[\"asr_id\",\"embd_id\",\"img2txt_id\",\"llm_id\",\"ocr_id\",\"rerank_id\",\"tenant_asr_id\",\"tenant_embd_id\",\"tenant_img2txt_id\",\"tenant_llm_id\",\"tenant_ocr_id\",\"tenant_rerank_id\",\"tenant_tts_id\",\"tenant_vision_rerank_id\",\"tenant_vision_retrieval_id\",\"tts_id\",\"vision_rerank_id\",\"vision_retrieval_id\"],\"tenant_llm\":[\"profile\",\"runtime_model_name\"],\"tenant_model_group\":[\"create_date\",\"create_time\",\"group_type\",\"id\",\"model_name\",\"strategy\",\"update_date\",\"update_time\"],\"tenant_model_group_mapping\":[\"create_date\",\"create_time\",\"group_id\",\"instance_id\",\"model_id\",\"provider_id\",\"status\",\"update_date\",\"update_time\",\"weight\"]}"}
+2026-11-28 09:02:59.915+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.011573561, "client_ip": "172.20.0.9", "size": 5517, "has_query": true, "query_len": 28}
+2026-11-28 09:03:09.426+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 9.510580267, "client_ip": "172.20.0.9", "size": 121695, "has_query": false, "query_len": 0}
+2026-11-28 09:03:09.431+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.003182385, "client_ip": "172.20.0.9", "size": 5375, "has_query": true, "query_len": 23}
+2026-11-28 09:03:11.071+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 1.640206866, "client_ip": "172.20.0.9", "size": 107004, "has_query": false, "query_len": 0}
+2026-11-28 09:03:11.076+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.003059758, "client_ip": "172.20.0.9", "size": 5345, "has_query": true, "query_len": 21}
+2026-11-28 09:03:18.822+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 7.745152232, "client_ip": "172.20.0.9", "size": 65595, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.828+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/files", "latency": 0.005281642, "client_ip": "172.20.0.9", "size": 345, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.863+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/files", "latency": 0.034399529, "client_ip": "172.20.0.9", "size": 382, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.875+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/folders/58ff78e29d704f83a7d50c12be305871/commits", "latency": 0.011016535, "client_ip": "172.20.0.9", "size": 623, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.883+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/folders/58ff78e29d704f83a7d50c12be305871/commits", "latency": 0.007403608, "client_ip": "172.20.0.9", "size": 670, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.889+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/datasets", "latency": 0.005491573, "client_ip": "172.20.0.9", "size": 3970, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.894+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/files/link-to-datasets", "latency": 0.003433492, "client_ip": "172.20.0.9", "size": 30, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.908+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets/dc8b4037d0ed41dda4a83eda6b388e7b/documents", "latency": 0.0134368, "client_ip": "172.20.0.9", "size": 2536, "has_query": true, "query_len": 12}
+2026-11-28 09:03:18.945+00:00	info	api_server_9380	Deleted file	{"pid": 7, "file": "txsmoke-b11c5355.txt (c090dac6e73a428e935446414a05e9fb)", "file_id": "c090dac6e73a428e935446414a05e9fb"}
+2026-11-28 09:03:18.946+00:00	info	api_server_9380	File object kept: a row names it	{"pid": 7, "bucket": "58ff78e29d704f83a7d50c12be305871", "key": ".objects/fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990", "namer": "file_commit_item f0612f9b80794994a514ec763d7756c1"}
+2026-11-28 09:03:18.946+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/files", "latency": 0.038105788, "client_ip": "172.20.0.9", "size": 30, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.950+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets/dc8b4037d0ed41dda4a83eda6b388e7b/documents", "latency": 0.003291596, "client_ip": "172.20.0.9", "size": 84, "has_query": true, "query_len": 12}
+2026-11-28 09:03:18.958+00:00	info	api_server_9380	Removed dataset bucket	{"pid": 7, "dataset": "txsmoke-b11c5355 (dc8b4037d0ed41dda4a83eda6b388e7b)", "bucket": "dc8b4037d0ed41dda4a83eda6b388e7b"}
+2026-11-28 09:03:18.964+00:00	info	api_server_9380	Deleted dataset	{"pid": 7, "dataset": "txsmoke-b11c5355 (dc8b4037d0ed41dda4a83eda6b388e7b)", "kb_id": "dc8b4037d0ed41dda4a83eda6b388e7b"}
+2026-11-28 09:03:18.964+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/datasets", "latency": 0.012971809, "client_ip": "172.20.0.9", "size": 69, "has_query": false, "query_len": 0}
+2026-11-28 09:03:18.967+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.001687735, "client_ip": "172.20.0.9", "size": 59, "has_query": true, "query_len": 34}
+2026-11-28 09:03:18.971+00:00	info	api_server_9380	Deleted folder	{"pid": 7, "folder": "txsmoke-b11c5355 (58ff78e29d704f83a7d50c12be305871)", "folder_id": "58ff78e29d704f83a7d50c12be305871"}
+2026-11-28 09:03:18.974+00:00	info	api_server_9380	Removed file object	{"pid": 7, "bucket": "58ff78e29d704f83a7d50c12be305871", "key": ".objects/fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990"}
+2026-11-28 09:03:18.975+00:00	info	api_server_9380	Removed file object	{"pid": 7, "bucket": "58ff78e29d704f83a7d50c12be305871", "key": ".objects/3bfc269594ef649228e9a74bab00f042efc91d5acc6fbee31a382e80d42388fe"}
+2026-11-28 09:03:18.977+00:00	info	api_server_9380	Folder bucket kept: history still names objects in it	{"pid": 7, "bucket": "58ff78e29d704f83a7d50c12be305871", "error": "bucket 58ff78e29d704f83a7d50c12be305871 is not empty"}
+2026-11-28 09:03:18.977+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/files", "latency": 0.009950423, "client_ip": "172.20.0.9", "size": 30, "has_query": false, "query_len": 0}
+2026-11-28 09:03:27.920+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/searches", "latency": 0.005637428, "client_ip": "172.20.0.9", "size": 86, "has_query": false, "query_len": 0}
+2026-11-28 09:03:27.923+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "PUT", "path": "/api/v1/searches/0f690aceb43548b4a49f5bb9d3a91b43", "latency": 0.002440964, "client_ip": "172.20.0.9", "size": 43, "has_query": false, "query_len": 0}
+2026-11-28 09:03:27.926+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "PUT", "path": "/api/v1/searches/0f690aceb43548b4a49f5bb9d3a91b43", "latency": 0.002160941, "client_ip": "172.20.0.9", "size": 310, "has_query": false, "query_len": 0}
+2026-11-28 09:03:27.928+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/searches/0f690aceb43548b4a49f5bb9d3a91b43", "latency": 0.001679195, "client_ip": "172.20.0.9", "size": 30, "has_query": false, "query_len": 0}
