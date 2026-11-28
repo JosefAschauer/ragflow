@@ -82,6 +82,17 @@ agent. One merge, one deploy.
   `test/unit_test/rag/utils/test_rc284_lock_token_threads.py` (imports `redis_conn` only),
   `test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py` (ahead, `32e0cbfe3`).
 - `vision_pipeline.py` carries `fc9848db9`'s `lexicon=None` parameter (backward compatible). Recorded, accepted.
+- **Widened during implementation (forktest r2, 2026-11-28):** RC-284's `redis_conn.py` made the vendored
+  `test_lock_lease.py` (at `395392803`) fail: its `_Lock` stub takes no `thread_local` (`b92b6e154` changes the
+  stub). The fork blob of that test also carries `32e0cbfe3`'s RC-263/264 lease cases, and design pin 18
+  (`test_vendor.py`: no lab change on an entry past the base) rules out a hunk-only lab change. So the GraphRAG lease
+  chain moves to `317a1ee02` as plain entries, closure clean: `rag/graphrag/general/index.py` (`32e0cbfe3`),
+  `rag/graphrag/utils.py` (`32e0cbfe3`, `71044b47b` RC-259 soft sites), `common/misc_utils.py` (`32e0cbfe3`, purely
+  additive `gather_settled`), the test, and the fork pins `test_rc259_gather_settled.py`,
+  `test_rc259_soft_sites_graphrag.py`. Lab reach none (no sidecar entrypoint builds GraphRAG; register RC-263/264).
+  Not taken: `test_rc259_store_ops_settle.py`, which pins RC-259 sites in `agent_api.py`, `canvas.py`,
+  `chat_model.py` and `chunk_post_processor.py` (files ahead with other commits); RC-259 stays partial in the lab.
+  `tests_required` grows by 81 files (forktest r3 over the union).
 - `test_vendor.py`: a `VENDOR1128_COMMIT` record, `PER_FILE_COMMITS` rows.
 - Tests: forktest over `tests_required` (files importing `api.apps` one by one with `--lab-services`, RC-142
   exclusions recorded as in RC-247); the four new pins must collect > 0 and pass.

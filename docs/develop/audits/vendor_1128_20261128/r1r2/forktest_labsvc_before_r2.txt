@@ -1,0 +1,20 @@
+test/unit_test/api/test_eval_page_level_scoring.py rc=4 no tests collected, 1 error in 19.19s
+test/unit_test/api/test_sse_producer_liveness.py rc=4 no tests collected, 1 error in 19.67s
+test/unit_test/api/test_vision_settings_propagation.py rc=4 no tests collected, 1 error in 19.30s
+test/unit_test/rag/llm/test_rc243_guarded_liveness.py rc=4 no tests collected, 1 error in 8.76s
+test/unit_test/api/apps/restful_apis/test_artifact_enrichment_safety.py rc=1 ========================= 3 failed, 3 passed in 19.67s =========================
+test/unit_test/api/apps/restful_apis/test_chat_api_user_id.py rc=4 no tests collected, 1 error in 19.82s
+test/unit_test/api/apps/restful_apis/test_chat_retrieval_window.py rc=4 no tests collected, 1 error in 19.98s
+test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py rc=0 ============================= 67 passed in 15.50s ==============================
+test/unit_test/api/apps/restful_apis/test_dataset_search_rerank_fallback_marker_inv197.py rc=0 ============================== 5 passed in 4.95s ===============================
+test/unit_test/api/apps/restful_apis/test_direct_citation_feedback_auth.py rc=4 no tests collected, 1 error in 18.87s
+test/unit_test/api/apps/restful_apis/test_evaluation_doc_identity.py rc=4 no tests collected, 1 error in 18.82s
+test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py rc=4 no tests collected, 1 error in 18.90s
+test/unit_test/api/apps/restful_apis/test_searchbots_rerank_fallback_marker_inv197.py rc=0 ============================== 2 passed in 4.90s ===============================
+test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py rc=4 no tests collected, 1 error in 18.76s
+test/unit_test/api/apps/restful_apis/test_sse_keepalive.py rc=4 no tests collected, 1 error in 23.13s
+test/unit_test/api/apps/restful_apis/test_stop_failed_enrichment_inv220.py rc=0 ============================= 12 passed in 12.24s ==============================
+test/unit_test/api/apps/services/test_dataset_api_service.py rc=0 ============================= 47 passed in 14.43s ==============================
+test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py rc=4 no tests collected, 1 error in 21.97s
+test/unit_test/api/apps/services/test_settings_prodbug_fixes.py rc=1 ======================== 2 failed, 26 passed in 20.54s =========================
+test/unit_test/api/test_sse_response_timeout.py rc=4 no tests collected, 1 error in 19.06s

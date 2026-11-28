@@ -2140,9 +2140,9 @@
       "sha256": "da4423920aab2d8b1950af8ac5c14e15bbe6a3e35c0718e9cbcc832d6741f322"
     },
     "common/misc_utils.py": {
-      "bytes": 16775,
-      "commit": "395392803618f08de1d1b6730e1181b8141fa0d3",
-      "sha256": "afb84789b9cbecb35e91d337ccc7e666d33c656dd977da8ddf00d69a5d397dd7"
+      "bytes": 21342,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "095fab14351a24d3de9f424fcbc1c21ef5eab24e9108a5dcee788f2fdd417f2a"
     },
     "common/parser_config_utils.py": {
       "bytes": 3068,
@@ -3107,9 +3107,9 @@
       "sha256": "c0f5dd320241528dbdde349f3dd870c14e4a243470e1a0c0da171abe4308ae60"
     },
     "rag/graphrag/general/index.py": {
-      "bytes": 91457,
-      "commit": "395392803618f08de1d1b6730e1181b8141fa0d3",
-      "sha256": "692882e20d80fbe5ee22529f90fe8dab742960300c7f37413ffc2d9263de18a9"
+      "bytes": 95131,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "e8cc0a7234054bc70cffdcef46b24638fe63667c22e68eb8e05eeabbfe1b383e"
     },
     "rag/graphrag/general/leiden.py": {
       "bytes": 5327,
@@ -3192,9 +3192,9 @@
       "sha256": "8ae6f46794421c05d9bd9f56d0cf2c8e77dd05ee02fbf575944c344a8318d038"
     },
     "rag/graphrag/utils.py": {
-      "bytes": 39936,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "d065d0c09d49ccf3bbf1ee6ef21a492aa9b3873b0c3e135e8fa86cde050035f8"
+      "bytes": 40801,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "f0a8895e510041801a937a04fbecd7a326aaa034b1bfdc43f9030ff3ace30c03"
     },
     "rag/llm/__init__.py": {
       "bytes": 8519,
@@ -5631,6 +5631,11 @@
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "0040951db20c0df04b60a3a121ab63dcc90e08288785ada0d2837e72de87729a"
     },
+    "test/unit_test/common/test_rc259_gather_settled.py": {
+      "bytes": 16926,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "7bc89055636aabe5ef4f0fb8d87dac09474aec6f4b2feba898169efab031ad99"
+    },
     "test/unit_test/common/test_settings_queue.py": {
       "bytes": 7076,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
@@ -6138,9 +6143,9 @@
       "sha256": "369db8409120c52b9a001c95d2033ae62a6547974cba24b049ca5b4178da6905"
     },
     "test/unit_test/rag/graphrag/test_lock_lease.py": {
-      "bytes": 10120,
-      "commit": "395392803618f08de1d1b6730e1181b8141fa0d3",
-      "sha256": "154fb9e2fa4fc0a77c5872089effcc0fa5e2883ff1ff4dd59f0a82d601e85849"
+      "bytes": 28679,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "c27146e14f804db73280b6783d9e0292a3968363ab3d15a1bed6becaf99fa36d"
     },
     "test/unit_test/rag/graphrag/test_merge_graph_nodes.py": {
       "bytes": 4493,
@@ -6156,6 +6161,11 @@
       "bytes": 2101,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "f065145a729de1a101c58de3d2291890a50c01e6c2506d2332f156b457b5ffca"
+    },
+    "test/unit_test/rag/graphrag/test_rc259_soft_sites_graphrag.py": {
+      "bytes": 7970,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "1631d0862c4c928a6fde5533e7fb4cb7d7232348767bb1f10693423856e945c1"
     },
     "test/unit_test/rag/graphrag/test_split_oversized_chunks.py": {
       "bytes": 2405,

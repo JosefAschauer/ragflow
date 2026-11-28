@@ -333,6 +333,120 @@ async def cancel_and_wait(task):
     return task.result()
 
 
+class _SettleWaiter(asyncio.Future):
+    """The future ``gather_settled`` waits on.
+
+    ``Task.cancel()`` on the waiting caller calls ``cancel()`` here, which cancels
+    the children synchronously, before any of them runs again.
+    """
+
+    def __init__(self, children, *, loop):
+        super().__init__(loop=loop)
+        self._children = children
+        self._children_cancelled = False
+
+    def cancel_children(self) -> None:
+        if not self._children_cancelled:
+            self._children_cancelled = True
+            for child in self._children:
+                child.cancel()  # a no-op for a child that has ended
+
+    def cancel(self, msg=None):
+        if self.done():
+            return False
+        self.cancel_children()
+        return super().cancel(msg=msg)
+
+
+async def gather_settled(*coros_or_futures, cancel_on_error: bool = True):
+    """``asyncio.gather`` for a parent that holds something its children use (RC-259).
+
+    A default ``asyncio.gather`` lets its parent resume while children still run:
+    when a child raises (the siblings go on detached), and when the parent is
+    cancelled (it resumes at the first settled child, while siblings may still be
+    inside ``thread_pool_exec`` workers). A parent that then releases a lock, a
+    request file or a session does so under live children.
+
+    This helper returns to its caller only after every child has ended:
+
+    - all succeed: the results, in argument order;
+    - a child fails (raises, or is cancelled on its own): the siblings are
+      cancelled (with ``cancel_on_error=False`` they run to their end instead),
+      all are awaited, then the first failure in time is re-raised;
+    - the caller is cancelled: every child is cancelled once and awaited, then
+      the caller's CancelledError is raised. It wins over a child failure, which
+      is logged.
+
+    The helper waits on its own future instead of ``asyncio.gather``. A cancel of
+    the caller cancels the children in the same call (no child that was about to
+    start gets a turn first), and the helper cancels each child at most once.
+    """
+    tasks = []
+    by_arg = {}
+    try:
+        for item in coros_or_futures:
+            if item not in by_arg:  # as asyncio.gather: the same awaitable twice is one child
+                by_arg[item] = asyncio.ensure_future(item)
+            tasks.append(by_arg[item])
+    except BaseException:
+        for task in by_arg.values():
+            task.cancel()
+        raise
+    children = list(by_arg.values())
+    if not children:
+        return []
+
+    waiter = _SettleWaiter(children, loop=asyncio.get_running_loop())
+    state = {"remaining": len(children), "failed": None}
+
+    def _on_done(task):
+        state["remaining"] -= 1
+        # exception() is read for every child, so a later failure is marked retrieved
+        task_failed = task.cancelled() or task.exception() is not None
+        if task_failed and state["failed"] is None:
+            state["failed"] = task
+            if cancel_on_error:
+                waiter.cancel_children()
+        release = state["remaining"] == 0 or (state["failed"] is not None and cancel_on_error)
+        if release and not waiter.done():
+            waiter.set_result(None)
+
+    for task in children:
+        task.add_done_callback(_on_done)
+
+    caller_cancel = None
+    try:
+        await waiter
+    except asyncio.CancelledError as exc:
+        caller_cancel = exc
+    failed = state["failed"]
+    if caller_cancel is None and failed is None:
+        return [task.result() for task in tasks]
+
+    if caller_cancel is not None or cancel_on_error:
+        waiter.cancel_children()
+    while True:
+        pending = [task for task in children if not task.done()]
+        if not pending:
+            break
+        try:
+            await asyncio.wait(pending)
+        except asyncio.CancelledError as exc:
+            if caller_cancel is None:
+                caller_cancel = exc
+            waiter.cancel_children()
+    failed = state["failed"]
+    if caller_cancel is not None:
+        # Read the children themselves: a child that just ended may not have run its done-callback yet.
+        child_error = next((task.exception() for task in children if not task.cancelled() and task.exception() is not None), None)
+        if child_error is not None:
+            logger.warning("gather_settled: a child raised while its caller was cancelled", exc_info=child_error)
+        raise caller_cancel
+    if failed.cancelled():
+        failed.result()  # raises the child's own CancelledError
+    raise failed.exception()
+
+
 async def thread_pool_exec_long_time(func, *args, **kwargs):
     """Run long blocking work in a shared bounded executor.
 

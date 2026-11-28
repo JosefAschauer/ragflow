@@ -72,6 +72,7 @@ from rag.graphrag.utils import (
     GraphChange,
     chunk_id,
     does_graph_contains,
+    drain_tracked_store_operations,
     get_graph,
     graph_merge,
     insert_chunks_bounded,
@@ -499,6 +500,9 @@ async def _run_with_retry(
         if callback:
             callback(msg=f"[GraphRAG] {label} failed attempt {attempt}/{attempts}: {error_msg}; retrying in {wait:.1f}s")
         logging.warning("GraphRAG %s failed attempt %s/%s: %s", label, attempt, attempts, error_msg)
+        # RC-259: the failed attempt can leave shielded store operations running under
+        # the lease; the next attempt must not delete and rewrite rows under them.
+        await drain_tracked_store_operations()
         if wait > 0:
             await asyncio.sleep(wait)
 
@@ -687,11 +691,18 @@ class _RenewingLockLease:
         self._owner_task: asyncio.Task | None = None
         self._renewal_task: asyncio.Task | None = None
         self._lost_error: GraphRAGExtractionError | None = None
+        # RC-263/RC-264: the lease cancels its own owner, so a CancelledError in the
+        # owner is not proof of a caller cancel. The owner's cancel count at entry and
+        # the lease's own request separate the two in ``__aexit__``.
+        self._owner_cancelling_at_enter = 0
+        self._owner_cancel_sent = False
+        self._stop_signal: TaskCanceledException | None = None
         self._persistent_store_operations: set[asyncio.Task] = set()
         self._persistent_store_tracking = None
 
     async def __aenter__(self):
         self._owner_task = asyncio.current_task()
+        self._owner_cancelling_at_enter = self._owner_task.cancelling()
         self._persistent_store_tracking = persistent_store_operation_tracking(self)
         self._persistent_store_tracking.__enter__()
         self._renewal_task = asyncio.create_task(self._renew_loop())
@@ -703,6 +714,11 @@ class _RenewingLockLease:
         self._persistent_store_operations.add(operation)
         operation.add_done_callback(self._persistent_store_operations.discard)
         return await asyncio.shield(operation)
+
+    async def drain_persistent_store_operations(self) -> None:
+        """Wait for the store operations submitted so far; a cancel seen meanwhile is raised afterwards (RC-259)."""
+        if await self._drain_persistent_store_operations():
+            raise asyncio.CancelledError
 
     async def _drain_persistent_store_operations(self) -> bool:
         """Drain executor writes despite repeated cancellation.
@@ -722,6 +738,25 @@ class _RenewingLockLease:
                     cancelled_while_draining = True
         return cancelled_while_draining
 
+    def _fail_closed(self, error: GraphRAGExtractionError) -> None:
+        """Record the loss, cancel the owner, then report it.
+
+        RC-264: the owner is cancelled before the progress callback runs, so a
+        callback that raises cannot leave the owner writing without a renewed
+        lease. The callback's ``TaskCanceledException`` (a user stop) is kept as
+        the stop signal for ``__aexit__``; any other callback failure is logged.
+        """
+        self._lost_error = error
+        if self._owner_task is not None and not self._owner_cancel_sent:
+            self._owner_cancel_sent = self._owner_task.cancel()
+        if self._callback:
+            try:
+                self._callback(msg=f"[GraphRAG] {error}")
+            except TaskCanceledException as stop:
+                self._stop_signal = stop
+            except Exception:
+                logging.exception("GraphRAG lease: the progress callback failed while reporting: %s", error)
+
     async def _renew_loop(self):
         interval = self._interval
         if interval is None:
@@ -732,20 +767,12 @@ class _RenewingLockLease:
                 renewed = await thread_pool_exec(self._lock.renew)
                 if renewed:
                     continue
-                self._lost_error = GraphRAGExtractionError(f"lost ownership of {self._label}; refusing to continue GraphRAG writes")
-                if self._callback:
-                    self._callback(msg=f"[GraphRAG] {self._lost_error}")
-                if self._owner_task is not None:
-                    self._owner_task.cancel()
+                self._fail_closed(GraphRAGExtractionError(f"lost ownership of {self._label}; refusing to continue GraphRAG writes"))
                 return
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            self._lost_error = GraphRAGExtractionError(f"could not renew {self._label}; refusing to continue GraphRAG writes: {exc!r}")
-            if self._callback:
-                self._callback(msg=f"[GraphRAG] {self._lost_error}")
-            if self._owner_task is not None:
-                self._owner_task.cancel()
+            self._fail_closed(GraphRAGExtractionError(f"could not renew {self._label}; refusing to continue GraphRAG writes: {exc!r}"))
 
     async def __aexit__(self, exc_type, exc, traceback):
         cancelled_while_draining = False
@@ -756,19 +783,50 @@ class _RenewingLockLease:
             # drain outlive the lease and reopen the rebuild race.
             cancelled_while_draining = await self._drain_persistent_store_operations()
         finally:
-            if self._renewal_task is not None:
-                # RC-244 (invariant 259): a renewal inside thread_pool_exec settles
-                # only when its renew call ends. A cancel aimed at the owner during
-                # that wait is kept and raised below, after the tracking reset.
-                try:
-                    await cancel_and_wait(self._renewal_task)
-                except asyncio.CancelledError:
-                    cancelled_while_draining = True
-            if self._persistent_store_tracking is not None:
-                self._persistent_store_tracking.__exit__(exc_type, exc, traceback)
+            try:
+                if self._renewal_task is not None:
+                    # RC-244 (invariant 259): a renewal inside thread_pool_exec settles
+                    # only when its renew call ends. A cancel aimed at the owner during
+                    # that wait is kept and raised below, after the tracking reset.
+                    try:
+                        await cancel_and_wait(self._renewal_task)
+                    except asyncio.CancelledError:
+                        cancelled_while_draining = True
+                    except Exception as renewal_exc:
+                        # RC-264: a failed renewal task never replaces the owner's
+                        # exception. Renewal stopped, so the lease is not proven.
+                        logging.exception("GraphRAG lease: the renewal task for %s failed", self._label)
+                        if self._lost_error is None:
+                            self._lost_error = GraphRAGExtractionError(f"renewal of {self._label} failed; refusing to continue GraphRAG writes: {renewal_exc!r}")
+            finally:
+                # RC-264: the tracking reset runs whatever the renewal wait raised.
+                if self._persistent_store_tracking is not None:
+                    self._persistent_store_tracking.__exit__(exc_type, exc, traceback)
+        unwinding_cancel = bool(exc_type and issubclass(exc_type, asyncio.CancelledError))
+        if self._owner_cancel_sent:
+            # Withdraw the lease's own cancel request: the count left is the callers'
+            # alone, and an enclosing asyncio.timeout can still convert its own cancel.
+            self._owner_cancel_sent = False
+            self._owner_task.uncancel()
         if self._lost_error is not None:
+            if self._owner_task.cancelling() > self._owner_cancelling_at_enter:
+                # RC-263: a caller's cancel is pending as well; it propagates as
+                # CancelledError (an enclosing timeout or gather must see it).
+                logging.warning("GraphRAG lease: %s; a caller cancel takes precedence", self._lost_error)
+                if unwinding_cancel:
+                    return False
+                raise asyncio.CancelledError() from self._lost_error
+            if exc_type and issubclass(exc_type, TaskCanceledException):
+                # The body is already unwinding a user stop: the task ends as
+                # cancelled, not as failed.
+                logging.warning("GraphRAG lease: %s; the task was stopped", self._lost_error)
+                return False
+            if self._stop_signal is not None:
+                # The progress callback reported a user stop while the loss was
+                # reported: the task ends as cancelled, not as failed.
+                raise self._stop_signal from self._lost_error
             raise self._lost_error from exc
-        if cancelled_while_draining and not (exc_type and issubclass(exc_type, asyncio.CancelledError)):
+        if cancelled_while_draining and not unwinding_cancel:
             raise asyncio.CancelledError
         return False
 

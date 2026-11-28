@@ -1,0 +1,33 @@
+Grants for forktest_20261128124652_638417@%
+GRANT USAGE ON *.* TO `forktest_20261128124652_638417`@`%`
+GRANT ALL PRIVILEGES ON `forktest\\_20261128124652\\_638417`.* TO `forktest_20261128124652_638417`@`%`
+lab services: database forktest_20261128124652_638417, qdrant forktest_20261128124652_638417_qdrant on forktest_20261128124652_638417, lab network ragflow-go-lab_qdrant-go-private (MySQL)
+lab services: fork schema created in forktest_20261128124652_638417
+
+==================================== ERRORS ====================================
+___ ERROR collecting test/unit_test/api/test_vision_settings_propagation.py ____
+test/unit_test/api/test_vision_settings_propagation.py:16: in <module>
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:383: in <module>
+    client_urls_prefix = [register_page(path) for directory in pages_dir for path in search_pages_path(directory)]
+                          ^^^^^^^^^^^^^^^^^^^
+api/apps/__init__.py:367: in register_page
+    spec.loader.exec_module(page)
+api/apps/restful_apis/evaluation_api.py:25: in <module>
+    from api.apps.restful_apis.chunk_api import _resolve_kb_embedding_model_config
+api/apps/restful_apis/chunk_api.py:312: in <module>
+    @manager.route("/datasets/<dataset_id>/chunks", methods=["POST"])  # noqa: F821
+     ^^^^^^^
+E   NameError: name 'manager' is not defined
+------------------------------- Captured stderr --------------------------------
+[nltk_data] Error loading wordnet: <urlopen error pathsec.urlopen: no
+[nltk_data]     validated address for host
+[nltk_data]     'raw.githubusercontent.com'; refusing to connect by
+[nltk_data]     unvalidated hostname>
+[92m12:47:17 - LiteLLM:WARNING[0m: get_model_cost_map.py:271 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: [Errno -3] Temporary failure in name resolution. Falling back to local backup.
+=========================== short test summary info ============================
+ERROR test/unit_test/api/test_vision_settings_propagation.py - NameError: nam...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+no tests collected, 1 error in 21.79s
+collection failed
+lab services: removed what the run created (database 1, user 1, network 1, qdrant 1)

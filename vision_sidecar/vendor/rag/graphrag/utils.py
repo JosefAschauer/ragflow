@@ -29,7 +29,7 @@ import numpy as np
 import xxhash
 from networkx.readwrite import json_graph
 
-from common.misc_utils import get_uuid
+from common.misc_utils import gather_settled, get_uuid
 from common.connection_utils import timeout
 from common.asyncio_utils import LoopLocalSemaphore
 from rag.nlp import rag_tokenizer, search
@@ -81,6 +81,18 @@ async def persistent_store_exec(func, *args, **kwargs):
     return await tracker.track_persistent_store_operation(operation)
 
 
+async def drain_tracked_store_operations() -> None:
+    """Wait until the store operations submitted under the active lease have ended.
+
+    RC-259: a failed or timed-out attempt can leave shielded store operations
+    running. Call this before work that must not overlap them (a retry that
+    deletes and rewrites the same rows). Without an active lease it does nothing.
+    """
+    tracker = _PERSISTENT_STORE_OPERATION_TRACKER.get()
+    if tracker is not None:
+        await tracker.drain_persistent_store_operations()
+
+
 async def insert_chunks_bounded(chunks, tenant_id, kb_id, *, callback=None, label="Insert chunks"):
     """Insert ``chunks`` into the doc store in batches with bounded concurrency and retries.
 
@@ -89,8 +101,8 @@ async def insert_chunks_bounded(chunks, tenant_id, kb_id, *, callback=None, labe
     (default 4).  Each batch has the same retry / timeout behaviour as the
     previous hand-rolled loop (3 attempts, exponential backoff).
 
-    Raises the first unrecoverable error; other in-flight batches are then
-    cancelled by ``asyncio.gather``.
+    Raises the first unrecoverable error, after the other batches were cancelled
+    and have ended (``gather_settled``, RC-259): no batch starts afterwards.
     """
     if not chunks:
         return
@@ -142,7 +154,9 @@ async def insert_chunks_bounded(chunks, tenant_id, kb_id, *, callback=None, labe
                     callback(msg=f"{label}: {progress['done']}/{total}")
                     progress["next_report"] = progress["done"] + 100
 
-    await asyncio.gather(*(asyncio.create_task(_one(o)) for o in range(0, total, _INSERT_BULK_SIZE)))
+    # RC-259: after one batch failed and the error left this function, no batch may start
+    # (the caller's lease would no longer drain it); gather_settled cancels and awaits them.
+    await gather_settled(*(asyncio.create_task(_one(o)) for o in range(0, total, _INSERT_BULK_SIZE)))
 
 
 @dataclasses.dataclass
@@ -670,20 +684,18 @@ async def set_graph(tenant_id: str, kb_id: str, embd_mdl, graph: nx.Graph, chang
             callback(msg=f"Batch-embedded {len(_uncached_node_names)} entity names ({(len(_uncached_node_names) + _INSERT_BULK_SIZE - 1) // _INSERT_BULK_SIZE} batches of {_INSERT_BULK_SIZE}).")
     # ── end batch pre-warm ──────────────────────────────────────────────────────
 
-    tasks = []
+    # RC-259: the children start only once the loop (and its progress callback, which raises
+    # on a user stop) is done, and a cancel (retry timeout, lease loss) or a failing child
+    # does not resume this frame while sibling encodes still run in their workers.
+    node_jobs = []
     for ii, node in enumerate(change.added_updated_nodes):
-        node_attrs = graph.nodes[node]
-        nhop_neighbors = n_neighbor(graph, node)
-        tasks.append(asyncio.create_task(graph_node_to_chunk(kb_id, embd_mdl, node, node_attrs, chunks, nhop_neighbors)))
+        node_jobs.append((node, graph.nodes[node], n_neighbor(graph, node)))
         if ii % 100 == 9 and callback:
             callback(msg=f"Get embedding of nodes: {ii}/{len(change.added_updated_nodes)}")
     try:
-        await asyncio.gather(*tasks, return_exceptions=False)
+        await gather_settled(*(graph_node_to_chunk(kb_id, embd_mdl, node, node_attrs, chunks, nhop_neighbors) for node, node_attrs, nhop_neighbors in node_jobs))
     except Exception as e:
         logging.error(f"Error in get_embedding_of_nodes: {e}")
-        for t in tasks:
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
         raise
 
     # ── batch pre-warm edge embeddings ─────────────────────────────────────────
@@ -724,21 +736,18 @@ async def set_graph(tenant_id: str, kb_id: str, embd_mdl, graph: nx.Graph, chang
             callback(msg=f"Batch-embedded {len(_uncached_edge_items)} edge descriptions ({(len(_uncached_edge_items) + _INSERT_BULK_SIZE - 1) // _INSERT_BULK_SIZE} batches of {_INSERT_BULK_SIZE}).")
     # ── end batch pre-warm ──────────────────────────────────────────────────────
 
-    tasks = []
+    edge_jobs = []  # RC-259, as for the nodes above
     for ii, (from_node, to_node) in enumerate(change.added_updated_edges):
         edge_attrs = graph.get_edge_data(from_node, to_node)
         if not edge_attrs:
             continue
-        tasks.append(asyncio.create_task(graph_edge_to_chunk(kb_id, embd_mdl, from_node, to_node, edge_attrs, chunks)))
+        edge_jobs.append((from_node, to_node, edge_attrs))
         if ii % 100 == 9 and callback:
             callback(msg=f"Get embedding of edges: {ii}/{len(change.added_updated_edges)}")
     try:
-        await asyncio.gather(*tasks, return_exceptions=False)
+        await gather_settled(*(graph_edge_to_chunk(kb_id, embd_mdl, from_node, to_node, edge_attrs, chunks) for from_node, to_node, edge_attrs in edge_jobs))
     except Exception as e:
         logging.error(f"Error in get_embedding_of_edges: {e}")
-        for t in tasks:
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
         raise
 
     now = asyncio.get_running_loop().time()

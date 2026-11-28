@@ -371,14 +371,8 @@ class VendorTests(unittest.TestCase):
             RC243_COMMIT, "3888a8fc2e48ecd240233a69bfc294bf35d8c6f39d854c9efd6e58d7261b1780"),
         "test/unit_test/rag/llm/test_rc243_guarded_liveness.py": (
             RC243_COMMIT, "aaf1790523f608648ba7be401039eda49a15e799f7c9b6a58b0bf5e75229eca4"),
-        "common/misc_utils.py": (
-            RC244_COMMIT, "afb84789b9cbecb35e91d337ccc7e666d33c656dd977da8ddf00d69a5d397dd7"),
-        "rag/graphrag/general/index.py": (
-            RC244_COMMIT, "692882e20d80fbe5ee22529f90fe8dab742960300c7f37413ffc2d9263de18a9"),
         "test/unit_test/common/test_misc_utils.py": (
             RC244_COMMIT, "3a05c7cd52217324a76b45b8fa1aac8bcf47743ef3c8e5ff01aa117ccdbd9332"),
-        "test/unit_test/rag/graphrag/test_lock_lease.py": (
-            RC244_COMMIT, "154fb9e2fa4fc0a77c5872089effcc0fa5e2883ff1ff4dd59f0a82d601e85849"),
         "api/apps/restful_apis/bot_api.py": (
             RC258_COMMIT, "b2cdbf5d4b57d62df9912b174cd7f5c9333921792bd3dff96caf56742b277355"),
         "api/utils/chat_request_refusals.py": (
@@ -425,6 +419,21 @@ class VendorTests(unittest.TestCase):
             VENDOR1128_COMMIT, "fc3506d4c13ddbd5657948b5ba24090c4b9c8d260b4716c3ea9300ffd7690f9f"),
         "test/unit_test/rag/utils/test_rc284_lock_token_threads.py": (
             VENDOR1128_COMMIT, "ef86b5b7819cebdea234ca8f75cf89062145ac6c299a488532b2719f5330190b"),
+        # unit A, RC-284's test_lock_lease.py stub (b92b6e154) at the fork blob: it also carries 32e0cbfe3's RC-263/264
+        # lease cases, so the GraphRAG lease chain moves with it (index.py, utils.py with 71044b47b's RC-259 soft
+        # sites, misc_utils.py's gather_settled), with the fork's RC-259 graphrag pins
+        "common/misc_utils.py": (
+            VENDOR1128_COMMIT, "095fab14351a24d3de9f424fcbc1c21ef5eab24e9108a5dcee788f2fdd417f2a"),
+        "rag/graphrag/general/index.py": (
+            VENDOR1128_COMMIT, "e8cc0a7234054bc70cffdcef46b24638fe63667c22e68eb8e05eeabbfe1b383e"),
+        "rag/graphrag/utils.py": (
+            VENDOR1128_COMMIT, "f0a8895e510041801a937a04fbecd7a326aaa034b1bfdc43f9030ff3ace30c03"),
+        "test/unit_test/common/test_rc259_gather_settled.py": (
+            VENDOR1128_COMMIT, "7bc89055636aabe5ef4f0fb8d87dac09474aec6f4b2feba898169efab031ad99"),
+        "test/unit_test/rag/graphrag/test_lock_lease.py": (
+            VENDOR1128_COMMIT, "c27146e14f804db73280b6783d9e0292a3968363ab3d15a1bed6becaf99fa36d"),
+        "test/unit_test/rag/graphrag/test_rc259_soft_sites_graphrag.py": (
+            VENDOR1128_COMMIT, "1631d0862c4c928a6fde5533e7fb4cb7d7232348767bb1f10693423856e945c1"),
         # unit B (RC-269): the fork's pin, and the RC-247 ingest-key test whose o7 cells b92b6e154 moved
         "test/unit_test/rag/svr/test_rc247_ingest_keys.py": (
             VENDOR1128_COMMIT, "9eed48d7427f163eda1ca7c0dde95d72c4a3d4327470d3f3cadc5603655e9338"),

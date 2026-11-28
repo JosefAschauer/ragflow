@@ -1,0 +1,25 @@
+collected 7 test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py
+collected 4 test/unit_test/rag/advanced_rag/test_rc265_think_log_sink_context.py
+collected 7 test/unit_test/api/db/services/test_chunk_feedback_unscored_rc131.py
+collected 3 test/unit_test/rag/utils/test_rc284_lock_token_threads.py
+collected 13 test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 34 items
+
+test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py .... [ 11%]
+...                                                                      [ 20%]
+test/unit_test/rag/advanced_rag/test_rc265_think_log_sink_context.py ... [ 29%]
+.                                                                        [ 32%]
+test/unit_test/api/db/services/test_chunk_feedback_unscored_rc131.py ... [ 41%]
+....                                                                     [ 52%]
+test/unit_test/rag/utils/test_rc284_lock_token_threads.py ...            [ 61%]
+test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py . [ 64%]
+............                                                             [100%]
+
+============================== 34 passed in 9.51s ==============================
+rc=0

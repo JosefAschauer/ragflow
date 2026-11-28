@@ -1,0 +1,65 @@
+collected 22 test/unit_test/rag/graphrag/test_lock_lease.py
+collected 16 test/unit_test/common/test_rc259_gather_settled.py
+collected 6 test/unit_test/rag/graphrag/test_rc259_soft_sites_graphrag.py
+collected 11 test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py
+collected 65 test/unit_test/common/test_misc_utils.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 120 items
+
+test/unit_test/rag/graphrag/test_lock_lease.py ......................    [ 18%]
+test/unit_test/common/test_rc259_gather_settled.py ................      [ 31%]
+test/unit_test/rag/graphrag/test_rc259_soft_sites_graphrag.py ......     [ 36%]
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py ....FFF.F.F   [ 45%]
+test/unit_test/common/test_misc_utils.py ............................... [ 71%]
+..................................                                       [100%]
+
+=================================== FAILURES ===================================
+_ test_s1_the_resource_holding_sites_use_gather_settled[api/apps/restful_apis/agent_api.py-results = await gather_settled(*(thread_pool_exec(FileService.upload_info, tenant_id, file_obj) for file_obj in file_objs))-1] _
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py:213: in test_s1_the_resource_holding_sites_use_gather_settled
+    assert source.count(line) == count
+E   AssertionError: assert 0 == 1
+E    +  where 0 = <built-in method count of str object at 0x46c5f4c0>('results = await gather_settled(*(thread_pool_exec(FileService.upload_info, tenant_id, file_obj) for file_obj in file_objs))')
+E    +    where <built-in method count of str object at 0x46c5f4c0> = '#\n#  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.\n#\n#  Licensed under the Apache License, Version 2...achment(tenant_id, attachment_id, inline=False)\n    except Exception as e:\n        return server_error_response(e)\n'.count
+_ test_s1_the_resource_holding_sites_use_gather_settled[agent/canvas.py-                await gather_settled(*tasks)-1] _
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py:213: in test_s1_the_resource_holding_sites_use_gather_settled
+    assert source.count(line) == count
+E   assert 0 == 1
+E    +  where 0 = <built-in method count of str object at 0x45f8a3e0>('                await gather_settled(*tasks)')
+E    +    where <built-in method count of str object at 0x45f8a3e0> = '#\n#  Copyright 2024 The InfiniFlow Authors. All Rights Reserved.\n#\n#  Licensed under the Apache License, Version 2...\n    def get_component_thoughts(self, cpn_id) -> str:\n        return self.components.get(cpn_id)["obj"].thoughts()\n'.count
+_ test_s1_the_resource_holding_sites_use_gather_settled[rag/llm/chat_model.py-results = await gather_settled(*[_exec_tool(tc) for tc in -4] _
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py:213: in test_s1_the_resource_holding_sites_use_gather_settled
+    assert source.count(line) == count
+E   assert 0 == 4
+E    +  where 0 = <built-in method count of str object at 0x46d06a90>('results = await gather_settled(*[_exec_tool(tc) for tc in ')
+E    +    where <built-in method count of str object at 0x46d06a90> = '#\n#  Copyright 2025 The InfiniFlow Authors. All Rights Reserved.\n#\n#  Licensed under the Apache License, Version 2...ne")\n        model_name = model_name.split("___")[0]\n        super().__init__(key, model_name, base_url, **kwargs)\n'.count
+_ test_s1_the_resource_holding_sites_use_gather_settled[rag/svr/task_executor_refactor/chunk_post_processor.py-        await gather_settled(\n            run_document_structure_compile(handler, embedding_model),\n            _maybe_run_raptor(),\n            cancel_on_error=False,\n        )-1] _
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py:213: in test_s1_the_resource_holding_sites_use_gather_settled
+    assert source.count(line) == count
+E   assert 0 == 1
+E    +  where 0 = <built-in method count of str object at 0x45d15a40>('        await gather_settled(\n            run_document_structure_compile(handler, embedding_model),\n            _maybe_run_raptor(),\n            cancel_on_error=False,\n        )')
+E    +    where <built-in method count of str object at 0x45d15a40> = '#\n#  Copyright 2024 The InfiniFlow Authors. All Rights Reserved.\n#\n#  Licensed under the Apache License, Version 2...nter(task_doc_id)\n        ctx.progress_cb(-1, msg="Task has been canceled.")\n        return False\n    return True\n'.count
+______________ test_s1b_no_tool_batch_is_left_on_a_default_gather ______________
+test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py:218: in test_s1b_no_tool_batch_is_left_on_a_default_gather
+    assert "asyncio.gather(*[_exec_tool(" not in source
+E   AssertionError: assert 'asyncio.gat...[_exec_tool(' not in '#\n#  Copyr... **kwargs)\n'
+E     
+E     'asyncio.gather(*[_exec_tool(' is contained here:
+E       s = await asyncio.gather(*[_exec_tool(tc) for tc in response.choices[0].message.tool_calls])
+E     ?           ++++++++++++++++++++++++++++
+E                           report_liveness()  # RC-243 (invariant 258): the round's tool batch is one unit of silent work
+E                           terminal_answer = _terminal_tool_answer(self, results)
+E                           if terminal_answer is not None:...
+E     
+E     ...Full output truncated (2466 lines hidden), use '-vv' to show
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py::test_s1_the_resource_holding_sites_use_gather_settled[api/apps/restful_apis/agent_api.py-results = await gather_settled(*(thread_pool_exec(FileService.upload_info, tenant_id, file_obj) for file_obj in file_objs))-1]
+FAILED test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py::test_s1_the_resource_holding_sites_use_gather_settled[agent/canvas.py-                await gather_settled(*tasks)-1]
+FAILED test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py::test_s1_the_resource_holding_sites_use_gather_settled[rag/llm/chat_model.py-results = await gather_settled(*[_exec_tool(tc) for tc in -4]
+FAILED test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py::test_s1_the_resource_holding_sites_use_gather_settled[rag/svr/task_executor_refactor/chunk_post_processor.py-        await gather_settled(\n            run_document_structure_compile(handler, embedding_model),\n            _maybe_run_raptor(),\n            cancel_on_error=False,\n        )-1]
+FAILED test/unit_test/rag/graphrag/test_rc259_store_ops_settle.py::test_s1b_no_tool_batch_is_left_on_a_default_gather
+======================== 5 failed, 115 passed in 5.67s =========================
