@@ -173,7 +173,8 @@ class PureFrameShapeTests(unittest.TestCase):
     """The pure frames' own refusals, before any fork function runs."""
 
     def test_refusals(self):
-        never = SimpleNamespace(ground_rank=None, load_symbol_map_probes=None, _score_retrieval=None)
+        never = SimpleNamespace(ground_rank=None, load_symbol_map_probes=None, _score_retrieval=None,
+                                _available_symbol_maps=None)
         base = {"type": "x", "request_id": "r"}
         cases = [
             (lambda f: cp.ground(f, never), dict(base, chunks=[], terms=[], extra=1), "envelope_fields"),
@@ -197,7 +198,49 @@ class PureFrameShapeTests(unittest.TestCase):
         for call, value, code in cases:
             with self.subTest(value=value), self.assertRaisesRegex(c.BoundaryError, "^%s$" % code):
                 call(value)
-        self.assertEqual(cp.coverage_plan(dict(base, symbol_map="nope"), {}, never), {"unknown": True})
+        self.assertEqual(cp.coverage_plan(dict(base, symbol_map="nope"), SimpleNamespace(_available_symbol_maps=dict),
+                                          never), {"unknown": True})
+
+
+class ListingFailureFrameTests(unittest.TestCase):
+    """R-10: the map names are listed per frame; a listing that raises is answered, never read as "no map"."""
+
+    @staticmethod
+    def copy(*answers):
+        calls = list(answers)
+
+        def listing():
+            answer = calls.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
+        return SimpleNamespace(_available_symbol_maps=listing)
+
+    LEXICON = {"maps": [], "known_domains": ["tcm"], "listing_errors": []}
+    DENIED = PermissionError(13, "Permission denied", "/config/symbol_maps")
+
+    def test_symbol_maps_answers_the_listing_error_and_recovers(self):
+        copy = self.copy(self.DENIED, {"tcm": Path("/m/tcm.json")})
+        self.assertEqual(cp.symbol_maps(self.LEXICON, copy), dict(
+            self.LEXICON, available=[], available_error="PermissionError(13, 'Permission denied')"))
+        self.assertEqual(cp.symbol_maps(self.LEXICON, copy), dict(self.LEXICON, available=["tcm"], available_error=None))
+
+    def test_coverage_plan_answers_read_error_under_a_failing_listing(self):
+        corpus = SimpleNamespace(load_symbol_map_probes=lambda path: [{"concept": "c", "queries": [], "terms": []}],
+                                 load_symbol_map_vocabulary_gaps=lambda path: {})
+        copy = self.copy(self.DENIED, {"tcm": Path("/m/tcm.json")})
+        frame = {"type": "coverage_plan", "request_id": "r", "symbol_map": "tcm"}
+        self.assertEqual(cp.coverage_plan(frame, copy, corpus), {"read_error": "PermissionError(13, 'Permission denied')"})
+        self.assertEqual(cp.coverage_plan(frame, copy, corpus),
+                         {"probes": [{"concept": "c", "queries": [], "terms": []}], "vocabulary_gaps": {}})
+
+    def test_a_map_that_does_not_parse_is_not_a_listing_error(self):
+        def broken(path):
+            raise ValueError("Expecting value")
+        corpus = SimpleNamespace(load_symbol_map_probes=broken, load_symbol_map_vocabulary_gaps=broken)
+        frame = {"type": "coverage_plan", "request_id": "r", "symbol_map": "tcm"}
+        with self.assertRaisesRegex(ValueError, "^Expecting value$"):
+            cp.coverage_plan(frame, self.copy({"tcm": Path("/m/tcm.json")}), corpus)
 
 
 def vendored(rel, name):
@@ -210,7 +253,7 @@ def vendored(rel, name):
 class CopyDriftTests(unittest.TestCase):
     """fork_eval_copy.py lives outside the vendor tree, so the manifest cannot hold it: these digests are its record
     (sha256 of ast.get_source_segment of each vendored function; evaluation_api at fork 22bb64331, coverage_api at
-    fork 1a9bd5660, where both functions are unchanged since 22bb64331)."""
+    fork 317a1ee02, the three map functions as R-10's fc9848db9 left them)."""
 
     REVIEWED = {
         (ph.EVALUATION_API, "_gold_citations"): "4e1b54720be77f440707b73b0375760b618bfe4a86c2e4338f00874c8f13d822",
@@ -218,8 +261,10 @@ class CopyDriftTests(unittest.TestCase):
         (ph.EVALUATION_API, "_doc_identity_match"): "d15f022d753bf7023c3fd86295cc48aac4779a5266cca102e14ec42e303ceacf",
         (ph.EVALUATION_API, "_chunk_docs"): "11853e80eecad62a10ebf1440ab75f51fb682b20fa5354f52610d89e1a521d8c",
         (ph.EVALUATION_API, "_score_retrieval"): "7e5c15975e1c859122839aabd4df31046d21b265f8a86ad32d0687058cbfe734",
-        (ph.COVERAGE_API, "_symbol_map_dirs"): "62a2d154d179747235f6fe4c465c47647c02cf793f53b3419cc0a589e3131863",
-        (ph.COVERAGE_API, "_available_symbol_maps"): "8de59b85fc83a2906d897cd352d873aaae19485cf307b243df7f6742fdfa48d3",
+        (ph.COVERAGE_API, "_configured_symbol_map_dirs"):
+            "9e7852bb60cd0233d94d74c1787317dd5bf107016c590edb27cb06c36b299dfe",
+        (ph.COVERAGE_API, "_symbol_map_dirs"): "f523965281348909c39e4bd8f5578a5baf017743e33896248b599facee87c766",
+        (ph.COVERAGE_API, "_available_symbol_maps"): "207505871c59f461e099c6fd9de4c847d6a874f9c77fc6a2ea448c43112de9fa",
     }
 
     def test_the_vendored_functions_are_the_reviewed_ones(self):
@@ -268,7 +313,8 @@ class CopyDriftTests(unittest.TestCase):
             self.assertEqual(ast.dump(copied[name]), ast.dump(vendored(rel, name)[1]), name)
         imports = [ast.unparse(n) for n in copy.body if isinstance(n, (ast.Import, ast.ImportFrom))]
         self.assertEqual(imports, ["from __future__ import annotations", "import os", "from pathlib import Path",
-                                   "from common.file_utils import get_project_base_directory"])
+                                   "from common.file_utils import get_project_base_directory",
+                                   "from rag.utils.symbol_lexicon import list_symbol_map_files"])
 
 
 class BootstrapTests(unittest.TestCase):
@@ -336,19 +382,19 @@ class ComputeGoldenTests(unittest.TestCase):
     def test_w12_w13_coverage_plan_and_symbol_maps(self):
         copy = self.probe["copy"]
         with ph.MapPatch(self.probe["symbol_lexicon"], copy.__dict__):
-            available = copy._available_symbol_maps()
             for cell in self.golden["plan"]:
                 with self.subTest(symbol_map=cell["symbol_map"]):
                     request = {"type": "coverage_plan", "request_id": "r", "symbol_map": cell["symbol_map"]}
                     if "exception" in cell["answer"]:
                         with self.assertRaises(Exception) as caught:
-                            cp.coverage_plan(request, available, self.probe["corpus_coverage"])
+                            cp.coverage_plan(request, copy, self.probe["corpus_coverage"])
                         self.assertEqual(type(caught.exception).__name__, cell["answer"]["exception"])
                     else:
                         self.assertEqual(json.loads(json.dumps(
-                            cp.coverage_plan(request, available, self.probe["corpus_coverage"]))), cell["answer"])
-            maps = cp.read_symbol_maps(self.probe["symbol_lexicon"], copy)
+                            cp.coverage_plan(request, copy, self.probe["corpus_coverage"]))), cell["answer"])
+            maps = cp.symbol_maps(cp.read_lexicon(self.probe["symbol_lexicon"]), copy)
         self.assertEqual(maps, self.golden["symbol_maps"])
+        self.assertEqual((maps["available_error"], maps["listing_errors"]), (None, []))
         # W12: the later dir's file serves the name (no bundled concept), while the lexicon overlays both files.
         shared = next(cell for cell in self.golden["plan"] if cell["symbol_map"] == "shared")
         self.assertTrue(shared["file"].endswith("operator/shared.json"))
@@ -358,14 +404,32 @@ class ComputeGoldenTests(unittest.TestCase):
         self.assertIn("broken", maps["available"])
         self.assertNotIn("broken", maps["known_domains"])
 
+    def test_w13b_a_failed_listing_is_answered_as_the_vendored_functions(self):
+        # R-10: a configured location that does not exist; both pairs set, and coverage_plan answers read_error.
+        copy = self.probe["copy"]
+        with ph.MapPatch(self.probe["symbol_lexicon"], copy.__dict__, operator=ph.ABSENT_DIR):
+            maps = cp.symbol_maps(cp.read_lexicon(self.probe["symbol_lexicon"]), copy)
+            plan = cp.coverage_plan({"type": "coverage_plan", "request_id": "r", "symbol_map": "alpha"}, copy,
+                                    self.probe["corpus_coverage"])
+        self.assertEqual(maps, self.golden["symbol_maps_failed"])
+        self.assertEqual(maps["available_error"], "FileNotFoundError(2, 'No such file or directory')")
+        self.assertEqual(len(maps["listing_errors"]), 1)
+        self.assertIn(str(ph.ABSENT_DIR), maps["listing_errors"][0])
+        self.assertEqual(maps["available"], [])
+        self.assertEqual(plan, self.golden["plan_failed"]["answer"])
+        self.assertEqual(plan, {"read_error": maps["available_error"]})
+
     def test_symbol_map_dirs_is_the_forks_in_this_environment(self):
         from common.file_utils import get_project_base_directory
-        namespace = {"os": os, "Path": Path, "get_project_base_directory": get_project_base_directory}
-        ph.cut(ph.COVERAGE_API, ["_symbol_map_dirs", "_available_symbol_maps"], namespace)
+        namespace = {"os": os, "Path": Path, "get_project_base_directory": get_project_base_directory,
+                     "list_symbol_map_files": self.probe["symbol_lexicon"].list_symbol_map_files}
+        ph.cut(ph.COVERAGE_API, ph.COPIED_MAP_FUNCTIONS, namespace)
         for env in (None, "/config/symbol_maps", "/config/symbol_maps:/lab-assets/rag/res/symbol_maps"):
             with self.subTest(env=env), patch.dict(os.environ, {} if env is None else {"RAGFLOW_SYMBOL_MAP_PATHS": env}):
                 if env is None:
                     os.environ.pop("RAGFLOW_SYMBOL_MAP_PATHS", None)
+                self.assertEqual(self.probe["copy"]._configured_symbol_map_dirs(),
+                                 namespace["_configured_symbol_map_dirs"]())
                 self.assertEqual(self.probe["copy"]._symbol_map_dirs(), namespace["_symbol_map_dirs"]())
                 self.assertEqual(self.probe["copy"]._available_symbol_maps(), namespace["_available_symbol_maps"]())
 
@@ -374,6 +438,145 @@ class ComputeGoldenTests(unittest.TestCase):
                               cwd=str(HERE))
         self.assertEqual(done.returncode, 0, done.stderr.decode()[-2000:])
         self.assertEqual(json.loads(done.stdout), self.golden)
+
+
+# A map the lexicon and the coverage loaders both read (the fixture alpha.json's schema).
+MAP_PAYLOAD = {"schema_version": 2, "concepts": {"governing_vessel": {"forms": ["du mai"]}}}
+
+
+@unittest.skipUnless(LAB_RUNTIME, "the vendored fork imports only in the lab runtime")
+class ListingCellTests(unittest.TestCase):
+    """R-10 cells: the worker's `symbol_maps` answer (lexicon read at start, names per frame) over the real
+    vendored loader and the copy, each cell with its (available_error, listing_errors) pair: null/[] or set. An
+    unreadable directory is os.scandir raising PermissionError, as the fork's test does (the suite runs as uid 0)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from canonical_bootstrap import write_inert_config
+        from lab_imports import activate
+        write_inert_config()
+        activate(resource_base="/lab-assets")
+        cls.probe = cp.load_probe_modules()
+        cls.lexicon = cls.probe["symbol_lexicon"]
+        cls.copy = cls.probe["copy"]
+        cls.tmp = Path(tempfile.mkdtemp(prefix="r10-"))
+        (cls.tmp / "maps").mkdir()
+        (cls.tmp / "maps" / "zeta.json").write_text(json.dumps(MAP_PAYLOAD), encoding="utf-8")
+        (cls.tmp / "file").write_text("not a directory", encoding="utf-8")
+        (cls.tmp / "loop").symlink_to(cls.tmp / "loop")
+        cls.default = cls.lexicon._default_symbol_map_dir()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        shutil.rmtree(cls.tmp)
+
+    def answer(self, configured=None, denied=()):
+        real = os.scandir
+        refused = {Path(d) for d in denied}
+
+        def scandir(path="."):
+            if Path(path) in refused:
+                raise PermissionError(13, "Permission denied", str(path))
+            return real(path)
+        env = {"RAGFLOW_SYMBOL_MAP_PATHS": str(configured)} if configured is not None else {}
+        with patch.dict(os.environ, env), patch.object(os, "scandir", scandir):
+            if configured is None:
+                os.environ.pop("RAGFLOW_SYMBOL_MAP_PATHS", None)
+            self.lexicon.get_symbol_lexicon.cache_clear()
+            try:
+                return cp.symbol_maps(cp.read_lexicon(self.lexicon), self.copy)
+            finally:
+                self.lexicon.get_symbol_lexicon.cache_clear()
+
+    def pair(self, answer):
+        return answer["available_error"], len(answer["listing_errors"])
+
+    def test_all_ok(self):
+        answer = self.answer(self.tmp / "maps")
+        self.assertEqual(self.pair(answer), (None, 0))
+        self.assertIn("zeta", answer["available"])
+        self.assertIn("zeta", answer["known_domains"])
+
+    def test_unreadable_default_dir(self):
+        answer = self.answer(denied=[self.default])
+        self.assertEqual(self.pair(answer), ("PermissionError(13, 'Permission denied')", 1))
+        self.assertIn(str(self.default), answer["listing_errors"][0])
+        self.assertEqual(answer["available"], [])
+
+    def test_configured_path_missing(self):
+        answer = self.answer(self.tmp / "absent")
+        self.assertEqual(self.pair(answer), ("FileNotFoundError(2, 'No such file or directory')", 1))
+        self.assertIn(str(self.tmp / "absent"), answer["listing_errors"][0])
+
+    def test_configured_symlink_loop(self):
+        answer = self.answer(self.tmp / "loop")
+        self.assertEqual(self.pair(answer), ("OSError(40, 'Too many levels of symbolic links')", 1))
+        self.assertIn(str(self.tmp / "loop"), answer["listing_errors"][0])
+
+    def test_configured_path_with_a_file_component(self):
+        answer = self.answer(self.tmp / "file" / "maps")
+        self.assertEqual(self.pair(answer), ("NotADirectoryError(20, 'Not a directory')", 1))
+        self.assertIn(str(self.tmp / "file"), answer["listing_errors"][0])
+
+    def test_configured_map_file(self):
+        answer = self.answer(self.tmp / "maps" / "zeta.json")
+        self.assertEqual(self.pair(answer), (None, 0))
+        self.assertIn("zeta", answer["known_domains"])  # the lexicon loads a map file named directly
+        self.assertNotIn("zeta", answer["available"])  # the route lists directories only
+
+    def test_unreadable_config_symbol_maps(self):
+        # Listed by the map-name listing only (the lexicon reads it when RAGFLOW_SYMBOL_MAP_PATHS names it).
+        answer = self.answer(denied=["/config/symbol_maps"])
+        self.assertEqual(self.pair(answer), ("PermissionError(13, 'Permission denied')", 0))
+
+    def worker(self):
+        class Fallback:
+            def reset(self):
+                pass
+
+            def take(self):
+                return []
+        with patch.object(cq.Worker, "__init__", lambda self, start: setattr(self, "rerank_fallback", Fallback())):
+            return cp.ProbeWorker({})
+
+    def ask(self, worker, frame):
+        blob = worker.handle(dict(frame, request_id="r-1"), None)
+        self.assertEqual(int.from_bytes(blob[:4], "big"), len(blob) - 4)  # encode_frame's length prefix
+        answer = json.loads(blob[4:])
+        self.assertEqual((answer["type"], answer["request_id"]), ("result", "r-1"))
+        return answer
+
+    def test_a_worker_started_on_a_failing_directory_starts_and_answers(self):
+        real = os.scandir
+
+        def scandir(path="."):
+            raise PermissionError(13, "Permission denied", str(path))
+        denied = patch.object(os, "scandir", scandir)
+        with patch.dict(os.environ, {"RAGFLOW_SYMBOL_MAP_PATHS": str(self.tmp / "maps")}):
+            self.lexicon.get_symbol_lexicon.cache_clear()
+            try:
+                with denied:
+                    worker = self.worker()
+                    failed = self.ask(worker, {"type": "symbol_maps"})
+                    plan = self.ask(worker, {"type": "coverage_plan", "symbol_map": "zeta"})
+                self.assertIs(os.scandir, real)
+                # The directory recovers: the next frames list it (the lexicon stays as loaded at start).
+                recovered = self.ask(worker, {"type": "symbol_maps"})
+                plan_after = self.ask(worker, {"type": "coverage_plan", "symbol_map": "zeta"})
+            finally:
+                self.lexicon.get_symbol_lexicon.cache_clear()
+        self.assertTrue(failed["ok"], failed)
+        self.assertEqual((failed["maps"]["available_error"], failed["maps"]["available"]),
+                         ("PermissionError(13, 'Permission denied')", []))
+        self.assertEqual(len(failed["maps"]["listing_errors"]), 2)
+        self.assertEqual(plan["plan"], {"read_error": "PermissionError(13, 'Permission denied')"})
+        self.assertTrue(recovered["ok"], recovered)
+        self.assertIsNone(recovered["maps"]["available_error"])
+        self.assertIn("zeta", recovered["maps"]["available"])
+        self.assertEqual(recovered["maps"]["listing_errors"], failed["maps"]["listing_errors"])
+        self.assertEqual(sorted(plan_after["plan"]), ["probes", "vocabulary_gaps"])
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the lab runtime (isolate() checks the interpreter and mounts)")

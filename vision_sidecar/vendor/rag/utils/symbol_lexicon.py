@@ -292,6 +292,8 @@ class SymbolLexicon:
         # Flat compatibility views; active consumers use the multi-valued index.
         self._name_to_symbol: dict[str, str] = {}
         self._aliases: dict[str, str] = {}
+        # R-10: map locations whose listing failed; a lexicon with any is not "every map there is".
+        self.listing_errors: list[str] = []
 
     # ------------------------------------------------------------------
     # Backward-compatible properties for dormant modules
@@ -1097,11 +1099,35 @@ def _default_symbol_map_dir() -> Path:
     return Path(get_project_base_directory()) / "rag" / "res" / "symbol_maps"
 
 
-def _iter_symbol_map_paths() -> list[Path]:
+def list_symbol_map_files(directory: Path, missing_ok: bool = True) -> list[Path]:
+    """The ``*.json`` entries of one symbol-map directory, sorted by name (what ``sorted(glob("*.json"))`` gave).
+
+    A missing directory has none when ``missing_ok``. Any other listing error raises (a file raises
+    ``NotADirectoryError``): ``Path.glob`` answers ``[]`` for a directory it cannot read, and ``Path.is_dir``
+    answers False for a symlink loop, which read as "no map" (R-10)."""
+    try:
+        with os.scandir(directory) as entries:
+            names = sorted(entry.name for entry in entries if entry.name.endswith(".json"))
+    except FileNotFoundError:
+        if missing_ok:
+            return []
+        raise
+    return [directory / name for name in names]
+
+
+def _iter_symbol_map_paths() -> tuple[list[Path], list[str]]:
+    """The map files to load, and the locations whose listing failed (logged; R-10)."""
     paths: list[Path] = []
-    default_dir = _default_symbol_map_dir()
-    if default_dir.exists():
-        paths.extend(sorted(default_dir.glob("*.json")))
+    errors: list[str] = []
+
+    def _list(directory: Path) -> None:
+        try:
+            paths.extend(list_symbol_map_files(directory))
+        except OSError as exc:
+            logging.error("Symbol map directory %s could not be listed: %s", directory, exc)
+            errors.append(f"{directory}: {exc}")
+
+    _list(_default_symbol_map_dir())
 
     extra_paths = os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS", "")
     for raw_path in extra_paths.split(os.pathsep):
@@ -1109,10 +1135,19 @@ def _iter_symbol_map_paths() -> list[Path]:
         if not raw_path:
             continue
         path = Path(raw_path)
-        if path.is_dir():
-            paths.extend(sorted(path.glob("*.json")))
-        else:
-            paths.append(path)
+        try:
+            # A configured location is listed, not probed with is_dir (False for a symlink loop or a missing path).
+            paths.extend(list_symbol_map_files(path, missing_ok=False))
+            continue
+        except NotADirectoryError as exc:
+            if path.is_file():
+                paths.append(path)  # one map file named directly
+                continue
+            error = exc  # a component of the path is not a directory
+        except OSError as exc:
+            error = exc
+        logging.error("Symbol map path %s could not be listed: %s", path, error)
+        errors.append(f"{path}: {error}")
 
     deduped: list[Path] = []
     seen = set()
@@ -1122,13 +1157,16 @@ def _iter_symbol_map_paths() -> list[Path]:
             continue
         seen.add(resolved)
         deduped.append(path)
-    return deduped
+    return deduped, errors
 
 
 @lru_cache(maxsize=1)
 def get_symbol_lexicon() -> SymbolLexicon:
     lexicon = SymbolLexicon()
-    for path in _iter_symbol_map_paths():
+    # R-10: the locations that could not be listed travel with the lexicon (loaded once per process, as every map
+    # change already needs a restart), so a reader can tell "no such map" from "maps not read".
+    paths, lexicon.listing_errors = _iter_symbol_map_paths()
+    for path in paths:
         try:
             with open(path, "r", encoding="utf-8") as f:
                 payload = json.load(f)

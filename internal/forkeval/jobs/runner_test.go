@@ -85,6 +85,8 @@ func (m *memStore) run(kind, key string) *pyvalue.Dict {
 type mapsFake struct {
 	err   error
 	calls int32
+	// answer replaces the default answer (the tcm map) when set.
+	answer *route.SymbolMaps
 }
 
 func (f *mapsFake) Get(context.Context) (*route.SymbolMaps, error) {
@@ -92,7 +94,10 @@ func (f *mapsFake) Get(context.Context) (*route.SymbolMaps, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &route.SymbolMaps{Available: []string{"tcm"}, KnownDomains: []string{"tcm"}}, nil
+	if f.answer != nil {
+		return f.answer, nil
+	}
+	return &route.SymbolMaps{Available: []string{"tcm"}, KnownDomains: []string{"tcm"}, ListingErrors: []string{}}, nil
 }
 
 // world answers retrievals per query (a script of errors, then chunks) and
@@ -910,6 +915,54 @@ func TestEvaluationDetectReadErrorKeepsDomains(t *testing.T) {
 	}
 	if len(w.legs) != 1 || !reflect.DeepEqual(w.legs[0].SymbolDomains, []string{"tcm"}) {
 		t.Errorf("legs %+v", w.legs)
+	}
+}
+
+// R-10: the evaluation runs with the domains of the maps that loaded (the
+// fork's run_evaluation reads detect_symbol_domains over the lexicon as
+// loaded): a lexicon listing error and a failed map-name listing leave the
+// surviving domain in the run's legs.
+func TestEvaluationUnderListingErrorsSendsTheSurvivingDomain(t *testing.T) {
+	w := &world{scoreFn: func(gold *pyvalue.Dict, _ []*pyvalue.Dict) (*pyvalue.Dict, error) {
+		return recallRow(gold, 1.0), nil
+	}}
+	h := newHarness(t, w, Config{})
+	repr := "PermissionError(13, 'Permission denied')"
+	h.maps.answer = &route.SymbolMaps{Available: []string{}, AvailableError: &repr, KnownDomains: []string{"tcm"},
+		ListingErrors: []string{"/config/symbol_maps: [Errno 13] Permission denied: '/config/symbol_maps'"}}
+	h.detect = func(_ context.Context, _ []string, known []string) ([]string, error) {
+		var out []string // the dataset's domains music and tcm, as known by the loaded maps
+		for _, d := range []string{"music", "tcm"} {
+			for _, k := range known {
+				if d == k {
+					out = append(out, d)
+				}
+			}
+		}
+		return out, nil
+	}
+	h.store.gold = []any{evalCase("r1")}
+	if status := field(t, h.runEvaluation(t), "status"); status != "done" {
+		t.Fatalf("run %v", status)
+	}
+	if len(w.legs) != 1 || !reflect.DeepEqual(w.legs[0].SymbolDomains, []string{"tcm"}) {
+		t.Errorf("legs %+v", w.legs)
+	}
+}
+
+// R-10: a coverage_plan answer of a failed map-name listing fails the run
+// with that text, never "Unknown symbol_map" (a job admitted on a healthy
+// listing).
+func TestCoveragePlanReadErrorFailsTheRun(t *testing.T) {
+	repr := "PermissionError(13, 'Permission denied')"
+	w := &world{plan: &route.CoveragePlan{ReadError: &repr}}
+	h := newHarness(t, w, Config{})
+	run := h.runCoverage(t)
+	if status, e := field(t, run, "status"), field(t, run, "error"); status != "error" || e != repr {
+		t.Fatalf("run %s", pyvalue.JSONDumps(run))
+	}
+	if len(w.retrieved) != 0 {
+		t.Errorf("retrieved %v", w.retrieved)
 	}
 }
 
