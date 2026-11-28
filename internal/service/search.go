@@ -574,7 +574,11 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 				Kind: permission.ResourceKindDataset,
 				ID:   datasetID,
 			}, permission.OperationUse); err != nil {
-				return nil, err
+				// As the chat validators do: a checker error that is not a
+				// permission decision (e.g. a tenant with no single active
+				// owner) answers a safe message, never the checker's text.
+				_, permissionErr := permissionresponse.Normalize(err)
+				return nil, permissionErr
 			}
 		}
 		if err := forkprofile.RefuseMixed(ctx, dao.DB, submittedKBIDs); err != nil {

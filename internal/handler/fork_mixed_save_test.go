@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -358,6 +359,35 @@ func TestSearchSaveDatasetKinds(t *testing.T) {
 		}
 		if got := storedSearchKBs(t, db); !reflect.DeepEqual(got, []string{"kb-up-a", "kb-up-b"}) {
 			t.Errorf("stored %q", got)
+		}
+	})
+
+	// A checker error that is not a permission decision (the dataset's tenant
+	// has no active owner) answers a safe message: no tenant id, no checker text.
+	t.Run("ownerless tenant's dataset answers no checker text", func(t *testing.T) {
+		db := mixedSaveDB(t)
+		status := "1"
+		if err := db.Create(&entity.Tenant{ID: "tenant-ownerless", Status: &status}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.UserTenant{ID: "member-user-1", UserID: "user-1", TenantID: "tenant-ownerless",
+			Role: "normal", Status: &status}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&entity.Knowledgebase{ID: "kb-ownerless", TenantID: "tenant-ownerless", CreatedBy: "user-9",
+			Name: "kb-ownerless", EmbdID: "embd-a", ChunkNum: 1, Permission: string(entity.TenantPermissionTeam),
+			Status: &status}).Error; err != nil {
+			t.Fatal(err)
+		}
+		code, message := searchSave(t, `{"name": "renamed", "search_config": {"kb_ids": ["kb-ownerless"]}}`)
+		if code == float64(common.CodeSuccess) {
+			t.Fatalf("code %v message %q, want a refusal", code, message)
+		}
+		if strings.Contains(message, "tenant-ownerless") || strings.Contains(message, "owner") {
+			t.Fatalf("message %q leaks the checker's text", message)
+		}
+		if got := storedSearchKBs(t, db); len(got) != 0 {
+			t.Errorf("a refused save stored kb_ids %v", got)
 		}
 	})
 

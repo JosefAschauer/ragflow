@@ -371,8 +371,12 @@ export const useRenameSearch = () => {
 
           // oxlint-disable-next-line typescript/no-unused-vars
           const { id, created_by, update_time, ...searchDataTemp } = detail;
+          // A rename resends no search_config fields: the server merges an
+          // empty config into the stored one, so a stale dataset id the
+          // settings form would flag cannot refuse a rename.
           await updateSearch({
             ...searchDataTemp,
+            search_config: {},
             name,
             search_id: search.id,
           } as unknown as IUpdateSearchProps);
