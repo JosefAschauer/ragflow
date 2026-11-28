@@ -46,6 +46,7 @@ interface IProps {
   prompt?: string;
   showLikeButton: boolean;
   audioBinary?: string;
+  audioSeq?: number;
   showLoudspeaker?: boolean;
 }
 
@@ -54,6 +55,7 @@ export const AssistantGroupButton = ({
   content,
   prompt,
   audioBinary,
+  audioSeq,
   showLikeButton,
   showLoudspeaker = true,
 }: IProps) => {
@@ -65,7 +67,11 @@ export const AssistantGroupButton = ({
     showModal: showPromptModal,
   } = useSetModalState();
   const { t } = useTranslation();
-  const { handleRead, ref, isPlaying } = useSpeech(content, audioBinary);
+  const { handleRead, ref, isPlaying } = useSpeech(
+    content,
+    audioBinary,
+    audioSeq,
+  );
 
   const copyText = useMemo(() => removeThinkSection(content), [content]);
 

@@ -4226,3 +4226,19 @@ Record: `audits/vendor_1128_20261128/plan.md` (units A, B, C).
 - The fork's `11db0f569` (Line_Break ID/SA/CJ) targets the `__ocr` loop the lab's RC-128 `_chars_text` replaced; the
   lab keeps every encoded space (also after Han, which the fork now drops). Reconcile with RC-329 (Go split gap) in
   its own unit; do not take the fork hunk blind on a rebase.
+
+## L93 — Chat audio is fed once per flush; the SSE hook buffers undelivered segments (register RC-275, RC-281; 2026-11-28)
+
+Record `audits/rc275_rc281_web_20261128/` (design, sol reviews, mutants).
+
+- RC-275 is the fork's `1b086eb2d` verbatim in `message-item/{hooks,group-button,index}.tsx` and
+  `chat-stream/run-stream.ts`. The fork's `omitAudioSeq` in `services/chat-completion-stream.ts` is not ported: the
+  lab request sends `question` + `files`, no history. An upstream change that sends history there must strip
+  `audioSeq` as `use-send-single-message.ts` does.
+- RC-281 (`hooks/logic-hooks.ts` `useSendMessageWithSse`): `sseAudioSeq`, the `pendingAudio` ref, the layout-effect
+  drop keyed on a committed answer with text (the consumers' `if (answer.answer)` forward), and the send-start reset
+  (pending audio, timer, answer). An upstream rewrite of `send` keeps all four; a consumer that forwards on another
+  condition must change the drop condition with it.
+- Pins: `message-item/__tests__/use-speech-flush.test.ts`, `chat-stream/__tests__/run-stream-audio{,-seq}.test.ts`,
+  `hooks/__tests__/use-send-message-with-sse-audio.test.tsx`,
+  `next-chats/hooks/__tests__/use-send-single-message-audio-seq.test.tsx`.
