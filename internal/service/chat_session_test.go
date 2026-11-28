@@ -1062,10 +1062,77 @@ func TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals(t *testing.T) {
 	if len(docEngine.adjustCalls) != 3 {
 		t.Fatalf("adjust calls=%d", len(docEngine.adjustCalls))
 	}
-	requireFloatClose(t, docEngine.adjustCalls[0].delta, -0.5)
-	requireFloatClose(t, docEngine.adjustCalls[1].delta, -0.25)
-	requireFloatClose(t, docEngine.adjustCalls[2].delta, -0.25)
+	// RC-131: the unscored chunk weighs the mean of the scored ones (1.5).
+	requireFloatClose(t, docEngine.adjustCalls[0].delta, -2.0/4.5)
+	requireFloatClose(t, docEngine.adjustCalls[1].delta, -1.0/4.5)
+	requireFloatClose(t, docEngine.adjustCalls[2].delta, -1.5/4.5)
 	requireFloatClose(t, docEngine.adjustCalls[0].delta+docEngine.adjustCalls[1].delta+docEngine.adjustCalls[2].delta, -1)
+}
+
+// RC-131: one pin per input shape of the relevance allocation. A chunk without
+// a positive finite retrieval score weighs the mean of the scored chunks; the
+// split is equal only when no chunk is scored.
+func TestAllocateFeedbackDeltas_RelevanceShapes(t *testing.T) {
+	chunk := func(kv ...interface{}) map[string]interface{} {
+		out := map[string]interface{}{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			out[kv[i].(string)] = kv[i+1]
+		}
+		return out
+	}
+	cases := []struct {
+		name   string
+		chunks []map[string]interface{}
+		budget float64
+		want   []float64
+	}{
+		{"all scored", []map[string]interface{}{chunk("similarity", 0.6), chunk("vector_similarity", 0.2)}, 1, []float64{0.75, 0.25}},
+		{"best key wins", []map[string]interface{}{chunk("similarity", 0.1, "term_similarity", 0.6), chunk("similarity", 0.2)}, 1, []float64{0.75, 0.25}},
+		{"missing score", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk()}, 1, []float64{0.5, 1.0 / 6, 1.0 / 3}},
+		{"zeroed score", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk("similarity", 0.0, "vector_similarity", 0.0)}, 1, []float64{0.5, 1.0 / 6, 1.0 / 3}},
+		{"negative score", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk("similarity", -0.4)}, 1, []float64{0.5, 1.0 / 6, 1.0 / 3}},
+		{"NaN and Inf score", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk("similarity", math.NaN(), "vector_similarity", math.Inf(1))}, 1, []float64{0.5, 1.0 / 6, 1.0 / 3}},
+		{"non-numeric score", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk("similarity", "high")}, 1, []float64{0.5, 1.0 / 6, 1.0 / 3}},
+		{"several unscored", []map[string]interface{}{chunk(), chunk("similarity", 0.3), chunk()}, 1, []float64{1.0 / 3, 1.0 / 3, 1.0 / 3}},
+		{"downvote mixed", []map[string]interface{}{chunk("similarity", 0.6), chunk("similarity", 0.2), chunk()}, -1, []float64{-0.5, -1.0 / 6, -1.0 / 3}},
+		{"none scored", []map[string]interface{}{chunk(), chunk("similarity", 0.0), chunk("similarity", -1.0)}, 1, []float64{1.0 / 3, 1.0 / 3, 1.0 / 3}},
+		{"none scored downvote", []map[string]interface{}{chunk(), chunk()}, -1, []float64{-0.5, -0.5}},
+		{"equal scores, mean rounds above them", []map[string]interface{}{chunk("similarity", 0.1), chunk("similarity", 0.1), chunk("similarity", 0.1), chunk()}, 1, []float64{0.25, 0.25, 0.25, 0.25}},
+		{"single unscored", []map[string]interface{}{chunk()}, 1, []float64{1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := make([]feedbackChunkRow, 0, len(tc.chunks))
+			for i, c := range tc.chunks {
+				rows = append(rows, feedbackChunkRow{chunkID: fmt.Sprintf("chunk-%d", i), kbID: "kb-1", chunk: c})
+			}
+			deltas := allocateFeedbackDeltas(rows, tc.budget, "relevance")
+			if len(deltas) != len(tc.want) {
+				t.Fatalf("deltas=%d want %d", len(deltas), len(tc.want))
+			}
+			sum, maxScored := 0.0, 0.0
+			for i, d := range deltas {
+				if d.chunkID != rows[i].chunkID || d.kbID != "kb-1" {
+					t.Fatalf("delta %d targets %s/%s", i, d.chunkID, d.kbID)
+				}
+				// requireFloatClose passes a NaN, so finiteness has its own check.
+				if math.IsNaN(d.delta) || math.IsInf(d.delta, 0) {
+					t.Fatalf("delta %d is %v", i, d.delta)
+				}
+				requireFloatClose(t, d.delta, tc.want[i])
+				sum += d.delta
+				if retrievalSignal(tc.chunks[i]) > 0 && math.Abs(d.delta) > maxScored {
+					maxScored = math.Abs(d.delta)
+				}
+			}
+			requireFloatClose(t, sum, tc.budget)
+			for i, d := range deltas {
+				if maxScored > 0 && retrievalSignal(tc.chunks[i]) <= 0 && math.Abs(d.delta) > maxScored {
+					t.Fatalf("unscored chunk %d share %v exceeds the largest scored share %v", i, d.delta, maxScored)
+				}
+			}
+		})
+	}
 }
 
 func TestUpdateChunkWeight_InfinityUsesAtomicAdjuster(t *testing.T) {
