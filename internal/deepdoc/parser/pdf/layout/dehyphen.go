@@ -3,6 +3,7 @@ package layout
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -51,7 +52,7 @@ func Dehyphenate(boxes []pdf.TextBox) []pdf.TextBox {
 		}
 		// Then strip any remaining replacement/soft-hyphen garbage (e.g. a
 		// broken hyphen that landed mid-box with a line-break space).
-		b.Text = cleanIntraWordHyphens(b.Text)
+		b.Text, b.RestoredSpaces = cleanIntraWordHyphens(b.Text, b.RestoredSpaces)
 		out = append(out, b)
 	}
 	return out
@@ -133,8 +134,20 @@ func linesAreVerticallyAdjacent(prev, curr pdf.TextBox) bool {
 
 // joinBrokenHyphen concatenates curr onto prev after dropping prev's trailing
 // broken-hyphen marker, and expands prev's geometry to cover both lines.
+// curr's restored-space offsets move with its text.
 func joinBrokenHyphen(prev, curr pdf.TextBox) pdf.TextBox {
-	prev.Text = stripTrailingBrokenHyphen(prev.Text) + curr.Text
+	head := stripTrailingBrokenHyphen(prev.Text)
+	var restored []int
+	for _, off := range prev.RestoredSpaces {
+		if off < len(head) {
+			restored = append(restored, off)
+		}
+	}
+	for _, off := range curr.RestoredSpaces {
+		restored = append(restored, len(head)+off)
+	}
+	prev.RestoredSpaces = restored
+	prev.Text = head + curr.Text
 	prev.Top = math.Min(prev.Top, curr.Top)
 	prev.Bottom = math.Max(prev.Bottom, curr.Bottom)
 	prev.X0 = math.Min(prev.X0, curr.X0)
@@ -147,13 +160,75 @@ func joinBrokenHyphen(prev, curr pdf.TextBox) pdf.TextBox {
 // optional trailing line-break space) so the word halves rejoin; a real hyphen
 // at a line break ("re- covery") is rejoined the same way, while an in-word
 // hyphen without a following space ("lithium-ion", "well-known") is kept.
-func cleanIntraWordHyphens(s string) string {
+//
+// restored holds the byte offsets of the spaces TextMerge restored between two
+// boxes of one line: a hyphen before such a space is a real same-line hyphen
+// ("pre- and post-"), so that match is kept verbatim. The garbage pass runs
+// first as before; the offsets are carried through its deletions and returned
+// for the cleaned text.
+func cleanIntraWordHyphens(s string, restored []int) (string, []int) {
 	if !strings.ContainsRune(s, '\uFFFD') && !strings.ContainsRune(s, '\u00AD') && !strings.ContainsRune(s, '-') {
-		return s
+		return s, restored
 	}
-	s = garbageHyphenRE.ReplaceAllString(s, "")
-	s = lineBreakHyphenRE.ReplaceAllString(s, "$1$2")
-	return s
+	var cuts [][2]int
+	for _, m := range garbageHyphenRE.FindAllStringIndex(s, -1) {
+		cuts = append(cuts, [2]int{m[0], m[1]})
+	}
+	s, restored = deleteByteRanges(s, cuts, restored)
+	cuts = cuts[:0]
+	for pos := 0; pos < len(s); {
+		m := lineBreakHyphenRE.FindStringSubmatchIndex(s[pos:])
+		if m == nil {
+			break
+		}
+		for i := range m {
+			m[i] += pos
+		}
+		// m[3] ends the letter before the hyphen, m[4] starts the letter
+		// after the one-byte \s; deleting [m[3], m[4]) is "$1$2".
+		if slices.Contains(restored, m[4]-1) {
+			// Kept verbatim: its right letter may still open the next match
+			// ("a-" | "b- c" → "a- bc").
+			pos = m[4]
+			continue
+		}
+		cuts = append(cuts, [2]int{m[3], m[4]})
+		pos = m[1] // non-overlapping after a rejoin, as FindAll was
+	}
+	return deleteByteRanges(s, cuts, restored)
+}
+
+// deleteByteRanges removes the sorted, disjoint byte ranges cuts from s and
+// moves each offset in offsets to its position in the result; an offset
+// inside a removed range is dropped.
+func deleteByteRanges(s string, cuts [][2]int, offsets []int) (string, []int) {
+	if len(cuts) == 0 {
+		return s, offsets
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	prev := 0
+	for _, c := range cuts {
+		b.WriteString(s[prev:c[0]])
+		prev = c[1]
+	}
+	b.WriteString(s[prev:])
+	var moved []int
+	for _, off := range offsets {
+		shift, removed := 0, false
+		for _, c := range cuts {
+			if off >= c[1] {
+				shift += c[1] - c[0]
+			} else if off >= c[0] {
+				removed = true
+				break
+			}
+		}
+		if !removed {
+			moved = append(moved, off-shift)
+		}
+	}
+	return b.String(), moved
 }
 
 // isBrokenHyphenRune reports whether r is a hyphen-like codepoint that a PDF

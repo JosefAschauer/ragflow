@@ -273,21 +273,41 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 	if nWidth > 0 {
 		spaceGap = (sumWidth / float64(nWidth)) * 0.25
 	}
-	var textParts []string
+	// An encoded " " glyph after content is kept only where the text-layer
+	// space rule keeps it (KeepsTextLayerSpace: no doubles, none after a
+	// script written without word spaces). A dropped one also skips the gap
+	// test of the next glyph, so geometry cannot put it back. A whitespace
+	// glyph before any content, and every other whitespace glyph, is appended
+	// as it is.
+	var text strings.Builder
+	hasContent, suppressGap := false, false
 	for i, c := range chars {
-		if i > 0 && spaceGap > 0 {
+		if i > 0 && spaceGap > 0 && !suppressGap {
 			prev := chars[i-1]
 			if strings.TrimSpace(prev.Text) != "" && strings.TrimSpace(c.Text) != "" &&
 				!hasCJK(prev.Text) && !hasCJK(c.Text) &&
 				c.X0-prev.X1 > spaceGap {
-				textParts = append(textParts, " ")
+				text.WriteString(" ")
 			}
 		}
+		suppressGap = false
 		box.X0 = math.Min(box.X0, c.X0)
 		box.X1 = math.Max(box.X1, c.X1)
 		box.Top = math.Min(box.Top, c.Top)
 		box.Bottom = math.Max(box.Bottom, c.Bottom)
-		textParts = append(textParts, c.Text)
+		if c.Text == " " && hasContent && !KeepsTextLayerSpace(text.String()) {
+			suppressGap = true
+		} else {
+			text.WriteString(c.Text)
+		}
+		if hasTextLayerContent(c.Text) {
+			if !hasContent {
+				box.TextX0, box.TextX1 = c.X0, c.X1
+				hasContent = true
+			}
+			box.TextX0 = math.Min(box.TextX0, c.X0)
+			box.TextX1 = math.Max(box.TextX1, c.X1)
+		}
 		if c.LayoutType != "" {
 			box.LayoutType = c.LayoutType
 		}
@@ -295,6 +315,56 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 			box.LayoutNo = c.LayoutNo
 		}
 	}
-	box.Text = strings.Join(textParts, "")
+	box.Text = text.String()
 	return box
+}
+
+// hasTextLayerContent reports whether s holds a character that is not
+// whitespace by the text-layer space rule (IsTextLayerSpace).
+func hasTextLayerContent(s string) bool {
+	for _, r := range s {
+		if !IsTextLayerSpace(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// isTextLayerSpaceGlyph reports whether a glyph's text is whitespace only.
+// An empty glyph is neither content nor a space.
+func isTextLayerSpaceGlyph(s string) bool {
+	return s != "" && !hasTextLayerContent(s)
+}
+
+// AttachLineSpaces records on every box the centres of the page's encoded
+// whitespace glyphs whose centre y lies in the box's Top..Bottom. boxes and
+// chars belong to one page and share its page-local frame. TextMerge reads
+// them to restore an encoded word space that fell between two boxes.
+func AttachLineSpaces(boxes []pdf.TextBox, chars []pdf.TextChar) {
+	var points []pdf.TextPoint
+	for _, c := range chars {
+		if isTextLayerSpaceGlyph(c.Text) {
+			points = append(points, pdf.TextPoint{X: (c.X0 + c.X1) / 2, Y: (c.Top + c.Bottom) / 2})
+		}
+	}
+	if len(points) == 0 {
+		return
+	}
+	sort.Slice(points, func(i, j int) bool { return lessTextPoint(points[i], points[j]) })
+	for i := range boxes {
+		var own []pdf.TextPoint
+		for _, pt := range points {
+			if pt.Y >= boxes[i].Top && pt.Y <= boxes[i].Bottom {
+				own = append(own, pt)
+			}
+		}
+		boxes[i].LineSpaces = own
+	}
+}
+
+func lessTextPoint(a, b pdf.TextPoint) bool {
+	if a.X != b.X {
+		return a.X < b.X
+	}
+	return a.Y < b.Y
 }

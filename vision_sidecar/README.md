@@ -182,19 +182,20 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
     -v "$PWD/internal/ingestion/forkindex/testdata:/internal/ingestion/forkindex/testdata:ro" \
     -v "$PWD/internal/pyvalue/testdata:/internal/pyvalue/testdata:ro" \
     -v "$PWD/internal/forkeval/abstain/testdata:/internal/forkeval/abstain/testdata:ro" \
+    -v "$PWD/internal/deepdoc/parser/pdf/layout:/internal/deepdoc/parser/pdf/layout:ro" \
     --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
     --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v "$m" > "/tmp/$m.log" 2>&1
 done
 ```
 
-The modules (41): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
+The modules (43): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
 test_canonical_answer test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_probe test_canonical_query test_canonical_validate
 test_canonical_vg test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_hf_runtime_embed_golden test_pdf_text_layer test_prodbug_evidence_text test_prodbug_index_writers
 test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3
-test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_retrieval_goldens test_vendor
-test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_goldens. `test_q1e_window` needs docker inside the container (its window cells fail
+test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_rc329_boundary_space test_retrieval_goldens
+test_text_layer_space test_vendor test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_goldens. `test_q1e_window` needs docker inside the container (its window cells fail
 without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
 beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go golden
 `internal/ingestion/forkindex/testdata/vg_point_fields.json` the same way, hence the forkindex testdata mount.
@@ -202,6 +203,9 @@ beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go gol
 `internal/forkquery/testdata/rc247_stages3_requests.json` (RC-247), hence the forkquery testdata mount.
 `test_wp9_abstain_goldens` rederives the Go goldens under `internal/pyvalue/testdata` and
 `internal/forkeval/abstain/testdata` (and skips a section whose testdata is not mounted), hence those two mounts.
+`test_text_layer_space` (RC-285) checks the Go class table `internal/deepdoc/parser/pdf/layout/text_layer_space_classes.json`
+against `gen_text_layer_space_classes.py` and runs the shared cells `testdata/text_layer_space_cells.json` there against
+the vendored `_keeps_text_layer_space`, hence the layout mount.
 `test_canonical_abstain` (abstain mode, `ABSTAIN.md`) reads the shared frame file `testdata/abstain_frames.json`
 under `/sidecar` (no extra mount) and also runs its host tier on the host (`python3 -B -m unittest test_canonical_abstain`).
 

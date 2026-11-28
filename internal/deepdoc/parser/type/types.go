@@ -138,6 +138,25 @@ type TextBox struct {
 	C             int
 	CLeft, CRight float64
 	SP            int
+	// TextX0 and TextX1 are the horizontal extent of the box's non-whitespace
+	// text-layer glyphs (an OCR-filled detect box uses its own X0/X1). Both
+	// zero means the producer recorded no extent; such a box never receives a
+	// restored word space in layout.TextMerge.
+	TextX0 float64 `json:"-"`
+	TextX1 float64 `json:"-"`
+	// LineSpaces holds the centres of the page's encoded whitespace glyphs
+	// whose centre y lies in the box's Top..Bottom (layout.AttachLineSpaces),
+	// sorted by X then Y. layout.TextMerge restores a word space from them.
+	LineSpaces []TextPoint `json:"-"`
+	// RestoredSpaces holds the byte offsets in Text of the separators
+	// layout.TextMerge restored from LineSpaces; layout.Dehyphenate leaves a
+	// hyphen before such a space alone.
+	RestoredSpaces []int `json:"-"`
+}
+
+// TextPoint is a point on a page in PDF points (page-local).
+type TextPoint struct {
+	X, Y float64
 }
 
 func (b TextBox) Bounds() (float64, float64, float64, float64) {
