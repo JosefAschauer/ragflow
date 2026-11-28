@@ -1,0 +1,42 @@
+test_answer_stub rc=0 Ran 10 tests in 0.508s OK 
+test_auth_goldens rc=0 Ran 2 tests in 0.189s OK 
+test_canonical_abstain rc=0 Ran 30 tests in 434.578s OK 
+test_canonical_admit rc=0 Ran 13 tests in 82.254s OK 
+test_canonical_answer rc=0 Ran 120 tests in 550.216s OK (skipped=3) 
+test_canonical_enrich rc=0 Ran 102 tests in 257.982s OK 
+test_canonical_index_chat rc=0 Ran 56 tests in 153.075s OK 
+test_canonical_index_language rc=0 Ran 13 tests in 156.365s OK 
+test_canonical_index rc=0 Ran 29 tests in 6.109s OK 
+test_canonical_index_toc rc=0 Ran 35 tests in 152.739s OK 
+test_canonical_index_vision rc=0 Ran 72 tests in 795.148s OK 
+test_canonical_plan rc=0 Ran 48 tests in 56.331s OK 
+test_canonical_probe rc=0 Ran 46 tests in 70.602s OK 
+test_canonical rc=0 Ran 54 tests in 264.374s OK (skipped=1) 
+test_canonical_query rc=0 Ran 72 tests in 365.554s OK 
+test_canonical_validate rc=0 Ran 31 tests in 23.264s OK 
+test_canonical_vg rc=0 Ran 30 tests in 68.024s OK 
+test_chat_stub rc=0 Ran 34 tests in 1.303s OK 
+test_fork_embedding_check rc=0 Ran 6 tests in 0.542s OK 
+test_fork_settings_golden rc=0 Ran 28 tests in 8.991s OK 
+test_form_goldens rc=0 Ran 2 tests in 0.725s OK 
+test_hf_runtime_embed_golden rc=0 Ran 2 tests in 16.517s OK 
+test_pdf_text_layer rc=0 Ran 31 tests in 39.931s OK 
+test_prodbug_evidence_text rc=0 Ran 7 tests in 0.001s OK (skipped=1) 
+test_prodbug_index_writers rc=0 Ran 79 tests in 33.934s OK 
+test_prodbug_qdrant_fork rc=0 Ran 2 tests in 0.020s OK 
+test_prodbug_qdrant_write rc=0 Ran 18 tests in 17.704s OK 
+test_prodbug_rerank_refusal rc=0 Ran 10 tests in 17.630s OK 
+test_prodbug_synonym_order rc=0 Ran 6 tests in 191.394s OK 
+test_q1e3_prodbug rc=0 Ran 67 tests in 11.287s OK 
+test_q1e3 rc=0 Ran 106 tests in 0.100s OK (skipped=1) 
+test_q1e_driver rc=0 Ran 27 tests in 53.484s OK 
+test_q1e_prod rc=0 Ran 102 tests in 25.444s OK 
+test_q1e_servers rc=0 Ran 48 tests in 55.150s OK (skipped=2) 
+test_q1e_window rc=1 Ran 48 tests in 0.401s FAILED (failures=19) 
+test_retrieval_goldens rc=0 Ran 13 tests in 46.319s OK (skipped=1) 
+test_vendored_inv171 rc=0 Ran 1 test in 29.914s OK 
+test_vendor rc=0 Ran 58 tests in 37.043s OK (skipped=4) 
+test_w2a_step0 rc=0 Ran 98 tests in 1.532s OK (skipped=8) 
+test_wp9_abstain_goldens rc=0 Ran 6 tests in 22.771s OK 
+test_wp9_store_goldens rc=0 Ran 2 tests in 18.564s OK 
+done
