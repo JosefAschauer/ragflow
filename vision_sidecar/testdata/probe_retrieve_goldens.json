@@ -2015,6 +2015,7 @@
    "tarot",
    "tcm"
   ],
+  "available_error": null,
   "known_domains": [
    "astrology",
    "chemistry",
@@ -2024,6 +2025,7 @@
    "tarot",
    "tcm"
   ],
+  "listing_errors": [],
   "maps": [
    {
     "name": "/lab-assets/rag/res/symbol_maps/astrology.json",

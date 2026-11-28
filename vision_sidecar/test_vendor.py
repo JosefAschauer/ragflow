@@ -148,8 +148,9 @@ class VendorTests(unittest.TestCase):
     # 7639b5cf2's hunks, rc247_lab_port_20261126/plan.md) joins it and records vision_rag.py (the fork blob also
     # carries c4ac83413, held at base with its test). RC-269 (fork b92b6e154's hunks, vendor_1128_20261128/plan.md
     # unit B) joins the task_executor.py and vision_rag.py records.
-    # RC-135 (inv-234) is no lab change since format 2: symbol_lexicon.py and its test are plain entries at the
-    # fork commit 20f1a44f6 (PER_FILE_COMMITS); the stopgap record of bbecac5b5 is superseded by the migration.
+    # RC-135 (inv-234) is no lab change since format 2: symbol_lexicon.py (at 317a1ee02 since R-10, unit C) and its
+    # test (at 20f1a44f6) are plain entries (PER_FILE_COMMITS); the stopgap record of bbecac5b5 is superseded by the
+    # migration.
     LAB_CHANGES = {
         "api/apps/services/dataset_api_service.py": (
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119", "RC-239", "RC-247"]),
@@ -180,8 +181,6 @@ class VendorTests(unittest.TestCase):
     }
     # Entries vendored from a fork commit after the base (design §2): path -> (commit, sha256 of that commit's blob).
     PER_FILE_COMMITS = {
-        "rag/utils/symbol_lexicon.py": (
-            RC135_COMMIT, "9d82d00fd61703025c30c5067db3c8af7bb4cb0a4c4655ed56b477fbc721eb0f"),
         "test/unit_test/rag/utils/test_symbol_lexicon.py": (
             RC135_COMMIT, "133c4a61e11d624721766ca8e35d0253b3f12187abc84750eff80cf64ef66544"),
         "api/db/services/citation_attribution.py": (
@@ -337,12 +336,8 @@ class VendorTests(unittest.TestCase):
             RC232A_COMMIT, "a5348d9e0b8969db3c49934e2bbe639f2c4c8ba48d5f2879af7456bb0c584dab"),
         "test/unit_test/api/db/services/test_rc230_revision_stream.py": (
             RC230_COMMIT, "2560e27b876116b02d11f24342cdb20f95d4effdd0e9c4811087472f35b9d924"),
-        "api/apps/restful_apis/coverage_api.py": (
-            RC233_COMMIT, "c9bcb2359823166c762ef72ba69a1607f5922d2f71ea230106e9a7ad11f404dc"),
         "rag/utils/corpus_coverage.py": (
             RC233_COMMIT, "8b31bab5f466ebf072516007f563d2dca6781351ae48d0f929d26b475763496d"),
-        "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": (
-            RC233_COMMIT, "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"),
         "test/unit_test/api/apps/services/test_dataset_api_service.py": (
             RC247_COMMIT, "f44fda138d9a7603ac50063621b4fce7d3617fb859ea62a3c08057cd5a201fb7"),
         "api/db/services/vision_toggles.py": (
@@ -430,6 +425,15 @@ class VendorTests(unittest.TestCase):
             VENDOR1128_COMMIT, "9eed48d7427f163eda1ca7c0dde95d72c4a3d4327470d3f3cadc5603655e9338"),
         "test/unit_test/rag/svr/test_rc269_dataset_defaulted_keys.py": (
             VENDOR1128_COMMIT, "c26a553e15623783b4538810762ebfa509909b61dc0ee2561ed73ab93e999930"),
+        # unit C (R-10, fork fc9848db9): a symbol-map location that cannot be listed is a failed read, not "no map"
+        "api/apps/restful_apis/coverage_api.py": (
+            VENDOR1128_COMMIT, "4da5d7eca7017271c32b6b7790eaf780a61d557518e71699d119240324f4e1fe"),
+        "rag/utils/symbol_lexicon.py": (
+            VENDOR1128_COMMIT, "e0ab9ea6bfbdeca5811e5c62027ac93203cccbc0aebc21f8416c41f55bde1445"),
+        "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": (
+            VENDOR1128_COMMIT, "e2d530bd0fb63b621e04fe9232ef5f8db2328b953d70f893160d5b7d6c00b00d"),
+        "test/unit_test/rag/utils/test_symbol_map_listing_r10.py": (
+            VENDOR1128_COMMIT, "a467aa75ffd241c6256f59cdc9ffa34f1cd0a053b8ece08e33e66b073a527b36"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

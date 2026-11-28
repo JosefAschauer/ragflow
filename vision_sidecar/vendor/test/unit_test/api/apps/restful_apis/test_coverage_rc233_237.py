@@ -170,7 +170,7 @@ def _kb(dataset_id="kb-1", tenant_id="t-1", *, parser_config=None, status=Status
     )
 
 
-def _known_symbol_domains(values):
+def _known_symbol_domains(values, lexicon=None):
     out = set()
     if isinstance(values, str):
         values = [values]
@@ -211,7 +211,12 @@ def env(monkeypatch):
     _stub(monkeypatch, "api.apps.restful_apis.chunk_api", _resolve_kb_embedding_model_config=lambda kb: {})
     _stub(monkeypatch, "api.db.services.llm_service", LLMBundle=object)
     _stub(monkeypatch, "rag.app.tag", label_question=None)
-    _stub(monkeypatch, "api.db.services.vision_pipeline", known_symbol_domains=_known_symbol_domains)
+    _stub(
+        monkeypatch,
+        "api.db.services.vision_pipeline",
+        known_symbol_domains=_known_symbol_domains,
+        get_symbol_lexicon=lambda: SimpleNamespace(known_domains=set(KNOWN), listing_errors=[]),
+    )
     spec = importlib.util.spec_from_file_location("coverage_api_rc233", SOURCE)
     cov = importlib.util.module_from_spec(spec)
     cov.manager = _PassthroughManager()
@@ -831,7 +836,7 @@ def test_p_sf5_an_unawaited_failure_is_retrieved_and_never_evicts_a_newer_flight
 @pytest.fixture
 def real_vp(monkeypatch):
     vp = _REAL_VP
-    monkeypatch.setattr(vp, "get_symbol_lexicon", lambda: SimpleNamespace(known_domains=set(KNOWN)))
+    monkeypatch.setattr(vp, "get_symbol_lexicon", lambda: SimpleNamespace(known_domains=set(KNOWN), listing_errors=[]))
     return vp
 
 
@@ -904,3 +909,105 @@ def test_p_u2_zero_candidate_text_is_exact():
     from rag.utils.corpus_coverage import select_symbol_map
 
     assert select_symbol_map(None, dict(MAPS)) == (None, ZERO_REASON)
+
+
+# ---------------------------------------------------------------- R-10 (residual of invariant 254)
+
+
+def _real_listing(env, monkeypatch, directory):
+    """The route's real ``_available_symbol_maps`` (the env fixture replaces it), reading only ``directory``."""
+    spec = importlib.util.spec_from_file_location("coverage_api_r10", SOURCE)
+    fresh = importlib.util.module_from_spec(spec)
+    fresh.manager = _PassthroughManager()
+    spec.loader.exec_module(fresh)
+    monkeypatch.setattr(fresh, "_symbol_map_dirs", lambda: [directory])
+    monkeypatch.setattr(env.cov, "_available_symbol_maps", fresh._available_symbol_maps)
+    return fresh._available_symbol_maps
+
+
+def _unreadable(monkeypatch, directory):
+    real = os.scandir
+
+    def _scandir(path="."):
+        if Path(path) == directory:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", _scandir)
+
+
+def test_r10_unreadable_map_directory_is_a_failed_read_not_the_zero_advice(env, monkeypatch, tmp_path):
+    env.store.rows["kb-1"] = _kb(parser_config={"symbol_domain": "tcm"})
+    (tmp_path / "tcm.json").write_text("{}")
+    listing = _real_listing(env, monkeypatch, tmp_path)
+    assert listing() == {"tcm": tmp_path / "tcm.json"}
+    assert _run(_get(env))["data"] == {"status": "none", "symbol_map": "tcm"}
+
+    _unreadable(monkeypatch, tmp_path)
+    with pytest.raises(PermissionError):
+        listing()
+    assert _run(_get(env))["data"] == {"status": "none", "auto_error": READ_FAILURE, "auto_ready": False}
+    assert _run(_post(env)) == {"code": 102, "message": READ_FAILURE}
+    assert _run(_post(env, "tcm"))["code"] == 100
+
+
+def test_r10_configured_symlink_loop_is_a_failed_read(env, monkeypatch, tmp_path):
+    """Sol code r1: ``Path.is_dir`` is False for a symlink loop, which dropped the configured directory as absent."""
+    env.store.rows["kb-1"] = _kb(parser_config={"symbol_domain": "tcm"})
+    spec = importlib.util.spec_from_file_location("coverage_api_r10_dirs", SOURCE)
+    fresh = importlib.util.module_from_spec(spec)
+    fresh.manager = _PassthroughManager()
+    spec.loader.exec_module(fresh)
+    monkeypatch.setattr(fresh, "get_project_base_directory", lambda: str(tmp_path / "repo"))
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    monkeypatch.setenv("RAGFLOW_SYMBOL_MAP_PATHS", str(loop))
+    assert loop in fresh._symbol_map_dirs()
+    monkeypatch.setattr(env.cov, "_available_symbol_maps", fresh._available_symbol_maps)
+    assert _run(_get(env))["data"] == {"status": "none", "auto_error": READ_FAILURE, "auto_ready": False}
+
+    # A configured map file (not a directory) is skipped by this route, as before.
+    (tmp_path / "one.json").write_text("{}")
+    monkeypatch.setenv("RAGFLOW_SYMBOL_MAP_PATHS", str(tmp_path / "one.json"))
+    assert "one" not in fresh._available_symbol_maps()
+
+    # Sol code r2: a configured directory that is gone, or a path under a file, is a failed listing (only the
+    # built-in locations may be absent).
+    for broken in (tmp_path / "gone", tmp_path / "one.json" / "maps"):
+        monkeypatch.setenv("RAGFLOW_SYMBOL_MAP_PATHS", str(broken))
+        with pytest.raises(OSError):
+            fresh._available_symbol_maps()
+        assert _run(_get(env))["data"] == {"status": "none", "auto_error": READ_FAILURE, "auto_ready": False}
+
+
+def test_r10_missing_map_directory_has_no_maps(env, monkeypatch, tmp_path):
+    env.store.rows["kb-1"] = _kb(parser_config={"symbol_domain": "tcm"})
+    _real_listing(env, monkeypatch, tmp_path / "absent")
+    assert _run(_get(env))["data"] == {"status": "none", "auto_error": env.cov.select_symbol_map(None, {})[1]}
+
+
+def test_r10_lexicon_listing_failure_is_a_failed_read_not_the_zero_advice(env, monkeypatch):
+    """The domain lookup's own map listing (symbol_lexicon) failed: its domains are unknown, not absent."""
+    env.store.rows["kb-1"] = _kb(parser_config={"symbol_domain": "tcm"})
+    vp = sys.modules["api.db.services.vision_pipeline"]
+    broken = SimpleNamespace(known_domains=set(), listing_errors=["/maps: [Errno 13] Permission denied"])
+    monkeypatch.setattr(vp, "get_symbol_lexicon", lambda: broken)
+    assert _run(_get(env))["data"] == {"status": "none", "auto_error": READ_FAILURE, "auto_ready": False}
+    assert _run(_post(env)) == {"code": 102, "message": READ_FAILURE}
+
+
+def test_r10_both_domain_lookups_read_the_checked_lexicon(env, monkeypatch):
+    env.store.rows["kb-1"] = _kb(parser_config={})
+    env.store.metas["kb-1"] = {"domain": {"music": ["d"]}}
+    vp = sys.modules["api.db.services.vision_pipeline"]
+    checked = SimpleNamespace(known_domains=set(KNOWN), listing_errors=[])
+    seen = []
+
+    def _known(values, lexicon=None):
+        seen.append(lexicon)
+        return _known_symbol_domains(values)
+
+    monkeypatch.setattr(vp, "get_symbol_lexicon", lambda: checked)
+    monkeypatch.setattr(vp, "known_symbol_domains", _known)
+    assert _run(_get(env))["data"] == {"status": "none", "symbol_map": "music"}
+    assert seen == [checked, checked]

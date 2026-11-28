@@ -521,6 +521,11 @@ func (r *Runner) coverage(k jobKey, j *job) (*pyvalue.Dict, string) {
 	if o.failed != nil {
 		return nil, unavailablePrefix + o.failed.code
 	}
+	if plan.ReadError != nil {
+		// R-10: the worker could not list the map names; a failed read is
+		// never "Unknown symbol_map".
+		return nil, *plan.ReadError
+	}
 	if plan.Unknown {
 		return nil, "Unknown symbol_map '" + k.key + "'."
 	}

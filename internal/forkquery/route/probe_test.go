@@ -471,7 +471,7 @@ func TestCoveragePlanRefusesALoneSurrogate(t *testing.T) {
 // The probe answers are decoded strictly; failures carry their class.
 func TestProbeAnswers(t *testing.T) {
 	caller := &fakeCaller{answer: okAnswer("maps", `{"maps":[{"name":"/m/tcm.json","sha256":"ab"},{"name":"/m/x.json","sha256":null}],`+
-		`"available":["tcm","x"],"known_domains":["tcm"]}`)}
+		`"available":["tcm","x"],"available_error":null,"known_domains":["tcm"],"listing_errors":[]}`)}
 	p := &Probe{Pool: caller}
 	maps, err := p.SymbolMaps(context.Background())
 	if err != nil || len(maps.Maps) != 2 || maps.Maps[1].SHA256 != nil || !reflect.DeepEqual(maps.KnownDomains, []string{"tcm"}) {
@@ -528,7 +528,7 @@ func TestProbeAnswers(t *testing.T) {
 func TestCheckProbeResult(t *testing.T) {
 	for _, ok := range []string{
 		`{"type":"result","request_id":"r","ok":true,"ranks":{"total":0,"chunks":[]},"rerank_fallback":[]}`,
-		`{"type":"result","request_id":"r","ok":true,"rerank_fallback":[],"maps":{"maps":[],"available":[],"known_domains":[]}}`,
+		`{"type":"result","request_id":"r","ok":true,"rerank_fallback":[],"maps":{"maps":[],"available":[],"available_error":null,"known_domains":[],"listing_errors":[]}}`,
 		`{"type":"result","request_id":"r","ok":true,"rerank_fallback":[],"plan":{"unknown":true}}`,
 		`{"type":"result","request_id":"r","ok":true,"rerank_fallback":[],"ground":{"rank":0,"term":"","branch":""}}`,
 		`{"type":"result","request_id":"r","ok":true,"rerank_fallback":[],"score":{"question":"q"}}`,

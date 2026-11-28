@@ -885,9 +885,9 @@
       "sha256": "27738cd5bb8d506e53103637ede64ce269de587c5810f671381647d8b25d9966"
     },
     "api/apps/restful_apis/coverage_api.py": {
-      "bytes": 20589,
-      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
-      "sha256": "c9bcb2359823166c762ef72ba69a1607f5922d2f71ea230106e9a7ad11f404dc"
+      "bytes": 21690,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "4da5d7eca7017271c32b6b7790eaf780a61d557518e71699d119240324f4e1fe"
     },
     "api/apps/restful_apis/dataset_api.py": {
       "bytes": 61244,
@@ -4148,9 +4148,9 @@
       "sha256": "f031610d3828755e8a71e1c8cfdbf4304ef6d5beeb50ab1215f1e4288c3d0179"
     },
     "rag/utils/symbol_lexicon.py": {
-      "bytes": 57982,
-      "commit": "20f1a44f6ec4763abce955b5fe8349f37ab953a8",
-      "sha256": "9d82d00fd61703025c30c5067db3c8af7bb4cb0a4c4655ed56b477fbc721eb0f"
+      "bytes": 59989,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "e0ab9ea6bfbdeca5811e5c62027ac93203cccbc0aebc21f8416c41f55bde1445"
     },
     "rag/utils/symbol_recognizer.py": {
       "bytes": 15206,
@@ -4612,9 +4612,9 @@
       "sha256": "f166aad60dcf2a4ca9056258661ffacdf4a447c4a3f27bdd500fca9c45ca6f56"
     },
     "test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py": {
-      "bytes": 35434,
-      "commit": "1a9bd566059e693e39d30039947715589cc2b506",
-      "sha256": "bf53044addf019d735a2e59f34823ae3c181f2b48dc2ae8fa0d1f5c0ed8b6d05"
+      "bytes": 40651,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "e2d530bd0fb63b621e04fe9232ef5f8db2328b953d70f893160d5b7d6c00b00d"
     },
     "test/unit_test/api/apps/restful_apis/test_coverage_symbol_maps.py": {
       "bytes": 6594,
@@ -7292,6 +7292,11 @@
       "bytes": 40944,
       "commit": "20f1a44f6ec4763abce955b5fe8349f37ab953a8",
       "sha256": "133c4a61e11d624721766ca8e35d0253b3f12187abc84750eff80cf64ef66544"
+    },
+    "test/unit_test/rag/utils/test_symbol_map_listing_r10.py": {
+      "bytes": 5400,
+      "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+      "sha256": "a467aa75ffd241c6256f59cdc9ffa34f1cd0a053b8ece08e33e66b073a527b36"
     },
     "test/unit_test/rag/utils/test_tavily_conn.py": {
       "bytes": 2825,

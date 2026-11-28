@@ -6,9 +6,10 @@ read gateway. A probe worker is a query worker (canonical_query.Worker) with:
 - `retrieve` frames that carry one more required key, `legs`: the fork evaluation's symbol legs
   (`_expand_query_with_symbols` and Dealer's `symbol_domains` alias leg iff `symbol_domains` is a list) and whether
   `retrieval_by_children` runs (the jobs' `_retrieve` never applies it);
-- four pure frames, which read no store: `symbol_maps` (the admitted map files, the fork's map names, the lexicon's
-  known domains), `coverage_plan` (a map's probes and vocabulary gaps), `ground` (`ground_rank`) and `score`
-  (`_score_retrieval` over `_chunk_docs`).
+- four pure frames, which read no store: `symbol_maps` (the admitted map files, the fork's map names or the error
+  of their listing, the lexicon's known domains and listing errors), `coverage_plan` (a map's probes and vocabulary
+  gaps, or the error of the map-name listing), `ground` (`ground_rank`) and `score` (`_score_retrieval` over
+  `_chunk_docs`).
 Isolation is query mode's plus answer mode's read-only operator symbol maps (canonical_bootstrap PROBE_MODE). Query
 mode itself is unchanged: it refuses a `retrieve` frame with `legs` by its exact key check and the pure frames as
 `frame_type`.
@@ -60,28 +61,50 @@ def read_probe_request(frame, allow):
 
 
 # ---------------------------------------------------------------- pure frames
-def read_symbol_maps(lexicon_module, copy):
-    """The `symbol_maps` answer: the loader's map files in its order (path, sha256 of the bytes, null when the file
-    does not read), the fork's map names (`_available_symbol_maps`, later dir wins), and the lexicon's
-    `known_domains` (the stems of the maps that parsed)."""
+def read_lexicon(lexicon_module):
+    """The lexicon part of the `symbol_maps` answer, read once per worker as the fork's `lru_cache`d lexicon: the
+    loader's map files in its order (path, sha256 of the bytes, null when the file does not read), the lexicon's
+    `known_domains` (the stems of the maps that parsed) and its `listing_errors` (the map locations whose listing
+    failed, R-10)."""
+    lexicon = lexicon_module.get_symbol_lexicon()
+    paths, _errors = lexicon_module._iter_symbol_map_paths()
     maps = []
-    for path in lexicon_module._iter_symbol_map_paths():
+    for path in paths:
         try:
             digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
         except OSError:
             digest = None
         maps.append({"name": str(path), "sha256": digest})
-    return {"maps": maps, "available": sorted(copy._available_symbol_maps()),
-            "known_domains": sorted(lexicon_module.get_symbol_lexicon().known_domains)}
+    return {"maps": maps, "known_domains": sorted(lexicon.known_domains), "listing_errors": list(lexicon.listing_errors)}
 
 
-def coverage_plan(frame, available, corpus_coverage):
+def list_available(copy):
+    """The fork's map names (`_available_symbol_maps`, later dir wins), re-listed per request as the fork's routes
+    do: (name -> path, None), or (None, repr of the exception) when the listing raised (R-10)."""
+    try:
+        return copy._available_symbol_maps(), None
+    except Exception as exc:
+        return None, repr(exc)
+
+
+def symbol_maps(lexicon, copy):
+    """The `symbol_maps` answer: the worker's lexicon part and this request's map names, `available` empty and
+    `available_error` the exception's repr when the listing raised, else null."""
+    available, error = list_available(copy)
+    return dict(lexicon, available=sorted(available or ()), available_error=error)
+
+
+def coverage_plan(frame, copy, corpus_coverage):
     """`coverage_plan {symbol_map}`: the map's probes and vocabulary gaps as the coverage job loads them
-    (coverage_api._run_coverage_job), or {"unknown": true} when no file carries the name."""
+    (coverage_api._run_coverage_job), {"unknown": true} when no file carries the name, or {"read_error": repr}
+    when this request's listing raised (R-10: a failed read is never "Unknown symbol_map")."""
     fields(frame, ("type", "request_id", "symbol_map"))
     name = frame["symbol_map"]
     if not isinstance(name, str):
         raise BoundaryError("symbol_map")
+    available, error = list_available(copy)
+    if available is None:
+        return {"read_error": error}
     path = available.get(name)
     if path is None:
         return {"unknown": True}
@@ -140,15 +163,16 @@ def load_probe_modules():
 
 
 class ProbeWorker(cq.Worker):
-    """A query worker for the jobs: `retrieve` with legs and the pure frames. The map files, the fork's map names
-    and the lexicon are read once at start (a probe worker's admitted reads are fixed for its life, as answer
-    mode's)."""
+    """A query worker for the jobs: `retrieve` with legs and the pure frames. The map files and the lexicon are
+    read once at start (a probe worker's admitted reads are fixed for its life, as answer mode's). One exception
+    (R-10, as the fork's routes): the map names are re-listed by every `symbol_maps` and `coverage_plan` frame, so a
+    directory that cannot be listed at start never stops the worker and one that recovers is seen by the next
+    frame."""
 
     def __init__(self, start):
         super().__init__(start)
         self.probe = load_probe_modules()
-        self.available = self.probe["copy"]._available_symbol_maps()
-        self.maps = read_symbol_maps(self.probe["symbol_lexicon"], self.probe["copy"])
+        self.lexicon = read_lexicon(self.probe["symbol_lexicon"])
 
     async def retrieve_legs(self, request, legs):
         """evaluation_api._retrieve / coverage_api._retrieve over the route's frame: the question expanded and the
@@ -164,9 +188,9 @@ class ProbeWorker(cq.Worker):
     def pure(self, kind, frame):
         if kind == "symbol_maps":
             fields(frame, ("type", "request_id"))
-            return "maps", self.maps
+            return "maps", symbol_maps(self.lexicon, self.probe["copy"])
         if kind == "coverage_plan":
-            return "plan", coverage_plan(frame, self.available, self.probe["corpus_coverage"])
+            return "plan", coverage_plan(frame, self.probe["copy"], self.probe["corpus_coverage"])
         if kind == "ground":
             return "ground", ground(frame, self.probe["corpus_coverage"])
         return "score", score(frame, self.probe["copy"])
