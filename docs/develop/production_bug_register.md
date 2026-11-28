@@ -2665,7 +2665,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `rc126_g3_upload_rename_20261128.md`): `FileService.dataset_folder` resolves or creates the dataset folder under
       the KB row lock, all upload paths use it, and a deleted dataset gets no folder (this also closes the
       folder-recreation half of RC-172 G-4). **DEPLOYED 2026-11-28** (batch 2).
-  - Lab: open (D16 follow-up, not part of the merge).
+  - Lab: fixed by `e75cdd144` (F-R, 2026-11-17: `updateForkDatasetPass` renames the folder through upstream's
+    `renameDatasetFolder` in the update's transaction; rebase L56), in the deployed line by ancestry. Pins completed
+    2026-11-27/28 on `lab/rc126-fix` (`20fdcf86b`, `cec7400a8`; merged `0f2c6f9c5`): R9-R13 (vision second pass,
+    embedding re-run, refusal before the vision steps, rollback), MySQL rename-upload-delete (I1, case-only I2), the
+    fork-route link race (three runs, all "link victim"; the rename-victim arm is unexercised). sol r1 SHIP WITH FIXES
+    folded. 0 orphaned `.knowledgebase` folders in the lab data (checked 2026-11-27). Residual: the owner-only refusal
+    after a written rename is not pinned.
 - **RC-127 (ragflow_p1 slice S-B B2b-1 design review, Codex sol F2, 2026-11-08; fork; pre-existing; code reading):** the
   Stage-2 merge splits evidence at an `[Evidence N, …]` literal anywhere in a block body. `_merge_grounded_parts`
   (`api/db/services/vision_pipeline.py`, through `_collect_indexed_blocks` since B2b-1) slices each grounded part at
@@ -2681,7 +2687,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     plus a keyed merge of the stored-text fallback; **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). The
     sibling unanchored evidence-header readers stay open as RC-295 (prod gate blocks 190 and 254 held stale signature
     literals from this fix and from R-10; fixed in the fork at `166e6f57d` and `6d2e529ec`, update any lab mirror of
-    those gate lines the same way). Lab: check its Go merge for the same unanchored split.
+    those gate lines the same way). Lab (2026-11-28): no Go equivalent (no Go code parses or writes `[Evidence N, …]`
+    headers). The vendored sidecar copy still has the defect, reproduced on `_merge_grounded_parts`
+    (`vision_sidecar/vendor/api/db/services/vision_pipeline.py:5156/5322`, via `dialog_service.py:2834-2842`); it closes
+    with a re-vendor of `vision_pipeline.py` and `dialog_service.py` at fork `32e0cbfe3` (invariant 271; vendor them
+    together with RC-265's `think_log.py`). Open in the lab until that re-vendor. The sibling readers (RC-295) are
+    vendored only.
 - **RC-128 (lab P5 run 2 parse tail, 2026-11-09; upstream code in the fork; pre-existing; measured in the lab image,
   same line in production):** DeepDOC drops the text layer of a mostly-English PDF and OCRs every text box.
   `deepdoc/parser/pdf_parser.py:1722` (production and the vendored lab copy, identical; upstream since 2025-03)
@@ -2743,6 +2754,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   ("hello" + "world" → "helloworld"). Affects the OCR path (recognised box text carries no trailing space) and,
   since RC-128, text-layer boxes. Fix direction: join with a space unless both sides are CJK. Not fixed in the lab or
   the fork.
+  - Lab (2026-11-28): open. A character rule at the join was implemented in the Go port (`567f32054`) and reverted
+    (`8288b0697`, branch `lab/rc129-fix`, not merged: net tree unchanged) after the fork showed such a rule spaces
+    real mid-token splits (`(1+2)` → `(1 2)`). Go `TextMerge` and the vendored `_text_merge` stay plain concatenation.
+    A Go measured-gap rule needs its own measurement (detect-box vs char-extent geometry; no harness). Go hazard for
+    any future join rule: `Dehyphenate` (`lineBreakHyphenRE`) would turn "self-" + " " + "contained" into
+    "selfcontained". New Go root candidate: RC-329.
   - Production status (2026-11-28): the measured-gap join rule is **BLOCKED by data** (fork `f40b69876`, prod record
     `rc129_measured_gap_20261128.md`; the work is kept in a stash on the prod side), so RC-129 itself stays open. The
     root candidate found on the way was fixed instead as RC-285 (`11db0f569`, invariant 286, deployed 2026-11-28).
@@ -2760,7 +2777,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   prior scores (mark only, O-s) so it does not widen this. Production status: **FIXED in the fork 2026-11-27** at
   `d2cc87e96` (invariant 265): an unscored chunk weighs `min(mean(scored), max(scored))`, equal weights only when none
   is scored; 34 tests passed. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). Prod reach none
-  (`CHUNK_FEEDBACK_ENABLED` unset). Lab: not fixed.
+  (`CHUNK_FEEDBACK_ENABLED` unset). Lab: Go `allocateFeedbackDeltas` (`internal/service/chat_session.go`, route
+    `PUT …/messages/:msg_id/feedback`) had the same `signal = 1` shape; fixed 2026-11-28 on `lab/rc127-fix`
+    (`cf6fafd08`) with the fork's rule; pins `TestAllocateFeedbackDeltas_RelevanceShapes`, 8 mutants killed; sol review
+    pending at the time of writing. The vendored `chunk_feedback_service.py` keeps the old rule until re-vendored at
+    `d2cc87e96`.
 - **RC-132..RC-136 (fork answer review, 2026-11-12; operator test turns on TCM Test dialog `844279ca`; fork code;
   pre-existing):** answers got broader and showed formatting and annotation defects. Design and fix plan: fork
   `docs/develop/rfc_answer_scope_and_postprocessing.md` (invariant 234). Every defect was reproduced offline, with no
@@ -3798,9 +3819,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-174 (lab: Dify retrieval answers a mixed fork and upstream dataset selection with HTTP 500; found by the unit 7
   design 2026-11-17, by reading; not run):** `dify_retrieval_handler.go:274`. Fix direction: refuse a mixed selection
   by name, with a 4xx, as the other routes do (unit 7 Q9 keeps mixed selections refused).
+  - Lab: fixed 2026-11-27/28, merged `f9017b637` (branch `lab/rc174-fix`: `fa1b4272f`, `dec63a8f5`, `9e78a9e32`); not yet
+    deployed (see the ledger). The Dify route answers a mixed classification 400 / `CodeDataError` with
+    `dao.ErrForkMixedRetrieval`, and `dao.ErrForkRetrieval` (fork dataset, query workers off, also from the adapter)
+    400 instead of 500. Pins in `internal/handler/dify_retrieval_fork_test.go`. Production: not applicable (Go path).
 - **RC-175 (lab: dialog and search-app saves accept a mixed fork and upstream dataset set and fail only at question time;
   found by the unit 7 design 2026-11-17, by reading):** Fix direction: validate the dataset kinds when saving, using
   the same rule as the question-time refusal. It becomes reachable only once unit 7 lets upstream datasets exist.
+  - Lab: fixed 2026-11-27/28 with RC-174 (merged `f9017b637`); not yet deployed. `forkprofile.RefuseMixed` refuses a
+    mixed set on chat create, PUT and PATCH and on the search-app update, after the per-dataset access checks and
+    only for submitted ids; a stored mixed set stays editable and still fails at question time. The search-app update
+    now checks `OperationUse` on every submitted id (an unknown id is refused like an inaccessible one, one answer),
+    normalises checker errors as the chat validators do, and stores the ids trimmed (the shared Ask route's exact-id
+    lookup failed on untrimmed ids). The web list rename (`web/src/pages/next-searches/hooks.ts`) sends an empty
+    `search_config`, so a stale dataset id cannot refuse a rename. Pins `internal/handler/fork_mixed_save_test.go`; 16
+    mutants killed. Reviews: sol r1 SHIP WITH FIXES (folded), r2 SHIP WITH FIXES (both fixed by the main session, cap
+    reached). Residual: the save refusal is named `fork_profile_mixed`, question time `fork_profile` /
+    `dataset_id_spelling`; a single id matching only under collation says "cannot mix".
 - **RC-176 (fork: every file commit that contains a delete fails with AttributeError; ragflow_p1 session's fork RC-153/164 enumeration (`ragflow_p1/docs/develop/audits/rc153_fork_20261117/enumeration.md`, at `7d4af3d86`, 2026-11-17; not yet reviewed); not fixed):** the
   delete path sets `File.status`, a field the fork's File model does not have. It raises after any earlier puts, so
   those objects are orphaned. Reproduced on a standalone peewee model, not on the real path. The fork's unit test
@@ -3826,6 +3861,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-183 (lab/upstream: the Go tree has no writer of `parser_config.field_map`, so the Go table pipeline gives no
   text-to-SQL on any engine; unit 7 C0, reader `dao/kb.go:483-500`):** a parity gap against the fork's Python table
   chunker. It needs a design.
+  - Lab (2026-11-28): design v2 `docs/develop/audits/rc183_field_map_20261127/design.md` (`98d0210ae`; v1 sol plan
+    review REVISE F1-F10, all resolved in v2; v2 not yet re-reviewed). The gap is wider than the writer: the Go table
+    pipeline stores no row data. Fix = row data + `field_map` merge under the knowledgebase row lock after the index
+    write + carry on every dataset config writer + holder-based reset (DONE/RUNNING table documents, aligned with fork
+    RC-280) in every output remover, behind an explicit text-to-SQL capability (Elasticsearch, Infinity,
+    OceanBase/seekdb). No reach in the deployed lab (qdrant). Not implemented.
 - **RC-184 (lab: engines may disagree on the dense score scale; unit 7 design v3, UNVERIFIED):** Qdrant and OceanBase
   return raw cosine. If Elasticsearch returns `(1+cos)/2` (recalled, not checked), the fixed thresholds (e.g.
   navigation merge 0.80) mean different things per engine. Fix direction: one documented check of Elasticsearch's
@@ -5069,7 +5110,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     accented Latin, Greek or closing punctuation was dropped, so words fused.
   - Production status: **FIXED in the fork 2026-11-28** at `11db0f569` (invariant 286): the rule is now Unicode
     Line_Break ID/SA/CJ (record `rc129c1_text_layer_space_20261128.md`); **DEPLOYED 2026-11-28** (batch 2). RC-129's
-    measured-gap rule stays blocked by data. Lab: not checked (vendored `pdf_parser.py`).
+    measured-gap rule stays blocked by data. Lab (2026-11-28): not affected. The Go port (`LineToTextBox`,
+    `layout/chars_boxes.go:248`) and the vendored RC-128 `_chars_text` (`pdf_parser.py:805-836`) keep every encoded
+    space; probed for Ukrainian, accented Latin, Greek and closing punctuation. Porting invariant 286 into the vendored
+    copy must be reconciled with the RC-128 rewrite (the fork patch targets the old `__ocr` loop); the lab keeps an
+    encoded space after Han, which the fork now drops. Report-only: Go's geometric-gap recovery uses a CJK script check
+    (`pdf.IsCJK` includes Hangul), not Line_Break; `mergeTwoBoxes` (`layout/layout.go:611`) always inserts a space.
 - **RC-286 (fork, pre-existing, Low, candidate: a user delete races a link or upload into the deleted tenant's still-existing dataset, so the document survives under a missing dataset; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: user delete against the link and upload paths (astra F2 on the RC-171/172/152/126/193 commit `8d891d91b`).
   - Production status: open, candidate. Lab: not checked.
@@ -5205,6 +5251,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     in `/home/jo/rf/ragflow_p1/docs/develop/audits/prodbug_round4_20261025/` (read-only for the lab); not yet split
     into entries.
   - Production status: open, candidates. Lab: not checked.
+- **RC-329 (lab Go, pre-existing, Low-Medium, candidate: an encoded space glyph in the gap between two same-line
+  detect boxes is dropped, so `TextMerge` fuses the words; found 2026-11-28 by the lab RC-129 unit):**
+  - Where: `matchCharsToBoxes` skips a char that overlaps no detect box, and `charsOutsideDetectBoxes`
+    (`internal/deepdoc/parser/pdf/parser_ocr.go:367`) skips whitespace chars, so a space in the gap is consumed by
+    neither. Probe: `"рукописної па"` split across two boxes → `["рукописної" "па"]`, uncovered 0; a space inside either
+    box survives.
+  - Fix direction: assign an uncovered space glyph to the adjacent same-line box (restores a space the PDF encodes, so
+    it cannot space a mid-token split); its own unit with pins. Do this before any measured-gap rule (RC-129).
+  - Production status: not applicable (Go-only code). Lab: open, candidate.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
