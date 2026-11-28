@@ -1,0 +1,30 @@
+gate per document: text with all whitespace removed is identical before/after; inserted runs are whitespace
+2da6d50f non-whitespace identical: True | fused runs split: 0 | words 1541 -> 1541
+73315c2e non-whitespace identical: True | fused runs split: 87 | words 4127 -> 4237
+945666b1 non-whitespace identical: True | fused runs split: 8 | words 4107 -> 4118
+989757ea non-whitespace identical: False | fused runs split: 458 | words 18677 -> 19576
+a609de79 non-whitespace identical: True | fused runs split: 0 | words 1951 -> 1951
+ab7cd5ee non-whitespace identical: True | fused runs split: 0 | words 10099 -> 10099
+ffd71d1b non-whitespace identical: True | fused runs split: 6 | words 36634 -> 36641
+
+samples (before | after):
+73315c2e | Советадиректоров председательРеспубликанского школискусств, | Совета директоров председатель Республиканского школ искусств,
+73315c2e | могутбытьраспространены | могут быть распространены
+73315c2e | учениковдругих | учеников других
+73315c2e | дополнитькурс | дополнить курс
+73315c2e | впереддля | вперед для
+73315c2e | использоватьколористические возможностиинструмента, | использовать колористические возможности инструмента,
+73315c2e | виду:"Занятия | виду: "Занятия
+73315c2e | видушкола | виду школа
+73315c2e | 5-гокласса | 5-го класса
+73315c2e | занятияпо | занятия по
+73315c2e | 2.Изучение | 2. Изучение
+73315c2e | 3.Ориентировка | 3. Ориентировка
+73315c2e | 4.Определение | 4. Определение
+73315c2e | 5.Длительность | 5. Длительность
+73315c2e | 6.Гамма. | 6. Гамма.
+73315c2e | 1.Игра | 1. Игра
+73315c2e | 2.Подбор | 2. Подбор
+73315c2e | 3.Подбор | 3. Подбор
+73315c2e | 4.Подбор | 4. Подбор
+73315c2e | 5.Игра | 5. Игра

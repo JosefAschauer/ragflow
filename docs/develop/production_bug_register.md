@@ -5166,6 +5166,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`pdf.IsCJK` includes Hangul), not Line_Break; `mergeTwoBoxes` (`layout/layout.go:611`) always inserts a space.
     Lab 2026-11-28: not ported with the `317a1ee02` re-vendor (the patch targets the old `__ocr` loop; porting would
     newly drop the encoded space after Han); deferred to one design with RC-329.
+    **Lab: PORTED and DEPLOYED 2026-11-28** with RC-329 (merge `8f4a5ef6d`): the fork's `_keeps_text_layer_space`
+    verbatim in the vendored `_chars_text` (on a `" "` glyph; the next geometric gap is suppressed after a drop, else
+    the CJK-only geometry guard re-adds a Thai space), and the same rule in Go `LineToTextBox` over a class table
+    generated from the lab image's `regex` 2025.11.3 / Unicode 15.1.0 (56 fork vectors + 6 lab cells, one golden on
+    both sides). The lab's keep-after-Han was incidental and is gone. Divergences kept (recorded): NBSP/tab outside
+    the predicate (the fork appends the glyph itself, the lab one `" "`), Go leading in-box space after a Han
+    neighbour.
 - **RC-286 (fork, pre-existing, Low, candidate: a user delete races a link or upload into the deleted tenant's still-existing dataset, so the document survives under a missing dataset; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: user delete against the link and upload paths (astra F2 on the RC-171/172/152/126/193 commit `8d891d91b`).
   - Production status: open, candidate. Lab: not checked.
@@ -5323,7 +5330,20 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     box survives.
   - Fix direction: assign an uncovered space glyph to the adjacent same-line box (restores a space the PDF encodes, so
     it cannot space a mid-token split); its own unit with pins. Do this before any measured-gap rule (RC-129).
-  - Production status: not applicable (Go-only code). Lab: open, candidate.
+  - Production status: the Go half is not applicable (Go-only code); **the vendored copy has the same defect and
+    worse** (2026-11-28 probe: a gap glyph is dropped by `_assign_chars` and a box-edge glyph by `_chars_text`'s
+    strip, then `_text_merge` concatenates). **Fork checked 2026-11-28 by prod: reaches the fork (source read at
+    `355368306`, not reproduced on a PDF; nothing fixed in prod):** `__ocr` (`pdf_parser.py:836-846`) sends a char
+    with no overlapping detection to `self.lefted_chars`, never read back into box text, so a gap space is dropped;
+    the `" "` branch (`:857`) needs non-empty `b["text"]`, so a leading-edge space is lost (a trailing one is kept);
+    `_text_merge` (`:1046`) concatenates. No fork frequency measurement. Fork fix left to the operator (fits RC-129's
+    measured-gap work).
+  - Lab: **FIXED and DEPLOYED 2026-11-28** in both parsers (merge `8f4a5ef6d`, binary `0d929eb4`, record
+    `audits/rc329_rc285_space_20261128/`, rebase prompt L92): the horizontal merge restores one space iff an encoded
+    whitespace glyph lies between the two boxes' text extents inside the current band and invariant 286 keeps it;
+    Go `Dehyphenate` keeps a hyphen before a merge-restored space. Reparse of the 7 music DeepDOC PDFs: only whitespace
+    changed, 559 fused runs split (`могутбытьраспространены` → `могут быть распространены`). Known gaps (behaviour as
+    before): Go whole-page OCR boxes get no restored space; Go uncovered runs are outside invariant 286.
 - **RC-330 (fork, pre-existing, Low, candidate: `/chat/audio/speech` writes a TTS failure as a JSON frame into the
   HTTP 200 `audio/mpeg` body; found 2026-11-28 by prod's RC-306 sol review F1):**
   - Where: `api/apps/restful_apis/chat_api.py:1563-1568` (fork `1b6c917a6`): `stream_audio` catches any TTS exception
@@ -5371,6 +5391,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (invariant 170, the 2026-07-02 DONE-with-partial-index incident).
   - Production status: open, candidate; prod notes RC-267's strict dataset read at queue time closes it for the
     generation design. Lab: not checked.
+- **RC-343..RC-345 (lab Go and vendored, pre-existing, Low, candidates found by the lab RC-329/RC-285 unit,
+  2026-11-28; record `audits/rc329_rc285_space_20261128/`). Production status: RC-343 and RC-345 not applicable (Go
+  upstream code); RC-344 reaches the fork (below).**
+  - **RC-343:** Go `cleanIntraWordHyphens` (`layout/dehyphen.go`) rejoins a same-line encoded `pre- and post-`
+    inside one text-layer box into `preand post-` (upstream `02b668c1d`, "temporary workaround"); the rule is meant
+    for OCR line-break text. Since RC-329 a merge-restored space is exempt; the in-box encoded case is pinned as today
+    (`TestDehyphenateRestoredSpaces`). Fix direction: physical line-break evidence per box.
+  - **RC-344:** geometric word-space recovery inserts spaces between glyphs of scripts written without word spaces
+    other than CJK (Thai, Lao, Khmer, Myanmar: Line_Break SA): the guards are `_CJK_PATTERN` (vendored
+    `pdf_parser.py`) and `pdf.IsCJK` (Go). Fix direction: the invariant-286 class table as the guard. **Fork checked
+    2026-11-28 by prod: reaches the fork (source read at `355368306`, not reproduced):** `_insert_word_spaces`
+    (`pdf_parser.py:236-260`, called from `__img_ocr` `:1742` before `__ocr` on every page) is guarded only by
+    `_CJK_PATTERN` (`:233`) and appends `" "` to the glyph text (`"x "`), which `__ocr` adds verbatim (`:861`), so
+    `_keeps_text_layer_space` never sees it. The lab's second clause (a dropped encoded space suppresses the next
+    geometric gap) is UNVERIFIED for the fork: its pair test already skips a pair touching a space glyph, so it may
+    matter only when glyph order differs from x-order.
+  - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
+    hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**

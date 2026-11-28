@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-28: RC-329 + RC-285 deployed (Go `0d929eb4`)
+
+Record `audits/rc329_rc285_space_20261128/` (design v3, sol design r1/r2, code r1 SHIP WITH FIXES with disposition,
+reparse evidence), rebase prompt L92 (rewritten). Merge `8f4a5ef6d`.
+
+- RC-285: invariant 286 (fork `11db0f569`, Line_Break ID/SA/CJ) in the vendored `_chars_text` and Go `LineToTextBox`
+  over a generated Unicode class table; one 62-cell golden on both sides. RC-329: the horizontal merge restores one
+  encoded boundary space from glyph evidence; Go `Dehyphenate` keeps a hyphen before a merge-restored space.
+- Gates: Go `./internal/deepdoc/parser/pdf/...` rc=0; full sidecar suite one container per module 42/43 OK,
+  `test_q1e_window` 19 failures = baseline (environmental); `vendor_tool.py verify` true; Py and Go mutants killed
+  (Go M5, M13attach equivalent). UNVERIFIED: Go manual-tier goldens and `TestDehyphenateRealPDF` (fixtures absent).
+- Deploy: api/ingestor/admin `0d929eb4` (LLD 20.1.8), rollback `ragflow_server.pre-rc329-20261128T210926`
+  (`7ffbd6af`); smoke Psychology/music/TCM FAILS=0; logs clean.
+- Reparse: the 7 music DeepDOC PDFs, backups `*_20261128_pre_rc329`, 681 → 681 chunks, 559 fused runs split; gate
+  whitespace-stripped reading order unchanged (one chunk-boundary ordering artefact in 989757ea).
+- Registered: RC-343..RC-345 (lab candidates); prod RC-331..RC-342; prod confirmed by source read at `355368306` that
+  RC-329 and RC-344 reach the fork (not reproduced).
+
 ## 2026-11-28: RC-275 port + RC-281 deployed (web `dist-9bb7ae214`)
 
 Record `audits/rc275_rc281_web_20261128/` (design, sol design r1 + code r1 SHIP WITH FIXES folded, mutants, deploy),

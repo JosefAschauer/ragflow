@@ -4221,11 +4221,28 @@ Record: `audits/vendor_1128_20261128/plan.md` (units A, B, C).
   failure `server_error_response`. Pins `probe_r10_test.go` (K1-K7b), `fork_eval_r10_test.go`, `symbol_maps_test.go`,
   `test_canonical_probe.py` listing cells.
 
-## L92 — RC-285 text-layer space rule not ported (register RC-285, RC-329; 2026-11-28)
+## L92 — The text layer's encoded word space: invariant 286 and the boundary space, one rule in both parsers (register RC-285, RC-329; 2026-11-28)
 
-- The fork's `11db0f569` (Line_Break ID/SA/CJ) targets the `__ocr` loop the lab's RC-128 `_chars_text` replaced; the
-  lab keeps every encoded space (also after Han, which the fork now drops). Reconcile with RC-329 (Go split gap) in
-  its own unit; do not take the fork hunk blind on a rebase.
+Record `audits/rc329_rc285_space_20261128/` (design v3, sol reviews, code review, reparse).
+
+- Vendored `pdf_parser.py`: `_UNSPACED_SCRIPT_CHAR` + `_keeps_text_layer_space` are the fork's `11db0f569` verbatim;
+  `_chars_text` applies them to a `" "` glyph only (other whitespace as RC-128) and suppresses the next geometric gap
+  after a drop; `__ocr` keeps the page's upright whitespace glyph centres (`_space_glyphs`) and each box's
+  `text_x0`/`text_x1`; `_text_merge` (`_boundary_space`) inserts one space iff a glyph centre lies between the two
+  text extents inside the current band (glyph y + `page_cum_height`), no whitespace at the join, and the predicate
+  keeps it; the keys are popped. A fork rebase that rewrites `__ocr` or `_text_merge` must keep all four. Do not take
+  a fork `__ocr` hunk blind: the lab's is the RC-128 rewrite.
+- Go: `layout.KeepsTextLayerSpace` reads `layout/text_layer_space_classes.json`, generated in the lab image by
+  `vision_sidecar/gen_text_layer_space_classes.py` (regex 2025.11.3, unicodedata 15.1.0); a Python or `regex` upgrade
+  fails `test_text_layer_space` until the generator is re-run. `LineToTextBox` (predicate on `" "`, text extent),
+  `AttachLineSpaces` at the end of `processPageBoxes`, `TextMerge` (same separator rule, `RestoredSpaces` offsets),
+  `cleanIntraWordHyphens` (keeps a hyphen before a merge-restored space). An upstream rewrite of these keeps the
+  `doctype.TextBox` fields `TextX0/TextX1/LineSpaces/RestoredSpaces` flowing from `processPageBoxes` to
+  `Dehyphenate`.
+- Shared golden `layout/testdata/text_layer_space_cells.json` (56 fork vectors + 6 lab cells), pinned on both sides
+  with the exact count.
+- Pins: Go `text_layer_space_test.go`, `text_layer_space_merge_test.go`, `dehyphen_inbox_test.go`,
+  `pdf/text_layer_space_page_test.go`; sidecar `test_text_layer_space.py`, `test_rc329_boundary_space.py`.
 
 ## L93 — Chat audio is fed once per flush; the SSE hook buffers undelivered segments (register RC-275, RC-281; 2026-11-28)
 
