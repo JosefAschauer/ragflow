@@ -5348,6 +5348,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     delete refusal (`file_service.py:918-933`), so a refused delete still loses the collection.
   - **RC-336 (SUSPECTED):** a document-level `vision_sparse_*` survives a None dataset key
     (`validation_utils.py:597-598`, `task_executor.py:449-462`).
+- **RC-337..RC-341 (fork, pre-existing, candidates found by prod's RC-267 step-2 writer enumeration, 2026-11-28;
+  source `docs/develop/audits/prodbug_round4_20261025/rc267_step2_enumeration_20261128.md` "New register candidates";
+  prod has changed no code for these). Production status of each: open, candidate. Lab: not checked; prod points at
+  the Go analogues of RC-338/339 (full-config `parser_config` writers `internal/dao/kb.go:491`, `:505`; `document.run`
+  pass-throughs `document_ingest.go:128`, `document_crud.go:128`), not analysed.**
+  - **RC-337:** `run_vision_sidecar` runs the document-wide `cleanup_partial_document_index` from one page task on
+    failure and cancel (`task_executor.py:1770`, `:1779`) while sibling page tasks may still write, which
+    `task_handler.py:229-233` forbids; leftovers go only if every task drains and the final purge succeeds.
+  - **RC-338:** canvas rerun (`canvas_app.py:360`) and agent rerun (`agent_api.py:1320`) write back the whole
+    document dict read earlier, including `run`, so a stale DONE/RUNNING can overwrite the current status.
+  - **RC-339:** the upload refresh of an existing document (`file_service.py:1106`) writes back `doc.to_dict()`
+    including `run`: a lost update against a concurrent parse.
+  - **RC-340 (SUSPECTED dead code):** `queue_per_doc_raptor_task` (`document_service.py:2363`) has no callers
+    (codegraph 0, grep 0).
+  - **RC-341 (dead code):** `KnowledgebaseService.delete_field_map` (`knowledgebase_service.py:445`) has no callers
+    and writes the full config.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
