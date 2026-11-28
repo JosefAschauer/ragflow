@@ -169,3 +169,45 @@ describe('runChatCompletionStream audio within one flush window (RC-249)', () =>
     expect(audios).toEqual([undefined, null]);
   });
 });
+
+// RC-275: each flush that carries audio gets its own flush id, so the player
+// is fed once per flush even when two consecutive flushes carry the same audio.
+describe('runChatCompletionStream audio flush ids (RC-275)', () => {
+  const seqs = () =>
+    mockApplyAnswer.mock.calls.map(([, answer]) => answer.audioSeq);
+
+  it('gives two consecutive flushes with identical audio distinct ids', async () => {
+    const { audios } = await run([
+      { at: 1000, chunk: delta('a', 'aa11') },
+      { at: 2000, chunk: delta('b', 'aa11') },
+      { at: 3000, chunk: final(null) },
+    ]);
+    expect(audios).toEqual(['aa11', 'aa11', null]);
+    const [first, second, third] = seqs();
+    expect(typeof first).toBe('number');
+    expect(second).toBeGreaterThan(first);
+    expect(third).toBeUndefined();
+  });
+
+  it('never stamps a flush without audio', async () => {
+    await run([
+      opener,
+      { at: 1000, chunk: delta('a', null) },
+      { at: 2000, chunk: delta('b', '') },
+      { at: 3000, chunk: final(null) },
+    ]);
+    expect(seqs()).toEqual([undefined, undefined, undefined]);
+    expect(
+      mockApplyAnswer.mock.calls.every(([, answer]) => !('audioSeq' in answer)),
+    ).toBe(true);
+  });
+
+  it('never repeats an id across two streams', async () => {
+    await run([{ at: 1000, chunk: final('aa11') }]);
+    const [firstRun] = seqs();
+    mockApplyAnswer.mockClear();
+    await run([{ at: 1000, chunk: final('aa11') }]);
+    const [secondRun] = seqs();
+    expect(secondRun).toBeGreaterThan(firstRun);
+  });
+});

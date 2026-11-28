@@ -67,10 +67,19 @@ export const useRemoveMessage = (
   return { onRemoveMessage, loading };
 };
 
-export const useSpeech = (content: string, audioBinary?: string) => {
+export const useSpeech = (
+  content: string,
+  audioBinary?: string,
+  audioSeq?: number,
+) => {
   const ref = useRef<HTMLAudioElement>(null);
   const { read } = useSpeechWithSse();
   const player = useRef<SpeechPlayer>();
+  const lastFed = useRef<{
+    audioBinary?: string;
+    audioSeq?: number;
+    fed?: boolean;
+  }>({});
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
 
   const initialize = useCallback(async () => {
@@ -111,8 +120,23 @@ export const useSpeech = (content: string, audioBinary?: string) => {
     }
   }, [setIsPlaying, speech, isPlaying, pause]);
 
+  // Feed on a new audio string, or on a new stream flush id (RC-275): two
+  // consecutive flushes may carry the same string, and each must play. A
+  // message without a flush id (history, other drivers) keeps the
+  // string-change rule, so a hydrated copy that drops the id never replays.
+  // An effect re-run with unchanged values (StrictMode) retries only a feed
+  // that found no player yet, as the unguarded effect did before.
   useEffect(() => {
-    if (audioBinary) {
+    const previous = lastFed.current;
+    const isRerun =
+      audioBinary === previous.audioBinary && audioSeq === previous.audioSeq;
+    const isNewFlush = audioSeq !== undefined && audioSeq !== previous.audioSeq;
+    const isDue = isRerun
+      ? !previous.fed
+      : audioBinary !== previous.audioBinary || isNewFlush;
+    let fed = isRerun ? previous.fed !== false : true;
+    if (audioBinary && isDue) {
+      fed = Boolean(player.current);
       const units = hexStringToUint8Array(audioBinary);
       if (units) {
         try {
@@ -122,7 +146,8 @@ export const useSpeech = (content: string, audioBinary?: string) => {
         }
       }
     }
-  }, [audioBinary]);
+    lastFed.current = { audioBinary, audioSeq, fed };
+  }, [audioBinary, audioSeq]);
 
   useEffect(() => {
     initialize();

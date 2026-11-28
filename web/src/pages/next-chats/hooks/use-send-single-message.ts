@@ -8,7 +8,7 @@ import {
 import { useGetChatSearchParams } from '@/hooks/use-chat-request';
 import { IMessage } from '@/interfaces/database/chat';
 import api from '@/utils/api';
-import { trim } from 'lodash';
+import { omit, trim } from 'lodash';
 import { useCallback, useEffect } from 'react';
 import { useParams } from 'react-router';
 import { v4 as uuid } from 'uuid';
@@ -74,12 +74,14 @@ export function useSendSingleMessage({
         {
           chat_id: chatId,
           ...(omitSessionId ? {} : { session_id: sessionId }),
+          // audioSeq is client-only playback state (RC-275/RC-281); the
+          // backend would receive it as a message key.
           messages: [
             ...(Array.isArray(messages) && messages?.length > 0
               ? messages
               : (derivedMessages ?? [])),
             message,
-          ],
+          ].map((m) => omit(m, 'audioSeq')),
           reasoning: Number(enableThinking),
           internet: enableInternet,
           ...params,

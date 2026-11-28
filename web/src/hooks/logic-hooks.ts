@@ -39,6 +39,7 @@ import {
   ChangeEventHandler,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -290,6 +291,10 @@ function useSetDoneRecord() {
   };
 }
 
+// Every SSE frame that carries audio gets a new id (RC-281, as run-stream's
+// flush id, RC-275). Module-wide, so ids never repeat across streams.
+let sseAudioSeq = 0;
+
 export const useSendMessageWithSse = () => {
   const [answer, setAnswer] = useState<IAnswer>({} as IAnswer);
   const [done, setDone] = useState(true);
@@ -297,6 +302,23 @@ export const useSendMessageWithSse = () => {
     useSetDoneRecord();
   const timer = useRef<any>();
   const sseRef = useRef<AbortController>();
+  // Audio segments not yet committed with answer text (RC-281). React may
+  // batch several frames into one render; each answer therefore carries every
+  // undelivered segment, joined in arrival order, under the newest id.
+  const pendingAudio = useRef<{ seq: number; audio: string }[]>([]);
+
+  // A commit that carries answer text is what every consumer forwards to the
+  // message list (`if (answer.answer) addNewestAnswer(answer)`), so its
+  // segments are delivered. A default-lane render commits and runs layout
+  // effects in one task, so no frame is enqueued between a commit and this drop.
+  useLayoutEffect(() => {
+    const delivered = answer.audioSeq;
+    if (answer.answer && delivered !== undefined) {
+      pendingAudio.current = pendingAudio.current.filter(
+        (segment) => segment.seq > delivered,
+      );
+    }
+  }, [answer]);
 
   const initializeSseRef = useCallback(() => {
     sseRef.current = new AbortController();
@@ -330,6 +352,13 @@ export const useSendMessageWithSse = () => {
       controller?: AbortController,
     ): Promise<{ response: Response; data: ResponseType } | undefined> => {
       initializeSseRef();
+      // A new stream starts clean: no audio, text or pending reset left over
+      // from the previous one.
+      pendingAudio.current = [];
+      if (timer.current) {
+        clearTimeout(timer.current);
+      }
+      setAnswer({} as IAnswer);
       try {
         setDoneValue(body, false);
         const response = await fetch(url, {
@@ -363,9 +392,21 @@ export const useSendMessageWithSse = () => {
                 const val = JSON.parse(value?.data || '');
                 const d = val?.data;
                 if (typeof d !== 'boolean') {
+                  if (d?.audio_binary) {
+                    pendingAudio.current.push({
+                      seq: ++sseAudioSeq,
+                      audio: d.audio_binary,
+                    });
+                  }
+                  // Fixed here, not in the updater, so StrictMode's double
+                  // updater call stays pure.
+                  const segments = pendingAudio.current;
+                  const audio = segments.map((s) => s.audio).join('');
+                  const audioSeq = segments.at(-1)?.seq;
                   setAnswer((prev) => {
                     return {
                       ...d,
+                      ...(audio ? { audio_binary: audio, audioSeq } : {}),
                       answer: mergeAnswerChunk(prev.answer || '', d),
                       conversationId: body?.session_id ?? body?.conversation_id,
                       chatBoxId: body.chatBoxId,

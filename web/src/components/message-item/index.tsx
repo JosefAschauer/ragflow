@@ -140,6 +140,7 @@ const MessageItem = ({
                   prompt={item.prompt}
                   showLikeButton={showLikeButton}
                   audioBinary={item.audio_binary}
+                  audioSeq={item.audioSeq}
                   showLoudspeaker={showLoudspeaker}
                 ></AssistantGroupButton>
               )

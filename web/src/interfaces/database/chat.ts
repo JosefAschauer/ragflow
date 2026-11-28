@@ -149,6 +149,10 @@ export interface Message {
   reference?: IReference;
   id?: string;
   audio_binary?: string;
+  // Client-only id of the stream flush that carried audio_binary (RC-275);
+  // never sent to the backend (the main chat request sends only the question;
+  // use-send-single-message strips it from the multi-chat history).
+  audioSeq?: number;
   data?: any;
   files?: (File | UploadResponseDataType)[];
   chatBoxId?: string;
@@ -206,6 +210,8 @@ export interface IAnswer {
   prompt?: string;
   id?: string;
   audio_binary?: string;
+  // Client-only id of the stream flush that carried audio_binary (RC-275).
+  audioSeq?: number;
   data?: any;
   chatBoxId?: string;
   /** Present when the final response reports token usage. */
