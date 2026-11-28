@@ -1,0 +1,93 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestStreamChatbotTurn_FinalFrameAndPersistenceUseRawStreamText
+--- PASS: TestStreamChatbotTurn_FinalFrameAndPersistenceUseRawStreamText (0.02s)
+=== RUN   TestStreamChatbotTurn_ThinkMarkersPersistedAsTags
+--- PASS: TestStreamChatbotTurn_ThinkMarkersPersistedAsTags (0.02s)
+=== RUN   TestStreamChatbotTurn_SingleShotFinalKeepsText
+--- PASS: TestStreamChatbotTurn_SingleShotFinalKeepsText (0.02s)
+=== RUN   TestStreamChatbotTurn_ErrorKeptOnWireAndNotPersisted
+--- PASS: TestStreamChatbotTurn_ErrorKeptOnWireAndNotPersisted (0.02s)
+=== RUN   TestStreamChatbotTurn_ErrorAfterDeltasKeptOnWire
+--- PASS: TestStreamChatbotTurn_ErrorAfterDeltasKeptOnWire (0.02s)
+=== RUN   TestStreamChatbotTurn_ReasoningFieldForwardedAsStreamText
+--- PASS: TestStreamChatbotTurn_ReasoningFieldForwardedAsStreamText (0.02s)
+=== RUN   TestStreamChatbotTurn_ContextCancellationUnblocksFullChannel
+--- PASS: TestStreamChatbotTurn_ContextCancellationUnblocksFullChannel (0.02s)
+=== RUN   TestStreamChatbotTurn_FramesCarryTheirAudio
+=== RUN   TestStreamChatbotTurn_FramesCarryTheirAudio/final_without_audio
+=== RUN   TestStreamChatbotTurn_FramesCarryTheirAudio/final_with_audio
+--- PASS: TestStreamChatbotTurn_FramesCarryTheirAudio (0.04s)
+    --- PASS: TestStreamChatbotTurn_FramesCarryTheirAudio/final_without_audio (0.02s)
+    --- PASS: TestStreamChatbotTurn_FramesCarryTheirAudio/final_with_audio (0.02s)
+=== RUN   TestSynthesizeTTS_CutsAtFiveHundredCharacters
+--- PASS: TestSynthesizeTTS_CutsAtFiveHundredCharacters (0.00s)
+=== RUN   TestSynthesizeTTS_ReturnsHexString
+    chat_pipeline_test.go:2196: synthesizeTTS = []byte{0x61, 0x75, 0x64, 0x69, 0x6f}, want the hex string "617564696f"
+--- FAIL: TestSynthesizeTTS_ReturnsHexString (0.00s)
+=== RUN   TestSynthesizeTTS_CleansTextBeforeCallingDriver
+=== RUN   TestSynthesizeTTS_CleansTextBeforeCallingDriver/mixed_answer
+=== RUN   TestSynthesizeTTS_CleansTextBeforeCallingDriver/compact_comparison
+=== RUN   TestSynthesizeTTS_CleansTextBeforeCallingDriver/empty
+=== RUN   TestSynthesizeTTS_CleansTextBeforeCallingDriver/cleanup_to_empty
+--- PASS: TestSynthesizeTTS_CleansTextBeforeCallingDriver (0.00s)
+    --- PASS: TestSynthesizeTTS_CleansTextBeforeCallingDriver/mixed_answer (0.00s)
+    --- PASS: TestSynthesizeTTS_CleansTextBeforeCallingDriver/compact_comparison (0.00s)
+    --- PASS: TestSynthesizeTTS_CleansTextBeforeCallingDriver/empty (0.00s)
+    --- PASS: TestSynthesizeTTS_CleansTextBeforeCallingDriver/cleanup_to_empty (0.00s)
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/native/final_without_audio
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003c/think\u003eHello ", "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.1128657, "final": false, "id": "d7e23f405d8c4c2285e4393e1b3e8b4b", "session_id": "session-1", "chat_id": "dialog-1", "end_to_think": true}}
+        
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/native/final_with_audio
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003c/think\u003eHello ", "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.113052, "final": false, "id": "150b4d68950b4fefa6c2dd08c0d4c754", "session_id": "session-1", "chat_id": "dialog-1", "end_to_think": true}}
+        
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/native/error_final
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003c/think\u003eHello ", "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.1132188, "final": false, "id": "62c3e41bfe1545b1bf61e6c9dc1f74a4", "session_id": "session-1", "chat_id": "dialog-1", "end_to_think": true}}
+        
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/final_without_audio
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003cthink\u003ethinking\u003c/think\u003eHello ", "reference": {"chunks": [], "doc_aggs": []}, "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.1133537, "final": false, "id": "03e973cac7cd433a9bed04e2a9238cea", "session_id": "session-1", "chat_id": "dialog-1"}}
+        
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/final_with_audio
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003cthink\u003ethinking\u003c/think\u003eHello ", "reference": {"chunks": [], "doc_aggs": []}, "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.1135297, "final": false, "id": "428e40f7cba745fca3fac20a158dbbc1", "session_id": "session-1", "chat_id": "dialog-1"}}
+        
+=== RUN   TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/error_final
+    chat_session_stream_audio_test.go:227: delta event 2: audio_binary is not the hex string "617564696f" in data:{"code": 0, "message": "success", "data": {"answer": "\u003cthink\u003ethinking\u003c/think\u003eHello ", "reference": {"chunks": [], "doc_aggs": []}, "audio_binary": "YXVkaW8=", "prompt": "", "created_at": 1795796132.1136942, "final": false, "id": "fcebc22e39ae4cc78f35ff55fd71d20a", "session_id": "session-1", "chat_id": "dialog-1"}}
+        
+--- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/native/final_without_audio (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/native/final_with_audio (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/native/error_final (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/final_without_audio (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/final_with_audio (0.00s)
+    --- FAIL: TestChatCompletionsStreamDeltaCarriesItsAudio/legacy/error_final (0.00s)
+FAIL
+FAIL	ragflow/internal/service	0.202s
+FAIL

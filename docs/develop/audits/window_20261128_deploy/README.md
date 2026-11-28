@@ -37,6 +37,29 @@ pins, mutants and reviews; rebase prompt L84-L88.
 - Logs 15 min after start (`logs_*.txt`): 0 `byte drift|traceback|panic`; one `error` key, an info line ("Folder
   bucket kept: history still names objects in it", expected).
 
+## Post-deploy checks (advisor pass)
+
+- MySQL tier on the deployed tree, each package `ok`: `internal/admin` (incl. `user_delete_commit_mysql_integration_test.go`,
+  in RC-193's blast radius), `internal/service/dataset`, `internal/service/document` (RC-126 pins); the script's exit 1
+  is `internal/deepdoc/native` only.
+- Web: the served `/` equals `dist-5fac413c6/index.html` (same entry chunk); `chunk/js/hooks-DpLDTs-s.js` is served
+  (200) and contains `search_config:{}`.
+
+## Evidence kept
+
+- `reviews/`: the reviewers' running findings files (`review_*.md`). The raw Codex transcripts and the reviewers' full
+  hand-back reports stayed in the session scratchpad (not retained); their verdicts and folded findings are in the
+  register entries.
+- `mutants/`: mutant overlay outputs per unit (kill tables in the register entries).
+
+## Process notes
+
+- The register was edited once by a Python script (`5fac413c6`) instead of Edit/Write, against the repository rule;
+  the diff was checked before commit. Later edits used Edit.
+- `9e78a9e32` (RC-175 r2 fixes: checker-error normalisation + the web list-rename hunk) was made by the main session
+  after the review cap and has no further review; the Go part has a pin and a mutant, the web hunk has no Jest test
+  (verified live only).
+
 ## Not exercised live
 
 - RC-276 TTS (no TTS model in the lab), RC-277 failure paths, RC-174 Dify mixed refusal, RC-131 feedback weighting

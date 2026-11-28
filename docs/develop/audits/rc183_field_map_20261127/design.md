@@ -2,7 +2,7 @@
 
 Status: design v2 (Fable, read-only; code read at lab `bb2d5cfbf`, fork RC-280 read at ragflow_p1 `291da421b`,
 `document_service.py:1252-1291`). Supersedes v1 (`b601c3785`, sol plan review REVISE F1-F10, record
-`review_rc183_sol.md` in the 2026-11-27 lab session scratchpad; its findings are restated per decision below). Not
+`audits/window_20261128_deploy/reviews/review_rc183_sol.md`; its findings are restated per decision below). Not
 implemented. Reach in the deployed lab: none (the lab runs the qdrant engine, which refuses text-to-SQL); target =
 upstream datasets on Elasticsearch, Infinity, OceanBase/seekdb.
 

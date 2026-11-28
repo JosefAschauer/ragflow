@@ -1,0 +1,385 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestUpdateForkDatasetRefusesABuiltinEmbedding
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.078ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "bge-m3@Builtin" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "bge-m3@Builtin" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_provider.go:53 [35;1mrecord not found
+[0m[33m[0.063ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_provider` WHERE tenant_id = "tenant-1" AND user_id = "tenant-1" AND LOWER(provider_name) = LOWER("Builtin") ORDER BY `tenant_model_provider`.`id` LIMIT 1
+--- PASS: TestUpdateForkDatasetRefusesABuiltinEmbedding (0.03s)
+=== RUN   TestUpdateForkDatasetResolvesTheInstanceFallback
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.032ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.049ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.028ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/forkquery/route/store.go:222 [35;1mrecord not found
+[0m[33m[0.026ms] [34;1m[rows:0][0m SELECT * FROM `tenant_llm` WHERE id = "jina-embeddings-v4@HuggingFace" ORDER BY `tenant_llm`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model.go:52 [35;1mrecord not found
+[0m[33m[0.024ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model` WHERE id = "jina-embeddings-v4@HuggingFace" LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/tenant_model_instance.go:115 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `tenant_model_instance` WHERE provider_id = "prov-hf" AND instance_name = "default" ORDER BY `tenant_model_instance`.`id` LIMIT 1
+--- PASS: TestUpdateForkDatasetResolvesTheInstanceFallback (0.03s)
+=== RUN   TestUpdateForkDatasetEmbeddingWithoutForkModels
+--- PASS: TestUpdateForkDatasetEmbeddingWithoutForkModels (0.02s)
+=== RUN   TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue
+=== RUN   TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_enrichment_enabled
+=== RUN   TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_enrichment_vlm_model
+=== RUN   TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_heading_prefix_enabled
+--- PASS: TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue (0.08s)
+    --- PASS: TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_enrichment_enabled (0.03s)
+    --- PASS: TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_enrichment_vlm_model (0.03s)
+    --- PASS: TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue/artifact_heading_prefix_enabled (0.03s)
+=== RUN   TestUpdateForkDatasetWithoutAnEnrichmentChangeMarksNothing
+--- PASS: TestUpdateForkDatasetWithoutAnEnrichmentChangeMarksNothing (0.03s)
+=== RUN   TestUpdateForkDatasetTwiceBeforeThePassPlansOnce
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.023ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-1" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+--- PASS: TestUpdateForkDatasetTwiceBeforeThePassPlansOnce (0.03s)
+=== RUN   TestUpdateForkDatasetMarkerPassClearsTheUnreachedDocuments
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.021ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-current" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+
+2026/11/28 08:45:49 [31;1m/src/internal/dao/fork_profile.go:138 [35;1mrecord not found
+[0m[33m[0.021ms] [34;1m[rows:0][0m SELECT * FROM `fork_document_config` WHERE doc_id = "d-inherits" ORDER BY `fork_document_config`.`doc_id` LIMIT 1
+--- PASS: TestUpdateForkDatasetMarkerPassClearsTheUnreachedDocuments (0.03s)
+=== RUN   TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape
+=== RUN   TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_on,_chunks,_recorded_collection
+=== RUN   TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_off,_chunks
+=== RUN   TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_off,_never_vision
+--- PASS: TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape (0.08s)
+    --- PASS: TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_on,_chunks,_recorded_collection (0.03s)
+    --- PASS: TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_off,_chunks (0.03s)
+    --- PASS: TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape/vision_off,_never_vision (0.03s)
+=== RUN   TestUpdateForkDatasetRenamesTheDatasetFolder
+=== RUN   TestUpdateForkDatasetRenamesTheDatasetFolder/R1_folder_present
+=== RUN   TestUpdateForkDatasetRenamesTheDatasetFolder/R2_case_only
+=== RUN   TestUpdateForkDatasetRenamesTheDatasetFolder/R3_no_dataset_folder
+
+2026/11/28 08:45:49 [31;1m/src/internal/service/dataset/update.go:570 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE (tenant_id = "tenant-1" AND parent_id = "kb-root") AND name = "Fork" LIMIT 1
+=== RUN   TestUpdateForkDatasetRenamesTheDatasetFolder/R4_same_name
+--- PASS: TestUpdateForkDatasetRenamesTheDatasetFolder (0.10s)
+    --- PASS: TestUpdateForkDatasetRenamesTheDatasetFolder/R1_folder_present (0.02s)
+    --- PASS: TestUpdateForkDatasetRenamesTheDatasetFolder/R2_case_only (0.02s)
+    --- PASS: TestUpdateForkDatasetRenamesTheDatasetFolder/R3_no_dataset_folder (0.03s)
+    --- PASS: TestUpdateForkDatasetRenamesTheDatasetFolder/R4_same_name (0.02s)
+=== RUN   TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses
+=== RUN   TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R5_name_taken_in_.knowledgebase
+=== RUN   TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R6_lock_conflict
+
+2026/11/28 08:45:49 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:131
+[0m[35m[warn] [0mremoving callback `test:fail-file-update` from /src/internal/service/dataset/fork_rename_folder_test.go:131
+=== RUN   TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R7_folder_update_fails
+
+2026/11/28 08:45:49 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:131
+[0m[35m[warn] [0mremoving callback `test:fail-file-update` from /src/internal/service/dataset/fork_rename_folder_test.go:131
+--- PASS: TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses (0.07s)
+    --- PASS: TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R5_name_taken_in_.knowledgebase (0.02s)
+    --- PASS: TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R6_lock_conflict (0.02s)
+    --- PASS: TestUpdateForkDatasetRenameRollsBackWhenTheFolderRefuses/R7_folder_update_fails (0.02s)
+=== RUN   TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock
+    fork_rename_folder_test.go:171: events [{lock knowledgebase 0xe340996630} {lock knowledgebase 0xe340996630} {update file 0xe340996cf0}]: "update file" outside the update's transaction
+
+2026/11/28 08:45:49 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:162
+[0m[35m[warn] [0mremoving callback `test:record-lock` from /src/internal/service/dataset/fork_rename_folder_test.go:162
+
+2026/11/28 08:45:49 [34;1m/src/internal/service/dataset/fork_rename_folder_test.go:163
+[0m[35m[warn] [0mremoving callback `test:record-update` from /src/internal/service/dataset/fork_rename_folder_test.go:163
+--- FAIL: TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock (0.02s)
+=== RUN   TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses
+=== RUN   TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses/R9_vision_second_pass
+panic: test timed out after 10m0s
+	running tests:
+		TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses (10m0s)
+		TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses/R9_vision_second_pass (10m0s)
+
+goroutine 1172 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2959 +0x34a
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive, 9 minutes]:
+testing.(*T).Run(0xe3406a2488, {0x2fbbe0?, 0xe3403e7aa0?}, 0x3c5d888)
+	/usr/local/go/src/testing/testing.go:2266 +0x4f2
+testing.runTests.func1(0xe3406a2488)
+	/usr/local/go/src/testing/testing.go:2742 +0x37
+testing.tRunner(0xe3406a2488, 0xe3403e7bc8)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+testing.runTests({0x225dfd, 0x7}, {0x2a6ccf, 0x20}, 0xe33f7960a8, {0x9d9e5a0, 0x133, 0x133}, {0xc2bac3a5437c4f42, 0x8bb3a5cc16, ...})
+	/usr/local/go/src/testing/testing.go:2740 +0x510
+testing.(*M).Run(0xe3407ba280)
+	/usr/local/go/src/testing/testing.go:2600 +0x6af
+main.main()
+	_testmain.go:658 +0x9b
+
+goroutine 37 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 38 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 39 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 40 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 41 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 42 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 43 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 44 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 45 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 46 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b73e0)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 47 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 48 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 49 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 50 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 51 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 52 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 53 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 54 [chan receive, 10 minutes]:
+ragflow/internal/utility.(*WorkerPool[...]).worker(0x4b7800)
+	/src/internal/utility/workerpool.go:141 +0xc6
+created by ragflow/internal/utility.(*WorkerPool[...]).start in goroutine 1
+	/src/internal/utility/workerpool.go:128 +0x2b
+
+goroutine 1377 [chan receive, 9 minutes]:
+testing.(*T).Run(0xe3404f26c8, {0x27104a?, 0x235cd70?}, 0xe3409b2af0)
+	/usr/local/go/src/testing/testing.go:2266 +0x4f2
+ragflow/internal/service/dataset.TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(0xe3404f26c8)
+	/src/internal/service/dataset/fork_rename_folder_test.go:217 +0x27b
+testing.tRunner(0xe3404f26c8, 0x3c5d888)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+
+goroutine 1394 [chan receive, 9 minutes]:
+database/sql.(*Tx).awaitDone(0xe3403d22d0)
+	/usr/local/go/src/database/sql/sql.go:2217 +0x2b
+created by database/sql.(*DB).beginDC in goroutine 1378
+	/usr/local/go/src/database/sql/sql.go:1930 +0x1ff
+
+goroutine 1378 [sync.Mutex.Lock, 9 minutes]:
+internal/sync.runtime_SemacquireMutex(0x0?, 0x0?, 0xe3403e07f0?)
+	/usr/local/go/src/runtime/sema.go:95 +0x25
+internal/sync.(*Mutex).lockSlow(0x7f1155cdf680)
+	/usr/local/go/src/internal/sync/mutex.go:149 +0x15a
+internal/sync.(*Mutex).Lock(...)
+	/usr/local/go/src/internal/sync/mutex.go:70
+sync.(*Mutex).Lock(...)
+	/usr/local/go/src/sync/mutex.go:46
+github.com/glebarez/go-sqlite.(*conn).retry(0xe340231880, 0x7f1155010e38)
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:1035 +0xdf
+github.com/glebarez/go-sqlite.(*conn).step(0xe340231880, 0x7f1155010e38)
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:1004 +0x56
+github.com/glebarez/go-sqlite.(*stmt).exec.func1(0xe340bb27d0, 0xe3403e0928?, {0xe340d965a0?, 0x4?, 0x7f116c082128?})
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:536 +0xec
+github.com/glebarez/go-sqlite.(*stmt).exec(0xe340bb27d0, {0x3c36850, 0xe3403d41b0}, {0xe340d965a0, 0x7, 0x7})
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:549 +0x185
+github.com/glebarez/go-sqlite.(*conn).exec(0x0?, {0x3c36850, 0xe3403d41b0}, {0xe33fbd6900?, 0x3c27dd0?}, {0xe340d965a0, 0x7, 0x7})
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:1482 +0xf6
+github.com/glebarez/go-sqlite.(*conn).ExecContext(0x13?, {0x3c36850?, 0xe3403d41b0?}, {0xe33fbd6900?, 0x0?}, {0xe340d965a0?, 0xe340462678?, 0xe3403c7560?})
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite_go18.go:33 +0x27
+database/sql.ctxDriverExec({0x3c36850?, 0xe3403d41b0?}, {0x7f116c08ed00?, 0xe340231880?}, {0x0?, 0x0?}, {0xe33fbd6900?, 0x0?}, {0xe340d965a0, 0x7, ...})
+	/usr/local/go/src/database/sql/ctxutil.go:31 +0xbf
+database/sql.(*DB).execDC.func2()
+	/usr/local/go/src/database/sql/sql.go:1718 +0x15c
+database/sql.withLock({0x3c28550, 0xe3403c7380}, 0xe3403e0d40)
+	/usr/local/go/src/database/sql/sql.go:3621 +0x71
+database/sql.(*DB).execDC(0x0?, {0x3c36850, 0xe3403d41b0}, 0xe3403c7380, 0x0?, {0xe33fbd6900, 0x7c}, {0xe3403c7500, 0x7, 0x8})
+	/usr/local/go/src/database/sql/sql.go:1713 +0x1f6
+database/sql.(*Tx).ExecContext(0xe3403d2ab0, {0x3c36850, 0xe3403d41b0}, {0xe33fbd6900, 0x7c}, {0xe3403c7500, 0x7, 0x8})
+	/usr/local/go/src/database/sql/sql.go:2521 +0xad
+gorm.io/gorm/callbacks.Update.func1(0xe3404050b0)
+	/build/go-mod/gorm.io/gorm@v1.25.7/callbacks/update.go:97 +0x3e9
+gorm.io/gorm.(*processor).Execute(0xe3409b2d20, 0xe340405200?)
+	/build/go-mod/gorm.io/gorm@v1.25.7/callbacks.go:130 +0x413
+gorm.io/gorm.(*DB).Update(0xe340716464?, {0x21863d, 0x4}, {0x3767db0, 0xe340bb2680})
+	/build/go-mod/gorm.io/gorm@v1.25.7/finisher_api.go:404 +0xf4
+ragflow/internal/service/dataset.renameDatasetFolder({0x3c36850, 0xe3403d41b0}, 0xe3409c6570, 0xe3403cf340, {0xe340716464, 0x7})
+	/src/internal/service/dataset/update.go:588 +0x6ff
+ragflow/internal/service/dataset.(*DatasetService).updateForkDatasetPass.func2(0xe3403d44b0)
+	/src/internal/service/dataset/fork_routes.go:600 +0x825
+gorm.io/gorm.(*DB).Transaction(0xe3403d4390, 0xe33ffdf360, {0x0?, 0x0?, 0x0?})
+	/build/go-mod/gorm.io/gorm@v1.25.7/finisher_api.go:651 +0x21b
+ragflow/internal/service/dataset.(*DatasetService).updateForkDatasetPass(0xe33ffde6e0, {0x3c36850, 0xe3403d41b0}, {0x218699, 0x4}, {0x22b3fc, 0x8}, 0xe3403d42a0, 0xe3403d4360, 0x0, ...)
+	/src/internal/service/dataset/fork_routes.go:523 +0x38b
+ragflow/internal/service/dataset.(*DatasetService).UpdateForkDataset(0xe33ffde6e0, {0x3c36850, 0xe3403d41b0}, {0x218699, 0x4}, {0x22b3fc, 0x8}, 0x0, {0xe340716438, 0x2, ...})
+	/src/internal/service/dataset/fork_routes.go:479 +0x2a5
+ragflow/internal/service/dataset.putEmbedding(0xe3404f2908, 0xe33ffde6e0, {0x314ae2, 0x3f})
+	/src/internal/service/dataset/fork_embedding_guard_test.go:25 +0x279
+ragflow/internal/service/dataset.TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses.func4(0xe3404f2908)
+	/src/internal/service/dataset/fork_rename_folder_test.go:221 +0xc5
+testing.tRunner(0xe3404f2908, 0xe3409b2af0)
+	/usr/local/go/src/testing/testing.go:2193 +0xea
+created by testing.(*T).Run in goroutine 1377
+	/usr/local/go/src/testing/testing.go:2258 +0x4d4
+
+goroutine 1416 [select, 9 minutes]:
+github.com/glebarez/go-sqlite.interruptOnDone.func1()
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:759 +0x76
+created by github.com/glebarez/go-sqlite.interruptOnDone in goroutine 1378
+	/build/go-mod/github.com/glebarez/go-sqlite@v1.21.2/sqlite.go:758 +0xd5
+
+goroutine 1379 [select, 9 minutes]:
+database/sql.(*DB).connectionOpener(0xe33fbe4ea0, {0x3c36888, 0xe3409b2e60})
+	/usr/local/go/src/database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 1378
+	/usr/local/go/src/database/sql/sql.go:846 +0x135
+
+goroutine 1415 [chan receive, 9 minutes]:
+database/sql.(*Tx).awaitDone(0xe3403d2ab0)
+	/usr/local/go/src/database/sql/sql.go:2217 +0x2b
+created by database/sql.(*DB).beginDC in goroutine 1378
+	/usr/local/go/src/database/sql/sql.go:1930 +0x1ff
+FAIL	ragflow/internal/service/dataset	600.125s
+FAIL

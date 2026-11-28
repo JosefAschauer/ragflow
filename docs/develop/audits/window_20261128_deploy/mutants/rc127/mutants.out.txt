@@ -1,0 +1,82 @@
+== m1
+--- FAIL: TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals
+--- FAIL: 
+    --- FAIL: /missing_score
+    --- FAIL: /zeroed_score
+    --- FAIL: /negative_score
+    --- FAIL: /NaN_and_Inf_score
+    --- FAIL: /non-numeric_score
+    --- FAIL: /several_unscored
+    --- FAIL: /downvote_mixed
+    --- FAIL: /equal_scores,_mean_rounds_above_them
+FAIL
+FAIL	ragflow/internal/service	0.029s
+FAIL
+== m2
+--- FAIL: TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals
+--- FAIL: 
+    --- FAIL: /missing_score
+    --- FAIL: /zeroed_score
+    --- FAIL: /negative_score
+    --- FAIL: /NaN_and_Inf_score
+    --- FAIL: /non-numeric_score
+    --- FAIL: /downvote_mixed
+FAIL
+FAIL	ragflow/internal/service	0.030s
+FAIL
+== m3
+--- FAIL: TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals
+--- FAIL: 
+    --- FAIL: /missing_score
+    --- FAIL: /zeroed_score
+    --- FAIL: /negative_score
+    --- FAIL: /NaN_and_Inf_score
+    --- FAIL: /non-numeric_score
+    --- FAIL: /several_unscored
+    --- FAIL: /downvote_mixed
+    --- FAIL: /equal_scores,_mean_rounds_above_them
+FAIL
+FAIL	ragflow/internal/service	0.030s
+FAIL
+== m4
+--- FAIL: TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals
+--- FAIL: 
+    --- FAIL: /missing_score
+    --- FAIL: /zeroed_score
+    --- FAIL: /negative_score
+    --- FAIL: /NaN_and_Inf_score
+    --- FAIL: /non-numeric_score
+    --- FAIL: /several_unscored
+    --- FAIL: /downvote_mixed
+    --- FAIL: /equal_scores,_mean_rounds_above_them
+FAIL
+FAIL	ragflow/internal/service	0.029s
+FAIL
+== m5
+ok  	ragflow/internal/service	0.032s
+== m6
+--- FAIL: TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals
+--- FAIL: 
+    --- FAIL: /missing_score
+    --- FAIL: /zeroed_score
+    --- FAIL: /negative_score
+    --- FAIL: /NaN_and_Inf_score
+    --- FAIL: /non-numeric_score
+    --- FAIL: /several_unscored
+    --- FAIL: /downvote_mixed
+    --- FAIL: /equal_scores,_mean_rounds_above_them
+FAIL
+FAIL	ragflow/internal/service	0.029s
+FAIL
+== m7
+--- FAIL: 
+    --- FAIL: /NaN_and_Inf_score
+FAIL
+FAIL	ragflow/internal/service	0.028s
+FAIL
+== m8
+--- FAIL: 
+    --- FAIL: /equal_scores,_mean_rounds_above_them
+FAIL
+FAIL	ragflow/internal/service	0.031s
+FAIL

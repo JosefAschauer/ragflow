@@ -1,0 +1,16 @@
+== tree
+ok  	ragflow/internal/service	0.031s
+== m5
+--- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes (0.00s)
+    --- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes/none_scored (0.00s)
+    --- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes/none_scored_downvote (0.00s)
+    --- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes/single_unscored (0.00s)
+FAIL
+FAIL	ragflow/internal/service	0.030s
+FAIL
+== m7
+--- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes (0.00s)
+    --- FAIL: TestAllocateFeedbackDeltas_RelevanceShapes/NaN_and_Inf_score (0.00s)
+FAIL
+FAIL	ragflow/internal/service	0.031s
+FAIL

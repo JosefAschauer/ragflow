@@ -1,0 +1,243 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A1_target_directly_under_the_commit_folder
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A2_same-tenant_folder_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A3_deep_same-tenant_chain
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.050ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A4_foreign-tenant_folder_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.051ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A5_deep_chain,_foreign_folder_next_to_the_commit_folder
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A6_deep_chain,_foreign_folder_in_the_middle
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.031ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A7_deep_chain,_foreign_folder_as_the_target's_parent
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.030ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A8_non-folder_row_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.048ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.037ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.034ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A9_deep_chain,_non-folder_row_in_the_middle
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.041ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.035ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.029ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A10_foreign-tenant_folder_above_the_commit_folder
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "c-below" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.042ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "c-below" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A11_skill_space_folder_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A12_system_folder_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.044ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P24_AncestorsUpToCommitFolder/A13_knowledgebase_folder_between
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.043ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder (0.18s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A1_target_directly_under_the_commit_folder (0.02s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A2_same-tenant_folder_between (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A3_deep_same-tenant_chain (0.02s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A4_foreign-tenant_folder_between (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A5_deep_chain,_foreign_folder_next_to_the_commit_folder (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A6_deep_chain,_foreign_folder_in_the_middle (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A7_deep_chain,_foreign_folder_as_the_target's_parent (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A8_non-folder_row_between (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A9_deep_chain,_non-folder_row_in_the_middle (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A10_foreign-tenant_folder_above_the_commit_folder (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A11_skill_space_folder_between (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A12_system_folder_between (0.01s)
+    --- PASS: TestCommitAuthz_P24_AncestorsUpToCommitFolder/A13_knowledgebase_folder_between (0.01s)
+=== RUN   TestCommitAuthz_P25_AncestorRefusalBeforeObjectWrites
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.045ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.038ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P25_AncestorRefusalBeforeObjectWrites (0.01s)
+=== RUN   TestCommitAuthz_P26_AncestorNamedAsDeleteID
+=== RUN   TestCommitAuthz_P26_AncestorNamedAsDeleteID/folder_of_the_tenant
+    file_commit_ancestor_test.go:155: CreateCommit error = permission: access denied: file a-under-d is outside folder folder-o, want cannot commit the deletion of a file that is still in the folder
+=== RUN   TestCommitAuthz_P26_AncestorNamedAsDeleteID/foreign_folder
+--- FAIL: TestCommitAuthz_P26_AncestorNamedAsDeleteID (0.02s)
+    --- FAIL: TestCommitAuthz_P26_AncestorNamedAsDeleteID/folder_of_the_tenant (0.01s)
+    --- PASS: TestCommitAuthz_P26_AncestorNamedAsDeleteID/foreign_folder (0.01s)
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted/fo-nested
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.046ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+=== RUN   TestCommitAuthz_P21_FileInSubfolderAccepted/fo-msub-file
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.040ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+
+2026/11/27 16:10:42 [31;1m/src/internal/dao/file_commit.go:72 [35;1mrecord not found
+[0m[33m[0.036ms] [34;1m[rows:0][0m SELECT * FROM `file_commit` WHERE folder_id = "folder-o" ORDER BY create_time DESC,`file_commit`.`id` LIMIT 1
+--- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted (0.02s)
+    --- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted/fo-nested (0.01s)
+    --- PASS: TestCommitAuthz_P21_FileInSubfolderAccepted/fo-msub-file (0.01s)
+FAIL
+FAIL	ragflow/internal/service/file	0.253s
+FAIL

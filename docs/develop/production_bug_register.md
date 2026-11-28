@@ -4898,6 +4898,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       cannot stop an expired holder's in-flight Qdrant call, Qdrant and MySQL fail apart, a settings value is not a
       generation, and the chunk sync and structural backfill are missing). Operator decisions D-A..D-D are pending in
       the prod record `audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md`. Still open.
+      Operator decision (relayed by prod 2026-11-28): D-A → (b), the collection generation in the collection name; the
+      generation is the D-C revision and adds a knowledgebase column. Not implemented (prod's next session).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -5183,7 +5185,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `BaiduYiyanChat.async_chat_streamly` (see RC-252).
   - Production status: open, candidate. Lab: not checked.
 - **RC-306 (fork, pre-existing, Low, candidate: Fish Audio TTS runs with `timeout=None`; found 2026-11-28 by the ragflow_p1 session's window work):**
-  - Where: `tts_model.py` (see RC-254). Needs an operator decision.
+  - Where: `tts_model.py` (see RC-254). Operator decision (relayed by prod 2026-11-28): a bounded timeout. Not
+    implemented (prod's next session).
   - Production status: open, candidate. Lab: not checked.
 - **RC-307 (fork, pre-existing, Low, candidate: TTS cache hits and the `expand_vision_hits` image load report no liveness; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the TTS cache path and the image load in `expand_vision_hits` (see RC-254, RC-255).

@@ -1,0 +1,203 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+=== RUN   TestAsyncDeleteSpaceDeletesFolderOnTheFirstAttempt
+
+2026/11/27 16:26:59 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.071ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestAsyncDeleteSpaceDeletesFolderOnTheFirstAttempt (3.02s)
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/not_a_conflict
+
+2026/11/27 16:27:03 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.062ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:181: retry waits 0, want one
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/deadlock
+
+2026/11/27 16:27:06 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.064ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:181: retry waits 0, want one
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/lock_wait_timeout
+
+2026/11/27 16:27:09 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:181: retry waits 0, want one
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/folder_got_a_new_entry
+
+2026/11/27 16:27:12 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:181: retry waits 0, want one
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice (12.06s)
+    --- FAIL: TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/not_a_conflict (3.01s)
+    --- FAIL: TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/deadlock (3.01s)
+    --- FAIL: TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/lock_wait_timeout (3.02s)
+    --- FAIL: TestAsyncDeleteSpaceKeepsDeletingWhenTheFolderDeleteFailsTwice/folder_got_a_new_entry (3.02s)
+=== RUN   TestAsyncDeleteSpaceRetryFinishesTheFolderDelete
+=== RUN   TestAsyncDeleteSpaceRetryFinishesTheFolderDelete/deadlock
+
+2026/11/27 16:27:15 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.070ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:219: retry waits 0, fault fired 0 times in the first attempt; want one wait after a failed attempt
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+=== RUN   TestAsyncDeleteSpaceRetryFinishesTheFolderDelete/folder_got_a_new_entry
+
+2026/11/27 16:27:18 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:219: retry waits 0, fault fired 0 times in the first attempt; want one wait after a failed attempt
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestAsyncDeleteSpaceRetryFinishesTheFolderDelete (6.03s)
+    --- FAIL: TestAsyncDeleteSpaceRetryFinishesTheFolderDelete/deadlock (3.02s)
+    --- FAIL: TestAsyncDeleteSpaceRetryFinishesTheFolderDelete/folder_got_a_new_entry (3.01s)
+=== RUN   TestDeleteSpaceRedrivesAFolderDeleteThatFailedTwice
+
+2026/11/27 16:27:21 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.087ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:240: precondition: space status "2" after 0 injected failures, want deleting after two
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestDeleteSpaceRedrivesAFolderDeleteThatFailedTwice (3.02s)
+=== RUN   TestAsyncDeleteSpaceKeepsDeletingAfterAPanic
+
+2026/11/27 16:27:24 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.063ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:272: retry waits 0 after 0 injected failures; the panic did not run
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestAsyncDeleteSpaceKeepsDeletingAfterAPanic (3.01s)
+=== RUN   TestCreateSpaceRedrivesASameNameSpaceLeftDeleting
+
+2026/11/27 16:27:27 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.067ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:299: precondition: space status "2" after 0 injected failures, want deleting after two
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestCreateSpaceRedrivesASameNameSpaceLeftDeleting (3.01s)
+=== RUN   TestCreateSpaceDoesNotRedriveForACallerWithoutDelete
+
+2026/11/27 16:27:30 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 16:27:30 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestCreateSpaceDoesNotRedriveForACallerWithoutDelete (3.31s)
+=== RUN   TestAsyncDeleteSpaceRunsOneCleanupPerSpace
+
+2026/11/27 16:27:33 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.056ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+    skill_space_delete_retry_test.go:377: the first cleanup did not reach its retry wait
+    skill_space_delete_retry_test.go:44: a cleanup of space space-1 still runs
+--- FAIL: TestAsyncDeleteSpaceRunsOneCleanupPerSpace (6.02s)
+=== RUN   TestCreateSpaceRequiresTheSkillsFolder
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:73 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") ORDER BY `skill_spaces`.`id` LIMIT 1
+--- PASS: TestCreateSpaceRequiresTheSkillsFolder (0.00s)
+=== RUN   TestCreateSpacePurgeGoesThroughTheFolderDelete
+=== RUN   TestCreateSpacePurgeGoesThroughTheFolderDelete/caller_user-1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.060ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:73 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_search_config.go:91 [35;1mSQL logic error: no such table: skill_search_configs (1)
+[0m[33m[0.152ms] [34;1m[rows:0][0m SELECT * FROM `skill_search_configs` WHERE tenant_id = "tenant-1" AND space_id = "ff0b5fdb5cf54384b5c2a3d7489186e8" AND embd_id = "embd" AND status = "1" ORDER BY `skill_search_configs`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_search_config.go:48 [35;1mSQL logic error: no such table: skill_search_configs (1)
+[0m[33m[0.070ms] [34;1m[rows:0][0m INSERT INTO `skill_search_configs` (`id`,`tenant_id`,`space_id`,`embd_id`,`status`,`vector_similarity_weight`,`similarity_threshold`,`field_config`,`rerank_id`,`tenant_rerank_id`,`top_k`,`index_version`,`create_time`,`create_date`,`update_time`,`update_date`) VALUES ("20f3b04ab080436bb29ca3cb4459df67","tenant-1","ff0b5fdb5cf54384b5c2a3d7489186e8","embd","1",0.3,0.2,"{""content"":{""enabled"":false,""weight"":0.5},""description"":{""enabled"":true,""weight"":1},""name"":{""enabled"":true,""weight"":3},""tags"":{""enabled"":true,""weight"":2}}",NULL,NULL,10,"1.0.0",1795796859489,"2026-11-27 16:27:39",1795796859489,"2026-11-27 16:27:39")
+=== RUN   TestCreateSpacePurgeGoesThroughTheFolderDelete/caller_user-2
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.061ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.055ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:73 [35;1mrecord not found
+[0m[33m[0.052ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_search_config.go:91 [35;1mSQL logic error: no such table: skill_search_configs (1)
+[0m[33m[0.139ms] [34;1m[rows:0][0m SELECT * FROM `skill_search_configs` WHERE tenant_id = "tenant-1" AND space_id = "293b6483eb3f4c0c9657efe5d98d216f" AND embd_id = "embd" AND status = "1" ORDER BY `skill_search_configs`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_search_config.go:48 [35;1mSQL logic error: no such table: skill_search_configs (1)
+[0m[33m[0.046ms] [34;1m[rows:0][0m INSERT INTO `skill_search_configs` (`id`,`tenant_id`,`space_id`,`embd_id`,`status`,`vector_similarity_weight`,`similarity_threshold`,`field_config`,`rerank_id`,`tenant_rerank_id`,`top_k`,`index_version`,`create_time`,`create_date`,`update_time`,`update_date`) VALUES ("628ca9067e8e48f0a9349c04e7217a1e","tenant-1","293b6483eb3f4c0c9657efe5d98d216f","embd","1",0.3,0.2,"{""content"":{""enabled"":false,""weight"":0.5},""description"":{""enabled"":true,""weight"":1},""name"":{""enabled"":true,""weight"":3},""tags"":{""enabled"":true,""weight"":2}}",NULL,NULL,10,"1.0.0",1795796859503,"2026-11-27 16:27:39",1795796859503,"2026-11-27 16:27:39")
+--- PASS: TestCreateSpacePurgeGoesThroughTheFolderDelete (0.03s)
+    --- PASS: TestCreateSpacePurgeGoesThroughTheFolderDelete/caller_user-1 (0.01s)
+    --- PASS: TestCreateSpacePurgeGoesThroughTheFolderDelete/caller_user-2 (0.01s)
+=== RUN   TestCreateSpaceRefusesWhenItsPurgeFails
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.060ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.058ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:73 [35;1mrecord not found
+[0m[33m[0.057ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") ORDER BY `skill_spaces`.`id` LIMIT 1
+--- PASS: TestCreateSpaceRefusesWhenItsPurgeFails (0.01s)
+=== RUN   TestCreateSpaceAnswersConflictOnItsInsert
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/file.go:213 [35;1mrecord not found
+[0m[33m[0.077ms] [34;1m[rows:0][0m SELECT * FROM `file` WHERE tenant_id = "tenant-1" AND parent_id = id ORDER BY `file`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:63 [35;1mrecord not found
+[0m[33m[0.063ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") AND status = "1" ORDER BY `skill_spaces`.`id` LIMIT 1
+
+2026/11/27 16:27:39 [31;1m/src/internal/dao/skill_space.go:73 [35;1mrecord not found
+[0m[33m[0.047ms] [34;1m[rows:0][0m SELECT * FROM `skill_spaces` WHERE tenant_id = "tenant-1" AND LOWER(name) = LOWER("space") ORDER BY `skill_spaces`.`id` LIMIT 1
+--- PASS: TestCreateSpaceAnswersConflictOnItsInsert (0.01s)
+=== RUN   TestAsyncDeleteSpaceOutlivesTheRequestContext
+    skill_space_test.go:126: space status = "2", want "0": cleanup still inherits the canceled request context
+--- FAIL: TestAsyncDeleteSpaceOutlivesTheRequestContext (0.02s)
+=== RUN   TestAsyncDeleteSpaceDeletesTheFolderAsItsCreator
+    skill_space_test.go:177: file "folder-1" survived the space cleanup: DeleteFiles ran as a non-creator
+--- FAIL: TestAsyncDeleteSpaceDeletesTheFolderAsItsCreator (0.02s)
+=== RUN   TestAsyncDeleteSpaceRetriesTheFolderLookup
+    skill_space_test.go:256: file "file-1" survived the space cleanup: the lookup retry did not run
+--- FAIL: TestAsyncDeleteSpaceRetriesTheFolderLookup (0.02s)
+=== RUN   TestAsyncDeleteSpaceKeepsTheDeletingStatusWhenTheFolderCreatorCannotBeRead
+    skill_space_test.go:306: folder was deleted without knowing its creator: transient lookup failure
+--- FAIL: TestAsyncDeleteSpaceKeepsTheDeletingStatusWhenTheFolderCreatorCannotBeRead (0.02s)
+=== RUN   TestDeleteSpaceRestartsCleanupLeftInTheDeletingState
+    skill_space_test.go:409: space status = "2", want "0": the repeat delete did not restart the cleanup
+    skill_space_test.go:391: a cleanup of space space-1 still runs
+--- FAIL: TestDeleteSpaceRestartsCleanupLeftInTheDeletingState (6.03s)
+FAIL
+FAIL	ragflow/internal/service	45.689s
+FAIL
