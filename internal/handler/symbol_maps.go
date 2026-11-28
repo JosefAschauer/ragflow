@@ -27,22 +27,48 @@ func configuredSymbolMapDirs() []string {
 	var out []string
 	for _, raw := range filepath.SplitList(os.Getenv("RAGFLOW_SYMBOL_MAP_PATHS")) {
 		if raw = pyvalue.Strip(raw); raw != "" {
-			out = append(out, filepath.Clean(raw))
+			out = append(out, purePosixPath(raw))
 		}
 	}
 	return out
 }
 
+// purePosixPath is str(pathlib.PurePosixPath(p)): repeated separators and
+// "." parts dropped, ".." kept (the kernel resolves it, possibly through a
+// symlink), a leading "//" kept, a lone leading "/" kept, "" read as ".".
+// filepath.Clean would fold "..", which pathlib never does.
+func purePosixPath(p string) string {
+	root := ""
+	switch {
+	case strings.HasPrefix(p, "//") && !strings.HasPrefix(p, "///"):
+		root = "//"
+	case strings.HasPrefix(p, "/"):
+		root = "/"
+	}
+	var parts []string
+	for _, part := range strings.Split(p, "/") {
+		if part != "" && part != "." {
+			parts = append(parts, part)
+		}
+	}
+	if root == "" && len(parts) == 0 {
+		return "."
+	}
+	return root + strings.Join(parts, "/")
+}
+
 // symbolMapDirs is the fork's _symbol_map_dirs: the built-in directories
 // (builtIn: the bundled one and /config/symbol_maps), then the configured
-// ones, each location once (by its resolved path when it exists).
-func symbolMapDirs(builtIn []string) []string {
+// ones, each location once (by its resolved path when it exists). Path.exists
+// (CPython 3.13) answers False for ENOENT, ENOTDIR, EBADF and ELOOP and
+// raises every other stat error, before any listing (*pyOSError).
+func symbolMapDirs(builtIn []string) ([]string, error) {
 	dirs := append([]string(nil), builtIn...)
 	dirs = append(dirs, configuredSymbolMapDirs()...)
 	seen := make(map[string]struct{})
 	var out []string
 	for _, dir := range dirs {
-		dir = filepath.Clean(dir)
+		dir = purePosixPath(dir)
 		key := dir
 		if _, err := os.Stat(dir); err == nil {
 			if abs, err := filepath.Abs(dir); err == nil {
@@ -50,13 +76,29 @@ func symbolMapDirs(builtIn []string) []string {
 					key = resolved
 				}
 			}
+		} else {
+			switch errno := errnoOf(err); errno {
+			case syscall.ENOENT, syscall.ENOTDIR, syscall.EBADF, syscall.ELOOP:
+			default:
+				return nil, &pyOSError{errno: errno, filename: dir, err: err}
+			}
 		}
 		if _, dup := seen[key]; !dup {
 			seen[key] = struct{}{}
 			out = append(out, dir)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// availableSymbolMapNames is sorted(_available_symbol_maps()): the
+// locations (symbolMapDirs), then their names (symbolMapNames).
+func availableSymbolMapNames(builtIn []string) ([]string, error) {
+	dirs, err := symbolMapDirs(builtIn)
+	if err != nil {
+		return nil, err
+	}
+	return symbolMapNames(dirs)
 }
 
 // symbolMapNames is sorted(_available_symbol_maps()) at fork fc9848db9
@@ -195,7 +237,7 @@ func (h *DatasetsHandler) ListSymbolMaps(c *gin.Context) {
 	if cfg := server.GetConfig(); cfg != nil {
 		builtIn = cfg.GetForkSidecarConfig().SymbolMapDirs
 	}
-	names, err := symbolMapNames(symbolMapDirs(builtIn))
+	names, err := availableSymbolMapNames(builtIn)
 	var osErr *pyOSError
 	if errors.As(err, &osErr) {
 		writeForkRouteError(c, validate.ServerErrorResponse(&validate.ForkError{Type: "OSError", Repr: osErr.repr(), Str: osErr.str()}))

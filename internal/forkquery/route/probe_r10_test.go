@@ -274,3 +274,94 @@ func TestSymbolMapsCacheFailedAnswerKeepsTheNewerGeneration(t *testing.T) {
 		t.Fatalf("the old worker's answer replaced the newer one's: gen %d, %#v", gen, kept)
 	}
 }
+
+// K6 (astra F2): a busy pool while a failed answer is current answers that
+// failed answer at once, with no backoff: Get (the job gate) and Await (R2)
+// never wait for the single worker's running job to learn the same failure.
+func TestSymbolMapsCacheBusyPoolServesTheFailedAnswerAtOnce(t *testing.T) {
+	caller := &listingCaller{}
+	cache := failedCache(t, caller)
+	var sleeps atomic.Int64
+	cache.Sleep = func(ctx context.Context, d time.Duration) error {
+		sleeps.Add(1)
+		return ctx.Err()
+	}
+	caller.set(func(l *listingCaller) { l.err = worker.ErrBusy })
+	cache.RefreshBudget = 2 * time.Second // bounds a refresh that would back off (the failing case)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	maps, err := cache.Get(ctx)
+	if err != nil || maps == nil || !maps.Failed() {
+		t.Fatalf("Get: %#v %v", maps, err)
+	}
+	maps, err = cache.Await(ctx)
+	if err != nil || maps == nil || !maps.Failed() {
+		t.Fatalf("Await: %#v %v", maps, err)
+	}
+	waitRefreshEnd(t, cache)
+	if n := sleeps.Load(); n != 0 {
+		t.Fatalf("%d backoff waits, want none while a failed answer is current", n)
+	}
+	// A cold miss still retries a busy pool with backoff (unchanged).
+	cold := &mapsCaller{busy: 1}
+	cold.gen.Store(1)
+	coldCache := mapsCache(cold)
+	coldCache.Sleep = func(ctx context.Context, d time.Duration) error { sleeps.Add(1); return ctx.Err() }
+	if _, err := coldCache.Get(context.Background()); err != nil || sleeps.Load() != 1 {
+		t.Fatalf("cold miss: %v, %d waits", err, sleeps.Load())
+	}
+}
+
+// K7 (astra F1): a failed answer that reaches the store after a clean answer
+// of the same generation lost a race (a clean answer is never refreshed) and
+// never replaces it.
+func TestSymbolMapsCacheFailedAnswerNeverReplacesACleanOneOfItsGeneration(t *testing.T) {
+	hold := make(chan struct{})
+	caller := &listingCaller{hold: hold}
+	caller.gen.Store(1)
+	cache := &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: caller.gen.Load, RefreshBudget: time.Hour}
+	type result struct {
+		maps *SymbolMaps
+		err  error
+	}
+	got := make(chan result, 1)
+	go func() {
+		maps, err := cache.fetch(context.Background())
+		got <- result{maps, err}
+	}()
+	for caller.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	clean := &SymbolMaps{Available: []string{"tcm"}, KnownDomains: []string{"tcm"}, ListingErrors: []string{}}
+	cache.mu.Lock()
+	cache.cached, cache.gen = clean, 1 // a concurrent fetch stored the clean answer first
+	cache.mu.Unlock()
+	close(hold)
+	r := <-got
+	if r.err != nil || r.maps == nil || !r.maps.Failed() {
+		t.Fatalf("the racing fetch: %#v %v", r.maps, r.err)
+	}
+	if maps := cache.Cached(); maps != clean {
+		t.Fatalf("the late failed answer replaced the clean one: %#v", maps)
+	}
+}
+
+// K7b: a failed answer of a newer generation still replaces a clean older one.
+func TestSymbolMapsCacheFailedAnswerOfANewerGenerationReplaces(t *testing.T) {
+	caller := &listingCaller{}
+	caller.gen.Store(2)
+	cache := &SymbolMapsCache{Probe: &Probe{Pool: caller}, Generation: caller.gen.Load, RefreshBudget: time.Hour}
+	cache.mu.Lock()
+	cache.cached, cache.gen = &SymbolMaps{Available: []string{"tcm"}, ListingErrors: []string{}}, 1
+	cache.mu.Unlock()
+	maps, err := cache.Get(context.Background())
+	if err != nil || !maps.Failed() {
+		t.Fatalf("Get: %#v %v", maps, err)
+	}
+	cache.mu.Lock()
+	gen, failed := cache.gen, cache.cached.Failed()
+	cache.mu.Unlock()
+	if gen != 2 || !failed {
+		t.Fatalf("generation %d failed %v, want the newer failed answer", gen, failed)
+	}
+}

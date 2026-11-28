@@ -70,7 +70,9 @@ func (c *SymbolMapsCache) Get(ctx context.Context) (*SymbolMaps, error) {
 
 // fetch asks the probe, a busy pool retried with backoff, and stores the
 // answer. A clean current answer filled meanwhile ends it before every
-// attempt; a failed one never does.
+// attempt; a failed one never does. A busy pool while a failed answer is
+// current answers that failed answer at once: it is the answer a retry would
+// wait for while the single worker runs a job (no backoff then).
 func (c *SymbolMapsCache) fetch(ctx context.Context) (*SymbolMaps, error) {
 	backoff := symbolMapsFirstBackoff
 	for {
@@ -81,8 +83,11 @@ func (c *SymbolMapsCache) fetch(ctx context.Context) (*SymbolMaps, error) {
 		if err == nil {
 			c.mu.Lock()
 			// The answering worker's generation; an older worker's late answer
-			// never replaces a newer one's.
-			if gen != 0 && gen >= c.gen {
+			// never replaces a newer one's, and a failed answer never replaces a
+			// clean one of the same generation (it lost a race: a clean answer
+			// is never refreshed).
+			lostRace := maps.Failed() && gen == c.gen && c.cached != nil && !c.cached.Failed()
+			if gen != 0 && gen >= c.gen && !lostRace {
 				c.cached, c.gen = maps, gen
 			}
 			c.mu.Unlock()
@@ -91,6 +96,9 @@ func (c *SymbolMapsCache) fetch(ctx context.Context) (*SymbolMaps, error) {
 		var routeErr *Error
 		if !errors.As(err, &routeErr) || routeErr.Lab != FailBusy {
 			return nil, err
+		}
+		if failed := c.current(); failed != nil && failed.Failed() {
+			return failed, nil
 		}
 		if c.sleep(ctx, backoff) != nil {
 			return nil, err

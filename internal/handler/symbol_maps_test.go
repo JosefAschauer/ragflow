@@ -26,7 +26,7 @@ func writeSymbolMaps(t *testing.T, dir string, names ...string) {
 
 func listedNames(t *testing.T, builtIn []string) []string {
 	t.Helper()
-	names, err := symbolMapNames(symbolMapDirs(builtIn))
+	names, err := availableSymbolMapNames(builtIn)
 	if err != nil {
 		t.Fatalf("listing %v: %v", builtIn, err)
 	}
@@ -58,6 +58,18 @@ func TestSymbolMapNamesAreTheForks(t *testing.T) {
 	}
 	if got := listedNames(t, nil); !reflect.DeepEqual(got, []string{"zodiac"}) {
 		t.Fatalf("env only = %v", got)
+	}
+}
+
+// sol F1: configured entries normalise as str(pathlib.PurePosixPath(p)) (checked with python3 -B).
+func TestPurePosixPathIsPathlibs(t *testing.T) {
+	for in, want := range map[string]string{
+		"a//b/./c/": "a/b/c", "a/../b": "a/../b", "//x/y": "//x/y", "///x": "/x", "/": "/", "": ".", ".": ".",
+		"./a": "a", "/a/./../b/": "/a/../b",
+	} {
+		if got := purePosixPath(in); got != want {
+			t.Errorf("purePosixPath(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -107,10 +119,17 @@ func TestSymbolMapListingFailures(t *testing.T) {
 		{"configured under a file", []string{bundled}, filepath.Join(file, "maps"), "NotADirectoryError(20, 'Not a directory')",
 			filepath.Join(file, "maps")},
 		{"built-in file", []string{file}, "", "NotADirectoryError(20, 'Not a directory')", file},
+		// sol F1: pathlib keeps "..", so the kernel resolves "absent/.." and fails; filepath.Clean would list bundled.
+		{"configured through a missing ..", nil, root + "/absent/../bundled", "FileNotFoundError(2, 'No such file or directory')",
+			root + "/absent/../bundled"},
+		// sol F2: Path.exists raises a stat error other than ENOENT/ENOTDIR/EBADF/ELOOP in the dedupe pass, before any
+		// listing, so the later location's PermissionError wins over the earlier missing one.
+		{"stat refused before listing", nil, filepath.Join(root, "absent") + ":" + filepath.Join(unreadable, "maps"),
+			"PermissionError(13, 'Permission denied')", filepath.Join(unreadable, "maps")},
 	}
 	for _, cell := range cells {
 		t.Setenv("RAGFLOW_SYMBOL_MAP_PATHS", cell.configured)
-		names, err := symbolMapNames(symbolMapDirs(cell.builtIn))
+		names, err := availableSymbolMapNames(cell.builtIn)
 		osErr, isOS := err.(*pyOSError)
 		if names != nil || !isOS {
 			t.Errorf("%s: names %v, err %v", cell.name, names, err)
@@ -122,7 +141,7 @@ func TestSymbolMapListingFailures(t *testing.T) {
 	}
 	// str(e) is "[Errno N] strerror: 'filename'".
 	t.Setenv("RAGFLOW_SYMBOL_MAP_PATHS", filepath.Join(root, "absent"))
-	_, err := symbolMapNames(symbolMapDirs(nil))
+	_, err := availableSymbolMapNames(nil)
 	if osErr, _ := err.(*pyOSError); osErr == nil ||
 		osErr.str() != "[Errno 2] No such file or directory: '"+filepath.Join(root, "absent")+"'" {
 		t.Errorf("str: %v", err)
