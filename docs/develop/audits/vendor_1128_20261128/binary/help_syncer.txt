@@ -1,0 +1,12 @@
+Usage: /b/ragflow_server --syncer [OPTIONS]
+
+RAGFlow Sync Service - Sync files from source to RAGFlow
+
+Options:
+  -f --config string	Path to config file
+  --name string			Sync service server name (default: "default_syncer")
+  --admin-host string	Admin server host:port (overrides config file)
+  -v, --version  		Print version information and exit
+  --log-level string	Log level: debug, info, warn, error (default: warn)
+  --profile      		Enable pprof server
+  -h, --help     		Show this help message and exit
