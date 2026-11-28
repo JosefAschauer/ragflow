@@ -3872,7 +3872,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   text-to-SQL on any engine; unit 7 C0, reader `dao/kb.go:483-500`):** a parity gap against the fork's Python table
   chunker. It needs a design.
   - Lab (2026-11-28): design v2 `docs/develop/audits/rc183_field_map_20261127/design.md` (`98d0210ae`; v1 sol plan
-    review REVISE F1-F10, all resolved in v2; v2 not yet re-reviewed). The gap is wider than the writer: the Go table
+    review REVISE F1-F10). v2 sol r2 (2026-11-28, `audits/rc183_field_map_20261127/review_sol_r2.md`): REVISE; F1, F7,
+    F9, F10 resolved, F4 not resolved, the rest partial. High: R2-1 the holder rule keys on a `document.run` the Go
+    tree lacks (run = latest `ingestion_task`) and on `parser_id = table` (canvas documents have `parser_id ""`);
+    R2-2 connector rebuild does not stop a running parse, so a merge after the reset rewrites a map with no holder.
+    Review cap reached; operator decision pending. The gap is wider than the writer: the Go table
     pipeline stores no row data. Fix = row data + `field_map` merge under the knowledgebase row lock after the index
     write + carry on every dataset config writer + holder-based reset (DONE/RUNNING table documents, aligned with fork
     RC-280) in every output remover, behind an explicit text-to-SQL capability (Elasticsearch, Infinity,
