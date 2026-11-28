@@ -1,6 +1,7 @@
 package dataset
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -270,7 +271,9 @@ func TestUpdateForkDatasetRenameRollsBackWhenTheEmbeddingCheckRefuses(t *testing
 	svc, db, w, _ := checkWorld(t, 5)
 	w.answer = &route.CheckAnswer{OK: true, Verdict: &route.Verdict{Status: "false", Message: "Embedding failure. boom"}}
 	forkRenameFolders(t, true)
-	routeError(t, putEmbedding(t, svc, `{"name":"Renamed","embd_id":"`+checkRef+`"}`))
+	if r := routeError(t, putEmbedding(t, svc, `{"name":"Renamed","embd_id":"`+checkRef+`"}`)); r.Message != fmt.Sprintf(guardText, 5, "Embedding failure. boom") {
+		t.Fatalf("refusal %q, want the embedding guard's", r.Message)
+	}
 	if len(w.frames) != 1 {
 		t.Fatalf("%d embedding checks, want 1 (the refusal came from the check)", len(w.frames))
 	}

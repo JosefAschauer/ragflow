@@ -2670,8 +2670,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     2026-11-27/28 on `lab/rc126-fix` (`20fdcf86b`, `cec7400a8`; merged `0f2c6f9c5`): R9-R13 (vision second pass,
     embedding re-run, refusal before the vision steps, rollback), MySQL rename-upload-delete (I1, case-only I2), the
     fork-route link race (three runs, all "link victim"; the rename-victim arm is unexercised). sol r1 SHIP WITH FIXES
-    folded. 0 orphaned `.knowledgebase` folders in the lab data (checked 2026-11-27). Residual: the owner-only refusal
-    after a written rename is not pinned.
+    folded; sol r2 (cap) SHIP WITH FIXES: N1 (nil-safe I1/I2 assert) and N2 (R13 asserts the guard's refusal text)
+    fixed by the main session on `spike/go-qdrant-rc1` (tests only; unit and MySQL tier green). 0 orphaned
+    `.knowledgebase` folders in the lab data (checked 2026-11-27). Residual (test-only): the owner-only and held-pass
+    refusals after a written rename are not pinned (rolled back by construction); R13 binds nothing R8/R10 do not; the
+    race test's rename-victim branch has never run (6 of 6 runs: link victim).
 - **RC-127 (ragflow_p1 slice S-B B2b-1 design review, Codex sol F2, 2026-11-08; fork; pre-existing; code reading):** the
   Stage-2 merge splits evidence at an `[Evidence N, …]` literal anywhere in a block body. `_merge_grounded_parts`
   (`api/db/services/vision_pipeline.py`, through `_collect_indexed_blocks` since B2b-1) slices each grounded part at
