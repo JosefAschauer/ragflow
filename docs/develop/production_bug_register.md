@@ -2655,7 +2655,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Fix:** rename the dataset's `.knowledgebase` folder in the same transaction as the name write (as upstream Go
     does), in the fork route and in the lab's `UpdateForkDataset`. Pin: rename, upload, delete leaves no
     `.knowledgebase` folder of the dataset.
-  - **Production status:** open. Lab: open (D16 follow-up, not part of the merge).
+  - **Production status:** **FIXED in the fork 2026-11-27** in `8d891d91b` (invariants 266-270): the rename and the
+    folders go in one transaction. The fork has one dataset folder per uploading user, so folders are selected by
+    identity (tenant, name, kb folder), not as a child of `.knowledgebase`. The repair script was not run (prod has 1
+    empty orphan). **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). Merged with recorded gaps; the last review
+    was DO NOT SHIP at the cap, and two later fixes were not re-reviewed.
+    - G-3 (the upload that read the old name creates its folder outside the kb lock after the rename enumerated the
+      folders; astra F3, Medium): **FIXED in the fork** at `885f5be66` (invariant 288, record
+      `rc126_g3_upload_rename_20261128.md`): `FileService.dataset_folder` resolves or creates the dataset folder under
+      the KB row lock, all upload paths use it, and a deleted dataset gets no folder (this also closes the
+      folder-recreation half of RC-172 G-4). **DEPLOYED 2026-11-28** (batch 2).
+  - Lab: open (D16 follow-up, not part of the merge).
 - **RC-127 (ragflow_p1 slice S-B B2b-1 design review, Codex sol F2, 2026-11-08; fork; pre-existing; code reading):** the
   Stage-2 merge splits evidence at an `[Evidence N, …]` literal anywhere in a block body. `_merge_grounded_parts`
   (`api/db/services/vision_pipeline.py`, through `_collect_indexed_blocks` since B2b-1) slices each grounded part at
@@ -2667,7 +2677,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: split only at headers the pipeline wrote (line-start anchoring where every writer puts headers on
     their own line, or carry the blocks keyed instead of re-parsing a string). The fork's new fallback per position
     run (`fallback_run_blocks`, B2b-1) is keyed and never re-parsed; the old path is unchanged.
-  - **Production status:** open. Lab: check its Go merge for the same unanchored split.
+  - **Production status:** **FIXED in the fork 2026-11-27** (invariant 271), option (a): a line-anchored header regex
+    plus a keyed merge of the stored-text fallback; **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). The
+    sibling unanchored evidence-header readers stay open as RC-295 (prod gate blocks 190 and 254 held stale signature
+    literals from this fix and from R-10; fixed in the fork at `166e6f57d` and `6d2e529ec`, update any lab mirror of
+    those gate lines the same way). Lab: check its Go merge for the same unanchored split.
 - **RC-128 (lab P5 run 2 parse tail, 2026-11-09; upstream code in the fork; pre-existing; measured in the lab image,
   same line in production):** DeepDOC drops the text layer of a mostly-English PDF and OCRs every text box.
   `deepdoc/parser/pdf_parser.py:1722` (production and the vendored lab copy, identical; upstream since 2025-03)
@@ -2729,6 +2743,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   ("hello" + "world" → "helloworld"). Affects the OCR path (recognised box text carries no trailing space) and,
   since RC-128, text-layer boxes. Fix direction: join with a space unless both sides are CJK. Not fixed in the lab or
   the fork.
+  - Production status (2026-11-28): the measured-gap join rule is **BLOCKED by data** (fork `f40b69876`, prod record
+    `rc129_measured_gap_20261128.md`; the work is kept in a stash on the prod side), so RC-129 itself stays open. The
+    root candidate found on the way was fixed instead as RC-285 (`11db0f569`, invariant 286, deployed 2026-11-28).
 - **RC-130 (lab RC-128 design review R1-14, 2026-11-09; upstream code in the fork; pre-existing):** the zero-box
   retry at the end of `RAGFlowPdfParser.__images__` (`if len(self.boxes) == 0 and zoomin < 9`) never fires, because
   every page contributes a (possibly empty) box list; for bytes input it would also reopen a temp file that
@@ -2740,7 +2757,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   Scenario: a turn whose prompt chunks include one with missing or zeroed scores (a ledger reconstruction, or a prior
   copy whose scores were reset) gives that chunk the largest share of the thumbs-up/down delta. Fix direction: weight
   an unscored chunk by the mean (or minimum) of the scored ones, or equally only when none is scored. Fork S-D keeps
-  prior scores (mark only, O-s) so it does not widen this. Production status: open; not fixed in the lab or the fork.
+  prior scores (mark only, O-s) so it does not widen this. Production status: **FIXED in the fork 2026-11-27** at
+  `d2cc87e96` (invariant 265): an unscored chunk weighs `min(mean(scored), max(scored))`, equal weights only when none
+  is scored; 34 tests passed. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). Prod reach none
+  (`CHUNK_FEEDBACK_ENABLED` unset). Lab: not fixed.
 - **RC-132..RC-136 (fork answer review, 2026-11-12; operator test turns on TCM Test dialog `844279ca`; fork code;
   pre-existing):** answers got broader and showed formatting and annotation defects. Design and fix plan: fork
   `docs/develop/rfc_answer_scope_and_postprocessing.md` (invariant 234). Every defect was reproduced offline, with no
@@ -3159,6 +3179,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     unique per tenant (`dedupeDatasetName`), so no second match is known to be possible.
   - Production status: open; the fix direction is to add tenant and parent filters. It is not designed yet, and
     whether it joins the RC-146/147 port is for the ragflow_p1 session and the operator.
+  - Production status update (2026-11-27): the cross-tenant folder part is **FIXED in the fork** in `8d891d91b`
+    (invariants 266-270; the RC-126 folder-identity selection by tenant, name and kb folder) and **DEPLOYED
+    2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`).
 - **RC-149 (security: the file-commit API authorises the folder, not the files it changes; found by sol in the
   ragflow_p1 port enumeration review r1, code read verified by the ragflow_p1 session 2026-11-15; upstream Python
   code carried unchanged by the fork; pre-existing; not exploited or exercised; not fixed in the fork):**
@@ -3297,6 +3320,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     lab-gap line above) keeps every File a surviving document outside the delete still maps, one rule for both.
     Design `docs/develop/audits/rc146_147_linked_files_20261114/user_delete_keep_design.md`. (Register hygiene
     2026-11-27.) Production: open, as above.
+  - **Production status update (2026-11-27): FIXED in the fork** in `8d891d91b` (invariants 266-270): step 1 keeps the
+    Files a surviving document maps and releases the others through the File-locked row step (astra lock review F1
+    fixed). **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`).
 - **RC-153 (file commits: three defects in the file-manager commit subsystem; found by the lab's sol code review of
   the user-delete keep unit, 2026-11-15; confirmed by reading the lab Go code, upstream origin (`file_commit.go`,
   upstream PRs #21795, #21796); not run; production's Python `api/apps/restful_apis/file_commit_api.py` not checked;
@@ -3455,6 +3481,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     ancestry (astra F1); the four timestamps are `max(now, head + 1)`. No lock on `file_commit` (sol r2 R2-1/R2-2).
     Pins H1-H8, MySQL two-folder pin; mutants u1a-u1j killed. Live: two commits chain, `create_time` increasing.
     Residual as the fork's RC-198.
+  - **Production status update (2026-11-27): no reach in prod.** The fork locks no delete ancestry, so the
+    cross-folder cycle cannot occur there (read by the ragflow_p1 session).
 - **RC-159 (a commit rename does not rename the documents linked to the File; found by the RC-153 unit 1 design (S2)
   2026-11-16, confirmed by the lab session reading; not run; upstream origin; pre-existing; not fixed):**
   - Lab: the commit rename updates only `file.name` (`file_commit.go:295`). The file manager's rename
@@ -3693,6 +3721,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     during the per-document cleanup, whose document then survived unmapped), and `deleteFileRow` counts the file's
     links as the first plain read after the File lock: any → `ErrFileLinked` (`CodeConflict`), the file and the late
     link stay. Pins L1-L5, mutants killed. Known gap RC-277 (async skill-space delete). Fork: not checked.
+  - **Production status: FIXED in the fork 2026-11-27** in `8d891d91b` (invariants 266-270): the file delete and the
+    LOCAL link serialise on the File row. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`).
 - **RC-172 (lab: dataset delete reads its document list outside its row transaction; found by the unit 5 code review r1
   (astra) 2026-11-17, VERIFIED by reading; pre-existing; not fixed):**
   - `crud.go:516` reads the documents, then `:596-626` deletes by that list and removes the folder by name.
@@ -3713,6 +3743,17 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - **Residual (open, Low):** the refusal comes after the pre-transaction cleanup (purge, objects, `RemoveBucket` of
     the whole bucket, engine data of the snapshot documents, vision drop), so a refused delete leaves the dataset
     listed but hollowed, and the late document's row without its object (its chunks stay). A repeat delete finishes it.
+  - **Production status: FIXED in the fork 2026-11-27** in `8d891d91b` (invariants 266-270): an upload writes the
+    document, the counter, the File and the mapping in one transaction; the dataset delete locks the kb row and
+    refuses when a document is present. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`). Recorded gaps:
+    - G-1 (dataset names unique only by an unlocked check): **FIXED** at `885f5be66` (invariant 287, record
+      `rc172_g1_dataset_name_unique_20261128.md`; **DEPLOYED 2026-11-28**, batch 2). Create and rename lock the tenant
+      row `FOR UPDATE`, check after the lock and write in the same transaction; the own row is excluded by id (a
+      rename Cafe to Café was refused before). Recorded gap: a rename duplicate that appears inside the window is
+      refused after the pagerank and vision store steps ran (the class of RC-126 G-2).
+    - G-2 (open): an upload committed and parsed during the index drop leaves the dataset kept but its chunks gone.
+    - G-4 (half closed): the folder-recreation half is closed by RC-126 G-3 (`885f5be66`, invariant 288, deployed
+      2026-11-28); the other half stays open.
     Before the fix that window orphaned the late document under a deleted dataset. Fix direction (design needed): take
     the document snapshot under the row locks before the irreversible cleanup, or make the cleanup per locked document.
 - **RC-277 (lab, pre-existing, Low, candidate: the async skill-space delete marks the space deleted after two failed
@@ -4406,6 +4447,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - Lab: **reaches**. `fork_eval_copy._available_symbol_maps` is the fork's `exists` + `glob`; the probe worker
       lists once at its start, and an empty listing makes Go answer the zero-candidate reason. Not fixed; follows
       prod's design if prod takes it up.
+    - Production status update: R-10 **FIXED in the fork** at `fc9848db9` (invariants 283-285): the listing uses
+      `scandir`, and a failed listing answers `READ_FAILURE`. **DEPLOYED 2026-11-28** (batch 2). Lab:
+      `fork_eval_copy._available_symbol_maps` still reaches; not ported.
   - Lab (c): FIXED and DEPLOYED 2026-11-21.
     - Merge `626bbd9e8`, binary `a47e41ef`, record `audits/rc237c_r2_maps_detach_20261121/`.
     - R2 now waits up to 30 s through `SymbolMapsCache.Await`, which joins the detached, single-flight fetch it shares
@@ -4698,6 +4742,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Evidence: prod's code read (recorded in the fork `6c30804bc` audit entry); prod's jsdom probe refuted the
     suspected React-batching loss of a timed flush plus the final flush (the effect saw `[null, "aa11", null]`; not
     checked in a real browser).
+  - **Production status: FIXED in the fork 2026-11-27** at `1b086eb2d` (invariant 264): `run-stream` stamps each audio
+    flush with a module-wide `audioSeq`; `useSpeech` (`components/message-item/hooks.ts`) feeds on a new string or a
+    new defined id; the request strips `audioSeq` (the backend stores every message key). `next-message-item` (agent
+    pages) is unchanged, because its driver carries the last audio across updates. 3 Jest suites, 22 passed; mutants
+    M1-M9 killed; sol r2 SHIP. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`; the web build served matches
+    `web/dist`, RC-275 in the main chunk). Lab: port pending (check the lab web message-item code against fork
+    `1b086eb2d`).
   - Fix direction: feed the player once per flush (e.g. a flush sequence or id), not on a string change.
   - Production status: open, candidate (not scheduled). Lab: open, candidate; port the fork's fix when it lands.
 - **RC-276 (lab Go, inherited from upstream, pre-existing, Low by reach, candidate: the Go chat stream drops every
@@ -4766,6 +4817,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Also observed: `test_gaussdb_table_chunk_column_roles.py` 3 collection errors (`cannot import name 'Document'
     from 'api.db.db_models'`, stub drift); already RC-95.
   - Production status: open, candidates, not scheduled. Lab: open, candidates.
+  - Production confirms (2026-11-28, batch 2b): `test_the_hf_runtime_passes_its_dtype_on_every_device` fails at
+    fork HEAD.
 - **RC-266 to RC-269 (fork, candidates; found 2026-11-25 by prod's RC-247 work (invariant 262, fork `7639b5cf2`),
   reported by the ragflow_p1 session):** fork line numbers are prod's; lab reach not yet read (read with the RC-247
   lab port).
@@ -4791,6 +4844,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`forkrun/sidecar.go:294-299`; enrichment `enrich.go:327`, visual graph `visualgraph.go:190`), so such a run fails
     `ErrSettingsChanged` instead of writing with the old stages. RC-268: no reach (the script is not vendored). RC-269 reaches the sidecar overlay as in prod (the
     lab's null rule covers four keys, not the six); no lab vision dataset has a null six-key.
+  - Production status update (2026-11-27/28, fork `b92b6e154`, invariants 278-282; **DEPLOYED 2026-11-28**, batch 2):
+    - RC-269 **FIXED** (stages and toolkit mirror the dataset at ingest: `VISION_DATASET_DEFAULTED_KEYS`). Lab: the
+      sidecar overlay needs the same `VISION_DATASET_DEFAULTED_KEYS` mirror; not ported.
+    - RC-266 **FIXED**: a mixed multi-KB selection searches each group with its own stages and merges on its own
+      score.
+    - RC-268 **FIXED**: the legacy migration skips and exits non-zero for a 3-stage dataset without `vision_global`.
+    - RC-267 **PARTIAL**, no code: the writer enumeration and design v1 are written; sol answered REVISE (a lease
+      cannot stop an expired holder's in-flight Qdrant call, Qdrant and MySQL fail apart, a settings value is not a
+      generation, and the chunk sync and structural backfill are missing). Operator decisions D-A..D-D are pending in
+      the prod record `audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md`. Still open.
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -4831,6 +4894,28 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     cancelled context); Low, no fix.
     RC-263, RC-264, RC-265: code vendored, no reach (no sidecar entrypoint builds GraphRAG; the lab calls `rag_agent`
     with `stream=False`, so no think-log sink is set). The lab follows prod's fixes when vendored.
+  - Production status update (2026-11-27/28; invariants 272-276). **DEPLOYED 2026-11-27 19:51:35Z** (batch 1,
+    `32e0cbfe3`) unless noted:
+    - RC-263 + RC-264 **FIXED** (invariant 272): `_RenewingLockLease.__aexit__` resets tracking in a nested `finally`,
+      fails closed on a failed renewal task, and takes the owner's cancel count at entry (`uncancel`) so a caller
+      cancel wins over a lost lease. Precedence: caller cancel, then user stop, then lease error. sol and astra SHIP.
+      Lab: vendored code, no reach today.
+    - RC-262 **FIXED** (invariant 273): the probe runs as a child task and the caller waits with `asyncio.wait`, so
+      only a caller cancel raises `CancelledError`; a self-cancelled probe stays a failure tuple.
+    - RC-265 **FIXED** (invariant 274): `context_with_think_log_sink` returns a copied context that only the drive task
+      runs in; the token API is removed. Lab: vendor `think_log.py` and `dialog_service.py` together when porting.
+    - RC-260 **FIXED** (invariant 275): `_global_dns_pins` maps hostname to `{holder token: ip}`, and the newest live
+      holder serves.
+    - RC-259 **PARTIAL** (invariant 276): `common/misc_utils.gather_settled` at 8 resource-holding sites
+      (`agent_api` `upload_agent_file`, `Canvas._run_batch`, the 4 `chat_model` `_exec_tool` batches, graphrag
+      `insert_chunks_bounded`, `chunk_post_processor` `run_document_post_chunking_if_last` with
+      `cancel_on_error=False`, and `_run_with_retry` drains tracked store ops). Behaviour change: `Canvas.close()` waits
+      for running MCP tool calls on a client disconnect. The soft sites were fixed in `71044b47b` (invariant 276
+      amended; record `rc259_soft_sites_20261128.md`): the `set_graph` node and edge batches, the wiki refine and the
+      `wiki_incremental` canonical updates wait for every child. **DEPLOYED 2026-11-28** (batch 2). Other
+      default-gather sites stay unclassified.
+    - RC-261 **FIXED** (batch 2, fork `b92b6e154`, invariants 278-282): new `rag/utils/lock_lease.py` `RenewingLockLease`
+      around `delete_nav_node`, `upsert_dataset_nav_doc` and `remove_dataset_nav_doc`. **DEPLOYED 2026-11-28.**
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
   ragflow_p1 session 2026-11-22):**
   - Bug: two gate blocks failed while the code was correct.
@@ -4923,6 +5008,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     env-driven values, so the cells fail against the fork for more than the vision keys.
   - Production status: open, candidate (not fixed). Lab: no reach (the lab's SDK-tier file has no switch cells;
     checked 2026-11-27).
+  - Production status update: **FIXED in the fork** (test-only) at `fc9848db9` (invariants 283-285); **DEPLOYED
+    2026-11-28** (batch 2; nothing runtime changed).
 - **RC-279 (fork, upstream-owned tests, pre-existing, Low, candidate: the `DEFAULT_PARSER_CONFIG` equality tests are red
   against the fork; found 2026-11-27 by prod's RC-248 work, reported by the ragflow_p1 session):**
   - Where: prod `test_http_api/.../test_update_dataset.py:781, :792`, `test_create_dataset.py:650-664`, and the SDK and
@@ -4931,6 +5018,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     the gap is wider than the fork's keys.
   - Production status: open, candidate (not fixed). Lab: no reach found: `test/testcases/configs.py:48` defines the
     constant, and no lab test reads it (checked 2026-11-27).
+  - Production status update: **FIXED in the fork** (test-only) at `fc9848db9` (invariants 283-285); **DEPLOYED
+    2026-11-28** (batch 2; nothing runtime changed).
 - **RC-280 (fork, pre-existing, Low-Medium, candidate: a document delete drops the dataset's `parser_config.field_map`
   one document early; found 2026-11-27 by the lab RC-183 design's sol plan review, confirmed by reading at ragflow_p1
   `f1fefb0ee`):**
@@ -4945,6 +5034,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     survivor (dropped).
   - Production status: open, candidate (sent to the ragflow_p1 session 2026-11-27). Lab: no reach (no Go writer of
     `field_map`, RC-183); the RC-183 design takes the correct count.
+  - **Production status update: FIXED in the fork** at `fc9848db9` (invariants 283-285): the `field_map` is dropped
+    only when no DONE or RUNNING table document holds it, under the KB row lock, in every deleter, the run reset and
+    the account cleanup. Residuals R2 and R3 keep extra columns in narrow sequences. **DEPLOYED 2026-11-28** (batch 2).
 - **RC-281 (lab web + fork web, pre-existing, Low, suspected: the shared/widget chat SSE path keeps only the newest
   `audio_binary`; found 2026-11-27 by the RC-276 astra review, F2):**
   - Where: `web/src/hooks/logic-hooks.ts:366-372` (lab) has no per-segment audio buffer like the main chat's
@@ -4966,6 +5058,153 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `internal/service/document/link_race_mysql_integration_test.go:193-199` (`linkRows`) counts documents,
     File rows and mappings, but not that the mapping points at the copied file, that file's parent folder, or that the
     copied object exists. Fix direction: assert those three. Production status: not applicable. Lab: open, candidate.
+- **RC-284 (fork + lab vendored, pre-existing since `36dead2ca`, Low-Medium, candidate fixed in prod: `RedisDistributedLock` built its lock with `thread_local=True`, so a lease acquired or renewed from another thread failed; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `RedisDistributedLock` built a valkey `Lock` with `thread_local=True`; the GraphRAG `_RenewingLockLease`
+    acquires and renews through `thread_pool_exec`, so `renew()` answered False off the acquiring thread and the lease
+    failed closed at its first renewal; `lock.lock.owned()` likewise. Not observed in prod logs.
+  - Production status: **FIXED in the fork 2026-11-28** at `b92b6e154` (`thread_local=False`, invariant 282);
+    **DEPLOYED 2026-11-28** (batch 2). Lab: not checked (vendored `redis_conn.py`).
+- **RC-285 (fork + lab vendored, upstream code in the fork, pre-existing, Medium, root candidate of RC-129: the PDF text-layer encoded word space is dropped after characters outside `[0-9a-zA-Zа-яА-Я]`; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the text-layer join in `deepdoc/parser/pdf_parser.py`. An encoded word space after Ukrainian і/ї/є,
+    accented Latin, Greek or closing punctuation was dropped, so words fused.
+  - Production status: **FIXED in the fork 2026-11-28** at `11db0f569` (invariant 286): the rule is now Unicode
+    Line_Break ID/SA/CJ (record `rc129c1_text_layer_space_20261128.md`); **DEPLOYED 2026-11-28** (batch 2). RC-129's
+    measured-gap rule stays blocked by data. Lab: not checked (vendored `pdf_parser.py`).
+- **RC-286 (fork, pre-existing, Low, candidate: a user delete races a link or upload into the deleted tenant's still-existing dataset, so the document survives under a missing dataset; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: user delete against the link and upload paths (astra F2 on the RC-171/172/152/126/193 commit `8d891d91b`).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-287 (fork, pre-existing, Low, candidate: a dangling mapping that the RC-152 row step deletes with its File can be one whose Document a connector sync re-creates meanwhile; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the RC-152 File-locked row step (fork `8d891d91b`).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-288 (fork, pre-existing, Low, candidate: `new_a_file_from_kb`, `init_knowledgebase_docs` and `init_skills_folder` call `connection_context` inside `DB.atomic` on duplicate folders, and peewee raises, so the dedup never completes; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the three functions named above. Prod has 0 duplicates.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-289 (fork, pre-existing, Low, candidate: two LOCAL Files in one folder with identical bytes share one object, so removing one breaks the other; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the fork's LOCAL file storage location.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-290 (fork, pre-existing, Low, candidate, unverified reviewer claim: `delete_user_data` step 1.1.1 in MinIO single-bucket mode raises `TypeError`; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `delete_user_data`, step 1.1.1, MinIO single-bucket mode.
+  - Production status: open, candidate (not verified). Lab: not checked.
+- **RC-291 (fork, pre-existing, Low, candidate: a dataset delete removes no source object and no bucket; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the fork's dataset delete (`dataset_api_service.py`).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-292 (fork web, pre-existing, Low, candidate: the agent audio driver and the legacy per-chunk SSE driver also feed identical audio once, and `SpeechPlayer` drops audio present at mount or fed before `sourceopen`; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the same class as RC-275 on the agent audio driver and the legacy SSE driver, and `SpeechPlayer`.
+  - Production status: open, candidate. Lab: not checked (see RC-275, RC-281).
+- **RC-293 (fork, pre-existing, Low, candidate: chunk feedback's 0-100 clamp makes a thumb flip non-invertible; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the chunk feedback service clamp (see RC-131). Prod reach none (`CHUNK_FEEDBACK_ENABLED` unset).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-294 (fork, pre-existing, Low, candidate: `_naive_vertical_merge` always inserts a space (CJK lines, line-end hyphens), and the plain-text table renderer and the `qa.py` answer accumulator glue box texts; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `_naive_vertical_merge`, the plain-text table renderer, the `qa.py` answer accumulator (see RC-129, RC-285).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-295 (fork, pre-existing, Low, candidate: RC-127 sibling readers parse the evidence header unanchored; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `follow_up.py:106/206/377`, the `dialog_service` catalog gate (~3362), `generator.py:43`,
+    `evidence_units.py:237` (collapsed whitespace).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-296 (fork tests, pre-existing, Low, candidate, test-only: three test-hygiene defects; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `rag/conftest.py` leaks a session-wide `pdf_parser` stub; `test_delete_datasets.py` fails alone (the
+    `PipelineTaskType` stub lacks `STRUCTURE_GRAPH`); `test_file_routes.py` has 11 ImportErrors on `owns_file_row`.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-297 (fork, pre-existing, Medium, candidate: a renew call in flight when `_RenewingLockLease.__aexit__` cancels the renewal task can return False and be dropped, so a phase can report success after ownership was lost; found 2026-11-27 by the ragflow_p1 session's window work, sol review of RC-263/264):**
+  - Where: the GraphRAG `_RenewingLockLease` (`rag/graphrag/general/index.py`).
+  - Production status: open, candidate. Lab: not checked (vendored code, no reach today per RC-263).
+- **RC-298 (fork, pre-existing, Low, candidate: `rag/graphrag/entity_resolution.py:158-163` calls `t.cancel()` on coroutine objects; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `rag/graphrag/entity_resolution.py:158-163`; unreachable today.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-299 (fork, pre-existing, Low, candidate: RAPTOR's insert path publishes task progress -1 while the structure compile still runs; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: the RAPTOR insert path.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-300 (fork, pre-existing, Low, candidate: `assert_url_is_safe` resolves through the pin patch, so validation during a live pin does not see current DNS; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `common/ssrf_guard.py` (see RC-260).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-301 (fork, pre-existing, Low, suspected: `chunk_service.py:287` a replayed image put may finish after the terminal purge; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `chunk_service.py:287`.
+  - Production status: open, candidate (suspected). Lab: not checked.
+- **RC-302 (fork tests, pre-existing, Low, candidate, test-only: six unit files fail alone on unrelated stub drift and pass batched; found 2026-11-27 by the ragflow_p1 session's window work):**
+  - Where: `test_get_agent_session`, `test_attachment_download_missing_blob`, `test_generator_message_fit_in`,
+    `test_vision_figure_prompt`, `test_wiki_empty_eligible_message`, `test_pdf_garbled_detection`.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-303 (fork, pre-existing, Low, candidate: the Replicate stream drain is silent; found 2026-11-28 by the ragflow_p1 session's window work, RC-252..257 family):**
+  - Where: the Replicate chat model's stream drain (no liveness report, see RC-252).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-304 (fork, pre-existing, Low, candidate: Baidu sync `chat_streamly` returns a tuple inside a generator; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `BaiduYiyanChat.chat_streamly` (see RC-252).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-305 (fork, pre-existing, Low, candidate: Baidu async errors are not logged; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `BaiduYiyanChat.async_chat_streamly` (see RC-252).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-306 (fork, pre-existing, Low, candidate: Fish Audio TTS runs with `timeout=None`; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `tts_model.py` (see RC-254). Needs an operator decision.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-307 (fork, pre-existing, Low, candidate: TTS cache hits and the `expand_vision_hits` image load report no liveness; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the TTS cache path and the image load in `expand_vision_hits` (see RC-254, RC-255).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-308 (fork, pre-existing, Low, candidate: the cv OpenAI clients have no timeout and no `max_retries`; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the cv OpenAI client constructors in `cv_model.py` (see RC-256).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-309 (fork, pre-existing, Low, candidate: Bedrock rerank pagination is silent; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the Bedrock rerank model (see RC-257).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-310 (fork, pre-existing, Low, candidate: a slow HuggingFace rerank batch outlives its per-read timeout; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `HuggingfaceRerank.post` (see RC-257).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-311 (fork, pre-existing, Low, candidate: C-1, a dataset vision config stored as `{}` lets the document snapshots decide; found 2026-11-28 by the ragflow_p1 session's window work, RC-266/267 family):**
+  - Where: the dataset vision config read (see RC-266, RC-267).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-312 (fork, pre-existing, Low, candidate: C-2, a cascade is sent to a vision-off dataset that still has points; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the multi-KB vision query path (see RC-266).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-313 (fork, pre-existing, Low, candidate: C-3, the prefetch k, threshold, rescore, topk and candidate_k come from the first config; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the multi-KB vision query path (see RC-266).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-314 (fork, pre-existing, Low, candidate: C-4, duplicate points mix their rank and payload; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the vision query fusion (see RC-266).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-315 (fork, pre-existing, Low, candidate: C-6, `spin_acquire` blocks the event loop; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `spin_acquire` (see RC-267).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-316 (fork, pre-existing, Low, candidate: C-7, concurrent dataset config saves lose an update; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the dataset config save (see RC-267, RC-320).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-317 (fork, pre-existing, Low, candidate: C-8, the legacy vision migration ignores quantization; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `migrate_vision_legacy_collection.py` (see RC-268).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-318 (fork, pre-existing, Low, candidate: C-9, `delete_nav_node` compares the tenant id against the owner index; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `delete_nav_node` (see RC-261).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-319 (fork, pre-existing, Low-Medium, candidate: the `field_map` root fix, per-document maps, is not done; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `parser_config.field_map` (RC-280 keeps the dataset-level map correct but its residuals R2 and R3 remain).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-320 (fork, pre-existing, Low, candidate: unlocked `parser_config` writers; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the writers of the dataset `parser_config` that take no KB row lock (see RC-280, RC-316).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-321 (fork, pre-existing, Low, candidate: `delete_user_data` and the `doc_num` counter per dataset (reported without detail); found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `delete_user_data` (see RC-152, RC-280).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-322 (fork, pre-existing, Low, candidate, dead code: `KnowledgebaseService.delete_field_map` is unused; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `KnowledgebaseService.delete_field_map` (see RC-280).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-323 (fork SDK, pre-existing, Low, candidate: `DataSet.ParserConfig(client, {})` overrides `VISION_SPARSE_MODE`; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `sdk/python/ragflow_sdk/modules/dataset.py` (client-side vision defaults, see RC-278).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-324 (fork, pre-existing, Low, candidate: `duplicate_name` appends "(n)" ignoring `DATASET_NAME_LIMIT`, so a taken name at the limit fails the INSERT; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `duplicate_name` in `knowledgebase_service` (see RC-172 G-1).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-325 (fork, pre-existing, Low, candidate: `init_knowledgebase_docs` backfills File and File2Document through the unguarded `add_file_from_kb`, so a dataset delete in between leaves a dangling File and mapping; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `init_knowledgebase_docs`, `add_file_from_kb` (see RC-126 G-3, RC-172).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-326 (fork, pre-existing, Low, candidate, partly verified: the file manager can rename a dataset folder so it no longer matches the dataset identity; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `file_api_service.py` ~735 (the RC-126 folder identity is tenant, name and kb folder).
+  - Production status: open, candidate. Lab: not checked.
+- **RC-327 (fork tests, pre-existing, Low, candidate, test-only: unit-test stub drift; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: `test_structure_rows_excluded_inv229.py` and `test_dataset_structure_merger.py` fail with `ImportError 'LLM'
+    from agent.component` when run after other files in one process; they pass alone.
+  - Production status: open, candidate. Lab: not checked.
+- **RC-328 (fork, pre-existing, Low, candidate: further candidates listed in the prod records; found 2026-11-28 by the ragflow_p1 session's window work):**
+  - Where: the "Register candidates" sections of `rc259_soft_sites_20261128.md` and `rc129_measured_gap_20261128.md`
+    in `/home/jo/rf/ragflow_p1/docs/develop/audits/prodbug_round4_20261025/` (read-only for the lab); not yet split
+    into entries.
+  - Production status: open, candidates. Lab: not checked.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
@@ -5139,6 +5378,13 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       alike. Live re-probe: Go's `client_tools` refusal still answers code 102.
   - Production status (RC-252..257): open, candidates, not scheduled (prod's next unit is RC-258). Lab: open, candidates; each lands through the
     vendor unless noted.
+  - Production status update (2026-11-27/28, fork `8a8e9c580`, invariant 277; **DEPLOYED 2026-11-28**, batch 2):
+    RC-252 **FIXED** (the Baidu worker reports per chunk; a second defect, that only the last stream delta was kept,
+    is fixed by accumulating deltas), RC-254 **FIXED** (`LLMBundle.tts` reports per audio chunk and per call), RC-255
+    **FIXED** (`describe_with_prompt` reports in `finally`), RC-256 **FIXED** (cv `Base.async_chat` reports around the
+    retry back-off), RC-257 **FIXED** (`HuggingfaceRerank.post` reports per batch). RC-253: **no reach in prod**
+    (tools bind only from the body, which RC-258 refuses; `rag_agent` is non-stream; the canvas has no reporter), so no
+    change. Lab: open as above; the lab follows when vendored.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
@@ -5623,7 +5869,9 @@ ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
     - Answer change (not a new refusal): a commit above a team member's upload chain (member root → `.knowledgebase`
       (member) → dataset folder (owner)) now answers 404 where it answered 400 not-LOCAL; those targets were refused
       before. Fork mirror steps were sent to the ragflow_p1 session 2026-11-27.
-  - **Production status:** open (fork track A of the 2026-11-27 window).
+  - **Production status:** open (fork track A of the 2026-11-27 window). **FIXED in the fork 2026-11-27** in
+    `8d891d91b` (invariants 266-270): the lab's final rule, applied in phase B on the locked rows; the team-upload
+    chain answers 102 before and after. **DEPLOYED 2026-11-27 19:51:35Z** (batch 1, `32e0cbfe3`).
 - **RC-194 (fork O6: the file-manager move and delete authorise only the top-level sources, and the move compares
   tenants only at the top level):**
   - Descendants of another tenant inside a moved or deleted folder are not authorised.
