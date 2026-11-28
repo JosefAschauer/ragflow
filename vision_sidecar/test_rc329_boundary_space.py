@@ -191,6 +191,11 @@ out["P17c"] = run([{"chars": garbled, "dets": [det(gx0, gx1 + SPACE_W)] + words_
 two_lines = [ch("a", 10.0), ch("b", 16.0), ch("c", 8.5, top=130.0), ch(" ", 14.5, SPACE_W, top=130.0),
              ch("d", 17.5, top=130.0)]
 out["P18d"] = run([{"chars": two_lines, "dets": [det(10.0, 16.0), det(16.0, 22.0), det(8.5, 23.5, 129.0, 141.0)]}])
+# P18d (code review r1 F2): same-x space glyphs on two lines, both boundaries eligible
+same_x = [ch("a", 10.0), ch(" ", 16.0, SPACE_W), ch("b", 19.0),
+          ch("c", 10.0, top=130.0), ch(" ", 16.0, SPACE_W, top=130.0), ch("d", 19.0, top=130.0)]
+out["P18d_both"] = run([{"chars": same_x, "dets": [det(10.0, 16.0), det(19.0, 25.0),
+                                                   det(10.0, 16.0, 129.0, 141.0), det(19.0, 25.0, 129.0, 141.0)]}])
 
 # P19: a non-upright whitespace glyph in the gap
 rot = [ch("a", 10.0), ch(" ", 16.0, SPACE_W, upright=False), ch("b", 19.0)]
@@ -367,6 +372,9 @@ class BoundarySpaceTests(unittest.TestCase):
 
     def test_p18d_same_x_other_line_does_not_count(self):
         self.merged("P18d", [["a", "b", "c d"]], ["ab", "c d"])
+
+    def test_p18d_same_x_glyphs_on_two_lines_each_count(self):
+        self.merged("P18d_both", [["a", "b", "c", "d"]], ["a b", "c d"])
 
     def test_p19_non_upright_whitespace_glyph_is_no_evidence(self):
         self.merged("P19", [["a", "b"]], ["ab"])

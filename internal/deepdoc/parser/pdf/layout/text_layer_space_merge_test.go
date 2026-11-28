@@ -182,6 +182,17 @@ func TestTextMergeSpaceBand(t *testing.T) {
 			t.Errorf("merged = %q, want [\"a b\" \"cd\"]", got)
 		}
 	})
+	// Code review r1 F2: two glyphs with the same x on two lines; each line's
+	// boundary takes its own (an x-only dedupe would lose one).
+	t.Run("same-x glyphs on two lines, both boundaries", func(t *testing.T) {
+		out := mergeLine([][]pdf.TextChar{
+			{l("a", 10, 15)}, {l("b", 20, 25)},
+			{g("c", 10, 15, 40, 50)}, {g("d", 20, 25, 40, 50)},
+		}, l(" ", 16, 19), g(" ", 16, 19, 40, 50))
+		if got := boxTexts(out); !slices.Equal(got, []string{"a b", "c d"}) {
+			t.Errorf("merged = %q, want [\"a b\" \"c d\"]", got)
+		}
+	})
 }
 
 // P20: a reversed pair (right box first) has an empty interval: no space.
@@ -304,6 +315,9 @@ func TestDehyphenateRestoredSpaces(t *testing.T) {
 		{"soft hyphen before a hyphen", "a\u00ad- b", nil, "ab", nil},
 		{"in-box re- covery", "re- covery", nil, "recovery", nil},
 		{"restored elsewhere", "re- covery and", []int{len("re- covery")}, "recovery and", []int{len("recovery")}},
+		// A kept restored match frees its right letter for the next match
+		// (code review r1 F1): "a-" | "b- c" → "a- bc".
+		{"overlap after a kept match", "a- b- c", []int{len("a-")}, "a- bc", []int{len("a-")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, gotRestored := cleanIntraWordHyphens(tc.text, tc.restored)

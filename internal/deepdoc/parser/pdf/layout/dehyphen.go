@@ -176,13 +176,24 @@ func cleanIntraWordHyphens(s string, restored []int) (string, []int) {
 	}
 	s, restored = deleteByteRanges(s, cuts, restored)
 	cuts = cuts[:0]
-	for _, m := range lineBreakHyphenRE.FindAllStringSubmatchIndex(s, -1) {
+	for pos := 0; pos < len(s); {
+		m := lineBreakHyphenRE.FindStringSubmatchIndex(s[pos:])
+		if m == nil {
+			break
+		}
+		for i := range m {
+			m[i] += pos
+		}
 		// m[3] ends the letter before the hyphen, m[4] starts the letter
 		// after the one-byte \s; deleting [m[3], m[4]) is "$1$2".
 		if slices.Contains(restored, m[4]-1) {
+			// Kept verbatim: its right letter may still open the next match
+			// ("a-" | "b- c" → "a- bc").
+			pos = m[4]
 			continue
 		}
 		cuts = append(cuts, [2]int{m[3], m[4]})
+		pos = m[1] // non-overlapping after a rejoin, as FindAll was
 	}
 	return deleteByteRanges(s, cuts, restored)
 }
