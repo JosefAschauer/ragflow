@@ -676,6 +676,7 @@ func (p *Parser) buildTextBoxes(ctx context.Context, pageImg image.Image,
 			sortCharsYFirstly(boxChars[i], util.MedianCharHeight(boxChars[i]))
 			lineBox := lyt.LineToTextBox(boxChars[i])
 			tb.Text = lineBox.Text
+			tb.TextX0, tb.TextX1 = lineBox.TextX0, lineBox.TextX1
 			var garbledCnt, totalCnt int
 			for _, c := range boxChars[i] {
 				for _, r := range c.Text {
@@ -760,6 +761,8 @@ func (p *Parser) buildTextBoxes(ctx context.Context, pageImg image.Image,
 				}
 			}
 			result[j.boxIdx].Text = strings.TrimSpace(strings.Join(ocrParts, " "))
+			// OCR text has no glyph geometry: its extent is the detect box.
+			result[j.boxIdx].TextX0, result[j.boxIdx].TextX1 = boxes[j.boxIdx].x0, boxes[j.boxIdx].x1
 		}
 	}
 	filtered := result[:0]

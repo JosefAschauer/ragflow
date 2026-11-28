@@ -355,6 +355,11 @@ func (p *Parser) processPageBoxes(ctx context.Context, pageImg image.Image, char
 		}
 	}
 
+	// Every box of the page leaves here: give each the page's encoded
+	// whitespace glyphs on its line, so TextMerge can restore a word space
+	// that fell between two boxes (a gap glyph no box consumed).
+	lyt.AttachLineSpaces(ocrBoxes, chars)
+
 	return ocrBoxes, chars, ocrUsed
 }
 

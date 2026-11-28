@@ -12,6 +12,7 @@ type ParseResult = doctype.ParseResult
 type DLAPageRegions = doctype.DLAPageRegions
 type TextChar = doctype.TextChar
 type TextBox = doctype.TextBox
+type TextPoint = doctype.TextPoint
 type Position = doctype.Position
 type Section = doctype.Section
 type TableItem = doctype.TableItem

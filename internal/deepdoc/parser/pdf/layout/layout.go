@@ -413,6 +413,9 @@ func boxInsideTolerant(inner, outer pdf.TextBox) bool {
 }
 
 // TextMerge horizontally merges adjacent boxes at similar vertical positions.
+// The texts are concatenated; an encoded word space that fell between the two
+// boxes is restored (restoresTextLayerSpace) and its byte offset recorded in
+// RestoredSpaces.
 //
 // Python: pdf_parser.py:888 _text_merge()
 func TextMerge(boxes []pdf.TextBox, medianHeights map[int]float64) []pdf.TextBox {
@@ -441,16 +444,103 @@ func TextMerge(boxes []pdf.TextBox, medianHeights map[int]float64) []pdf.TextBox
 				mh = 10
 			}
 			if math.Abs(util.BoxYDis(cur, nxt)) < mh/3 {
+				// Decided on cur and nxt as they are at this join, before
+				// the merge below moves cur's geometry. Clip: cur shares
+				// its slices with the input box.
+				restored := slices.Clip(cur.RestoredSpaces)
+				if restoresTextLayerSpace(cur, nxt) {
+					restored = append(restored, len(cur.Text))
+					cur.Text += " "
+				}
+				for _, off := range nxt.RestoredSpaces {
+					restored = append(restored, len(cur.Text)+off)
+				}
+				cur.RestoredSpaces = restored
+				cur.Text += nxt.Text
+				cur.LineSpaces = unionTextPoints(cur.LineSpaces, nxt.LineSpaces)
+				if hasTextExtent(nxt) {
+					cur.TextX1 = nxt.TextX1
+				} else {
+					// The merged text's right edge is unknown: no restored
+					// space after it.
+					cur.TextX0, cur.TextX1 = 0, 0
+				}
 				cur.X1 = nxt.X1
 				cur.Top = (cur.Top + nxt.Top) / 2
 				cur.Bottom = (cur.Bottom + nxt.Bottom) / 2
-				cur.Text += nxt.Text
 				i++
 			} else {
 				break
 			}
 		}
 		out = append(out, cur)
+	}
+	return out
+}
+
+// restoresTextLayerSpace reports whether TextMerge joins cur and nxt with a
+// space: the PDF encodes a whitespace glyph between their texts on this line,
+// and the text-layer space rule keeps a space after cur's text. The glyph's
+// centre must lie in [cur.TextX1, nxt.TextX0] (a reversed pair has an empty
+// interval; a glyph inside either text extent belongs to that text) and in
+// the band both boxes share at this join. A whitespace character at the join
+// already separates the texts.
+func restoresTextLayerSpace(cur, nxt pdf.TextBox) bool {
+	if !hasTextExtent(cur) || !hasTextExtent(nxt) ||
+		!hasTextLayerContent(cur.Text) || !hasTextLayerContent(nxt.Text) {
+		return false
+	}
+	last, _ := utf8.DecodeLastRuneInString(cur.Text)
+	first, _ := utf8.DecodeRuneInString(nxt.Text)
+	if IsTextLayerSpace(last) || IsTextLayerSpace(first) || !KeepsTextLayerSpace(cur.Text) {
+		return false
+	}
+	lo, hi := cur.TextX1, nxt.TextX0
+	top, bottom := math.Max(cur.Top, nxt.Top), math.Min(cur.Bottom, nxt.Bottom)
+	for _, points := range [2][]pdf.TextPoint{cur.LineSpaces, nxt.LineSpaces} {
+		for _, pt := range points {
+			if pt.X >= lo && pt.X <= hi && pt.Y >= top && pt.Y <= bottom {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasTextExtent reports whether the box's producer recorded a text extent.
+func hasTextExtent(b pdf.TextBox) bool {
+	return b.TextX0 != 0 || b.TextX1 != 0
+}
+
+// unionTextPoints merges two point lists sorted by X then Y into a new sorted
+// list without duplicates. The inputs are not modified; one empty input
+// returns the other as it is.
+func unionTextPoints(a, b []pdf.TextPoint) []pdf.TextPoint {
+	if len(b) == 0 {
+		return a
+	}
+	if len(a) == 0 {
+		return b
+	}
+	out := make([]pdf.TextPoint, 0, len(a)+len(b))
+	i, j := 0, 0
+	for i < len(a) || j < len(b) {
+		var pt pdf.TextPoint
+		switch {
+		case j == len(b) || (i < len(a) && lessTextPoint(a[i], b[j])):
+			pt = a[i]
+			i++
+		case i == len(a) || lessTextPoint(b[j], a[i]):
+			pt = b[j]
+			j++
+		default: // equal points
+			pt = a[i]
+			i++
+			j++
+		}
+		if n := len(out); n == 0 || out[n-1] != pt {
+			out = append(out, pt)
+		}
 	}
 	return out
 }

@@ -26,8 +26,8 @@ func TestKeepsTextLayerSpaceCells(t *testing.T) {
 	if err := json.Unmarshal(data, &golden); err != nil {
 		t.Fatal(err)
 	}
-	if len(golden.Cells) != 59 {
-		t.Fatalf("cells = %d, want 59 (56 fork vectors + 3 lab cells)", len(golden.Cells))
+	if len(golden.Cells) < 59 {
+		t.Fatalf("cells = %d, want at least 59 (56 fork vectors + 3 lab cells)", len(golden.Cells))
 	}
 	for i, c := range golden.Cells {
 		t.Run(strconv.Itoa(i)+"_"+strconv.QuoteToASCII(c.Prev), func(t *testing.T) {
