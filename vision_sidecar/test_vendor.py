@@ -56,6 +56,11 @@ RC251_COMMIT = "8985087ccf55b206a7372129d296b248487771cf"
 # dataset, a 3-stage query asks only for vectors a collection has; vision_rag.py and dataset_api_service.py take only
 # the 7639b5cf2 hunks as lab changes (audits/rc247_lab_port_20261126/)
 RC247_COMMIT = "121177aa2037cf2910c8e11cfb31e91f95127d64"
+# 2026-11-28 re-vendor at the fork's 317a1ee02 (batches 1-2): RC-127 keyed evidence merge (invariant 271), RC-265
+# think-log sink context (274), RC-131 unscored feedback weight (265), RC-284 thread-independent lock token (282),
+# with their pins; vision_pipeline.py also carries fc9848db9's backward-compatible `lexicon=None`
+# (audits/vendor_1128_20261128/plan.md unit A)
+VENDOR1128_COMMIT = "317a1ee0213bc66c23185f5267c1f33e67592f90"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -141,7 +146,8 @@ class VendorTests(unittest.TestCase):
     # RC-119 (update_dataset's echo guard and parent_child off object, rc119_parent_child_design.md) follows; RC-239
     # (fork 540a3fffb's two hunks on the same base, rc239_port_20261122/plan.md) joins that record, and RC-247 (fork
     # 7639b5cf2's hunks, rc247_lab_port_20261126/plan.md) joins it and records vision_rag.py (the fork blob also
-    # carries c4ac83413, held at base with its test).
+    # carries c4ac83413, held at base with its test). RC-269 (fork b92b6e154's hunks, vendor_1128_20261128/plan.md
+    # unit B) joins the task_executor.py and vision_rag.py records.
     # RC-135 (inv-234) is no lab change since format 2: symbol_lexicon.py and its test are plain entries at the
     # fork commit 20f1a44f6 (PER_FILE_COMMITS); the stopgap record of bbecac5b5 is superseded by the migration.
     LAB_CHANGES = {
@@ -154,13 +160,15 @@ class VendorTests(unittest.TestCase):
             "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a", ["RC-128"]),
         "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
         "rag/llm/cv_model.py": ("74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee", ["RC-154"]),
-        "rag/svr/task_executor.py": ("d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49"]),
+        "rag/svr/task_executor.py": (
+            "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49", "RC-269"]),
         "rag/svr/task_executor_refactor/chunk_builder.py": (
             "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a", ["RC-49"]),
         "rag/svr/task_executor_refactor/task_handler.py": (
             "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790", ["RC-49"]),
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
-        "rag/utils/vision_rag.py": ("3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8", ["RC-247"]),
+        "rag/utils/vision_rag.py": (
+            "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8", ["RC-247", "RC-269"]),
         "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": (
             "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3", ["RC-128"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
@@ -190,8 +198,6 @@ class VendorTests(unittest.TestCase):
             RC211_COMMIT, "a9ce0495ef79813196ae5de98677a8f4f779bda8e40eb71c5d9ed60f8873877b"),
         "api/db/services/section_evidence.py": (
             RC144_COMMIT, "5fa368ab45e2b7ec3e9d33bfdb950579d70ffa3f6c88e509a4e731970644f38c"),
-        "api/db/services/vision_pipeline.py": (
-            RC233_COMMIT, "b772f14da6b651747a60c542411bed3d8b753c29e8196fced9a8004f561fca5a"),
         "common/llm_call_kind.py": (
             RC144_COMMIT, "629826c848c4b4c9ad329c295b34798210326de168c8c8a2d73cd756b35b6d6e"),
         "common/text_repetition.py": (
@@ -369,8 +375,6 @@ class VendorTests(unittest.TestCase):
             RC244_COMMIT, "afb84789b9cbecb35e91d337ccc7e666d33c656dd977da8ddf00d69a5d397dd7"),
         "rag/graphrag/general/index.py": (
             RC244_COMMIT, "692882e20d80fbe5ee22529f90fe8dab742960300c7f37413ffc2d9263de18a9"),
-        "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": (
-            RC244_COMMIT, "8df894b01afc32fa113f0728d467ad402bcb125f98df2cac486966b024f643a0"),
         "test/unit_test/common/test_misc_utils.py": (
             RC244_COMMIT, "3a05c7cd52217324a76b45b8fa1aac8bcf47743ef3c8e5ff01aa117ccdbd9332"),
         "test/unit_test/rag/graphrag/test_lock_lease.py": (
@@ -381,8 +385,6 @@ class VendorTests(unittest.TestCase):
             RC258_COMMIT, "f47176d7c3ec4aca603f34442855059b477efb1c220e90a52b6764eeede6dc8a"),
         "test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py": (
             RC258_COMMIT, "1b7c127082cbc2d14836fafcb10aae020f135771f89a01a981c9d4be0e0aa277"),
-        "api/db/services/dialog_service.py": (
-            RC251_COMMIT, "5c306e4d38a31333715861534ef5bd9a60e1d0213b7a49b9de1c7d7d2200a8c8"),
         "test/unit_test/api/db/services/test_rc251_reasoning_predicate.py": (
             RC251_COMMIT, "059b49a4179c664f1c1ca39797b85796998b4f0301cc8de72493e610ae040f8d"),
         "rag/svr/task_executor_refactor/artifact_enrichment.py": (
@@ -399,12 +401,35 @@ class VendorTests(unittest.TestCase):
             RC247_COMMIT, "9c616693615fb08cf82b4405cea39bbbcab2ad5974109561b2103e1007db526f"),
         "test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py": (
             RC247_COMMIT, "634f99b67e7135878c3eee12983351ce2c383b23cc55d8e59e7b34f26dc1b370"),
-        "test/unit_test/rag/svr/test_rc247_ingest_keys.py": (
-            RC247_COMMIT, "1eb95c832c9d5f5d0557e1974969d7fe9bfc4a039f586f5db811e8171b8cd05e"),
         "test/unit_test/rag/utils/test_qdrant_conn.py": (
             RC247_COMMIT, "3df0bad1c20fe8fa44f0ebd944238a19672c64e80a1e9c5fca93a13cedd7208c"),
         "test/unit_test/rag/utils/test_rc247_query_vectors.py": (
             RC247_COMMIT, "1fda66fb5241e68f4ff3fc6feff46cf9752a31f70dd779db80949467653afab5"),
+        "api/db/services/chunk_feedback_service.py": (
+            VENDOR1128_COMMIT, "aea6653a2348f0887dbacd38cdbedbaaaf940af9ad6dacacb5e221d62634dee4"),
+        "api/db/services/dialog_service.py": (
+            VENDOR1128_COMMIT, "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed"),
+        "api/db/services/vision_pipeline.py": (
+            VENDOR1128_COMMIT, "2a233de0e0428573077bff9e2bf380f07cbd781f8a477bbd5626ef69e2a1da25"),
+        "rag/advanced_rag/think_log.py": (
+            VENDOR1128_COMMIT, "a5cffaa6163fc142f0f23283b657d5c4208c262138f27b5f68376f845815ad33"),
+        "rag/utils/redis_conn.py": (
+            VENDOR1128_COMMIT, "94e991068aab2756a709a4cd5d9b1a1dbe9caac54c984e5fb27e0f6662725469"),
+        "test/unit_test/api/db/services/test_chunk_feedback_unscored_rc131.py": (
+            VENDOR1128_COMMIT, "6f2711b990374c52bba470de06a31316e64122b0fd594345b99ddd3d28ee9a73"),
+        "test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py": (
+            VENDOR1128_COMMIT, "e614dcf9629be118e92a376be166d0b8cbcc664d63389508aae4aeea2e709aa9"),
+        "test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py": (
+            VENDOR1128_COMMIT, "ae77296d9ac27dd02d7876a7f171db19c5566a8dcb4efe36bb3229813c6bbc01"),
+        "test/unit_test/rag/advanced_rag/test_rc265_think_log_sink_context.py": (
+            VENDOR1128_COMMIT, "fc3506d4c13ddbd5657948b5ba24090c4b9c8d260b4716c3ea9300ffd7690f9f"),
+        "test/unit_test/rag/utils/test_rc284_lock_token_threads.py": (
+            VENDOR1128_COMMIT, "ef86b5b7819cebdea234ca8f75cf89062145ac6c299a488532b2719f5330190b"),
+        # unit B (RC-269): the fork's pin, and the RC-247 ingest-key test whose o7 cells b92b6e154 moved
+        "test/unit_test/rag/svr/test_rc247_ingest_keys.py": (
+            VENDOR1128_COMMIT, "9eed48d7427f163eda1ca7c0dde95d72c4a3d4327470d3f3cadc5603655e9338"),
+        "test/unit_test/rag/svr/test_rc269_dataset_defaulted_keys.py": (
+            VENDOR1128_COMMIT, "c26a553e15623783b4538810762ebfa509909b61dc0ee2561ed73ab93e999930"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

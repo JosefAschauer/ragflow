@@ -656,16 +656,16 @@
    "vision_search_stages": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     407,
-     412
+     413,
+     418
     ],
     "sha256": "5a90b8abb20baac4c43b1d592e6b4800a6c0ca16c04dbde6eae1c6ef294ea95e"
    },
    "vision_token_pool": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
-     327,
-     335
+     333,
+     341
     ],
     "sha256": "d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb"
    }
@@ -691,7 +691,7 @@
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0",
    "rag/utils/ocr_config.py": "6e95d2187e73c0497863baa6e1776026b8683afbcf7f7e8b2be02218be9ef92e",
-   "rag/utils/vision_rag.py": "0c8e43c2f4e4f00bb6a9d0ad60d0f3d0361d259022a73072ec25b5294007e7bb"
+   "rag/utils/vision_rag.py": "6e84ecedb7ea69719e087af33e6ba0fe5e7079006c0c00750e057ef1515d64ec"
   }
  },
  "helpers": {

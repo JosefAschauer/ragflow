@@ -83,13 +83,14 @@ def install_think_log_handler() -> None:
     _installed = True
 
 
-def set_think_log_sink(sink: Callable[[str], None] | None):
-    """Activate ``sink`` for the current context; returns the reset token."""
-    return _think_log_sink.set(sink)
+def context_with_think_log_sink(sink: Callable[[str], None] | None) -> contextvars.Context:
+    """Return a copy of the current context in which ``sink`` is active.
 
-
-def reset_think_log_sink(token) -> None:
-    try:
-        _think_log_sink.reset(token)
-    except Exception:
-        pass
+    Run the producing task in it (``asyncio.create_task(coro, context=ctx)``).
+    The caller's own context is never changed, so there is no token to reset:
+    a stream generator closed from another task cannot leave the sink installed
+    (RC-265), and the sink ends with the producing task's context.
+    """
+    ctx = contextvars.copy_context()
+    ctx.run(_think_log_sink.set, sink)
+    return ctx
