@@ -15,6 +15,8 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
+	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
@@ -273,8 +275,56 @@ func TestLinkRacingDatasetDeleteWaitsForTheFolderOnMySQL(t *testing.T) {
 // answered) and completes on its second attempt, after the rename; a rename
 // victim answers CodeConflict and leaves both names, the link done on its
 // first attempt. Either way the link's copy is whole.
+//
+// The fork-profile update route (UpdateForkDataset, RC-126) renames through
+// the same helper after the knowledgebase and profile rows; its cell runs
+// the same race on a fork-profile target, the request model answered by a
+// fixed validator.
 func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
-	f := linkRaceMySQL(t, "u5_link_rename_it")
+	type renameFunc func(ctx context.Context, name string) (common.ErrorCode, error)
+	for _, route := range []struct {
+		name   string
+		rename func(t *testing.T, f *linkRaceFixture) renameFunc
+	}{
+		{name: "upstream route", rename: func(*testing.T, *linkRaceFixture) renameFunc {
+			return func(ctx context.Context, name string) (common.ErrorCode, error) {
+				_, code, err := dataset.NewDatasetService().UpdateDataset(ctx, raceKBB, service.UpdateDatasetRequest{Name: &name})
+				return code, err
+			}
+		}},
+		{name: "fork route", rename: func(t *testing.T, f *linkRaceFixture) renameFunc {
+			forkmodetest.On(t)
+			if err := f.db.Create(&entity.ForkDatasetProfile{KbID: raceKBB, Profile: entity.ForkProfileV1}).Error; err != nil {
+				t.Fatal(err)
+			}
+			previous := validate.Validators
+			t.Cleanup(func() { validate.Validators = previous })
+			return func(ctx context.Context, name string) (common.ErrorCode, error) {
+				validate.Validators = func() (validate.Validator, error) { return renameValidator(name), nil }
+				_, err := dataset.NewDatasetService().UpdateForkDataset(ctx, raceKBB, "tenant-1", nil, []byte(`{}`))
+				var refusal *validate.RouteError
+				if errors.As(err, &refusal) {
+					return refusal.Code, err
+				}
+				return common.CodeSuccess, err
+			}
+		}},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			f := linkRaceMySQL(t, "u5_link_rename_it")
+			linkRacingRenameHasOneVictim(t, f, route.rename(t, f))
+		})
+	}
+}
+
+// renameValidator answers every update with a dump of the new name only.
+type renameValidator string
+
+func (name renameValidator) Validate(context.Context, validate.Request) (*validate.Answer, error) {
+	return &validate.Answer{Kind: validate.DatasetUpdate, OK: true, Dump: []byte(`{"name":"` + string(name) + `"}`), Ext: []byte(`{}`)}, nil
+}
+
+func linkRacingRenameHasOneVictim(t *testing.T, f *linkRaceFixture, rename func(ctx context.Context, name string) (common.ErrorCode, error)) {
 	var attempts atomic.Int32
 	pause := newLinkRacePause(func(kind string, tx *gorm.DB) bool {
 		if !folderLocked(kind, tx) {
@@ -297,11 +347,9 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 	case <-linkDone:
 		t.Fatalf("the link ended before its folder lock: %s, %v", state, linkErr)
 	}
-	newName := "Renamed"
 	go func() {
 		defer close(renameDone)
-		_, renameCode, renameErr = dataset.NewDatasetService().UpdateDataset(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"),
-			raceKBB, service.UpdateDatasetRequest{Name: &newName})
+		renameCode, renameErr = rename(permission.WithIdentity(context.Background(), "tenant-1", "tenant-1"), "Renamed")
 	}()
 	if !mysqltest.AwaitLockWait(t, f.db, renameDone) {
 		close(pause.release)
@@ -330,10 +378,12 @@ func TestLinkRacingDatasetRenameHasOneVictimOnMySQL(t *testing.T) {
 	switch {
 	case renameErr == nil && attempts.Load() == 2:
 		// The link lost the deadlock, was retried after the rename.
+		t.Logf("race branch: link victim (attempts %d, rename committed)", attempts.Load())
 		if kb.Name != "Renamed" || folder.Name != "Renamed" {
 			t.Fatalf("rename: dataset %q, folder %q; want both renamed", kb.Name, folder.Name)
 		}
 	case renameErr != nil && attempts.Load() == 1:
+		t.Logf("race branch: rename victim (attempts %d, rename = %d %v)", attempts.Load(), renameCode, renameErr)
 		if renameCode != common.CodeConflict {
 			t.Fatalf("rename = %d, %v; want CodeConflict", renameCode, renameErr)
 		}

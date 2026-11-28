@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkquery/route"
 	"ragflow/internal/forksettings/validate"
 )
 
@@ -174,5 +175,109 @@ func TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock(t *testing.T) {
 	lock, update := slices.Index(got, "lock knowledgebase"), slices.Index(got, "update file")
 	if lock != 0 || update < 0 || slices.Index(got[update+1:], "update file") >= 0 {
 		t.Fatalf("statements = %v, want the knowledgebase lock first and one folder update after it", got)
+	}
+}
+
+// R9-R11 (RC-126): the updates that run the transaction more than once rename
+// the folder once, in the pass that commits. R9, a vision change: the first
+// pass and the pass under the tenant lock roll back with the vision pending
+// (fork_vision_settings.go:283), the steps run, the third pass commits (two
+// rollbacks). R10, an embedding change of a dataset with chunks: the first
+// pass rolls back at the guard, the re-run with the verdict commits (one
+// rollback). R11, both: the guard's rollback, then R9's three passes with the
+// verdict (three rollbacks, the fourth pass commits).
+func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
+	vision := []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}
+	for _, test := range []struct {
+		name, fields string
+		world        func(*testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker)
+		journal      []string
+		checks       int
+	}{
+		{name: "R9 vision second pass", fields: `{"name":"Renamed","parser_config":{"vision_use_toolkit":false}}`, journal: vision,
+			world: func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker) {
+				svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_use_toolkit": true}), 0, nil)
+				return svc, db, fakes, nil
+			}},
+		{name: "R10 embedding verdict re-run", fields: `{"name":"Renamed","embd_id":"` + checkRef + `"}`, checks: 1,
+			world: func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker) {
+				svc, db, w, _ := checkWorld(t, 5)
+				return svc, db, nil, w
+			}},
+		{name: "R11 embedding check then vision", checks: 1,
+			fields:  `{"name":"Renamed","embd_id":"` + checkRef + `","parser_config":{"vision_quantization":"int8"}}`,
+			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "quantize " + perDatasetVision + " int8 gen=0", "unlock gen=1"},
+			world: func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker) {
+				svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+				forkModelWorld(t, db, svc)
+				w, _ := useCheck(t, svc)
+				return svc, db, fakes, w
+			}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			svc, db, fakes, worker := test.world(t)
+			forkRenameFolders(t, true)
+			files := countRows(t, db, &entity.File{})
+			if err := putEmbedding(t, svc, test.fields); err != nil {
+				t.Fatalf("UpdateForkDataset = %v", err)
+			}
+			// The cell is the re-run path only when the passes ran.
+			if fakes != nil && !slices.Equal(fakes.journal, test.journal) {
+				t.Fatalf("journal = %v, want the vision path %v", fakes.journal, test.journal)
+			}
+			if worker != nil && len(worker.frames) != test.checks {
+				t.Fatalf("%d embedding checks, want %d", len(worker.frames), test.checks)
+			}
+			if kb := kbRow(t, db, "kb-f"); kb.Name != "Renamed" {
+				t.Fatalf("dataset name = %q, want Renamed", kb.Name)
+			}
+			if got := folderName(t, db, "fork-folder"); got != "Renamed" {
+				t.Fatalf("dataset folder = %q, want Renamed (same row)", got)
+			}
+			if got := countRows(t, db, &entity.File{}); got != files {
+				t.Fatalf("File rows = %d, want %d (no folder created or removed)", got, files)
+			}
+		})
+	}
+}
+
+// R12 (review F1): the folder's refusal answers in the first pass, before any
+// vision store step. R5's shape (the new name is taken in .knowledgebase) with
+// a vision change: the vision fakes' journal stays empty and the name and
+// folder stay as they were.
+func TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionSteps(t *testing.T) {
+	svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_use_toolkit": true}), 0, nil)
+	forkRenameFolders(t, true)
+	insertRenameTestFolder(t, "taken", "kb-root", "tenant-1", "Renamed", "knowledgebase")
+	r := routeError(t, putEmbedding(t, svc, `{"name":"Renamed","parser_config":{"vision_use_toolkit":false}}`))
+	if want := "Dataset folder name 'Renamed' already exists"; r.Code != common.CodeDataError || r.Message != want {
+		t.Fatalf("refusal = %d %q, want %d %q", r.Code, r.Message, common.CodeDataError, want)
+	}
+	if len(fakes.journal) != 0 {
+		t.Fatalf("vision journal = %v, want empty (the refusal precedes the steps)", fakes.journal)
+	}
+	if kb := kbRow(t, db, "kb-f"); kb.Name != "Fork" {
+		t.Fatalf("dataset name = %q, want it unchanged", kb.Name)
+	}
+	if got := folderName(t, db, "fork-folder"); got != "Fork" {
+		t.Fatalf("dataset folder = %q, want it unchanged", got)
+	}
+}
+
+// R13 (review F2): a name change whose embedding check is refused saves
+// nothing: the dataset and its folder keep the old name.
+func TestUpdateForkDatasetRenameRollsBackWhenTheEmbeddingCheckRefuses(t *testing.T) {
+	svc, db, w, _ := checkWorld(t, 5)
+	w.answer = &route.CheckAnswer{OK: true, Verdict: &route.Verdict{Status: "false", Message: "Embedding failure. boom"}}
+	forkRenameFolders(t, true)
+	routeError(t, putEmbedding(t, svc, `{"name":"Renamed","embd_id":"`+checkRef+`"}`))
+	if len(w.frames) != 1 {
+		t.Fatalf("%d embedding checks, want 1 (the refusal came from the check)", len(w.frames))
+	}
+	if kb := kbRow(t, db, "kb-f"); kb.Name != "Fork" {
+		t.Fatalf("dataset name = %q, want it rolled back", kb.Name)
+	}
+	if got := folderName(t, db, "fork-folder"); got != "Fork" {
+		t.Fatalf("dataset folder = %q, want it rolled back", got)
 	}
 }
