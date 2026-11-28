@@ -2308,17 +2308,18 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 97501,
+      "bytes": 99317,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
         "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
-        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286) applied on these bytes, the helper alone (its `_chars_text` call site is unit U2); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, unit U1",
         "register": [
-          "RC-128"
+          "RC-128",
+          "RC-285"
         ]
       },
-      "sha256": "d5a7888c7af4d355a016bac81a9e15a658a1ffbde4623b27d8b740b89cd12bd8"
+      "sha256": "d17ad1b9b9671859fdb50565548e9069a69b2643d1254bba14dc5535eb4fcfb0"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,

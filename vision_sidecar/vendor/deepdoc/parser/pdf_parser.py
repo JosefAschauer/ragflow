@@ -19,6 +19,7 @@ import logging
 import math
 import os
 import re
+import regex
 import sys
 import threading
 import unicodedata
@@ -230,6 +231,38 @@ class RAGFlowPdfParser:
     # CJK scripts (Han, Hiragana, Katakana, Hangul) do not separate words with
     # spaces, so a geometric gap between their glyphs must not become one.
     _CJK_PATTERN = re.compile(r"[ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯豈-﫿]|[\U00020000-\U0002fa1f]")
+
+    _UNSPACED_SCRIPT_CHAR = regex.compile(
+        r"[\p{Line_Break=Ideographic}\p{Line_Break=Complex_Context}\p{Line_Break=Conditional_Japanese_Starter}]"
+    )
+
+    @staticmethod
+    def _keeps_text_layer_space(prev_text):
+        """Whether a space glyph the PDF text layer encodes after ``prev_text`` is kept.
+
+        ``prev_text`` is the box text built so far. RC-129 candidate 1: the text layer's own space is a word
+        boundary in every script that separates words with spaces. It is dropped only after whitespace (no
+        doubles) and when the last base character (marks, format characters and wide / full-width punctuation
+        skipped) belongs to a script written without word spaces: Unicode Line_Break ID, SA or CJ (UAX #14; Han,
+        kana, Thai, Lao, Khmer, Myanmar). Narrow punctuation keeps the space. Hangul is spaced. The old rule kept it only after ``[0-9a-zA-Zа-яА-Я,.?;:!%]``, so
+        words fused after ``і ї є ґ ё``, accented Latin, Greek and ``) » ”``.
+        """
+        if not prev_text or prev_text[-1].isspace():
+            return False
+        for ch in reversed(prev_text):
+            if ch.isspace():
+                return True
+            category = unicodedata.category(ch)
+            if category[0] == "M" or category == "Cf":
+                continue
+            if category[0] == "P":
+                # Narrow punctuation (": , ) ”") belongs to spaced typesetting: keep the space ("東京: Tokyo").
+                # Wide / full-width punctuation ("，。（）") takes its script from the base before it (sol r2).
+                if unicodedata.east_asian_width(ch) in ("W", "F"):
+                    continue
+                return True
+            return not RAGFlowPdfParser._UNSPACED_SCRIPT_CHAR.match(ch)
+        return True
 
     @staticmethod
     def _is_garbled_char(ch):
