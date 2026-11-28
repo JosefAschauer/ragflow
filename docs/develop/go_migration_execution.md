@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-28: RC-275 port + RC-281 deployed (web `dist-9bb7ae214`)
+
+Record `audits/rc275_rc281_web_20261128/` (design, sol design r1 + code r1 SHIP WITH FIXES folded, mutants, deploy),
+rebase prompt L93. Merge `9bb7ae214`.
+
+- RC-275: fork `1b086eb2d` verbatim (the player is fed once per audio flush); no main-chat request strip (the lab
+  sends only the question). RC-281: `useSendMessageWithSse` buffers undelivered audio segments (share page,
+  multi-chat), starts each send clean; multi-chat history strips `audioSeq`.
+- Gates: full Jest on the final web tree 236/236 suites, 1854 tests; mutants M1-M8 killed;
+  oxfmt clean; tsc 61 = baseline.
+- Deploy: `current` → `dist-9bb7ae214` (rollback `dist-5fac413c6`); served bundle = build; API proxy 200.
+- Registered: RC-281 applies to the fork; RC-292 lab trigger (first audio flush lost on the id-swap remount);
+  RC-281 residual (overlapping sends on one hook instance).
+
 ## 2026-11-28: vendor 1128 (fork `317a1ee02`) deployed — RC-127/265, RC-131, RC-284, RC-269, R-10; Go binary `7ffbd6af`
 
 Record `audits/vendor_1128_20261128/deploy/README.md` (plan and reviews in `../plan.md`), rebase prompt L89-L92.

@@ -1,0 +1,18 @@
+edfaaac626d40810a51e886bf1dea975  -
+edfaaac626d40810a51e886bf1dea975  index.html
+entry=
+edfaaac626d40810a51e886bf1dea975  -
+d41d8cd98f00b204e9800998ecf8427e  -
+1
+api via web: 404
+2026/11/28 19:05:32 [notice] 7#7: start worker process 8
+2026/11/28 19:05:32 [notice] 7#7: start worker process 9
+172.26.0.1 - - [28/Nov/2026:19:05:40 +0000] "GET / HTTP/1.1" 200 3695 "-" "curl/7.81.0"
+172.26.0.1 - - [28/Nov/2026:19:05:40 +0000] "GET / HTTP/1.1" 200 3695 "-" "curl/7.81.0"
+172.26.0.1 - - [28/Nov/2026:19:05:40 +0000] "GET /v1/system/version HTTP/1.1" 404 74 "-" "curl/7.81.0"
+src="/iconfont.js"
+src="/entry/js/index-BpJL6pbF.js"
+entry served==built: yes
+/api/v1/system/version 200
+/v1/system/version 404
+/api/v1/system/healthz 200
