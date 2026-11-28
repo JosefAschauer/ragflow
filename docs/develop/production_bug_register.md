@@ -5188,9 +5188,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `BaiduYiyanChat.async_chat_streamly` (see RC-252).
   - Production status: open, candidate. Lab: not checked.
 - **RC-306 (fork, pre-existing, Low, candidate: Fish Audio TTS runs with `timeout=None`; found 2026-11-28 by the ragflow_p1 session's window work):**
-  - Where: `tts_model.py` (see RC-254). Operator decision (relayed by prod 2026-11-28): a bounded timeout. Not
-    implemented (prod's next session).
-  - Production status: open, candidate. Lab: not checked.
+  - Where: `tts_model.py` (see RC-254). Operator decision (relayed by prod 2026-11-28): a bounded timeout.
+  - Production status: **FIXED in the fork 2026-11-28** at `1b6c917a6` (invariant 289): `FishAudioTTS._STREAM_TIMEOUT
+    = 60`, passed as `timeout=` (httpx scalar: connect/write/pool and per read, not a total deadline); pins
+    `test/unit_test/rag/llm/test_rc306_fish_audio_timeout.py` t1-t5 (real local HTTP server, 5/5 mutants killed);
+    record `audits/prodbug_round4_20261025/rc306_fish_audio_timeout_20261128.md`. Not deployed (batched with the next
+    approved `ragflow_test` restart). Prod reach none (0 Fish Audio `tenant_llm` rows, 0 tenants with a `tts_id`).
+  - Lab (2026-11-28): not affected. Go's Fish Audio client bounds every call with a context deadline
+    (`internal/entity/models/fishaudio.go:139/216/280/348/411`); the vendored `rag/llm/tts_model.py` has no sidecar
+    caller (Go owns TTS). It follows with the next vendor of that file.
 - **RC-307 (fork, pre-existing, Low, candidate: TTS cache hits and the `expand_vision_hits` image load report no liveness; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the TTS cache path and the image load in `expand_vision_hits` (see RC-254, RC-255).
   - Production status: open, candidate. Lab: not checked.
@@ -5269,6 +5275,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Fix direction: assign an uncovered space glyph to the adjacent same-line box (restores a space the PDF encodes, so
     it cannot space a mid-token split); its own unit with pins. Do this before any measured-gap rule (RC-129).
   - Production status: not applicable (Go-only code). Lab: open, candidate.
+- **RC-330 (fork, pre-existing, Low, candidate: `/chat/audio/speech` writes a TTS failure as a JSON frame into the
+  HTTP 200 `audio/mpeg` body; found 2026-11-28 by prod's RC-306 sol review F1):**
+  - Where: `api/apps/restful_apis/chat_api.py:1563-1568` (fork `1b6c917a6`): `stream_audio` catches any TTS exception
+    and yields `data:{json}`; the remaining sentences are skipped and the web player is fed the JSON bytes
+    (`web/src/hooks/logic-hooks.ts:458` swallows the `.json()` failure).
+  - Production status: open, candidate. Lab: not affected. Go `ChatAudioSpeech` (`internal/handler/chat_audio.go:105-160`)
+    skips a failed segment and keeps synthesizing the rest; the audio headers are written only with the first
+    synthesized chunk, so a fully failed synthesis answers a JSON error status and no error bytes enter an audio
+    body. The vendored `chat_api.py` is not served (Go owns the route).
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
