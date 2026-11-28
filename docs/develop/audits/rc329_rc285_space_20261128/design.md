@@ -1,4 +1,4 @@
-# RC-329 + RC-285: the PDF text layer's encoded word space, one rule in both lab parsers (design v2, 2026-11-28)
+# RC-329 + RC-285: the PDF text layer's encoded word space, one rule in both lab parsers (design v3, 2026-11-28)
 
 Register: RC-329 (encoded space at a same-line box boundary is lost), RC-285 (fork invariant 286, the Line_Break
 ID/SA/CJ space rule, not yet in the vendored copy). Handover `handover_20261128c_lab_next.md` item 1. Branch
@@ -66,13 +66,22 @@ evidence check at the merge; F4-F8 are folded in (see "r1 disposition").
    and the separator guards hold (below). No neighbour is chosen, so a run, a padded detection, a removed neighbour
    or a reversed pair cannot misplace it: a reversed pair has an empty interval; a glyph inside either box's text
    extent is already in that text. It restores only a space the PDF encodes, so a mid-token split stays unspaced.
-3. **A dropped encoded space suppresses the geometric gap test across that glyph** (both parsers, in-box and on Go's
-   uncovered runs), so geometry cannot undo the predicate. Geometric recovery without an encoded space is unchanged
-   (SA scripts gaining geometric spaces there is pre-existing, registered).
+3. **A dropped encoded space suppresses the geometric gap test across that glyph** (in-box, both parsers), so
+   geometry cannot undo the predicate. Geometric recovery without an encoded space is unchanged (SA scripts gaining
+   geometric spaces there is pre-existing, registered). Go's uncovered-run stream keeps stripping whitespace as today
+   (v3, sol r2 R4): today an encoded space there is lost and geometry adds one, so 286 does not reach that path, and
+   no run is split differently. Recorded as a known gap, not a regression.
 4. **Box text edges are not changed** (vendored: stripped as today; Go: a leading whitespace glyph before any content
    is kept as today, so `FilterWatermarkBoxes` sees the same text). The separator guards against doubles.
-5. **Go's in-box hyphen rejoin applies to OCR-recognised text only** (U5): it is the only source of a line-break
-   space inside one box; on text-layer text the same shape is a same-line encoded space.
+5. **The predicate governs a `" "` glyph only, as in the fork** (v3, sol r2 R7). Any other whitespace glyph (NBSP,
+   tab) keeps today's handling: vendored appends one `" "` unless the text already ends in whitespace (RC-128; the
+   fork appends the glyph itself); Go appends the glyph's text. A gap glyph of any whitespace kind is separator
+   evidence; the predicate applies at every separator.
+6. **Dehyphenate skips only the spaces the merge restored** (v3, replaces v2's U5 provenance flag, sol r2 R5/R6):
+   `TextMerge` records the byte offset of each separator it inserts; `cleanIntraWordHyphens` leaves a
+   `lineBreakHyphenRE` match alone when its whitespace sits at a recorded offset. Every other in-box rejoin (OCR
+   lines, scan/garbled pages, multi-line detect boxes, an in-box encoded `pre- and`) behaves exactly as today. The
+   in-box encoded `pre- and post-` → `preand post-` stays pre-existing and is registered.
 
 ## Separator rule (both parsers, one definition)
 
@@ -82,10 +91,15 @@ iff all hold:
 - `cur.text` does not end and `nxt.text` does not start with a whitespace char (the table's `space` class in Go,
   `str.isspace` in Python);
 - a page whitespace glyph `g` (upright; Python `upright` true, Go: every glyph, `TextChar` has no orientation — see
-  P19) has `cur.text_x1 <= g.cx <= nxt.text_x0` and `max(cur.top, nxt.top) <= g.cy <= min(cur.bottom, nxt.bottom)`;
+  P19) has `cur.text_x1 <= g.cx <= nxt.text_x0` and `max(cur.top, nxt.top) <= g.cy <= min(cur.bottom, nxt.bottom)`,
+  with `cur`/`nxt` top/bottom as they are at this join (after earlier merges averaged them) and `g.cy` in the SAME
+  frame as the boxes: Python adds `page_cum_height[page_number - 1]` to the stored page-local centre y (boxes are
+  shifted at `pdf_parser.py:977-978` before every `_text_merge` caller; sol r2 R1); Go boxes and glyphs are both
+  page-local;
 - `keeps_text_layer_space(cur.text)` (invariant 286, on the left text).
 Merged box: `text += sep + nxt.text`, `text_x1 = nxt.text_x1` (`text_x0` stays). A box without char-layer text
-(OCR-filled) uses its box `x0`/`x1` as text extent.
+(OCR-filled) uses its box `x0`/`x1` as text extent (a padded OCR box can reject a real boundary glyph: output equals
+today, sol r2 R3).
 
 ## Units
 
@@ -107,9 +121,10 @@ Merged box: `text += sep + nxt.text`, `text_x1 = nxt.text_x1` (`text_x0` stays).
 - Failure state: `regex` missing or a version mismatch between table and cells → stop U1, report; never hand-edit.
 
 ### U2 — vendored parser (input: U1; output: `pdf_parser.py` hunks + pins)
-- `_chars_text`: the encoded-space branch appends `" "` iff `_keeps_text_layer_space(text)`; a dropped space sets
-  `suppress` so the next glyph's geometric-gap test is skipped (reset after that glyph).
-- `__ocr`: keep the page's upright whitespace glyphs as `self._space_glyphs[pagenum - 1]` (centre x/y); set
+- `_chars_text`: a `" "` glyph appends `" "` iff `_keeps_text_layer_space(text)`; other whitespace as today; a
+  dropped space sets `suppress` so the next glyph's geometric-gap test is skipped (reset after that glyph).
+- `__ocr`: keep the page's upright whitespace glyphs as `self._space_glyphs[pagenum - 1]` (page-local centre x/y;
+  `_text_merge` shifts y by `page_cum_height`); set
   `b["text_x0"]`, `b["text_x1"]` from the box's non-whitespace chars next to `b["text"] = self._chars_text(...)`
   (extra leftover boxes included); a box that ends up OCR-filled uses its box `x0`/`x1`. `_assign_chars` is unchanged.
 - `_text_merge`: the separator rule above; the merged box updates `text_x1`.
@@ -119,32 +134,39 @@ Merged box: `text += sep + nxt.text`, `text_x1 = nxt.text_x1` (`text_x0` stays).
   `_text_merge` level with hand-made boxes, keep the end-to-end wiring cell (P20) on a fixture that works.
 
 ### U3 — Go parser (input: U1; output: Go hunks + pins)
-- `LineToTextBox`: a whitespace glyph before any content is appended as today; after content it is appended as `" "`
-  (F6c: one ASCII space, as Python) iff `KeepsTextLayerSpace(text so far)`; a dropped one sets `suppress` for the next
-  glyph's gap test. Records `TextX0`/`TextX1` over non-whitespace chars. Applies to `CharsToBoxes` as well.
-- `buildTextBoxes`: copies `TextX0`/`TextX1` from `lineBox`; an OCR-filled box takes its detect box `X0`/`X1` and
-  sets `TextFromOCR` (U5).
-- `charsOutsideDetectBoxes` keeps uncovered whitespace glyphs (F4) so `CharsToBoxes` sees them for the predicate and
-  the suppression; whitespace-only boxes it returns are dropped in `ocrMergeChars`.
-- `doctype.TextBox`: `TextX0, TextX1 float64`, `LineSpaces []float64` (centre x of whitespace glyphs on the box's
-  line), `TextFromOCR bool`, all `json:"-"`.
-- `processPageBoxes` end: `lyt.AttachLineSpaces(boxes, chars)` — for each box, the centre x of every whitespace glyph
-  of `chars` whose centre y lies in the box's top..bottom (so `TextMerge` stays a pure function of boxes; the
-  separator rule reads `cur.LineSpaces` and checks the y-band of both boxes via the glyph being recorded on both).
-  Boxes with `TextX1 == 0 && TextX0 == 0` (other producers) never get a separator.
-- `TextMerge`: the separator rule; merged box: `TextX1 = nxt.TextX1`, `LineSpaces` = union, `TextFromOCR` = OR.
+- `LineToTextBox`: a whitespace glyph before any content is appended as today; after content a `" "` glyph is
+  appended iff `KeepsTextLayerSpace(text so far)` (a dropped one sets `suppress` for the next glyph's gap test);
+  other whitespace glyphs are appended as today (their own text). Records `TextX0`/`TextX1` over non-whitespace
+  chars. Applies to `CharsToBoxes` as well. Known divergence (pre-existing, recorded): a leading in-box `" "` after a
+  Han-ending neighbour (`漢` \| `␠字`) keeps today's text `漢 字`, while the gap-glyph case gives `漢字`.
+- `buildTextBoxes`: copies `TextX0`/`TextX1` from `lineBox`; an OCR-filled box takes its detect box `X0`/`X1`.
+- `charsOutsideDetectBoxes`: unchanged (decision 3).
+- `doctype.TextBox`: `TextX0, TextX1 float64`, `LineSpaces []TextPoint` (centre x/y of whitespace glyphs whose
+  centre y lies in the box's top..bottom when attached), `RestoredSpaces []int` (byte offsets of merge-restored
+  separators, U5), all `json:"-"`.
+- `processPageBoxes` end: `lyt.AttachLineSpaces(boxes, chars)` (page-local; reaches every box that can merge — sol r2
+  Q2 traced `enrichOnePageWithDeepDoc`, `assembleDocument`, the dedup/removal passes: none rewrites `Text`/`X0`/`X1`
+  before `TextMerge`). Boxes with `TextX0 == TextX1 == 0` (other producers) never get a separator.
+- `TextMerge`: the separator rule, testing each point of `cur.LineSpaces ∪ nxt.LineSpaces` against the x-interval
+  and the current band (sol r2 R2: points, not x values); merged box: `TextX1 = nxt.TextX1`, `LineSpaces` = union,
+  `RestoredSpaces` += the inserted offset (plus `nxt`'s own, shifted by the prefix length).
 - Failure state: a `build.sh --test` pin or the manual goldens move → list each moved case old/new in the record; a
   move that is not a restored encoded space or an invariant-286 drop is a defect, stop.
 
-### U5 — Go Dehyphenate on text-layer text (input: U3's `TextFromOCR`; output: `dehyphen.go` hunk + pins)
-- `cleanIntraWordHyphens` keeps the U+FFFD / U+00AD cleaning for every box; the real-hyphen rejoin
-  (`lineBreakHyphenRE`) runs only for `TextFromOCR` boxes. The cross-box `joinBrokenHyphen` is unchanged.
-- Failure state: a pinned case needs the rejoin on text-layer text → stop, report to the operator.
+### U5 — Go Dehyphenate leaves merge-restored spaces alone (input: U3's `RestoredSpaces`; output: `dehyphen.go` + pins)
+- `cleanIntraWordHyphens(text, restored)`: the U+FFFD / U+00AD cleaning unchanged; a `lineBreakHyphenRE` match whose
+  whitespace byte offset is in `restored` is kept verbatim, every other match rejoins as today. Offsets are valid:
+  only sorting runs between `TextMerge` and `Dehyphenate` (`FinalReadingOrderMerge`); `joinBrokenHyphen` shifts the
+  continuation's offsets by the kept prefix length; the garbage cleaning runs after the hyphen decision on offsets
+  computed before any deletion (implementation: decide the matches first, then rewrite once).
+- Failure state: an existing dehyphen pin changes → stop, report.
 
 ### U4 — record, register, rebase prompt (input: U1-U5 results)
-- Register: RC-329 and RC-285 lab lines (fixed, deployed); the Go same-line hyphen join (fixed by U5, lab Go only);
-  new candidate: geometric recovery spaces SA scripts in both lab parsers (pre-existing); fork applicability of the
-  boundary-space evidence check (fork `_text_merge` concatenates, box text is stripped) → message prod.
+- Register: RC-329 and RC-285 lab lines (fixed, deployed, with the known gaps: Go uncovered runs outside 286, Go
+  leading in-box space after Han, NBSP/tab outside the predicate); new candidates (pre-existing): Go in-box encoded
+  `pre- and` → `preand` (`cleanIntraWordHyphens`); geometric recovery spaces SA scripts in both lab parsers; fork
+  applicability of the boundary-space evidence check (fork `_text_merge` concatenates, box text is stripped) →
+  message prod.
 - `go_lab_rebase_prompt.md`: new entry superseding L92 (vendored hunks, Go table + goldens, separator invariant, U5).
 - Manifest: `vendor_tool.py` lab_change for `pdf_parser.py`.
 
@@ -156,9 +178,9 @@ Merged box: `text += sep + nxt.text`, `text_x1 = nxt.text_x1` (`text_x0` stays).
 | P2 | class table equals the live derivation | ✓ | — |
 | P3 | in-box encoded space after Ukrainian `ї` kept | ✓ | ✓ |
 | P4 | in-box encoded space after Han dropped (`漢 字` → `漢字`) | ✓ | ✓ |
-| P5 | Thai encoded space dropped, not re-added by geometry: in a box; Go also on an uncovered run | ✓ | ✓✓ |
+| P5 | Thai encoded space dropped in a box, not re-added by geometry (Py kills M5; Go's gap test already skips a whitespace predecessor, so Go M5 is equivalent and not run) | ✓ | ✓ |
 | P6 | Han + space + Latin dropped per 286, geometry suppressed | ✓ | ✓ |
-| P7 | gap space between two detections → `рукописної па` | ✓ | ✓ |
+| P7 | gap space between two detections → `рукописної па`, on page 1 AND on page 2 (R1) | ✓✓ | ✓ |
 | P8 | space inside the left box at its trailing edge → merge has one space | ✓ | ✓ |
 | P9 | space inside the right box at its leading edge → merge has one space (Go: today's text kept, no double) | ✓ | ✓ |
 | P10 | gap space detection ↔ uncovered run | ✓ | ✓ |
@@ -168,26 +190,31 @@ Merged box: `text += sep + nxt.text`, `text_x1 = nxt.text_x1` (`text_x0` stays).
 | P14 | detection A straddled by the glyph, box Z to its left: Z\|A gets no space (F3a) | ✓ | ✓ |
 | P15 | detection `a`, uncovered run `b␠`, detection `c` (sol's F1 probe): `ab c`, no space at a\|b (F1) | ✓ | ✓ |
 | P16 | chains: `a␠b␠c`, right-edge-only chain, and `a␠b` + `c` with no glyph (stale evidence not reused) | ✓ | ✓ |
-| P17 | OCR-filled neighbour: separator from its box extent | ✓ | ✓ |
-| P18 | doubles collapse in-box (`a  b` → `a b`); Go NBSP/tab append `" "` | ✓ | ✓ |
+| P17 | OCR-filled neighbour: separator from its box extent; padded OCR box rejects a glyph inside its padding (today's output) | ✓ | ✓ |
+| P18 | doubles collapse in-box (`a  b` → `a b`) | ✓ | ✓ |
+| P18b | NBSP after Han: Py one `" "` (today), Go the NBSP (today); predicate not applied (fork parity on `" "` only) | ✓ | ✓ |
+| P18c | Go leading in-box `" "` after a Han neighbour: `漢 字` (recorded divergence) | — | ✓ |
+| P18d | two glyphs, same x, different lines: only the in-band one counts (R2) | ✓ | ✓ |
 | P19 | rotated: Py a non-upright whitespace glyph gives no space; Go not applicable (no orientation), documented | ✓ | — |
 | P20 | reversed pair (right box first): no space | ✓ | ✓ |
 | P21 | non-merging neighbours (other layoutno / column): texts unchanged | ✓ | ✓ |
-| P22 | U5: text-layer `pre- and post-` stays; OCR `re- covery` → `recovery`; FFFD cleaning unchanged | — | ✓ |
+| P22 | U5: merge-restored `pre-` \| `and post-` → `pre- and post-`; in-box `re- covery` → `recovery` (today); in-box encoded `pre- and` → `preand` (today, registered); FFFD cleaning unchanged; offsets survive `joinBrokenHyphen` | — | ✓ |
 | P23 | watermark: a space-padded box still survives `FilterWatermarkBoxes` (existing pin stays green) | — | ✓ |
-| P24 | wiring: Py end-to-end through `__images__` + `_text_merge` on a reportlab PDF; Go through `processPageBoxes` → `TextMerge` on fixture boxes | ✓ | ✓ |
+| P24 | wiring: Py end-to-end through `__images__` + `_text_merge` on a two-page reportlab PDF (the gap case on page 2); Go through `processPageBoxes` → `TextMerge` → `Dehyphenate` on fixture boxes | ✓ | ✓ |
+| P25 | Go uncovered runs: split unchanged by this branch (existing `CharsToBoxes` pins stay green; R4 control) | — | ✓ |
 
 Mutants (each must be killed): M1 predicate → keep-all; M2 SA removed from the table; M3 separator without the glyph
-check; M4 separator ignores the predicate; M5 geometry not suppressed after a drop (Py in-box; Go uncovered run);
-M6 interval uses box `x0/x1` instead of text extent (kills P14); M7 merged `text_x1` not updated (kills P16);
-M8 y-band check removed (a glyph on another line); M9 Go whitespace still stripped from the uncovered stream (P5/P10);
-M10 U5 rejoin on every box (P22); M11 the double-space guard removed (P8/P9).
+check; M4 separator ignores the predicate; M5 (Py only) geometry not suppressed after a drop; M6 interval uses box
+`x0/x1` instead of text extent (P14); M7 merged `text_x1` not updated (P16); M8 y-band check removed (P18d); M9 (Py)
+glyph y not shifted by `page_cum_height` (P7 page 2); M10 U5 ignores `RestoredSpaces` (P22); M11 the double-space
+guard removed (P8/P9); M12 predicate applied to NBSP (P18b); M13 Go `LineSpaces` matched by x only (P18d).
 
 ## Verification
 
 - Go: `bash build.sh --test ./internal/deepdoc/parser/pdf/...`; local manual tier for the exact goldens
-  (`bash build.sh --test-manual ./internal/deepdoc/parser/pdf/...` for the snapshot/section goldens and
-  `TestDehyphenateRealPDF`), each moved case listed; `bash build.sh --go`, binary help per mode, `ld.lld` version.
+  (`bash build.sh --test-manual ./internal/deepdoc/parser/pdf/...` for the snapshot/section goldens, and
+  `TestDehyphenateRealPDF` with `RAGFLOW_TEST_PDF` set to the PDF its header names; if that PDF is not on the host,
+  record the pin as UNVERIFIED), each moved case listed; `bash build.sh --go`, binary help per mode, `ld.lld` version.
 - Sidecar: `test_text_layer_space`, `test_pdf_text_layer`, `test_vendor` in the lab runtime (README loop), host
   `pyright --project vision_sidecar/pyrightconfig.lab.json`, `python3 -B vision_sidecar/vendor_tool.py verify`.
 - Deploy (lab, after the merge into the main checkout): preflight (no RUNNING task), Go binary to the three app
@@ -201,6 +228,16 @@ F1, F2, F3a, F3b: replaced by decision 2 (no assignment; interval + band evidenc
 kept as today). F4: U3 keeps uncovered whitespace; Go P5 on an uncovered run, M5/M9. F5: U5 (fixed in this branch).
 F6: U1 table (full range, own `space` class), U3 appends `" "`, 56 + 3 vectors. F7: P16, P17, P19, manual goldens,
 deploy gate, M6-M11. F8: keys popped.
+
+## r2 disposition (v3, no further review round: cap reached; the code diff gets its own review)
+
+Review `review_r2.md` (REVISE; one blocking after re-rating). R1 (blocking): Python glyph y shifted by
+`page_cum_height`, page-2 cells P7/P24, M9. R2: Go `LineSpaces` are points, tested against the current band, P18d,
+M13. R3: P17 padded-OCR cell (today's output). R4: v2's uncovered-whitespace change reverted (decision 3), P25
+control. R5/R6: U5 rebuilt on merge-restored offsets — no provenance flag, every existing rejoin unchanged. R7:
+predicate on `" "` only (decision 5), P18b/P18c, M12. R8: Go M5 dropped as equivalent, manual pin needs
+`RAGFLOW_TEST_PDF`, page-2 cells. Remaining risk after v3: the known gaps listed in U4 (all pre-existing behaviour
+kept), and the removed-neighbour space (accepted, below).
 
 ## Residual risk
 
