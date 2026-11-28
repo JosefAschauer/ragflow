@@ -271,7 +271,7 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 	}
 	switch scope {
 	case dao.ForkMixed:
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, dao.ErrForkMixedRetrieval.Error())
+		common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, dao.ErrForkMixedRetrieval.Error())
 		return
 	case dao.ForkAll:
 		h.retrievalFork(c, ctx, req, pageSize, scoreThreshold)
@@ -405,7 +405,7 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 func (h *DifyRetrievalHandler) retrievalFork(c *gin.Context, ctx context.Context, req difyRetrievalRequest, pageSize int,
 	scoreThreshold *float64) {
 	if h.forkRetrieval == nil {
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, dao.ErrForkRetrieval.Error())
+		common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, dao.ErrForkRetrieval.Error())
 		return
 	}
 	threshold := 0.0
@@ -433,7 +433,8 @@ func (h *DifyRetrievalHandler) retrievalFork(c *gin.Context, ctx context.Context
 	res, err := h.forkRetrieval.Retrieve(ctx, forkReq)
 	if err != nil {
 		var forkErr *forkretrieval.Error
-		if errors.As(err, &forkErr) && (forkErr.Refusal || forkErr.ForkCode == int(common.CodeDataError)) {
+		if errors.Is(err, dao.ErrForkRetrieval) ||
+			errors.As(err, &forkErr) && (forkErr.Refusal || forkErr.ForkCode == int(common.CodeDataError)) {
 			common.Respond(c, http.StatusBadRequest, common.CodeDataError, nil, err.Error())
 			return
 		}

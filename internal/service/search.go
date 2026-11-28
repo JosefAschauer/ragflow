@@ -26,6 +26,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkprofile"
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 )
@@ -559,6 +560,32 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 		return nil, err
 	}
 
+	// Submitted dataset ids are stored as the question path reads them
+	// (trimmed, non-empty). Each must be usable by the caller, as a dialog's
+	// are; only then is the set classified, so the kind refusal says nothing
+	// about a dataset the caller cannot use. A save that leaves kb_ids alone
+	// checks nothing.
+	submittedKBIDs, kbIDsSubmitted := []string(nil), false
+	if value, ok := req.SearchConfig["kb_ids"]; ok {
+		kbIDsSubmitted = true
+		submittedKBIDs = append([]string{}, stringSliceFromSearchConfig(value)...)
+		for _, datasetID := range submittedKBIDs {
+			if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{
+				Kind: permission.ResourceKindDataset,
+				ID:   datasetID,
+			}, permission.OperationUse); err != nil {
+				// As the chat validators do: a checker error that is not a
+				// permission decision (e.g. a tenant with no single active
+				// owner) answers a safe message, never the checker's text.
+				_, permissionErr := permissionresponse.Normalize(err)
+				return nil, permissionErr
+			}
+		}
+		if err := forkprofile.RefuseMixed(ctx, dao.DB, submittedKBIDs); err != nil {
+			return nil, err
+		}
+	}
+
 	// Merge the provided search configuration into the stored configuration.
 	currentConfig := search.SearchConfig
 	if currentConfig == nil {
@@ -572,6 +599,9 @@ func (s *SearchService) UpdateSearch(ctx context.Context, searchID string, req *
 	// Merge new config
 	for k, v := range req.SearchConfig {
 		mergedConfig[k] = v
+	}
+	if kbIDsSubmitted {
+		mergedConfig["kb_ids"] = submittedKBIDs
 	}
 
 	// Keep ownership and identity fields immutable.

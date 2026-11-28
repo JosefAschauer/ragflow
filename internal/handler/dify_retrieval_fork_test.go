@@ -89,7 +89,8 @@ func forkDifyHandler(t *testing.T, fork forkretrieval.Retriever) (*DifyRetrieval
 
 // P3d: without the query workers the dify route refuses a fork-profile
 // dataset by name after the access check and before the embedding model is
-// resolved (plan q1d3 v4 C12): HTTP 500 with the error text. Access precedes
+// resolved (plan q1d3 v4 C12): HTTP 400 with the error text, as the route's
+// other refusals. Access precedes
 // the classification.
 func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 	h, classified := forkDifyHandler(t, nil)
@@ -101,8 +102,8 @@ func TestDifyRetrievalRefusesForkProfileDatasets(t *testing.T) {
 		return nil
 	}}
 	status, resp := difyPost(t, h, `{"knowledge_id": "kb1", "query": "q", "retrieval_setting": {"top_k": 5}}`)
-	if status != http.StatusInternalServerError || resp["message"] != dao.ErrForkRetrieval.Error() ||
-		resp["code"] != float64(common.CodeServerError) {
+	if status != http.StatusBadRequest || resp["message"] != dao.ErrForkRetrieval.Error() ||
+		resp["code"] != float64(common.CodeDataError) {
 		t.Errorf("status %d body %v, want the named refusal", status, resp)
 	}
 	if len(*classified) != 1 || (*classified)[0] != "kb1" {
@@ -232,6 +233,7 @@ func TestDifyRetrievalForkErrors(t *testing.T) {
 		{&forkretrieval.Error{Refusal: true, ForkCode: 102, Message: "lab refused use_kg: x"}, http.StatusBadRequest, common.CodeDataError},
 		{&forkretrieval.Error{ForkCode: 102, Message: "You don't own the dataset kb1."}, http.StatusBadRequest, common.CodeDataError},
 		{&forkretrieval.Error{ForkCode: 100, Message: "lab failure worker_busy: y"}, http.StatusInternalServerError, common.CodeServerError},
+		{dao.ErrForkRetrieval, http.StatusBadRequest, common.CodeDataError},
 		{errors.New("transport"), http.StatusInternalServerError, common.CodeServerError},
 	} {
 		h, _ := forkDifyHandler(t, &difyForkRetrieval{err: tc.err})
