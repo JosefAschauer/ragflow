@@ -5333,6 +5333,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     skips a failed segment and keeps synthesizing the rest; the audio headers are written only with the first
     synthesized chunk, so a fully failed synthesis answers a JSON error status and no error bytes enter an audio
     body. The vendored `chat_api.py` is not served (Go owns the route).
+- **RC-331..RC-336 (fork, pre-existing, candidates found by prod's RC-267 v2 round-2 review, 2026-11-28; source
+  `docs/develop/audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md` "v2 round-2 review" at fork
+  `ece79380e`; prod has changed no code for these). Production status of each: open, candidate. Lab: not checked.**
+  - **RC-331 (SUSPECTED):** the settle loop decides DONE from tasks it read before the document lock, so a concurrent
+    re-parse can be settled DONE from the old tasks (root of the RC-267 design's N-A; the interleaving is unconfirmed).
+  - **RC-332:** the non-empty-dataset refusal cuts the vision model id at `@` (`dataset_api_service.py:855-861`), so
+    a model change that differs only after `@` is not refused.
+  - **RC-333:** stage 3→2→3 is allowed on a collection that kept the global vector while the stage-2 points lack it
+    (`qdrant_conn.py:1150-1171`, `dataset_api_service.py:412`).
+  - **RC-334:** a redelivered completed task runs again: collect rejects only `progress<0`
+    (`task_executor.py:349-353`) and the ACK comes after execution (`:3555`).
+  - **RC-335:** dataset delete drops the vision collection (`dataset_api_service.py:669-672`) before the row-locked
+    delete refusal (`file_service.py:918-933`), so a refused delete still loses the collection.
+  - **RC-336 (SUSPECTED):** a document-level `vision_sparse_*` survives a None dataset key
+    (`validation_utils.py:597-598`, `task_executor.py:449-462`).
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
