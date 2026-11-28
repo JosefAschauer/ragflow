@@ -313,17 +313,24 @@ def _label(value):
     return value if isinstance(value, str) and _LABEL.fullmatch(value) and value.strip() == value else "invalid"
 
 
-def effective_vision_config(doc_config, kb_config, vision_keys):
-    """task_executor._effective_vision_parser_config (task_executor.py:414-445) on the
+def effective_vision_config(doc_config, kb_config, vision_keys, defaulted_keys):
+    """task_executor._effective_vision_parser_config (task_executor.py:439-480) on the
     document and dataset configs, without its logging; pinned equal to it in the lab tests.
     The dataset value of every dataset-owned vision key wins, except that an explicit
-    document opt-out (enable_vision_rag false) wins over the dataset toggle."""
+    document opt-out (enable_vision_rag false) wins over the dataset toggle. A
+    `defaulted_keys` key (VISION_DATASET_DEFAULTED_KEYS, RC-269) the dataset leaves None or
+    unset mirrors the dataset exactly (None stays None, unset stays unset) when the dataset
+    config is non-empty; an empty dataset config keeps the document's value."""
     config = copy.deepcopy(doc_config or {})
     kb_config = kb_config or {}
     optout = (doc_config or {}).get("enable_vision_rag") is False
     for key in vision_keys:
         if kb_config.get(key) is not None:
             config[key] = kb_config[key]
+        elif kb_config and key in defaulted_keys:
+            config.pop(key, None)
+            if key in kb_config:
+                config[key] = None
     if optout:
         config["enable_vision_rag"] = False
     return config
@@ -346,7 +353,8 @@ def vision_admission(request, fork):
     vision_rag = fork["vision_rag"]
     file_type = fork["task_service"].FileType
     doc = request["doc"]
-    config = effective_vision_config(doc["parser_config"], request["kb_parser_config"], vision_rag.VISION_PARSER_CONFIG_KEYS)
+    config = effective_vision_config(doc["parser_config"], request["kb_parser_config"], vision_rag.VISION_PARSER_CONFIG_KEYS,
+                                     vision_rag.VISION_DATASET_DEFAULTED_KEYS)
     supported = doc["type"] in {file_type.PDF.value, file_type.VISUAL.value} or vision_rag.vision_adaptive_scope(config)
     if not (vision_rag.is_vision_enabled(config) and supported):
         return [], None

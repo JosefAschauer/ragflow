@@ -50,17 +50,22 @@ Query mode's `retrieve` frame (`QUERY.md`) plus one required top-level key:
 ### symbol_maps `{type, request_id}`
 
 Answer key `maps`: `{"maps": [{"name": <path>, "sha256": <hex or null>}], "available": [names],
-"known_domains": [names]}`: the lexicon loader's files in its order (`_iter_symbol_map_paths`, `sha256` of the
-bytes, `null` when unreadable), the fork's map names (`_available_symbol_maps()`, later directory wins; sorted),
-and `get_symbol_lexicon().known_domains` (the stems of the maps that parsed; sorted). Read at start. Go caches the
-answer under the generation of the worker that gave it (`worker.Pool.CallGeneration`); the probe pool has at most one
-worker (`fork_sidecar.probe.workers` ≤ 1, refused above at config parse), so the pool's generation names it.
+"available_error": <repr or null>, "known_domains": [names], "listing_errors": [str]}`: the lexicon loader's files in
+its order (`_iter_symbol_map_paths`, `sha256` of the bytes, `null` when unreadable), the fork's map names
+(`_available_symbol_maps()`, later directory wins; sorted), `get_symbol_lexicon().known_domains` (the stems of the
+maps that parsed; sorted) and the lexicon's `listing_errors` (R-10, the locations it could not list). The lexicon is
+read once at start; the map names are listed per frame (operator decision 2026-11-28, as the fork's per-request
+listing): when `_available_symbol_maps()` raises, `available` is `[]` and `available_error` its `repr`. Go caches
+the answer under the generation of the worker that gave it (`worker.Pool.CallGeneration`), a failed one marked
+failed and refreshed on its next read; the probe pool has at most one worker (`fork_sidecar.probe.workers` ≤ 1,
+refused above at config parse), so the pool's generation names it.
 
 ### coverage_plan `{type, request_id, symbol_map}`
 
 Answer key `plan`: `{"probes": [{"concept", "queries", "terms"}], "vocabulary_gaps": {surface: [owners]}}` from
-`load_symbol_map_probes` / `load_symbol_map_vocabulary_gaps` of the file `_available_symbol_maps()` names, or
-`{"unknown": true}`. The probes' `queries` are the whole list: the operator cap (`probe_queries(probe,
+`load_symbol_map_probes` / `load_symbol_map_vocabulary_gaps` of the file `_available_symbol_maps()` names (listed
+for this frame), `{"unknown": true}`, or `{"read_error": <repr>}` when the listing raised (R-10; the job fails with
+that text, never "Unknown symbol_map"). The probes' `queries` are the whole list: the operator cap (`probe_queries(probe,
 max_queries)`, `coverage_max_queries`) is applied by Go. `symbol_map` not a string → `boundary` `symbol_map`; a file
 that does not parse → `error` (the fork's job ends `error` with that exception).
 

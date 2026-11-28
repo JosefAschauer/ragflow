@@ -10,7 +10,7 @@ starting with "cov" runs coverage_api._retrieve, "eval" evaluation_api._retrieve
 
 The pure-frame references are the vendored functions: `ground_rank`, `load_symbol_map_probes`,
 `load_symbol_map_vocabulary_gaps` and the lexicon (rag/utils, importable), and `_score_retrieval`, `_chunk_docs`,
-`_symbol_map_dirs`, `_available_symbol_maps` cut from the vendored route modules.
+`_configured_symbol_map_dirs`, `_symbol_map_dirs`, `_available_symbol_maps` cut from the vendored route modules.
 """
 import ast
 import json
@@ -283,17 +283,25 @@ def map_dirs():
     return [MAP_FIXTURES / "bundled", MAP_FIXTURES / "operator"]
 
 
+# A configured location that does not exist: the R-10 failed listing of the goldens (lexicon `listing_errors` and
+# the map-name listing's FileNotFoundError).
+ABSENT_DIR = MAP_FIXTURES / "absent"
+
+
 class MapPatch:
     """Points the lexicon loader and the map-name resolution at the fixtures (in one process): the lexicon's
-    default dir is the bundled fixture dir and RAGFLOW_SYMBOL_MAP_PATHS the operator one; `_symbol_map_dirs` of
-    the given namespaces answers both dirs (its own /config/symbol_maps would read the operator's real maps)."""
+    default dir is the bundled fixture dir and RAGFLOW_SYMBOL_MAP_PATHS the operator one (or `operator` when given);
+    `_symbol_map_dirs` of the given namespaces answers both dirs (its own /config/symbol_maps would read the
+    operator's real maps)."""
 
-    def __init__(self, lexicon_module, *namespaces):
+    def __init__(self, lexicon_module, *namespaces, operator=None):
         self.lexicon = lexicon_module
         self.namespaces = namespaces
+        self.operator = operator
 
     def __enter__(self):
         bundled, operator = map_dirs()
+        operator = self.operator or operator
         self.saved = (self.lexicon._default_symbol_map_dir, os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS"),
                       [ns["_symbol_map_dirs"] for ns in self.namespaces])
         self.lexicon._default_symbol_map_dir = lambda: bundled
@@ -316,18 +324,21 @@ class MapPatch:
 
 
 PLAN_NAMES = ("alpha", "shared", "broken", "missing")
+# The coverage_api.py functions fork_eval_copy.py copies (and the goldens cut from the vendored source).
+COPIED_MAP_FUNCTIONS = ["_configured_symbol_map_dirs", "_symbol_map_dirs", "_available_symbol_maps"]
 
 
 def compute_reference():
     """The pure frames' answers by the vendored functions (lab runtime, vendor on sys.path)."""
-    import hashlib
     from rag.utils import corpus_coverage, symbol_lexicon
     from common.file_utils import get_project_base_directory
-    namespace = {"os": os, "Path": Path, "get_project_base_directory": get_project_base_directory}
+    namespace = {"os": os, "Path": Path, "get_project_base_directory": get_project_base_directory,
+                 "list_symbol_map_files": symbol_lexicon.list_symbol_map_files}
     cut(EVALUATION_API, ["_gold_citations", "_normalized_title", "_doc_identity_match", "_chunk_docs",
                          "_score_retrieval"], namespace)
-    cut(COVERAGE_API, ["_symbol_map_dirs", "_available_symbol_maps"], namespace)
-    out = {"ground": [], "score": [], "overflow": [], "plan": [], "symbol_maps": None, "runner": []}
+    cut(COVERAGE_API, COPIED_MAP_FUNCTIONS, namespace)
+    out = {"ground": [], "score": [], "overflow": [], "plan": [], "symbol_maps": None, "runner": [],
+           "symbol_maps_failed": None, "plan_failed": None}
     for name, chunks, terms in GROUND_CASES:
         rank, term, branch = corpus_coverage.ground_rank(chunks, terms)
         out["ground"].append({"name": name, "chunks": chunks, "terms": terms,
@@ -361,12 +372,28 @@ def compute_reference():
                 except Exception as exc:  # the unparsable map: the fork's job ends error with str(exc)
                     answer = {"exception": type(exc).__name__}
             out["plan"].append({"symbol_map": name, "answer": answer, "file": str(path) if path else None})
-        out["symbol_maps"] = {
-            "maps": [{"name": str(p), "sha256": hashlib.sha256(Path(p).read_bytes()).hexdigest()}
-                     for p in symbol_lexicon._iter_symbol_map_paths()],
-            "available": sorted(available),
-            "known_domains": sorted(symbol_lexicon.get_symbol_lexicon().known_domains)}
+        out["symbol_maps"] = reference_symbol_maps(symbol_lexicon, namespace)
+    # R-10: a configured location that cannot be listed (both pairs set: the lexicon's listing_errors and the
+    # map-name listing's exception), and the coverage_plan answer of that listing.
+    with MapPatch(symbol_lexicon, namespace, operator=ABSENT_DIR):
+        out["symbol_maps_failed"] = reference_symbol_maps(symbol_lexicon, namespace)
+        out["plan_failed"] = {"symbol_map": "alpha", "answer": {"read_error": out["symbol_maps_failed"]["available_error"]}}
     return out
+
+
+def reference_symbol_maps(symbol_lexicon, namespace):
+    """The `symbol_maps` answer by the vendored functions: the loader's files, the lexicon's domains and listing
+    errors, and `_available_symbol_maps` (empty with the exception's repr when it raised)."""
+    import hashlib
+    try:
+        available, error = sorted(namespace["_available_symbol_maps"]()), None
+    except Exception as exc:
+        available, error = [], repr(exc)
+    lexicon = symbol_lexicon.get_symbol_lexicon()
+    return {"maps": [{"name": str(p), "sha256": hashlib.sha256(Path(p).read_bytes()).hexdigest()}
+                     for p in symbol_lexicon._iter_symbol_map_paths()[0]],
+            "available": available, "available_error": error,
+            "known_domains": sorted(lexicon.known_domains), "listing_errors": list(lexicon.listing_errors)}
 
 
 def dumps(value):

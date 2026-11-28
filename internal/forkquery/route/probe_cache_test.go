@@ -42,7 +42,7 @@ func (m *mapsCaller) CallGeneration(_ context.Context, request []byte) ([]byte, 
 	}
 	var decoded map[string]any
 	_ = json.Unmarshal(request, &decoded)
-	answer, err := okAnswer("maps", `{"maps":[],"available":["tcm"],"known_domains":["tcm"]}`)(decoded)
+	answer, err := okAnswer("maps", `{"maps":[],"available":["tcm"],"available_error":null,"known_domains":["tcm"],"listing_errors":[]}`)(decoded)
 	tag := m.gen.Load()
 	if m.tag != nil {
 		tag = m.tag(n)
@@ -244,7 +244,7 @@ func (h *heldCaller) CallGeneration(ctx context.Context, request []byte) ([]byte
 	}
 	var decoded map[string]any
 	_ = json.Unmarshal(request, &decoded)
-	answer, err := okAnswer("maps", `{"maps":[],"available":["tcm"],"known_domains":["tcm"]}`)(decoded)
+	answer, err := okAnswer("maps", `{"maps":[],"available":["tcm"],"available_error":null,"known_domains":["tcm"],"listing_errors":[]}`)(decoded)
 	return answer, 1, err
 }
 

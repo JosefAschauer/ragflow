@@ -5,12 +5,12 @@ A reviewed copy, statement for statement, of functions whose modules cannot be i
 load_query_modules, recorded in wp9_mutation.md U3):
 - evaluation_api.py (vendored, fork 22bb64331): `_gold_citations` (:66-88), `_normalized_title` (:91-96),
   `_doc_identity_match` (:99-129), `_chunk_docs` (:132-169), `_score_retrieval` (:192-304);
-- coverage_api.py (vendored, fork 1a9bd5660; both functions unchanged since 22bb64331): `_symbol_map_dirs`
-  (:242-255), `_available_symbol_maps` (:258-266).
-No structural deviation. Namespace: `os`, `Path`, `get_project_base_directory` (the module's own imports the copied
-functions read), nothing else. test_canonical_probe.py pins each vendored function's digest and the copy's statements
-against it (the fork_embedding_check.py pattern), and the copy's answers against the vendored functions
-(testdata/probe_compute_goldens.json).
+- coverage_api.py (vendored, fork 317a1ee02; the three functions as R-10's fc9848db9 left them):
+  `_configured_symbol_map_dirs` (:249-251), `_symbol_map_dirs` (:254-264), `_available_symbol_maps` (:267-282).
+No structural deviation. Namespace: `os`, `Path`, `get_project_base_directory`, `list_symbol_map_files` (the module's
+own imports the copied functions read), nothing else. test_canonical_probe.py pins each vendored function's digest
+and the copy's statements against it (the fork_embedding_check.py pattern), and the copy's answers against the
+vendored functions (testdata/probe_compute_goldens.json).
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 
 from common.file_utils import get_project_base_directory
+from rag.utils.symbol_lexicon import list_symbol_map_files
 
 
 def _gold_citations(case: dict, key: str) -> list[tuple[str, int | None, str]]:
@@ -241,13 +242,15 @@ def _score_retrieval(case: dict, retrieved_docs: list[dict]) -> dict:
     }
 
 
+def _configured_symbol_map_dirs() -> list[Path]:
+    # R-10: every configured entry is listed, not probed with is_dir (False for a symlink loop or a missing path).
+    return [Path(raw.strip()) for raw in os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS", "").split(os.pathsep) if raw.strip()]
+
+
 def _symbol_map_dirs() -> list[Path]:
     dirs = [Path(get_project_base_directory()) / "rag" / "res" / "symbol_maps"]
     dirs.append(Path("/config/symbol_maps"))
-    for raw in os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS", "").split(os.pathsep):
-        raw = raw.strip()
-        if raw and Path(raw).is_dir():
-            dirs.append(Path(raw))
+    dirs.extend(_configured_symbol_map_dirs())
     seen, out = set(), []
     for d in dirs:
         key = str(d.resolve()) if d.exists() else str(d)
@@ -260,9 +263,16 @@ def _symbol_map_dirs() -> list[Path]:
 def _available_symbol_maps() -> dict[str, Path]:
     """name -> path. Later dirs override earlier (config beats bundled)."""
     maps: dict[str, Path] = {}
+    configured = set(_configured_symbol_map_dirs())
     for d in _symbol_map_dirs():
-        if not d.exists():
-            continue
-        for p in sorted(d.glob("*.json")):
+        # R-10: a directory that cannot be listed raises; glob read it as "no map". Only the built-in locations may
+        # be absent: a configured one that is gone is a failed listing.
+        try:
+            files = list_symbol_map_files(d, missing_ok=d not in configured)
+        except NotADirectoryError:
+            if d in configured and d.is_file():
+                continue  # a configured map file: this route lists directories only, as before
+            raise
+        for p in files:
             maps[p.stem] = p
     return maps

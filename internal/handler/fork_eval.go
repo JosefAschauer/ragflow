@@ -261,6 +261,12 @@ func (h *ForkEvalHandler) StartCoverage(c *gin.Context) {
 			return
 		}
 		symbolMap = name
+	} else if maps.Failed() {
+		// R-10: the fork's start_coverage lists the maps in its try; a listing
+		// that raises answers _read_error(exc) (code 100, repr, data None). The
+		// lexicon's listing errors do not reach an explicit map.
+		evalJSONResult(c, 100, *maps.AvailableError)
+		return
 	} else if !containsName(maps.Available, symbolMap) {
 		evalError(c, 102, "Unknown symbol_map '"+symbolMap+"'. Available: "+symbols.ReprSorted(maps.Available))
 		return
@@ -286,13 +292,21 @@ func containsName(list []string, s string) bool {
 // symbol_map): Detect's domains, then Select over maps; "" and Select's reason
 // when none or several resolve. A Detect read error answers before Select
 // (RC-237 (b)): ConfigUnreadable when a retry cannot clear it, else
-// ReadFailure with transient true.
+// ReadFailure with transient true. R-10, in the fork's order (_resolve_auto,
+// _classify_auto): a map-name listing that raised is ReadFailure (transient)
+// before Detect; the lexicon's listing errors are ReadFailure (transient)
+// after Detect, so ConfigUnreadable wins over them.
 func (h *ForkEvalHandler) selectAutoMap(ctx context.Context, id string, maps *route.SymbolMaps) (string, string, bool) {
+	if maps.Failed() {
+		return "", symbols.ReadFailure, true
+	}
 	domains, err := h.Detect(ctx, []string{id}, maps.KnownDomains)
 	switch {
 	case errors.Is(err, symbols.ErrConfigUnreadable):
 		return "", symbols.ConfigUnreadable, false
 	case err != nil:
+		return "", symbols.ReadFailure, true
+	case len(maps.ListingErrors) > 0:
 		return "", symbols.ReadFailure, true
 	}
 	name, reason := symbols.Select(domains, maps.Available)
@@ -373,7 +387,9 @@ func (h *ForkEvalHandler) readRuns(datasetID, userID string) (*pyvalue.Dict, err
 // resolves none: the probe refusal without a probe pool (permanent), not
 // ready with auto_ready false on a cache miss after starting a refresh
 // (transient), selectAutoMap's reason with auto_ready false on a transient
-// detection read error, else selectAutoMap's reason.
+// read error (detection, or a failed map listing: a failed cached answer is
+// served and refreshes itself, route.SymbolMapsCache), else selectAutoMap's
+// reason.
 func (h *ForkEvalHandler) autoCoverageMap(ctx context.Context, id string) (string, *pyvalue.Dict) {
 	if h.Maps == nil {
 		return "", autoError(refuseProbe)

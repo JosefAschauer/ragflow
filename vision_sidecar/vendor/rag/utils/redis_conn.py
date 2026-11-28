@@ -592,10 +592,20 @@ class RedisDistributedLock:
             self.lock_value = str(uuid.uuid4())
         self.timeout = timeout
         self.blocking_timeout = blocking_timeout
-        self.lock = Lock(REDIS_CONN.REDIS, lock_key, timeout=timeout, blocking_timeout=blocking_timeout)
+        self._refresh_lock()
 
     def _refresh_lock(self):
-        self.lock = Lock(REDIS_CONN.REDIS, self.lock_key, timeout=self.timeout, blocking_timeout=self.blocking_timeout)
+        # RC-284: the owner token is this instance's lock_value, not a per-thread
+        # value. Callers acquire, renew and check ownership from different worker
+        # threads (thread_pool_exec), so a thread-local token made renew() and
+        # owned() answer False on any thread other than the acquiring one.
+        self.lock = Lock(
+            REDIS_CONN.REDIS,
+            self.lock_key,
+            timeout=self.timeout,
+            blocking_timeout=self.blocking_timeout,
+            thread_local=False,
+        )
 
     def acquire(self):
         REDIS_CONN.delete_if_equal(self.lock_key, self.lock_value)

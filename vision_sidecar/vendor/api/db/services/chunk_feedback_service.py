@@ -119,17 +119,22 @@ def _allocate_deltas_relevance(
     """
     Split |signed_budget| integer units across chunks using retrieval_signal weights.
     chunk_rows: (chunk_id, kb_id, original_chunk_dict)
+
+    A chunk without a positive signal (no score key, or scores missing or zeroed)
+    weighs the mean of the scored chunks, so it never outweighs them by default
+    (RC-131); only when no chunk is scored do all chunks weigh the same.
     """
     if not chunk_rows:
         return []
 
-    magnitudes = []
-    for _cid, _kb, ch in chunk_rows:
-        s = _retrieval_signal(ch)
-        magnitudes.append(s if s > 0 else 1.0)
-
-    total = sum(magnitudes)
-    if total <= 0:
+    signals = [_retrieval_signal(ch) for _cid, _kb, ch in chunk_rows]
+    scored = [s for s in signals if s > 0]
+    if scored:
+        # Bounded by the best score: float rounding must not lift the mean of
+        # equal scores above them (that would hand the unscored chunk the unit).
+        unscored_weight = min(sum(scored) / len(scored), max(scored))
+        magnitudes = [s if s > 0 else unscored_weight for s in signals]
+    else:
         magnitudes = [1.0] * len(chunk_rows)
 
     sign = 1 if signed_budget > 0 else -1

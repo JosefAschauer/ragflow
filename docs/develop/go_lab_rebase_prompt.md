@@ -4182,3 +4182,47 @@ Record: register RC-193; deploy `audits/window_20261128_deploy/`.
 
 - `allocateFeedbackDeltas` (`chat_session.go`) keeps the fork's rule (`d2cc87e96`, invariant 265) over upstream's
   `signal = 1`; equal weights only when none is scored. Pins `TestAllocateFeedbackDeltas_RelevanceShapes`.
+
+## L89 — Sidecar re-vendor at fork 317a1ee02 (register RC-127, RC-265, RC-131, RC-284, RC-263/264, RC-259 partial; 2026-11-28)
+
+Record: `audits/vendor_1128_20261128/plan.md` (units A, B, C).
+
+- Plain entries at `317a1ee02` (`VENDOR1128_COMMIT` in `test_vendor.py`): `vision_pipeline.py`, `dialog_service.py`,
+  `think_log.py`, `chunk_feedback_service.py`, `redis_conn.py`, the GraphRAG lease chain (`general/index.py`,
+  `graphrag/utils.py`, `common/misc_utils.py`) and their fork pins. A rebase moves them as fork blobs.
+- RC-259 is partial in the lab: the fork's `test_rc259_store_ops_settle.py` is not vendored (it pins sites in
+  `agent_api.py`, `canvas.py`, `chat_model.py`, `chunk_post_processor.py`, still at older commits); take it with them.
+- The `source_head` base stays `22bb64331`; the other ~40 ahead files of prod batches 1-2 wait for a whole-tree update.
+
+## L90 — Ingest overlay mirrors the dataset for stages and toolkit (register RC-269; 2026-11-28)
+
+- Lab changes on base bytes: `vision_rag.py` (+`VISION_DATASET_DEFAULTED_KEYS`) and `task_executor.py`
+  (`_effective_vision_parser_config` mirror), both `b92b6e154`'s hunks; the RC-247/RC-49 records carry RC-269.
+- `canonical_plan.effective_vision_config(doc, kb, vision_keys, defaulted_keys)`: a defaulted key the non-empty
+  dataset leaves None or unset mirrors the dataset (None stays None, unset is popped); an empty dataset config keeps
+  the document's. Pins `test_effective_config_equals_the_forks`, `test_effective_config_mirrors_the_datasets_defaulted_keys`
+  (opt-out cell included). Both goldens pinning `vision_rag.py` (`plan_enrichment_golden.json`,
+  `fork_settings_golden.json`) move with any change of it.
+
+## L91 — A failed symbol-map listing is a read failure, re-listed per request (register R-10; 2026-11-28)
+
+- Wire: `symbol_maps` carries `available_error` (repr or null) and `listing_errors` (list, never null); `coverage_plan`
+  may answer `{"read_error": repr}`. Golden cases `symbol_maps_failed`, `plan_failed` (`probe_compute_goldens.json`),
+  decoded by `TestProbeDecodesTheListingGoldens`. Sidecar and binary deploy together (`DisallowUnknownFields`).
+- Operator decision: the worker re-lists the coverage directories per frame (a named exception to the probe worker's
+  fixed reads); the lexicon stays loaded once. `SymbolMapsCache` keeps a failed answer marked failed: `Cached` serves
+  it and starts a refresh; `Get`/`Await` join a refresh, and a busy pool answers the failed answer at once; a late
+  failed answer never replaces a clean one of its generation. A clean cached answer is not re-listed until the next
+  `coverage_plan` or worker generation (kept divergence from the fork's per-request listing).
+- Precedence as fork `_resolve_auto`/`_classify_auto`: `available_error` before `Detect`, `ConfigUnreadable` over
+  `listing_errors`; explicit R2 answers `{100, repr, null}` on `available_error` only; evaluation unaffected.
+- `GET /symbol_maps` ports `list_symbol_maps` at `fc9848db9`: configured entries listed (pathlib normalisation, `..`
+  kept), a missing built-in skipped, a configured map file skipped, `Path.exists` stat errors raised first, any other
+  failure `server_error_response`. Pins `probe_r10_test.go` (K1-K7b), `fork_eval_r10_test.go`, `symbol_maps_test.go`,
+  `test_canonical_probe.py` listing cells.
+
+## L92 — RC-285 text-layer space rule not ported (register RC-285, RC-329; 2026-11-28)
+
+- The fork's `11db0f569` (Line_Break ID/SA/CJ) targets the `__ocr` loop the lab's RC-128 `_chars_text` replaced; the
+  lab keeps every encoded space (also after Han, which the fork now drops). Reconcile with RC-329 (Go split gap) in
+  its own unit; do not take the fork hunk blind on a rebase.

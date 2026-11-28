@@ -361,6 +361,12 @@
    "symbol_map": "missing"
   }
  ],
+ "plan_failed": {
+  "answer": {
+   "read_error": "FileNotFoundError(2, 'No such file or directory')"
+  },
+  "symbol_map": "alpha"
+ },
  "runner": [
   {
    "name": "citations a string",
@@ -1640,10 +1646,12 @@
    "broken",
    "shared"
   ],
+  "available_error": null,
   "known_domains": [
    "alpha",
    "shared"
   ],
+  "listing_errors": [],
   "maps": [
    {
     "name": "/sidecar/testdata/probe_maps/bundled/alpha.json",
@@ -1660,6 +1668,27 @@
    {
     "name": "/sidecar/testdata/probe_maps/operator/shared.json",
     "sha256": "ec8be40c763ce34417dcbaeb437cef52940dc96cbebc2a2d1495ffbbc6aa0324"
+   }
+  ]
+ },
+ "symbol_maps_failed": {
+  "available": [],
+  "available_error": "FileNotFoundError(2, 'No such file or directory')",
+  "known_domains": [
+   "alpha",
+   "shared"
+  ],
+  "listing_errors": [
+   "/sidecar/testdata/probe_maps/absent: [Errno 2] No such file or directory: '/sidecar/testdata/probe_maps/absent'"
+  ],
+  "maps": [
+   {
+    "name": "/sidecar/testdata/probe_maps/bundled/alpha.json",
+    "sha256": "8638197f61520ac190cbfafa2a80965310fe64edfb87d61f723acc58f4fe4938"
+   },
+   {
+    "name": "/sidecar/testdata/probe_maps/bundled/shared.json",
+    "sha256": "e8d25ad2bbc04ec35faf11a88a7094e55eb35ca61c77a5471f5f528997abd4af"
    }
   ]
  }

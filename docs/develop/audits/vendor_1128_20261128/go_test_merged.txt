@@ -1,0 +1,80 @@
+[0;32m=== RAGFlow Go Server Build Script ===[0m
+
+[1;33m>>> Checking go dependencies[0m
+✓ Required tools are available
+
+[1;33m>>> Checking ONNX Runtime version consistency[0m
+[0;32m✓ ONNX Runtime native version consistent: 1.29.0[0m
+
+[1;33m>>> Running Go tests[0m
+check if the cl100k_base BPE table exists at /src/deps/cl100k_base.tiktoken
+  cl100k_base.tiktoken → /src/deps/cl100k_base.tiktoken (already present)
+
+[1;33m>>> Checking office_oxide native library[0m
+check if dep office_oxide exists in /home/alice/ragflow-native-libs/office_oxide or /opt/ragflow-native-libs/office_oxide
+  office_oxide → /home/alice/ragflow-native-libs/office_oxide (user cache)
+✓ office_oxide v0.1.16 native library found at /home/alice/ragflow-native-libs/office_oxide
+check if dep pdfium-static exists in /home/alice/ragflow-native-libs/pdfium-static or /opt/ragflow-native-libs/pdfium-static
+  pdfium-static → /home/alice/ragflow-native-libs/pdfium-static (user cache)
+  pdfium (static) → /home/alice/ragflow-native-libs/pdfium-static
+check if dep pdf_oxide exists in /home/alice/ragflow-native-libs/pdf_oxide or /opt/ragflow-native-libs/pdf_oxide
+  pdf_oxide → /home/alice/ragflow-native-libs/pdf_oxide (user cache)
+  pdf_oxide (static) → /home/alice/ragflow-native-libs/pdf_oxide
+check if dep onnxruntime exists in /home/alice/ragflow-native-libs/onnxruntime or /opt/ragflow-native-libs/onnxruntime
+  onnxruntime → /home/alice/ragflow-native-libs/onnxruntime (user cache)
+  (no local onnxruntime-v1.29.0-linux-x86_64.zip; skipping sha256 check — CI seed assumed authoritative)
+✓ onnxruntime v1.29.0 static lib verified under /home/alice/ragflow-native-libs/onnxruntime/static_lib
+  onnxruntime (static) → /home/alice/ragflow-native-libs/onnxruntime/static_lib
+CGO_CFLAGS:   -I/home/alice/ragflow-native-libs/office_oxide/include/office_oxide_c
+CGO_LDFLAGS:  /home/alice/ragflow-native-libs/office_oxide/lib/v0.1.16/liboffice_oxide.a /home/alice/ragflow-native-libs/pdfium-static/lib/libpdfium.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++.a             /home/alice/ragflow-native-libs/pdfium-static/lib/libc++abi.a             -fuse-ld=lld -Wl,--allow-multiple-definition /home/alice/ragflow-native-libs/pdf_oxide/lib/linux_amd64/v0.3.73/libpdf_oxide.a -Wl,--undefined=OrtGetApiBase -Wl,--dynamic-list=/src/.cache/ort_dynamic_list.txt  /home/alice/ragflow-native-libs/onnxruntime/static_lib/v1.29.0-d5e6a117d7444fe3/libonnxruntime.a -lstdc++ -lm -lpthread -ldl -lrt -lgcc_s -lutil -lc
+ok  	ragflow/internal/handler	5.737s
+ok  	ragflow/internal/handler/components_testpkg	0.126s
+ok  	ragflow/internal/forkquery	5.516s
+ok  	ragflow/internal/forkquery/labdata	2.298s
+ok  	ragflow/internal/forkquery/retrieval	0.471s
+?   	ragflow/internal/forkquery/retrieval/retrievaltest	[no test files]
+ok  	ragflow/internal/forkquery/route	25.153s
+ok  	ragflow/internal/forkquery/worker	16.729s
+ok  	ragflow/internal/forkeval	0.015s
+ok  	ragflow/internal/forkeval/abstain	0.398s
+ok  	ragflow/internal/forkeval/jobs	0.528s
+ok  	ragflow/internal/forkeval/py	0.001s
+ok  	ragflow/internal/forkeval/store	0.117s
+ok  	ragflow/internal/forkeval/symbols	0.007s
+ok  	ragflow/internal/forksettings	0.216s
+ok  	ragflow/internal/forksettings/validate	0.269s
+ok  	ragflow/internal/service/dataset	14.186s
+ok  	ragflow/internal/visioncanonical	1.223s
+ok  	ragflow/internal/server/api	0.223s
+ok  	ragflow/internal/ingestion	0.172s
+ok  	ragflow/internal/ingestion/chunkcache	0.016s
+ok  	ragflow/internal/ingestion/compilation/extractor	0.001s
+ok  	ragflow/internal/ingestion/component	17.277s
+ok  	ragflow/internal/ingestion/component/chunker	1.740s
+ok  	ragflow/internal/ingestion/component/globals	0.039s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler	0.195s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/common	0.059s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/golden	0.014s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/mindmap	0.009s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/structure	0.158s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/tree	7.909s
+ok  	ragflow/internal/ingestion/component/knowledge_compiler/wiki	0.149s
+ok  	ragflow/internal/ingestion/component/progress	0.011s
+ok  	ragflow/internal/ingestion/component/schema	0.038s
+ok  	ragflow/internal/ingestion/forkindex	0.803s
+ok  	ragflow/internal/ingestion/forkrun	25.486s
+ok  	ragflow/internal/ingestion/knowledge_compile	0.060s
+ok  	ragflow/internal/ingestion/mediacache	0.008s
+ok  	ragflow/internal/ingestion/pipeline	0.338s
+ok  	ragflow/internal/ingestion/registry	0.058s
+ok  	ragflow/internal/ingestion/service	10.053s
+ok  	ragflow/internal/ingestion/task	5.665s
+ok  	ragflow/internal/ingestion/task/indexdoc	0.040s
+ok  	ragflow/internal/ingestion/task/tool	0.027s
+ok  	ragflow/internal/ingestion/testutil	0.025s
+ok  	ragflow/internal/ingestion/wire	0.020s
+
+[1;33m>>> Running native unit tests[0m
+ok  	ragflow/internal/deepdoc/native	0.002s
+ok  	ragflow/internal/deepdoc/native/croptest	0.002s
+rc=0

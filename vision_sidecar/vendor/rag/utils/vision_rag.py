@@ -323,6 +323,12 @@ VISION_PARSER_CONFIG_KEYS = frozenset(
     }
 )
 
+# RC-269: the keys a reader outside the parse takes from the DATASET with a default (the query: stages and
+# toolkit; the settings route: stages). A dataset without a value means that default at ingest too, never
+# the document snapshot's value: the parse would write vectors for stages the query and the settings route
+# do not see. A subset of the list above.
+VISION_DATASET_DEFAULTED_KEYS = frozenset({"vision_search_stages", "vision_use_toolkit"})
+
 
 def vision_token_pool(parser_config: dict | None) -> str:
     """Per-dataset doc-side token pooling for the stored LATE multivector.

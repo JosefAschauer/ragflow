@@ -1,0 +1,19 @@
+Grants for forktest_20261128125614_692320@%
+GRANT USAGE ON *.* TO `forktest_20261128125614_692320`@`%`
+GRANT ALL PRIVILEGES ON `forktest\\_20261128125614\\_692320`.* TO `forktest_20261128125614_692320`@`%`
+lab services: database forktest_20261128125614_692320, qdrant forktest_20261128125614_692320_qdrant on forktest_20261128125614_692320, lab network ragflow-go-lab_qdrant-go-private (MySQL)
+lab services: fork schema created in forktest_20261128125614_692320
+collected 12 test/unit_test/api/apps/restful_apis/test_stop_failed_enrichment_inv220.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 12 items
+
+test/unit_test/api/apps/restful_apis/test_stop_failed_enrichment_inv220.py . [  8%]
+...........                                                              [100%]
+
+============================= 12 passed in 12.55s ==============================
+lab services: removed what the run created (database 1, user 1, network 1, qdrant 1)

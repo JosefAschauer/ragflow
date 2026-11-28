@@ -411,3 +411,64 @@ def test_rc244_consumer_cancel_during_the_drive_wait_propagates(monkeypatch):
     assert state.get("released_by_sibling") is True
     assert state["held_after_cancel"] is True
     assert "consumer_completed" not in state
+
+
+@pytest.mark.p2
+def test_rc265_stream_closed_from_another_task_leaves_no_think_log_sink(monkeypatch):
+    """RC-265: the stream's first ``__anext__`` runs in task A and ``aclose()`` in task B. The drive task's in-scope
+    progress log still reaches the stream, and afterwards no think-log sink is left in task A's context (before, the
+    token reset failed in B's context, the ValueError was swallowed and the sink stayed installed in A's)."""
+    import logging
+
+    from rag.advanced_rag import think_log
+
+    logger = logging.getLogger("rag.advanced_rag.rc265_stream_probe")
+    previous_level = logger.level
+    logger.setLevel(logging.INFO)
+    state = {}
+
+    async def outer(_tools):
+        logger.info("[Stage] drive progress")
+        await asyncio.sleep(60)
+        yield "unreachable"
+
+    class _Model(_RecordingChatModel):
+        async def async_chat_streamly_delta(self, system_prompt, messages, gen_conf, **_kwargs):
+            async for piece in outer(_CapturingRAGTools.last):
+                yield piece
+
+    chat_mdl = _Model()
+    monkeypatch.setattr(dialog_service, "get_models", lambda _dialog, **_kw: ([_KB], None, None, chat_mdl, None, None))
+    monkeypatch.setattr(dialog_service, "RAGTools", _CapturingRAGTools)
+    monkeypatch.setattr(dialog_service, "tts", lambda _mdl, _text: None)
+
+    async def scenario():
+        agen = dialog_service.rag_agent(_DIALOG, [{"role": "user", "content": "q"}], True, reasoning="2")
+        opened = asyncio.Event()
+        closed = asyncio.Event()
+
+        async def task_a():
+            state["first_event"] = (await agen.__anext__()).get("start_to_think")
+            state["log_event"] = (await agen.__anext__())["answer"]
+            state["sink_in_a_while_streaming"] = think_log._think_log_sink.get()
+            opened.set()
+            await closed.wait()
+            logger.info("[Stage] consumer after close")
+            state["sink_in_a_after_close"] = think_log._think_log_sink.get()
+
+        async def task_b():
+            await opened.wait()
+            await agen.aclose()
+            closed.set()
+
+        async with asyncio.timeout(10):
+            await asyncio.gather(asyncio.create_task(task_a()), asyncio.create_task(task_b()))
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        logger.setLevel(previous_level)
+    assert state["first_event"] is True
+    assert state["log_event"] == "<br>[Stage] drive progress\n"
+    assert state["sink_in_a_while_streaming"] is None
+    assert state["sink_in_a_after_close"] is None

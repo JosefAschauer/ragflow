@@ -2838,8 +2838,8 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
                 spans=plan.spans,
                 text_only=text_only_turn,
             )
-            parts.extend("\n\n".join(blocks) for blocks in fallback_blocks.values())
-            return _merge_grounded_parts(parts)
+            # Keyed, never re-parsed: a stored body may quote a header literal (RC-127).
+            return _merge_grounded_parts(parts, fallback_blocks)
 
         def _frag_exit(plan, record, outcomes, admitted: list[dict]) -> tuple[list[dict], str, str | None]:
             """W4 for FRAG(R1 | R2 | R2REDO) exiting STAGE2 / R3: the submitted specs in admitted order, the merged
@@ -5598,7 +5598,7 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
         # Surface the outer model's reasoning, agent progress logs, and the
         # final-answer model's reasoning as one continuous think block. The
         # final answer itself is emitted from the inner graph's own deltas.
-        from rag.advanced_rag.think_log import install_think_log_handler, set_think_log_sink, reset_think_log_sink
+        from rag.advanced_rag.think_log import context_with_think_log_sink, install_think_log_handler
 
         install_think_log_handler()
         event_queue: asyncio.Queue = asyncio.Queue()
@@ -5639,8 +5639,9 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
             finally:
                 loop.call_soon_threadsafe(event_queue.put_nowait, ("stream_done",))
 
-        token = set_think_log_sink(_log_sink)
-        drive = asyncio.create_task(_drive_stream())
+        # RC-265: the sink is active only in the drive task's own context. This generator's
+        # consumer context is never changed, so a close from another task leaves nothing installed.
+        drive = asyncio.create_task(_drive_stream(), context=context_with_think_log_sink(_log_sink))
         answer_deltas = []
         answer_started = False
         think_closed = False
@@ -5734,7 +5735,6 @@ async def rag_agent(dialog, messages, stream=True, **kwargs):
                 async for output in _close_think_and_flush_answer():
                     yield output
         finally:
-            reset_think_log_sink(token)
             # RC-244 (invariant 259): a drive inside thread_pool_exec settles only
             # when its worker ends; a cancel aimed at the consumer during that wait
             # propagates instead of being swallowed with the drive's own cancel.

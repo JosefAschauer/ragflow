@@ -113,6 +113,7 @@ from rag.nlp import search, rag_tokenizer, add_positions, DEFAULT_DELIMITER
 from rag.utils.sparse_vector import attach_sparse_vector, build_sparse_text
 from rag.utils.vision_rag import (
     VISION_PARSER_CONFIG_KEYS,
+    VISION_DATASET_DEFAULTED_KEYS,
     VISION_DENSE_VECTOR_FIELD,
     VISION_GLOBAL_VECTOR_FIELD,
     VISION_LATE_VECTOR_FIELD,
@@ -450,6 +451,15 @@ def _effective_vision_parser_config(task: dict) -> dict:
         kb_value = kb_parser_config.get(key)
         if kb_value is not None:
             parser_config[key] = kb_value
+        elif kb_parser_config and key in VISION_DATASET_DEFAULTED_KEYS:
+            # RC-269: the query and the settings route read these keys from the dataset alone, so
+            # the snapshot's value must not outlive a dataset that has none. The dataset's entry is
+            # mirrored exactly (a stored None stays None, a missing key stays missing): whatever an
+            # accessor makes of the dataset's config, it makes of this one. A task that carries no
+            # dataset config at all keeps the document's config.
+            parser_config.pop(key, None)
+            if key in kb_parser_config:
+                parser_config[key] = None
     if doc_vision_optout:
         if kb_parser_config.get("enable_vision_rag"):
             # The dataset enables vision and this document disables it. That is a

@@ -47,6 +47,7 @@ from rag.utils.corpus_coverage import ground_rank as _ground_rank
 from rag.utils.corpus_coverage import load_symbol_map_probes as _load_probes
 from rag.utils.corpus_coverage import load_symbol_map_vocabulary_gaps as _load_vocab_gaps
 from rag.utils.corpus_coverage import probe_queries, select_symbol_map
+from rag.utils.symbol_lexicon import list_symbol_map_files
 
 try:
     from rag.app.tag import label_question
@@ -134,7 +135,7 @@ def _resolve_auto(dataset_id: str):
 
 
 def _classify_auto(dataset_id: str, maps: dict[str, Path]):
-    from api.db.services.vision_pipeline import known_symbol_domains
+    from api.db.services.vision_pipeline import get_symbol_lexicon, known_symbol_domains
 
     try:
         row = _read_dataset_row(dataset_id)
@@ -151,14 +152,20 @@ def _classify_auto(dataset_id: str, maps: dict[str, Path]):
         # SQL NULL and "" already load as {}; anything else is stored text
         # that is not a JSON object (lab parity).
         return "config", CONFIG_UNREADABLE, None
-    domains = known_symbol_domains(parser_config.get("symbol_domain"))
+    # R-10: a map directory that could not be listed leaves its domains unknown; that is a failed read, not
+    # "no domain" (both lookups below read this one lexicon).
+    lexicon = get_symbol_lexicon()
+    if lexicon.listing_errors:
+        logging.warning("coverage Auto: symbol map listing failed: %s", "; ".join(lexicon.listing_errors))
+        return "transient", READ_FAILURE, None
+    domains = known_symbol_domains(parser_config.get("symbol_domain"), lexicon)
     if not domains:
         try:
             metas = DocMetadataService.get_flatted_meta_by_kbs([dataset_id])
         except Exception:
             logging.warning("coverage Auto: domain meta read failed for %s", dataset_id, exc_info=True)
             return "transient", READ_FAILURE, None
-        domains = known_symbol_domains(list((metas.get("domain") or {}).keys()))
+        domains = known_symbol_domains(list((metas.get("domain") or {}).keys()), lexicon)
         # The meta read swallows a store outage (index_exist, an empty later
         # page, its outer except), so probe the store after every meta read,
         # whatever it found.
@@ -239,13 +246,15 @@ def _job_answer(job: dict) -> dict:
     return out
 
 
+def _configured_symbol_map_dirs() -> list[Path]:
+    # R-10: every configured entry is listed, not probed with is_dir (False for a symlink loop or a missing path).
+    return [Path(raw.strip()) for raw in os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS", "").split(os.pathsep) if raw.strip()]
+
+
 def _symbol_map_dirs() -> list[Path]:
     dirs = [Path(get_project_base_directory()) / "rag" / "res" / "symbol_maps"]
     dirs.append(Path("/config/symbol_maps"))
-    for raw in os.environ.get("RAGFLOW_SYMBOL_MAP_PATHS", "").split(os.pathsep):
-        raw = raw.strip()
-        if raw and Path(raw).is_dir():
-            dirs.append(Path(raw))
+    dirs.extend(_configured_symbol_map_dirs())
     seen, out = set(), []
     for d in dirs:
         key = str(d.resolve()) if d.exists() else str(d)
@@ -258,10 +267,17 @@ def _symbol_map_dirs() -> list[Path]:
 def _available_symbol_maps() -> dict[str, Path]:
     """name -> path. Later dirs override earlier (config beats bundled)."""
     maps: dict[str, Path] = {}
+    configured = set(_configured_symbol_map_dirs())
     for d in _symbol_map_dirs():
-        if not d.exists():
-            continue
-        for p in sorted(d.glob("*.json")):
+        # R-10: a directory that cannot be listed raises; glob read it as "no map". Only the built-in locations may
+        # be absent: a configured one that is gone is a failed listing.
+        try:
+            files = list_symbol_map_files(d, missing_ok=d not in configured)
+        except NotADirectoryError:
+            if d in configured and d.is_file():
+                continue  # a configured map file: this route lists directories only, as before
+            raise
+        for p in files:
             maps[p.stem] = p
     return maps
 

@@ -113,13 +113,14 @@ def _contains_domain_symbols(text: str) -> bool:
     return get_symbol_lexicon().contains_symbol(text)
 
 
-def known_symbol_domains(values) -> set[str]:
+def known_symbol_domains(values, lexicon=None) -> set[str]:
     """The known symbol domains named by a str or list/set/tuple of str.
 
     Shared by ``_detect_symbol_domains`` and the coverage route's checked Auto
-    resolution (invariant 254), so both read a value the same way.
+    resolution (invariant 254), so both read a value the same way. ``lexicon``:
+    the one the caller already checked for listing errors (R-10).
     """
-    known = get_symbol_lexicon().known_domains
+    known = (lexicon or get_symbol_lexicon()).known_domains
     out: set[str] = set()
     if isinstance(values, str):
         values = [values]
@@ -5153,7 +5154,11 @@ def _parse_grounded_regions(
     return _reassign_explicit_evidence_to_owner("\n\n".join(lines), prompt_chunks, targets=targets)
 
 
-_INDEXED_EVIDENCE_HEADER_RE = re.compile(r"\[Evidence\s+(\d+),\s*([^\]]+)\]", flags=re.IGNORECASE)
+# A header the pipeline wrote starts its line: every writer (`_parse_grounded_regions`, `_fallback_header`,
+# `fallback_run_blocks`) emits `<header> <body>` blocks joined by blank lines. Anchored (RC-127), so an
+# `[Evidence N, …]` literal inside a block body (quoted by a stored chunk or a transcription) is body text,
+# never a split point.
+_INDEXED_EVIDENCE_HEADER_RE = re.compile(r"^\[Evidence\s+(\d+),\s*([^\]]+)\]", flags=re.IGNORECASE | re.MULTILINE)
 _EXPLICIT_IDENTIFIER_RE = re.compile(
     r"Identifier\s*:\s*EXPLICIT\s*:\s*(.+)$",
     flags=re.IGNORECASE,
@@ -5319,19 +5324,29 @@ _GROUNDING_BATCH_RETRY_ATTEMPTS = 3
 GROUNDING_TIMEOUT_ERROR_PREFIX = "**ERROR**: grounding request timed out after "
 
 
-def _merge_grounded_parts(parts: list[str]) -> tuple[str, int]:
+def _merge_grounded_parts(
+    parts: list[str],
+    keyed_blocks: dict[int, list[str]] | None = None,
+) -> tuple[str, int]:
     """Merge grounded parts into one Stage-2 evidence string; returns (evidence, duplicates dropped).
 
-    Each part is split at its ``[Evidence N, ...]`` headers (block bodies may hold
+    Each part is split at its line-start ``[Evidence N, ...]`` headers (block bodies may hold
     blank lines). Blocks are grouped by evidence index in ascending order, which is
     the rank order of the prompt chunks; within an index they keep part order. An
     exact repeat of a block under the same index is kept once. One evidence index =
     one Stage-2 unit: its blocks joined by a blank line, units joined by
-    ``\n\n------\n\n`` (KNOWLEDGE_SEPARATOR)."""
+    ``\n\n------\n\n`` (KNOWLEDGE_SEPARATOR).
+
+    `keyed_blocks` (RC-127): blocks already keyed by evidence index (the stored-text fallback,
+    `fallback_run_blocks`), added after the parts and never re-parsed, so a stored body that
+    quotes a header literal, even at a line start, stays in its own block."""
     by_index: dict[int, list[str]] = {}
     duplicates = 0
     for part in parts:
         duplicates += _collect_indexed_blocks(part, by_index)
+    for index, blocks in (keyed_blocks or {}).items():
+        for block in blocks:
+            duplicates += _add_indexed_block(by_index, index, block.strip())
     merged = "\n\n------\n\n".join("\n\n".join(by_index[index]) for index in sorted(by_index))
     return merged, duplicates
 
@@ -5347,13 +5362,17 @@ def _collect_indexed_blocks(part: str, by_index: dict[int, list[str]]) -> int:
         logging.warning("Grounded part text outside any evidence block dropped: %r", stray[:200])
     for pos, header in enumerate(headers):
         end = headers[pos + 1].start() if pos + 1 < len(headers) else len(part)
-        block = part[header.start():end].strip()
-        blocks = by_index.setdefault(int(header.group(1)), [])
-        if block in blocks:
-            duplicates += 1
-            continue
-        blocks.append(block)
+        duplicates += _add_indexed_block(by_index, int(header.group(1)), part[header.start():end].strip())
     return duplicates
+
+
+def _add_indexed_block(by_index: dict[int, list[str]], index: int, block: str) -> int:
+    """File `block` under `index` (an exact repeat kept once); returns 1 for a dropped repeat, else 0."""
+    blocks = by_index.setdefault(index, [])
+    if block in blocks:
+        return 1
+    blocks.append(block)
+    return 0
 
 
 def split_indexed_blocks(indexed: str) -> dict[int, str]:

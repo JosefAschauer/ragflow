@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# One Go mutant per run: overlay the mutated copy read-only, run the named package with -run.
+set -u
+WT=/home/jo/rf/ragflow_go-vendor1128c; M=/tmp/claude-1000/-home-jo-rf-ragflow-go/54838137-d8c7-4e08-8cf9-9f077f98e513/scratchpad/mut
+OUT=$WT/docs/develop/audits/vendor_1128_20261128/unit_c/go_mutants; mkdir -p "$OUT"
+run() { # name target pkg runpattern
+  local name=$1 target=$2 pkg=$3 pat=$4
+  ( cd "$WT" && GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision \
+    BUILDER_EXTRA="--mount type=bind,src=$M/$name,dst=/src/$target,readonly" \
+    timeout 1500 flock /home/jo/rf/ragflow-go-lab/build-u2adm/.unit.lock docker/go-lab-test.sh "$pkg" -run "$pat" > "$OUT/$name.txt" 2>&1 )
+  echo "$name rc=$? $(grep -cE '^--- FAIL' "$OUT/$name.txt") failing: $(grep -E '^--- FAIL' "$OUT/$name.txt" | awk '{print $3}' | tr '\n' ' ')"
+}
+H='TestCoverageAutoListingFailures|TestStartCoverageExplicitListingFailures'
+run M2_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+run M3_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+run M4_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+run M5_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+K='TestSymbolMapsCache|TestProbe'
+run M6_probe_cache.go internal/forkquery/route/probe_cache.go ./internal/forkquery/route/ "$K"
+run M11_probe_cache.go internal/forkquery/route/probe_cache.go ./internal/forkquery/route/ "$K"
+run M10_probe.go internal/forkquery/route/probe.go ./internal/forkquery/route/ "$K"
+S='TestSymbolMap|TestListSymbolMaps'
+run M7_symbol_maps.go internal/handler/symbol_maps.go ./internal/handler/ "$S"
+run M7b_symbol_maps.go internal/handler/symbol_maps.go ./internal/handler/ "$S"
+run M8_runner.go internal/forkeval/jobs/runner.go ./internal/forkeval/jobs/ 'TestCoveragePlanReadErrorFailsTheRun|TestEvaluationUnderListingErrors'
+#!/usr/bin/env bash
+set -u
+WT=/home/jo/rf/ragflow_go-vendor1128c; M=/tmp/claude-1000/-home-jo-rf-ragflow-go/54838137-d8c7-4e08-8cf9-9f077f98e513/scratchpad/mut
+OUT=$WT/docs/develop/audits/vendor_1128_20261128/unit_c/go_mutants; mkdir -p "$OUT"
+run() {
+  local name=$1 target=$2 pkg=$3 pat=$4
+  ( cd "$WT" && GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision \
+    BUILDER_EXTRA="--mount type=bind,src=$M/$name,dst=/src/$target,readonly" \
+    timeout 1500 flock /home/jo/rf/ragflow-go-lab/build-u2adm/.unit.lock docker/go-lab-test.sh "$pkg" -run "$pat" > "$OUT/$name.txt" 2>&1 )
+  echo "$name rc=$? $(grep -cE '^--- FAIL' "$OUT/$name.txt") failing: $(grep -E '^--- FAIL' "$OUT/$name.txt" | awk '{print $3}' | tr '\n' ' ')"
+}
+run M12_probe_cache.go internal/forkquery/route/probe_cache.go ./internal/forkquery/route/ 'TestSymbolMapsCache|TestProbe'
+run M13_old_compute_golden.json vision_sidecar/testdata/probe_compute_goldens.json ./internal/forkquery/route/ 'TestProbeDecodesTheListingGoldens'
+#!/usr/bin/env bash
+set -u
+WT=/home/jo/rf/ragflow_go-vendor1128c; M=/tmp/claude-1000/-home-jo-rf-ragflow-go/54838137-d8c7-4e08-8cf9-9f077f98e513/scratchpad/mut
+OUT=$WT/docs/develop/audits/vendor_1128_20261128/unit_c/go_mutants
+run() {
+  local name=$1 target=$2 pkg=$3 pat=$4
+  ( cd "$WT" && GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision \
+    BUILDER_EXTRA="--mount type=bind,src=$M/$name,dst=/src/$target,readonly" \
+    timeout 1500 flock /home/jo/rf/ragflow-go-lab/build-u2adm/.unit.lock docker/go-lab-test.sh "$pkg" -run "$pat" > "$OUT/$name.txt" 2>&1 )
+  echo "$name rc=$? $(grep -cE '^--- FAIL' "$OUT/$name.txt") failing: $(grep -E '^--- FAIL' "$OUT/$name.txt" | awk '{print $3}' | tr '\n' ' ')"
+}
+H='TestCoverageAutoListingFailures|TestStartCoverageExplicitListingFailures'
+run M14_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+run M15_fork_eval.go internal/handler/fork_eval.go ./internal/handler/ "$H"
+run M16_runner.go internal/forkeval/jobs/runner.go ./internal/forkeval/jobs/ 'TestCoveragePlanReadErrorFailsTheRun|TestEvaluationUnderListingErrors'
+S='TestSymbolMap|TestListSymbolMaps'
+run M17_symbol_maps.go internal/handler/symbol_maps.go ./internal/handler/ "$S"
+run M18_symbol_maps.go internal/handler/symbol_maps.go ./internal/handler/ "$S"

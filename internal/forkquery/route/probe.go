@@ -32,11 +32,21 @@ type Probe struct {
 
 // SymbolMaps is the symbol_maps answer: the map files the worker loaded (in
 // the loader's order), the fork's map names and the lexicon's known domains.
+// R-10 (fork fc9848db9): AvailableError is the repr of the exception the
+// worker's map-name listing raised for this request (Available is then
+// empty), nil when it listed; ListingErrors are the map locations the
+// worker's lexicon could not list at start (fixed for the worker's life,
+// never null on the wire).
 type SymbolMaps struct {
-	Maps         []SymbolMapFile `json:"maps"`
-	Available    []string        `json:"available"`
-	KnownDomains []string        `json:"known_domains"`
+	Maps           []SymbolMapFile `json:"maps"`
+	Available      []string        `json:"available"`
+	AvailableError *string         `json:"available_error"`
+	KnownDomains   []string        `json:"known_domains"`
+	ListingErrors  []string        `json:"listing_errors"`
 }
+
+// Failed reports whether this answer's map-name listing raised.
+func (m *SymbolMaps) Failed() bool { return m.AvailableError != nil }
 
 // SymbolMapFile is one loaded map file; SHA256 is nil when it did not read.
 type SymbolMapFile struct {
@@ -45,11 +55,14 @@ type SymbolMapFile struct {
 }
 
 // CoveragePlan is the coverage_plan answer: a map's probes and vocabulary
-// gaps, or Unknown when no file carries the name.
+// gaps, Unknown when no file carries the name, or ReadError (the repr of the
+// exception the worker's map-name listing raised, R-10) when the names could
+// not be listed.
 type CoveragePlan struct {
 	Unknown        bool                `json:"unknown,omitempty"`
 	Probes         []CoverageProbe     `json:"probes,omitempty"`
 	VocabularyGaps map[string][]string `json:"vocabulary_gaps,omitempty"`
+	ReadError      *string             `json:"read_error,omitempty"`
 }
 
 // CoverageProbe is one concept's probe: every query (Go applies the operator
@@ -207,7 +220,7 @@ func (p *Probe) symbolMaps(ctx context.Context) (*SymbolMaps, uint64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	if result.Maps == nil {
+	if result.Maps == nil || result.Maps.ListingErrors == nil {
 		return nil, 0, errorOf(failed(FailResult))
 	}
 	return result.Maps, generation, nil
@@ -221,10 +234,11 @@ func (p *Probe) CoveragePlan(ctx context.Context, symbolMap string) (*CoveragePl
 	if err != nil {
 		return nil, err
 	}
-	if result.Plan == nil {
+	plan := result.Plan
+	if plan == nil || (plan.ReadError != nil && (plan.Unknown || plan.Probes != nil || plan.VocabularyGaps != nil)) {
 		return nil, errorOf(failed(FailResult))
 	}
-	return result.Plan, nil
+	return plan, nil
 }
 
 // Ground asks ground_rank over the worker's chunks (as RetrieveLegs answered

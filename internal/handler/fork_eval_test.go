@@ -510,7 +510,7 @@ func (p *blockingCaller) CallGeneration(ctx context.Context, request []byte) ([]
 	}
 	_ = json.Unmarshal(request, &frame)
 	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
-		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+		`"maps":{"maps":[],"available":["music","tcm"],"available_error":null,"known_domains":["music","tcm"],"listing_errors":[]}}`), 1, nil
 }
 
 // RC-233 G6b, G6c through the handler with the real cache: an Auto read's
@@ -939,7 +939,7 @@ func (p *probeCaller) CallGeneration(_ context.Context, request []byte) ([]byte,
 	}
 	_ = json.Unmarshal(request, &frame)
 	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
-		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+		`"maps":{"maps":[],"available":["music","tcm"],"available_error":null,"known_domains":["music","tcm"],"listing_errors":[]}}`), 1, nil
 }
 
 // R-j through the handler: with a valid cache a start for a new key while a
@@ -1006,7 +1006,7 @@ func (h *heldProbe) CallGeneration(ctx context.Context, request []byte) ([]byte,
 	}
 	_ = json.Unmarshal(request, &frame)
 	return []byte(`{"type":"result","request_id":"` + frame.RequestID + `","ok":true,"rerank_fallback":[],` +
-		`"maps":{"maps":[],"available":["music","tcm"],"known_domains":["music","tcm"]}}`), 1, nil
+		`"maps":{"maps":[],"available":["music","tcm"],"available_error":null,"known_domains":["music","tcm"],"listing_errors":[]}}`), 1, nil
 }
 
 // RC-237 (c) H1: a request that ends while R2 waits for symbol_maps answers

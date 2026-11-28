@@ -41,8 +41,9 @@ def test_o1_o6_the_dataset_value_wins_over_the_snapshot(key):
     assert cfg[key] == dataset
 
 
-# O7: a dataset None keeps the snapshot value.
-@pytest.mark.parametrize("key", sorted(SIX))
+# O7: a dataset None keeps the snapshot value. RC-269 took stages and toolkit out of this rule (a second reader
+# takes them from the dataset with a default); their cells are in test_rc269_dataset_defaulted_keys.py.
+@pytest.mark.parametrize("key", sorted(set(SIX) - {"vision_search_stages", "vision_use_toolkit"}))
 def test_o7_a_dataset_none_keeps_the_snapshot(key):
     snapshot, _ = SIX[key]
     cfg = task_executor._effective_vision_parser_config({"parser_config": {key: snapshot}, "kb_parser_config": {key: None}})

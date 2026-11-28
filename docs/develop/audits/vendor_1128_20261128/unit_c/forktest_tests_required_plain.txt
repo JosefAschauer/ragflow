@@ -1,0 +1,484 @@
+collected 18 test/unit_test/api/db/services/test_answer_shape_gate.py
+collected 5 test/unit_test/api/db/services/test_continuation_pull_in.py
+collected 10 test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py
+collected 12 test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py
+collected 97 test/unit_test/api/db/services/test_dialog_service_final_answer.py
+collected 169 test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py
+collected 7 test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py
+collected 39 test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py
+collected 92 test/unit_test/api/db/services/test_follow_up_policy.py
+collected 18 test/unit_test/api/db/services/test_grounded_crop_inv207.py
+collected 23 test/unit_test/api/db/services/test_grounding_admission_inv231.py
+collected 43 test/unit_test/api/db/services/test_grounding_route_inv231.py
+collected 19 test/unit_test/api/db/services/test_grounding_table_glue.py
+collected 14 test/unit_test/api/db/services/test_group_grounder_specs.py
+collected 11 test/unit_test/api/db/services/test_group_members_hydrate.py
+collected 11 test/unit_test/api/db/services/test_llm_setting_penalties_round3.py
+collected 5 test/unit_test/api/db/services/test_markup_scoring.py
+collected 87 test/unit_test/api/db/services/test_mixed_evidence_grounding.py
+collected 22 test/unit_test/api/db/services/test_normalize_markdown_structure.py
+collected 14 test/unit_test/api/db/services/test_rc230_revision_stream.py
+collected 10 test/unit_test/api/db/services/test_region_budget_allocation.py
+collected 29 test/unit_test/api/db/services/test_section_evidence.py
+collected 13 test/unit_test/api/db/services/test_section_span_evidence.py
+collected 34 test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py
+collected 20 test/unit_test/api/db/services/test_vision_frame_reader_inv208.py
+collected 12 test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py
+collected 12 test/unit_test/common/test_text_repetition_rc144.py
+collected 20 test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py
+collected 3 test/unit_test/rag/graphrag/test_community_report_refresh.py
+collected 16 test/unit_test/rag/graphrag/test_extraction_performance_slice.py
+collected 56 test/unit_test/rag/graphrag/test_extractor_reliability.py
+collected 4 test/unit_test/rag/graphrag/test_extractor_temperature_zero.py
+collected 2 test/unit_test/rag/graphrag/test_graphrag_extractors.py
+collected 7 test/unit_test/rag/graphrag/test_lock_lease.py
+collected 3 test/unit_test/rag/graphrag/test_merge_graph_nodes.py
+collected 3 test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py
+collected 28 test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py
+collected 44 test/unit_test/rag/nlp/test_cross_modal_rerank.py
+collected 4 test/unit_test/rag/nlp/test_grounded_image_id_inv207.py
+collected 7 test/unit_test/rag/nlp/test_group_candidate_key.py
+collected 16 test/unit_test/rag/nlp/test_group_collapse.py
+collected 9 test/unit_test/rag/nlp/test_ingest_prodbug_rag.py
+collected 7 test/unit_test/rag/nlp/test_page_grounding_inv206.py
+collected 22 test/unit_test/rag/nlp/test_query_prodbug_fixes.py
+collected 8 test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py
+collected 13 test/unit_test/rag/nlp/test_rerank_image_refusal.py
+collected 20 test/unit_test/rag/nlp/test_search_qdrant_stage2.py
+collected 6 test/unit_test/rag/nlp/test_search_rerank.py
+collected 6 test/unit_test/rag/nlp/test_search_symbol_aliases.py
+collected 5 test/unit_test/rag/nlp/test_vision_frame_search_inv208.py
+collected 2 test/unit_test/rag/nlp/test_vision_group_collapse.py
+collected 15 test/unit_test/rag/nlp/test_vision_rerank_gate.py
+collected 8 test/unit_test/rag/nlp/test_visual_neighbor_expansion.py
+collected 92 test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py
+collected 3 test/unit_test/rag/test_doc_exists_cache.py
+collected 6 test/unit_test/rag/test_rank_feature_scores.py
+collected 123 test/unit_test/rag/test_search_pagination.py
+collected 28 test/unit_test/rag/test_structure_rows_excluded_inv229.py
+collected 3 test/unit_test/rag/test_visual_graph_harvest.py
+collected 17 test/unit_test/rag/utils/test_navigation_kind.py
+collected 13 test/unit_test/rag/utils/test_symbol_appositive_forms.py
+collected 5 test/unit_test/rag/utils/test_symbol_case_insensitivity.py
+collected 5 test/unit_test/rag/utils/test_symbol_classifier_hints.py
+collected 68 test/unit_test/rag/utils/test_symbol_lexicon.py
+collected 10 test/unit_test/rag/utils/test_symbol_map_listing_r10.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 1553 items
+
+test/unit_test/api/db/services/test_answer_shape_gate.py ............... [  0%]
+...                                                                      [  1%]
+test/unit_test/api/db/services/test_continuation_pull_in.py .....        [  1%]
+test/unit_test/api/db/services/test_dedupe_repetitive_sentences.py ..... [  1%]
+.....                                                                    [  2%]
+test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py . [  2%]
+...........                                                              [  2%]
+test/unit_test/api/db/services/test_dialog_service_final_answer.py ..... [  3%]
+........................................................................ [  7%]
+....................                                                     [  9%]
+test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py . [  9%]
+........................................................................ [ 13%]
+........................................................................ [ 18%]
+........................                                                 [ 20%]
+test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py .... [ 20%]
+...                                                                      [ 20%]
+test/unit_test/api/db/services/test_evidence_unit_stage2_inv231.py ..... [ 20%]
+..................................                                       [ 22%]
+test/unit_test/api/db/services/test_follow_up_policy.py ................ [ 24%]
+........................................................................ [ 28%]
+....                                                                     [ 28%]
+test/unit_test/api/db/services/test_grounded_crop_inv207.py ............ [ 29%]
+......                                                                   [ 30%]
+test/unit_test/api/db/services/test_grounding_admission_inv231.py ...... [ 30%]
+.................                                                        [ 31%]
+test/unit_test/api/db/services/test_grounding_route_inv231.py .......... [ 32%]
+.................................                                        [ 34%]
+test/unit_test/api/db/services/test_grounding_table_glue.py ............ [ 35%]
+.......                                                                  [ 35%]
+test/unit_test/api/db/services/test_group_grounder_specs.py ............ [ 36%]
+..                                                                       [ 36%]
+test/unit_test/api/db/services/test_group_members_hydrate.py ........... [ 37%]
+                                                                         [ 37%]
+test/unit_test/api/db/services/test_llm_setting_penalties_round3.py .... [ 37%]
+.......                                                                  [ 37%]
+test/unit_test/api/db/services/test_markup_scoring.py .....              [ 38%]
+test/unit_test/api/db/services/test_mixed_evidence_grounding.py ........ [ 38%]
+........................................................................ [ 43%]
+.......                                                                  [ 43%]
+test/unit_test/api/db/services/test_normalize_markdown_structure.py .... [ 44%]
+..................                                                       [ 45%]
+test/unit_test/api/db/services/test_rc230_revision_stream.py ........... [ 45%]
+...                                                                      [ 46%]
+test/unit_test/api/db/services/test_region_budget_allocation.py ........ [ 46%]
+..                                                                       [ 46%]
+test/unit_test/api/db/services/test_section_evidence.py ................ [ 47%]
+.............                                                            [ 48%]
+test/unit_test/api/db/services/test_section_span_evidence.py ........... [ 49%]
+..                                                                       [ 49%]
+test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py ..... [ 49%]
+.............................                                            [ 51%]
+test/unit_test/api/db/services/test_vision_frame_reader_inv208.py ...... [ 52%]
+..............                                                           [ 52%]
+test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py ... [ 53%]
+.........                                                                [ 53%]
+test/unit_test/common/test_text_repetition_rc144.py ............         [ 54%]
+test/unit_test/rag/advanced_rag/harness/tools/test_compiled_expansion_inv230.py . [ 54%]
+...................                                                      [ 55%]
+test/unit_test/rag/graphrag/test_community_report_refresh.py ...         [ 55%]
+test/unit_test/rag/graphrag/test_extraction_performance_slice.py ....... [ 56%]
+.........                                                                [ 56%]
+test/unit_test/rag/graphrag/test_extractor_reliability.py .............. [ 57%]
+..........................................                               [ 60%]
+test/unit_test/rag/graphrag/test_extractor_temperature_zero.py ....      [ 60%]
+test/unit_test/rag/graphrag/test_graphrag_extractors.py ..               [ 60%]
+test/unit_test/rag/graphrag/test_lock_lease.py ...F...                   [ 61%]
+test/unit_test/rag/graphrag/test_merge_graph_nodes.py ...                [ 61%]
+test/unit_test/rag/graphrag/test_symbol_map_canonicalization.py ...      [ 61%]
+test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py ........... [ 62%]
+.................                                                        [ 63%]
+test/unit_test/rag/nlp/test_cross_modal_rerank.py ...................... [ 65%]
+......................                                                   [ 66%]
+test/unit_test/rag/nlp/test_grounded_image_id_inv207.py ....             [ 66%]
+test/unit_test/rag/nlp/test_group_candidate_key.py .......               [ 67%]
+test/unit_test/rag/nlp/test_group_collapse.py ................           [ 68%]
+test/unit_test/rag/nlp/test_ingest_prodbug_rag.py .........              [ 68%]
+test/unit_test/rag/nlp/test_page_grounding_inv206.py .......             [ 69%]
+test/unit_test/rag/nlp/test_query_prodbug_fixes.py ..................... [ 70%]
+.                                                                        [ 70%]
+test/unit_test/rag/nlp/test_rerank_fallback_record_inv197.py ........    [ 71%]
+test/unit_test/rag/nlp/test_rerank_image_refusal.py .............        [ 71%]
+test/unit_test/rag/nlp/test_search_qdrant_stage2.py .................... [ 73%]
+                                                                         [ 73%]
+test/unit_test/rag/nlp/test_search_rerank.py ......                      [ 73%]
+test/unit_test/rag/nlp/test_search_symbol_aliases.py ......              [ 74%]
+test/unit_test/rag/nlp/test_vision_frame_search_inv208.py .....          [ 74%]
+test/unit_test/rag/nlp/test_vision_group_collapse.py ..                  [ 74%]
+test/unit_test/rag/nlp/test_vision_rerank_gate.py ...............        [ 75%]
+test/unit_test/rag/nlp/test_visual_neighbor_expansion.py ........        [ 75%]
+test/unit_test/rag/svr/task_executor_refactor/test_prodbug_text_vectors_writers.py . [ 76%]
+........................................................................ [ 80%]
+...................                                                      [ 81%]
+test/unit_test/rag/test_doc_exists_cache.py ...                          [ 82%]
+test/unit_test/rag/test_rank_feature_scores.py ......                    [ 82%]
+test/unit_test/rag/test_search_pagination.py ........................... [ 84%]
+........................................................................ [ 88%]
+........................                                                 [ 90%]
+test/unit_test/rag/test_structure_rows_excluded_inv229.py ............FF [ 91%]
+FFFFF.......F.                                                           [ 92%]
+test/unit_test/rag/test_visual_graph_harvest.py ...                      [ 92%]
+test/unit_test/rag/utils/test_navigation_kind.py .................       [ 93%]
+test/unit_test/rag/utils/test_symbol_appositive_forms.py .............   [ 94%]
+test/unit_test/rag/utils/test_symbol_case_insensitivity.py .....         [ 94%]
+test/unit_test/rag/utils/test_symbol_classifier_hints.py .....           [ 94%]
+test/unit_test/rag/utils/test_symbol_lexicon.py ........................ [ 96%]
+............................................                             [ 99%]
+test/unit_test/rag/utils/test_symbol_map_listing_r10.py ..........       [100%]
+
+=================================== FAILURES ===================================
+_________ test_request_unique_graphrag_lock_tokens_cannot_evict_a_peer _________
+test/unit_test/rag/graphrag/test_lock_lease.py:115: in test_request_unique_graphrag_lock_tokens_cannot_evict_a_peer
+    owner = _new_graphrag_write_lock("kb-1", "subgraph:task-1:doc-1", timeout=1200)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+rag/graphrag/general/index.py:672: in _new_graphrag_write_lock
+    return RedisDistributedLock(
+rag/utils/redis_conn.py:595: in __init__
+    self._refresh_lock()
+rag/utils/redis_conn.py:602: in _refresh_lock
+    self.lock = Lock(
+E   TypeError: test_request_unique_graphrag_lock_tokens_cannot_evict_a_peer.<locals>._Lock.__init__() got an unexpected keyword argument 'thread_local'
+___ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant] ___
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch] _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:309: in test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows
+    condition = _wipe_condition(monkeypatch, engine)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______ test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:314: in test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+    condition = _wipe_condition(monkeypatch, "infinity")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______________ test_explicit_kind_wipe_gets_no_compile_exclusion _______________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:321: in test_explicit_kind_wipe_gets_no_compile_exclusion
+    condition = _wipe_condition(monkeypatch, "qdrant", knowledge_graph_kwd=["entity", "relation"], scope_kwd=["dataset"])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+_ test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes _
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:327: in test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+    condition = _wipe_condition(monkeypatch, "qdrant")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+______ test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows ______
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:335: in test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+    condition = _wipe_condition(monkeypatch, "qdrant", knowledge_graph_kwd=["entity", "relation"], scope_kwd=["dataset"])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+__________ test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion __________
+common/doc_store/es_conn_pool.py:38: in __init__
+    if self._connect():
+       ^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:73: in _connect
+    self.ES_CONFIG["hosts"].split(","),
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+
+During handling of the above exception, another exception occurred:
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:385: in test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+    condition = _wipe_condition(monkeypatch, "oceanbase")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test/unit_test/rag/test_structure_rows_excluded_inv229.py:299: in _wipe_condition
+    from api.apps.services import dataset_api_service
+api/apps/__init__.py:41: in <module>
+    settings.init_settings()
+common/settings.py:433: in init_settings
+    docStoreConn = rag.utils.es_conn.ESConnection()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_base.py:39: in __init__
+    from common.doc_store.es_conn_pool import ES_CONN
+common/doc_store/es_conn_pool.py:101: in <module>
+    ES_CONN = ElasticSearchConnectionPool()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+common/decorator.py:29: in _singleton
+    instances[key] = cls(*args, **kw)
+                     ^^^^^^^^^^^^^^^^
+common/doc_store/es_conn_pool.py:43: in __init__
+    self.ES_CONFIG["hosts"],
+    ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'hosts'
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/graphrag/test_lock_lease.py::test_request_unique_graphrag_lock_tokens_cannot_evict_a_peer
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[qdrant]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[elasticsearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_excludes_compile_rows_and_visual_rows[opensearch]
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_on_infinity_excludes_compile_rows_alone
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_explicit_kind_wipe_gets_no_compile_exclusion
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_default_graphrag_wipe_deletes_only_graphrag_rows_of_both_structure_scopes
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_merge_all_structure_wipe_still_deletes_w4_shaped_dataset_rows
+FAILED test/unit_test/rag/test_structure_rows_excluded_inv229.py::test_oceanbase_graphrag_wipe_warns_and_claims_no_exclusion
+======================= 9 failed, 1544 passed in 32.49s ========================

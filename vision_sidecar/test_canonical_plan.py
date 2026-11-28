@@ -772,16 +772,61 @@ class ForkPlanTests(unittest.TestCase):
         executor = importlib.import_module("rag.svr.task_executor")
         vision_rag = self.fork["vision_rag"]
         docs = [{}, {"enable_vision_rag": False}, {"enable_vision_rag": True, "vision_quantization": "binary"},
-                {"vision_retrieval_id": "doc@i@p", "vision_sparse_mode": "bm25"}, {"enable_vision_rag": 1, "x": 1}]
+                {"vision_retrieval_id": "doc@i@p", "vision_sparse_mode": "bm25"}, {"enable_vision_rag": 1, "x": 1},
+                {"vision_search_stages": 3, "vision_use_toolkit": False, "vision_autocrop_threshold": 0.5},
+                {"enable_vision_rag": False, "vision_search_stages": 3, "vision_use_toolkit": True}]
         kbs = [{}, {"enable_vision_rag": True}, {"enable_vision_rag": False}, {"enable_vision_rag": None, "vision_quantization": "int8"},
-               {"enable_vision_rag": True, "vision_retrieval_id": "kb@i@p", "vision_sparse_mode": "off", "unrelated": 1}]
+               {"enable_vision_rag": True, "vision_retrieval_id": "kb@i@p", "vision_sparse_mode": "off", "unrelated": 1},
+               {"enable_vision_rag": True, "vision_search_stages": None, "vision_use_toolkit": None,
+                "vision_autocrop_threshold": None},
+               {"enable_vision_rag": True, "vision_search_stages": 2, "vision_use_toolkit": True}]
         for doc in docs:
             for kb in kbs:
                 with self.subTest(doc=doc, kb=kb):
                     task = {"parser_config": copy.deepcopy(doc), "kb_parser_config": copy.deepcopy(kb), "type": "pdf"}
                     expected = executor._effective_vision_parser_config(task)
-                    self.assertEqual(cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS), expected)
+                    self.assertEqual(cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
+                                                                vision_rag.VISION_DATASET_DEFAULTED_KEYS), expected)
                     self.assertEqual(doc, task["parser_config"])
+
+    def test_effective_config_mirrors_the_datasets_defaulted_keys(self):
+        # RC-269 (fork b92b6e154, invariant 278): stages and toolkit mirror a non-empty dataset config exactly; the
+        # expected values are written out, so a change of both the copy and the vendored executor still fails.
+        vision_rag = self.fork["vision_rag"]
+        self.assertEqual(vision_rag.VISION_DATASET_DEFAULTED_KEYS, {"vision_search_stages", "vision_use_toolkit"})
+        full = {"vision_search_stages": 3, "vision_use_toolkit": False, "vision_autocrop_threshold": 0.5}
+        cells = [
+            # (doc, kb, expected stages/toolkit entries, expected threshold entry)
+            (full, {"enable_vision_rag": True}, {}, {"vision_autocrop_threshold": 0.5}),
+            ({}, {"enable_vision_rag": True}, {}, {}),
+            (full, {"enable_vision_rag": True, "vision_search_stages": None, "vision_use_toolkit": None},
+             {"vision_search_stages": None, "vision_use_toolkit": None}, {"vision_autocrop_threshold": 0.5}),
+            ({}, {"enable_vision_rag": True, "vision_search_stages": None, "vision_use_toolkit": None},
+             {"vision_search_stages": None, "vision_use_toolkit": None}, {}),
+            (full, {"enable_vision_rag": True, "vision_search_stages": 2, "vision_use_toolkit": True},
+             {"vision_search_stages": 2, "vision_use_toolkit": True}, {"vision_autocrop_threshold": 0.5}),
+            (full, {}, {"vision_search_stages": 3, "vision_use_toolkit": False}, {"vision_autocrop_threshold": 0.5}),
+            (full, {"enable_vision_rag": True, "vision_autocrop_threshold": None}, {}, {"vision_autocrop_threshold": 0.5}),
+        ]
+        keys = ("vision_search_stages", "vision_use_toolkit", "vision_autocrop_threshold")
+        for doc, kb, defaulted, other in cells:
+            with self.subTest(doc=doc, kb=kb):
+                effective = cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
+                                                       vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+                self.assertEqual({k: effective[k] for k in keys if k in effective}, {**defaulted, **other})
+        # A document opt-out still mirrors the defaulted keys (the opt-out decides only enable_vision_rag).
+        optout = cp.effective_vision_config(
+            {"enable_vision_rag": False, "vision_search_stages": 3, "vision_use_toolkit": True},
+            {"enable_vision_rag": True, "vision_use_toolkit": None},
+            vision_rag.VISION_PARSER_CONFIG_KEYS, vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+        self.assertEqual({k: optout[k] for k in ("enable_vision_rag", *keys) if k in optout},
+                         {"enable_vision_rag": False, "vision_use_toolkit": None})
+        # A stored None reads as the toolkit off, an unset key as on: the two cells differ downstream.
+        none = cp.effective_vision_config({}, {"enable_vision_rag": True, "vision_use_toolkit": None},
+                                          vision_rag.VISION_PARSER_CONFIG_KEYS, vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+        unset = cp.effective_vision_config({}, {"enable_vision_rag": True},
+                                           vision_rag.VISION_PARSER_CONFIG_KEYS, vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+        self.assertNotEqual(vision_rag.vision_use_toolkit(none), vision_rag.vision_use_toolkit(unset))
 
     def test_effective_config_takes_the_datasets_ingest_keys(self):
         # RC-247 P-K3 (invariant 262): the six vision ingestion keys follow the dataset over the document's snapshot,
@@ -794,7 +839,8 @@ class ForkPlanTests(unittest.TestCase):
         kb = {"enable_vision_rag": True, "vision_use_toolkit": False, "vision_pool_strategy": "gaussian",
               "vision_pool_max_rows": 16, "vision_autocrop": False, "vision_autocrop_threshold": 0,
               "vision_search_stages": 3}
-        effective = cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS)
+        effective = cp.effective_vision_config(doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
+                                               vision_rag.VISION_DATASET_DEFAULTED_KEYS)
         self.assertEqual(effective, kb)
         self.assertEqual(effective, executor._effective_vision_parser_config(
             {"parser_config": copy.deepcopy(doc), "kb_parser_config": copy.deepcopy(kb), "type": "pdf"}))
