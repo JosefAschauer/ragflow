@@ -4,7 +4,9 @@ Handover `handover_20261128a_lab_next.md` item 1. Worktree `/home/jo/rf/ragflow_
 `lab/vendor-1128` from `628736c01`. Fork source: `/home/jo/rf/ragflow_p1` at `317a1ee02` (read-only, `git show` only).
 Status: r1 after sol r1 REVISE (file `scratchpad/vendor1128_plan_sol_r1.md` of session 54838137): F1 (C depends on
 A), F2-F6 (unit C redesigned per consumer), F7-F9 (unit B) applied; all nine verified against code/fork first.
-Units A, B, C remain; C now depends on A.
+Units A, B, C remain; C now depends on A. r2: sol r2 on unit C SHIP WITH FIXES (`scratchpad/vendor1128_plan_sol_r2.md`),
+R2-1..R2-4, R2-6, R2-7 applied; R2-5 decided by the operator (re-list per request); review cap reached. A and B
+implemented on `lab/vendor-1128` (`d91850b50`); C on `lab/vendor-1128-c` (worktree `ragflow_go-vendor1128c`).
 
 ## Hard facts (verified 2026-11-28 in this session)
 
@@ -134,35 +136,70 @@ agent. One merge, one deploy.
 - `fork_eval_copy.py`: copy `_configured_symbol_map_dirs`, `_symbol_map_dirs`, `_available_symbol_maps` statement
   for statement at `fc9848db9` (namespace gains `list_symbol_map_files`); move the digest pins in
   `test_canonical_probe.py:222`.
-- **Wire** (the `symbol_maps` answer, one golden case per shape in `testdata/probe_compute_goldens.json` /
-  `probe_frames.json`, decoded on both sides): two new fields, `available_error` (`repr` of the exception
-  `_available_symbol_maps` raised at the worker's start, else null; `available` is `[]` then) and `listing_errors`
-  (the lexicon's list, `[]` when none). The answer stays a success: Go's `SymbolMapsCache` caches it per worker
-  generation as today, so `Await` and `Cached` deliver it to R2 and R3 (sol F2: an error frame never reaches them).
-  `coverage_plan` with `available_error` set answers the existing unknown-map shape (no name resolves).
-  `canonical_probe.read_symbol_maps` and `harness/probe_harness.py:366` unpack `(paths, errors)`.
-- **Kept divergence (recorded in the rebase prompt):** the fork re-lists the coverage directories per request; the
-  lab worker lists once at start (its admitted reads are fixed for its life, `ProbeWorker` docstring), so a listing
-  that fails or recovers takes effect at the probe worker's next start (new generation). Pin the recovery: a new
-  generation's clean answer replaces the cached failing one.
-- **Go** (`route.SymbolMaps` gains `AvailableError *string`, `ListingErrors []string`):
-  - `selectAutoMap`: either field set → `symbols.ReadFailure`, transient true (R2 → 102; R3 → `auto_ready false`
-    through `autoCoverageMap`).
-  - `StartCoverage` explicit map: `AvailableError` set → code 100 with the fork's `_read_error` text shape (find the
-    Go helper the RC-237 read errors use); `ListingErrors` alone ignored.
+- **Operator decision (2026-11-28, sol r2 R2-5):** re-list per request, as the fork. The lexicon (map files,
+  `known_domains`, `listing_errors`) stays loaded once per worker (the fork's `lru_cache`); the coverage-directory
+  listing (`available`) is re-read per frame. This is a named exception to the worker's fixed-reads contract
+  (`ProbeWorker` docstring updated).
+- **Worker** (`canonical_probe.py`; sol R2-3): the start loads the lexicon once and takes `maps`, `known_domains` and
+  `listing_errors` from that one lexicon object (`_iter_symbol_map_paths()` unpacked; `get_symbol_lexicon()` is the
+  same cached object); it never calls `_available_symbol_maps` at start, so a failing directory cannot stop the
+  worker. Each `symbol_maps` frame calls `_available_symbol_maps()` once: `available` = sorted names, or `[]` with
+  `available_error` = `repr(exc)` when it raised. Each `coverage_plan` frame lists once: a raise answers a new
+  `{"read_error": repr}` plan shape (sol R2-6: a job admitted on a healthy listing never persists "Unknown
+  symbol_map" for a failed read); else the existing answers.
+- **Wire** (one golden case per shape in `testdata/probe_compute_goldens.json` / `probe_frames.json`, decoded on both
+  sides; `decodeProbe` keeps `DisallowUnknownFields`): `symbol_maps` gains `available_error` (string|null) and
+  `listing_errors` (list of str); `coverage_plan` gains the `read_error` shape. The mounted-worker golden's
+  `symbol_maps` entry (`test_canonical_probe.py` test_c) moves with it (sol R2-2).
+- **Go cache** (`route.SymbolMapsCache`, state machine; the astra pass): an answer with `available_error` set is
+  stored as the generation's answer but marked failed. `Cached()` still returns it (R3 reads READ_FAILURE, not "not
+  ready"), and every read of a failed answer starts `RefreshAsync` (single flight), so a later request sees recovery
+  without a restart. `Await` with a failed cached answer joins a refresh and answers the fresh result (failed or
+  not); `Get` (job gate) likewise asks once. A clean answer is cached as today (RC-233: R3 never calls the probe),
+  so a directory that fails after a clean answer surfaces at the next `coverage_plan` (its `read_error`) or the next
+  generation: recorded as the remaining divergence. An older generation's answer never replaces a newer one's (as
+  today).
+- **Go handlers** (`route.SymbolMaps` gains `AvailableError *string`, `ListingErrors []string`):
+  - `selectAutoMap` precedence as the fork (sol R2-1): `AvailableError` → `ReadFailure` transient before `Detect`;
+    then `Detect` (`ConfigUnreadable` wins over `ListingErrors`); then `ListingErrors` non-empty → `ReadFailure`
+    transient; then `Select`. R2 → 102; R3 → `auto_ready false` through `autoCoverageMap`.
+  - `StartCoverage` explicit map: `AvailableError` set → `{code 100, message <repr>, data null}` (the fork's
+    `_read_error`; reuse the Go helper the RC-237 read errors use); `ListingErrors` alone ignored.
+  - Job runner: a `coverage_plan` `read_error` fails the job with that text, not "Unknown symbol_map".
   - Evaluation and the job gate: unchanged (sol F4: evaluation runs with the loaded maps' domains, as the fork).
   - `GET /symbol_maps` (`handler/symbol_maps.go`, sol F5): port `fc9848db9`'s listing: configured entries listed, not
     `Stat`-probed; a missing built-in directory contributes nothing; a missing/unreadable configured directory or a
     symlink loop → the fork's `server_error_response` shape (the Go helper the other fork routes use); a configured
     map file is skipped.
-- Pins (one per cell): Python `read_symbol_maps` — all ok (answer unchanged + empty fields), unreadable default dir
-  (lexicon error), configured path missing, configured symlink loop, configured file (lexicon accepts, coverage
-  skips), coverage-only failure. Go — Auto R2 and Auto R3 on each field alone; explicit R2 on `available_error`
-  (100) and on `listing_errors` alone (proceeds); evaluation job under `listing_errors` reaches retrieval; recovery on
-  a new generation; `/symbol_maps` list cells (built-in missing ok, configured missing → error, configured unreadable
-  → error, configured file skipped). Mutants: error swallowed to empty lists; Go ignores `listing_errors`; explicit R2
-  refused on `listing_errors`; `/symbol_maps` back to `Stat` probing.
+- Also in C (sol R2-2): `harness/probe_harness.py:329` copy list gains `_configured_symbol_map_dirs` and the
+  `list_symbol_map_files` import; `test_canonical_probe.py`'s import assertion and `REVIEWED` names move.
+- Pins (one per cell, each with its expected `(available_error, listing_errors)` pair, sol R2-4): Python — all ok
+  (null, []); unreadable default dir (set, set); configured path missing (set, set); configured symlink loop (set,
+  set); configured path with a file component (set, set); configured map file (null, []); unreadable
+  `/config/symbol_maps` (set, []); a worker started with a failing directory reaches ready and answers the success
+  frame; a directory that recovers is seen on the next frame; `coverage_plan` under a failing listing answers
+  `read_error`. Go — Auto R2 and Auto R3 on each field alone and both; each field × unreadable config (precedence);
+  explicit R2 full envelope `{100, repr, null}` on `available_error`, proceeds on `listing_errors` alone; evaluation
+  job under `listing_errors` sends the surviving domain to retrieval; cache: failed answer served by `Cached`, its read
+  starts one refresh, a clean refresh replaces it, `Await` on a failed answer returns the fresh one, an older
+  generation never wins; job on a `read_error` plan fails with its text; `/symbol_maps` list: built-in missing ok,
+  built-in unreadable → error, configured missing / unreadable / symlink loop / file component → error, configured
+  file skipped. Mutants: error swallowed to empty lists; Go ignores `listing_errors`; Go ignores `available_error`;
+  explicit R2 refused on `listing_errors`; precedence swapped (`ListingErrors` before `Detect`); failed answer cached
+  as clean (no refresh); `/symbol_maps` back to `Stat` probing; `coverage_plan` `read_error` read as unknown map.
+- Deploy (sol R2-7): the sidecar files and the binary switch together (decoder rejects unknown fields): stop, merge,
+  binary, start, as the one-step deploy.
 - Failure state: red → C dropped from this merge; `symbol_lexicon.py`, `coverage_api.py` stay at their commits.
+- **Implemented** (`c3c2327ea`, `8923539c2`, review fixes `8f15f8d0c`). Diff reviews: astra (cache + wire) SHIP WITH
+  FIXES: F1 a late same-generation failed answer replaced a clean one, F2 a busy pool made Get/Await back off behind a
+  failed answer; both fixed and pinned (K6, K7, K7b). Sol (listing port) SHIP WITH FIXES: F1 `filepath.Clean` folded
+  `..` (pathlib keeps it), F2 `Path.exists` stat errors other than ENOENT/ENOTDIR/EBADF/ELOOP are raised in the
+  dedupe pass; both fixed and pinned. Four review mutants killed (`unit_c/review_mutants/`).
+- Accepted, not fixed (astra N1): a dataset row deleted between the access check and `Detect` while
+  `listing_errors` is set answers ReadFailure (transient) where the fork answers the permanent no-domain refusal (its
+  row-None check precedes the listing check). Needs that race; the next request fails the access check.
+- Remaining divergence (recorded in the rebase prompt): a clean cached answer is not re-listed until the next
+  `coverage_plan` (its `read_error`) or worker generation.
 
 ## Verification
 
