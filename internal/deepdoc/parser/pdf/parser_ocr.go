@@ -677,6 +677,7 @@ func (p *Parser) buildTextBoxes(ctx context.Context, pageImg image.Image,
 			lineBox := lyt.LineToTextBox(boxChars[i])
 			tb.Text = lineBox.Text
 			tb.TextX0, tb.TextX1 = lineBox.TextX0, lineBox.TextX1
+			tb.SameLineSpaces = lineBox.SameLineSpaces
 			var garbledCnt, totalCnt int
 			for _, c := range boxChars[i] {
 				for _, r := range c.Text {
@@ -697,6 +698,8 @@ func (p *Parser) buildTextBoxes(ctx context.Context, pageImg image.Image,
 		}
 		if strings.TrimSpace(tb.Text) == "" {
 			tb.Text = ""
+			// An OCR-filled box carries no line evidence (RC-343).
+			tb.SameLineSpaces = nil
 			// A char-less detect box that is a left-overhang fragment of a
 			// same-line neighbor (which already carries the glyphs via the
 			// char layer) would only re-read and duplicate the neighbor's text

@@ -133,20 +133,20 @@ func TestTextMergeSpaceChains(t *testing.T) {
 	t.Run("a␠b␠c", func(t *testing.T) {
 		out := mergeLine([][]pdf.TextChar{{l("a", 10, 15)}, {l("b", 20, 25)}, {l("c", 30, 35)}},
 			l(" ", 16, 19), l(" ", 26, 29))
-		if len(out) != 1 || out[0].Text != "a b c" || !slices.Equal(out[0].RestoredSpaces, []int{1, 3}) {
-			t.Errorf("merged = %q restored %v, want \"a b c\" [1 3]", boxTexts(out), out[0].RestoredSpaces)
+		if len(out) != 1 || out[0].Text != "a b c" || !slices.Equal(out[0].SameLineSpaces, []int{1, 3}) {
+			t.Errorf("merged = %q restored %v, want \"a b c\" [1 3]", boxTexts(out), out[0].SameLineSpaces)
 		}
 	})
 	t.Run("right edge only", func(t *testing.T) {
 		out := mergeLine([][]pdf.TextChar{{l("a", 10, 15)}, {l("b", 16, 21)}, {l("c", 30, 35)}}, l(" ", 23, 28))
-		if len(out) != 1 || out[0].Text != "ab c" || !slices.Equal(out[0].RestoredSpaces, []int{2}) {
-			t.Errorf("merged = %q restored %v, want \"ab c\" [2]", boxTexts(out), out[0].RestoredSpaces)
+		if len(out) != 1 || out[0].Text != "ab c" || !slices.Equal(out[0].SameLineSpaces, []int{2}) {
+			t.Errorf("merged = %q restored %v, want \"ab c\" [2]", boxTexts(out), out[0].SameLineSpaces)
 		}
 	})
 	t.Run("a␠b then c without a glyph", func(t *testing.T) {
 		out := mergeLine([][]pdf.TextChar{{l("a", 10, 15)}, {l("b", 20, 25)}, {l("c", 40, 45)}}, l(" ", 16, 19))
-		if len(out) != 1 || out[0].Text != "a bc" || !slices.Equal(out[0].RestoredSpaces, []int{1}) {
-			t.Errorf("merged = %q restored %v, want \"a bc\" [1]", boxTexts(out), out[0].RestoredSpaces)
+		if len(out) != 1 || out[0].Text != "a bc" || !slices.Equal(out[0].SameLineSpaces, []int{1}) {
+			t.Errorf("merged = %q restored %v, want \"a bc\" [1]", boxTexts(out), out[0].SameLineSpaces)
 		}
 	})
 }
@@ -219,25 +219,25 @@ func TestTextMergeNonMergingNeighboursUnchanged(t *testing.T) {
 			boxes := []pdf.TextBox{a, b}
 			AttachLineSpaces(boxes, []pdf.TextChar{l(" ", 16, 19)})
 			out := TextMerge(boxes, map[int]float64{0: 10})
-			if got := boxTexts(out); !slices.Equal(got, []string{"a", "b"}) || out[0].RestoredSpaces != nil {
-				t.Errorf("merged = %q restored %v, want [\"a\" \"b\"] none", got, out[0].RestoredSpaces)
+			if got := boxTexts(out); !slices.Equal(got, []string{"a", "b"}) || out[0].SameLineSpaces != nil {
+				t.Errorf("merged = %q restored %v, want [\"a\" \"b\"] none", got, out[0].SameLineSpaces)
 			}
 		})
 	}
 }
 
 // nxt's own restored offsets move by the length of the text in front of it.
-func TestTextMergeShiftsNextRestoredSpaces(t *testing.T) {
+func TestTextMergeShiftsNextSameLineSpaces(t *testing.T) {
 	a := LineToTextBox([]pdf.TextChar{l("a", 10, 15)})
 	bc := LineToTextBox([]pdf.TextChar{l("b", 20, 25), l("c", 30, 35)}) // "b c" by the gap rule
-	bc.RestoredSpaces = []int{1}
+	bc.SameLineSpaces = []int{1}
 	a.LayoutType, a.LayoutNo = pdf.LayoutTypeText, "1"
 	bc.LayoutType, bc.LayoutNo = pdf.LayoutTypeText, "1"
 	boxes := []pdf.TextBox{a, bc}
 	AttachLineSpaces(boxes, []pdf.TextChar{l(" ", 16, 19)})
 	out := TextMerge(boxes, map[int]float64{0: 10})
-	if len(out) != 1 || out[0].Text != "a b c" || !slices.Equal(out[0].RestoredSpaces, []int{1, 3}) {
-		t.Errorf("merged = %q restored %v, want \"a b c\" [1 3]", boxTexts(out), out[0].RestoredSpaces)
+	if len(out) != 1 || out[0].Text != "a b c" || !slices.Equal(out[0].SameLineSpaces, []int{1, 3}) {
+		t.Errorf("merged = %q restored %v, want \"a b c\" [1 3]", boxTexts(out), out[0].SameLineSpaces)
 	}
 }
 
@@ -264,18 +264,18 @@ func TestTextMergeDoesNotAliasInput(t *testing.T) {
 	b := LineToTextBox([]pdf.TextChar{l("b", 20, 25)})
 	a.LayoutType, a.LayoutNo = pdf.LayoutTypeText, "1"
 	b.LayoutType, b.LayoutNo = pdf.LayoutTypeText, "1"
-	a.RestoredSpaces = make([]int, 0, 4)
+	a.SameLineSpaces = make([]int, 0, 4)
 	boxes := []pdf.TextBox{a, b}
 	AttachLineSpaces(boxes, []pdf.TextChar{l(" ", 16, 19)})
 	out := TextMerge(boxes, map[int]float64{0: 10})
-	if out[0].Text != "a b" || len(boxes[0].RestoredSpaces) != 0 || boxes[0].RestoredSpaces[:1][0] != 0 {
-		t.Errorf("merged %q, input restored %v (backing %v)", out[0].Text, boxes[0].RestoredSpaces, boxes[0].RestoredSpaces[:1])
+	if out[0].Text != "a b" || len(boxes[0].SameLineSpaces) != 0 || boxes[0].SameLineSpaces[:1][0] != 0 {
+		t.Errorf("merged %q, input restored %v (backing %v)", out[0].Text, boxes[0].SameLineSpaces, boxes[0].SameLineSpaces[:1])
 	}
 }
 
 // P22: Dehyphenate leaves a hyphen before a merge-restored space alone and
 // rejoins every other line-break hyphen as before.
-func TestDehyphenateRestoredSpaces(t *testing.T) {
+func TestDehyphenateSameLineSpaces(t *testing.T) {
 	word := func(s string, x0 float64) []pdf.TextChar {
 		var out []pdf.TextChar
 		for _, r := range s {
@@ -292,11 +292,11 @@ func TestDehyphenateRestoredSpaces(t *testing.T) {
 			t.Errorf("Dehyphenate = %q, want [\"pre- and post-\"]", boxTexts(out))
 		}
 	})
-	t.Run("in-box encoded pre- and post- (today, registered)", func(t *testing.T) {
+	t.Run("in-box encoded pre- and (RC-343: same-line evidence)", func(t *testing.T) {
 		box := LineToTextBox(slices.Concat(word("pre-", 10), []pdf.TextChar{l(" ", 30, 33)}, word("and", 33)))
 		out := Dehyphenate([]pdf.TextBox{box})
-		if out[0].Text != "preand" {
-			t.Errorf("Dehyphenate = %q, want \"preand\"", out[0].Text)
+		if out[0].Text != "pre- and" {
+			t.Errorf("Dehyphenate = %q, want \"pre- and\"", out[0].Text)
 		}
 	})
 	for _, tc := range []struct {
@@ -329,10 +329,10 @@ func TestDehyphenateRestoredSpaces(t *testing.T) {
 	t.Run("offsets follow joinBrokenHyphen", func(t *testing.T) {
 		prev := mkHyphenBox("foo-", 100, 1, 1)
 		curr := mkHyphenBox("bar pre- and", 112, 1, 1)
-		curr.RestoredSpaces = []int{len("bar pre-")}
+		curr.SameLineSpaces = []int{len("bar pre-")}
 		out := Dehyphenate([]pdf.TextBox{prev, curr})
-		if len(out) != 1 || out[0].Text != "foobar pre- and" || !slices.Equal(out[0].RestoredSpaces, []int{len("foobar pre-")}) {
-			t.Errorf("Dehyphenate = %q restored %v, want \"foobar pre- and\" [%d]", boxTexts(out), out[0].RestoredSpaces, len("foobar pre-"))
+		if len(out) != 1 || out[0].Text != "foobar pre- and" || !slices.Equal(out[0].SameLineSpaces, []int{len("foobar pre-")}) {
+			t.Errorf("Dehyphenate = %q restored %v, want \"foobar pre- and\" [%d]", boxTexts(out), out[0].SameLineSpaces, len("foobar pre-"))
 		}
 	})
 }

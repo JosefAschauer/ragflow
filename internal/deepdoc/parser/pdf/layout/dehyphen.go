@@ -52,7 +52,7 @@ func Dehyphenate(boxes []pdf.TextBox) []pdf.TextBox {
 		}
 		// Then strip any remaining replacement/soft-hyphen garbage (e.g. a
 		// broken hyphen that landed mid-box with a line-break space).
-		b.Text, b.RestoredSpaces = cleanIntraWordHyphens(b.Text, b.RestoredSpaces)
+		b.Text, b.SameLineSpaces = cleanIntraWordHyphens(b.Text, b.SameLineSpaces)
 		out = append(out, b)
 	}
 	return out
@@ -134,19 +134,19 @@ func linesAreVerticallyAdjacent(prev, curr pdf.TextBox) bool {
 
 // joinBrokenHyphen concatenates curr onto prev after dropping prev's trailing
 // broken-hyphen marker, and expands prev's geometry to cover both lines.
-// curr's restored-space offsets move with its text.
+// curr's SameLineSpaces offsets move with its text.
 func joinBrokenHyphen(prev, curr pdf.TextBox) pdf.TextBox {
 	head := stripTrailingBrokenHyphen(prev.Text)
 	var restored []int
-	for _, off := range prev.RestoredSpaces {
+	for _, off := range prev.SameLineSpaces {
 		if off < len(head) {
 			restored = append(restored, off)
 		}
 	}
-	for _, off := range curr.RestoredSpaces {
+	for _, off := range curr.SameLineSpaces {
 		restored = append(restored, len(head)+off)
 	}
-	prev.RestoredSpaces = restored
+	prev.SameLineSpaces = restored
 	prev.Text = head + curr.Text
 	prev.Top = math.Min(prev.Top, curr.Top)
 	prev.Bottom = math.Max(prev.Bottom, curr.Bottom)
@@ -161,9 +161,12 @@ func joinBrokenHyphen(prev, curr pdf.TextBox) pdf.TextBox {
 // at a line break ("re- covery") is rejoined the same way, while an in-word
 // hyphen without a following space ("lithium-ion", "well-known") is kept.
 //
-// restored holds the byte offsets of the spaces TextMerge restored between two
-// boxes of one line: a hyphen before such a space is a real same-line hyphen
-// ("pre- and post-"), so that match is kept verbatim. The garbage pass runs
+// restored holds the box's SameLineSpaces, the byte offsets of whitespace known
+// to separate two glyphs of one line (written by LineToTextBox between
+// same-line glyphs, or restored by TextMerge between two boxes of one line): a
+// hyphen before such a space is a real same-line hyphen ("pre- and post-"), so
+// that match is kept verbatim. Any other whitespace has no line evidence (OCR
+// text, a Y-first multi-line run) and is rejoined as before. The garbage pass runs
 // first as before; the offsets are carried through its deletions and returned
 // for the cleaned text.
 func cleanIntraWordHyphens(s string, restored []int) (string, []int) {

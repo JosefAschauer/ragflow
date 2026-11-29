@@ -415,7 +415,7 @@ func boxInsideTolerant(inner, outer pdf.TextBox) bool {
 // TextMerge horizontally merges adjacent boxes at similar vertical positions.
 // The texts are concatenated; an encoded word space that fell between the two
 // boxes is restored (restoresTextLayerSpace) and its byte offset recorded in
-// RestoredSpaces.
+// SameLineSpaces.
 //
 // Python: pdf_parser.py:888 _text_merge()
 func TextMerge(boxes []pdf.TextBox, medianHeights map[int]float64) []pdf.TextBox {
@@ -447,15 +447,15 @@ func TextMerge(boxes []pdf.TextBox, medianHeights map[int]float64) []pdf.TextBox
 				// Decided on cur and nxt as they are at this join, before
 				// the merge below moves cur's geometry. Clip: cur shares
 				// its slices with the input box.
-				restored := slices.Clip(cur.RestoredSpaces)
+				restored := slices.Clip(cur.SameLineSpaces)
 				if restoresTextLayerSpace(cur, nxt) {
 					restored = append(restored, len(cur.Text))
 					cur.Text += " "
 				}
-				for _, off := range nxt.RestoredSpaces {
+				for _, off := range nxt.SameLineSpaces {
 					restored = append(restored, len(cur.Text)+off)
 				}
-				cur.RestoredSpaces = restored
+				cur.SameLineSpaces = restored
 				cur.Text += nxt.Text
 				cur.LineSpaces = unionTextPoints(cur.LineSpaces, nxt.LineSpaces)
 				if hasTextExtent(nxt) {

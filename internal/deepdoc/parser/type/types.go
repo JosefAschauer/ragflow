@@ -148,10 +148,13 @@ type TextBox struct {
 	// whose centre y lies in the box's Top..Bottom (layout.AttachLineSpaces),
 	// sorted by X then Y. layout.TextMerge restores a word space from them.
 	LineSpaces []TextPoint `json:"-"`
-	// RestoredSpaces holds the byte offsets in Text of the separators
-	// layout.TextMerge restored from LineSpaces; layout.Dehyphenate leaves a
-	// hyphen before such a space alone.
-	RestoredSpaces []int `json:"-"`
+	// SameLineSpaces holds the byte offsets in Text of the whitespace chars
+	// known to separate two glyphs on one physical line: those
+	// layout.LineToTextBox writes between same-line glyphs, and the separators
+	// layout.TextMerge restores from LineSpaces. layout.Dehyphenate leaves a
+	// hyphen before such a space alone. Valid up to Dehyphenate; later text
+	// rewrites (NaiveVerticalMerge) do not maintain it.
+	SameLineSpaces []int `json:"-"`
 }
 
 // TextPoint is a point on a page in PDF points (page-local).
