@@ -5446,8 +5446,24 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     whole-value writers of an existing dataset's `parser_config` are `UpdateDataset` (reads under a row lock,
     `dataset/update.go:187`) and `UpdateMetadataConfig` (`dataset/metadata.go:112-175`, unlocked read-modify-write of
     the whole column: the same lost-update class; RC-183 F1 planned the locked RMW, parked). Lab: open, candidate.
-  - Production status (prod, 2026-11-29): implemented (36 pins, 18/18 mutants, invariant 290, gate block 290), in sol
-    code review, not committed; sha to follow.
+  - Production status (prod, 2026-11-29): **FIXED in the fork `c65a0ec7a`** (checked by the lab, read-only), invariant
+    290, gate block 290; not live until a `ragflow_test` restart. `KnowledgebaseService.patch_parser_config` locks the
+    row, applies a pure mutator, writes once; it refuses inside an open transaction and returns `(rows, config)`
+    (`config` None only for a missing row). Writers rebuilt on it: `update_parser_config`, `delete_field_map`,
+    `dataset_api_service.update_auto_metadata`, `task_handler._enable_on_locked_config`,
+    `task_executor._enable_on_locked_config_recorded`; `repair_parser_config_ext.py` `--journal` replaces `--backup`
+    (old backups refused). Pins `test_parser_config_patch_rc346.py` (42, SQLite harness; no live-MySQL blocking check).
+    The settings route still overwrites a patch until RC-267 step 4.
+  - Lab: vendored `knowledgebase_service.py`, `dataset_api_service.py`, `task_handler.py`, `task_executor.py` take the
+    change with the whole-tree vendor update (the script is not vendored). Go `UpdateMetadataConfig` is the P3
+    analogue (confirmed by prod); lab open.
+- **RC-348 (fork, pre-existing, Low, candidate: `update_parser_config`'s set union (P5) drops the column order
+  `table.py` builds; found 2026-11-29 by prod's RC-346 work):** presentation order only. Production status: open,
+  candidate. Lab: vendored, not checked.
+- **RC-349 (fork, pre-existing, candidate: other `document.parser_config` writers read, modify and write without a
+  lock, e.g. `document_service.py:1538`; found 2026-11-29 by prod's RC-346 work):** the RC-346 class on the document
+  row. Production status: open, candidate. Lab: vendored `document_service.py` present; Go document writers not
+  checked.
 - **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
   without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
   - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before

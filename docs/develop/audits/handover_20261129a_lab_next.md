@@ -30,7 +30,7 @@ register.
 5. Later whole-tree vendor update (fork files ahead of the manifest, RC-259's remaining sites; RC-346's fork change
    when it lands).
 
-Waiting on others: RC-346 sha (prod, in code review) — note it in the RC-346 entry; RC-267 step 4 (then vendor the
+Waiting on others: RC-346 restart in prod (fork `c65a0ec7a`; lab takes it with the vendor update, RC-348/349 new candidates); RC-267 step 4 (then vendor the
 name golden and pin the Go name code against it); RC-129 measured gap; RC-112, RC-124, RC-148, RC-159, RC-160, RC-181,
 RC-186, RC-187; prod candidates RC-286..RC-328, RC-331..RC-342.
 
