@@ -10,6 +10,7 @@ import {
   readJsonSafely,
   requestChatCompletionStream,
 } from '@/services/chat-completion-stream';
+import { nextAudioFlushSeq } from '@/utils/audio-flush-seq';
 import { mergeAnswerChunk } from '@/utils/chat';
 import { AnswerFlushIntervalMs } from './constants';
 import { useChatStreamStore } from './store';
@@ -29,11 +30,6 @@ export type RunChatCompletionStreamResult = {
   ok: boolean;
   aborted: boolean;
 };
-
-// Every flush that carries audio gets a new id (fork, RC-275): the player is
-// fed once per such flush, even when two consecutive flushes carry the same
-// audio string. Module-wide, so ids never repeat across streams.
-let audioFlushSeq = 0;
 
 export async function runChatCompletionStream({
   conversationId,
@@ -74,7 +70,7 @@ export async function runChatCompletionStream({
       ...pendingChunk,
       answer: accumulatedAnswer,
       conversationId,
-      ...(pendingChunk.audio_binary ? { audioSeq: ++audioFlushSeq } : {}),
+      ...(pendingChunk.audio_binary ? { audioSeq: nextAudioFlushSeq() } : {}),
     });
     pendingChunk = undefined;
     lastFlushAt = Date.now();

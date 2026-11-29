@@ -4252,10 +4252,26 @@ Record `audits/rc275_rc281_web_20261128/` (design, sol reviews, mutants).
   `chat-stream/run-stream.ts`. The fork's `omitAudioSeq` in `services/chat-completion-stream.ts` is not ported: the
   lab request sends `question` + `files`, no history. An upstream change that sends history there must strip
   `audioSeq` as `use-send-single-message.ts` does.
-- RC-281 (`hooks/logic-hooks.ts` `useSendMessageWithSse`): `sseAudioSeq`, the `pendingAudio` ref, the layout-effect
+- RC-281 (`hooks/logic-hooks.ts` `useSendMessageWithSse`): the frame id (since L94 from `nextAudioFlushSeq()`), the `pendingAudio` ref, the layout-effect
   drop keyed on a committed answer with text (the consumers' `if (answer.answer)` forward), and the send-start reset
   (pending audio, timer, answer). An upstream rewrite of `send` keeps all four; a consumer that forwards on another
   condition must change the drop condition with it.
 - Pins: `message-item/__tests__/use-speech-flush.test.ts`, `chat-stream/__tests__/run-stream-audio{,-seq}.test.ts`,
   `hooks/__tests__/use-send-message-with-sse-audio.test.tsx`,
   `next-chats/hooks/__tests__/use-send-single-message-audio-seq.test.tsx`.
+
+## L94 — The speech player is fed once it is ready; a remount feeds an unplayed flush only while streaming (register RC-292; 2026-11-29)
+
+Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code review).
+
+- `message-item/hooks.ts` `useSpeech`: a flush with an id that arrives before the player's `init()` resolved waits in
+  `pending` and is drained as ONE concatenated `feed`; the module-level `fedFlushSeqs` records ids handed to a ready
+  player by any instance; an id present at an instance's mount is due only if the row is `streaming`
+  (`MessageItem` `loading` → `AssistantGroupButton` `streaming`); the init effect's cleanup cancels the drain, keeps
+  `pending` and `destroy()`s the player in try/catch. Without an id the string-change rule is unchanged.
+- Both drivers (`chat-stream/run-stream.ts`, `hooks/logic-hooks.ts`) draw ids from `utils/audio-flush-seq.ts`; a new
+  driver that stamps `audioSeq` must use it too.
+- An upstream change of `useSpeech`, of the player library, or of who renders flush ids must keep the four rules
+  above. Fork side (agent driver, `next-message-item`) is prod's.
+- Pins: `message-item/__tests__/use-speech-flush.test.ts` (RC-292 block),
+  `hooks/__tests__/use-send-message-with-sse-audio.test.tsx` (pin 15), `utils/audio-flush-seq.test.ts`.
