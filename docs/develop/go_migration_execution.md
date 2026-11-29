@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-29: Go binary `32d0999d` deployed (RC-282, RC-344, RC-343); RC-351 registered
+
+Record `audits/rc282_344_343_deploy_20261129/`. Merges `125e4ab06` (RC-344), `040580447` (RC-343); rebase prompt
+L92 (field renamed), L96, L97.
+
+- RC-344: the geometric word-space guard is the class table's `unspaced` (ID/SA/CJ) plus `pdf.IsCJK`, on both glyphs;
+  sol r1 and r2 SHIP WITH FIXES (folded); S1-S4 killed. RC-351 (new, fork + lab): Hangul gap words stay joined.
+- RC-343: `SameLineSpaces` (was `RestoredSpaces`) is seeded by `LineToTextBox` with same-line whitespace;
+  `Dehyphenate` keeps a hyphen before it. Design v3 after two sol rounds (join-edge rule withdrawn, residual
+  recorded); code sol r1 SHIP WITH FIXES, r2 SHIP; H1-H8 killed.
+- Gates on the merged tree: deepdoc, service and service/document `ok` (17 packages). Build LLD 20.1.8; help for
+  api, ingestor and admin.
+- Deploy at 21:08Z: api, ingestor and admin run `32d0999d`, with 0 restarts. Smoke 17/17 PASS: retrieval on the 3
+  datasets, an RC-282 stub legacy turn (`final:true`), and an RC-343 throwaway parse. Logs are clean. Rollback:
+  `backups/ragflow_server.pre-rc282-344-343-20261129T210815Z`.
+- Not done: RC-277's residual (it needs more than one api process; the lab runs one).
+
 ## 2026-11-29: RC-282 fixed (not deployed), RC-283 pins; RC-350 registered
 
 Merges `20e75a456` (RC-282), `3d8004663` (RC-283); rebase prompt L95.
@@ -10,7 +27,7 @@ Merges `20e75a456` (RC-282), `3d8004663` (RC-283); rebase prompt L95.
   lab MySQL); sol r1 SHIP WITH FIXES (F1, F2 folded); production mutants killed except one equivalent.
 - Gates: `go-lab-test.sh ./internal/service/ ./internal/service/document/` on the merged tree `ok`.
 - RC-350 (new candidate): Go `ExtractVisibleAnswer` strips the reasoning block the fork's final keeps (5 callers).
-- Not done: api binary rebuild and deploy for RC-282 (running Go `0d929eb4`).
+- Deployed with the next checkpoint's binary `32d0999d`.
 
 ## 2026-11-29: RC-292 deployed (web `dist-da41bb363`)
 

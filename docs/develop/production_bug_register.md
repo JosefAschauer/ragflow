@@ -5153,8 +5153,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (merge `20e75a456`, rebase prompt L95): the closing frame says `final:true`, carries the final's answer as the
     native final sends it (the visible part of the streamed text only when the final has none) and the final's
     `prompt`, `created_at`, `chat_id`; pin `TestChatCompletionsLegacyClosingFrameIsTheFinal`, mutants M1-M6 killed; sol
-    r1 SHIP WITH FIXES (F1 folded: no second strip of an authoritative final), r2 SHIP. Not deployed (api binary
-    rebuild pending). Kept: the legacy error path's extra `final:false` error frame (upstream). The reasoning strip
+    r1 SHIP WITH FIXES (F1 folded: no second strip of an authoritative final), r2 SHIP. **DEPLOYED 2026-11-29
+    21:08Z** (binary `32d0999d`, record `audits/rc282_344_343_deploy_20261129/`; a stub legacy turn shows the closing
+    frame `final:true` on the wire). Kept: the legacy error path's extra `final:false` error frame (upstream). The reasoning strip
     itself is RC-350.
 - **RC-283 (lab Go tests, pre-existing, Low, candidate: the link-race MySQL pin checks only counts; found 2026-11-27 by
   the RC-126 sol review, F6):**
@@ -5430,7 +5431,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     inside one text-layer box into `preand post-` (upstream `02b668c1d`, "temporary workaround"); the rule is meant
     for OCR line-break text. Since RC-329 a merge-restored space is exempt; the in-box encoded case is pinned as today
     (`TestDehyphenateRestoredSpaces`). Fix direction: physical line-break evidence per box.
-    **Lab FIXED 2026-11-29** (merge `040580447`; design `audits/rc343_inbox_hyphen_20261129/design.md`
+    **Lab FIXED and DEPLOYED 2026-11-29** (merge `040580447`, binary `32d0999d` 21:08Z; a throwaway parse keeps
+    `pre- and post-`; design `audits/rc343_inbox_hyphen_20261129/design.md`
     v3, sol r1 REVISE, r2 REVISE/SHIP WITH FIXES, v3 withdrew the join-edge rule; code sol r1 SHIP WITH FIXES folded;
     rebase prompt L97): `LineToTextBox` records same-line whitespace in `SameLineSpaces` (renamed from
     `RestoredSpaces`), and `Dehyphenate` keeps a hyphen before it. Mutants H1-H8 killed. Residuals, unchanged from
@@ -5445,7 +5447,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `_keeps_text_layer_space` never sees it. The lab's second clause (a dropped encoded space suppresses the next
     geometric gap) is UNVERIFIED for the fork: its pair test already skips a pair touching a space glyph, so it may
     matter only when glyph order differs from x-order.
-    **Lab Go FIXED 2026-11-29** (merge `125e4ab06`; rebase prompt L96; sol r1 SHIP WITH FIXES, r2 SHIP WITH FIXES,
+    **Lab Go FIXED and DEPLOYED 2026-11-29** (merge `125e4ab06`, binary `32d0999d` 21:08Z; rebase prompt L96; sol r1 SHIP WITH FIXES, r2 SHIP WITH FIXES,
     both folded): `LineToTextBox`'s
     geometric gap guard is `hasUnspacedScript` = `pdf.IsCJK` OR the class table's `unspaced` (ID|SA|CJ), on both
     glyphs. Decided (sol r1 F1-F3): the whole `unspaced` class, not SA alone, so a geometric gap next to an ID

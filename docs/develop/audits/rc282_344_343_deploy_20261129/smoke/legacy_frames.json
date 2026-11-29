@@ -1,0 +1,41 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Stub legacy answer.",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1795987549.3969808,
+   "final": false,
+   "id": "b202f28c4f674cb1969abeccd5809ce6",
+   "session_id": "07287d14283c4f3baee946c97e469a3c",
+   "chat_id": "b9dcc15faf1441a9971b40fc642e5c9e"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Stub legacy answer.",
+   "audio_binary": null,
+   "chat_id": "b9dcc15faf1441a9971b40fc642e5c9e",
+   "created_at": 1795987549,
+   "final": true,
+   "id": "b202f28c4f674cb1969abeccd5809ce6",
+   "prompt": "",
+   "reference": {
+    "chunks": []
+   },
+   "session_id": "07287d14283c4f3baee946c97e469a3c"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

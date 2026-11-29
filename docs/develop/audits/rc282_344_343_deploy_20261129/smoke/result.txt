@@ -1,0 +1,19 @@
+PASS retrieval Psychology http 200 code 0 chunks 30 3.8s
+PASS retrieval music http 200 code 0 chunks 30 0.9s
+PASS retrieval TCM http 200 code 0 chunks 30 2.6s
+PASS stub chat created code 0 success
+PASS stub run begun 
+PASS legacy stream answered http 200 answer frames 2
+PASS closing frame final:true final True
+PASS closing frame carries the answer 'Stub legacy answer.'
+PASS closing frame chat_id 'b9dcc15faf1441a9971b40fc642e5c9e'
+PASS deltas final:false [False]
+PASS upstream dataset created code 0 success
+PASS pdf uploaded code 0 success
+PASS ingest requested code 0 success
+PASS parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+PASS chunk keeps the same-line hyphen 'Both pre- and post-hyphen words stay apart.'
+PASS throwaway dataset deleted code 0
+PASS throwaway chat deleted code 0 success
+FAILS 0
+FAILS 0
