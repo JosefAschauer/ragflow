@@ -5435,6 +5435,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     whole-value writers of an existing dataset's `parser_config` are `UpdateDataset` (reads under a row lock,
     `dataset/update.go:187`) and `UpdateMetadataConfig` (`dataset/metadata.go:112-175`, unlocked read-modify-write of
     the whole column: the same lost-update class; RC-183 F1 planned the locked RMW, parked). Lab: open, candidate.
+- **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
+  without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
+  - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before
+    `new SpeechPlayer` (lab and fork `components/message-item/hooks.ts:95`, `next-message-item/hooks.ts:87`). With no
+    global `MediaSource` (older iOS Safari, the library's documented fallback case) that throws a ReferenceError, an
+    unhandled rejection from `initialize`, and no player exists, so streamed and read-aloud audio never play.
+  - Fix direction: guard with `typeof MediaSource !== 'undefined'` and let the library pick its fallback.
+  - Production status: open, candidate (fork has the same lines, read 2026-11-29). Lab: open, candidate.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
