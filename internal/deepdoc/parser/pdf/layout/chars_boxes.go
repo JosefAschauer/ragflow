@@ -263,9 +263,9 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 	// Recover missing spaces from geometry: many PDFs encode no space glyphs and
 	// separate words by positioning alone. For a script that separates words with
 	// spaces, a gap wider than a fraction of the mean char width is a word
-	// boundary; intra-word kerns fall well below it. A glyph of a script written
-	// without word spaces (hasUnspacedScript) is excluded on either side: a gap
-	// next to it is ordinary tracking, not a boundary.
+	// boundary; intra-word kerns fall well below it. A glyph hasUnspacedScript
+	// matches (see there) is excluded on either side: a gap next to it is not
+	// taken as a word boundary.
 	var sumWidth float64
 	var nWidth int
 	for _, c := range chars {
