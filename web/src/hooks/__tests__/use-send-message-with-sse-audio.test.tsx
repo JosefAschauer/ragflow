@@ -320,4 +320,21 @@ describe('useSendMessageWithSse before the player is ready (RC-292)', () => {
     await read(text('c', 'cc33'));
     expect(fedHex()).toEqual(['aa11bb22', 'cc33']);
   });
+
+  it('15b: feeds a joined payload of one render that arrived before init once', async () => {
+    let open: () => void = () => undefined;
+    mockInit.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hook = await mount();
+    await startSend(hook);
+    await read(text('a', 'aa11'), text('b', 'bb22'));
+    await read(text('c', 'cc33'));
+    expect(fedHex()).toEqual([]);
+    await act(async () => {
+      open();
+      await settle();
+    });
+    expect(fedHex()).toEqual(['aa11bb22cc33']);
+  });
 });

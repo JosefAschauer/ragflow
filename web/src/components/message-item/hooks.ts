@@ -105,10 +105,11 @@ export const useSpeech = (
   // could play out of order.
   const ready = useRef(false);
   const pending = useRef<PendingFlush[]>([]);
-  const lastSeen = useRef<{ seen: boolean; audioBinary?: string }>({
-    seen: false,
-  });
-  // Only the value at this instance's mount gates a flush present at mount.
+  const previousBinary = useRef<string>();
+  // The flush present at this instance's mount, and whether the row was then
+  // streaming. Decided by the id, not by the first effect run: StrictMode
+  // re-runs the effect with the mount props.
+  const seqAtMount = useRef(audioSeq);
   const streamingAtMount = useRef(streaming);
 
   const feedNow = useCallback((units: Uint8Array, seqs: number[]) => {
@@ -128,7 +129,12 @@ export const useSpeech = (
   const speech = useCallback(async () => {
     const response = await read({ text: content });
     if (response) {
-      player?.current?.feedWithResponse(response);
+      try {
+        await player.current?.feedWithResponse(response);
+      } catch (error) {
+        // The row unmounted while the speech loaded: its player is destroyed.
+        console.warn(error);
+      }
     }
   }, [read, content]);
 
@@ -151,14 +157,13 @@ export const useSpeech = (
   // history message mounted with audio does not autoplay and a hydrated copy
   // that drops the id never replays.
   useEffect(() => {
-    const atMount = !lastSeen.current.seen;
-    const previousBinary = lastSeen.current.audioBinary;
-    lastSeen.current = { seen: true, audioBinary };
+    const previous = previousBinary.current;
+    previousBinary.current = audioBinary;
     if (!audioBinary) {
       return;
     }
     if (audioSeq === undefined) {
-      if (audioBinary === previousBinary) {
+      if (audioBinary === previous) {
         return;
       }
       const units = hexStringToUint8Array(audioBinary);
@@ -170,7 +175,7 @@ export const useSpeech = (
     const due =
       !fedFlushSeqs.has(audioSeq) &&
       !pending.current.some((flush) => flush.seq === audioSeq) &&
-      (!atMount || streamingAtMount.current);
+      (audioSeq !== seqAtMount.current || streamingAtMount.current);
     if (!due) {
       return;
     }
@@ -227,13 +232,14 @@ export const useSpeech = (
       // effect). Without a rendered <audio> the player plays through a
       // detached Audio that an unmount does not pause; pause() alone is
       // undone by the player's updateend handler, so destroy it. destroy()
-      // throws before the MediaSource opened.
+      // pauses first, then may throw: before the MediaSource opened, and after
+      // it opened at its final sourceBuffer.abort() (library 1.0.9).
       cancelled = true;
       ready.current = false;
       try {
         instance.destroy();
       } catch {
-        // Not opened yet: the player is already marked destroyed.
+        // Already paused and marked destroyed.
       }
     };
   }, [feedNow]);

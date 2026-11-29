@@ -21,6 +21,7 @@ type MockPlayer = {
   feed: jest.Mock;
   destroy: jest.Mock;
   pause: jest.Mock;
+  feedWithResponse: jest.Mock;
   resolveInit: () => void;
 };
 
@@ -45,6 +46,9 @@ jest.mock('openai-speech-stream-player', () => ({
       }),
       destroy: jest.fn(),
       pause: jest.fn(),
+      feedWithResponse: jest.fn(async () => {
+        throw new Error('SpeechPlayer has been destroyed.');
+      }),
       resolveInit: () => resolve(),
     };
     mockPlayers.push(player);
@@ -52,8 +56,10 @@ jest.mock('openai-speech-stream-player', () => ({
   }),
 }));
 
+const mockRead = jest.fn();
+
 jest.mock('@/hooks/logic-hooks', () => ({
-  useSpeechWithSse: () => ({ read: jest.fn() }),
+  useSpeechWithSse: () => ({ read: mockRead }),
 }));
 
 jest.mock('@/hooks/use-chat-request', () => ({
@@ -247,15 +253,12 @@ describe('useSpeech feeds a flush once the player is ready (RC-292)', () => {
     expect(mockFeed).toHaveBeenCalledWith([0xaa, 0x11]);
   });
 
-  it('11b: a re-render of a queued flush does not queue it twice', async () => {
-    mockState.autoInit = false;
-    const { rerender } = mount();
+  it('11c: StrictMode does not play an unfed flush present at a mount that is not streaming', async () => {
+    renderHook(() => useSpeech('text', 'aa11', 215, false), {
+      wrapper: StrictMode,
+    });
     await settle();
-    rerender({ audioBinary: 'aa11', audioSeq: 214 });
-    rerender({ audioBinary: 'aa11', audioSeq: 214 });
-    await resolveAll();
-    expect(mockFeed).toHaveBeenCalledTimes(1);
-    expect(mockFeed).toHaveBeenCalledWith([0xaa, 0x11]);
+    expect(mockFeed).not.toHaveBeenCalled();
   });
 
   it('12: a feed that throws is not recorded, so a streaming remount feeds it', async () => {
@@ -296,5 +299,28 @@ describe('useSpeech feeds a flush once the player is ready (RC-292)', () => {
       throw new Error('not opened');
     });
     expect(() => first.unmount()).not.toThrow();
+  });
+
+  it('18: read-aloud that resolves after unmount does not leave a rejection', async () => {
+    let respond: (value: object) => void = () => undefined;
+    mockRead.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = await mountReady();
+    act(() => {
+      first.result.current.handleRead();
+    });
+    first.unmount();
+    await act(async () => {
+      respond({});
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'SpeechPlayer has been destroyed.' }),
+    );
+    warn.mockRestore();
   });
 });
