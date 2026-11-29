@@ -26,6 +26,7 @@ import { IAnswer, IMessage, Message } from '@/interfaces/database/chat';
 import { IKnowledgeFile } from '@/interfaces/database/dataset';
 import { changeLanguageAsync } from '@/locales/config';
 import api from '@/utils/api';
+import { nextAudioFlushSeq } from '@/utils/audio-flush-seq';
 import { getAuthorization } from '@/utils/authorization-util';
 import { buildMessageUuid, mergeAnswerChunk } from '@/utils/chat';
 import {
@@ -291,10 +292,6 @@ function useSetDoneRecord() {
   };
 }
 
-// Every SSE frame that carries audio gets a new id (RC-281, as run-stream's
-// flush id, RC-275). Module-wide, so ids never repeat across streams.
-let sseAudioSeq = 0;
-
 export const useSendMessageWithSse = () => {
   const [answer, setAnswer] = useState<IAnswer>({} as IAnswer);
   const [done, setDone] = useState(true);
@@ -394,7 +391,7 @@ export const useSendMessageWithSse = () => {
                 if (typeof d !== 'boolean') {
                   if (d?.audio_binary) {
                     pendingAudio.current.push({
-                      seq: ++sseAudioSeq,
+                      seq: nextAudioFlushSeq(),
                       audio: d.audio_binary,
                     });
                   }

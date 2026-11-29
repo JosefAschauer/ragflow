@@ -141,6 +141,7 @@ const MessageItem = ({
                   showLikeButton={showLikeButton}
                   audioBinary={item.audio_binary}
                   audioSeq={item.audioSeq}
+                  streaming={loading}
                   showLoudspeaker={showLoudspeaker}
                 ></AssistantGroupButton>
               )

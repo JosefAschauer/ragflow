@@ -16,10 +16,12 @@ import {
 } from '../logic-hooks';
 
 const mockFeed = jest.fn();
+// The player's init() resolves on this gate (RC-292 pin 15 holds it open).
+const mockInit: { gate: Promise<void> } = { gate: Promise.resolve() };
 
 jest.mock('openai-speech-stream-player', () => ({
   SpeechPlayer: jest.fn().mockImplementation(() => ({
-    init: jest.fn(async () => undefined),
+    init: jest.fn(() => mockInit.gate),
     feed: mockFeed,
     pause: jest.fn(),
   })),
@@ -49,6 +51,7 @@ let bodies: any[];
 
 beforeEach(() => {
   mockFeed.mockClear();
+  mockInit.gate = Promise.resolve();
   streams = [];
   bodies = [];
   (globalThis as any).fetch = jest.fn(async (_url: string, init: any) => {
@@ -295,5 +298,43 @@ describe('useSendMessageWithSse stream shapes (RC-281)', () => {
     });
     expect(fedHex()).toEqual(['aa11']);
     expect(hook.result.current.derivedMessages.at(-1)?.content).toBe('a');
+  });
+});
+
+describe('useSendMessageWithSse before the player is ready (RC-292)', () => {
+  it('15: feeds segments that arrived before init once, in order, then the next', async () => {
+    let open: () => void = () => undefined;
+    mockInit.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hook = await mount();
+    await startSend(hook);
+    await read(text('a', 'aa11'));
+    await read(text('b', 'bb22'));
+    expect(fedHex()).toEqual([]);
+    await act(async () => {
+      open();
+      await settle();
+    });
+    expect(fedHex()).toEqual(['aa11bb22']);
+    await read(text('c', 'cc33'));
+    expect(fedHex()).toEqual(['aa11bb22', 'cc33']);
+  });
+
+  it('15b: feeds a joined payload of one render that arrived before init once', async () => {
+    let open: () => void = () => undefined;
+    mockInit.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const hook = await mount();
+    await startSend(hook);
+    await read(text('a', 'aa11'), text('b', 'bb22'));
+    await read(text('c', 'cc33'));
+    expect(fedHex()).toEqual([]);
+    await act(async () => {
+      open();
+      await settle();
+    });
+    expect(fedHex()).toEqual(['aa11bb22cc33']);
   });
 });

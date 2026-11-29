@@ -111,5 +111,11 @@ becomes pin 11 (streaming, fresh id); sol r2 R2-1.
 - Residual (sol r2 R2-3, pre-existing): when the flush that first carries the server id commits together with the
   stream end (legacy driver: server id first seen on the final frame, EOF in the same task, VERIFIED; single chat
   SUSPECTED), the fresh row mounts not streaming (D2 ii) and its unfed final flush is not played, as today.
+- Residual (code review r1 F2, library 1.0.9): on an opened player `destroy()` pauses, then throws at
+  `sourceBuffer.abort()` after `removeSourceBuffer`, so its append cache is not cleared; an unmount during an append
+  can let a queued `updateend` call `audio.play()` again (audible effect SUSPECTED, not observable in jsdom).
+- Implementation notes (code review r1): "present at mount" is decided by the flush id (`seqAtMount`), not by the
+  first effect run, because StrictMode re-runs the effect with the mount props (F1); read-aloud's
+  `feedWithResponse` is awaited in try/catch, since the player can be destroyed while the speech loads (F3).
 - Residual (sol r2 R2-4, pre-existing, library): on the AudioContext path a ready feed can overtake the drained
   concatenation (decode-completion order), as between ordinary flushes today; unreachable until RC-347 is fixed.

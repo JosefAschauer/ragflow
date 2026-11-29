@@ -47,6 +47,8 @@ interface IProps {
   showLikeButton: boolean;
   audioBinary?: string;
   audioSeq?: number;
+  // The row's answer is still streaming (RC-292).
+  streaming?: boolean;
   showLoudspeaker?: boolean;
 }
 
@@ -56,6 +58,7 @@ export const AssistantGroupButton = ({
   prompt,
   audioBinary,
   audioSeq,
+  streaming,
   showLikeButton,
   showLoudspeaker = true,
 }: IProps) => {
@@ -71,6 +74,7 @@ export const AssistantGroupButton = ({
     content,
     audioBinary,
     audioSeq,
+    streaming,
   );
 
   const copyText = useMemo(() => removeThinkSection(content), [content]);
