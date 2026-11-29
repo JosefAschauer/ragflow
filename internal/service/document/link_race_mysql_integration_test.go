@@ -198,6 +198,38 @@ func (f *linkRaceFixture) linkRows(t *testing.T) (docs, files, mappings int64) {
 	return docs, files, mappings
 }
 
+// assertLinkWhole checks that the copy's rows hang together (RC-283): its
+// mapping points at the copied File row, that row sits under the target's
+// dataset folder folderID and names the copy's location, and the copied
+// object exists there in the target's bucket.
+func (f *linkRaceFixture) assertLinkWhole(t *testing.T, folderID string) {
+	t.Helper()
+	var doc entity.Document
+	if err := f.db.Where("id = ?", "copy-doc").Take(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	var mapping entity.File2Document
+	if err := f.db.Where("document_id = ?", "copy-doc").Take(&mapping).Error; err != nil {
+		t.Fatal(err)
+	}
+	var file entity.File
+	if mapping.FileID == nil || f.db.Where("id = ?", *mapping.FileID).Take(&file).Error != nil {
+		t.Fatalf("the copy's mapping points at no File row: %v", mapping.FileID)
+	}
+	if file.Type == "folder" || file.SourceType != string(entity.FileSourceKnowledgebase) {
+		t.Fatalf("the copy's mapping points at %s File row %s (type %q, source %q)", file.ID, file.Name, file.Type, file.SourceType)
+	}
+	if file.ParentID != folderID {
+		t.Fatalf("the copied File row's parent is %q, want the target's dataset folder %q", file.ParentID, folderID)
+	}
+	if doc.Location == nil || *doc.Location == "" || file.Location == nil || *file.Location != *doc.Location {
+		t.Fatalf("the copied File row's location %v does not name the copy's location %v", file.Location, doc.Location)
+	}
+	if !f.store.ObjExist(t.Context(), raceKBB, *doc.Location) {
+		t.Fatalf("the copied object %s/%s does not exist (objects %v)", raceKBB, *doc.Location, f.objectsOf(t, raceKBB))
+	}
+}
+
 func (f *linkRaceFixture) objectsOf(t *testing.T, bucket string) []string {
 	t.Helper()
 	if !f.store.BucketExists(t.Context(), bucket) {
@@ -375,6 +407,7 @@ func linkRacingRenameHasOneVictim(t *testing.T, f *linkRaceFixture, rename func(
 	if docs, files, mappings := f.linkRows(t); docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
 		t.Fatalf("link: documents %d, File rows %d, mappings %d, doc_num %d; want the copy whole", docs, files, mappings, kb.DocNum)
 	}
+	f.assertLinkWhole(t, folder.ID)
 	switch {
 	case renameErr == nil && attempts.Load() == 2:
 		// The link lost the deadlock, was retried after the rename.
