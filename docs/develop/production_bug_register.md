@@ -5220,6 +5220,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     design is the shape to mirror. Residuals (design §5): library `destroy()` leaves its append cache on an opened
     player; a fresh row whose first commit already carries the stream end does not play its final flush (as before);
     AudioContext decode order. Pre-existing, not fixed: a `read()` rejection in read-aloud is unhandled.
+  - Production status (prod, 2026-11-29): queued after RC-346; prod mirrors lab design v3 on `message-item/hooks.ts`;
+    the agent driver's flush id is prod's open decision.
 - **RC-293 (fork, pre-existing, Low, candidate: chunk feedback's 0-100 clamp makes a thumb flip non-invertible; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: the chunk feedback service clamp (see RC-131). Prod reach none (`CHUNK_FEEDBACK_ENABLED` unset).
   - Production status: open, candidate. Lab: not checked.
@@ -5444,6 +5446,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     whole-value writers of an existing dataset's `parser_config` are `UpdateDataset` (reads under a row lock,
     `dataset/update.go:187`) and `UpdateMetadataConfig` (`dataset/metadata.go:112-175`, unlocked read-modify-write of
     the whole column: the same lost-update class; RC-183 F1 planned the locked RMW, parked). Lab: open, candidate.
+  - Production status (prod, 2026-11-29): implemented (36 pins, 18/18 mutants, invariant 290, gate block 290), in sol
+    code review, not committed; sha to follow.
 - **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
   without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
   - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before
@@ -5451,7 +5455,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     global `MediaSource` (older iOS Safari, the library's documented fallback case) that throws a ReferenceError, an
     unhandled rejection from `initialize`, and no player exists, so streamed and read-aloud audio never play.
   - Fix direction: guard with `typeof MediaSource !== 'undefined'` and let the library pick its fallback.
-  - Production status: open, candidate (fork has the same lines, read 2026-11-29). Lab: open, candidate.
+  - Production status: open, candidate (fork has the same lines, read 2026-11-29); prod queued it with its RC-292
+    slice. Lab: open, candidate.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
