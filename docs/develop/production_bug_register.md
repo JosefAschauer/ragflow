@@ -5430,6 +5430,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     inside one text-layer box into `preand post-` (upstream `02b668c1d`, "temporary workaround"); the rule is meant
     for OCR line-break text. Since RC-329 a merge-restored space is exempt; the in-box encoded case is pinned as today
     (`TestDehyphenateRestoredSpaces`). Fix direction: physical line-break evidence per box.
+    **Lab FIXED 2026-11-29** (merge `040580447`; design `audits/rc343_inbox_hyphen_20261129/design.md`
+    v3, sol r1 REVISE, r2 REVISE/SHIP WITH FIXES, v3 withdrew the join-edge rule; code sol r1 SHIP WITH FIXES folded;
+    rebase prompt L97): `LineToTextBox` records same-line whitespace in `SameLineSpaces` (renamed from
+    `RestoredSpaces`), and `Dehyphenate` keeps a hyphen before it. Mutants H1-H8 killed. Residuals, unchanged from
+    before: OCR in-box `pre- and` (no geometry), and whitespace at a box edge at a TextMerge join (TextMerge compares
+    box centres, not the glyphs at the join), both still rejoined. `cgo && manual` exact goldens not run.
   - **RC-344:** geometric word-space recovery inserts spaces between glyphs of scripts written without word spaces
     other than CJK (Thai, Lao, Khmer, Myanmar: Line_Break SA): the guards are `_CJK_PATTERN` (vendored
     `pdf_parser.py`) and `pdf.IsCJK` (Go). Fix direction: the invariant-286 class table as the guard. **Fork checked
@@ -5439,6 +5445,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `_keeps_text_layer_space` never sees it. The lab's second clause (a dropped encoded space suppresses the next
     geometric gap) is UNVERIFIED for the fork: its pair test already skips a pair touching a space glyph, so it may
     matter only when glyph order differs from x-order.
+    **Lab Go FIXED 2026-11-29** (merge `125e4ab06`; rebase prompt L96; sol r1 SHIP WITH FIXES, r2 SHIP WITH FIXES,
+    both folded): `LineToTextBox`'s
+    geometric gap guard is `hasUnspacedScript` = `pdf.IsCJK` OR the class table's `unspaced` (ID|SA|CJ), on both
+    glyphs. Decided (sol r1 F1-F3): the whole `unspaced` class, not SA alone, so a geometric gap next to an ID
+    pictograph (e.g. U+2615) or a fullwidth form is no longer a space either, and a script/Latin boundary is guarded on
+    both sides (as Han already was); invariant 286 drops an encoded space after the same runes. **For the fork fix:**
+    make the same choice (`_UNSPACED_SCRIPT_CHAR` or `_CJK_PATTERN` on either glyph) so the two parsers agree. Pins
+    `TestLineToTextBoxGapGuardByScript` (25 cells), mutants S1-S4 killed. Vendored `pdf_parser.py:867/:875` unchanged
+    (vendor update after the fork fix).
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
@@ -5488,6 +5503,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     answer is empty (`chat_pipeline.go:1842-1845`; RC-282 sol r2, R2-1), and the authoritative (agentic) final
     forwards its raw `<think>` markup without the fork's `\n\n` normalization. Production status: not applicable
     (fork keeps it). Lab: open, candidate.
+- **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
+  glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
+  - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
+    vendored `_CJK_PATTERN` (`pdf_parser.py:233`, used at `:867`) and Go `pdf.IsCJK` in `hasUnspacedScript`
+    (`layout/chars_boxes.go`). A PDF that separates Korean words only by position yields `오늘날씨` for `오늘 날씨`.
+    Invariant 286 keeps an encoded space after Hangul (Hangul is not Line_Break ID/SA/CJ), so only the gap path is
+    affected.
+  - Fix direction: drop Hangul from the geometric guard on both sides (Go: the class table alone; fork: the
+    unspaced-script pattern), with a Korean gap pin; check Korean tracking in a real Korean PDF first. Production
+    status: open, candidate. Lab: open, candidate.
 - **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
   without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
   - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before

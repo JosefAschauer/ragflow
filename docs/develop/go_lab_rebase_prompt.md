@@ -4235,9 +4235,10 @@ Record `audits/rc329_rc285_space_20261128/` (design v3, sol reviews, code review
 - Go: `layout.KeepsTextLayerSpace` reads `layout/text_layer_space_classes.json`, generated in the lab image by
   `vision_sidecar/gen_text_layer_space_classes.py` (regex 2025.11.3, unicodedata 15.1.0); a Python or `regex` upgrade
   fails `test_text_layer_space` until the generator is re-run. `LineToTextBox` (predicate on `" "`, text extent),
-  `AttachLineSpaces` at the end of `processPageBoxes`, `TextMerge` (same separator rule, `RestoredSpaces` offsets),
-  `cleanIntraWordHyphens` (keeps a hyphen before a merge-restored space). An upstream rewrite of these keeps the
-  `doctype.TextBox` fields `TextX0/TextX1/LineSpaces/RestoredSpaces` flowing from `processPageBoxes` to
+  `AttachLineSpaces` at the end of `processPageBoxes`, `TextMerge` (same separator rule, `SameLineSpaces` offsets;
+  the field was `RestoredSpaces` before RC-343, L97), `cleanIntraWordHyphens` (keeps a hyphen before a same-line
+  space). An upstream rewrite of these keeps the
+  `doctype.TextBox` fields `TextX0/TextX1/LineSpaces/SameLineSpaces` flowing from `processPageBoxes` to
   `Dehyphenate`.
 - Shared golden `layout/testdata/text_layer_space_cells.json` (56 fork vectors + 6 lab cells), pinned on both sides
   with the exact count.
@@ -4284,3 +4285,27 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
   (when set) and `chat_id`, as Python's `final_chunk = {**final_answer, "answer": visible}`. Deltas stay
   `final:false`; the audio rule of L86 is unchanged. Upstream PR candidate. Pins
   `TestChatCompletionsLegacyClosingFrameIsTheFinal`, `TestChatCompletionsStreamDeltaCarriesItsAudio` (legacy cells).
+
+## L96 — Geometric word-space guard is the unspaced class plus pdf.IsCJK (register RC-344; 2026-11-29)
+
+- `LineToTextBox` turns a wide gap into a space only when neither glyph matches `hasUnspacedScript`: the
+  text-layer space table's `unspaced` class (Line_Break ID/SA/CJ, invariant 286) OR `pdf.IsCJK` (keeps Hangul, as
+  the fork's `_CJK_PATTERN`; RC-351). Deliberate: ID pictographs and fullwidth forms are guarded too, and a
+  script/Latin boundary on both sides. Vendored `pdf_parser.py` `_CJK_PATTERN` unchanged until the fork fix is
+  vendored. An upstream change of the gap rule keeps the class table as the guard. Pins
+  `TestLineToTextBoxGapGuardByScript`.
+
+## L97 — In-box hyphen rejoin needs same-line evidence (register RC-343; 2026-11-29)
+
+Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
+
+- `doctype.TextBox.SameLineSpaces` (was `RestoredSpaces`): byte offsets of ' '/'\t' known to separate two glyphs of
+  one line. `LineToTextBox` records the whitespace it writes between two content glyphs that overlap vertically by at
+  least half the smaller height (finite geometry, `sameLineGlyphs`); `buildTextBoxes` copies them and clears them with
+  a box's text before OCR fills it; `TextMerge` adds its restored separators. `cleanIntraWordHyphens` keeps a hyphen
+  before such a space. Valid up to `Dehyphenate` only.
+- Without evidence (OCR text, a Y-first multi-line detect box, whitespace at a box edge at a TextMerge join) the
+  upstream rejoin applies as before. An upstream rewrite of `LineToTextBox`, `buildTextBoxes`, `TextMerge` or
+  `Dehyphenate` keeps the field flowing. Pins `TestLineToTextBoxSameLineSpaces`, `TestSameLineGlyphsDegenerateGeometry`,
+  `TestTextMergeCarriesLineToTextBoxOffsets`, `TestDehyphenateJoinEdgeWhitespaceResidual`,
+  `TestSameLineSpacesMultiLineDetectBox`, `TestSameLineSpacesBuildTextBoxes`, `TestDehyphenateSameLineSpaces`.
