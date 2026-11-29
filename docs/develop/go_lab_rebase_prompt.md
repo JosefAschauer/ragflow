@@ -4275,3 +4275,12 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
   above. Fork side (agent driver, `next-message-item`) is prod's.
 - Pins: `message-item/__tests__/use-speech-flush.test.ts` (RC-292 block),
   `hooks/__tests__/use-send-message-with-sse-audio.test.tsx` (pin 15), `utils/audio-flush-seq.test.ts`.
+
+## L95 — The Go legacy stream's closing frame is the final event (register RC-282; 2026-11-29)
+
+- `ChatCompletions` legacy branch: the closing frame says `final:true` and carries the final's answer as the native
+  final sends it (no second visible-answer strip, so an authoritative final keeps its `<think>` block); only an empty
+  final falls back to `ExtractVisibleAnswer` of the streamed text. It also takes the final's `prompt`, `created_at`
+  (when set) and `chat_id`, as Python's `final_chunk = {**final_answer, "answer": visible}`. Deltas stay
+  `final:false`; the audio rule of L86 is unchanged. Upstream PR candidate. Pins
+  `TestChatCompletionsLegacyClosingFrameIsTheFinal`, `TestChatCompletionsStreamDeltaCarriesItsAudio` (legacy cells).

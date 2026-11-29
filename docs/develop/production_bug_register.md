@@ -5149,12 +5149,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     visible answer (`api/apps/restful_apis/chat_api.py:1846-1849`).
   - Effect: a legacy client that applies the final text only when `final:true` misses the decorated answer (client
     impact suspected). Fix direction: the closing frame takes `final:true` and the final answer as Python does, with a
-    pin in `chat_session_stream_audio_test.go`. Production status: not applicable (Go path). Lab: open, candidate.
+    pin in `chat_session_stream_audio_test.go`. Production status: not applicable (Go path). Lab: **FIXED 2026-11-29**
+    (merge `20e75a456`, rebase prompt L95): the closing frame says `final:true`, carries the final's answer as the
+    native final sends it (the visible part of the streamed text only when the final has none) and the final's
+    `prompt`, `created_at`, `chat_id`; pin `TestChatCompletionsLegacyClosingFrameIsTheFinal`, mutants M1-M6 killed; sol
+    r1 SHIP WITH FIXES (F1 folded: no second strip of an authoritative final), r2 SHIP. Not deployed (api binary
+    rebuild pending). Kept: the legacy error path's extra `final:false` error frame (upstream). The reasoning strip
+    itself is RC-350.
 - **RC-283 (lab Go tests, pre-existing, Low, candidate: the link-race MySQL pin checks only counts; found 2026-11-27 by
   the RC-126 sol review, F6):**
   - Where: `internal/service/document/link_race_mysql_integration_test.go:193-199` (`linkRows`) counts documents,
     File rows and mappings, but not that the mapping points at the copied file, that file's parent folder, or that the
-    copied object exists. Fix direction: assert those three. Production status: not applicable. Lab: open, candidate.
+    copied object exists. Fix direction: assert those three. Production status: not applicable. Lab: **FIXED
+    2026-11-29** (merge `3d8004663`, test-only): `assertLinkWhole` in the rename race checks mapping → copied File row
+    (not a folder), its parent = the fixture's dataset folder id, its location = the copy's, and the copy is the only
+    object in the target bucket; `-tags integration` on lab MySQL green (both routes hit the link-victim branch);
+    production mutants N1 (parent), N2 (mapping), N3b (location), N4 (object elsewhere), N5 (stray second object)
+    killed, N3 (`Location=&name`) equivalent in this fixture; sol r1 SHIP WITH FIXES (F1, F2 folded).
 - **RC-284 (fork + lab vendored, pre-existing since `36dead2ca`, Low-Medium, candidate fixed in prod: `RedisDistributedLock` built its lock with `thread_local=True`, so a lease acquired or renewed from another thread failed; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: `RedisDistributedLock` built a valkey `Lock` with `thread_local=True`; the GraphRAG `_RenewingLockLease`
     acquires and renews through `thread_pool_exec`, so `renew()` answered False off the acquiring thread and the lease
@@ -5464,6 +5475,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   lock, e.g. `document_service.py:1538`; found 2026-11-29 by prod's RC-346 work):** the RC-346 class on the document
   row. Production status: open, candidate. Lab: vendored `document_service.py` present; Go document writers not
   checked.
+- **RC-350 (lab Go, pre-existing, Low-Medium, candidate: Go `ExtractVisibleAnswer` strips the reasoning block the
+  fork's final answer keeps; found 2026-11-29 by the RC-282 sol r1 review, F1):**
+  - Where: `internal/service/think_tag.go:370` drops everything up to the last `</think>`; the fork's
+    `_extract_visible_answer` (`api/db/services/dialog_service.py:4973-4986`) returns `<think>T</think>\n\nA` (thought
+    trimmed, blank line so a following pipe table is not glued to the `<details>` block). The Go pipeline final
+    (`chat_pipeline.go:1417`, `extractVisibleAnswer` at `:3320` says it mirrors Python) therefore carries no reasoning
+    on any reasoning turn, native and legacy stream and non-stream alike.
+  - Reach: five callers (`ChatCompletions` legacy fallback, `OpenAIChatCompletions`, `AskService.run`,
+    `AsyncChatSolo`, the pipeline final); the OpenAI route may want the stripped form, so the fix needs a caller
+    enumeration first (own unit). Same unit: the solo pipeline falls back to the raw streamed text when the visible
+    answer is empty (`chat_pipeline.go:1842-1845`; RC-282 sol r2, R2-1), and the authoritative (agentic) final
+    forwards its raw `<think>` markup without the fork's `\n\n` normalization. Production status: not applicable
+    (fork keeps it). Lab: open, candidate.
 - **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
   without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
   - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before

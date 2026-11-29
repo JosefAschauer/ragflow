@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-29: RC-282 fixed (not deployed), RC-283 pins; RC-350 registered
+
+Merges `20e75a456` (RC-282), `3d8004663` (RC-283); rebase prompt L95.
+
+- RC-282: the Go legacy stream's closing frame says `final:true` with the final's answer, `prompt`, `created_at` and
+  `chat_id`; sol r1 SHIP WITH FIXES (F1 folded), r2 SHIP; mutants M1-M6 killed.
+- RC-283: the link-race rename pin checks mapping, parent folder and the only copied object (`-tags integration` on
+  lab MySQL); sol r1 SHIP WITH FIXES (F1, F2 folded); production mutants killed except one equivalent.
+- Gates: `go-lab-test.sh ./internal/service/ ./internal/service/document/` on the merged tree `ok`.
+- RC-350 (new candidate): Go `ExtractVisibleAnswer` strips the reasoning block the fork's final keeps (5 callers).
+- Not done: api binary rebuild and deploy for RC-282 (running Go `0d929eb4`).
+
 ## 2026-11-29: RC-292 deployed (web `dist-da41bb363`)
 
 Record `audits/rc292_player_readiness_20261129/` (design v3: sol r1 REVISE, r2 SHIP WITH FIXES; code r1 SHIP WITH
