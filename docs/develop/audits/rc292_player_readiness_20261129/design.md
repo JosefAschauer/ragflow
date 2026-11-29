@@ -1,6 +1,6 @@
-# RC-292 lab design v2: speech player readiness (2026-11-29)
+# RC-292 lab design v3: speech player readiness (2026-11-29)
 
-Status: design v2 (sol r1 REVISE, all eight findings addressed), not implemented. Code read at lab `4d023cd18`. Scope: the lab side of RC-292 (the stream-flush
+Status: design v3 (sol r1 REVISE → v2; sol r2 SHIP WITH FIXES, R2-1..R2-4 folded in; review cap reached), not implemented. Code read at lab `4d023cd18`. Scope: the lab side of RC-292 (the stream-flush
 drivers that carry a flush id: `run-stream.ts` and the legacy SSE driver in `logic-hooks.ts`, both consumed by
 `components/message-item/hooks.ts` `useSpeech`). The fork-side parts (agent audio driver
 `pages/agent/chat/use-send-agent-message.ts`, `components/next-message-item/hooks.ts`, no flush id) are prod's;
@@ -32,7 +32,11 @@ this design is the shape prod can mirror.
   `feed` of the concatenated units (r1 #4: the AudioContext fallback decodes each feed asynchronously and schedules
   in decode-completion order, so separate feeds can play out of order). The initialize effect's cleanup sets a
   cancelled flag (unmount, StrictMode re-run) and does not clear `pending` (StrictMode's second run drains it). A
-  cancelled instance never drains or records.
+  cancelled instance never drains or records. The same cleanup silences that run's player (sol r2 R2-2): a player
+  without a rendered `<audio>` (share page, `showLoudspeaker=false`) plays through a detached `new Audio()` that an
+  unmount does not pause, and v2's mount feed would otherwise overlap it with the next row's player. `pause()` alone
+  is not enough (the library's `updateend` handler restarts playback while appends are queued); the cleanup calls
+  `destroy()` (pauses, then marks destroyed) inside try/catch, because `destroy()` throws before `sourceopen`.
 - **D2 one fed registry across instances, gated on mount by streaming (r1 #2).** Module-level
   `fedFlushSeqs: Set<number>` in `message-item/hooks.ts`; an id is added only when `feed` returned without throwing.
   A flush with an id is due iff its id is not in the set AND either (i) it reached this instance by a prop change
@@ -88,7 +92,12 @@ arrived before the player" (mount with id 6, not streaming) stays and is now the
 | 14 | Both drivers | Draw distinct ids from one sequence |
 | 15 | Legacy driver (RC-281 harness): joined payload queued before ready, then a second batch | Each segment fed once, in order |
 
-Existing RC-275/RC-281 pins stay green after the renumbering.
+| 16 | Unmount while the player is playing (no rendered `<audio>`) | Player destroyed; `audio.paused` stays true |
+| 17 | Unmount before `sourceopen` | Cleanup does not throw |
+
+Existing RC-275/RC-281 pins stay green after the renumbering, except the existing StrictMode pin
+(`use-speech-flush.test.ts:81-85`, mount with id 1, no streaming argument, expects one feed): under D2 (ii) it
+becomes pin 11 (streaming, fresh id); sol r2 R2-1.
 
 ## 5. Open
 
@@ -99,5 +108,8 @@ Existing RC-275/RC-281 pins stay green after the renumbering.
   lose all but the one the next row's props carry.
 - Residual (r1 #7): "fed" means handed to the player, not finished playing; a row scrolled out mid-segment pauses
   with its `<audio>` element, and the remount skips that segment by design.
-- Residual: a single-flush answer whose only flush, id swap and stream end land in one render remounts not
-  streaming (D2 ii) and is not played (as today).
+- Residual (sol r2 R2-3, pre-existing): when the flush that first carries the server id commits together with the
+  stream end (legacy driver: server id first seen on the final frame, EOF in the same task, VERIFIED; single chat
+  SUSPECTED), the fresh row mounts not streaming (D2 ii) and its unfed final flush is not played, as today.
+- Residual (sol r2 R2-4, pre-existing, library): on the AudioContext path a ready feed can overtake the drained
+  concatenation (decode-completion order), as between ordinary flushes today; unreachable until RC-347 is fixed.
