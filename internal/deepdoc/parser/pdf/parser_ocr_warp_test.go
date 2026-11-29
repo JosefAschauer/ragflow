@@ -80,6 +80,10 @@ func TestOCRDetectAndRecognize_WarpsCrop(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("expected 1 text box, got %d", len(got))
 	}
+	// RC-343: OCR-only boxes carry no same-line evidence.
+	if got[0].SameLineSpaces != nil {
+		t.Errorf("OCR box SameLineSpaces = %v, want nil", got[0].SameLineSpaces)
+	}
 	if cap.recImage == nil {
 		t.Fatal("OCRRecognize was not called with a crop")
 	}

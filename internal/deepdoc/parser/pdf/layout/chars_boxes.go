@@ -360,6 +360,9 @@ func sameLineGlyphs(a, b pdf.TextChar) bool {
 	}
 	h := math.Min(a.Bottom-a.Top, b.Bottom-b.Top)
 	ov := math.Min(a.Bottom, b.Bottom) - math.Max(a.Top, b.Top)
+	if math.IsInf(h, 0) || math.IsInf(ov, 0) {
+		return false
+	}
 	return h > 0 && ov > 0 && ov >= 0.5*h
 }
 

@@ -152,7 +152,8 @@ type TextBox struct {
 	// known to separate two glyphs on one physical line: those
 	// layout.LineToTextBox writes between same-line glyphs, and the separators
 	// layout.TextMerge restores from LineSpaces. layout.Dehyphenate leaves a
-	// hyphen before such a space alone.
+	// hyphen before such a space alone. Valid up to Dehyphenate; later text
+	// rewrites (NaiveVerticalMerge) do not maintain it.
 	SameLineSpaces []int `json:"-"`
 }
 

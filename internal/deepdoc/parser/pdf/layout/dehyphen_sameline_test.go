@@ -115,6 +115,11 @@ func TestSameLineGlyphsDegenerateGeometry(t *testing.T) {
 			t.Errorf("%s: sameLineGlyphs = true, want false", tc.name)
 		}
 	}
+	// Finite coordinates whose height overflows to +Inf.
+	huge := g("a", 0, 5, -1e308, 1e308)
+	if sameLineGlyphs(huge, huge) {
+		t.Error("overflowing height: sameLineGlyphs = true, want false")
+	}
 }
 
 // P6: TextMerge shifts nxt's LineToTextBox offsets with its text and keeps
