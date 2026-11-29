@@ -3876,7 +3876,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     F9, F10 resolved, F4 not resolved, the rest partial. High: R2-1 the holder rule keys on a `document.run` the Go
     tree lacks (run = latest `ingestion_task`) and on `parser_id = table` (canvas documents have `parser_id ""`);
     R2-2 connector rebuild does not stop a running parse, so a merge after the reset rewrites a map with no holder.
-    Review cap reached; operator decision pending. The gap is wider than the writer: the Go table
+    Review cap reached. Operator 2026-11-29: PARKED (no lab reach); R2-1..R2-8 are binding on any v3. The gap is wider than the writer: the Go table
     pipeline stores no row data. Fix = row data + `field_map` merge under the knowledgebase row lock after the index
     write + carry on every dataset config writer + holder-based reset (DONE/RUNNING table documents, aligned with fork
     RC-280) in every output remover, behind an explicit text-to-SQL capability (Elasticsearch, Infinity,
@@ -4924,6 +4924,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       the prod record `audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md`. Still open.
       Operator decision (relayed by prod 2026-11-28): D-A → (b), the collection generation in the collection name; the
       generation is the D-C revision and adds a knowledgebase column. Not implemented (prod's next session).
+    - Prod step 3 (2026-11-28, fork `9d6823345`): name-format golden
+      `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` (sha256 `07557b45…2de97f`, checked by the
+      lab 2026-11-29): generation 0 `ragflow_{t}_{kb}_vision`, N ≥ 1 `ragflow_{t}_{kb}_g{N}_vision` (0..2147483647,
+      no leading zero), legacy `ragflow_{t}_vision` owned by no dataset; open: non-hex id and empty `kb_id` refusal.
+      Lab: not vendored yet. No lab consumer until prod step 4 gives `vision_index_name` a generation; the lab
+      vendors the golden and pins the Go name code against it with that step (cross-boundary golden).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
