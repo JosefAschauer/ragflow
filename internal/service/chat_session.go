@@ -1436,7 +1436,25 @@ func (s *ChatSessionService) ChatCompletions(
 					// event before building the response. This does not write
 					// through to the DAO.
 					s.compactSessionAssistant(session, result.Answer, messageID)
-					finalLegacyAnswer = s.structureAnswer(session, result.Answer, messageID, sessionID, reference)
+					// The closing frame is the final event, as Python's
+					// final_chunk = {**final_answer, "answer": visible}: it says
+					// final:true and carries the final's answer, which the
+					// pipeline already reduced to its visible part (the native
+					// final sends the same text); only when the final has none
+					// does it fall back to the visible part of the streamed text.
+					closingAnswer := result.Answer
+					if closingAnswer == "" {
+						closingAnswer = ExtractVisibleAnswer(fullAnswer.String())
+					}
+					finalLegacyAnswer = s.structureAnswer(session, closingAnswer, messageID, sessionID, reference)
+					finalLegacyAnswer["final"] = true
+					finalLegacyAnswer["prompt"] = result.Prompt
+					if result.CreatedAt != 0 {
+						finalLegacyAnswer["created_at"] = result.CreatedAt
+					}
+					if chatID != "" {
+						finalLegacyAnswer["chat_id"] = chatID
+					}
 					// The final carries the audio only it synthesized (the
 					// empty-response fallback), as the native final does; an
 					// error final carries none.
@@ -1576,7 +1594,6 @@ func (s *ChatSessionService) ChatCompletions(
 			}
 		}
 		if legacy && finalLegacyAnswer != nil && ctx.Err() == nil {
-			finalLegacyAnswer["answer"] = fullAnswer.String()
 			delete(finalLegacyAnswer, "start_to_think")
 			delete(finalLegacyAnswer, "end_to_think")
 			finalChunk := sseWrapper{Code: 0, Message: "success", Data: sanitizeJSONFloats(finalLegacyAnswer)}
