@@ -5419,6 +5419,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     matter only when glyph order differs from x-order.
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
+- **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
+  assigned 2026-11-29 on prod's request, prod design `audits/prodbug_round4_20261025/dd_parser_config_patch_20261129.md`
+  in sol r1, no code):**
+  - Where: fork writers P3, P5, P6 (RC-341's `delete_field_map`, routed through the helper), P7-P10 (RAPTOR/GraphRAG
+    setup, refactored and legacy) and P12 (`repair_parser_config_ext.py` apply/restore): each reads the row unlocked
+    and writes the whole JSON back later, so a save committed in between is lost (RC-267 v1 table row R5, step 2 §4).
+  - Fix direction (prod): `KnowledgebaseService.patch_parser_config(kb_id, mutate)`, a `FOR UPDATE` primary-key lock,
+    a pure mutator on the locked config, one write; P3 off the event loop. P1/P2 (settings route) stay with RC-267
+    step 4's bump transaction; until then the route can still overwrite a patch.
+  - Vendor: touches `knowledgebase_service.py`, `dataset_api_service.py`, `task_handler.py`, `task_executor.py` and
+    the script; lab vendors with the whole-tree update.
+  - Lab Go analogue (read 2026-11-29 for RC-183 sol r2): `internal/dao/kb.go:491`/`:505` (as cited in the RC-338
+    bullet) are now the `GetFieldMap` reader and a name lookup, not writers; `KnowledgebaseDAO.Update` is unused. The
+    whole-value writers of an existing dataset's `parser_config` are `UpdateDataset` (reads under a row lock,
+    `dataset/update.go:187`) and `UpdateMetadataConfig` (`dataset/metadata.go:112-175`, unlocked read-modify-write of
+    the whole column: the same lost-update class; RC-183 F1 planned the locked RMW, parked). Lab: open, candidate.
 - **RC-249 (fork web + lab web, pre-existing, Low, candidate: the chat stream's flush merge drops a delta's audio when a
   later event in the same flush interval carries `audio_binary: null`; found 2026-11-23 by prod's RC-242 work,
   reported by the ragflow_p1 session):**
