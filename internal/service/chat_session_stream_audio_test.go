@@ -167,7 +167,6 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 		{"<think>thinking</think>Hello world", nil},
 		{"<think>thinking</think>Hello world!", secondAudio},
 	}
-	const streamed = "<think>thinking</think>Hello world!"
 
 	for _, tc := range []struct {
 		name   string
@@ -199,21 +198,21 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 			legacy: true,
 			final:  AsyncChatResult{Answer: "Hello world!", Final: true},
 			deltas: legacyDeltas,
-			finals: []want{{streamed, nil}},
+			finals: []want{{"Hello world!", nil}},
 		},
 		{
 			name:   "legacy/final with audio",
 			legacy: true,
 			final:  AsyncChatResult{Answer: "Hello world!", AudioBinary: finalAudio, Final: true},
 			deltas: legacyDeltas,
-			finals: []want{{streamed, finalAudio}},
+			finals: []want{{"Hello world!", finalAudio}},
 		},
 		{
 			name:   "legacy/error final",
 			legacy: true,
 			final:  AsyncChatResult{Answer: "**ERROR**: boom", AudioBinary: finalAudio, Final: true},
 			deltas: legacyDeltas,
-			finals: []want{{"**ERROR**: boom", nil}, {streamed, nil}},
+			finals: []want{{"**ERROR**: boom", nil}, {"**ERROR**: boom", nil}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -232,6 +231,63 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 					label = "final"
 				}
 				assertEventAudio(t, label+" event "+string(rune('0'+i)), events[i], w.answer, w.audio)
+			}
+		})
+	}
+}
+
+// RC-282: the legacy closing frame is the final event, as Python's
+// final_chunk = {**final_answer, "answer": visible}: final:true, the final's
+// visible answer (the streamed text only when the final has none), and the
+// final's prompt, created_at and chat_id. The deltas before it stay final:false.
+func TestChatCompletionsLegacyClosingFrameIsTheFinal(t *testing.T) {
+	deltas := []AsyncChatResult{
+		{StartToThink: true},
+		{Reasoning: "thinking"},
+		{EndToThink: true, Answer: "Hello "},
+		{Answer: "world!"},
+	}
+	for _, tc := range []struct {
+		name   string
+		final  AsyncChatResult
+		answer string
+	}{
+		{
+			name:   "decorated final",
+			final:  AsyncChatResult{Answer: "Hello world! [ID:0]", Prompt: "system prompt", CreatedAt: 42, Final: true},
+			answer: "Hello world! [ID:0]",
+		},
+		{
+			name:   "final without answer",
+			final:  AsyncChatResult{Prompt: "system prompt", CreatedAt: 42, Final: true},
+			answer: "Hello world!",
+		},
+		{
+			name:   "authoritative final with reasoning",
+			final:  AsyncChatResult{Answer: "<think>agent reasoning</think>Agent answer", Prompt: "system prompt", CreatedAt: 42, AnswerIsAuthoritative: true, Final: true},
+			answer: "Agent answer",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			results := append(append([]AsyncChatResult{}, deltas...), tc.final)
+			events := runStreamAudioTurn(t, true, results...)
+			if len(events) != len(deltas)+1 {
+				t.Fatalf("got %d answer events, want %d", len(events), len(deltas)+1)
+			}
+			for i, event := range events[:len(deltas)] {
+				if event.data["final"] != false {
+					t.Fatalf("delta event %d: final = %v, want false in %s", i, event.data["final"], event.raw)
+				}
+			}
+			closing := events[len(events)-1].data
+			if closing["answer"] != tc.answer {
+				t.Fatalf("closing frame answer = %q, want %q", closing["answer"], tc.answer)
+			}
+			if closing["final"] != true {
+				t.Fatalf("closing frame final = %v, want true", closing["final"])
+			}
+			if closing["prompt"] != "system prompt" || closing["created_at"] != float64(42) || closing["chat_id"] != "dialog-1" {
+				t.Fatalf("closing frame prompt/created_at/chat_id = %v/%v/%v", closing["prompt"], closing["created_at"], closing["chat_id"])
 			}
 		})
 	}
