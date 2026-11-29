@@ -1438,13 +1438,15 @@ func (s *ChatSessionService) ChatCompletions(
 					s.compactSessionAssistant(session, result.Answer, messageID)
 					// The closing frame is the final event, as Python's
 					// final_chunk = {**final_answer, "answer": visible}: it says
-					// final:true and carries the final's visible answer, the
-					// streamed text only when the final has none.
+					// final:true and carries the final's answer, which the
+					// pipeline already reduced to its visible part (the native
+					// final sends the same text); only when the final has none
+					// does it fall back to the visible part of the streamed text.
 					closingAnswer := result.Answer
 					if closingAnswer == "" {
-						closingAnswer = fullAnswer.String()
+						closingAnswer = ExtractVisibleAnswer(fullAnswer.String())
 					}
-					finalLegacyAnswer = s.structureAnswer(session, ExtractVisibleAnswer(closingAnswer), messageID, sessionID, reference)
+					finalLegacyAnswer = s.structureAnswer(session, closingAnswer, messageID, sessionID, reference)
 					finalLegacyAnswer["final"] = true
 					finalLegacyAnswer["prompt"] = result.Prompt
 					if result.CreatedAt != 0 {
