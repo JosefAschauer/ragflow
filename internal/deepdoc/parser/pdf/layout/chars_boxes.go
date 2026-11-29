@@ -9,11 +9,15 @@ import (
 	util "ragflow/internal/deepdoc/parser/pdf/util"
 )
 
-// hasCJK reports whether s contains a CJK rune. CJK scripts do not separate
-// words with spaces, so geometric gaps between their glyphs must not become one.
-func hasCJK(s string) bool {
+// hasUnspacedScript reports whether s contains a rune of a script written
+// without word spaces, so a geometric gap next to its glyph must not become
+// one: the text-layer space rule's unspaced class (Line_Break ID, SA, CJ,
+// fork invariant 286; RC-344 adds Thai, Lao, Khmer, Myanmar), plus pdf.IsCJK,
+// which keeps Hangul (Line_Break H2/H3/JL/JV/JT, outside that class) as the
+// fork's _CJK_PATTERN guard has it.
+func hasUnspacedScript(s string) bool {
 	for _, r := range s {
-		if pdf.IsCJK(r) {
+		if pdf.IsCJK(r) || textLayerSpace.Classes.Unspaced.has(r) {
 			return true
 		}
 	}
@@ -258,9 +262,9 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 	// Recover missing spaces from geometry: many PDFs encode no space glyphs and
 	// separate words by positioning alone. For a script that separates words with
 	// spaces, a gap wider than a fraction of the mean char width is a word
-	// boundary; intra-word kerns fall well below it. CJK is excluded: it does not
-	// write inter-word spaces, so a gap between CJK glyphs is ordinary tracking,
-	// not a boundary.
+	// boundary; intra-word kerns fall well below it. A glyph of a script written
+	// without word spaces (hasUnspacedScript) is excluded on either side: a gap
+	// next to it is ordinary tracking, not a boundary.
 	var sumWidth float64
 	var nWidth int
 	for _, c := range chars {
@@ -285,7 +289,7 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 		if i > 0 && spaceGap > 0 && !suppressGap {
 			prev := chars[i-1]
 			if strings.TrimSpace(prev.Text) != "" && strings.TrimSpace(c.Text) != "" &&
-				!hasCJK(prev.Text) && !hasCJK(c.Text) &&
+				!hasUnspacedScript(prev.Text) && !hasUnspacedScript(c.Text) &&
 				c.X0-prev.X1 > spaceGap {
 				text.WriteString(" ")
 			}

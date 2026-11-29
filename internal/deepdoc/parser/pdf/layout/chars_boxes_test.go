@@ -146,6 +146,43 @@ func TestLineToTextBox(t *testing.T) {
 	})
 }
 
+// TestLineToTextBoxGapGuardByScript pins RC-344: a wide geometric gap becomes
+// a space only between glyphs of scripts written with word spaces. The guard
+// is the text-layer space rule's unspaced class (Line_Break ID, SA, CJ) plus
+// pdf.IsCJK (Hangul, outside that class, stays unspaced as before). One cell
+// per script and side.
+func TestLineToTextBoxGapGuardByScript(t *testing.T) {
+	for _, tc := range []struct {
+		name, left, right, want string
+	}{
+		{"latin", "a", "b", "a b"},
+		{"latin with diacritic", "é", "b", "é b"},
+		{"thai (SA)", "ก", "ข", "กข"},
+		{"thai mark-only glyph (SA)", "ก", "ิ", "กิ"},
+		{"lao (SA)", "ກ", "ຂ", "ກຂ"},
+		{"khmer (SA)", "ក", "ខ", "កខ"},
+		{"myanmar (SA)", "က", "ခ", "ကခ"},
+		{"han (ID)", "乙", "丙", "乙丙"},
+		{"hangul syllables (IsCJK only)", "가", "나", "가나"},
+		{"hangul jamo (IsCJK only)", "ᄀ", "ᄂ", "ᄀᄂ"},
+		{"fullwidth latin (ID)", "Ａ", "Ｂ", "ＡＢ"},
+		{"thai then latin", "ก", "A", "กA"},
+		{"latin then thai", "A", "ก", "Aก"},
+		{"hangul then latin", "가", "A", "가A"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chars := []pdf.TextChar{
+				{X0: 12, X1: 18, Top: 100, Bottom: 112, Text: tc.left},
+				// gap of 10 on 6-wide glyphs, far over the 0.25*mean threshold
+				{X0: 28, X1: 34, Top: 100, Bottom: 112, Text: tc.right},
+			}
+			if got := LineToTextBox(chars).Text; got != tc.want {
+				t.Errorf("Text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestCharsToBoxesKeepsSuperscriptInPlace pins the X-first ordering inside a
 // fuzzy Y band. GroupCharsToLines sorts by Bottom, so a raised superscript
 // arrives before the base line; without the re-order it is emitted at the
