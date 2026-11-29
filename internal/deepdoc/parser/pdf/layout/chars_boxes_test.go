@@ -166,9 +166,18 @@ func TestLineToTextBoxGapGuardByScript(t *testing.T) {
 		{"hangul syllables (IsCJK only)", "가", "나", "가나"},
 		{"hangul jamo (IsCJK only)", "ᄀ", "ᄂ", "ᄀᄂ"},
 		{"fullwidth latin (ID)", "Ａ", "Ｂ", "ＡＢ"},
+		{"emoji (ID)", "☕", "A", "☕A"},
 		{"thai then latin", "ก", "A", "กA"},
 		{"latin then thai", "A", "ก", "Aก"},
+		{"lao then latin", "ກ", "A", "ກA"},
+		{"latin then lao", "A", "ກ", "Aກ"},
+		{"khmer then latin", "ក", "A", "កA"},
+		{"latin then khmer", "A", "ក", "Aក"},
+		{"myanmar then latin", "က", "A", "ကA"},
+		{"latin then myanmar", "A", "က", "Aက"},
+		{"latin then emoji", "A", "☕", "A☕"},
 		{"hangul then latin", "가", "A", "가A"},
+		{"latin then hangul", "A", "가", "A가"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chars := []pdf.TextChar{

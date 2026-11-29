@@ -9,12 +9,13 @@ import (
 	util "ragflow/internal/deepdoc/parser/pdf/util"
 )
 
-// hasUnspacedScript reports whether s contains a rune of a script written
-// without word spaces, so a geometric gap next to its glyph must not become
-// one: the text-layer space rule's unspaced class (Line_Break ID, SA, CJ,
-// fork invariant 286; RC-344 adds Thai, Lao, Khmer, Myanmar), plus pdf.IsCJK,
-// which keeps Hangul (Line_Break H2/H3/JL/JV/JT, outside that class) as the
-// fork's _CJK_PATTERN guard has it.
+// hasUnspacedScript reports whether a geometric gap next to a glyph of s must
+// not become a space: s holds a rune of the text-layer space rule's unspaced
+// class (Line_Break ID, SA, CJ, fork invariant 286, the same runes after which
+// an encoded space is dropped; RC-344 brought in Thai, Lao, Khmer, Myanmar and
+// the ID pictographs and fullwidth forms), or a pdf.IsCJK rune. The pdf.IsCJK
+// half keeps Hangul as the fork's _CJK_PATTERN guard has it, although Korean
+// is written with word spaces (register RC-351).
 func hasUnspacedScript(s string) bool {
 	for _, r := range s {
 		if pdf.IsCJK(r) || textLayerSpace.Classes.Unspaced.has(r) {
