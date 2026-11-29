@@ -112,8 +112,8 @@ func expectSpaceMerge(t *testing.T, r spacePageResult, wantPage []string, wantTe
 	if r.merged[0].Text != wantText {
 		t.Errorf("merged text = %q, want %q", r.merged[0].Text, wantText)
 	}
-	if !slices.Equal(r.merged[0].RestoredSpaces, wantRestored) {
-		t.Errorf("RestoredSpaces = %v, want %v", r.merged[0].RestoredSpaces, wantRestored)
+	if !slices.Equal(r.merged[0].SameLineSpaces, wantRestored) {
+		t.Errorf("SameLineSpaces = %v, want %v", r.merged[0].SameLineSpaces, wantRestored)
 	}
 }
 
@@ -167,8 +167,8 @@ func TestTextLayerSpaceUncoveredRunToUncoveredRun(t *testing.T) {
 	if got := r.texts(); !slices.Equal(got, []string{"абвгде жзийкл", "x"}) {
 		t.Errorf("merged = %q, want [\"абвгде жзийкл\" \"x\"]", got)
 	}
-	if got := r.merged[0].RestoredSpaces; !slices.Equal(got, []int{len("абвгде")}) {
-		t.Errorf("RestoredSpaces = %v", got)
+	if got := r.merged[0].SameLineSpaces; !slices.Equal(got, []int{len("абвгде")}) {
+		t.Errorf("SameLineSpaces = %v", got)
 	}
 }
 
@@ -229,10 +229,11 @@ func TestTextLayerSpaceOCRFilledNeighbour(t *testing.T) {
 
 // P24: wiring through processPageBoxes → TextMerge → FinalReadingOrderMerge →
 // Dehyphenate on page index 1: the restored space after a same-line hyphen
-// is not rejoined as a line break.
+// is not rejoined as a line break. SameLineSpaces also holds the encoded
+// same-line space inside "and post-" (offset 8, RC-343).
 func TestTextLayerSpaceWiringDehyphenate(t *testing.T) {
 	r := runSpacePage(t, 1, []spaceDetect{onLine(9, 30), onLine(33, 79)}, "",
 		spaceWord("pre-", 10, 5), []pdf.TextChar{spaceGlyph(" ", 30, 33)}, spaceWord("and", 33, 5),
 		[]pdf.TextChar{spaceGlyph(" ", 48, 51)}, spaceWord("post-", 51, 5))
-	expectSpaceMerge(t, r, []string{"pre-", "and post-"}, "pre- and post-", []int{4})
+	expectSpaceMerge(t, r, []string{"pre-", "and post-"}, "pre- and post-", []int{4, 8})
 }

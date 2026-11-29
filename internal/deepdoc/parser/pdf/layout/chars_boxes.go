@@ -284,14 +284,26 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 	// test of the next glyph, so geometry cannot put it back. A whitespace
 	// glyph before any content, and every other whitespace glyph, is appended
 	// as it is.
+	//
+	// SameLineSpaces (RC-343): the offset of every ' ' or '\t' byte written
+	// after content (a geometric space or a whitespace glyph) is held pending
+	// and recorded only when the next content glyph is on one line with the
+	// content glyph before it (sameLineGlyphs). A Y-first run of a multi-line
+	// detect box (buildTextBoxes) can put such a space at a line break; that
+	// one is not recorded, so Dehyphenate still rejoins a hyphen before it.
 	var text strings.Builder
 	hasContent, suppressGap := false, false
+	var lastContent pdf.TextChar
+	var pending []int
 	for i, c := range chars {
 		if i > 0 && spaceGap > 0 && !suppressGap {
 			prev := chars[i-1]
 			if strings.TrimSpace(prev.Text) != "" && strings.TrimSpace(c.Text) != "" &&
 				!hasUnspacedScript(prev.Text) && !hasUnspacedScript(c.Text) &&
 				c.X0-prev.X1 > spaceGap {
+				if hasContent {
+					pending = append(pending, text.Len())
+				}
 				text.WriteString(" ")
 			}
 		}
@@ -300,12 +312,25 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 		box.X1 = math.Max(box.X1, c.X1)
 		box.Top = math.Min(box.Top, c.Top)
 		box.Bottom = math.Max(box.Bottom, c.Bottom)
+		content := hasTextLayerContent(c.Text)
 		if c.Text == " " && hasContent && !KeepsTextLayerSpace(text.String()) {
 			suppressGap = true
 		} else {
+			if hasContent && !content {
+				for j := 0; j < len(c.Text); j++ {
+					if c.Text[j] == ' ' || c.Text[j] == '\t' {
+						pending = append(pending, text.Len()+j)
+					}
+				}
+			}
 			text.WriteString(c.Text)
 		}
-		if hasTextLayerContent(c.Text) {
+		if content {
+			if hasContent && len(pending) > 0 && sameLineGlyphs(lastContent, c) {
+				box.SameLineSpaces = append(box.SameLineSpaces, pending...)
+			}
+			pending = pending[:0]
+			lastContent = c
 			if !hasContent {
 				box.TextX0, box.TextX1 = c.X0, c.X1
 				hasContent = true
@@ -322,6 +347,20 @@ func LineToTextBox(chars []pdf.TextChar) pdf.TextBox {
 	}
 	box.Text = text.String()
 	return box
+}
+
+// sameLineGlyphs reports whether glyphs a and b sit on one physical line:
+// their vertical overlap is positive and at least half the smaller glyph
+// height. A glyph with no height or non-finite geometry gives no evidence.
+func sameLineGlyphs(a, b pdf.TextChar) bool {
+	for _, v := range [...]float64{a.Top, a.Bottom, b.Top, b.Bottom} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	h := math.Min(a.Bottom-a.Top, b.Bottom-b.Top)
+	ov := math.Min(a.Bottom, b.Bottom) - math.Max(a.Top, b.Top)
+	return h > 0 && ov > 0 && ov >= 0.5*h
 }
 
 // hasTextLayerContent reports whether s holds a character that is not

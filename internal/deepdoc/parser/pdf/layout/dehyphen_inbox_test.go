@@ -6,11 +6,11 @@ import (
 	pdf "ragflow/internal/deepdoc/parser/pdf/type"
 )
 
-// TestDehyphenateInBoxWithoutRestoredSpaces pins the in-box cleaning of a box
+// TestDehyphenateInBoxWithoutSameLineSpaces pins the in-box cleaning of a box
 // with no merge-restored space: the garbage pass runs first, the line-break
 // hyphen pass runs on its result. The expected values are the outputs before
-// RestoredSpaces existed.
-func TestDehyphenateInBoxWithoutRestoredSpaces(t *testing.T) {
+// SameLineSpaces existed.
+func TestDehyphenateInBoxWithoutSameLineSpaces(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"re- covery", "recovery"},
 		{"re- \ufffdcovery", "recovery"},
