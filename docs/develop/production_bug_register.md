@@ -5211,6 +5211,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     id). A streaming row scrolled out of view likewise remounts without a player (fork the same). Fix with the
     player-readiness design (a pending feed retried once the player and `sourceopen` are ready, without replaying a
     fed flush). Lab: open, candidate.
+  - Lab **FIXED and DEPLOYED 2026-11-29 10:11Z** (merge `da41bb363`, web `dist-da41bb363`, rollback
+    `dist-9bb7ae214`; record `audits/rc292_player_readiness_20261129/`, rebase prompt L94): `useSpeech` queues a flush
+    with an id until the player's `init()` resolved and drains it as one feed; a module-level record of fed ids lets
+    a remount feed an unplayed flush only while the row is streaming (`MessageItem` `loading`) and skip a played one;
+    the unmounting player is destroyed; both drivers draw ids from one sequence. Scope: the lab's id-bearing drivers
+    (`run-stream.ts`, the legacy SSE hook); the fork side (agent driver, `next-message-item`) is prod's, and the lab
+    design is the shape to mirror. Residuals (design §5): library `destroy()` leaves its append cache on an opened
+    player; a fresh row whose first commit already carries the stream end does not play its final flush (as before);
+    AudioContext decode order. Pre-existing, not fixed: a `read()` rejection in read-aloud is unhandled.
 - **RC-293 (fork, pre-existing, Low, candidate: chunk feedback's 0-100 clamp makes a thumb flip non-invertible; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: the chunk feedback service clamp (see RC-131). Prod reach none (`CHUNK_FEEDBACK_ENABLED` unset).
   - Production status: open, candidate. Lab: not checked.

@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-29: RC-292 deployed (web `dist-da41bb363`)
+
+Record `audits/rc292_player_readiness_20261129/` (design v3: sol r1 REVISE, r2 SHIP WITH FIXES; code r1 SHIP WITH
+FIXES, r2 SHIP; deploy), rebase prompt L94 (L93 updated). Merge `da41bb363`.
+
+- `useSpeech` feeds a flush once the player is ready (one concatenated drain), a remount feeds an unplayed flush only
+  while streaming, an unmount destroys the player; one audio flush id sequence for both drivers.
+- Gates: full Jest on the final web tree 237/237 suites, 1873 tests; 13/13 mutants killed; oxfmt/oxlint clean;
+  tsc 61 = baseline.
+- Deploy: `current` → `dist-da41bb363` (rollback `dist-9bb7ae214`); `ragflow-go-web-web-1` recreated 10:11Z; served
+  index and entry = build, the hook chunk carries the new `destroy()` call; API proxy 200; nginx without errors.
+- Not exercised: a TTS model (none configured in the lab) or a browser playback run. Go binary and sidecar unchanged.
+- Registered: RC-346 (prod's D-D), RC-347 (no-`MediaSource` fallback unreachable). RC-183 parked by the operator.
+
 ## 2026-11-28: RC-329 + RC-285 deployed (Go `0d929eb4`)
 
 Record `audits/rc329_rc285_space_20261128/` (design v3, sol design r1/r2, code r1 SHIP WITH FIXES with disposition,

@@ -1,0 +1,781 @@
+npm notice run npx
+npm notice run 'vite' build --mode production --outDir /home/jo/rf/ragflow-go-lab/web/dist-da41bb363 --emptyOutDir
+vite v7.3.7 building client environment for production...
+transforming...
+
+ WARN 
+
+
+ WARN  warn - As of Tailwind CSS v3.3, the @tailwindcss/line-clamp plugin is now included by default.
+
+
+ WARN  warn - Remove it from the plugins array in your configuration to eliminate this warning.
+
+✓ 13909 modules transformed.
+
+ WARN  ../../ragflow-go-lab/web/deps-dd5208c0/node_modules/pdfjs-dist/legacy/build/pdf.js (5974:23): Use of eval in "../../ragflow-go-lab/web/deps-dd5208c0/node_modules/pdfjs-dist/legacy/build/pdf.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+rendering chunks...
+computing gzip size...
+../../ragflow-go-lab/web/dist-da41bb363/index.html                                                                  3.70 kB │ gzip:   0.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/json-CEfccWsg.svg                                                4.29 kB │ gzip:   1.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Size3-Regular-CTq5MqoE.woff                               4.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/skill-space-B0wz6aPF.svg                                         4.58 kB │ gzip:   1.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/rss-3LDRhcKW.svg                                                 4.85 kB │ gzip:   2.04 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Size4-Regular-Dl5lxZxV.woff2                             4.93 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Size2-Regular-Dy4dx90m.woff2                             5.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/synology_chat-B2xnSddX.svg                                       5.25 kB │ gzip:   2.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Size1-Regular-mCD8mA8B.woff2                             5.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/css-tyQiVqf7.svg                                                 5.53 kB │ gzip:   2.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/exa-o-Vw0GdF.png                                                 5.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/pubmed-BV2NnVXC.svg                                              5.62 kB │ gzip:   2.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/empiriolabs-DbwuLANq.svg                                         5.66 kB │ gzip:   4.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/crawler-FwX8BUFP.svg                                             5.74 kB │ gzip:   2.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Size4-Regular-BF-4gkZK.woff                               5.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/search1api-tgilOc7C.png                                          6.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Size2-Regular-oD1tc_U0.woff                               6.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/somark-T3TEfVsE.svg                                              6.25 kB │ gzip:   3.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/bing-Bj-9Pm5w.svg                                                6.43 kB │ gzip:   2.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Size1-Regular-C195tn64.woff                               6.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/no-search-data-bri-BhIT_j__.svg                                  6.62 kB │ gzip:   1.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2                       6.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2                          6.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/no-search-data-dark-C9Kmu1pa.svg                                 7.54 kB │ gzip:   1.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Size3-Regular-DgpXs0kz.ttf                                 7.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Caligraphic-Regular-CTRA-rTL.woff                         7.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Caligraphic-Bold-BEiXGLvX.woff                            7.72 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/obscurify-DvjMwzuN.svg                                           7.86 kB │ gzip:   3.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/linkup-CSkTpz7S.png                                              8.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/duck-CgGwXW1Z.svg                                                8.69 kB │ gzip:   3.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/serply-EXJIYlyD.png                                              9.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Script-Regular-D3wIWfF6.woff2                            9.64 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/daoxe-D1T-TP0z.svg                                              10.25 kB │ gzip:   7.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2                        10.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Size4-Regular-DWFBv043.ttf                                10.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/worldrouter-DMCyZ4k6.svg                                        10.39 kB │ gzip:   4.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Script-Regular-D5yQViql.woff                             10.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/paddleocr-C__yFIfK.svg                                          10.63 kB │ gzip:   4.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Fraktur-Regular-CTYiF6lA.woff2                          11.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Fraktur-Bold-CL6g_b3V.woff2                             11.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Size2-Regular-B7gKUWhC.ttf                                11.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_SansSerif-Italic-C3H0VqGB.woff2                         12.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_SansSerif-Bold-D1sUS0GD.woff2                           12.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Size1-Regular-Dbsnue_I.ttf                                12.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_SansSerif-Regular-CS6fqUqJ.woff                          12.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Caligraphic-Regular-wX97UBjC.ttf                          12.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf                             12.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/new-api-DdDo-OUB.svg                                            12.71 kB │ gzip:   9.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Fraktur-Regular-Dxdc4cR9.woff                            13.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Fraktur-Bold-BsDP51OF.woff                               13.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Typewriter-Regular-CO6r4hn1.woff2                       13.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_SansSerif-Italic-DN2j7dab.woff                           14.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/langfuse-VsUws2FT.svg                                           14.24 kB │ gzip:   5.65 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/apiroute-Diwez5VS.svg                                           14.37 kB │ gzip:  10.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_SansSerif-Bold-DbIhKOiC.woff                             14.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Typewriter-Regular-C0xS9mPB.woff                         16.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2                          16.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Math-Italic-t53AETM-.woff2                              16.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Script-Regular-C5JkGWo-.ttf                               16.65 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2                          16.78 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Main-Italic-NWA7e6Wa.woff2                              16.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Math-BoldItalic-iY-2wyZ7.woff                            18.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Math-Italic-DA0__PXp.woff                                18.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/chunk-empty-DrYNULeh.svg                                        19.21 kB │ gzip:   6.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Main-BoldItalic-SpSLRI95.woff                            19.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_SansSerif-Regular-BNo7hRIc.ttf                            19.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Fraktur-Regular-CB_wures.ttf                              19.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Fraktur-Bold-BdnERNNW.ttf                                 19.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Main-Italic-BMLOBm91.woff                                19.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/synthorai-CKszIoPI.svg                                          20.42 kB │ gzip:   1.96 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf                             22.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/wally-j9GXvIuS.svg                                              23.72 kB │ gzip:   3.71 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_SansSerif-Bold-CFMepnvq.ttf                               24.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Main-Bold-Cx986IdX.woff2                                25.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_Main-Regular-B22Nviop.woff2                             26.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf                           27.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/KaTeX_AMS-Regular-BQhdFMY1.woff2                              28.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Main-Bold-Jm3AIy58.woff                                  29.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/assistant-BcWJWN5S.svg                                          30.21 kB │ gzip:  21.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_Main-Regular-Dr94JaBh.woff                               30.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Math-BoldItalic-B3XSjfu4.ttf                              31.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Math-Italic-flOr_0UB.ttf                                  31.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/jsoneditor-icons-CIlYC0TY.svg                                   31.48 kB │ gzip:   5.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/wencai-dsbJvNYr.svg                                             32.54 kB │ gzip:  24.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Main-BoldItalic-DzxPMmG6.ttf                              32.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff/KaTeX_AMS-Regular-DMm9YOAa.woff                                33.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Main-Italic-3WenGoN9.ttf                                  33.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/querit-CCUgSlHC.png                                             49.63 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Main-Bold-waoOVXN0.ttf                                    51.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_Main-Regular-ypZvNtVU.ttf                                 53.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/ttf/KaTeX_AMS-Regular-DRggAlZN.ttf                                  63.63 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/local-ai-DsEzuJPz.svg                                           74.48 kB │ gzip:  55.69 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/png/banner-BrLh8nXY.png                                             89.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Regular-C0mmbI_t.woff2                          105.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Thin-DMFvXDOM.woff2                             106.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/svg/google-C4L-eOGg.svg                                            106.28 kB │ gzip:  79.65 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Thin-B4o5siQk.woff2                                    106.62 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Black-DM1fLmGj.woff2                            107.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Regular-B0QUfDW0.woff2                                 108.49 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Black-COIgjx2i.woff2                                   108.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-ExtraLight-CkrcZ2OC.woff2                       109.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Light-DB1R7qf0.woff2                            109.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Light-MWFfSqj5.woff2                                   109.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Medium-BRBaQVhl.woff2                           110.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-ExtraLight-DDkcCnmI.woff2                              110.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Bold-CXJyJlfA.woff2                             110.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-SemiBold-J6ePsRbj.woff2                         110.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-ExtraBold-DsWMgBJM.woff2                        110.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Bold-CytjP_7U.woff2                                    111.04 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-ExtraBold-BN24N3BS.woff2                               111.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Medium-B0NFony0.woff2                                  111.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-SemiBold-_JLwM7Yv.woff2                                111.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-ThinItalic-DGH5DzcO.woff2                       113.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-Italic-Ceakq4P4.woff2                           113.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-ThinItalic-vq4GfdE-.woff2                              113.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-BlackItalic-By2MBdM0.woff2                      114.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-Italic-B_ozvy2G.woff2                                  114.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-BlackItalic-DXjXe-56.woff2                             115.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-ExtraLightItalic-Bmm15xK5.woff2                        116.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-LightItalic-B-7nr8NF.woff2                             116.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-LightItalic-Dg222hFV.woff2                      116.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-ExtraLightItalic-COzNG34r.woff2                 117.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-SemiBoldItalic-Hwqo_RGe.woff2                   117.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-BoldItalic-DPW1ZV9q.woff2                       117.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-MediumItalic-Bn1fyIYu.woff2                     117.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterDisplay-ExtraBoldItalic-Duz3ksk9.woff2                  117.72 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-SemiBoldItalic-C4gNvuGw.woff2                          118.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-MediumItalic-DOveuiCA.woff2                            118.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-BoldItalic-B0T-BnK6.woff2                              118.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/Inter-ExtraBoldItalic-Elp9ETkg.woff2                         118.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterVariable-CWi-zmRD.woff2                                 345.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/woff2/InterVariable-Italic-d6KXgdvN.woff2                          380.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-C-ZzRepb.css                                               0.06 kB │ gzip:   0.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-t7MDZj6s.css                                               0.08 kB │ gzip:   0.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-KGSaUCSN.css                                               0.14 kB │ gzip:   0.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/manage-modal-BOa0EW1w.css                                        0.34 kB │ gzip:   0.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/use-loading-pause-pJD_A9j4.css                                   0.48 kB │ gzip:   0.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-m5L5sMku.css                                               0.77 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-DuAZqMfM.css                                               0.78 kB │ gzip:   0.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/bg-BaoxuttC.css                                                  1.10 kB │ gzip:   0.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-WkknGea0.css                                               1.36 kB │ gzip:   0.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-BDGJ7vTG.css                                               1.39 kB │ gzip:   0.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/searching-CEoE415s.css                                           1.40 kB │ gzip:   0.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-CyRN6_Y9.css                                               1.88 kB │ gzip:   0.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/react-pdf-highlighter-BVB2ADFS.css                               2.23 kB │ gzip:   0.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/react18-json-view-DQBsvuMZ.css                                   2.58 kB │ gzip:   0.79 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/react-photo-view-BD8MpcyB.css                                    2.74 kB │ gzip:   0.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-B8ndT-EQ.css                                               3.24 kB │ gzip:   0.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-DSYTN7po.css                                               4.85 kB │ gzip:   1.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-CwzT1dFQ.css                                               5.16 kB │ gzip:   0.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/use-message-references-BQEr6qoc.css                              7.21 kB │ gzip:   1.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-Cvm-gsES.css                                               7.83 kB │ gzip:   2.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/markdown-editor-BZs8BqxQ.css                                    11.63 kB │ gzip:   2.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/@xyflow-BZV40eAE.css                                            15.85 kB │ gzip:   2.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/pdfjs-dist-Cp_79s8b.css                                         20.48 kB │ gzip:   6.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/@uiw-DbXCvUIJ.css                                               26.61 kB │ gzip:   4.69 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/katex-Cr93ddMi.css                                              29.53 kB │ gzip:   8.05 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/jsoneditor-DQg9ICo1.css                                         33.24 kB │ gzip:   6.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/assets/css/index-rpVo40wY.css                                             194.85 kB │ gzip:  30.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cookie-l0sNRNKZ.js                                                 0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/delaunator-l0sNRNKZ.js                                             0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/detect-node-es-l0sNRNKZ.js                                         0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dom-helpers-l0sNRNKZ.js                                            0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fecha-l0sNRNKZ.js                                                  0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/intersection-observer-l0sNRNKZ.js                                  0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/js-cookie-l0sNRNKZ.js                                              0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-tagfilter-l0sNRNKZ.js                      0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-encode-l0sNRNKZ.js                                  0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-fast-compare-l0sNRNKZ.js                                     0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/robust-predicates-l0sNRNKZ.js                                      0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/screenfull-l0sNRNKZ.js                                             0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/set-cookie-parser-l0sNRNKZ.js                                      0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/svg-path-parser-l0sNRNKZ.js                                        0.00 kB │ gzip:   0.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-permission-DQMmRjls.js                                         0.04 kB │ gzip:   0.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bail-gCPcOVbC.js                                                   0.04 kB │ gzip:   0.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/devlop-Cl3hj7Sz.js                                                 0.05 kB │ gzip:   0.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constants-CfA5lqgQ.js                                              0.06 kB │ gzip:   0.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-transition-group-CK6RE19p.js                                 0.06 kB │ gzip:   0.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/es-object-atoms-CyiuHMUS.js                                        0.06 kB │ gzip:   0.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tiny-invariant-BM5KeS_Z.js                                         0.07 kB │ gzip:   0.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/isomorphic-fetch-CoSiLcnf.js                                       0.07 kB │ gzip:   0.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/enterprise-feature-CA0cAaF0.js                                     0.08 kB │ gzip:   0.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/is-decimal-kA_GYot8.js                                             0.10 kB │ gzip:   0.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/get-nonce-BYiZHLe3.js                                              0.10 kB │ gzip:   0.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/collapsible-A-G1oDOk.js                                            0.11 kB │ gzip:   0.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/is-alphabetical-CIUbNb5O.js                                        0.11 kB │ gzip:   0.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-breaks-CCHQoWDw.js                                          0.11 kB │ gzip:   0.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-sanitize-eE1kNuwr.js                                        0.11 kB │ gzip:   0.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-normalize-identifier-CzKtq1sx.js                    0.12 kB │ gzip:   0.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/is-hexadecimal-DuokPCr2.js                                         0.12 kB │ gzip:   0.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-dev-utils-DeAx-IAg.js                                        0.12 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/accessor-fn-B-_oJ34M.js                                            0.13 kB │ gzip:   0.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/is-alphanumerical-B6wng7mb.js                                      0.14 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/es-define-property-F0aoeP8o.js                                     0.14 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/space-separated-tokens-DO9R2H4G.js                                 0.14 kB │ gzip:   0.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-newline-to-break-BwXbJfmu.js                            0.15 kB │ gzip:   0.15 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-classify-character-kPHsAyyr.js                      0.15 kB │ gzip:   0.15 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-resolve-all-U8fstr8o.js                             0.15 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-has-property-O5vA2YSL.js                                 0.15 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-whitespace-DlJMGLAz.js                                   0.15 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/boolbase-Dozf3dg5.js                                               0.16 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constant-b4g4-32L.js                                               0.16 kB │ gzip:   0.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-heading-rank-aoaNFAIO.js                                 0.17 kB │ gzip:   0.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/html-void-elements-Co0z0ClG.js                                     0.18 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/decode-named-character-reference-C-EXV6yX.js                       0.18 kB │ gzip:   0.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/gopd-BudZp56J.js                                                   0.18 kB │ gzip:   0.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ccount-D181NsKZ.js                                                 0.19 kB │ gzip:   0.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hasown-DDRZFPNQ.js                                                 0.19 kB │ gzip:   0.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/estree-util-is-identifier-name-0h9-8Xae.js                         0.19 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/list-deletion-Bahx9BHC.js                                          0.20 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/void-elements-DmWcTkZ2.js                                          0.21 kB │ gzip:   0.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-from-html-isomorphic--CV7WcQp.js                         0.21 kB │ gzip:   0.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-decode-numeric-character-reference-DA7xEauU.js      0.21 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-set-graph-GOft3T6y.js                                          0.21 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/longest-streak-2qYzcRvv.js                                         0.22 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dom-util-vMDXzjVP.js                                               0.22 kB │ gzip:   0.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/is-plain-obj-DeEdtHJQ.js                                           0.22 kB │ gzip:   0.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/xtend-Bx3ujlEJ.js                                                  0.23 kB │ gzip:   0.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/classcat-Dkggfwne.js                                               0.23 kB │ gzip:   0.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/css-support-CxEI8QK4.js                                            0.23 kB │ gzip:   0.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-to-string-C8D5Qmjx.js                                    0.25 kB │ gzip:   0.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/web-namespaces-bsVAaBS1.js                                         0.25 kB │ gzip:   0.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-clear-selection-on-page-change-TQHaBIvN.js                     0.25 kB │ gzip:   0.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/compilation-klH3zxz8.js                                            0.26 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/direction-Fgfps-4l.js                                              0.26 kB │ gzip:   0.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-factory-space-BSx_QF7t.js                                0.27 kB │ gzip:   0.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/list-filter-util-B0fXB70N.js                                       0.27 kB │ gzip:   0.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-visit-B8kpuXze.js                                       0.28 kB │ gzip:   0.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-phrasing-Bu1DMNL2.js                                    0.28 kB │ gzip:   0.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/character-reference-invalid-5l-oJQ6R.js                            0.29 kB │ gzip:   0.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/zwitch-SYkMgdDi.js                                                 0.30 kB │ gzip:   0.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/compilation-template-util-YMCfz1h0.js                              0.30 kB │ gzip:   0.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/page-header-eEp1UBLq.js                                            0.31 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/call-bound-CqqvjkCH.js                                             0.31 kB │ gzip:   0.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-stringify-position-CvSG9YTx.js                          0.32 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/html-url-attributes-BA_i5Yxb.js                                    0.32 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-chunked-3k3e5hER.js                                 0.33 kB │ gzip:   0.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-factory-whitespace-Qe1teigh.js                           0.33 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/comma-separated-tokens-f0Pmd_FW.js                                 0.34 kB │ gzip:   0.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-parse-selector-j38Qpric.js                               0.37 kB │ gzip:   0.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-position-CVUg9P9R.js                                    0.37 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/clsx-BeLtu-UY.js                                                   0.37 kB │ gzip:   0.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-gfm-ByTeQ-YQ.js                                             0.38 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-math-NbeSmila.js                                            0.38 kB │ gzip:   0.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/context-D12YgUGu.js                                                0.38 kB │ gzip:   0.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/es-errors-DTEWvbA_.js                                              0.39 kB │ gzip:   0.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fault-B9NM2TdK.js                                                  0.39 kB │ gzip:   0.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/form-container-Cc11jjsc.js                                         0.39 kB │ gzip:   0.28 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-slug-80yhI6cO.js                                            0.40 kB │ gzip:   0.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-decode-string-DnyHiccs.js                           0.43 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/trim-lines-C03Dth7Y.js                                             0.43 kB │ gzip:   0.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-ignore-CPoHhEk8.js                                          0.43 kB │ gzip:   0.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/attr-accept-BayDdHqs.js                                            0.45 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-find-after-DC3iJzYV.js                                  0.45 kB │ gzip:   0.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/toggle-selection-CKa2ZqsB.js                                       0.45 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-CGN5mo4W.js                                         0.45 kB │ gzip:   0.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-combine-extensions-DQ8C0oVl.js                      0.46 kB │ gzip:   0.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-rewrite-C8IJY1Os.js                                         0.47 kB │ gzip:   0.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dunder-proto-B4fBtpmv.js                                           0.48 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/shared-badge-xHjNYAUF.js                                           0.48 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-XtnrIF9f.js                                0.48 kB │ gzip:   0.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-to-string-Ck87fAyN.js                                   0.49 kB │ gzip:   0.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/parse-numeric-range-Ttd3ch7H.js                                    0.49 kB │ gzip:   0.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-fetch-data-wKA6VaVE.js                                         0.49 kB │ gzip:   0.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/style-to-object-BQtMOu5m.js                                        0.50 kB │ gzip:   0.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-row-selection-DGDL-vKM.js                                      0.50 kB │ gzip:   0.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/math-intrinsics-pM-JTNwN.js                                        0.51 kB │ gzip:   0.28 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-filter-CTHpVWU-.js                                      0.52 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/get-proto-UZ2Dsh0U.js                                              0.52 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-character-pNPn7wjp.js                               0.52 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/top-n-item-BJX2kF80.js                                             0.52 kB │ gzip:   0.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-raw-DtJXYnRN.js                                             0.55 kB │ gzip:   0.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-html-tag-name-DbKNfynz.js                           0.55 kB │ gzip:   0.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/simple-swizzle-BBrJakSt.js                                         0.55 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constants-D4Wt3c5p.js                                              0.55 kB │ gzip:   0.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-symbol-maps-CiH9C95V.js                                        0.56 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/knowledge-base-context-tUR8ALia.js                                 0.57 kB │ gzip:   0.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/call-bind-apply-helpers-BLJ8ANo7.js                                0.57 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-sanitize-uri-BuPr_CK3.js                            0.57 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/date-CMSsMfgl.js                                                   0.61 kB │ gzip:   0.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-COEcGC3U.js                                                  0.62 kB │ gzip:   0.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/card-container-mUAdIbJA.js                                         0.63 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/embla-carousel-react-DarNXJHG.js                                   0.63 kB │ gzip:   0.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/internmap-B8oPgqVZ.js                                              0.64 kB │ gzip:   0.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constant-BcMMoGVt.js                                               0.66 kB │ gzip:   0.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-callback-ref-C_7-iPNH.js                                       0.67 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/classnames-B8tYMegz.js                                             0.67 kB │ gzip:   0.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/side-channel-D6y6mEWA.js                                           0.68 kB │ gzip:   0.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-parse-B4EGmtx2.js                                           0.68 kB │ gzip:   0.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/vfile-location-7nBZzz4A.js                                         0.69 kB │ gzip:   0.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/embla-carousel-reactive-utils-P2_yCQ-B.js                          0.72 kB │ gzip:   0.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-factory-label-BYB7_Fqd.js                                0.72 kB │ gzip:   0.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/utils-CI7HhiLX.js                                                  0.73 kB │ gzip:   0.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-factory-title-Q4xd3JU1.js                                0.73 kB │ gzip:   0.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bcp-47-match-CYG1hUv4.js                                           0.74 kB │ gzip:   0.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/side-channel-map-BuoDyXy_.js                                       0.74 kB │ gzip:   0.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fast-deep-equal-BAFRue17.js                                        0.75 kB │ gzip:   0.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/d-DWonF8Ri.js                                                      0.75 kB │ gzip:   0.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-is-element-Djts9Lmg.js                                   0.76 kB │ gzip:   0.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-style-singleton-DfaMDdAo.js                                  0.76 kB │ gzip:   0.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-is-C5Jwnfs7.js                                          0.77 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ts-dedent-CXZ4_2mJ.js                                              0.77 kB │ gzip:   0.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-rehype-oWJv6Jzo.js                                          0.78 kB │ gzip:   0.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/trough-zzWXwSIo.js                                                 0.78 kB │ gzip:   0.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/side-channel-list-DGt_qr4P.js                                      0.78 kB │ gzip:   0.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-handle-filter-submit-CidA6udf.js                               0.81 kB │ gzip:   0.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-string-replace-DpPrRJxq.js                                   0.81 kB │ gzip:   0.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/uuid-P-OY1HC2.js                                                   0.82 kB │ gzip:   0.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-stale-dataset-validation-KMYYCudm.js                           0.82 kB │ gzip:   0.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/parameter-dialog-BIvfuQo8.js                                       0.83 kB │ gzip:   0.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/victory-vendor-3LsOVoMb.js                                         0.83 kB │ gzip:   0.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/type-Cg0JHgJ0.js                                                   0.85 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/character-entities-legacy-BpoLgcEt.js                              0.85 kB │ gzip:   0.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/spotlight-BhAGVXVY.js                                              0.86 kB │ gzip:   0.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/form-CEaGsbO0.js                                                   0.88 kB │ gzip:   0.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/style-to-js-DstdBNf5.js                                            0.88 kB │ gzip:   0.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/skeleton-card-DoW9ebjF.js                                          0.90 kB │ gzip:   0.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/prop-types--SxaH5GA.js                                             0.91 kB │ gzip:   0.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unist-util-visit-parents-BOqXQeqN.js                               0.91 kB │ gzip:   0.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-D-qVEbWY.js                                                  0.92 kB │ gzip:   0.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-memory-setting-KyPH3KcF.js                                     0.92 kB │ gzip:   0.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/file-manager-service-CHM5K1lV.js                                   0.92 kB │ gzip:   0.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/nth-check-B03Q_GZD.js                                              0.96 kB │ gzip:   0.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-task-list-item-DVsRkNya.js                 0.97 kB │ gzip:   0.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/memory-service-D7mvW3jh.js                                         1.01 kB │ gzip:   0.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/function-bind-DrnB-baK.js                                          1.02 kB │ gzip:   0.49 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/top-select-BYms5KP2.js                                             1.02 kB │ gzip:   0.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-factory-destination-CoON6DSP.js                          1.03 kB │ gzip:   0.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-strikethrough-Dr3Az_nC.js                           1.03 kB │ gzip:   0.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/side-channel-weakmap-D4pgTJ5o.js                                   1.05 kB │ gzip:   0.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-kapsule-BudNtEpw.js                                          1.05 kB │ gzip:   0.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DbP0pAos.js                                                  1.06 kB │ gzip:   0.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constants-F0-hKrXY.js                                              1.08 kB │ gzip:   0.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/label-uktFZ-R0.js                                                  1.09 kB │ gzip:   0.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/has-symbols-CRskrF1U.js                                            1.09 kB │ gzip:   0.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/separator-DqwEZSnV.js                                              1.09 kB │ gzip:   0.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/root-layout-Cclxv9tY.js                                            1.10 kB │ gzip:   0.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/eventsource-parser-Cq35dZ0N.js                                     1.12 kB │ gzip:   0.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/format-D1yhUpzL.js                                                 1.13 kB │ gzip:   0.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/spin-BNzfLFNZ.js                                                   1.18 kB │ gzip:   0.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/table-skeleton-DarMeUbD.js                                         1.19 kB │ gzip:   0.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-update-fork-knowledge-C9uSYg8o.js                              1.21 kB │ gzip:   0.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/extend-jhKcJ_O5.js                                                 1.24 kB │ gzip:   0.63 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-sidecar-DIruQGIh.js                                            1.24 kB │ gzip:   0.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/json-schema-traverse-BHxOLD4P.js                                   1.27 kB │ gzip:   0.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/password-input-D2gYi32s.js                                         1.28 kB │ gzip:   0.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-embed-dialog-KTnHqv9P.js                                  1.30 kB │ gzip:   0.64 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/class-variance-authority-UGtKN88q.js                               1.32 kB │ gzip:   0.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-loading-pause-CDTbk5Wg.js                                      1.32 kB │ gzip:   0.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/aria-hidden-B0YqPW3N.js                                            1.33 kB │ gzip:   0.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/progress-CIrkW8w0.js                                               1.33 kB │ gzip:   0.69 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/next-themes-CjB11ltL.js                                            1.41 kB │ gzip:   0.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/switch-form-field-DjgL-Ke1.js                                      1.41 kB │ gzip:   0.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/more-button-BHxAoXf8.js                                            1.42 kB │ gzip:   0.72 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/badge-C8VfBndb.js                                                  1.45 kB │ gzip:   0.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CSj1hE48.js                                                  1.45 kB │ gzip:   0.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-find-and-replace-C3m2c7IZ.js                            1.46 kB │ gzip:   0.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/constants-D4_QifBQ.js                                              1.50 kB │ gzip:   0.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/skeleton-CXZKdDDG.js                                               1.51 kB │ gzip:   0.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/file-status-badge-DhoeJd8S.js                                      1.52 kB │ gzip:   0.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/copy-to-clipboard-Bl8vDrTR.js                                      1.53 kB │ gzip:   0.78 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/simple-history-util-CtmMM-F6.js                                    1.56 kB │ gzip:   0.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hover-card-wZOAFviz.js                                             1.57 kB │ gzip:   0.81 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-_2Dx2vF-.js                                                  1.58 kB │ gzip:   0.64 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/inline-style-parser-D8_Zmyug.js                                    1.59 kB │ gzip:   0.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/divider-BJOlt00q.js                                                1.59 kB │ gzip:   0.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@hookform-wf0oFYVP.js                                              1.61 kB │ gzip:   0.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-login-request-Ctb8zQSN.js                                      1.62 kB │ gzip:   0.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/markdown-table-qiBROtQo.js                                         1.62 kB │ gzip:   0.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-task-list-item-nhMGAuiQ.js                          1.64 kB │ gzip:   0.81 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-cache-chat-log-DCTYTw6Y.js                                     1.68 kB │ gzip:   0.79 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/event-emitter-8lu30M7Y.js                                          1.69 kB │ gzip:   0.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-katex-jKsHA9JW.js                                           1.70 kB │ gzip:   0.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/embedding-select-DgCsZDgx.js                                       1.71 kB │ gzip:   0.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/es5-ext-BG6iCdsO.js                                                1.72 kB │ gzip:   0.81 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/lodash.debounce-gNAP8TIq.js                                        1.74 kB │ gzip:   0.87 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/vfile-message-C6hwY52p.js                                          1.75 kB │ gzip:   0.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-strikethrough-nxJWcXv1.js                  1.78 kB │ gzip:   0.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DLob4tqa.js                                                  1.79 kB │ gzip:   0.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-sync-external-store-s1jzgOYG.js                                1.80 kB │ gzip:   0.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-footnote-Cugz-_6P.js                                1.82 kB │ gzip:   0.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/common-hooks-OYSI1kfu.js                                           1.83 kB │ gzip:   0.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-autolink-headings-B4Vfv9Ej.js                               1.97 kB │ gzip:   0.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/popover-B9_dYTPN.js                                                1.98 kB │ gzip:   0.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/authorized-layout-ClX3W61G.js                                      1.98 kB │ gzip:   0.94 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/safe-img-Db5wlpdQ.js                                               1.98 kB │ gzip:   1.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/checkbox-kpdR2HUo.js                                               2.00 kB │ gzip:   0.87 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/jerrypick-CsvFwzuk.js                                              2.08 kB │ gzip:   0.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tabs-mcKn9Tfn.js                                                   2.09 kB │ gzip:   0.81 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/html-parse-stringify-CGF56bVl.js                                   2.10 kB │ gzip:   1.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/switch-DJ_LeoZ2.js                                                 2.14 kB │ gzip:   0.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-send-shared-message-DKeruzVG.js                                2.16 kB │ gzip:   1.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/file-util-B67NNAIe.js                                              2.21 kB │ gzip:   1.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cross-language-form-field-1VRM6mqU.js                              2.24 kB │ gzip:   0.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/radio-group-DWIud450.js                                            2.28 kB │ gzip:   0.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-remove-scroll-bar-Bq920F1-.js                                2.31 kB │ gzip:   0.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-to-parse5-BfzBiKil.js                                    2.31 kB │ gzip:   1.05 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-autolink-literal-DxJ2MbZ6.js                        2.36 kB │ gzip:   1.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-gfm-table-0m2iH9qB.js                                   2.37 kB │ gzip:   1.04 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C6t_ZmMF.js                                                  2.38 kB │ gzip:   0.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/404-BkMgZ0xa.js                                                    2.40 kB │ gzip:   1.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-eYoNzDoZ.js                                                  2.48 kB │ gzip:   1.05 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-attr-Cm35B7q8.js                                            2.49 kB │ gzip:   1.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/scroll-area-UKENQJlr.js                                            2.52 kB │ gzip:   0.89 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/card-B8g3wsEf.js                                                   2.55 kB │ gzip:   0.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/segmented-e1qbYLIU.js                                              2.57 kB │ gzip:   0.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bulk-operate-bar-Cj1uiSwp.js                                       2.59 kB │ gzip:   0.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@ungap-DadG6O39.js                                                 2.63 kB │ gzip:   1.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@braintree-VMZhBD3v.js                                             2.64 kB │ gzip:   1.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ragflow-form-KqQzK3EX.js                                           2.68 kB │ gzip:   0.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/canvas-color-tracker-CpGtooRb.js                                   2.76 kB │ gzip:   1.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ingestion-message-hooks-0iTqFWgd.js                                2.77 kB │ gzip:   1.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-to-text-BqqhDKvp.js                                      2.78 kB │ gzip:   1.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-privilege-dialog-PHOrh_1c.js                              2.79 kB │ gzip:   0.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/memories-form-field-CXTGQLF5.js                                    2.79 kB │ gzip:   1.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/knowledge-5pnqspnu.js                                              2.85 kB │ gzip:   1.15 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/kapsule-siZ-uEG0.js                                                2.85 kB │ gzip:   1.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/eventemitter3-2yktF7TT.js                                          2.86 kB │ gzip:   1.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/textarea-DXb3-DZH.js                                               2.86 kB │ gzip:   1.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-math-CbeIcHjs.js                                        2.88 kB │ gzip:   1.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dsl-bridge-_z0cV8PS.js                                             2.88 kB │ gzip:   1.24 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/state-local-DHPJ_3N6.js                                            2.90 kB │ gzip:   1.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/theme-switch-BdSah0z2.js                                           2.90 kB │ gzip:   1.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/parse-entities-DbEciG9D.js                                         2.94 kB │ gzip:   1.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/common-item-y2i-MwGL.js                                            2.95 kB │ gzip:   0.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/toggle-group-AOEVX39Q.js                                           2.96 kB │ gzip:   1.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/breadcrumb-K5NBcByl.js                                             3.02 kB │ gzip:   1.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hook-BkIPgT4F.js                                                   3.05 kB │ gzip:   1.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/request-Drygwh2g.js                                                3.06 kB │ gzip:   1.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/embed-container-BN2Rz0yL.js                                        3.10 kB │ gzip:   0.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-array-by-FoIiAiYs.js                                         3.22 kB │ gzip:   1.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/radio-C2x474_Y.js                                                  3.23 kB │ gzip:   1.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/copy-to-clipboard-BFIhgaG9.js                                      3.27 kB │ gzip:   1.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-math-DsPQ30go.js                               3.29 kB │ gzip:   1.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/remark-github-blockquote-alert-CpPfJzwD.js                         3.29 kB │ gzip:   1.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/slider-input-form-field-TSljfeD5.js                                3.33 kB │ gzip:   1.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/color-string-dmz1-vkl.js                                           3.40 kB │ gzip:   1.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BviGQCAA.js                                                  3.42 kB │ gzip:   1.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-privilege-dialog-BIwehOTY.js                              3.43 kB │ gzip:   1.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/color-name-DwFW4v0Y.js                                             3.45 kB │ gzip:   1.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/collapse-CFvJMb6P.js                                               3.52 kB │ gzip:   1.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C-coi-nd.js                                                  3.54 kB │ gzip:   1.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/table-Cf5aLHgY.js                                                  3.61 kB │ gzip:   1.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-markdown-Cjs5-lOh.js                                         3.64 kB │ gzip:   1.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/log-columns-BG_X5FMr.js                                            3.64 kB │ gzip:   1.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/delete-source-modal-E6rlfOdn.js                                    3.67 kB │ gzip:   1.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/register-server-Dlto8_Q_.js                                        3.68 kB │ gzip:   1.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ragflow-avatar-CB7aHz7z.js                                         3.73 kB │ gzip:   1.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/js-base64-DNebsYFX.js                                              3.78 kB │ gzip:   1.65 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-autolink-literal-B3srAAs6.js               3.78 kB │ gzip:   1.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/scheduler-CNpwfz3n.js                                              3.78 kB │ gzip:   1.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-F8wu8E4V.js                                                  3.85 kB │ gzip:   1.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-compilation-template-group-request-BvQHA-oi.js                 3.86 kB │ gzip:   1.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/stylis-BYRuOJrL.js                                                 3.93 kB │ gzip:   1.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-util-subtokenize-DnrM7FhC.js                             3.98 kB │ gzip:   1.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-from-dom-7xrwq65K.js                                     3.99 kB │ gzip:   1.70 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-copy-to-clipboard-Dic05QKJ.js                                4.02 kB │ gzip:   1.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-force-graph-2d-C8iv8leD.js                                   4.10 kB │ gzip:   1.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ahooks-Ck5rqdD0.js                                                 4.14 kB │ gzip:   1.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tslib-DjkmwvqG.js                                                  4.16 kB │ gzip:   1.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/path-webpack-7aeG943l.js                                           4.16 kB │ gzip:   1.71 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/form-cXtVKZBz.js                                                   4.21 kB │ gzip:   1.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/unified-DgHoWmRu.js                                                4.30 kB │ gzip:   1.70 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-footnote-CmPNW_xB.js                       4.30 kB │ gzip:   1.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DAmo897T.js                                                  4.39 kB │ gzip:   1.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/sheet-BOPTmXq2.js                                                  4.44 kB │ gzip:   1.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/admin-service-DIBE47Dw.js                                          4.49 kB │ gzip:   1.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-mcp-request-DBE1tLJO.js                                        4.58 kB │ gzip:   1.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-tbFd_Cxh.js                                                  4.61 kB │ gzip:   1.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hooks-CgEOaPJm.js                                                  4.63 kB │ gzip:   1.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-privilege-dialog-Bt91VxPy.js                              4.68 kB │ gzip:   1.33 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dialog-BfgGWlGN.js                                                 4.76 kB │ gzip:   1.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/operator-icon-BTR05zWe.js                                          4.76 kB │ gzip:   1.54 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@iconify-i5_yTCBZ.js                                               4.79 kB │ gzip:   2.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@date-fns-CjeJQIF-.js                                              4.90 kB │ gzip:   1.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/input-CXIIoOkz.js                                                  4.97 kB │ gzip:   1.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fast-png-6OtzZj5r.js                                               4.98 kB │ gzip:   2.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rc-util-CAwuUvuZ.js                                                5.04 kB │ gzip:   1.96 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mousetrap-HAy7rgwJ.js                                              5.07 kB │ gzip:   2.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/zustand-Cz2z1_Eh.js                                                5.09 kB │ gzip:   2.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hooks-BQ1jcDUz.js                                                  5.10 kB │ gzip:   1.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/chunked-result-panel-CHp97XPL.js                                   5.15 kB │ gzip:   1.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/float-tooltip-0FUcqqa7.js                                          5.16 kB │ gzip:   2.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/vfile-BH-0XMDo.js                                                  5.18 kB │ gzip:   2.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/knowledge-base-item-_RZDhHNl.js                                    5.21 kB │ gzip:   1.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hooks-B-FGCoCR.js                                                  5.21 kB │ gzip:   2.00 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tabbable-yKHHqiBc.js                                               5.31 kB │ gzip:   2.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-privilege-dialog-BhPe8MFW.js                              5.34 kB │ gzip:   1.74 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-from-parse5-DfC4yEN7.js                                  5.36 kB │ gzip:   2.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/document-header-CTlLPivC.js                                        5.46 kB │ gzip:   1.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-sanitize-zEvAEyhO.js                                     5.51 kB │ gzip:   2.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/empty-2ZStrvDh.js                                                  5.63 kB │ gzip:   1.70 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/button-ofm2DOVw.js                                                 5.70 kB │ gzip:   1.72 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-extension-gfm-table-Cv_t__kW.js                          5.79 kB │ gzip:   1.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/iobuffer-Mt7Vjgps.js                                               5.88 kB │ gzip:   1.48 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/recharts-scale-ByeRJYM5.js                                         5.93 kB │ gzip:   2.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-remove-scroll-Da8xLRzc.js                                    5.94 kB │ gzip:   2.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/home-card-Djms0kt5.js                                              5.96 kB │ gzip:   1.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fast-equals-DE-eAtGG.js                                            6.06 kB │ gzip:   2.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/openai-speech-stream-player-XlxITneK.js                            6.19 kB │ gzip:   2.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fflate-CQG2iWDY.js                                                 6.27 kB │ gzip:   3.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cytoscape-cose-bilkent-BRJUPOAa.js                                 6.29 kB │ gzip:   2.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dual-range-slider-C67GBhP2.js                                      6.30 kB │ gzip:   2.28 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C1o-sXWe.js                                                  6.30 kB │ gzip:   2.63 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-to-jsx-runtime-WL5ynwIo.js                               6.41 kB │ gzip:   2.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-raw-DRiWklB8.js                                          6.43 kB │ gzip:   2.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/select-BUYqcbus.js                                                 6.68 kB │ gzip:   1.70 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dropdown-menu-CZsuwNWs.js                                          6.73 kB │ gzip:   1.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BuncMSSm.js                                                  7.06 kB │ gzip:   1.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/i18next-browser-languagedetector-DrNbJIFn.js                       7.08 kB │ gzip:   2.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-D8WSe904.js                                                  7.11 kB │ gzip:   2.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/marks-pane-BogH88SZ.js                                             7.22 kB │ gzip:   2.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bg-BmjkawxJ.js                                                     7.22 kB │ gzip:   1.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ragflow-pagination-DRfzx4lV.js                                     7.27 kB │ gzip:   1.91 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/large-model-form-field-1zHiKP6k.js                                 7.31 kB │ gzip:   1.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/process-log-modal-DGo2T3JL.js                                      7.41 kB │ gzip:   1.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dommatrix-CtBfPIXF.js                                              7.51 kB │ gzip:   2.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hotkeys-js-C2-TXS9N.js                                             7.53 kB │ gzip:   3.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/resize-observer-polyfill-C7U_o75s.js                               7.65 kB │ gzip:   2.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-B-v8ejWP.js                                                  7.65 kB │ gzip:   2.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/navigation-layout-hbJqK-mn.js                                      7.80 kB │ gzip:   2.49 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CrlZk6GQ.js                                                  8.06 kB │ gzip:   1.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/human-id-B30rlwei.js                                               8.13 kB │ gzip:   3.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-user-setting-request-CdrhFVqt.js                               8.22 kB │ gzip:   2.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/immer-DqD9HV6_.js                                                  8.42 kB │ gzip:   3.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/github-slugger-C99hOO6H.js                                         8.58 kB │ gzip:   3.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-A5vfId_0.js                                                  8.64 kB │ gzip:   2.62 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C8zBwlWN.js                                                  8.67 kB │ gzip:   3.78 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/logic-hooks-DBtISav5.js                                            8.67 kB │ gzip:   3.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/timeline-C4oNuzwk.js                                               8.69 kB │ gzip:   2.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/confirm-delete-dialog-CK1h49m5.js                                  8.83 kB │ gzip:   2.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/knowledge-service-BkSOB2XF.js                                      8.93 kB │ gzip:   3.03 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/get-intrinsic-DxD-EjIY.js                                          8.97 kB │ gzip:   2.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-show-privilege-dialog-CFztVBs4.js                              9.18 kB │ gzip:   2.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/object-inspect-DrOi9JHQ.js                                         9.22 kB │ gzip:   3.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/es-toolkit-Bx4ERj5o.js                                             9.46 kB │ gzip:   2.89 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/store-DAF7TWjw.js                                                  9.50 kB │ gzip:   3.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/avatar-upload-C_1saQXJ.js                                          9.51 kB │ gzip:   2.96 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DBtRuhEc.js                                                  9.60 kB │ gzip:   3.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hast-util-select-4NQxv-dK.js                                       9.61 kB │ gzip:   3.27 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/whatwg-fetch-CqgKm_v_.js                                           9.66 kB │ gzip:   3.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/user-detail-CDG18i3I.js                                            9.78 kB │ gzip:   2.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/input-select-GxNRrLxF.js                                           9.99 kB │ gzip:   2.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/khroma-Ku77JD_L.js                                                10.01 kB │ gzip:   3.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BjDBDq-Y.js                                                 10.04 kB │ gzip:   3.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-AbQGyhVJ.js                                                 10.17 kB │ gzip:   3.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-L0_Efblx.js                                             10.24 kB │ gzip:   4.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/lowlight-Df1Ro72W.js                                              10.39 kB │ gzip:   3.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BjVmN3rB.js                                                 10.54 kB │ gzip:   3.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@babel-C5xZJwLL.js                                                10.56 kB │ gzip:   3.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-from-markdown-Cy9XZUP0.js                              10.57 kB │ gzip:   3.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/preact-D_hL8e6n.js                                                10.65 kB │ gzip:   4.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-get-begin-query-CSciWV-4.js                                   10.70 kB │ gzip:   3.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-i18next-Bx6vIPNf.js                                         10.71 kB │ gzip:   4.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CzYmR29M.js                                                 10.75 kB │ gzip:   2.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hastscript-DsAXXzZv.js                                            10.85 kB │ gzip:   4.35 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-4qd0HTkY.js                                                 11.18 kB │ gzip:   3.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tree-view-BfDpArsV.js                                             11.23 kB │ gzip:   2.60 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-rnd-pSVxCffE.js                                             11.26 kB │ gzip:   3.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@tweenjs-nKLJ8H8c.js                                              11.52 kB │ gzip:   3.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-to-hast-C4YPV4CC.js                                    11.60 kB │ gzip:   3.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/login-C-WX2Puq.js                                                 11.60 kB │ gzip:   3.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@monaco-editor-BO-hOEVl.js                                        11.94 kB │ gzip:   4.40 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-send-shared-message-BsAd1ySa.js                               12.13 kB │ gzip:   3.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/document-query-keys-Dwh-ewQs.js                                   12.13 kB │ gzip:   4.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/util-DECqE1Uj.js                                                  12.17 kB │ gzip:   3.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DT646bjW.js                                                 12.25 kB │ gzip:   4.70 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-document-request-zhaICFoH.js                                  12.26 kB │ gzip:   4.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/file-uploader-H0oYoUIy.js                                         12.27 kB │ gzip:   3.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mdast-util-to-markdown-CrYHtkPN.js                                12.29 kB │ gzip:   3.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/next-icon-0f2bEOMO.js                                             12.32 kB │ gzip:   3.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/agent-templates-BiWvNz5O.js                                       12.55 kB │ gzip:   4.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@uiw-BxtlQFv1.js                                                  12.66 kB │ gzip:   4.87 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/next-XxlhqSKh.js                                                  12.67 kB │ gzip:   2.88 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dom-align-D2gPi8H8.js                                             12.67 kB │ gzip:   4.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/decimal.js-light-DxGkYd4s.js                                      12.69 kB │ gzip:   5.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-dev-inspector-VJ8XrkVS.js                                   12.87 kB │ gzip:   4.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/create-agent-dialog-OAwYob6Y.js                                   13.07 kB │ gzip:   3.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/select-with-search-a29wJQfX.js                                    13.29 kB │ gzip:   3.43 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-fAdKt4vA.js                                                 13.48 kB │ gzip:   5.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/navigate-hooks-mkkMZ24f.js                                        13.73 kB │ gzip:   5.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-Ov2wc2UT.js                                                 14.00 kB │ gzip:   4.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/multi-select-hJgf0ih8.js                                          14.17 kB │ gzip:   3.53 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dynamic-form-B2ItlB6A.js                                          14.20 kB │ gzip:   3.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-dropzone-Dr41fzH0.js                                        14.79 kB │ gzip:   4.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tinycolor2-DJ_qK68I.js                                            15.16 kB │ gzip:   5.28 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CpklSI-d.js                                                 15.31 kB │ gzip:   3.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/umi-request-CbkNs-l7.js                                           15.78 kB │ gzip:   5.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-knowledge-request-B55Dl6Ln.js                                 15.81 kB │ gzip:   4.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CS1iZdZl.js                                                 15.92 kB │ gzip:   4.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/object-editor-CP1pQCLZ.js                                         15.96 kB │ gzip:   6.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DdibW61T.js                                                 15.96 kB │ gzip:   4.59 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DnFsPJwh.js                                                 16.01 kB │ gzip:   4.48 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/boolean-editor-C04-JOPQ.js                                        16.40 kB │ gzip:   5.94 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/model-tree-select-nOI1x5br.js                                     16.48 kB │ gzip:   4.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/re-resizable-psPqT2h6.js                                          16.50 kB │ gzip:   4.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BgD9tTT5.js                                                 16.78 kB │ gzip:   6.15 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-TnVZIepH.js                                                 16.94 kB │ gzip:   6.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/css-selector-parser-aIz4CpbP.js                                   17.04 kB │ gzip:   5.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/embla-carousel-B8ffWQHD.js                                        17.58 kB │ gzip:   7.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/fast-uri-uFDCSsUW.js                                              17.60 kB │ gzip:   6.00 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-D_2pe8qL.js                                                 17.71 kB │ gzip:   4.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DYSXUvhh.js                                                 18.10 kB │ gzip:   4.56 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-config-0EUqjirY.js                                         18.10 kB │ gzip:   7.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/property-information-tlBUl7Ly.js                                  18.13 kB │ gzip:   5.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/llm-util-sW7n5cGm.js                                              18.15 kB │ gzip:   4.87 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-D_a86tUL.js                                                 18.18 kB │ gzip:   4.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-send-agent-message-DPpVTS-V.js                                18.72 kB │ gzip:   6.02 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-smooth-kuLn3C_o.js                                          18.83 kB │ gzip:   4.94 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-photo-view-CQ3s5CFk.js                                      19.09 kB │ gzip:   7.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@ant-design-L6xSvp9Z.js                                           19.22 kB │ gzip:   7.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/papaparse-CqhE4PeY.js                                             19.24 kB │ gzip:   6.93 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-UpjFRcjn.js                                                 19.28 kB │ gzip:   5.32 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/array-editor-DamUxxCn.js                                          19.29 kB │ gzip:   6.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cose-base-CjX5o62z.js                                             19.44 kB │ gzip:   5.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rerank-sKr_DGnl.js                                                19.73 kB │ gzip:   4.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@upsetjs-B71KJE6i.js                                              19.79 kB │ gzip:   7.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-pdf-highlighter-B0mRm4-B.js                                 20.02 kB │ gzip:   6.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/qs-C5hafrvD.js                                                    20.17 kB │ gzip:   6.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-draggable-Bl_7Rot_.js                                       20.47 kB │ gzip:   6.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BLaUSem7.js                                                 20.64 kB │ gzip:   5.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/tailwind-merge-DXFEMDxe.js                                        20.73 kB │ gzip:   6.71 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bezier-js-DTtxE2ey.js                                             20.98 kB │ gzip:   8.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-llm-request-vwM_6TaG.js                                       21.11 kB │ gzip:   5.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/resizable-B1c_Z6k9.js                                             21.44 kB │ gzip:   6.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/gl-matrix-KMkgfvTm.js                                             21.55 kB │ gzip:   6.93 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-agent-request-BykLXTG0.js                                     21.59 kB │ gzip:   5.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-UH2Z7SpC.js                                                 21.66 kB │ gzip:   5.64 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BPswrGj4.js                                                 21.80 kB │ gzip:   6.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/hooks-BalDJ5Cx.js                                                 22.08 kB │ gzip:   6.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/bubblesets-js-Dg0vUdcS.js                                         22.53 kB │ gzip:   7.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-4wEkvRvg.js                                                 22.68 kB │ gzip:   7.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C-BFEjrj.js                                                 23.28 kB │ gzip:   4.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/use-message-references-DTMDndAW.js                                23.44 kB │ gzip:   6.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cmdk-sBZe2L9c.js                                                  23.83 kB │ gzip:   8.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/prompt-dialog-BbzvlIru.js                                         24.38 kB │ gzip:   5.46 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/string-editor-CEMAYd5f.js                                         25.30 kB │ gzip:   7.39 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/number-editor-DjxXwd-j.js                                         26.11 kB │ gzip:   7.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DKEK1xzq.js                                                 26.18 kB │ gzip:   4.85 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-resizable-panels-DWRO0Q7_.js                                26.94 kB │ gzip:   9.20 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react18-json-view-CbMwYjlD.js                                     27.16 kB │ gzip:   7.48 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/roughjs-BvVnIbDU.js                                               27.52 kB │ gzip:   8.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/request-body-DKOihref.js                                          27.66 kB │ gzip:   6.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/force-graph-BdvJOTp5.js                                           27.69 kB │ gzip:   8.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-NLfTrAdG.js                                                 28.09 kB │ gzip:   8.44 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/root-layout-KDYrs_ZR.js                                           28.13 kB │ gzip:   6.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/micromark-core-commonmark-BDDZKfJQ.js                             28.44 kB │ gzip:   6.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/localforage-XSIFhYwk.js                                           28.60 kB │ gzip:   8.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dompurify-CWZO3uA6.js                                             28.93 kB │ gzip:  10.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DIO1o0aG.js                                                 28.99 kB │ gzip:   9.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-audio-voice-recorder-CHlVteNn.js                            29.01 kB │ gzip:  10.96 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DrJVLfZa.js                                                 29.12 kB │ gzip:   5.66 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/service-status-D0pygayp.js                                        29.61 kB │ gzip:   6.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@floating-ui-D0zlB4Ma.js                                          29.96 kB │ gzip:  11.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/dagre-d3-es-twU1XAC5.js                                           30.85 kB │ gzip:  10.00 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-hook-form-BoU7lIlI.js                                       31.78 kB │ gzip:  11.21 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/agent-log-page-H9S8qBT0.js                                        33.23 kB │ gzip:   9.88 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/sonner-DbxHDEjy.js                                                33.71 kB │ gzip:   9.58 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/sandbox-settings-Db1lk986.js                                      33.81 kB │ gzip:   6.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/lodash-es-TlxPSeYf.js                                             34.59 kB │ gzip:  12.29 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CflEy2o8.js                                                 35.36 kB │ gzip:   9.10 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C94t7le5.js                                                 35.50 kB │ gzip:   8.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/utif-BfWZsARN.js                                                  37.57 kB │ gzip:  14.80 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/users-DNDZUjQY.js                                                 37.73 kB │ gzip:   6.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DF1iR2Qw.js                                                 37.91 kB │ gzip:   8.08 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BvUop5D_.js                                                 39.39 kB │ gzip:   7.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DOzxaMB2.js                                                 39.79 kB │ gzip:   9.48 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@chenglou-CpcWOZqt.js                                             41.17 kB │ gzip:  13.73 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-B_I8vQB1.js                                                 41.93 kB │ gzip:   9.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-es-BHgTJ8d6.js                                             43.41 kB │ gzip:  14.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/file-selector-BfGgLGFW.js                                         43.72 kB │ gzip:  11.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/pako-SnXRF_kC.js                                                  44.16 kB │ gzip:  13.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-day-picker-DJqKjDrf.js                                      44.31 kB │ gzip:  13.00 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-syntax-highlighter-dBm97Few.js                              44.53 kB │ gzip:   8.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-ClxxtJ1N.js                                                 46.90 kB │ gzip:  10.67 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/markdown-editor-DmFD-ukZ.js                                       48.97 kB │ gzip:  13.11 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/i18next-DnPY2Eh-.js                                               49.04 kB │ gzip:  14.48 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/txt-preview-DtZF0HUP.js                                           49.39 kB │ gzip:  13.55 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-C3eXAwix.js                                                 49.88 kB │ gzip:  12.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/layout-base-B0Egg8yA.js                                           50.87 kB │ gzip:  13.19 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/utils-DmCSsLsy.js                                                 52.34 kB │ gzip:  15.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/searching-DZ3558Ee.js                                             52.38 kB │ gzip:  11.96 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-id-C67CNicl.js                                             53.21 kB │ gzip:  17.51 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/prismjs-C5V3BeYK.js                                               55.89 kB │ gzip:  17.07 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-pt-br-Ca3vyVE9.js                                          57.30 kB │ gzip:  18.92 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/jsencrypt-Cinhw5hj.js                                             57.52 kB │ gzip:  17.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/xml-js-BATGEei7.js                                                59.21 kB │ gzip:  22.28 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/lucide-react-Boae1mEg.js                                          59.22 kB │ gzip:  17.62 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/zod-CgWPCAJx.js                                                   61.33 kB │ gzip:  14.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-zh-traditional-B_Nx8rAG.js                                 66.03 kB │ gzip:  26.77 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/manage-modal-DprRUcgK.js                                          67.34 kB │ gzip:  14.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/web-streams-polyfill-DR0-mWSf.js                                  68.81 kB │ gzip:  15.31 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-vi-EAbhbd4w.js                                             77.36 kB │ gzip:  22.38 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-Bg89zw7q.js                                                 77.75 kB │ gzip:  15.86 kB
+../../ragflow-go-lab/web/dist-da41bb363/entry/js/index-DJ2q0dRU.js                                                 83.14 kB │ gzip:  20.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DC5i8IUH.js                                                 84.58 kB │ gzip:  15.76 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-router-DmfJzFzW.js                                          88.19 kB │ gzip:  28.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CZZPmAfG.js                                                 92.01 kB │ gzip:  19.82 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-bBGWr6Fp.js                                                 96.85 kB │ gzip:  21.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BN0RKzjJ.js                                                103.06 kB │ gzip:  23.36 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/common-item-B2YtpYbe.js                                          106.70 kB │ gzip:  14.47 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/ajv-C1D3xtJ8.js                                                  114.18 kB │ gzip:  33.62 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CJMqMju8.js                                                118.54 kB │ gzip:  17.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-de-DLJ6g83R.js                                            121.14 kB │ gzip:  40.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cytoscape-fcose-DjQnVmQp.js                                      121.48 kB │ gzip:  32.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@tanstack-D2uloDAu.js                                            124.44 kB │ gzip:  33.05 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CbO7Vzki.js                                                130.82 kB │ gzip:  39.22 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@xyflow-qeMZAOT9.js                                              132.33 kB │ gzip:  41.68 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-it-iqNz88gw.js                                            137.44 kB │ gzip:  44.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/pptx-preview-BPK_f9zB.js                                         138.79 kB │ gzip:  28.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/epubjs-gI-lSWFD.js                                               139.18 kB │ gzip:  37.14 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-ko-vHATT8pE.js                                            144.02 kB │ gzip:  46.01 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/lexical-CKMvYswP.js                                              144.10 kB │ gzip:  45.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-fr-Nr7ICHcM.js                                            146.85 kB │ gzip:  46.13 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CM1B1Zm_.js                                                149.19 kB │ gzip:  28.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-ar-APl0--YA.js                                            151.19 kB │ gzip:  43.34 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/parse5-DCKhIlH5.js                                               157.06 kB │ gzip:  47.25 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-bg-Csa_27lk.js                                            163.50 kB │ gzip:  42.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-CCTlwmeE.js                                                167.30 kB │ gzip:  34.45 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-zh-yjERfSBc.js                                            172.11 kB │ gzip:  63.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-B6qp6ukD.js                                                174.90 kB │ gzip:  25.18 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-ru-C9xCTEE2.js                                            179.94 kB │ gzip:  47.98 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/html2canvas-DAjJFBj2.js                                          180.42 kB │ gzip:  40.12 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-ja-BcUI-sae.js                                            182.34 kB │ gzip:  53.61 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-uz-DStjLjex.js                                            189.64 kB │ gzip:  57.52 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/jszip-BXhkGOwl.js                                                194.13 kB │ gzip:  56.72 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/d3-CXBdno16.js                                                   194.43 kB │ gzip:  54.97 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-en-CDHu5ok_.js                                            195.54 kB │ gzip:  62.89 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-tr-BZFQIm11.js                                            197.53 kB │ gzip:  61.99 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/react-dom-DMD8VCRj.js                                            198.16 kB │ gzip:  63.30 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@lexical-CHm2mvcz.js                                             202.28 kB │ gzip:  64.89 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/locale-az-B6RH0Jm9.js                                            205.08 kB │ gzip:  61.06 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/zrender-CT8WMwWL.js                                              211.53 kB │ gzip:  70.83 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/utils-0SVR3rZs.js                                                230.41 kB │ gzip:  80.41 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/recharts-Bie49Aaj.js                                             231.46 kB │ gzip:  52.49 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@radix-ui-JvcdlZZw.js                                            231.60 kB │ gzip:  59.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/katex-Bi5V8rN8.js                                                262.70 kB │ gzip:  76.90 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-D6tUqCPK.js                                                285.00 kB │ gzip:  53.50 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/svg-icon-B6n0br3L.js                                             362.13 kB │ gzip:  90.57 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/xlsx-DgL3v4p1.js                                                 412.43 kB │ gzip: 137.17 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/cytoscape-FIpCp7lJ.js                                            429.37 kB │ gzip: 134.37 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/pdfjs-dist-MgCFSeAQ.js                                           465.53 kB │ gzip: 129.16 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/refractor-BFgBEUIz.js                                            599.43 kB │ gzip: 217.71 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/rehype-prism-plus-CLuxaVIT.js                                    619.96 kB │ gzip: 221.95 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/index-DUvw0DKT.js                                                639.81 kB │ gzip: 112.62 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@extend-ai-CsEVK48u.js                                           678.19 kB │ gzip: 183.26 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@mermaid-js-CXU0uUVg.js                                          682.52 kB │ gzip: 149.75 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/echarts-BIsv_8Yd.js                                              813.79 kB │ gzip: 262.42 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/highlight.js-C_8E0oZX.js                                         881.10 kB │ gzip: 284.23 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/jsoneditor-T8CCUugI.js                                         1,052.62 kB │ gzip: 288.84 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/mermaid-YEqhHWS4.js                                            1,571.54 kB │ gzip: 400.88 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/antv-Dh2azR0_.js                                               1,634.71 kB │ gzip: 463.09 kB
+../../ragflow-go-lab/web/dist-da41bb363/chunk/js/@js-preview-CVTdhFIQ.js                                        1,665.20 kB │ gzip: 479.31 kB
+
+ WARN 
+(!) Some chunks are larger than 1000 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+[vite-plugin-static-copy] Copied 4 items.
+✓ built in 1m 4s

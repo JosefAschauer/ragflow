@@ -1,0 +1,17 @@
+date 2026-11-29T10:11:12Z
+served / == built index.html
+entry entry/js/index-DJ2q0dRU.js
+served entry == built
+player chunks: /home/jo/rf/ragflow-go-lab/web/dist-da41bb363/chunk/js/openai-speech-stream-player-XlxITneK.js
+/home/jo/rf/ragflow-go-lab/web/dist-da41bb363/chunk/js/use-message-references-DTMDndAW.js
+/home/jo/rf/ragflow-go-lab/web/dist-da41bb363/chunk/js/index-BvUop5D_.js
+/api/v1/system/version 200
+/api/v1/system/healthz 200
+nginx error lines: 0
+chunk/js/use-message-references-DTMDndAW.js served equal; markers: 
+chunk/js/index-BvUop5D_.js served equal; markers: 
+chunks calling feedWithResponse / .destroy() (new vs previous build):
+dist-da41bb363: use-message-references-DTMDndAW.js index-BvUop5D_.js 
+dist-9bb7ae214: index-B2Trm8D3.js use-message-references-CVAqKEsP.js 
+destroy() calls in use-message-references-DTMDndAW.js: 1
+destroy() calls in previous index-B2Trm8D3.js: 0
