@@ -112,6 +112,8 @@ type linkRaceFixture struct {
 	store  storage.Storage
 	source *entity.Document
 	kb     *entity.Knowledgebase
+	// folderID is the target's dataset folder (a rename keeps the row).
+	folderID string
 }
 
 // linkRaceMySQL opens a fresh database with the link's and the dataset
@@ -175,11 +177,12 @@ func linkRaceMySQL(t *testing.T, database string) *linkRaceFixture {
 	if err := db.Where("id = ?", raceKBB).Take(&kb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := docs.ensureKBFolder(ctx, &kb, "tenant-1"); err != nil {
+	folder, err := docs.ensureKBFolder(ctx, &kb, "tenant-1")
+	if err != nil {
 		t.Fatal(err)
 	}
 	registerLinkRacePauses(t, db)
-	return &linkRaceFixture{db: db, docs: docs, store: store, source: source, kb: &kb}
+	return &linkRaceFixture{db: db, docs: docs, store: store, source: source, kb: &kb, folderID: folder.ID}
 }
 
 func (f *linkRaceFixture) copyDoc() *entity.Document {
@@ -196,6 +199,38 @@ func (f *linkRaceFixture) linkRows(t *testing.T) (docs, files, mappings int64) {
 	f.db.Model(&entity.File{}).Where("type <> ? AND source_type = ?", "folder", string(entity.FileSourceKnowledgebase)).Count(&files)
 	f.db.Model(&entity.File2Document{}).Where("document_id = ?", "copy-doc").Count(&mappings)
 	return docs, files, mappings
+}
+
+// assertLinkWhole checks that the copy's rows hang together (RC-283): its
+// mapping points at the copied File row, that row sits under the target's
+// dataset folder and names the copy's location, and the copied object is the
+// only object in the target's bucket (which the fixture leaves empty).
+func (f *linkRaceFixture) assertLinkWhole(t *testing.T) {
+	t.Helper()
+	var doc entity.Document
+	if err := f.db.Where("id = ?", "copy-doc").Take(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	var mapping entity.File2Document
+	if err := f.db.Where("document_id = ?", "copy-doc").Take(&mapping).Error; err != nil {
+		t.Fatal(err)
+	}
+	var file entity.File
+	if mapping.FileID == nil || f.db.Where("id = ?", *mapping.FileID).Take(&file).Error != nil {
+		t.Fatalf("the copy's mapping points at no File row: %v", mapping.FileID)
+	}
+	if file.Type == "folder" || file.SourceType != string(entity.FileSourceKnowledgebase) {
+		t.Fatalf("the copy's mapping points at %s File row %s (type %q, source %q)", file.ID, file.Name, file.Type, file.SourceType)
+	}
+	if file.ParentID != f.folderID {
+		t.Fatalf("the copied File row's parent is %q, want the target's dataset folder %q", file.ParentID, f.folderID)
+	}
+	if doc.Location == nil || *doc.Location == "" || file.Location == nil || *file.Location != *doc.Location {
+		t.Fatalf("the copied File row's location %v does not name the copy's location %v", file.Location, doc.Location)
+	}
+	if keys := f.objectsOf(t, raceKBB); len(keys) != 1 || keys[0] != *doc.Location {
+		t.Fatalf("objects in the target %v, want only the copy %s", keys, *doc.Location)
+	}
 }
 
 func (f *linkRaceFixture) objectsOf(t *testing.T, bucket string) []string {
@@ -375,6 +410,10 @@ func linkRacingRenameHasOneVictim(t *testing.T, f *linkRaceFixture, rename func(
 	if docs, files, mappings := f.linkRows(t); docs != 1 || files != 1 || mappings != 1 || kb.DocNum != 1 {
 		t.Fatalf("link: documents %d, File rows %d, mappings %d, doc_num %d; want the copy whole", docs, files, mappings, kb.DocNum)
 	}
+	if folder.ID != f.folderID {
+		t.Fatalf("the target's dataset folder is %s, want the fixture's %s", folder.ID, f.folderID)
+	}
+	f.assertLinkWhole(t)
 	switch {
 	case renameErr == nil && attempts.Load() == 2:
 		// The link lost the deadlock, was retried after the rename.
