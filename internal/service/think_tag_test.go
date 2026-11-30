@@ -334,7 +334,7 @@ func TestReasoningChannelWrapsThinkTags(t *testing.T) {
 	}
 
 	// Visible answer arrives after reasoning ends.
-	deltas = BufferAnswerDelta(state, "visible answer", 0)
+	deltas = NextThinkDelta(state, "visible answer", 0)
 	if len(deltas) != 1 || deltas[0].Value != "visible answer" {
 		t.Fatalf("unexpected answer deltas: %+v", deltas)
 	}

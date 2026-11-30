@@ -371,6 +371,7 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 				deltaCount     int
 				finalReference []FormattedChunk
 				lastResult     AsyncChatResult
+				inThink        bool
 			)
 
 			for result := range asyncResults {
@@ -378,14 +379,6 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 					return
 				}
 				lastResult = result
-
-				// Think markers only toggle routing state — Python never emits
-				// "<think>"/"</think>" as content — but the result carrying a
-				// marker can also carry the first delta of the text it delimits
-				// (the first content delta after a think block IS the EndToThink
-				// result). The event must therefore fall through to the emission
-				// below instead of being dropped: dropping it loses that text,
-				// which is what left an answer opening mid-sentence.
 
 				if result.Final {
 					// final_content is the final answer as sent, reasoning
@@ -413,20 +406,21 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 					return
 				}
 
-				if result.Reasoning != "" {
-					completionTok += tokenizer.NumTokensFromString(result.Reasoning)
-					if !sendEvent(OpenAIStreamEvent{Kind: OpenAIEventReasoning, Delta: result.Reasoning}) {
+				var events []OpenAIStreamEvent
+				inThink, events = openAIStreamEvents(inThink, result)
+				for _, ev := range events {
+					// In-think text counts tokens but is not content
+					// (openai_api.py: full_content grows outside think only).
+					completionTok += tokenizer.NumTokensFromString(ev.Delta)
+					if ev.Kind == OpenAIEventContent {
+						fullContent += ev.Delta
+					}
+					if !sendEvent(ev) {
 						return
 					}
 				}
 
-				if result.Answer != "" {
-					delta := result.Answer
-					fullContent += delta
-					completionTok += tokenizer.NumTokensFromString(delta)
-					if !sendEvent(OpenAIStreamEvent{Kind: OpenAIEventContent, Delta: delta}) {
-						return
-					}
+				if result.Answer != "" && !inThink {
 					if deltaCount < 3 {
 						common.Debug("OpenAI first content delta",
 							zap.Int("delta_index", deltaCount),
@@ -587,6 +581,32 @@ func isContentDelta(answer *string) bool {
 		return false
 	}
 	return true
+}
+
+// openAIStreamEvents routes one non-final pipeline result to OpenAI stream
+// events and returns the think state after it (openai_api.py: start_to_think /
+// end_to_think toggle in_think; in-think answer text is reasoning_content).
+// The plain paths carry reasoning as Answer between the markers, the tool and
+// agentic paths in the Reasoning field. A marker result may also carry text;
+// that text is routed by the state the marker sets.
+func openAIStreamEvents(inThink bool, result AsyncChatResult) (bool, []OpenAIStreamEvent) {
+	if result.StartToThink {
+		inThink = true
+	} else if result.EndToThink {
+		inThink = false
+	}
+	var events []OpenAIStreamEvent
+	if result.Reasoning != "" {
+		events = append(events, OpenAIStreamEvent{Kind: OpenAIEventReasoning, Delta: result.Reasoning})
+	}
+	if result.Answer != "" {
+		kind := OpenAIEventContent
+		if inThink {
+			kind = OpenAIEventReasoning
+		}
+		events = append(events, OpenAIStreamEvent{Kind: kind, Delta: result.Answer})
+	}
+	return inThink, events
 }
 
 // openAIChatKwargs builds the pipeline kwargs for one OpenAI-compat request.

@@ -151,10 +151,11 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 		answer string
 		audio  interface{}
 	}
+	// A native marker frame carries the flag, not the tag text (RC-352 U4).
 	nativeDeltas := []want{
-		{"<think>", nil},
+		{"", nil},
 		{"thinking", nil},
-		{"</think>Hello ", firstAudio},
+		{"Hello ", firstAudio},
 		{"world", nil},
 		{"!", secondAudio},
 	}

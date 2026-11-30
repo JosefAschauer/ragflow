@@ -43,6 +43,11 @@ Streaming (every mode)
   whitespace, a `finish_reason: "stop"` chunk, a usage chunk when `stream_options.include_usage` is true, then
   `data: [DONE]`; a blank line ends every event. Errors (500) stay JSON.
 
+Reasoning channel (run option `"reasoning_channel": true`, default off)
+  A reply text of the form `<think>R</think>A` goes out as a reasoning model's: R as `delta.reasoning_content`
+  pieces before the A pieces in `delta.content` (stream), or `message.reasoning_content` = R and `content` = A
+  (JSON). Any other text, and every reply without the option, keeps the inline form above.
+
 Transcripts
   <transcripts>/<run>.jsonl holds one line per request (seq, time, hash, hit, kind, first_chunk, action,
   status, model, bytes, stream; reply in script mode). <run>.bodies.jsonl holds each request's parsed body
@@ -51,7 +56,7 @@ Transcripts
 Control (same port, no published port; reachable from the networks the stub joins)
   PUT /_run/<run>   body {"mode": "strict"|"record"|"script", "fail": [rules], "fixtures": [names],
                           "adjudications": [answers], "replies": [{"contains", "text"}],
-                          "default": text|null}                                             -> begins a run
+                          "default": text|null, "reasoning_channel": bool}                  -> begins a run
   DELETE /_run/<run>                                                                         -> ends it, summary
   GET /_run                                                                                  -> state
 Command line: `chat_stub.py serve` runs the server; `chat_stub.py ctl <begin|end|state> ...` talks to it.
@@ -160,6 +165,14 @@ def stream_pieces(text):
     tokens = re.findall(r"\s+|\S+", text)
     size = -(-len(tokens) // STREAM_PIECES)
     return [part for at in range(0, len(tokens), size) for part in cut_by_size("".join(tokens[at:at + size]))] if tokens else []
+
+
+def split_reasoning(text):
+    """(R, A) of a reply `<think>R</think>A`; (None, text) for any other text."""
+    if text.startswith("<think>") and "</think>" in text:
+        reasoning, _, answer = text[len("<think>"):].partition("</think>")
+        return reasoning, answer
+    return None, text
 
 
 # Raw characters a body line may carry inside JSON strings that are not valid UTF-8 (lone surrogates) or that
@@ -283,8 +296,9 @@ def load_shape():
 
 
 class Run:
-    def __init__(self, label, mode, fail, names, adjudications=(), replies=(), default=None):
+    def __init__(self, label, mode, fail, names, adjudications=(), replies=(), default=None, reasoning_channel=False):
         self.label, self.mode, self.fail, self.names = label, mode, fail, names
+        self.reasoning_channel = reasoning_channel
         self.adjudications = list(adjudications)
         self.replies, self.default = list(replies), default
         self.fixtures = load_fixtures(names) if mode == "strict" else {}
@@ -411,15 +425,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def stream(self, record, body, text):
-        """The 200 reply as an event stream: role, content pieces, finish_reason, usage if asked, [DONE]."""
+    def stream(self, record, body, text, reasoning=None):
+        """The 200 reply as an event stream: role, reasoning pieces if any, content pieces, finish_reason, usage if
+        asked, [DONE]."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
         envelope = {"id": "stub-" + record["hash"][:12], "object": "chat.completion.chunk", "created": 0, "model": body.get("model", "")}
-        deltas = [({"role": "assistant"}, None)] + [({"content": piece}, None) for piece in stream_pieces(text)] + [({}, "stop")]
+        thought = [({"reasoning_content": piece}, None) for piece in stream_pieces(reasoning)] if reasoning else []
+        deltas = [({"role": "assistant"}, None)] + thought + [({"content": piece}, None) for piece in stream_pieces(text)] + [({}, "stop")]
         chunks: list[dict] = [dict(envelope, choices=[{"index": 0, "delta": delta, "finish_reason": finish}]) for delta, finish in deltas]
         options = body.get("stream_options")
         if isinstance(options, dict) and options.get("include_usage") is True:
@@ -460,11 +476,17 @@ class Handler(BaseHTTPRequestHandler):
         if status != 200:
             self.reply(status, {"error": {"message": "chat stub: " + ("fixture miss" if not record["hit"] else "injected failure"), "type": "stub"}})
             return
+        reasoning = None
+        if run.reasoning_channel:
+            reasoning, text = split_reasoning(text)
         if record["stream"]:
-            self.stream(record, body, text)
+            self.stream(record, body, text, reasoning)
             return
+        message = {"role": "assistant", "content": text}
+        if reasoning is not None:
+            message["reasoning_content"] = reasoning
         self.reply(200, {"id": "stub-" + record["hash"][:12], "object": "chat.completion", "created": 0, "model": body.get("model", ""),
-                         "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}],
+                         "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
                          "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}})
 
     def do_PUT(self):
@@ -491,7 +513,12 @@ class Handler(BaseHTTPRequestHandler):
         if not valid_fail(spec.get("fail", [])):
             self.reply(400, {"error": "fail"})
             return
-        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications, replies, default)
+        reasoning_channel = spec.get("reasoning_channel", False)
+        if not isinstance(reasoning_channel, bool):
+            self.reply(400, {"error": "reasoning_channel"})
+            return
+        STATE["run"] = Run(label, mode, spec.get("fail", []), spec.get("fixtures") or None, adjudications, replies, default,
+                           reasoning_channel)
         self.reply(200, {"run": label, "mode": mode, "fixtures": len(STATE["run"].fixtures)})
 
     def do_DELETE(self):

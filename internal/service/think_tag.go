@@ -66,6 +66,10 @@ func (s *ThinkStreamState) EnterReasoning() bool {
 	}
 	s.inReasoning = true
 	s.fullText += "<think>"
+	// The fork's driver yields the tag as a stream chunk, so it is part of
+	// last_model_full too; without it a content chunk that starts with the
+	// reasoning so far would pass the cumulative-prefix check and be cut.
+	s.lastModelFull += "<think>"
 	return true
 }
 
@@ -79,6 +83,7 @@ func (s *ThinkStreamState) ExitReasoning() bool {
 	}
 	s.inReasoning = false
 	s.fullText += "</think>"
+	s.lastModelFull += "</think>"
 	return true
 }
 
@@ -266,6 +271,13 @@ func NextThinkDelta(state *ThinkStreamState, chunk string, minTokens int) []Thin
 				deltas = append(deltas, ThinkDelta{Kind: kind, Value: out})
 			}
 		}
+		// A close with no open block is dropped: no marker, the text after it
+		// stays answer text (the fork's `if state.in_think` guard,
+		// dialog_service.py _think_delta_events).
+		if !state.inThink {
+			pending = after
+			continue
+		}
 		if strings.TrimSpace(after) != "" {
 			if thinkPiece := flushThinkBufferInternal(state); thinkPiece.Value != "" {
 				deltas = append(deltas, thinkPiece)
@@ -426,33 +438,4 @@ func RemoveReasoningContent(text string) string {
 // unicode.IsSpace plus the separators U+001C-U+001F.
 func isPythonSpace(r rune) bool {
 	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
-}
-
-// BufferAnswerDelta processes an answer delta through the think-state lifecycle.
-// When closePending is true, it first flushes the deferred think buffer and </think>
-// marker, then processes pendingAfterClose + the new answer text.
-func BufferAnswerDelta(state *ThinkStreamState, text string, minTokens int) []ThinkDelta {
-	if state == nil || text == "" {
-		return nil
-	}
-	state.fullText += text
-
-	var deltas []ThinkDelta
-	if state.closePending {
-		state.closePending = false
-		if piece := flushThinkBufferInternal(state); piece.Value != "" {
-			deltas = append(deltas, piece)
-		}
-		state.inThink = false
-		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkClose})
-		if state.pendingAfterClose != "" {
-			text = state.pendingAfterClose + text
-			state.pendingAfterClose = ""
-		}
-	}
-
-	if out, kind := emitText(state, "answer", text, minTokens); out != "" {
-		deltas = append(deltas, ThinkDelta{Kind: kind, Value: out})
-	}
-	return deltas
 }
