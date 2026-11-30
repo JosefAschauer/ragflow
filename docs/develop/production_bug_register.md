@@ -5600,7 +5600,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: Go stores the accumulated stream text unless it is empty or the final is authoritative
     (`internal/service/chat_session.go:1401-1405`); the fork replaces the stored turn with the final answer when it is
     non-empty (`conversation_service.py:213-217`), which carries the inserted citations.
-  - Production status: not applicable. Lab: open, candidate; unverified at runtime (reload a lab turn with citations).
+  - Production status: not applicable. Lab: open, **confirmed at runtime 2026-11-30** for one cell (upstream-kind
+    dataset, plain non-tool stream, no think stretch; `audits/rc356_stored_citations_20261130/probe.py`, `run1/`): the
+    stream sent the stub sentence, the final carried it plus ` [ID:0]`, and the reloaded session stored the sentence
+    without the marker. Think, tool, fork-profile and non-stream cells not yet probed; a fix needs the final-emitter ×
+    session-writer enumeration first (does every final carry the full turn text, and does it keep the stored think
+    form settled by RC-350/RC-352).
 - **RC-357 (fork, pre-existing, Medium, candidate: a rename retry can leave an in-place vision quantization applied
   while the dataset row keeps the old value; found by prod's RC-267 step-4 sol r2 review, R2-5, relayed
   2026-11-30):**
