@@ -1,0 +1,40 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "id": "1bb0a843b4ea4581ab8ebc62229771d6",
+  "chat_id": "0a79a76394f140eba79827ed08788ad2",
+  "name": "New session",
+  "messages": [
+   {
+    "content": "Hi! I'm your assistant. What can I do for you?",
+    "created_at": 1796070741,
+    "role": "assistant"
+   },
+   {
+    "content": "Where do lantern tortoises migrate every autumn?",
+    "created_at": 1796070741.2025795,
+    "id": "f2c5888985a54446bc9a4bd5f971adc8",
+    "role": "user"
+   },
+   {
+    "content": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns. [ID:0]",
+    "created_at": 1796070741.45942,
+    "elapsed_ms": 249.042046,
+    "id": "f2c5888985a54446bc9a4bd5f971adc8",
+    "role": "assistant",
+    "usage": {
+     "completion_tokens": 27,
+     "prompt_tokens": 112,
+     "total_tokens": 139
+    }
+   }
+  ],
+  "user_id": "18ae692a25c011f0b40b0242ac140007",
+  "avatar": "",
+  "create_date": "2026-11-30T20:32:21Z",
+  "update_date": "2026-11-30T20:32:21Z",
+  "create_time": 1796070741203,
+  "update_time": 1796070741459
+ }
+}

@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-30: Go binary `27e0bc2b` deployed (RC-356); RC-372, RC-373 registered
+
+Record `audits/rc356_deploy_20261130/`. Merge `374c19669` (lab/rc356-stored-final); design
+`audits/rc356_stored_citations_20261130/design.md` r2 (sol design r1 folded); code review sol r2 FIX-THEN-SHIP, folded
+(review cap reached); rebase prompt L101.
+
+- RC-356: a stored stream turn lacked the final's citation markers (confirmed at runtime in plain, inline-think and
+  reasoning-channel cells). The retrieval stream final is now authoritative for the stored turn; solo stays on the
+  deltas (fork: no solo final); an empty authoritative final no longer blanks the turn. Acceptance FAILS 0 in all three
+  cells (before: 2 each). Accepted divergence: the legacy route stores the visible fork form.
+- Registered RC-372 (RC-356 residuals: error final after partial deltas stores nothing; quote=false reasoning markers)
+  and RC-373 (fork, relayed by prod: multi-dataset vision search uses the first dataset's rescore choice). RC-357
+  widened by prod's enumeration (ten windows).
+
 ## 2026-11-30: Go binary `518a61da` deployed (RC-352); RC-369..371 registered
 
 Record `audits/rc352_deploy_20261130/`. Merge `0b545337d` (lab/rc352-openai-think); design

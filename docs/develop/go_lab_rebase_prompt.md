@@ -4358,3 +4358,18 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
 - Harness: `chat_stub.py` run option `reasoning_channel` streams `<think>R</think>A` as `reasoning_content` R +
   content A. Record `audits/rc352_openai_think_routing_20261130/design.md`, `audits/rc352_deploy_20261130/`; pins in
   `rc352_think_routing_test.go`, `chat_channel_test.go`, `chat_session_stream_audio_test.go`, `test_chat_stub.py`.
+
+## L101 — The retrieval stream final replaces the stored turn; solo keeps the deltas (register RC-356; 2026-11-30)
+
+- `chat_pipeline.go` AsyncChat stream path: the final built by `decorateStreamFinal` sets `AnswerIsAuthoritative`
+  (it carries the inserted citation markers the deltas lack), as the fork's `structure_answer` replaces the stored turn
+  with a non-empty final. `AsyncChatSolo`'s final stays unflagged: the fork's solo stream yields no final and stores
+  the deltas. `chat_session.go` ChatCompletions stream loop: the store takes `result.Answer` only when it is non-empty
+  and (no deltas or authoritative); the `fullAnswer` reset runs only on a non-empty authoritative final (an empty one
+  keeps the legacy closing frame's streamed fallback). An upstream change to the stream final or the session writer
+  must keep both rules. Accepted divergence: the legacy route stores the visible fork form, not the fork's raw
+  `think + answer`.
+- Record `audits/rc356_stored_citations_20261130/design.md`, `audits/rc356_deploy_20261130/`; pins
+  `TestChatCompletionsStreamStoresAuthoritativeFinal`, the authoritative checks in
+  `TestAsyncChatStreamFinalIsForkVisibleForm` / `TestAsyncChatSoloStreamFinalIsForkVisibleForm`
+  (`fork_visible_answer_test.go`), `TestChatCompletionsStreamFinalCarriesDecoratedReference` (`chat_session_test.go`).

@@ -5603,9 +5603,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: not applicable. Lab: open, **confirmed at runtime 2026-11-30** for one cell (upstream-kind
     dataset, plain non-tool stream, no think stretch; `audits/rc356_stored_citations_20261130/probe.py`, `run1/`): the
     stream sent the stub sentence, the final carried it plus ` [ID:0]`, and the reloaded session stored the sentence
-    without the marker. Think, tool, fork-profile and non-stream cells not yet probed; a fix needs the final-emitter ×
-    session-writer enumeration first (does every final carry the full turn text, and does it keep the stored think
-    form settled by RC-350/RC-352).
+    without the marker. The think cells (inline tags, reasoning channel) showed the same, and also lacked the fork's
+    `\n\n` after `</think>` (`before_think/`, `before_channel/`).
+  - **Fixed and deployed in the lab 2026-11-30** (Go `27e0bc2b`, merge `374c19669`; `audits/rc356_deploy_20261130/`,
+    design `audits/rc356_stored_citations_20261130/design.md` r2; sol design r1 + code r2, both FIX-THEN-SHIP, folded;
+    review cap reached): the retrieval stream final is `AnswerIsAuthoritative`, so the writer stores it; solo stays on
+    the deltas (the fork's solo stream has no final); an authoritative empty final no longer stores `""` or blanks the
+    legacy closing frame's fallback (found while pinning). Acceptance FAILS 0 in plain, think and channel cells.
+    Accepted divergence: the legacy route stores the visible fork form (the fork's legacy route stores the raw
+    `think + answer`, no `\n\n`). Residuals: RC-372.
 - **RC-357 (fork, pre-existing, Medium, candidate: a rename retry can leave an in-place vision quantization applied
   while the dataset row keeps the old value; found by prod's RC-267 step-4 sol r2 review, R2-5, relayed
   2026-11-30):**
@@ -5614,6 +5620,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     applied stays applied while the MySQL row keeps the old setting (Qdrant and MySQL fail apart).
   - Production status: open, candidate (record `rc267_step4_impl_ledger_20261130.md` on fork branch `rc267-step4`).
     Lab: not checked (the lab settings route runs under the tenant index lock; the Go rename path not analysed).
+  - Widened by prod's enumeration (relayed 2026-11-30, ragflow_p1 `3696baef7`,
+    `docs/develop/audits/prodbug_round4_20261025/rc357_enumeration_20261130.md`, sol r1 APPROVE WITH CHANGES
+    applied). Invariant: vision collection quantization == dataset row `vision_quantization`; ten windows, both
+    directions. Collection new, row old (W1-W6): `set_vision_quantization` (`dataset_api_service.py:496`) runs inside the
+    row transaction, which then does not commit: retry exhaustion (rename path), a later attempt's refusal or error,
+    any non-retryable DB error (both paths), a past-deadline abandoned call on the shared 4-worker executor landing
+    late and unordered, a lost reply, a dead process. Row new, collection old: W7 `index_exist` swallows a
+    `collection_exists` error and `applied=False` is only logged, and `update_collection`'s result is ignored; W8 no
+    store call while vision is off (`_vision_off_change_is_inert` `:461`) or being enabled (`:493` reads the old
+    config), with points at `chunk_num` 0. Without a failure: W9 `_effective_vision_parser_config`
+    (`task_executor.py:474-497`) keeps the document snapshot's `vision_quantization` when the row has no key
+    (`vision_quantization` is not in `VISION_DATASET_DEFAULTED_KEYS`), so `create_vision_idx` builds the current
+    generation with the document's mode; W10 `scripts/backfill_vision_structural.py` applies a stale plan's
+    parser_config, re-checking only the generation. Prod reach (read-only): 8/8 vision collections match their rows
+    (6 none, 2 int8); dataset `92a55eb4` (vision on, no key, no collection) can reach W9. Lab: Go rename path and
+    `internal/service/dataset/*` not analysed.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
@@ -5734,6 +5756,21 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - The fork's `answer_tail` (RC-209 notices after the streamed body) has no Go OpenAI stream counterpart, and the
     token count is overwritten by the decorated final.
   - Production status: n/a. Lab: open, candidate.
+- **RC-372 (lab Go, residuals of RC-356, Low, candidate; found 2026-11-30 by the RC-356 code review r2):**
+  - An error final after partial deltas stores nothing (`chat_session.go` stream loop: the store runs on a non-error
+    final only); the fork always persists the accumulated turn in `_generate_and_persist`'s `finally`
+    (`chat_api.py:1862-1895`).
+  - With `quote=false` the reasoning deltas pass the citation filter (markers stripped) while the final, and now the
+    stored turn, keeps the think part untouched with its markers. The final's form is fork parity (`decorate_answer`
+    leaves the think part as is; pinned by RC-350 "quote off: the think part keeps its marker"); the mismatch with
+    the deltas is Go-internal, pre-existing since RC-350.
+  - Not pinned: a tool-path final with several think blocks reaching the writer (the fold is pinned at the producer).
+  - Production status: n/a. Lab: open, candidate.
+- **RC-373 (fork, pre-existing, Low, candidate: a multi-dataset vision search applies the first enabled dataset's
+  rescore/oversampling choice to all; found by prod's RC-357 enumeration, relayed 2026-11-30):**
+  - Where: `rag/nlp/search.py:536` takes `parser_configs[0]` and uses it at `:616`, so datasets with mixed
+    quantization (and the tenant-wide legacy collection) get one setting.
+  - Production status: open, candidate. Lab: not checked (vendored sidecar search).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
