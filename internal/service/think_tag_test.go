@@ -391,6 +391,7 @@ func TestRemoveReasoningContent(t *testing.T) {
 		{"S5 unclosed", "<think>T", "<think>T"},
 		{"S6 stray close", "T</think>A", "T</think>A"},
 		{"error reply", "**ERROR**: x</think>y", "**ERROR**: x</think>y"},
+		{"error reply with a think block", "**ERROR**: <think>x</think>y", "**ERROR**: <think>x</think>y"},
 		{"tags in tail", "<think>T</think>A<think>B", "A<think>B"},
 		{"close before open", "X</think>Y<think>Z", "X</think>Y<think>Z"},
 	} {

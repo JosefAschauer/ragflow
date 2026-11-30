@@ -346,6 +346,7 @@ func storedAssistant(messages []map[string]interface{}) (string, bool) {
 func TestChatCompletionsErrorMarkerReadsTheBody(t *testing.T) {
 	const quoting = "<think>the tool said **ERROR** once</think>\n\nA"
 	const errorReply = "**ERROR**: x</think>y"
+	const errorReplyBlock = "**ERROR**: <think>x</think>y"
 	audio := "fffb9002"
 	for _, tc := range []struct {
 		name       string
@@ -360,6 +361,8 @@ func TestChatCompletionsErrorMarkerReadsTheBody(t *testing.T) {
 		{name: "native stream, error reply with a closer", stream: true, answer: errorReply, wantFailed: true},
 		{name: "legacy stream, error reply with a closer", stream: true, legacy: true, answer: errorReply, wantFailed: true},
 		{name: "non-stream, error reply with a closer", answer: errorReply, wantFailed: true},
+		{name: "native stream, error reply with a think block", stream: true, answer: errorReplyBlock, wantFailed: true},
+		{name: "non-stream, error reply with a think block", answer: errorReplyBlock, wantFailed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			events, reply, stored := runSessionTurn(t, tc.legacy, tc.stream,
@@ -371,13 +374,14 @@ func TestChatCompletionsErrorMarkerReadsTheBody(t *testing.T) {
 			if !tc.stream {
 				want := "A"
 				if tc.wantFailed {
-					want = errorReply
+					want = tc.answer
 				}
 				if got := stringValue(reply["answer"]); got != want {
 					t.Fatalf("non-stream answer = %q, want %q", got, want)
 				}
 				return
 			}
+			// The turn has no deltas, so every non-final frame is an error frame.
 			var finals, errorFrames int
 			for _, event := range events {
 				if event.data["final"] == true {
@@ -385,7 +389,7 @@ func TestChatCompletionsErrorMarkerReadsTheBody(t *testing.T) {
 					if !tc.wantFailed && tc.legacy && event.data["audio_binary"] == nil {
 						t.Fatalf("legacy closing frame lost its audio: %s", event.raw)
 					}
-				} else if strings.HasPrefix(stringValue(event.data["answer"]), "**ERROR**") {
+				} else {
 					errorFrames++
 				}
 			}
