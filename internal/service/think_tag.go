@@ -59,10 +59,30 @@ type ThinkStreamState struct {
 // It also writes a <think> marker into fullText so that the final answer sees
 // the reasoning as a think block when the model exposes reasoning through a
 // separate channel (e.g. delta.reasoning_content).
-// Returns true when this is a new transition (reasoning was not already active).
-func (s *ThinkStreamState) EnterReasoning() bool {
+// It returns the deltas the fork's parser emits for the driver's `<think>`
+// chunk, in order: a close deferred by earlier content (think buffer, marker),
+// the buffered answer text, and the <think> marker unless a block is already
+// open. entered is true when this is a new transition (reasoning was not
+// already active).
+func (s *ThinkStreamState) EnterReasoning() (deltas []ThinkDelta, entered bool) {
 	if s.inReasoning {
-		return false
+		return nil, false
+	}
+	if s.closePending {
+		s.closePending = false
+		if piece := flushThinkBufferInternal(s); piece.Value != "" {
+			deltas = append(deltas, piece)
+		}
+		s.inThink = false
+		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkClose})
+		s.answerBuffer += s.pendingAfterClose
+		s.pendingAfterClose = ""
+	}
+	if piece := flushAnswerBufferInternal(s); piece.Value != "" {
+		deltas = append(deltas, piece)
+	}
+	if !s.inThink {
+		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkOpen})
 	}
 	s.inReasoning = true
 	s.fullText += "<think>"
@@ -73,7 +93,7 @@ func (s *ThinkStreamState) EnterReasoning() bool {
 	// opens nothing).
 	s.lastModelFull += "<think>"
 	s.inThink = true
-	return true
+	return deltas, true
 }
 
 // ExitReasoning marks the end of a reasoning block (model-level, not tag-based).

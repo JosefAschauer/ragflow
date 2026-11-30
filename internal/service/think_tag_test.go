@@ -316,7 +316,7 @@ func TestStreamThinkTagDelta_DeferredClose(t *testing.T) {
 func TestReasoningChannelWrapsThinkTags(t *testing.T) {
 	state := &ThinkStreamState{}
 
-	if !state.EnterReasoning() {
+	if _, entered := state.EnterReasoning(); !entered {
 		t.Fatal("EnterReasoning should return true on first call")
 	}
 	// Simulate the chat pipeline feeding reasoning chunks through NextThinkDelta.

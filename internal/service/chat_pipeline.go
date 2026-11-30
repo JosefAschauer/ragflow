@@ -5046,7 +5046,7 @@ func (p *plainThinkStream) forward(deltas []ThinkDelta) bool {
 func (p *plainThinkStream) sender(ctx context.Context) func(answer *string, reason *string) error {
 	return func(answer *string, reason *string) error {
 		if reason != nil && *reason != "" {
-			if p.state.EnterReasoning() && !p.marker(true) {
+			if deltas, entered := p.state.EnterReasoning(); entered && !p.forward(deltas) {
 				return ctx.Err()
 			}
 			if !p.forward(NextThinkDelta(p.state, *reason, 16)) {
