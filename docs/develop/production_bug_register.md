@@ -5648,6 +5648,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `create_vision_idx` never creates a collection there. Direction-A severity: the installed `qdrant_client` documents
     an unset rescore as "qdrant decides automatically" and oversampling defaults to 1.0 (prod sends 2.0 when
     quantized); the server's actual choice is UNVERIFIED.
+  - Step 2 design (relayed by prod 2026-11-30, ragflow_p1 `242c7e876`,
+    `docs/develop/audits/prodbug_round4_20261025/rc357_design_20261130.md`; sol r2, review cap reached; no code):
+    - D1: the settings save makes no Qdrant write before its row commits; `set_vision_quantization` moves out of
+      `_vision_save_decision`. After the commit the row-writer's thread submits a converge step C on its own pool.
+    - C is state-triggered. It compares the current generation's collection quantization with the committed row, using a
+      new strict reader over both vectors (`on_disk` None counts as false), and ends with a read after its last write. A
+      stall rule ends it without an iteration cap, and the route's await never cancels it.
+    - D5: `vision_quantization` joins `VISION_DATASET_DEFAULTED_KEYS`, which closes W9.
+    - Open operator decisions:
+      - D2: the row is authoritative.
+      - D3: the failure response is "saved, could not be confirmed, save again".
+      - D2a: `sweep_vision_generations` reports quantization splits, and `--apply` converges them.
+    - Named residuals: a Qdrant write applied after its worker's last read; process death; a lost commit reply (no C);
+      the C-8 migration creator; a false UNCONVERGED alarm (no split).
+    - UNVERIFIED: whether `get_collection` shows the new quantization right after `update_collection`; rescore on an
+      unquantized collection. Prod asked for a lab throwaway-collection probe of both (not run yet).
+    - D6 (lab): the lab settings route runs the in-place call under the tenant index lock. The Go rename path and
+      `internal/service/dataset/*` are still not analysed.
+    - Production status: open, design reviewed, operator decisions pending. Lab: not checked.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
@@ -5793,6 +5812,15 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`audits/rc350_agentic_20261130/run2_think/native_stream_frames.json`).
   - Fork: no agentic route (an upstream Go feature), so there is no fork form to match. Production status: not
     applicable. Lab: open, candidate (observation only, not fixed).
+- **RC-375 (fork, pre-existing, Low-Medium, candidate: a failed PageRank store step skips the vision-settings
+  propagation to unparsed documents and the connector links, and a resend does not repeat it; found by prod's RC-357
+  step 2 work, relayed 2026-11-30):**
+  - Where: `dataset_api_service.py` `update_dataset` tail (ragflow_p1 `242c7e876`). The failed PageRank step returns
+    early (around `:1008`), before `_propagate_vision_settings_to_unparsed_documents` (`:1018`) and
+    `Connector2KbService.link_connectors`.
+  - A resend of the same request does not run the propagation again. It compares against the pre-update row, which
+    now equals the saved one. Unparsed documents can therefore keep stale vision settings.
+  - Production status: open, candidate. Lab: not checked (Go dataset update route and the vendored service).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
