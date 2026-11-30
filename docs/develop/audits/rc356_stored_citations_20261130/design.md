@@ -68,6 +68,25 @@ Non-error stream finals, each carrying the whole turn text:
 - Mutants (overlay copies, all killed): M1 flag not set on the retrieval final; M2 flag set on the solo final; M3 old
   store condition (empty final stored); M4 unguarded reset (legacy closing frame); M5 flag ignored by the writer.
 
+## Code review (sol, round 2 of 2: FIX-THEN-SHIP, `review_code_r2_sol.md`)
+
+- F1 (quote=false: the stored final keeps a marker inside the think block, the reasoning deltas had it stripped):
+  **not changed, by an earlier decision.** The fork's `decorate_answer` leaves the think part untouched
+  (`dialog_service.py:3595-3599`, `:4171`) and the fork stores that final, so the stored form is fork parity; RC-350
+  pinned it (`TestDecorateStreamFinalCitesTheBodyOnly` "quote off: the think part keeps its marker"). The Go-internal
+  mismatch (deltas strip, final keeps) is pre-existing since RC-350: register residual.
+- F2 folded: "final only" cell (no deltas, unflagged final stored), native and legacy; mutant M6 (drop `content == ""`)
+  killed.
+- F3 (tool path with several think blocks): not added; the fold is pinned at the producer by
+  `TestDecorateStreamFinalCitesTheBodyOnly` "several closers", and the writer stores the final unchanged.
+- F4 folded: `TestChatCompletionsStreamFinalCarriesDecoratedReference` now uses the real retrieval final (fork form,
+  flagged) and expects it stored.
+- Remaining risk (reviewer): stored turns now carry `[ID:n]` into the next prompt, as the fork does (it strips only
+  `##N$$`). Pre-existing, for the register: an error final after partial deltas stores nothing (the fork saves the
+  partial answer in `finally`).
+- Final pin set: M1-M6 all killed; `./internal/service/... ./internal/handler/... ./internal/server/...
+  ./internal/channels/...` rc 0.
+
 ## Acceptance
 
 Package tests `bash build.sh --test ./internal/service/...`; after deploy `probe.py <dir> {plain,think,channel}`: every

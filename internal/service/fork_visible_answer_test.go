@@ -447,10 +447,16 @@ func TestChatCompletionsStreamStoresAuthoritativeFinal(t *testing.T) {
 		{name: "authoritative final", final: AsyncChatResult{Answer: "<think>T</think>\n\nA [ID:0]", AnswerIsAuthoritative: true, Final: true}, want: "<think>T</think>\n\nA [ID:0]"},
 		{name: "unflagged final", final: AsyncChatResult{Answer: "<think>T</think>\n\nA", Final: true}, want: streamed},
 		{name: "authoritative empty final", final: AsyncChatResult{AnswerIsAuthoritative: true, Final: true}, want: streamed},
+		// No deltas (SQL path): the unflagged final is the stored turn.
+		{name: "final only", final: AsyncChatResult{Answer: "S [ID:0]", Final: true}, want: "S [ID:0]"},
 	} {
 		for _, legacy := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/legacy=%t", tc.name, legacy), func(t *testing.T) {
-				events, _, stored := runSessionTurn(t, legacy, true, append(append([]AsyncChatResult{}, deltas...), tc.final)...)
+				results := append([]AsyncChatResult{}, deltas...)
+				if tc.name == "final only" {
+					results = nil
+				}
+				events, _, stored := runSessionTurn(t, legacy, true, append(results, tc.final)...)
 				if content, saved := storedAssistant(stored); !saved || content != tc.want {
 					t.Fatalf("stored answer = %q (saved %v), want %q", content, saved, tc.want)
 				}
