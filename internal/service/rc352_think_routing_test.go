@@ -183,8 +183,7 @@ func TestOpenAIStreamEventsRouting(t *testing.T) {
 
 // TestNativeMarkerFrameCarriesFlagOnly pins RC-352 U4: a native stream marker
 // frame carries the flag and the marker result's own (empty) answer, as the
-// fork's does; the web client appends the tag for the flag. The stored answer
-// keeps the tags.
+// fork's does; the web client appends the tag for the flag.
 func TestNativeMarkerFrameCarriesFlagOnly(t *testing.T) {
 	events := runStreamAudioTurn(t, false,
 		AsyncChatResult{StartToThink: true},
