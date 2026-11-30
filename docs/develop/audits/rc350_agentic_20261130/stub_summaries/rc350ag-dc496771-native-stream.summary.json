@@ -1,0 +1,19 @@
+{
+ "bodies": "rc350ag-dc496771-native-stream.bodies.jsonl",
+ "distinct_hashes": 1,
+ "fail": [],
+ "fixtures": null,
+ "hits": 1,
+ "kinds": {
+  "batch": 1
+ },
+ "misses": 0,
+ "mode": "script",
+ "multiset_sha256": "c324d7fc36ddfbd01cb60599360b5580067dca5db25309523251c4f934023228",
+ "requests": 1,
+ "run": "rc350ag-dc496771-native-stream",
+ "seconds": 0.3,
+ "statuses": {
+  "200": 1
+ }
+}

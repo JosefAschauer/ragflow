@@ -5783,6 +5783,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `rag/nlp/search.py:536` takes `parser_configs[0]` and uses it at `:616`, so datasets with mixed
     quantization (and the tenant-wide legacy collection) get one setting.
   - Production status: open, candidate. Lab: not checked (vendored sidecar search).
+- **RC-374 (lab Go, pre-existing, Low, candidate: the agentic final repeats the answer inside its think block and
+  folds a raw inline think block into the thought; found 2026-11-30 by the RC-350 agentic runtime check):**
+  - Where: `consumeAgentEvents` streams every assistant turn's content and reasoning as thinking
+    (`internal/agentic_rag/agent.go:682`, by design: "everything the loop said ... went out live as thinking"), and
+    `Run` then emits the last turn's raw content as the final (`:628`). `agenticFinalAnswer`
+    (`agentic_pipeline.go:443`) wraps reasoning + final, so the sent, stored and OpenAI `final_content` answer is
+    `<think>T + answer</think>\n\nanswer`. A final that carries inline `<think>T</think>` adds T a second time
+    (`audits/rc350_agentic_20261130/run2_think/native_stream_frames.json`).
+  - Fork: no agentic route (an upstream Go feature), so there is no fork form to match. Production status: not
+    applicable. Lab: open, candidate (observation only, not fixed).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

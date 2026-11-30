@@ -33,15 +33,33 @@ OpenAI non-stream. The thought is padded (`"  \nRecall the migration notes.\n  "
 
 ## What this shows
 
-These are runtime observations against the deployed binary. No mutant was built. The M6b and M8f definitions were not
-recorded with the RC-350 mutation run. The assertions here come from design r3 U6 and U8, and are the ones a mutant
-would fail if it dropped `ForkVisibleAnswer` at the agentic call site (no `\n\n`, untrimmed thought) or dropped the
-authoritative `final_content` case.
+These are runtime observations against the deployed binary. No mutant was built, so M6b and M8f are still not killed
+by any automated pin. Their definitions were not recorded with the RC-350 mutation run. The assertions here come from
+design r3 U6 and U8. Nothing downstream re-applies the fork form to an authoritative final:
 
-## Observation (not RC-350's contract)
+- the native closing frame sends `result.Answer` unchanged when it is non-empty (`chat_session.go:1448-1451`);
+- OpenAI `final_content` is only `TrimSpace(result.Answer)` (`openai_chat.go:388`).
 
-Each turn made one stub call; the stub transcripts under `.runtime/chat-stub/transcripts/rc350ag-*` show no
-synthesis call. The agentic thought still holds more than the reply's reasoning. In the channel cell it is T followed
-by the answer sentence. In the inline cell it is T, then the sentence, then T again. The streamed thinking deltas come
-from the upstream `internal/agentic_rag` event path (`consumeAgentEvents`), not from the RC-350 call site. This was
-not investigated further and is not registered.
+A mutant that dropped `ForkVisibleAnswer` at the agentic call site would therefore fail the `\n\n` and trim checks.
+A mutant that dropped the authoritative `final_content` case would fail the `final_content` checks.
+
+Not exercised: the stub made no tool call, so the agentic final with citations and a reference payload was not
+covered.
+
+## Observation, registered as RC-374
+
+Each turn made one stub call (`stub_summaries/*.summary.json`, `"requests": 1`), so no synthesis call ran. The think
+block still holds more than the reply's reasoning:
+
+- Channel cell: T, then the answer sentence.
+- Inline cell: T, then the sentence, then T again.
+
+Cause, read in source:
+
+- `consumeAgentEvents` streams every assistant turn's content and reasoning as thinking (`internal/agentic_rag/agent.go:682`).
+  The source comment says this is intended.
+- `Run` then emits the last turn's raw content as the final (`agent.go:628`).
+- `agenticFinalAnswer` wraps reasoning and final together, so the answer lands inside the thought.
+- In the inline cell the final's own `<think>T</think>` is folded in as well. The frames are in
+  `run2_think/native_stream_frames.json`: the streamed thinking is the whole reply, and the last delta is the raw
+  reply.

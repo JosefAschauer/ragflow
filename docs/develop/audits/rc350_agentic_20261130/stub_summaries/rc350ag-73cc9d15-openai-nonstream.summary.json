@@ -1,0 +1,19 @@
+{
+ "bodies": "rc350ag-73cc9d15-openai-nonstream.bodies.jsonl",
+ "distinct_hashes": 1,
+ "fail": [],
+ "fixtures": null,
+ "hits": 1,
+ "kinds": {
+  "batch": 1
+ },
+ "misses": 0,
+ "mode": "script",
+ "multiset_sha256": "b3348fe9f106a68a5503c2d8f9d34bab779a8114f9610c2cc4d26ab094c600c0",
+ "requests": 1,
+ "run": "rc350ag-73cc9d15-openai-nonstream",
+ "seconds": 0.3,
+ "statuses": {
+  "200": 1
+ }
+}
