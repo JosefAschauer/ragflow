@@ -4938,6 +4938,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       prod with the same deploy: RC-338 and RC-339 (prod C-2/C-3) and RC-342 (C-7). New candidates RC-357, RC-358.
       Lab: not vendored yet. No lab consumer until prod step 4 gives `vision_index_name` a generation; the lab
       vendors the golden and pins the Go name code against it with that step (cross-boundary golden).
+    - **Prod step 4 deployed 2026-11-30** (relayed by prod; merge `781ac44d0`, ragflow_p1 HEAD `108911185`, later
+      commits `117c2ca31`, `09faf43d6`, `108911185` test/docs only, checked read-only by the lab). Prod ALTER:
+      `knowledgebase.vision_generation`, `task.vision_generation` (`int NOT NULL DEFAULT '0'`); gate
+      `verify_vision_rebase.sh` EXIT 0; live read-only: all 8 prod vision collections are per-dataset generation-0
+      names that round-trip `vision_index_name`, no legacy tenant-wide vision collection, sweep dry run drop 0 / keep 8.
+      Golden v2 `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` sha256
+      `afdcd4ef27925a74baf035f08620cece716fcc0bf5ab752c77917e030fa6249a` (lab re-checked on HEAD `108911185`; unchanged
+      since `6a21c9db9`). RC-306 and RC-346 went live with this deploy. Lab: vendor v2 and bind R4/R5 (next).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -5289,8 +5297,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: **FIXED in the fork 2026-11-28** at `1b6c917a6` (invariant 289): `FishAudioTTS._STREAM_TIMEOUT
     = 60`, passed as `timeout=` (httpx scalar: connect/write/pool and per read, not a total deadline); pins
     `test/unit_test/rag/llm/test_rc306_fish_audio_timeout.py` t1-t5 (real local HTTP server, 5/5 mutants killed);
-    record `audits/prodbug_round4_20261025/rc306_fish_audio_timeout_20261128.md`. Not deployed (batched with the next
-    approved `ragflow_test` restart). Prod reach none (0 Fish Audio `tenant_llm` rows, 0 tenants with a `tts_id`).
+    record `audits/prodbug_round4_20261025/rc306_fish_audio_timeout_20261128.md`. **Deployed 2026-11-30** with the
+    RC-267 step 4 restart (merge `781ac44d0`, relayed by prod). Prod reach none (0 Fish Audio `tenant_llm` rows, 0 tenants with a `tts_id`).
   - Lab (2026-11-28): not affected. Go's Fish Audio client bounds every call with a context deadline
     (`internal/entity/models/fishaudio.go:139/216/280/348/411`); the vendored `rag/llm/tts_model.py` has no sidecar
     caller (Go owns TTS). It follows with the next vendor of that file.
@@ -5435,6 +5443,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Prod 2026-11-30: closed by RC-267 step 4 (fork branch `rc267-step4`, `6a21c9db9`, not deployed; T1 one strict read
     gives stamp and reuse gate). RC-338 and RC-339 (prod C-2/C-3, whole-row `run` write-backs) are closed by the same
     commit per prod; status changes to FIXED with the prod deploy.
+  - **Production status 2026-11-30: RC-338, RC-339 and RC-342 FIXED, deployed in prod with RC-267 step 4 (merge
+    `781ac44d0`, relayed by prod; the lab checked read-only that ragflow_p1 HEAD `108911185` contains it and that the
+    later commits change tests and docs only).** Lab: RC-338/339 Go analogues still not analysed; RC-342 not checked.
 - **RC-343..RC-345 (lab Go and vendored, pre-existing, Low, candidates found by the lab RC-329/RC-285 unit,
   2026-11-28; record `audits/rc329_rc285_space_20261128/`). Production status: RC-343 and RC-345 not applicable (Go
   upstream code); RC-344 reaches the fork (below).**
@@ -5493,6 +5504,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `task_executor._enable_on_locked_config_recorded`; `repair_parser_config_ext.py` `--journal` replaces `--backup`
     (old backups refused). Pins `test_parser_config_patch_rc346.py` (42, SQLite harness; no live-MySQL blocking check).
     The settings route still overwrites a patch until RC-267 step 4.
+  - **Live in prod 2026-11-30** with the RC-267 step 4 deploy (merge `781ac44d0`, relayed by prod).
   - Lab: vendored `knowledgebase_service.py`, `dataset_api_service.py`, `task_handler.py`, `task_executor.py` take the
     change with the whole-tree vendor update (the script is not vendored). Go `UpdateMetadataConfig` is the P3
     analogue (confirmed by prod); lab open.
@@ -5588,8 +5600,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
-  - Production status: fixed by RC-267 step 4 (now reported; F-E / R2-1 in the step-4 ledger), branch `rc267-step4`
-    `6a21c9db9`, not deployed. Lab: not checked.
+  - Production status: **FIXED, deployed 2026-11-30** with RC-267 step 4 (now reported; F-E / R2-1 in the step-4
+    ledger; merge `781ac44d0`). Lab: not checked.
 - **RC-359 (fork, pre-existing, Medium, candidate: citation vector hydration never runs, so chat and Ask citations
   score on the token term only; found 2026-11-30 by the RC-353 design sol r2 review, N1, verified in fork source):**
   - Where: `rag/nlp/search.py` `search()` sets `retrieval_vector_field = None` (`:1716`) and passes it on unchanged
