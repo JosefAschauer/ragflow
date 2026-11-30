@@ -59,14 +59,41 @@ type ThinkStreamState struct {
 // It also writes a <think> marker into fullText so that the final answer sees
 // the reasoning as a think block when the model exposes reasoning through a
 // separate channel (e.g. delta.reasoning_content).
-// Returns true when this is a new transition (reasoning was not already active).
-func (s *ThinkStreamState) EnterReasoning() bool {
+// It returns the deltas the fork's parser emits for the driver's `<think>`
+// chunk, in order: a close deferred by earlier content (think buffer, marker),
+// the buffered answer text, and the <think> marker unless a block is already
+// open. entered is true when this is a new transition (reasoning was not
+// already active).
+func (s *ThinkStreamState) EnterReasoning() (deltas []ThinkDelta, entered bool) {
 	if s.inReasoning {
-		return false
+		return nil, false
+	}
+	if s.closePending {
+		s.closePending = false
+		if piece := flushThinkBufferInternal(s); piece.Value != "" {
+			deltas = append(deltas, piece)
+		}
+		s.inThink = false
+		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkClose})
+		s.answerBuffer += s.pendingAfterClose
+		s.pendingAfterClose = ""
+	}
+	if piece := flushAnswerBufferInternal(s); piece.Value != "" {
+		deltas = append(deltas, piece)
+	}
+	if !s.inThink {
+		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkOpen})
 	}
 	s.inReasoning = true
 	s.fullText += "<think>"
-	return true
+	// The fork's driver yields the tag as a stream chunk, so it is part of
+	// last_model_full too (without it a content chunk that starts with the
+	// reasoning so far would pass the cumulative-prefix check and be cut), and
+	// the parser is inside the think block (a <think> within the reasoning
+	// opens nothing).
+	s.lastModelFull += "<think>"
+	s.inThink = true
+	return deltas, true
 }
 
 // ExitReasoning marks the end of a reasoning block (model-level, not tag-based).
@@ -79,6 +106,8 @@ func (s *ThinkStreamState) ExitReasoning() bool {
 	}
 	s.inReasoning = false
 	s.fullText += "</think>"
+	s.lastModelFull += "</think>"
+	s.inThink = false
 	return true
 }
 
@@ -266,6 +295,13 @@ func NextThinkDelta(state *ThinkStreamState, chunk string, minTokens int) []Thin
 				deltas = append(deltas, ThinkDelta{Kind: kind, Value: out})
 			}
 		}
+		// A close with no open block is dropped: no marker, the text after it
+		// stays answer text (the fork's `if state.in_think` guard,
+		// dialog_service.py _think_delta_events).
+		if !state.inThink {
+			pending = after
+			continue
+		}
 		if strings.TrimSpace(after) != "" {
 			if thinkPiece := flushThinkBufferInternal(state); thinkPiece.Value != "" {
 				deltas = append(deltas, thinkPiece)
@@ -426,33 +462,4 @@ func RemoveReasoningContent(text string) string {
 // unicode.IsSpace plus the separators U+001C-U+001F.
 func isPythonSpace(r rune) bool {
 	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
-}
-
-// BufferAnswerDelta processes an answer delta through the think-state lifecycle.
-// When closePending is true, it first flushes the deferred think buffer and </think>
-// marker, then processes pendingAfterClose + the new answer text.
-func BufferAnswerDelta(state *ThinkStreamState, text string, minTokens int) []ThinkDelta {
-	if state == nil || text == "" {
-		return nil
-	}
-	state.fullText += text
-
-	var deltas []ThinkDelta
-	if state.closePending {
-		state.closePending = false
-		if piece := flushThinkBufferInternal(state); piece.Value != "" {
-			deltas = append(deltas, piece)
-		}
-		state.inThink = false
-		deltas = append(deltas, ThinkDelta{Kind: ThinkDeltaMarker, Value: thinkClose})
-		if state.pendingAfterClose != "" {
-			text = state.pendingAfterClose + text
-			state.pendingAfterClose = ""
-		}
-	}
-
-	if out, kind := emitText(state, "answer", text, minTokens); out != "" {
-		deltas = append(deltas, ThinkDelta{Kind: kind, Value: out})
-	}
-	return deltas
 }

@@ -431,9 +431,9 @@ type channelStreamResult struct {
 }
 
 // consumeChannelStream drains the SSE frames ChatCompletions writes on frames and reports
-// the cumulative display text through onDelta. Reasoning wrapped in <think>...</think> and
-// the markers themselves are dropped, so the streamed text matches what the non-stream
-// answer contains.
+// the cumulative display text through onDelta. Reasoning between start_to_think and
+// end_to_think, or wrapped in <think>...</think> text, is dropped, so the streamed text
+// matches what the non-stream answer contains.
 func consumeChannelStream(frames <-chan string, onDelta func(string)) channelStreamResult {
 	var answer strings.Builder
 	inThink := false
@@ -472,6 +472,15 @@ func consumeChannelStream(frames <-chan string, onDelta func(string)) channelStr
 				onDelta(answer.String())
 			}
 			continue
+		}
+		// A native marker frame carries the flag, not the tag text; text riding
+		// on it belongs to the side the marker opens (reasoning after a start,
+		// answer after an end).
+		if start, _ := chunk["start_to_think"].(bool); start {
+			inThink = true
+		} else if end, _ := chunk["end_to_think"].(bool); end {
+			inThink = false
+			text = strings.TrimPrefix(text, "</think>")
 		}
 		text = stripChannelThink(text, &inThink)
 		if text == "" {

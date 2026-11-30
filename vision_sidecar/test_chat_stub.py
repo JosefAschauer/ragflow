@@ -354,6 +354,25 @@ class StubTests(unittest.TestCase):
         self.assertEqual((status, headers["Content-Type"], self.content(json.loads(data))), (200, "application/json", "plain"))
         self.assertEqual(self.lines("s7d")[0]["stream"], False)
 
+    def test_reasoning_channel_splits_a_think_reply(self):
+        # S7e (RC-352): with the option, `<think>R</think>A` is a reasoning model's reply; without it, inline.
+        text = "<think>Stub reasoning line.</think>| a | b |"
+        for option, want_reasoning, want_content in ((True, "Stub reasoning line.", "| a | b |"), (False, "", text)):
+            with self.subTest(reasoning_channel=option):
+                run = self.script("s7e-%s" % option, [{"contains": "q", "text": text}], reasoning_channel=option)
+                chunks, last = self.streamed(dict(body("sys", "q"), stream=True))
+                status, _, data = self.raw(dict(body("sys", "q"), stream=False))
+                self.end(run)
+                deltas = [c["choices"][0]["delta"] for c in chunks if c["choices"]]
+                reasoning = "".join(d.get("reasoning_content", "") for d in deltas)
+                self.assertEqual((last, reasoning, self.text_of(chunks)), ("[DONE]", want_reasoning, want_content))
+                kinds = [k for d in deltas for k in d if k in ("reasoning_content", "content")]
+                self.assertEqual(kinds, sorted(kinds, key=lambda k: k != "reasoning_content"))
+                message = json.loads(data)["choices"][0]["message"]
+                self.assertEqual((status, message["content"], message.get("reasoning_content", "")), (200, want_content, want_reasoning))
+        status, reply = self.call("PUT", "/_run/s7e-bad", {"mode": "script", "default": "x", "reasoning_channel": "yes"})
+        self.assertEqual((status, reply), (400, {"error": "reasoning_channel"}))
+
     def test_stream_serves_a_strict_fixture_hit(self):
         # S8
         run = self.run_of("s8", {"fixtures": ["t"]})

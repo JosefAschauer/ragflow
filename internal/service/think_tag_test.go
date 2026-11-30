@@ -316,7 +316,7 @@ func TestStreamThinkTagDelta_DeferredClose(t *testing.T) {
 func TestReasoningChannelWrapsThinkTags(t *testing.T) {
 	state := &ThinkStreamState{}
 
-	if !state.EnterReasoning() {
+	if _, entered := state.EnterReasoning(); !entered {
 		t.Fatal("EnterReasoning should return true on first call")
 	}
 	// Simulate the chat pipeline feeding reasoning chunks through NextThinkDelta.
@@ -334,7 +334,7 @@ func TestReasoningChannelWrapsThinkTags(t *testing.T) {
 	}
 
 	// Visible answer arrives after reasoning ends.
-	deltas = BufferAnswerDelta(state, "visible answer", 0)
+	deltas = NextThinkDelta(state, "visible answer", 0)
 	if len(deltas) != 1 || deltas[0].Value != "visible answer" {
 		t.Fatalf("unexpected answer deltas: %+v", deltas)
 	}

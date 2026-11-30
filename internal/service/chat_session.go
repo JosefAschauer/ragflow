@@ -1537,13 +1537,17 @@ func (s *ChatSessionService) ChatCompletions(
 					}
 					continue
 				}
+				// A marker travels as the start_to_think / end_to_think flag
+				// only: the web client appends the tag for the flag
+				// (web/src/utils/chat.ts mergeAnswerChunk), as the fork's
+				// native frame carries the marker result's own (empty) answer
+				// (chat_api.py _iter_sse_payloads). The stored answer keeps
+				// the tags.
 				deltaAnswer := ""
 				if result.StartToThink {
 					fullAnswer.WriteString("<think>")
-					deltaAnswer = "<think>"
 				} else if result.EndToThink {
 					fullAnswer.WriteString("</think>")
-					deltaAnswer = "</think>"
 				}
 				if result.Reasoning != "" {
 					// The native protocol has NO reasoning channel: the UI
