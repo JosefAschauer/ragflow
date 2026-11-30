@@ -1,0 +1,316 @@
+[
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "  \nRecall",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": " the",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": " migration",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": " notes.",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "\n  ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "Lantern tortoises ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "migrate across ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "the Velmora ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "salt flats ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "every autumn ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "in long ",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "function_call": null,
+     "reasoning_content": "single-file columns.",
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+     "function_call": null,
+     "reasoning_content": null,
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "final_content": "<think>Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.</think>\n\nLantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+     "function_call": null,
+     "reasoning_content": null,
+     "reference": [],
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": "stop",
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796074091,
+  "id": "chatcmpl-8e82016a6ccf4859b03da6d52e8b6342",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": {
+   "completion_tokens": 54,
+   "prompt_tokens": 10,
+   "total_tokens": 64
+  }
+ }
+]

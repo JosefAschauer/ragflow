@@ -1,0 +1,22 @@
+{
+ "code": 0,
+ "message": "success",
+ "data": {
+  "answer": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+  "audio_binary": null,
+  "chat_id": "08b412dd5e134475a2b14331398b9ba9",
+  "elapsed_ms": 48,
+  "final": true,
+  "id": "1e0eb669fdfa42d2b3fcf28294d92851",
+  "prompt": "",
+  "reference": {
+   "chunks": []
+  },
+  "session_id": "8409227edb98440eb0862588d45fe75d",
+  "usage": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "total_tokens": 0
+  }
+ }
+}

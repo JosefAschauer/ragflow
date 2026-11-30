@@ -1,0 +1,186 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0927231,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9",
+   "start_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>  \nRecall the",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0927463,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": " migration notes.\n  ",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0927765,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "</think>Lantern tortoises migrate",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0927916,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": " across the ",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0928047,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Velmora salt flats",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.092816,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": " every autumn ",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0928333,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "in long single-file",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.092845,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": " columns.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0928612,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0930142,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9",
+   "end_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>  \nRecall the migration notes.\n  </think>Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0930464,
+   "final": false,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.  \nRecall the migration notes.</think>\n\nLantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796074054.0950294,
+   "final": true,
+   "id": "24286024d2624067b5667f6572608b78",
+   "session_id": "5e26cc0d172547ac92956726fa83adad",
+   "chat_id": "08b412dd5e134475a2b14331398b9ba9",
+   "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0
+   },
+   "elapsed_ms": 46
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

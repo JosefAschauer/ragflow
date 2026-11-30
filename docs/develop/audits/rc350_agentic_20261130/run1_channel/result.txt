@@ -1,0 +1,30 @@
+PASS dataset created 0
+PASS doc uploaded 0
+PASS parse started 0
+PASS parse done run COMPLETED chunks 1
+PASS chat created 0 success
+PASS chat keeps prompt_config.reasoning 5 5
+PASS native-stream: stub begun 
+PASS native-stream: route proof (agentic turn done logged) 1 line(s)
+PASS native stream final: fork form <think>T</think>\n\nA '<think>Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.</think>\n\nLantern tortoises migrate across the Velmora salt flats '
+PASS native stream final: thought trimmed 'Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS native stream final: body has no leading space, no think tag 'Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS native stream final: body carries the sentence 
+PASS native stream stored equals final 
+PASS native-nonstream: stub begun 
+PASS native-nonstream: route proof (agentic turn done logged) 1 line(s)
+PASS native non-stream: no <think> 'Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS openai-stream: stub begun 
+PASS openai-stream: route proof (agentic turn done logged) 1 line(s)
+PASS openai stream: final_content present 14 chunks
+PASS openai stream final_content: fork form <think>T</think>\n\nA '<think>Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.</think>\n\nLantern tortoises migrate across the Velmora salt flats '
+PASS openai stream final_content: thought trimmed 'Recall the migration notes.\n  Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS openai stream final_content: body has no leading space, no think tag 'Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS openai stream final_content: body carries the sentence 
+PASS openai-nonstream: stub begun 
+PASS openai-nonstream: route proof (agentic turn done logged) 1 line(s)
+PASS openai non-stream: no <think> 'Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.'
+PASS throwaway chat deleted 0
+PASS throwaway dataset deleted 0
+FAILS 0
+FAILS 0

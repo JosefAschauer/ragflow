@@ -5544,6 +5544,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     defect, two test cells added. 30/32 mutants killed (pins); M6b (agentic call site) and M8f (authoritative OpenAI
     stream final) need an agentic end-to-end turn. Recorded divergences (by decision, G3): OpenAI `final_content`
     on solo turns carries the think block (fork: body only) and regular turns carry the `\n\n` the fork omits.
+  - Agentic residual checked at runtime 2026-11-30 (Go `27e0bc2b`, `audits/rc350_agentic_20261130/`): stub turns on
+    the agentic route (`prompt_config.reasoning` 5, each turn proven by its `agentic turn done` log line), reasoning
+    channel and inline cells, 28/28 PASS each. The native stream final and the OpenAI stream `final_content` are in
+    the fork form (trimmed thought, `</think>\n\n`), and the stored content equals the final. Native and OpenAI
+    non-stream are the body only. These are runtime observations; no mutant was built, and the M6b/M8f definitions
+    were not recorded. Lab: closed.
 - **RC-352 (lab Go, pre-existing, Low-Medium, candidate: the Go OpenAI-compatible stream sends inline reasoning as
   `content`; found 2026-11-30 by the RC-350 enumeration sol r1 review, E4):**
   - Where: `OpenAIChatCompletions` routes only `result.Reasoning` to `reasoning_content`

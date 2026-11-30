@@ -1,0 +1,28 @@
+{
+ "choices": [
+  {
+   "finish_reason": "stop",
+   "index": 0,
+   "logprobs": null,
+   "message": {
+    "content": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.",
+    "reference": [],
+    "role": "assistant"
+   }
+  }
+ ],
+ "created": 1796074061,
+ "id": "chatcmpl-08b412dd5e134475a2b14331398b9ba9",
+ "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+ "object": "chat.completion",
+ "usage": {
+  "completion_tokens": 22,
+  "completion_tokens_details": {
+   "accepted_prediction_tokens": 22,
+   "reasoning_tokens": 10,
+   "rejected_prediction_tokens": 0
+  },
+  "prompt_tokens": 10,
+  "total_tokens": 32
+ }
+}
