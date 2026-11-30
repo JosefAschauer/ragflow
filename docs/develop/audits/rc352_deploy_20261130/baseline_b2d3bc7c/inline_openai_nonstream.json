@@ -1,0 +1,27 @@
+{
+ "choices": [
+  {
+   "finish_reason": "stop",
+   "index": 0,
+   "logprobs": null,
+   "message": {
+    "content": "| a | b |\n|---|---|\n| 1 | 2 |",
+    "role": "assistant"
+   }
+  }
+ ],
+ "created": 1796054389,
+ "id": "chatcmpl-a09a49faa8f44076ac327b0da3bd8b10",
+ "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+ "object": "chat.completion",
+ "usage": {
+  "completion_tokens": 17,
+  "completion_tokens_details": {
+   "accepted_prediction_tokens": 17,
+   "reasoning_tokens": 4,
+   "rejected_prediction_tokens": 0
+  },
+  "prompt_tokens": 4,
+  "total_tokens": 21
+ }
+}

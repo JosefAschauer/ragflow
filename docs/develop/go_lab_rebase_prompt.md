@@ -4339,3 +4339,22 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   Infinity/OceanBase/SereneDB). Record `audits/rc353_ask_citations_20261130/design.md` (r3); pins in
   `citation_test.go`, `ask_citation_test.go`, `chat_citation_test.go`, `citation_manual_test.go` (manual tier),
   `handler/searchbot_ask_citation_test.go`.
+
+## L100 — Plain chat streams parse think tags like the fork's merged stream; OpenAI routes reasoning by the markers (register RC-352; 2026-11-30)
+
+- `chat_pipeline.go` `plainThinkStream` (sender / endReasoning / finish) drives both plain stream callbacks
+  (AsyncChat no-tool, AsyncChatSolo) through one `ThinkStreamState`, as the fork's `_stream_with_think_delta` parses the
+  driver's merged stream (`<think>`, reasoning, `</think>`, content): content goes through `NextThinkDelta` (inline
+  tags become `StartToThink`/`EndToThink` results; `BufferAnswerDelta` is gone), and every marker of every parser
+  call is forwarded in order. `think_tag.go`: `EnterReasoning` returns the deltas the fork's parser emits for the
+  driver's `<think>` chunk (a deferred close, the buffered answer, the open marker unless already in think) and puts
+  the tag into `lastModelFull` and the parser into think; `ExitReasoning` the same for `</think>`; `endReasoning`
+  sends one `EndToThink` only while the block is open; `NextThinkDelta` emits a close only when in think (fork
+  `in_think` guard; also reaches Ask through `StreamThinkTagDelta`).
+- `openai_chat.go` `openAIStreamEvents`: Answer between the markers is `reasoning_content`, otherwise `content`
+  (fork `openai_api.py`); in-think text counts tokens, not `fullContent`. `chat_session.go`: a native marker frame
+  carries the flag and the result's own text, not the tag text (the web merge appends the tag per flag);
+  `chat_channel.go` `consumeChannelStream` drives its think state from the flags.
+- Harness: `chat_stub.py` run option `reasoning_channel` streams `<think>R</think>A` as `reasoning_content` R +
+  content A. Record `audits/rc352_openai_think_routing_20261130/design.md`, `audits/rc352_deploy_20261130/`; pins in
+  `rc352_think_routing_test.go`, `chat_channel_test.go`, `chat_session_stream_audio_test.go`, `test_chat_stub.py`.

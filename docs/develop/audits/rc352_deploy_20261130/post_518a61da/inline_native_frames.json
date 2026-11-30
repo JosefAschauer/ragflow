@@ -1,0 +1,96 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666.590232,
+   "final": false,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549",
+   "start_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Stub reasoning line.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666.590299,
+   "final": false,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666.5903168,
+   "final": false,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549",
+   "end_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "| a | b |\n|---|---|\n| 1 | 2 ",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666.590334,
+   "final": false,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "|",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666.5903497,
+   "final": false,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055666,
+   "final": true,
+   "id": "d078c16f1f264ebf922d231edc511538",
+   "session_id": "82ee38caf6ac4b7c9a997902b27c51ab",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-30: Go binary `518a61da` deployed (RC-352); RC-369..371 registered
+
+Record `audits/rc352_deploy_20261130/`. Merge `0b545337d` (lab/rc352-openai-think); design
+`audits/rc352_openai_think_routing_20261130/design.md` r2 (sol r1 folded); code review sol r1 + r2, both
+FIX-THEN-SHIP, fixed (review cap reached); rebase prompt L100.
+
+- RC-352 had two causes: the OpenAI stream ignored the think markers, and the plain streams never parsed inline
+  `<think>` tags in the content (so the registered evidence had no markers at all). Both plain streams now run the
+  fork's merged-stream parse (`plainThinkStream`); OpenAI routes in-think Answer to `reasoning_content`; native marker
+  frames carry the flag only; chat channels read the flags. The chat stub gained a `reasoning_channel` run option.
+- Acceptance: every RC-352 check passes in both stub modes (baseline on `b2d3bc7c`: 12 FAILs); the 2 remaining FAILs
+  are RC-370 (Go Ask disables thinking, drops the reasoning channel; pre-existing). Registered RC-369 (fork + lab,
+  prefix dedupe cuts a delta), RC-370, RC-371 (RC-352 residuals).
+
 ## 2026-11-30: Go binary `b2d3bc7c` deployed (RC-353, RC-360); RC-359..368 registered
 
 Record `audits/rc353_deploy_20261130/`. Merge `faec18cc0` (lab/rc353-ask-citations); design

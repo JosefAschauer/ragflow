@@ -1,0 +1,122 @@
+2026-11-30 16:20:26.459+00:00	info	api_server	in-process DeepDoc backend registered (production backend)	{"pid": 7, "model_dir": "/ragflow-go/rag/res/deepdoc"}
+2026-11-30 16:20:26.460+00:00	info	api_server	in-process DeepDoc inference limit registered	{"pid": 7, "max_concurrent_inference": 1, "cpu_cores_per_inference": 1, "total_cpu_cores_budget": 1, "gomaxprocs": 8}
+2026-11-30 16:20:26.460+00:00	info	api_server	in-process DeepDoc page worker pool registered	{"pid": 7, "page_concurrency": 2}
+2026-11-30 16:20:26.460+00:00	info	api_server	Starting api server: api_server_9380, mode: release	{"pid": 7}
+2026-11-30 16:20:26.461+00:00	info	api_server	=== All Configurations ===	{"pid": 7}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "mysql", "value": {"charset":"utf8mb4","host":"mysql-go","max_allowed_packet":67108864,"max_connections":50,"name":"ragflow_go","password":"<redacted>","port":3306,"stale_timeout":300,"user":"golab"}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":5,"mq_type":"nats"}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "clickhouse", "value": {"database":"ragflow_go","host":"clickhouse-go","password":"<redacted>","port":9000,"user":"golab"}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "minio", "value": {"bucket":"ragflow-go","host":"minio-go:9000","password":"<redacted>","prefix_path":"","region":"","secure":false,"user":"c144179f6cda48bc0f0a","verify":true}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "kvrocks", "value": {"db":1,"host":"kvrocks-go:6379","password":"<redacted>","username":""}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "log", "value": {"level":"info"}}
+2026-11-30 16:20:26.461+00:00	info	api_server	config	{"pid": 7, "key": "fork_sidecar", "value": {"abstain":{"endpoints":["chat-stub:18090"]},"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090"],"workers":1},"canonical_lookahead_children":5,"canonical_lookahead_slots":1,"canonical_parallel":2,"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","child_sample_interval":"200ms","dir":"/sidecar","embedding_runtime_endpoints":["model-egress:18080"],"env":[],"eval_store":{"dir":"/ragflow-go/eval-store"},"index_slots":3,"probe":{"coverage_covered_rank":3,"coverage_max_queries":0,"coverage_top_k":10,"endpoints":["model-egress:18080"],"eval_top_k":10,"max_rss_mib":2048,"queue":2,"startup_budget":"120s","timeout":"120s","workers":1},"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1},"vision_slots":3}}
+2026-11-30 16:20:26.461+00:00	info	api_server	=== End Configurations ===	{"pid": 7}
+2026-11-30 16:20:26.550+00:00	warn	api_server	No template directories found, skipping canvas template seeding	{"pid": 7}
+2026-11-30 16:20:26.550+00:00	info	api_server	Database connected and migrated successfully	{"pid": 7}
+2026-11-30 16:20:26.570+00:00	info	api_server	Model providers loaded successfully	{"pid": 7}
+2026-11-30 16:20:26.577+00:00	warn	api_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 7, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-11-30 16:20:26.577+00:00	info	api_server	Doc engine initialized	{"pid": 7, "type": "qdrant"}
+2026-11-30 16:20:26.578+00:00	info	api_server	Kvrocks client initialized	{"pid": 7, "host": "kvrocks-go", "port": 6379, "db": 1}
+2026-11-30 16:20:26.578+00:00	info	api_server	Storage initialized: minio	{"pid": 7}
+2026-11-30 16:20:26.580+00:00	info	api_server	NATS stream create successfully at nats://nats-go:4222	{"pid": 7}
+2026-11-30 16:20:26.580+00:00	info	api_server	NATS stream RAGFLOW_TASKS ready at nats://nats-go:4222	{"pid": 7}
+2026-11-30 16:20:26.580+00:00	info	api_server	Server variables initialized successfully	{"pid": 7}
+2026-11-30 16:20:26.580+00:00	info	api_server	Initializing analyzer pool	{"pid": 7, "dict_path": "/usr/share/infinity/resource", "min_size": 32, "max_size": 256, "idle_timeout": 300, "acquire_timeout": 10}
+2026-11-30 16:20:26.695+00:00	info	api_server	Analyzer pool initialized successfully	{"pid": 7, "pre_warmed": 32, "current_size": 32}
+2026-11-30 16:20:26.859+00:00	warn	api_server	Realtime synonym is disabled, since no redis connection.	{"pid": 7}
+2026-11-30 16:20:26.859+00:00	info	api_server	agent: retrieval service adapter installed	{"pid": 7}
+2026-11-30 16:20:26.859+00:00	info	api_server	agent: smart-reasoning corpus services installed (grep + bm25)	{"pid": 7}
+2026-11-30 16:20:26.859+00:00	info	api_server	agent: smart-reasoning compiled-knowledge graph service installed	{"pid": 7}
+2026-11-30 16:20:26.859+00:00	info	api_server	agent: runtime retrieval service wired	{"pid": 7}
+2026-11-30 16:20:26.866+00:00	info	api_server	fork probe workers started	{"pid": 7, "workers": 1}
+2026-11-30 16:20:26.866+00:00	info	api_server	fork retrieval route served	{"pid": 7, "workers": 1, "gateway_port": 34143, "fork_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5"}
+2026-11-30 16:20:26.869+00:00	info	api_server	fork re-parse admission served	{"pid": 7, "workers": 1}
+2026-11-30 16:20:26.869+00:00	info	api_server	fork settings validator served	{"pid": 7, "workers": 1}
+2026-11-30 16:20:26.869+00:00	info	api_server	fork answer workers started	{"pid": 7, "workers": 1, "gateway_port": 34143}
+2026-11-30 16:20:26.869+00:00	info	api_server	agent: redis-backed run infra installed (24h TTL on checkpoint store + run tracker; eino default serializer)	{"pid": 7}
+2026-11-30 16:20:26.869+00:00	info	api_server	agent: TTS model-call dispatch installed (audio.Synthesize → ModelCallService.AudioSpeech)	{"pid": 7}
+2026-11-30 16:20:26.873+00:00	info	api_server	
+        ____   ___    ______ ______ __
+       / __ \ /   |  / ____// ____// /____  _      __
+      / /_/ // /| | / / __ / /_   / // __ \| | /| / /
+     / _, _// ___ |/ /_/ // __/  / // /_/ /| |/ |/ /
+    /_/ |_|/_/  |_|\____//_/    /_/ \____/ |__/|__/
+	{"pid": 7}
+2026-11-30 16:20:26.873+00:00	info	api_server	RAGFlow Go Version: unknown	{"pid": 7}
+2026-11-30 16:20:26.873+00:00	info	api_server	Server starting on port: 9380	{"pid": 7}
+2026-11-30 16:20:26.873+00:00	info	api_server_9380	Heartbeat HTTP client initialized	{"pid": 7, "admin_host": "0.0.0.0", "admin_port": 9381}
+2026-11-30 16:20:26.875+00:00	warn	api_server_9380	Admin server is available	{"pid": 7}
+2026-11-30 16:20:26.875+00:00	info	api_server_9380	Task started	{"pid": 7, "name": "Heartbeat reporter"}
+2026-11-30 16:20:32.096+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-validate", "slot": 0, "import_seconds": 4.905, "rss_bytes": 66588672}
+2026-11-30 16:20:33.997+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/system/ping", "latency": 0.000008627, "client_ip": "172.20.0.9", "size": 4, "has_query": false, "query_len": 0}
+2026-11-30 16:20:49.909+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-admit", "slot": 0, "import_seconds": 22.736, "rss_bytes": 1406713856}
+2026-11-30 16:20:50.267+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-query", "slot": 0, "import_seconds": 23.089, "rss_bytes": 1416187904}
+2026-11-30 16:20:50.367+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-probe", "slot": 0, "import_seconds": 23.186, "rss_bytes": 1424007168}
+2026-11-30 16:20:51.664+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-answer", "slot": 0, "import_seconds": 24.47, "rss_bytes": 1463693312, "masked": "{\"api_4_conversation\":[\"message\",\"reference\"],\"conversation\":[\"message\",\"reference\"],\"document\":[\"parser_config\",\"run\"],\"knowledgebase\":[\"parser_config\",\"structure_task_finish_at\",\"structure_task_id\",\"visual_graph_task_id\"],\"task\":[\"chunk_credit\"],\"tenant\":[\"asr_id\",\"embd_id\",\"img2txt_id\",\"llm_id\",\"ocr_id\",\"rerank_id\",\"tenant_asr_id\",\"tenant_embd_id\",\"tenant_img2txt_id\",\"tenant_llm_id\",\"tenant_ocr_id\",\"tenant_rerank_id\",\"tenant_tts_id\",\"tenant_vision_rerank_id\",\"tenant_vision_retrieval_id\",\"tts_id\",\"vision_rerank_id\",\"vision_retrieval_id\"],\"tenant_llm\":[\"profile\",\"runtime_model_name\"],\"tenant_model_group\":[\"create_date\",\"create_time\",\"group_type\",\"id\",\"model_name\",\"strategy\",\"update_date\",\"update_time\"],\"tenant_model_group_mapping\":[\"create_date\",\"create_time\",\"group_id\",\"instance_id\",\"model_id\",\"provider_id\",\"status\",\"update_date\",\"update_time\",\"weight\"]}"}
+2026-11-30 16:20:56.013+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.00723863, "client_ip": "172.20.0.9", "size": 5517, "has_query": true, "query_len": 28}
+2026-11-30 16:21:01.747+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 5.732802286, "client_ip": "172.20.0.9", "size": 118387, "has_query": false, "query_len": 0}
+2026-11-30 16:21:01.752+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.003151437, "client_ip": "172.20.0.9", "size": 5375, "has_query": true, "query_len": 23}
+2026-11-30 16:21:02.722+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 0.969638957, "client_ip": "172.20.0.9", "size": 107538, "has_query": false, "query_len": 0}
+2026-11-30 16:21:02.727+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "GET", "path": "/api/v1/datasets", "latency": 0.003285358, "client_ip": "172.20.0.9", "size": 5345, "has_query": true, "query_len": 21}
+2026-11-30 16:21:06.344+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 3.617006049, "client_ip": "172.20.0.9", "size": 65595, "has_query": false, "query_len": 0}
+2026-11-30 16:21:06.351+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/chats", "latency": 0.005984053, "client_ip": "172.20.0.9", "size": 991, "has_query": false, "query_len": 0}
+2026-11-30 16:21:06.355+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/searches", "latency": 0.003339276, "client_ip": "172.20.0.9", "size": 86, "has_query": false, "query_len": 0}
+2026-11-30 16:21:06.361+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "PUT", "path": "/api/v1/searches/235b1cf55f054e83bce228ba3bfa58a5", "latency": 0.00459984, "client_ip": "172.20.0.9", "size": 433, "has_query": false, "query_len": 0}
+2026-11-30 16:21:06.582+00:00	info	api_server_9380	ChatCompletions started	{"pid": 7}
+2026-11-30 16:21:06.586+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:06.586+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:06.590+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:06.592+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/chat/completions", "latency": 0.010780954, "client_ip": "172.20.0.9", "size": 1992, "has_query": false, "query_len": 0}
+2026-11-30 16:21:07.003+00:00	info	api_server_9380	ChatCompletions started	{"pid": 7}
+2026-11-30 16:21:07.006+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.006+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:07.010+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:07.012+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/chat/completions", "latency": 0.010340936, "client_ip": "172.20.0.9", "size": 2321, "has_query": false, "query_len": 0}
+2026-11-30 16:21:07.418+00:00	info	api_server_9380	OpenAIChatCompletions started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.419+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.419+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:07.423+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:07.423+00:00	info	api_server_9380	OpenAIChatCompletions completed	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.423+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/openai/ec69077c40174820845ab61430ca0549/chat/completions", "latency": 0.006107673, "client_ip": "172.20.0.9", "size": 1733, "has_query": false, "query_len": 0}
+2026-11-30 16:21:07.838+00:00	info	api_server_9380	OpenAIChatCompletions started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.839+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.839+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:07.843+00:00	info	api_server_9380	NonStreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:07.844+00:00	info	api_server_9380	OpenAIChatCompletions completed	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:07.844+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/openai/ec69077c40174820845ab61430ca0549/chat/completions", "latency": 0.00660304, "client_ip": "172.20.0.9", "size": 475, "has_query": false, "query_len": 0}
+2026-11-30 16:21:08.258+00:00	info	api_server_9380	RetrievalTest started	{"pid": 7, "userID": "18ae692a25c011f0b40b0242ac140007", "kbID": ["415b04a62bad11f1b4cf95d41b044d0b"], "question": "Which herbs are described in this collection?"}
+2026-11-30 16:21:10.978+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:10.981+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/searches/235b1cf55f054e83bce228ba3bfa58a5/completions", "latency": 2.728071652, "client_ip": "172.20.0.9", "size": 10992, "has_query": false, "query_len": 0}
+2026-11-30 16:21:11.385+00:00	info	api_server_9380	ChatCompletions started	{"pid": 7}
+2026-11-30 16:21:11.389+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:11.389+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:11.393+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:11.395+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/chat/completions", "latency": 0.010726946, "client_ip": "172.20.0.9", "size": 1704, "has_query": false, "query_len": 0}
+2026-11-30 16:21:11.801+00:00	info	api_server_9380	ChatCompletions started	{"pid": 7}
+2026-11-30 16:21:11.804+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:11.804+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:11.809+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:11.810+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/chat/completions", "latency": 0.010254588, "client_ip": "172.20.0.9", "size": 1919, "has_query": false, "query_len": 0}
+2026-11-30 16:21:12.222+00:00	info	api_server_9380	OpenAIChatCompletions started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.223+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.223+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:12.227+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:12.227+00:00	info	api_server_9380	OpenAIChatCompletions completed	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.227+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/openai/ec69077c40174820845ab61430ca0549/chat/completions", "latency": 0.005937755, "client_ip": "172.20.0.9", "size": 1362, "has_query": false, "query_len": 0}
+2026-11-30 16:21:12.631+00:00	info	api_server_9380	OpenAIChatCompletions started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.632+00:00	info	api_server_9380	AsyncChat started	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.632+00:00	info	api_server_9380	phase 1: Entry Validation	{"pid": 7}
+2026-11-30 16:21:12.636+00:00	info	api_server_9380	NonStreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:12.636+00:00	info	api_server_9380	OpenAIChatCompletions completed	{"pid": 7, "chat_id": "ec69077c40174820845ab61430ca0549"}
+2026-11-30 16:21:12.636+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/openai/ec69077c40174820845ab61430ca0549/chat/completions", "latency": 0.005876291, "client_ip": "172.20.0.9", "size": 475, "has_query": false, "query_len": 0}
+2026-11-30 16:21:13.049+00:00	info	api_server_9380	RetrievalTest started	{"pid": 7, "userID": "18ae692a25c011f0b40b0242ac140007", "kbID": ["415b04a62bad11f1b4cf95d41b044d0b"], "question": "Which herbs are described in this collection?"}
+2026-11-30 16:21:15.698+00:00	info	api_server_9380	StreamUsage	{"pid": 7, "model": "lab-chat-stub", "prompt": 0, "completion": 0, "total": 0}
+2026-11-30 16:21:15.699+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/searches/235b1cf55f054e83bce228ba3bfa58a5/completions", "latency": 2.652870369, "client_ip": "172.20.0.9", "size": 10519, "has_query": false, "query_len": 0}
+2026-11-30 16:21:15.906+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/searches/235b1cf55f054e83bce228ba3bfa58a5", "latency": 0.00237752, "client_ip": "172.20.0.9", "size": 30, "has_query": false, "query_len": 0}
+2026-11-30 16:21:15.910+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "DELETE", "path": "/api/v1/chats", "latency": 0.003245596, "client_ip": "172.20.0.9", "size": 57, "has_query": false, "query_len": 0}

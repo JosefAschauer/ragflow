@@ -1,0 +1,54 @@
+PASS retrieval Psychology http 200 code 0 chunks 30 5.7s
+PASS retrieval music http 200 code 0 chunks 30 1.0s
+PASS retrieval TCM http 200 code 0 chunks 30 3.6s
+PASS stub chat created code 0 success
+PASS search app created code 0 success
+PASS search app configured code 0 success
+PASS stub run native begun 
+PASS inline native stream answered http 200 frames 7 finals 1
+PASS inline native final == FORK '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS inline native deltas carry no tag text []
+PASS inline native deltas join to T + BODY 'Stub reasoning line.| a | b |\n|---|---|\n| 1 | 2 |'
+PASS inline native markers S then E once ['S', 'E']
+PASS stub run legacy begun 
+PASS inline legacy stream answered http 200 answer frames 6
+PASS inline legacy closing frame final:true final True
+PASS inline legacy closing == FORK '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run openai-stream begun 
+PASS inline openai stream answered http 200 chunks 4
+PASS inline openai content deltas carry no reasoning []
+PASS inline openai reasoning_content joins to T 'Stub reasoning line.'
+PASS inline openai content joins to BODY '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS inline openai final_content has </think>\n\n '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run openai-nonstream begun 
+PASS inline openai non-stream content == BODY http 200 '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run ask begun 
+PASS inline ask answered http 200 frames 7 finals 1 errors []
+PASS inline ask final starts <think> '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1'
+PASS inline ask final has </think>\n\n| '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run native begun 
+PASS channel native stream answered http 200 frames 6 finals 1
+PASS channel native final == FORK '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS channel native deltas carry no tag text []
+PASS channel native deltas join to T + BODY 'Stub reasoning line.| a | b |\n|---|---|\n| 1 | 2 |'
+PASS channel native markers S then E once ['S', 'E']
+PASS stub run legacy begun 
+PASS channel legacy stream answered http 200 answer frames 5
+PASS channel legacy closing frame final:true final True
+PASS channel legacy closing == FORK '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run openai-stream begun 
+PASS channel openai stream answered http 200 chunks 3
+PASS channel openai content deltas carry no reasoning []
+PASS channel openai reasoning_content joins to T 'Stub reasoning line.'
+PASS channel openai content joins to BODY '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS channel openai final_content has </think>\n\n '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run openai-nonstream begun 
+PASS channel openai non-stream content == BODY http 200 '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS stub run ask begun 
+PASS channel ask answered http 200 frames 3 finals 1 errors []
+FAIL channel ask final starts <think> '| a | b |\n|---|---|\n| 1 | 2 |'
+FAIL channel ask final has </think>\n\n| '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS throwaway search app deleted code 0 success
+PASS throwaway chat deleted code 0 success
+FAILS 2
+FAILS 2

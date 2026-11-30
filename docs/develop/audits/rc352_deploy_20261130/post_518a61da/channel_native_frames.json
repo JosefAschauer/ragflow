@@ -1,0 +1,82 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.3937917,
+   "final": false,
+   "id": "e579baf2417e4f7baf808b542e15229f",
+   "session_id": "bbfaf824ec114845bd63b88cf3e3d199",
+   "chat_id": "ec69077c40174820845ab61430ca0549",
+   "start_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Stub reasoning line.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.393816,
+   "final": false,
+   "id": "e579baf2417e4f7baf808b542e15229f",
+   "session_id": "bbfaf824ec114845bd63b88cf3e3d199",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.393833,
+   "final": false,
+   "id": "e579baf2417e4f7baf808b542e15229f",
+   "session_id": "bbfaf824ec114845bd63b88cf3e3d199",
+   "chat_id": "ec69077c40174820845ab61430ca0549",
+   "end_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "| a | b |\n|---|---|\n| 1 | 2 |",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.3939095,
+   "final": false,
+   "id": "e579baf2417e4f7baf808b542e15229f",
+   "session_id": "bbfaf824ec114845bd63b88cf3e3d199",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671,
+   "final": true,
+   "id": "e579baf2417e4f7baf808b542e15229f",
+   "session_id": "bbfaf824ec114845bd63b88cf3e3d199",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

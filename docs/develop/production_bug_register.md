@@ -5553,6 +5553,18 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: not applicable (fork routes by markers). Lab: open, candidate; confirmed at runtime
     2026-11-30 (`audits/rc350_deploy_20261130/smoke/openai_stream_frames.json`: the joined content deltas carry
     `<think>…</think>`, `reasoning_content` empty in every chunk).
+  - Second cause (design r1, 2026-11-30): that evidence came from an inline-tag reply. The plain streams sent content
+    through `BufferAnswerDelta`, which never parsed tags, so an inline thinker got no markers at all and its tags
+    reached every consumer as answer text; the fork parses the driver's merged stream, so inline tags are markers
+    there. Marker routing alone would not have fixed the captured symptom.
+  - Fixed and deployed in the lab 2026-11-30 (Go `518a61da`, merge `0b545337d`; `audits/rc352_deploy_20261130/`,
+    design `audits/rc352_openai_think_routing_20261130/design.md` r2; sol design r1, code r1 + r2 folded, review cap
+    reached): `plainThinkStream` parses both channels through one state and forwards every marker; reasoning entry
+    and exit behave like the fork driver's `<think>`/`</think>` chunks; `openAIStreamEvents` routes Answer between
+    the markers to `reasoning_content`; native marker frames carry the flag only (the web merge appended the tag a
+    second time); chat channels read the flags. Acceptance `smoke_rc352.py` in both stub modes (inline tags and
+    `reasoning_channel`): every RC-352 check passes, N/L/O finals unchanged; the 2 FAILs are RC-370 (Ask). Baseline
+    on the old binary: 12 FAILs (`baseline_b2d3bc7c/`). Residual gaps: RC-369, RC-371.
 - **RC-353 (lab Go, pre-existing, Medium, confirmed: the Ask / search final never gets citations; found 2026-11-30 by
   the RC-350 enumeration sol r1 review, E1):**
   - Where: `internal/server/api/server.go:323` builds `NewAskService(chunkService, nil, 0, 0)` with a nil embedder and
@@ -5686,6 +5698,36 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     existence oracle the binding opened.
   - The resolver repeats the per-dataset permission reads RetrievalTest and the saved-search completion already make
     (about 2 SQL reads per dataset per Ask); not measured.
+  - Production status: n/a. Lab: open, candidate.
+- **RC-369 (fork + lab Go, pre-existing, Low, candidate: the think parser's cumulative-prefix check cuts a delta that
+  starts with all the text so far; found 2026-11-30 by the RC-352 design and code reviews):**
+  - Where: fork `_think_delta_events` (`api/db/services/dialog_service.py:5025-5031`: `chunk.startswith(
+    last_model_full)` keeps only the suffix) over `async_chat_streamly_delta`, which yields deltas, not cumulative
+    text; Go `NextThinkDelta` (`internal/service/think_tag.go`, same rule), which since RC-352 also parses the chat
+    content. Deltas `The`, `There` stream and finalize as `There` (`TheThere` sent by the model); `1`, `1` becomes
+    `1`. Only the first chunks can hit it (a later delta would have to start with everything already sent).
+  - Fix direction (both sides): diff only when the driver is cumulative, or drop the check for delta drivers; pin the
+    `The`/`There` cell. Production status: open, candidate. Lab: open, candidate (Go Ask and chat).
+- **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
+  found 2026-11-30 by the RC-352 acceptance):**
+  - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`
+    and streams content only, so a model that answers with `reasoning_content` anyway loses it; the fork's `async_ask`
+    passes the search's `llm_setting` unchanged (`dialog_service.py:5240-5243`) and its driver yields the reasoning as
+    `<think>` text, so the fork Ask final carries the think block. Runtime: `smoke_rc352.py` channel mode, Ask final
+    `| a | b |…` without `<think>` (`audits/rc352_deploy_20261130/post_518a61da/result.txt`).
+  - Decide: keep the upstream summary-quality choice (record as divergence) or follow the fork. Production status: n/a.
+    Lab: open, candidate.
+- **RC-371 (lab Go, residuals of RC-352, Low, candidate; found 2026-11-30 by the RC-352 reviews):**
+  - The tool stream path recognises only whole `<think>` / `</think>` deltas (`chat_pipeline.go` ChatStreamlyWithTools
+    callback); inline tags inside tool-path content stay literal. No production route (tools need a Go
+    `ToolCallSession`).
+  - `consumeChannelStream` still clears its think state on a literal `</think>` inside reasoning text (tool path puts
+    `Reasoning` into the frame's answer), so the rest of that reasoning would show before the end flag. No producer
+    seen that writes the tag into reasoning content.
+  - The pins test `openAIStreamEvents` but not the OpenAI stream loop itself, and no pin asserts the solo path's TTS
+    audio per delta; the RC-352 mutants for those two would survive.
+  - The fork's `answer_tail` (RC-209 notices after the streamed body) has no Go OpenAI stream counterpart, and the
+    token count is overwritten by the decorated final.
   - Production status: n/a. Lab: open, candidate.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**

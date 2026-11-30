@@ -1,0 +1,92 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.8089578,
+   "final": false,
+   "id": "a7b9b9ad42e04737871faa56d4b5458b",
+   "session_id": "8c7786eb15504cbe9c7b6b6c0e1557b2",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.8089821,
+   "final": false,
+   "id": "a7b9b9ad42e04737871faa56d4b5458b",
+   "session_id": "8c7786eb15504cbe9c7b6b6c0e1557b2",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.809001,
+   "final": false,
+   "id": "a7b9b9ad42e04737871faa56d4b5458b",
+   "session_id": "8c7786eb15504cbe9c7b6b6c0e1557b2",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796055671.8090637,
+   "final": false,
+   "id": "a7b9b9ad42e04737871faa56d4b5458b",
+   "session_id": "8c7786eb15504cbe9c7b6b6c0e1557b2",
+   "chat_id": "ec69077c40174820845ab61430ca0549"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "audio_binary": null,
+   "chat_id": "ec69077c40174820845ab61430ca0549",
+   "created_at": 1796055671,
+   "final": true,
+   "id": "a7b9b9ad42e04737871faa56d4b5458b",
+   "prompt": "",
+   "reference": {
+    "chunks": []
+   },
+   "session_id": "8c7786eb15504cbe9c7b6b6c0e1557b2"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

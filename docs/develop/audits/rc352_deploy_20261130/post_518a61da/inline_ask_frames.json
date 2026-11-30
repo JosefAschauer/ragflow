@@ -1,0 +1,390 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "reference": {},
+   "final": false,
+   "start_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Stub reasoning line.",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "reference": {},
+   "final": false,
+   "end_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "| a | b |\n|---|---|\n| 1 | 2 ",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "|",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": [
+     {
+      "content": "\nAPPENDIX 4",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9af982827e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf",
+      "id": "b53851cb27e87b8b",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-b53851cb27e87b8b",
+      "positions": "",
+      "row_id": "b53851cb27e87b8b",
+      "similarity": 0.010655737704918034,
+      "term_similarity": 0.010655737704918034,
+      "url": "",
+      "vector_similarity": 0.010655737704918034
+     },
+     {
+      "content": "\nAPPENDIX 4",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9a20eeb87e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese HERBAL MEDICINE_ MODERN APPLICATIONS OF TRADITIONAL FORMULAS{CHONGYUN LIU, ANGELA TSENG and Sue Yang}(2007){112524037} libgen.li.pdf",
+      "id": "d33f1d1692fce5a3",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-d33f1d1692fce5a3",
+      "positions": "",
+      "row_id": "d33f1d1692fce5a3",
+      "similarity": 0.010483870967741936,
+      "term_similarity": 0.010483870967741936,
+      "url": "",
+      "vector_similarity": 0.010483870967741936
+     },
+     {
+      "content": "\nAPPENDIX 5",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9af982827e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf",
+      "id": "32c1203f72da9272",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-32c1203f72da9272",
+      "positions": "",
+      "row_id": "32c1203f72da9272",
+      "similarity": 0.010317460317460317,
+      "term_similarity": 0.010317460317460317,
+      "url": "",
+      "vector_similarity": 0.010317460317460317
+     },
+     {
+      "content": "\nAPPENDIX 5",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9a20eeb87e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese HERBAL MEDICINE_ MODERN APPLICATIONS OF TRADITIONAL FORMULAS{CHONGYUN LIU, ANGELA TSENG and Sue Yang}(2007){112524037} libgen.li.pdf",
+      "id": "90efe7ae1df86159",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-90efe7ae1df86159",
+      "positions": "",
+      "row_id": "90efe7ae1df86159",
+      "similarity": 0.01015625,
+      "term_similarity": 0.01015625,
+      "url": "",
+      "vector_similarity": 0.01015625
+     },
+     {
+      "content": "\nAPPENDIX 7",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9af982827e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf",
+      "id": "fc6522b6e29261e4",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-fc6522b6e29261e4",
+      "positions": "",
+      "row_id": "fc6522b6e29261e4",
+      "similarity": 0.01,
+      "term_similarity": 0.01,
+      "url": "",
+      "vector_similarity": 0.01
+     },
+     {
+      "content": "\nAPPENDIX 7",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9a20eeb87e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese HERBAL MEDICINE_ MODERN APPLICATIONS OF TRADITIONAL FORMULAS{CHONGYUN LIU, ANGELA TSENG and Sue Yang}(2007){112524037} libgen.li.pdf",
+      "id": "b4e2bacd9d554058",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-b4e2bacd9d554058",
+      "positions": "",
+      "row_id": "b4e2bacd9d554058",
+      "similarity": 0.00984848484848485,
+      "term_similarity": 0.00984848484848485,
+      "url": "",
+      "vector_similarity": 0.00984848484848485
+     },
+     {
+      "content": "\nRadix Polygalae Cortex Albiziae Bombyx Batryticatus",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "967f553eddf972d08534dd3bcf2f58c8",
+      "document_metadata": null,
+      "document_name": "A Clinical Guide to Chinese Her - Unbekannt.pdf",
+      "id": "391684f9f9b2ddff",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-391684f9f9b2ddff",
+      "positions": "",
+      "row_id": "391684f9f9b2ddff",
+      "similarity": 0.009701492537313432,
+      "term_similarity": 0.009701492537313432,
+      "url": "",
+      "vector_similarity": 0.009701492537313432
+     },
+     {
+      "content": "\nA. Purgative herbs",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "967f553eddf972d08534dd3bcf2f58c8",
+      "document_metadata": null,
+      "document_name": "A Clinical Guide to Chinese Her - Unbekannt.pdf",
+      "id": "2758d01c543fd9d8",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-2758d01c543fd9d8",
+      "positions": "",
+      "row_id": "2758d01c543fd9d8",
+      "similarity": 0.009558823529411765,
+      "term_similarity": 0.009558823529411765,
+      "url": "",
+      "vector_similarity": 0.009558823529411765
+     },
+     {
+      "content": "\nXī Yáng Shēn 西洋参 /  551",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "c804462fa9da19bbc863ab4f3c847288",
+      "document_metadata": null,
+      "document_name": "Chinese Materia Medica - Chang, Zhangfu.pdf",
+      "id": "08afb5e8544198f7",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-08afb5e8544198f7",
+      "positions": "",
+      "row_id": "08afb5e8544198f7",
+      "similarity": 0.009420289855072464,
+      "term_similarity": 0.009420289855072464,
+      "url": "",
+      "vector_similarity": 0.009420289855072464
+     },
+     {
+      "content": "\nAPPENDIX 9",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9af982827e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf",
+      "id": "a6535bf74eb0e050",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-a6535bf74eb0e050",
+      "positions": "",
+      "row_id": "a6535bf74eb0e050",
+      "similarity": 0.009285714285714286,
+      "term_similarity": 0.009285714285714286,
+      "url": "",
+      "vector_similarity": 0.009285714285714286
+     },
+     {
+      "content": "\nAPPENDIX 9",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "9a20eeb87e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese HERBAL MEDICINE_ MODERN APPLICATIONS OF TRADITIONAL FORMULAS{CHONGYUN LIU, ANGELA TSENG and Sue Yang}(2007){112524037} libgen.li.pdf",
+      "id": "8a99ab1b01e1115b",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-8a99ab1b01e1115b",
+      "positions": "",
+      "row_id": "8a99ab1b01e1115b",
+      "similarity": 0.009154929577464789,
+      "term_similarity": 0.009154929577464789,
+      "url": "",
+      "vector_similarity": 0.009154929577464789
+     },
+     {
+      "content": "\nGENERAL",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "1ea7cf83ca6a3ff853d67e8435855d03",
+      "document_metadata": null,
+      "document_name": "Combining Western Herbs and Chi - Ross, Jeremy.pdf",
+      "id": "de8c4e1914a0a3d6",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-de8c4e1914a0a3d6",
+      "positions": "",
+      "row_id": "de8c4e1914a0a3d6",
+      "similarity": 0.009027777777777779,
+      "term_similarity": 0.009027777777777779,
+      "url": "",
+      "vector_similarity": 0.009027777777777779
+     }
+    ],
+    "doc_aggs": [
+     {
+      "count": 38,
+      "doc_id": "1ea7cf83ca6a3ff853d67e8435855d03",
+      "doc_name": "Combining Western Herbs and Chi - Ross, Jeremy.pdf"
+     },
+     {
+      "count": 13,
+      "doc_id": "7ec812b067eb6a49108bd942352de3d9",
+      "doc_name": "Pulse Diagnosis_ A Clinical Gui - Walsh, Sean.epub"
+     },
+     {
+      "count": 13,
+      "doc_id": "5e881aaac3334536f9a7c83cf6296c15",
+      "doc_name": "Western Herbs According to Trad - Garran, Thomas Avery.epub"
+     },
+     {
+      "count": 10,
+      "doc_id": "65cc39475baca47879c412c2def60375",
+      "doc_name": "Western Herbs According to Trad - Garran, Thomas Avery.pdf"
+     },
+     {
+      "count": 8,
+      "doc_id": "f53d9fb9938b436bcc525170ec36cafb",
+      "doc_name": "Principles of Chinese Medicine_ - Hicks, Angela.epub"
+     },
+     {
+      "count": 7,
+      "doc_id": "c804462fa9da19bbc863ab4f3c847288",
+      "doc_name": "Chinese Materia Medica - Chang, Zhangfu.pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "9af982827e0911f1acc2755379fdd7ca",
+      "doc_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "9a20eeb87e0911f1acc2755379fdd7ca",
+      "doc_name": "Chinese HERBAL MEDICINE_ MODERN APPLICATIONS OF TRADITIONAL FORMULAS{CHONGYUN LIU, ANGELA TSENG and Sue Yang}(2007){112524037} libgen.li.pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca",
+      "doc_name": "Materia Medica_ Chinese Herbal  - Bensky, Dan(1).pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "cc353c5206b7eb216363c75da242e4df",
+      "doc_name": "Western Herbs for Martial Artis - Peterson, Susan.pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "851a1712f32a9e0164cfe6a53c8dd39f",
+      "doc_name": "The Divergent Channels - Jing B - Twicken, David.epub"
+     },
+     {
+      "count": 4,
+      "doc_id": "80b4955bc15970ab738e6a27682e08d1",
+      "doc_name": "Dietary Chinese Herbs_ Chemistr - Liu, Yanze.pdf"
+     },
+     {
+      "count": 4,
+      "doc_id": "f9478b05a1cf759d821e6dc2856ab2d4",
+      "doc_name": "Materia Medica_ Chinese Herbal  - Bensky, Dan.pdf"
+     },
+     {
+      "count": 4,
+      "doc_id": "99569ec47e0911f1acc2755379fdd7ca",
+      "doc_name": "Chinese Herbal Medicine Formulas Strategies (Volker Scheid, Dan Bensky, Andrew Ellis etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 2,
+      "doc_id": "967f553eddf972d08534dd3bcf2f58c8",
+      "doc_name": "A Clinical Guide to Chinese Her - Unbekannt.pdf"
+     },
+     {
+      "count": 2,
+      "doc_id": "895809a9329860a047b8f40c855cb0bc",
+      "doc_name": "The Essential Teachings of Shin - Habito, Ruben L F.epub"
+     },
+     {
+      "count": 2,
+      "doc_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "doc_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "f946453dc7128e3e1be026e795bb1042",
+      "doc_name": "Chinese Physical Exercises and - Wan, Kaiwen.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "7ce77dfaba0c9aa2d51484c4629f1f9d",
+      "doc_name": "The Healing Power of Acupressur - Bauer, Matthew D_.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "795aa94676e31cf9359a21bd376681ff",
+      "doc_name": "Accupressure's Potent Points_ A - Phd, Michael Reed Gach.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "356d87d1cb5d8a43c9b2f7d0fd949d04",
+      "doc_name": "Face Reading in Chinese Medicin - Bridges, Lillian.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "873db0eee6eb2858a3403b9fd2f146ad",
+      "doc_name": "Complete Book of Chinese Health - Reid, Daniel.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "406660ae7ec911f1993b31a3871b2b61",
+      "doc_name": "Chinese Traditional Herbal Medicine, Vol. II Materia Medica and Herbal Resource (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "40a0dbb27ec911f1993b31a3871b2b61",
+      "doc_name": "Chinese Traditional Herbal Medicine, Volume I - Diagnosis and Treatment (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "20fd28667051bc27f0c9b80a6194b97c",
+      "doc_name": "An Illustrated Chinese Materia  - Wu, Jing-Nuan.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "a55fc4cc17aa1d8516403da5c488de54",
+      "doc_name": "Traditional Chinese Medicine. C - Yuan, Chun-Su_.pdf"
+     }
+    ]
+   },
+   "final": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]
