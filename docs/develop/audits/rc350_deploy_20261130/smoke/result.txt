@@ -1,0 +1,37 @@
+PASS retrieval Psychology http 200 code 0 chunks 30 9.8s
+PASS retrieval music http 200 code 0 chunks 30 1.7s
+PASS retrieval TCM http 200 code 0 chunks 30 7.7s
+PASS stub chat created code 0 success
+PASS stub run native begun 
+PASS native stream answered http 200 frames 4 finals 1
+PASS native final starts <think> '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1'
+PASS native final has </think>\n\n| '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+NOTE native final equals FORK True
+PASS stub run legacy begun 
+PASS legacy stream answered http 200 answer frames 3
+PASS legacy closing frame final:true final True
+PASS legacy closing frame starts <think> '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1'
+PASS legacy closing frame has </think>\n\n| '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+NOTE legacy closing frame equals FORK True
+PASS stub run openai-stream begun 
+PASS openai stream answered http 200 chunks 3
+PASS openai last chunk final_content has </think>\n\n '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+NOTE openai final_content equals FORK True
+NOTE RC-352 content deltas joined '<think>Stub reasoning line.</think>| a | b |\n|---|---|\n| 1 | 2 |'
+NOTE RC-352 reasoning_content deltas joined ''
+NOTE RC-352 symptom (inline reasoning sent as delta.content) True
+PASS stub run openai-nonstream begun 
+PASS openai non-stream answered http 200
+PASS openai non-stream content has no <think> '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS openai non-stream content equals BODY '| a | b |\n|---|---|\n| 1 | 2 |'
+PASS search app created code 0 success
+PASS search app configured code 0 success
+PASS stub run ask begun 
+PASS ask answered http 200 frames 7 finals 1 errors []
+PASS ask final starts <think> '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1'
+PASS ask final has </think>\n\n| '<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |'
+NOTE ask final equals FORK True
+PASS throwaway search app deleted code 0 success
+PASS throwaway chat deleted code 0 success
+FAILS 0
+FAILS 0

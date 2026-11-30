@@ -1,0 +1,58 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>| a | b |\n|---|---|\n",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796035038.6242447,
+   "final": false,
+   "id": "bb3f7c2a75754ba882f7b039f1115320",
+   "session_id": "9c9325cb7167440e9c91f979d7a1abf5",
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796035038.6242712,
+   "final": false,
+   "id": "bb3f7c2a75754ba882f7b039f1115320",
+   "session_id": "9c9325cb7167440e9c91f979d7a1abf5",
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "audio_binary": null,
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88",
+   "created_at": 1796035038,
+   "final": true,
+   "id": "bb3f7c2a75754ba882f7b039f1115320",
+   "prompt": "",
+   "reference": {
+    "chunks": []
+   },
+   "session_id": "9c9325cb7167440e9c91f979d7a1abf5"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

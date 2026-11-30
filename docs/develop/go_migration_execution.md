@@ -1,5 +1,20 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-30: Go binary `c9522190` deployed (RC-350); RC-354..356 registered
+
+Record `audits/rc350_deploy_20261130/`. Merge `9fb8c04a5` (lab/rc350-visible-answer); design
+`audits/rc350_visible_answer_20261130/design.md` r3 (sol r1 + r2 folded, review cap reached, operator chose
+"implement r3"); rebase prompt L98.
+
+- RC-350: chat stream, solo, legacy-fallback, Ask and agentic finals carry the fork's `<think>T</think>\n\nA`
+  (`ForkVisibleAnswer`); native and OpenAI non-stream answers are stripped; `**ERROR**` checks read the fork-stripped
+  body (`RemoveReasoningContent`). Sol code review r1: tests only, two cells added. 30/32 mutants killed; M6b and M8f
+  need an agentic end-to-end turn (not exercised by the smoke either).
+- Smoke 26/26 (native, legacy, OpenAI stream `final_content`, OpenAI non-stream, Ask on a throwaway search app,
+  retrieval on 3 datasets); RC-352 symptom observed at runtime (inline reasoning sent as `delta.content`).
+- Registered: RC-354 (tool stream notices / round limit, latent), RC-355 (markdown normalizer), RC-356 (stored stream
+  turn may lack citations).
+
 ## 2026-11-29: Go binary `32d0999d` deployed (RC-282, RC-344, RC-343); RC-351 registered
 
 Record `audits/rc282_344_343_deploy_20261129/`. Merges `125e4ab06` (RC-344), `040580447` (RC-343); rebase prompt

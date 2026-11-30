@@ -5511,13 +5511,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`LLMBundle.async_chat` strips it), so C5 stripping matches the fork; the Ask final glues untagged reasoning to
     the answer for inline thinkers (markers never reach `fullAnswer`); the tool-path stream final is decorated from
     an empty `thinkState.fullText`. Design next.
+  - Fixed and deployed in the lab 2026-11-30 (Go `c9522190`, `audits/rc350_deploy_20261130/`, smoke 26/26): design r3 (`audits/rc350_visible_answer_20261130/design.md`, sol
+    r1 and r2 folded, operator chose "implement r3"), merge `9fb8c04a5` (`153d9f0c9`, `b41c631cc`, `3db60aa67`,
+    `ee19799c6`). New `ForkVisibleAnswer` (fork `_extract_visible_answer`) on the stream, solo, legacy-fallback, Ask
+    and agentic finals; `RemoveReasoningContent` (fork `_remove_reasoning_content`) on the non-stream tool loop and
+    the five `**ERROR**` checks; citations on the body only (fork split rule); native and OpenAI non-stream answers
+    stripped, OpenAI stream `final_content` = the final as sent; Ask reads the parser's raw text. The tool-path empty
+    final is fixed but has no production route (tools need a Go `ToolCallSession`). Sol code review r1: no runtime
+    defect, two test cells added. 30/32 mutants killed (pins); M6b (agentic call site) and M8f (authoritative OpenAI
+    stream final) need an agentic end-to-end turn. Recorded divergences (by decision, G3): OpenAI `final_content`
+    on solo turns carries the think block (fork: body only) and regular turns carry the `\n\n` the fork omits.
 - **RC-352 (lab Go, pre-existing, Low-Medium, candidate: the Go OpenAI-compatible stream sends inline reasoning as
   `content`; found 2026-11-30 by the RC-350 enumeration sol r1 review, E4):**
   - Where: `OpenAIChatCompletions` routes only `result.Reasoning` to `reasoning_content`
     (`internal/service/openai_chat.go:415-425`) and ignores the start/end think markers; the regular no-tool and solo
     streams carry reasoning as `Answer` between markers (`chat_pipeline.go:1295-1305`, `:1725-1738`), so it reaches the
     client as `delta.content`. The fork routes by the markers (`api/apps/restful_apis/openai_api.py:172-186`).
-  - Production status: not applicable (fork routes by markers). Lab: open, candidate; unverified at runtime.
+  - Production status: not applicable (fork routes by markers). Lab: open, candidate; confirmed at runtime
+    2026-11-30 (`audits/rc350_deploy_20261130/smoke/openai_stream_frames.json`: the joined content deltas carry
+    `<think>…</think>`, `reasoning_content` empty in every chunk).
 - **RC-353 (lab Go, pre-existing, Medium, candidate: the Ask / search final never gets citations; found 2026-11-30 by
   the RC-350 enumeration sol r1 review, E1):**
   - Where: `internal/server/api/server.go:323` builds `NewAskService(chunkService, nil, 0, 0)` with a nil embedder and
@@ -5526,6 +5538,23 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `handler/searchbot.go:333`.
   - Production status: not applicable (fork inserts them). Lab: open, candidate; unverified at runtime (check a lab
     Ask answer for `[ID:n]` markers first).
+- **RC-354 (lab Go, pre-existing, Low, candidate: the Go tool stream sends no tool-progress notices and drops the
+  last call's answer at the round limit; found 2026-11-30 by the RC-350 design sol r2 review):**
+  - Where: the `AsyncChat` tool stream path (`internal/service/chat_pipeline.go`, `ChatStreamlyWithTools` callback)
+    versus the fork's tool stream, which yields "Running the X tool…" notices. Latent: no production route binds tools
+    (binding needs a Go `ToolCallSession` value, `chat_pipeline.go:418-426`; JSON cannot produce one).
+  - Production status: not applicable. Lab: open, candidate; reviewer claim, not re-read in source.
+- **RC-355 (lab Go, pre-existing, Low, candidate: Go chat and Ask finals skip the fork's markdown normalizer; found
+  2026-11-30 by the RC-350 design sol r2 review, G6):**
+  - Where: the fork's Ask runs `_normalize_markdown_structure` (ends with `.strip()`, `vision_pipeline.py:576`, used
+    from `dialog_service.py:5217`); Go has no equivalent, so e.g. a reasoning-only Ask final keeps a trailing `\n\n`.
+  - Production status: not applicable. Lab: open, candidate.
+- **RC-356 (lab Go, pre-existing, Low-Medium, candidate: a stored Go stream turn may lack the final's citation
+  markers; found 2026-11-30 by the RC-350 design, O2):**
+  - Where: Go stores the accumulated stream text unless it is empty or the final is authoritative
+    (`internal/service/chat_session.go:1401-1405`); the fork replaces the stored turn with the final answer when it is
+    non-empty (`conversation_service.py:213-217`), which carries the inserted citations.
+  - Production status: not applicable. Lab: open, candidate; unverified at runtime (reload a lab turn with citations).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

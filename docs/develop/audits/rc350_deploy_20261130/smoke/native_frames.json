@@ -1,0 +1,52 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>| a | b |\n|---|---|\n",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796035038.1983988,
+   "final": false,
+   "id": "764f255a5b80485c878786167f1867e0",
+   "session_id": "e3c203cfadcf4ac588c31835df99ccb5",
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "| 1 | 2 |",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796035038.1984565,
+   "final": false,
+   "id": "764f255a5b80485c878786167f1867e0",
+   "session_id": "e3c203cfadcf4ac588c31835df99ccb5",
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+   "reference": {
+    "chunks": []
+   },
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796035038,
+   "final": true,
+   "id": "764f255a5b80485c878786167f1867e0",
+   "session_id": "e3c203cfadcf4ac588c31835df99ccb5",
+   "chat_id": "f7113bb55c454b66b97dbd76d1281c88"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]
