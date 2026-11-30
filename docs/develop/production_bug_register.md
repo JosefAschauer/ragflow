@@ -5505,6 +5505,27 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     answer is empty (`chat_pipeline.go:1842-1845`; RC-282 sol r2, R2-1), and the authoritative (agentic) final
     forwards its raw `<think>` markup without the fork's `\n\n` normalization. Production status: not applicable
     (fork keeps it). Lab: open, candidate.
+  - Enumeration 2026-11-30 (`audits/rc350_visible_answer_20261130/enumeration.md` r2, sol r1 INCOMPLETE folded):
+    six sites, not five (the OpenAI route has two: stream `final_content` and non-stream `content`, both only on an
+    authoritative final). Corrections to the entry above: the fork's non-stream answer carries no reasoning
+    (`LLMBundle.async_chat` strips it), so C5 stripping matches the fork; the Ask final glues untagged reasoning to
+    the answer for inline thinkers (markers never reach `fullAnswer`); the tool-path stream final is decorated from
+    an empty `thinkState.fullText`. Design next.
+- **RC-352 (lab Go, pre-existing, Low-Medium, candidate: the Go OpenAI-compatible stream sends inline reasoning as
+  `content`; found 2026-11-30 by the RC-350 enumeration sol r1 review, E4):**
+  - Where: `OpenAIChatCompletions` routes only `result.Reasoning` to `reasoning_content`
+    (`internal/service/openai_chat.go:415-425`) and ignores the start/end think markers; the regular no-tool and solo
+    streams carry reasoning as `Answer` between markers (`chat_pipeline.go:1295-1305`, `:1725-1738`), so it reaches the
+    client as `delta.content`. The fork routes by the markers (`api/apps/restful_apis/openai_api.py:172-186`).
+  - Production status: not applicable (fork routes by markers). Lab: open, candidate; unverified at runtime.
+- **RC-353 (lab Go, pre-existing, Medium, candidate: the Ask / search final never gets citations; found 2026-11-30 by
+  the RC-350 enumeration sol r1 review, E1):**
+  - Where: `internal/server/api/server.go:323` builds `NewAskService(chunkService, nil, 0, 0)` with a nil embedder and
+    nothing sets it later, so `AskService.run` skips `InsertCitations` (`ask_service.go:281-286`); the fork's
+    `async_ask` `decorate_answer` inserts citations (`dialog_service.py:5217-5223`). Consumers: `handler/search.go:408`,
+    `handler/searchbot.go:333`.
+  - Production status: not applicable (fork inserts them). Lab: open, candidate; unverified at runtime (check a lab
+    Ask answer for `[ID:n]` markers first).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
