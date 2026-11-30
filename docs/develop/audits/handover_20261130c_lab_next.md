@@ -25,8 +25,9 @@ session is the only writer of the production bug register.
    upstream-kind stub chat turn cites (`audits/rc353_ask_citations_20261130/probe2.py` builds one).
 3. RC-350 residual: M6b / M8f need an agentic end-to-end turn; one runtime check of the agentic final's think form
    when a reasoning model is available in the lab.
-4. RC-267 step 4: vendor golden v2 from fork `6a21c9db9` once prod's deploy notice names the deploy commit and sha256
-   (at `6a21c9db9` it is `afdcd4ef…fa6249a`), and bind rows R4/R5 (empty `kb_id` refused with and without a
+4. RC-267 step 4 (prod DEPLOYED 2026-11-30, merge `781ac44d0`, HEAD `108911185`; register updated `8c3627d60`):
+   vendor golden v2 `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` from fork `108911185`
+   (sha256 `afdcd4ef27925a74baf035f08620cece716fcc0bf5ab752c77917e030fa6249a`, rechecked by the lab), and bind rows R4/R5 (empty `kb_id` refused with and without a
    generation) in the Go name code. Register: RC-267 entry, RC-357, RC-358.
 5. RC-353 residuals, if picked up: RC-368 (numeric `pyUnescape` order, cheap), RC-365 (chat hydration dim), RC-362
    (`kb_prompt` parity, Medium).
