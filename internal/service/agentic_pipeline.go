@@ -335,10 +335,7 @@ func (s *ChatPipelineService) agenticRag(
 		// Citations off means neither the [ID:N] markers nor the reference
 		// payload, matching what the regular pipeline ships when quote is
 		// false.
-		answer := final
-		if reasoning.Len() > 0 {
-			answer = agentSessionMessageContent("\n\n"+final, reasoning.String())
-		}
+		answer := agenticFinalAnswer(final, reasoning.String())
 		reference := map[string]interface{}{}
 		if quote {
 			reference, answer = s.buildAgenticReference(ctx, chat.TenantID, chatDatasetIDs(chat), answer, registry)
@@ -437,6 +434,13 @@ func agenticUsageFields(ctx context.Context, usage *tokenizer.RunUsage) []zap.Fi
 		fields = append(fields, zap.Bool("usage_incomplete", true))
 	}
 	return fields
+}
+
+// agenticFinalAnswer is the agent's final answer in the fork's visible form:
+// the streamed reasoning as its think block, then the answer
+// (ForkVisibleAnswer); without reasoning the answer alone.
+func agenticFinalAnswer(final, reasoning string) string {
+	return ForkVisibleAnswer(agentSessionMessageContent(final, reasoning))
 }
 
 // agenticModelChain resolves only the model explicitly selected by the dialog

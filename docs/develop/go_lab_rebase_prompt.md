@@ -4281,7 +4281,7 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
 
 - `ChatCompletions` legacy branch: the closing frame says `final:true` and carries the final's answer as the native
   final sends it (no second visible-answer strip, so an authoritative final keeps its `<think>` block); only an empty
-  final falls back to `ExtractVisibleAnswer` of the streamed text. It also takes the final's `prompt`, `created_at`
+  final falls back to `ForkVisibleAnswer` of the streamed text (L98). It also takes the final's `prompt`, `created_at`
   (when set) and `chat_id`, as Python's `final_chunk = {**final_answer, "answer": visible}`. Deltas stay
   `final:false`; the audio rule of L86 is unchanged. Upstream PR candidate. Pins
   `TestChatCompletionsLegacyClosingFrameIsTheFinal`, `TestChatCompletionsStreamDeltaCarriesItsAudio` (legacy cells).
@@ -4309,3 +4309,14 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `Dehyphenate` keeps the field flowing. Pins `TestLineToTextBoxSameLineSpaces`, `TestSameLineGlyphsDegenerateGeometry`,
   `TestTextMergeCarriesLineToTextBoxOffsets`, `TestDehyphenateJoinEdgeWhitespaceResidual`,
   `TestSameLineSpacesMultiLineDetectBox`, `TestSameLineSpacesBuildTextBoxes`, `TestDehyphenateSameLineSpaces`.
+
+## L98 — Chat and Ask finals carry the fork's think form (register RC-350; 2026-11-30)
+
+- `think_tag.go` `ForkVisibleAnswer` (fork `_extract_visible_answer`, `<think>T</think>\n\nA`) builds the AsyncChat
+  stream final (`decorateStreamFinal`: exactly one `</think>` splits, only the body is decorated), the solo stream
+  final, the legacy closing fallback, the Ask final (from `StreamThinkTagDelta`'s raw text) and the agentic final
+  (`agenticFinalAnswer`); `RemoveReasoningContent` (fork `_remove_reasoning_content`) strips the non-stream tool-loop
+  answer and is what `answerIsError` reads at the five `**ERROR**` checks of `ChatCompletions`; native and OpenAI
+  non-stream answers use `nonStreamVisibleAnswer`; OpenAI `final_content` is the final as sent; upstream
+  `ExtractVisibleAnswer` keeps its strip form. Record `audits/rc350_visible_answer_20261130/design.md` (r3); pins in
+  `fork_visible_answer_test.go`, `think_tag_test.go`.

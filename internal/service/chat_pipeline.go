@@ -1170,7 +1170,8 @@ func (s *ChatPipelineService) AsyncChat(
 		// Stream path: per-delta callbacks, accumulate answer.
 		// Non-stream path: one-shot synchronous answer.
 		if stream {
-			// Streaming path: accumulate answer, emit deltas.
+			// Streaming path: accumulate answer, emit deltas. fullAnswer is
+			// the tool path's raw text, tags included.
 			var fullAnswer string
 			thinkState := &ThinkStreamState{}
 			var answerFilter, reasoningFilter citationStreamFilter
@@ -1295,7 +1296,6 @@ func (s *ChatPipelineService) AsyncChat(
 							deltas := NextThinkDelta(thinkState, *reason, 16)
 							for _, d := range deltas {
 								if d.Kind == ThinkDeltaText && d.Value != "" {
-									fullAnswer += d.Value
 									if !send(AsyncChatResult{
 										Answer:    d.Value,
 										Reference: map[string]interface{}{},
@@ -1311,7 +1311,6 @@ func (s *ChatPipelineService) AsyncChat(
 							if thinkState.ExitReasoning() {
 								for _, d := range FlushRemaining(thinkState) {
 									if d.Kind == ThinkDeltaText && d.Value != "" {
-										fullAnswer += d.Value
 										if !send(AsyncChatResult{
 											Answer:    d.Value,
 											Reference: map[string]interface{}{},
@@ -1333,7 +1332,6 @@ func (s *ChatPipelineService) AsyncChat(
 									return ctx.Err()
 								}
 							}
-							fullAnswer += *answer
 							deltas := BufferAnswerDelta(thinkState, *answer, 16)
 							for _, d := range deltas {
 								if d.Kind == ThinkDeltaText && d.Value != "" {
@@ -1411,13 +1409,18 @@ func (s *ChatPipelineService) AsyncChat(
 				}
 			}
 
-			// Decorate and yield the final answer.
-			// Python uses state.full_text (raw text with <think> tags) as input
-			// to _extract_visible_answer → decorate_answer (dialog_service.py:914-920).
-			visibleAnswer := s.extractVisibleAnswer(thinkState.fullText)
-
+			// Decorate and yield the final answer from the raw text with its
+			// think tags: the parser's text on the plain path, the tool
+			// callback's accumulation (which carries the literal tags) on the
+			// tool path.
+			raw := thinkState.fullText
+			if chatDriver.ToolConfig != nil {
+				raw = fullAnswer
+			}
 			// Pass nil for ttsModel — audio was already produced per-delta.
-			final := s.decorateAnswer(ctx, visibleAnswer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+			final := decorateStreamFinal(raw, func(body string) AsyncChatResult {
+				return s.decorateAnswer(ctx, body, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+			})
 			final.Final = true
 			final.AudioBinary = nil
 			send(final)
@@ -1428,6 +1431,9 @@ func (s *ChatPipelineService) AsyncChat(
 			// Tool routing: use tool-loop when tools are bound.
 			if chatDriver.ToolConfig != nil {
 				answer, _, err = chatDriver.ChatWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg)
+				// The tool loop prepends the reasoning; the fork's non-stream
+				// answer carries none (llm_service.py:528-547).
+				answer = RemoveReasoningContent(answer)
 			} else {
 				resp, respErr := chatDriver.ChatWithMessages(ctx, chatMessages, chatCfg, nil)
 				if respErr != nil {
@@ -1701,7 +1707,6 @@ func (s *ChatPipelineService) AsyncChatSolo(
 
 		// 7. Drive the LLM: stream (per-delta with think markers) or non-stream (one-shot).
 		if stream {
-			var fullAnswer string
 			thinkState := &ThinkStreamState{}
 			chatCfg := BuildChatConfig(chat, config)
 			timer.Enter(common.PhaseGenerateAnswer)
@@ -1725,7 +1730,6 @@ func (s *ChatPipelineService) AsyncChatSolo(
 						deltas := NextThinkDelta(thinkState, *reason, 16)
 						for _, d := range deltas {
 							if d.Kind == ThinkDeltaText && d.Value != "" {
-								fullAnswer += d.Value
 								if !sendResult(AsyncChatResult{
 									Answer:      d.Value,
 									Reference:   map[string]interface{}{},
@@ -1742,7 +1746,6 @@ func (s *ChatPipelineService) AsyncChatSolo(
 						if thinkState.ExitReasoning() {
 							for _, d := range FlushRemaining(thinkState) {
 								if d.Kind == ThinkDeltaText && d.Value != "" {
-									fullAnswer += d.Value
 									if !sendResult(AsyncChatResult{
 										Answer:      d.Value,
 										Reference:   map[string]interface{}{},
@@ -1765,7 +1768,6 @@ func (s *ChatPipelineService) AsyncChatSolo(
 								return ctx.Err()
 							}
 						}
-						fullAnswer += *answer
 						deltas := BufferAnswerDelta(thinkState, *answer, 16)
 						for _, d := range deltas {
 							if d.Kind == ThinkDeltaText && d.Value != "" {
@@ -1839,12 +1841,8 @@ func (s *ChatPipelineService) AsyncChatSolo(
 					return
 				}
 			}
-			finalAnswer := ExtractVisibleAnswer(thinkState.fullText)
-			if finalAnswer == "" {
-				finalAnswer = fullAnswer
-			}
 			sendResult(AsyncChatResult{
-				Answer:      finalAnswer,
+				Answer:      ForkVisibleAnswer(thinkState.fullText),
 				Reference:   map[string]interface{}{},
 				AudioBinary: nil,
 				CreatedAt:   float64(time.Now().Unix()),
@@ -3316,9 +3314,20 @@ func langfuseExtractTimeElapsed(prompt string) string {
 	return strings.ReplaceAll(prompt[idx:], "\n", "  \n")
 }
 
-// extractVisibleAnswer mirrors Python's _extract_visible_answer.
-func (s *ChatPipelineService) extractVisibleAnswer(text string) string {
-	return ExtractVisibleAnswer(text)
+// decorateStreamFinal builds the stream final from the raw model text, as the
+// fork's decorate_answer and its native final do (dialog_service.py:3595-3599,
+// chat_api.py:1857): exactly one </think> splits the text into the think part
+// and the body, and only the body is decorated (citations, references); with
+// none or several the whole text is decorated. The result then takes the
+// fork's visible form (ForkVisibleAnswer).
+func decorateStreamFinal(raw string, decorate func(body string) AsyncChatResult) AsyncChatResult {
+	think, body := "", raw
+	if parts := strings.Split(raw, thinkClose); len(parts) == 2 {
+		think, body = parts[0]+thinkClose, parts[1]
+	}
+	final := decorate(body)
+	final.Answer = ForkVisibleAnswer(think + final.Answer)
+	return final
 }
 
 // -----------------------------------------------------------------------
