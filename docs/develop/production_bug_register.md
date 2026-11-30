@@ -5641,7 +5641,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: `internal/service/chunk/chunk.go:604` reads `id`, but the shaped chunks carry `chunk_id`
     (`internal/service/nlp/retrieval.go:326`); `RetrievalByChildren` gives a parent without a child vector a fixed
     1024 zero placeholder (`nlp/retrieval.go:1142,1222`), whatever the dataset's dim. RC-353 takes its hydration dim
-    from the embedder, not from the chunks.
+    from the embedder, not from the chunks. Go chat (`decorateAnswer`, `chat_pipeline.go:3117-3127`) still takes its
+    hydration dim from the first chunk, so a promoted parent (`chat_pipeline.go:848`) makes it request the wrong
+    `q_<dim>_vec` on a non-1024 model (RC-353 code review r1, finding 3).
   - Production status: n/a. Lab: open, candidate.
 - **RC-366 (lab Go, pre-existing, Low, candidate: Go's OceanBase engine family includes seekdb, the fork's
   `DOC_ENGINE_OCEANBASE` does not; found 2026-11-30 by the RC-353 implementation):**
