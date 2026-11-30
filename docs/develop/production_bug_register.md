@@ -5622,7 +5622,7 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     Lab: not checked (the lab settings route runs under the tenant index lock; the Go rename path not analysed).
   - Widened by prod's enumeration (relayed 2026-11-30, ragflow_p1 `3696baef7`,
     `docs/develop/audits/prodbug_round4_20261025/rc357_enumeration_20261130.md`, sol r1 APPROVE WITH CHANGES
-    applied). Invariant: vision collection quantization == dataset row `vision_quantization`; ten windows, both
+    applied). Invariant: vision collection quantization == dataset row `vision_quantization`; nine windows, both
     directions. Collection new, row old (W1-W6): `set_vision_quantization` (`dataset_api_service.py:496`) runs inside the
     row transaction, which then does not commit: retry exhaustion (rename path), a later attempt's refusal or error,
     any non-retryable DB error (both paths), a past-deadline abandoned call on the shared 4-worker executor landing
@@ -5632,10 +5632,16 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     config), with points at `chunk_num` 0. Without a failure: W9 `_effective_vision_parser_config`
     (`task_executor.py:474-497`) keeps the document snapshot's `vision_quantization` when the row has no key
     (`vision_quantization` is not in `VISION_DATASET_DEFAULTED_KEYS`), so `create_vision_idx` builds the current
-    generation with the document's mode; W10 `scripts/backfill_vision_structural.py` applies a stale plan's
-    parser_config, re-checking only the generation. Prod reach (read-only): 8/8 vision collections match their rows
+    generation with the document's mode (no wider than a row without the key: every task carries the row config as
+    `kb_parser_config`, `task_service.py:249`, `:332`). Prod reach (read-only): 8/8 vision collections match their rows
     (6 none, 2 int8); dataset `92a55eb4` (vision on, no key, no collection) can reach W9. Lab: Go rename path and
     `internal/service/dataset/*` not analysed.
+  - Correction (prod `3313b899b`, record corrected in place): W10 withdrawn, nine windows remain (W1-W9).
+    `scripts/backfill_vision_structural.py` only works on documents scrolled out of an existing current-generation
+    collection holding points (`:182-192`, `:873`, `:961`) and re-checks the generation at apply (`:510-521`), so
+    `create_vision_idx` never creates a collection there. Direction-A severity: the installed `qdrant_client` documents
+    an unset rescore as "qdrant decides automatically" and oversampling defaults to 1.0 (prod sends 2.0 when
+    quantized); the server's actual choice is UNVERIFIED.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.

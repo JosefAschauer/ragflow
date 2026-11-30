@@ -12,7 +12,7 @@ Record `audits/rc356_deploy_20261130/`. Merge `374c19669` (lab/rc356-stored-fina
   cells (before: 2 each). Accepted divergence: the legacy route stores the visible fork form.
 - Registered RC-372 (RC-356 residuals: error final after partial deltas stores nothing; quote=false reasoning markers)
   and RC-373 (fork, relayed by prod: multi-dataset vision search uses the first dataset's rescore choice). RC-357
-  widened by prod's enumeration (ten windows).
+  widened by prod's enumeration (nine windows after prod withdrew W10).
 
 ## 2026-11-30: Go binary `518a61da` deployed (RC-352); RC-369..371 registered
 

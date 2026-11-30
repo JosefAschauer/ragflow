@@ -11,7 +11,7 @@ stub unchanged. This session is the only writer of the production bug register.
   folded), code r2 FIX-THEN-SHIP folded, review cap reached; rebase prompt L101. Acceptance `probe.py` FAILS 0 in the
   plain, inline-think and reasoning-channel cells.
 - Registered RC-372 (RC-356 residuals, Low) and RC-373 (fork, relayed by prod). RC-357 widened by prod's enumeration
-  (ten windows); acknowledged to the prod session.
+  (nine windows W1-W9 after prod withdrew W10); acknowledged to the prod session.
 
 ## Next (lab)
 
@@ -19,7 +19,7 @@ stub unchanged. This session is the only writer of the production bug register.
 2. RC-267 step 4: vendor golden v2 `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` from fork
    `108911185` (sha256 `afdcd4ef27925a74baf035f08620cece716fcc0bf5ab752c77917e030fa6249a`) and bind rows R4/R5 in the
    Go name code. Register: RC-267, RC-357 (lab side: Go rename path and `internal/service/dataset/*` against prod's
-   W1-W10), RC-358.
+   W1-W9), RC-358.
 3. RC-370 needs an operator decision before any code.
 4. RC-372 first bullet (an error final after partial deltas stores nothing; fork persists in `finally`), if picked up.
 5. RC-353 residuals (RC-368, RC-365, RC-362), RC-371, RC-369 with prod if the operator wants it.
