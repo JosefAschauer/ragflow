@@ -388,9 +388,10 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 				// which is what left an answer opening mid-sentence.
 
 				if result.Final {
-					// final_content is the final answer in its visible form,
-					// reasoning included, as the fork's final_answer
-					// (openai_api.py:160,210).
+					// final_content is the final answer as sent, reasoning
+					// included (openai_api.py:160,210 send the final answer).
+					// The fork sends no solo final and no blank line after
+					// </think>; both differences are recorded in RC-350 r3 G3.
 					finalContent := strings.TrimSpace(result.Answer)
 					fullContent = finalContent
 					finalReference = []FormattedChunk{}

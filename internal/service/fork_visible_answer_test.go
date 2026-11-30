@@ -239,7 +239,7 @@ func TestDecorateStreamFinalCitesTheBodyOnly(t *testing.T) {
 }
 
 // P-U3: the solo stream final is the fork form of the parser's raw text; an
-// answer that leads its think block no longer leaks the tagged raw text.
+// answer that leads its think block yields the fork form, not the tagged raw text.
 func TestAsyncChatSoloStreamFinalIsForkVisibleForm(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
