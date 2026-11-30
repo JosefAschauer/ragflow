@@ -1,0 +1,371 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "It is especially poignant to realize that this important work was written as a result of Chang's tragic",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": " experience of losing three-quarters of his family from a plague.",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "It is especially poignant to realize that this important work was written as a result of Chang's tragic experience of losing three-quarters of his family from a plague.",
+   "reference": {
+    "chunks": [
+     {
+      "content": "\nIt is  especially  poignant  to  realize  that  this  important work  was written as  a result of  Chang's tragic experience of losing three-quarters of  his family from a plague. During that time, he observed the ineffective treatment of many of the herb doctors of the time, with their inability to effectively respond to the changing character of  acute disease. A study of  the principles of  the Six Stages allows us  to respond appropriately to the often sudden changes associated with External diseases such as colds, coughs, allergies, influenza and communicable diseases caused by External Cold. At a later period,  the Four Levels  of Disease caused by Heat was formed to better understand and treat more complicated viral diseases. The Six Stages  are  as  follows:",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "40a0dbb27ec911f1993b31a3871b2b61",
+      "document_metadata": null,
+      "document_name": "Chinese Traditional Herbal Medicine, Volume I - Diagnosis and Treatment (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "dfd1f74325c6f7e9",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-dfd1f74325c6f7e9",
+      "positions": "",
+      "row_id": "dfd1f74325c6f7e9",
+      "similarity": 0.011612903225806452,
+      "term_similarity": 0.011612903225806452,
+      "url": "",
+      "vector_similarity": 0.011612903225806452
+     },
+     {
+      "content": "\nOver millennia, the application of the principles and formulas of the Shang Han Lun has expanded to include a wide range of  conditions. As  a result,  the  107  formulas  comprise the basic set that represents the foundation ofboth Traditional Chinese and Japanese-Chinese herbalism called  \"Kampo\".",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "40a0dbb27ec911f1993b31a3871b2b61",
+      "document_metadata": null,
+      "document_name": "Chinese Traditional Herbal Medicine, Volume I - Diagnosis and Treatment (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "ca2580e6de05a80b",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-ca2580e6de05a80b",
+      "positions": "",
+      "row_id": "ca2580e6de05a80b",
+      "similarity": 0.010655737704918034,
+      "term_similarity": 0.010655737704918034,
+      "url": "",
+      "vector_similarity": 0.010655737704918034
+     },
+     {
+      "content": "\nZhang Zhong  -Jing , also known as Zhang Ji , was born near the end of the Eastern Han dynast予 During the  transition  from  the collapse of the Eastern Han  to  the beginning of the 咀lree Kingdoms era , China was  ravaged  by  constant civil  war , and people suffered from  crime , poverty , infection  and  death.  During a  ten-year  period  near  the  end of the  Eastern  Han , two-thirds of  the population fell ill and died. Seventy percent of  the fatalities were due to shang han (cold damage).  Although  Zhang was  from  a wealthy family  of over 200 members , even his family members could not escape the common fate and many succumbed to the epidemic. Greatly atfected by the loss of his family members and the devastating impact of widespread losses in the community and nation , Zhang dedicated his entire life to studying and practicing medicine.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "2712b8f30d12fc06",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-2712b8f30d12fc06",
+      "positions": "",
+      "row_id": "2712b8f30d12fc06",
+      "similarity": 0.010483870967741936,
+      "term_similarity": 0.010483870967741936,
+      "url": "",
+      "vector_similarity": 0.010483870967741936
+     },
+     {
+      "content": "\nYe  Gui. also known as Ye Tian-Shi. was born into a long family lineage of physicians. His  father  and  grandfather  were  famous  pediatricians.  Ye  began  to  learn  medicine from his father at the age of twelve. When his father passed away two years later. Ye apprenticed with  other teachers.  Being very intelligent and extremely diligent.  Ye absorbed and integrated knowledge from his family and seventeen other masters over the next ten years. and became one of  the best physicians in the country.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "5880a944fdb3cedc",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-5880a944fdb3cedc",
+      "positions": "",
+      "row_id": "5880a944fdb3cedc",
+      "similarity": 0.010317460317460317,
+      "term_similarity": 0.010317460317460317,
+      "url": "",
+      "vector_similarity": 0.010317460317460317
+     },
+     {
+      "content": "\nThe  theory  of Six  Stages  was  developed  during  the  Han  Dynasty  by Chang  Chung-Ching  (AD  142-220).  They  were  first  described  in  his Shang Han  Lun, (Treatise On The Treatment of  Acute Diseases  Caused by  Cold),  a  highly  revered  work  regarded  as  one  of the  first  clinical manuals  on  the  practice  of Chinese  herbalism.  Each  stage  with  its characteristic symptoms describes the progress and treatment of  diseases caused by Cold, from the initial invasion at the three Yang stages to the subsequent degenerative consequences of the three Yin  stages.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "40a0dbb27ec911f1993b31a3871b2b61",
+      "document_metadata": null,
+      "document_name": "Chinese Traditional Herbal Medicine, Volume I - Diagnosis and Treatment (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "efc69f1abd847d95",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-efc69f1abd847d95",
+      "positions": "",
+      "row_id": "efc69f1abd847d95",
+      "similarity": 0.01015625,
+      "term_similarity": 0.01015625,
+      "url": "",
+      "vector_similarity": 0.01015625
+     },
+     {
+      "content": "\n份来祟病伦Shang Han  Za  Bing Lun (Discussion of Cold-Induced Disorders and Miscellaneous Diseases) is the most famous work by Zhang. 咀lÎs original work later was divided by Wang Shu-He into two volumes: 份来伦Shang Han  Lun (Discussion of Cold-Induced Disorders) and 会匮要咯 Jin  Gui  Yao  Lue (Essentials from the Golden Cabinet).",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "e71325376b1242b2",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-e71325376b1242b2",
+      "positions": "",
+      "row_id": "e71325376b1242b2",
+      "similarity": 0.00984848484848485,
+      "term_similarity": 0.00984848484848485,
+      "url": "",
+      "vector_similarity": 0.00984848484848485
+     },
+     {
+      "content": "\nShang  Han  Lun (Discussion  of Cold-Induced  Disorders)  emphasized  external  disorders , and classi且ed them according to Li u Jing Bian Zheng (Six Stages Ditferentiation).",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "3ee53822fdc31f8f",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-3ee53822fdc31f8f",
+      "positions": "",
+      "row_id": "3ee53822fdc31f8f",
+      "similarity": 0.009701492537313432,
+      "term_similarity": 0.009701492537313432,
+      "url": "",
+      "vector_similarity": 0.009701492537313432
+     },
+     {
+      "content": "\nZhang Cong-Zheng , also  known as  Zhang Zi-He , is  one of the four  famous  physicians from  the period ofthe Jin and Yuan dynasties. Heavily influenced by Li u Yuan-Su's theories of 火热伦 huo re lun (discussion offire and heat) , Zhang developed 攻邪伦gong xie lun (discussion on attacking evil).  Zhang proposed that all evils are derived from  three sources: heaven (wind , cold , summer­ heat , dampness , dryness and 且时， earth (fog , dew , rain , ice , water and soil) and human (i nappropriate diet of  excessive sour , bitter , sweet , acrid , salty or bland foods). Correspondingly , all evils can be treated with three methods: han fa (sweating)  to dispel evil at  the exterior , tu fa (vomiting) to expel evil from upper bod弘 and xia fa (draining downward) to purge evil from the lower bod予 In contrast to his aggressive treatment methods , Zhang also emphasized the importance of nutrition , and proposed the use of  food and herbs to supplement diet and promote longevity. He was the first to establish clear guidelines for nutritional therapy.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "f2258ec4007874f6",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-f2258ec4007874f6",
+      "positions": "",
+      "row_id": "f2258ec4007874f6",
+      "similarity": 0.009558823529411765,
+      "term_similarity": 0.009558823529411765,
+      "url": "",
+      "vector_similarity": 0.009558823529411765
+     },
+     {
+      "content": "\nYe  dedicated his entirc life to clinical practice. and did not have  time to write about his work. His extraordinary knowledge was organized and published by his apprentices. 咀le most famous works attributed to Ye  Gui include ·. 孟热伦Wen Re Lun (Discussion ofWarm and Hot Disorders) and 临证指帚毒素 Lin Zheng Zhi Nan Yi An (Case Histories from the Compass of Clinical Patterns) 刀le first text focused on theories and treatment principles. and the second text detailed case studies.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "3fe1155cefb497dc",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-3fe1155cefb497dc",
+      "positions": "",
+      "row_id": "3fe1155cefb497dc",
+      "similarity": 0.009420289855072464,
+      "term_similarity": 0.009420289855072464,
+      "url": "",
+      "vector_similarity": 0.009420289855072464
+     },
+     {
+      "content": "\nhan (cold damage) , and achieved little or no success in treating 谨在 wen yi (warm epidemic). Wu  observed  that wen yi (warm epidemic)  plagued everyone , starting \"from one person to  the entire household , from one household to the entire street , and from one street to the entire village:' To  better understand the p甜erns of this k.i nd of disease , Wu risked his life by entering affected households and neighborhoods to personally observe and directly treat those who became ill. A位er years of clinical observation , Wu stated that epidemics such as wen yi (warm epidemic) are \"not caused by wind , cold , summer-heat , nor dampness , but rather by 6:.气 li qi (perverse qi):' He further elaborated that li qi (perverse q i) existed in the universe , but have \"no sound nor smell , and no shape nor shadow:' Furthermore , he observed that li  qi (perverse qi)  may be transmitted from one person to another via \"heaven [air borne]\" or \"earth [direct contactl:'  and affect weak , deficient individuals (i. e. , those with low immunity).",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "780c02c494769329",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-780c02c494769329",
+      "positions": "",
+      "row_id": "780c02c494769329",
+      "similarity": 0.009285714285714286,
+      "term_similarity": 0.009285714285714286,
+      "url": "",
+      "vector_similarity": 0.009285714285714286
+     },
+     {
+      "content": "\nAs a practitioner. Pang was  a great  success.  Once a friend of his,  Su  Shi, styled  Su Dong  -po, one of the most  outstanding  poets China ever produced, had a foot disease. Pang healed  Su with a single acupuncture treatment. What's even more  remarkable. Pang was well-known  not only for his excellent medical  skills but for his generosity  and honesty.  Many moving  stories exist as evidence of his lofty ideals. According to one of these, he never let go of any patients no matter what their disease before they were  cured. To guarantee  a better environment,  he  often spared his own bed -room as the ward  and personally waited upon his patients,  charging the poor nothing  for his sei-vices. Pang  fell ill at 58. After reading his own pulse, he diagnosed  himself as terminally  ill and denied  any treatment.  Several  days later, while talking with his friends, he breathed  his  last.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "bfb6278cecc83668d28d9095d95df1e8",
+      "document_metadata": null,
+      "document_name": "A Study of Daoist Acupuncture - Zheng-Cai, Liu.pdf",
+      "id": "0976cf910a49d762",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-0976cf910a49d762",
+      "positions": "",
+      "row_id": "0976cf910a49d762",
+      "similarity": 0.009154929577464789,
+      "term_similarity": 0.009154929577464789,
+      "url": "",
+      "vector_similarity": 0.009154929577464789
+     },
+     {
+      "content": "\nWang Ken -Tang was born during the Ming dynasty. When he was 17 years old , his mother became seriously i!l. She was treated by many famous doctors who made differing diagnoses and prescribed various , sometimes conflicting , treatments. In the end , no one was able to cure her. Her condition slowly deteriorated , and she eventually passed aw伴 Wang Ken-Tang was inspired to study medicine because of  this tragic loss.",
+      "dataset_id": "415b04a62bad11f1b4cf95d41b044d0b",
+      "doc_type": "image",
+      "document_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "document_metadata": null,
+      "document_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf",
+      "id": "8be51358d8e6a224",
+      "image_id": "415b04a62bad11f1b4cf95d41b044d0b-8be51358d8e6a224",
+      "positions": "",
+      "row_id": "8be51358d8e6a224",
+      "similarity": 0.009027777777777779,
+      "term_similarity": 0.009027777777777779,
+      "url": "",
+      "vector_similarity": 0.009027777777777779
+     }
+    ],
+    "doc_aggs": [
+     {
+      "count": 25,
+      "doc_id": "98f51b907e0911f1acc2755379fdd7ca",
+      "doc_name": "Chinese Herbal Formulas and Applications Pharmacological Effects Clinical Research ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 15,
+      "doc_id": "5f6a4a599f4949a21983a4f5b1a8add4",
+      "doc_name": "Optimal Healing_ A Guide to Tra - Tsang, Patricia.epub"
+     },
+     {
+      "count": 10,
+      "doc_id": "bfb6278cecc83668d28d9095d95df1e8",
+      "doc_name": "A Study of Daoist Acupuncture - Zheng-Cai, Liu.pdf"
+     },
+     {
+      "count": 8,
+      "doc_id": "40a0dbb27ec911f1993b31a3871b2b61",
+      "doc_name": "Chinese Traditional Herbal Medicine, Volume I - Diagnosis and Treatment (Michael Tierra, Lesley Tierra) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 7,
+      "doc_id": "895809a9329860a047b8f40c855cb0bc",
+      "doc_name": "The Essential Teachings of Shin - Habito, Ruben L F.epub"
+     },
+     {
+      "count": 7,
+      "doc_id": "f437e7c311157a02fe57c7ba716b2cb0",
+      "doc_name": "Introduction to Diagnosis in Tr - Wu, Hong-Zhou.pdf"
+     },
+     {
+      "count": 7,
+      "doc_id": "99569ec47e0911f1acc2755379fdd7ca",
+      "doc_name": "Chinese Herbal Medicine Formulas Strategies (Volker Scheid, Dan Bensky, Andrew Ellis etc.) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 6,
+      "doc_id": "873db0eee6eb2858a3403b9fd2f146ad",
+      "doc_name": "Complete Book of Chinese Health - Reid, Daniel.epub"
+     },
+     {
+      "count": 6,
+      "doc_id": "69f1d25c7e0911f1acc2755379fdd7ca",
+      "doc_name": "Materia Medica_ Chinese Herbal  - Bensky, Dan(1).pdf"
+     },
+     {
+      "count": 5,
+      "doc_id": "f9478b05a1cf759d821e6dc2856ab2d4",
+      "doc_name": "Materia Medica_ Chinese Herbal  - Bensky, Dan.pdf"
+     },
+     {
+      "count": 4,
+      "doc_id": "356d87d1cb5d8a43c9b2f7d0fd949d04",
+      "doc_name": "Face Reading in Chinese Medicin - Bridges, Lillian.epub"
+     },
+     {
+      "count": 4,
+      "doc_id": "461e885ed148e2fb29967c8cde1b08fc",
+      "doc_name": "The Healing Power of the Breath - Brown, Richard.epub"
+     },
+     {
+      "count": 4,
+      "doc_id": "c804462fa9da19bbc863ab4f3c847288",
+      "doc_name": "Chinese Materia Medica - Chang, Zhangfu.pdf"
+     },
+     {
+      "count": 3,
+      "doc_id": "f53d9fb9938b436bcc525170ec36cafb",
+      "doc_name": "Principles of Chinese Medicine_ - Hicks, Angela.epub"
+     },
+     {
+      "count": 3,
+      "doc_id": "7ce77dfaba0c9aa2d51484c4629f1f9d",
+      "doc_name": "The Healing Power of Acupressur - Bauer, Matthew D_.epub"
+     },
+     {
+      "count": 3,
+      "doc_id": "7181f0828ed5ac07d83be2949af264c9",
+      "doc_name": "Healing Your Eyes With Chinese - Rosenfarb, Andy.epub"
+     },
+     {
+      "count": 2,
+      "doc_id": "cc4764f1538911f1876d5d63bbc2aca3",
+      "doc_name": "The Foundations of Balance Acupuncture - A Clinical Reference Manual (Dr. Sonia F. Tan, DAOM, R.Ac., R.TCM.P.) (z-library.sk, 1lib.sk, z-lib.sk).epub"
+     },
+     {
+      "count": 2,
+      "doc_id": "346f94ccaa8c4d093ba0d026ed444d3f",
+      "doc_name": "Acupressure for Emotional Heali - Hanning, Beth Ann.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "81f98549a8ca1dfd924349224591acf1",
+      "doc_name": "Essential Texts in Chinese Medi - Bertschinger, Richard.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "0870d1fe282afa29f72971e46c8a96d8",
+      "doc_name": "The Treatment of Pain With Chin - Sun, Peilin.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "f946453dc7128e3e1be026e795bb1042",
+      "doc_name": "Chinese Physical Exercises and - Wan, Kaiwen.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "4dcff8ae399ba379b45c4475b9fe09d8",
+      "doc_name": "Acupuncture Physical Medicine - Seem, Mark.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "795aa94676e31cf9359a21bd376681ff",
+      "doc_name": "Accupressure's Potent Points_ A - Phd, Michael Reed Gach.epub"
+     },
+     {
+      "count": 1,
+      "doc_id": "40c7f1847ec911f1993b31a3871b2b61",
+      "doc_name": "The Treatment of Pain with Chinese Herbs and Acupuncture (Peilin Sun) (z-library.sk, 1lib.sk, z-lib.sk).pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "a55fc4cc17aa1d8516403da5c488de54",
+      "doc_name": "Traditional Chinese Medicine. C - Yuan, Chun-Su_.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "1ea7cf83ca6a3ff853d67e8435855d03",
+      "doc_name": "Combining Western Herbs and Chi - Ross, Jeremy.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "0285b39db15a6bf783e9aeed4f55a450",
+      "doc_name": "Chinese Herbs and Herbal Medici - Duke, Brian L_.pdf"
+     },
+     {
+      "count": 1,
+      "doc_id": "9af982827e0911f1acc2755379fdd7ca",
+      "doc_name": "Liu, Chongyun _ Tseng, Angela _ Yang, Sue - Chinese Herbal Medicine Modern Applications of Tral Formulas (2010) - libgen.li.pdf"
+     }
+    ]
+   },
+   "final": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

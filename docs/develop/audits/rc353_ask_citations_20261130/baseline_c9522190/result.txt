@@ -1,0 +1,28 @@
+PASS tcm search app created 0
+PASS tcm search app configured 0
+PASS stub rc353p2-e2bf8dbc-tcm-p1 begun 
+PASS tcm pass 1 kept chunks with a unique sentence chunks 12 pick 0
+PASS stub rc353p2-e2bf8dbc-tcm-p2 begun 
+FAIL tcm ask has [ID:n] []
+FAIL tcm ask a marker indexes the quoted chunk ids [] chunks 12
+PASS tcm search app deleted 0
+PASS upstream dataset created 0
+PASS upstream doc uploaded 0
+PASS upstream parse started 0
+PASS upstream parse done run COMPLETED chunks 1
+PASS upstream search app created 0
+PASS upstream search app configured 0
+PASS stub rc353p2-e2bf8dbc-upstream-p1 begun 
+PASS upstream pass 1 kept chunks with a unique sentence chunks 1 pick 0
+PASS stub rc353p2-e2bf8dbc-upstream-p2 begun 
+FAIL upstream ask has [ID:n] []
+FAIL upstream ask a marker indexes the quoted chunk ids [] chunks 1
+PASS upstream search app deleted 0
+PASS upstream chat created 0 success
+PASS stub rc353p2-e2bf8dbc-chat begun 
+FAIL upstream chat has [ID:n] []
+FAIL upstream chat a marker indexes the quoted chunk ids [] chunks 1
+PASS throwaway chat deleted 0
+PASS throwaway dataset deleted 0
+FAILS 6
+FAILS 6
