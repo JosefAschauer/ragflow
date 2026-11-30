@@ -1398,9 +1398,11 @@ func (s *ChatSessionService) ChatCompletions(
 			if result.Final {
 				failed := answerIsError(result.Answer)
 				if session != nil && !failed {
-					// Store with <think>thinking content</think>
+					// Store with <think>thinking content</think>. A non-empty
+					// authoritative final replaces the accumulated deltas; an
+					// empty final keeps them (fork structure_answer).
 					content := fullAnswer.String()
-					if content == "" || result.AnswerIsAuthoritative {
+					if result.Answer != "" && (content == "" || result.AnswerIsAuthoritative) {
 						content = result.Answer
 					}
 					s.appendAssistantToSession(session, content, messageID)
@@ -1416,7 +1418,7 @@ func (s *ChatSessionService) ChatCompletions(
 					s.updateSessionMessages(saveCtx, session, messages, reference)
 					saveCancel()
 				}
-				if result.AnswerIsAuthoritative {
+				if result.AnswerIsAuthoritative && result.Answer != "" {
 					fullAnswer.Reset()
 					fullAnswer.WriteString(result.Answer)
 				}

@@ -1,4 +1,4 @@
-# RC-356 design r1: the stream session writer stores the final answer
+# RC-356 design r2: the stream session writer stores the final answer
 
 ## Facts (verified 2026-11-30, HEAD `3c003dad0`, runtime Go `518a61da`)
 
@@ -33,31 +33,40 @@ Non-error stream finals, each carrying the whole turn text:
 | `:1641` solo stream final | `ForkVisibleAnswer(thinkState.fullText)` | answer + reasoning |
 | `agentic_pipeline.go:356-360` | authoritative answer (think + compacted citations) | reasoning + answer |
 
-So "store the final's answer when non-empty, else the accumulated text" equals the fork rule and loses no text on any
-site. The stored think form becomes the fork's `<think>T</think>\n\nA` (the RC-350 final form), which is what the fork
-stores.
+(Correction, sol r1 F4: the empty-retrieval reply also sends `emptyResp` as a delta first, `:960-963`; stored the same.)
 
-## Change
+## r2 (sol design r1 FIX-THEN-SHIP folded; findings in the scratchpad review, all verified against the fork)
 
-1. `chat_session.go:1402-1405`: `content := result.Answer; if content == "" { content = fullAnswer.String() }`.
-2. Delete `AsyncChatResult.AnswerIsAuthoritative` (`chat_pipeline.go:129-133`), its setter
-   (`agentic_pipeline.go:360`) and the `fullAnswer` reset (`chat_session.go:1419-1422`): after (1) the flag has no
-   reader. The reset only fed the legacy closing frame's fallback (`:1446-1449`), which reads `fullAnswer` only when
-   the final answer is empty; without the reset an empty agentic final falls back to the streamed text, as the fork's
-   `final_chunk` does (`chat_api.py:1848`). Test fixture `chat_session_test.go:369` drops the field.
+- F1 solo: the fork's solo stream yields no final (`dialog_service.py:562-575`), so it stores the accumulated deltas.
+  "Final wins when non-empty" would change the solo stored form. The replace signal therefore stays:
+  `AnswerIsAuthoritative` is kept and now also set on the retrieval stream final (`chat_pipeline.go`, after
+  `decorateStreamFinal`), the one final whose text differs from the deltas (inserted citations). Solo, SQL and the
+  empty-retrieval reply stay unflagged (SQL and empty-retrieval store the same text either way).
+- F2 legacy think form: the fork's legacy route stores the raw `think + answer` of `decorate_answer` (`chat_api.py:1816-1818`,
+  `dialog_service.py:4171`, no `\n\n`), its native route the visible form. Go emits one visible final for both, so the
+  legacy route now stores the native form `<think>T</think>\n\nA [ID:0]`. **Accepted divergence** (whitespace after the
+  think block only; the alternative is a second raw answer field on every final). Before the fix the legacy route
+  stored neither the markers nor the fork form.
+- Found while pinning (pre-existing, same writer): an authoritative EMPTY final stored `""` and reset `fullAnswer`, so
+  the turn was saved blank and the legacy closing frame lost its streamed fallback. The fork keeps the accumulated
+  content (`if ans.get("answer")`). Fixed: both the store and the reset require a non-empty final.
 
-## Pins (`fork_visible_answer_test.go`, `runSessionTurn`; native and legacy stream each)
+## Change (as implemented)
 
-| cell | results | stored |
-|---|---|---|
-| P1 citation | delta `A`, final `A [ID:0]` | `A [ID:0]` |
-| P2 think | start marker, reasoning `T`, end marker + delta `A`, final `<think>T</think>\n\nA [ID:0]` | the final |
-| P3 empty final | delta `A`, final `""` | `A` |
-| P4 agentic | delta `A`, final `<think>R</think>A [ID:0]` (no flag) | the final |
+1. `chat_pipeline.go`: `final.AnswerIsAuthoritative = true` on the retrieval stream final; field comment updated.
+2. `chat_session.go` store: `if result.Answer != "" && (content == "" || result.AnswerIsAuthoritative)`; reset only on a
+   non-empty authoritative final.
 
-Existing pins kept: error finals not saved (`TestChatCompletionsErrorMarkerReadsTheBody`), history details
-(`TestChatCompletionsPersistsAnswerDetailsForHistory`). Mutants: revert (1) → P1, P2, P4 fail; drop the empty
-fallback → P3 fails.
+## Pins and mutants
+
+- `TestAsyncChatStreamFinalIsForkVisibleForm` (6 cells: plain, reasoning channel, inline tags, table, tool path): final
+  is authoritative. `TestAsyncChatSoloStreamFinalIsForkVisibleForm` (4 cells): not authoritative.
+- `TestChatCompletionsStreamStoresAuthoritativeFinal`, native and legacy × {authoritative final, unflagged final,
+  authoritative empty final}: stored content; legacy closing frame answer.
+- Kept: `TestChatCompletionsStreamFinalCarriesDecoratedReference` (unflagged final stores the deltas),
+  `TestChatCompletionsPersistsAnswerDetailsForHistory`, `TestChatCompletionsErrorMarkerReadsTheBody`.
+- Mutants (overlay copies, all killed): M1 flag not set on the retrieval final; M2 flag set on the solo final; M3 old
+  store condition (empty final stored); M4 unguarded reset (legacy closing frame); M5 flag ignored by the writer.
 
 ## Acceptance
 
