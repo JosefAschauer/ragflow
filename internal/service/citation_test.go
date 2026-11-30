@@ -18,12 +18,14 @@ package service
 
 import (
 	"context"
-	"fmt"
-	"math"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
+	"unicode"
 
 	"ragflow/internal/agentic_rag"
+	"ragflow/internal/service/nlp"
 )
 
 func TestBuildAgenticReferenceRetainsWebChunkCitations(t *testing.T) {
@@ -62,144 +64,319 @@ func TestBuildAgenticReferenceRetainsWebChunkCitations(t *testing.T) {
 	}
 }
 
-func TestSentenceSplit_PlainText(t *testing.T) {
-	result := sentenceSplit("Hello world. This is a test.")
-	if len(result) < 2 {
-		t.Errorf("expected at least 2 sentences, got %d: %q", len(result), result)
+// ---- citation scoring seam ----
+
+// wordTokenize stands in for the analyzer at the unit tier, which has no
+// tokenizer dictionaries: lower-cased runs of letters and digits. The pins below
+// prove the wiring; real-token parity with the fork is pinned at the manual tier.
+func wordTokenize(s string) (string, error) {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}), " "), nil
+}
+
+// testCitationScorer weighs terms with a dealer built in-test (no dictionaries).
+func testCitationScorer() citationScorer {
+	return citationScorer{qb: nlp.NewQueryBuilder(), tokenize: wordTokenize}
+}
+
+// Neutral fixture texts: the answer quotes coldWinds verbatim.
+const (
+	coldWinds  = "Cold winds bring a fever and a stiff neck in early spring."
+	sleepCalm  = "Sound sleep depends on a calm mind and a regular evening routine."
+	fencedTail = "\n```\ncode block\n```"
+)
+
+// fakeEmbedder returns the same vector for every text, or an error.
+type fakeEmbedder struct {
+	vec   []float64
+	count int // vectors returned when vec is set; 0 means one per text
+	err   error
+	calls int
+}
+
+func (f *fakeEmbedder) Encode(_ context.Context, texts []string) ([][]float64, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	n := len(texts)
+	if f.count != 0 {
+		n = f.count
+	}
+	if f.count < 0 {
+		n = 0
+	}
+	out := make([][]float64, n)
+	for i := range out {
+		out[i] = append([]float64(nil), f.vec...)
+	}
+	return out, nil
+}
+
+// ---- U1: splitter, rebuild, citation text (fork goldens) ----
+
+// TestSplitAnswerMatchesFork pins splitAnswer and applyCitations to the fork's
+// insert_citations (rag/nlp/search.py:1862-1945). Recorded by running the
+// vendor copy's own function source with python3 -B -I: pieces and idx are its
+// locals before the encode; rebuilt is its return value when every scored piece
+// k cites chunk k.
+func TestSplitAnswerMatchesFork(t *testing.T) {
+	for _, tc := range []struct {
+		answer  string
+		pieces  []string
+		idx     []int
+		rebuilt string
+	}{
+		{
+			answer:  "Hello world. This is a test.",
+			pieces:  []string{"Hello world", ". ", "This is a test."},
+			idx:     []int{0, 2},
+			rebuilt: "Hello world [ID:0]. This is a test. [ID:1]",
+		},
+		{
+			answer:  "你好世界。这是一个测试。",
+			pieces:  []string{"你好世界", "。", "这是一个测试", "。", ""},
+			idx:     []int{2},
+			rebuilt: "你好世界。这是一个测试 [ID:0]。",
+		},
+		{
+			answer:  "In his life, a plague struck the town, and he wrote 3.5 books about it.",
+			pieces:  []string{"In his life, a plague struck the town, and he wrote 3.5 books about it."},
+			idx:     []int{0},
+			rebuilt: "In his life, a plague struck the town, and he wrote 3.5 books about it. [ID:0]",
+		},
+		{
+			answer:  "The dose is 3.5 g daily. Take it with water.",
+			pieces:  []string{"The dose is 3.5 g daily", ". ", "Take it with water."},
+			idx:     []int{0, 2},
+			rebuilt: "The dose is 3.5 g daily [ID:0]. Take it with water. [ID:1]",
+		},
+		{
+			answer:  "مرحبا بالعالم، هذا اختبار. نعم۔ لا؟ حسنا",
+			pieces:  []string{"مرحبا بالعالم", "،", " هذا اختبار", ". ", "نعم", "۔", " لا", "؟", " حسنا"},
+			idx:     []int{0, 2, 8},
+			rebuilt: "مرحبا بالعالم [ID:0]، هذا اختبار [ID:1]. نعم۔ لا؟ حسنا [ID:2]",
+		},
+		{
+			answer:  "Intro text here.\n```python\nx = 1. y = 2.\n```\nAfter the block.",
+			pieces:  []string{"Intro text here", ".\n", "", "```python\nx = 1. y = 2.\n```\n", "\nAfter the block."},
+			idx:     []int{0, 3, 4},
+			rebuilt: "Intro text here [ID:0].\n```python\nx = 1. y = 2.\n```\n [ID:1]\nAfter the block. [ID:2]",
+		},
+		{
+			answer:  "Before fence. ```unterminated code. still code",
+			pieces:  []string{"Before fence", ". ", "", "```unterminated code. still code\n"},
+			idx:     []int{0, 3},
+			rebuilt: "Before fence [ID:0]. ```unterminated code. still code\n [ID:1]",
+		},
+		{
+			answer:  "The answer is here [ID:0]. More text follows!",
+			pieces:  []string{"The answer is here [ID:0]. More text follows", "!", ""},
+			idx:     []int{0},
+			rebuilt: "The answer is here [ID:0]. More text follows [ID:0]!",
+		},
+		{
+			answer:  "Short. Hi! A longer sentence goes here?",
+			pieces:  []string{"Short", ". ", "Hi", "!", " A longer sentence goes here?"},
+			idx:     []int{0, 4},
+			rebuilt: "Short [ID:0]. Hi! A longer sentence goes here? [ID:1]",
+		},
+		{
+			answer:  "| a | b |\n| c | d |\nTable done.",
+			pieces:  []string{"| a | b |\n| c | d |\nTable done."},
+			idx:     []int{0},
+			rebuilt: "| a | b |\n| c | d |\nTable done. [ID:0]",
+		},
+		{
+			answer:  "Line one\nLine two\nLine three",
+			pieces:  []string{"Line one", "\n", "Line two", "\n", "Line three"},
+			idx:     []int{0, 2, 4},
+			rebuilt: "Line one [ID:0]\nLine two [ID:1]\nLine three [ID:2]",
+		},
+		{
+			answer:  "Is it? yes; no! ok.",
+			pieces:  []string{"Is it", "? ", "yes", "; ", "no", "!", " ok."},
+			idx:     []int{0},
+			rebuilt: "Is it [ID:0]? yes; no! ok.",
+		},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			pieces, idx := splitAnswer(tc.answer)
+			if !reflect.DeepEqual(pieces, tc.pieces) || !reflect.DeepEqual(idx, tc.idx) {
+				t.Fatalf("splitAnswer = %q %v, want %q %v", pieces, idx, tc.pieces, tc.idx)
+			}
+			cites := make(map[int][]int, len(idx))
+			for k := range idx {
+				cites[k] = []int{k}
+			}
+			rebuilt, cited := applyCitations(pieces, idx, cites, len(idx))
+			if rebuilt != tc.rebuilt || len(cited) != len(idx) {
+				t.Fatalf("applyCitations = %q %v, want %q", rebuilt, cited, tc.rebuilt)
+			}
+		})
 	}
 }
 
-func TestSentenceSplit_Chinese(t *testing.T) {
-	result := sentenceSplit("你好世界。这是一个测试。")
-	if len(result) < 2 {
-		t.Errorf("expected at least 2 sentences, got %d: %q", len(result), result)
+// Each chunk is cited once, at its first citing piece, in first-seen order.
+func TestApplyCitationsCitesEachChunkOnce(t *testing.T) {
+	pieces, idx := splitAnswer("First claim here. Second claim here.")
+	got, cited := applyCitations(pieces, idx, map[int][]int{0: {1, 0}, 1: {0, 1}}, 2)
+	if got != "First claim here [ID:1] [ID:0]. Second claim here." || !reflect.DeepEqual(cited, []int{1, 0}) {
+		t.Fatalf("applyCitations = %q %v", got, cited)
 	}
 }
 
-func TestSentenceSplit_SingleSentence(t *testing.T) {
-	result := sentenceSplit("hello world")
-	if len(result) != 1 {
-		t.Errorf("expected 1 sentence, got %d: %q", len(result), result)
-	}
-}
-
-func TestSplitAnswer_Basic(t *testing.T) {
-	sentences, idx := splitAnswer("Hello world. This is a test.")
-	if len(sentences) < 2 {
-		t.Errorf("expected >=2, got %d", len(sentences))
-	}
-	if len(idx) != len(sentences) {
-		t.Errorf("idx len %d != sentences len %d", len(idx), len(sentences))
-	}
-}
-
-func TestSplitAnswer_Empty(t *testing.T) {
-	s, i := splitAnswer("")
-	if len(s) != 0 || len(i) != 0 {
-		t.Errorf("expected empty, got %d, %d", len(s), len(i))
-	}
-}
-
-func TestSplitAnswer_CodeBlock(t *testing.T) {
-	sentences, _ := splitAnswer("Hello. ```code``` World.")
-	if len(sentences) < 2 {
-		t.Errorf("expected >=2 sentences, got %d", len(sentences))
-	}
-}
-
-func TestSplitAnswer_ShortSentencesFiltered(t *testing.T) {
-	// "Hi" is too short (< 5 chars), should be filtered.
-	sentences, _ := splitAnswer("Hi. Hello world and more text here.")
-	for _, s := range sentences {
-		if len(strings.TrimSpace(s)) < minSentenceLen {
-			t.Errorf("short sentence not filtered: %q", s)
+// TestStripMarkupMatchesFork pins stripMarkup to the fork's strip_markup
+// (common/string_utils.py), outputs recorded from the vendor copy with
+// python3 -B -I. Python's \s, \b and strip() are Unicode-aware.
+func TestStripMarkupMatchesFork(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{in: "", want: ""},
+		{in: "plain prose stays", want: "plain prose stays"},
+		{in: "<table><tr><td>Herb</td><td>Dose</td></tr><tr><td>Ma Huang</td><td>9 g</td></tr></table>", want: "Herb\nDose\nMa Huang\n9 g"},
+		{in: "<p>First   para</p>\n\n\n<p>Second\tpara</p>", want: "First para\nSecond para"},
+		{in: "a < b and List<T> and x <- y", want: "a < b and List<T> and x <- y"},
+		{in: "<b>bold</b> and <i>it</i>alic", want: "bold and it alic"},
+		{in: "<foo>unknown</foo> element", want: "<foo>unknown</foo> element"},
+		{in: "Fish &amp; chips &lt;tag&gt; &quot;q&quot; &#39;s &#x41; &copy; &nbsp;x", want: "Fish & chips <tag> \"q\" 's A ©  x"},
+		{in: "line one&nbsp;\n&nbsp;line two", want: "line one\nline two"},
+		{in: "<bé>not a tag</bé> <bé>x", want: "<bé>not a tag</bé> <bé>x"},
+		{in: "<br/>break<br />again<BR>", want: "break\nagain"},
+		{in: "<div class=\"x\">　 wide  space </div>", want: "wide  space"},
+		{in: "  \n  lead and trail  \n ", want: "lead and trail"},
+		{in: "<span>a</span><span>b</span>", want: "a b"},
+		{in: "&amp text &unknown; &#128512;", want: "& text &unknown; 😀"},
+		{in: "<td١>arabic digit after name</td>", want: "<td١>arabic digit after name"},
+		{in: "<h1_x>underscore</h1_x>", want: "<h1_x>underscore</h1_x>"},
+		{in: "\u001cedge text\u001f", want: "edge text"},
+		{in: "a\u001c\nb", want: "a\nb"},
+	} {
+		if got := stripMarkup(tc.in); got != tc.want {
+			t.Errorf("stripMarkup(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
 
-func TestVecNorm(t *testing.T) {
-	if vecNorm([]float64{3, 4}) != 5 {
-		t.Error("norm of [3,4] should be 5")
-	}
-	if vecNorm([]float64{0, 0}) != 0 {
-		t.Error("norm of zero vector should be 0")
-	}
-}
-
-func TestSplitAnswer_Chinese(t *testing.T) {
-	sentences, idx := splitAnswer("你好世界。这是一个测试。")
-	if len(sentences) < 2 {
-		t.Errorf("expected >=2 sentences for Chinese, got %d: %q", len(sentences), sentences)
-	}
-	if len(idx) != len(sentences) {
-		t.Errorf("idx len mismatch: %d vs %d", len(idx), len(sentences))
-	}
-	for i, s := range sentences {
-		if len(s) < minSentenceLen {
-			t.Errorf("sentence %d too short: %q", i, s)
-		}
-		// Each sentence must be valid UTF-8 and end with 。or contain meaningful text.
-		if !strings.ContainsAny(s, "。世界测试") && len(s) < 10 {
-			t.Errorf("unexpected short sentence without context: %q", s)
+// TestCitationTextForChunkMatchesFork pins the source order of the fork's
+// citation_text_for_chunk (reference_payload.py:167-175), recorded from the
+// vendor copy: page text with markup removed, content_ltks as it is, never the
+// cited_content_with_weight.
+func TestCitationTextForChunkMatchesFork(t *testing.T) {
+	for _, tc := range []struct {
+		chunk map[string]interface{}
+		want  string
+	}{
+		{map[string]interface{}{"content_with_weight": "<p>Body</p>", "content": "other", "vision_expansion": "v", "content_ltks": "t"}, "Body"},
+		{map[string]interface{}{"content_with_weight": "", "content": "<td>Cell</td>", "content_ltks": "t"}, "Cell"},
+		{map[string]interface{}{"content": "", "vision_expansion": "<b>Vision</b> text", "content_ltks": "t"}, "Vision text"},
+		{map[string]interface{}{"content_with_weight": "", "content": "", "vision_expansion": "", "content_ltks": "<b>raw</b> ltks"}, "<b>raw</b> ltks"},
+		{map[string]interface{}{"cited_content_with_weight": "cited", "content_ltks": ""}, ""},
+		{map[string]interface{}{}, ""},
+	} {
+		if got := citationTextForChunk(tc.chunk); got != tc.want {
+			t.Errorf("citationTextForChunk(%v) = %q, want %q", tc.chunk, got, tc.want)
 		}
 	}
 }
 
-func TestSplitAnswer_Arabic(t *testing.T) {
-	// Arabic: "Hello world. This is a test." in Arabic script
-	sentences, _ := splitAnswer("مرحبا بالعالم. هذا اختبار.")
-	if len(sentences) == 0 {
-		t.Fatal("expected at least 1 sentence for Arabic")
+// ---- U1: InsertCitations scoring cells ----
+
+// No embedder and no chunk vectors (the fork-profile shape): the verbatim
+// sentence is cited on the token term alone.
+func TestInsertCitationsCitesOnTokensWithoutVectors(t *testing.T) {
+	got, cited := InsertCitations(t.Context(), testCitationScorer(), coldWinds, []string{sleepCalm, coldWinds}, nil, nil, 0.7, 0.3)
+	if got != coldWinds+" [ID:1]" || !reflect.DeepEqual(cited, []int{1}) {
+		t.Fatalf("InsertCitations = %q %v, want the quoted chunk cited", got, cited)
 	}
-	for _, s := range sentences {
-		// Must be valid UTF-8 — no replacement characters or garbled bytes
-		if strings.ContainsRune(s, '�') {
-			t.Errorf("garbled UTF-8 in Arabic sentence: %q", s)
+}
+
+// The weights decide between a token match (chunk 0, orthogonal vector) and a
+// vector match (chunk 1, no shared tokens).
+func TestInsertCitationsWeightsPickTheWinner(t *testing.T) {
+	vectors := [][]float64{{0, 1}, {1, 0}}
+	for _, tc := range []struct {
+		tk, vt float64
+		want   string
+	}{
+		{0.7, 0.3, coldWinds + " [ID:0]"},
+		{0.1, 0.9, coldWinds + " [ID:1]"},
+	} {
+		got, _ := InsertCitations(t.Context(), testCitationScorer(), coldWinds, []string{coldWinds, sleepCalm},
+			&fakeEmbedder{vec: []float64{1, 0}}, vectors, tc.tk, tc.vt)
+		if got != tc.want {
+			t.Errorf("weights %v/%v: got %q, want %q", tc.tk, tc.vt, got, tc.want)
 		}
 	}
 }
 
-func TestSplitAnswer_Japanese(t *testing.T) {
-	sentences, _ := splitAnswer("こんにちは世界。これはテストです。")
-	if len(sentences) < 2 {
-		t.Errorf("expected >=2 sentences for Japanese, got %d: %q", len(sentences), sentences)
+// A chunk vector of another width than the answer encoding scores cosine 0 (the
+// fork substitutes zeros, search.py:1902-1911), so it cannot win on a shared
+// prefix: here all cosines are 0 and the token match is cited.
+func TestInsertCitationsDimensionMismatchScoresZero(t *testing.T) {
+	got, _ := InsertCitations(t.Context(), testCitationScorer(), coldWinds, []string{coldWinds, sleepCalm},
+		&fakeEmbedder{vec: []float64{1, 0}}, [][]float64{{0, 1}, {1, 0, 0}}, 0.3, 0.7)
+	if got != coldWinds+" [ID:0]" {
+		t.Fatalf("got %q, want the token match cited, not the mis-sized vector", got)
 	}
-	for _, s := range sentences {
-		if strings.ContainsRune(s, '�') {
-			t.Errorf("garbled UTF-8 in Japanese sentence: %q", s)
+}
+
+// An encode failure scores on the token term alone (design r3), whatever the
+// failure: an error, no vectors, or a vector count that does not match.
+func TestInsertCitationsEncodeFailureScoresTokens(t *testing.T) {
+	for name, emb := range map[string]*fakeEmbedder{
+		"error":       {err: errors.New("offline")},
+		"no vectors":  {vec: []float64{1, 0}, count: -1},
+		"short count": {vec: []float64{1, 0}, count: 1},
+	} {
+		answer := "Sleep came late that night again. " + coldWinds
+		got, cited := InsertCitations(t.Context(), testCitationScorer(), answer, []string{sleepCalm, coldWinds},
+			emb, [][]float64{{1, 0}, {0, 1}}, 0.7, 0.3)
+		if !strings.HasSuffix(got, coldWinds+" [ID:1]") || len(cited) == 0 {
+			t.Errorf("%s: got %q %v, want the token match cited", name, got, cited)
 		}
 	}
 }
 
-func TestSplitAnswer_Korean(t *testing.T) {
-	sentences, _ := splitAnswer("안녕하세요 세계. 이것은 테스트입니다.")
-	if len(sentences) < 2 {
-		t.Errorf("expected >=2 sentences for Korean, got %d: %q", len(sentences), sentences)
-	}
-	for _, s := range sentences {
-		if strings.ContainsRune(s, '�') {
-			t.Errorf("garbled UTF-8 in Korean sentence: %q", s)
+// Without a usable scorer the answer comes back unchanged and nothing is cited:
+// no query builder, a builder without a term-weight dealer (TokenSimilarity
+// would score 0 silently), or a tokenizer error. The fenced answer would come
+// back with a "\n" if it were rebuilt.
+func TestInsertCitationsScoringUnavailable(t *testing.T) {
+	answer := coldWinds + fencedTail
+	for name, scorer := range map[string]citationScorer{
+		"nil query builder": {qb: nil, tokenize: wordTokenize},
+		"no term weights":   {qb: &nlp.QueryBuilder{}, tokenize: wordTokenize},
+		"tokenizer error": {qb: nlp.NewQueryBuilder(), tokenize: func(string) (string, error) {
+			return "", errors.New("tokenizer pool not initialized")
+		}},
+	} {
+		got, cited := InsertCitations(t.Context(), scorer, answer, []string{coldWinds}, nil, nil, 0.7, 0.3)
+		if got != answer || cited != nil {
+			t.Errorf("%s: got %q %v, want the answer unchanged", name, got, cited)
 		}
 	}
 }
 
-func TestDot(t *testing.T) {
-	if dot([]float64{1, 2}, []float64{3, 4}) != 11 {
-		t.Error("1*3+2*4 = 11")
+// Nothing to score returns the answer as given (fork: `if not chunks` and
+// `if not pieces_`), not the rebuilt text.
+func TestInsertCitationsNothingToScore(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer string
+		texts  []string
+	}{
+		"no chunks":         {coldWinds + fencedTail, nil},
+		"no piece of 5+":    {"```", []string{coldWinds}},
+		"empty answer text": {"", []string{coldWinds}},
+	} {
+		got, cited := InsertCitations(t.Context(), testCitationScorer(), tc.answer, tc.texts, nil, nil, 0.7, 0.3)
+		if got != tc.answer || cited != nil {
+			t.Errorf("%s: got %q %v, want %q", name, got, cited, tc.answer)
+		}
 	}
 }
 
-func TestCosineSimMatrix(t *testing.T) {
-	a := [][]float64{{1, 0}, {0, 1}}
-	b := [][]float64{{1, 0}, {0.707, 0.707}}
-	m := cosineSimMatrix(a, b)
-	if math.Abs(m[0][0]-1.0) > 1e-9 {
-		t.Errorf("m[0][0] = %f, want 1.0", m[0][0])
-	}
-	if math.Abs(m[0][1]-0.707) > 1e-3 {
-		t.Errorf("m[0][1] = %f", m[0][1])
-	}
-}
+// ---- threshold descent ----
 
 func TestFindCitations(t *testing.T) {
 	// Sentence 0 is very similar to chunk 0.
@@ -236,112 +413,6 @@ func TestFindCitations_NoMatch(t *testing.T) {
 	cites := findCitations(sim)
 	if len(cites) != 0 {
 		t.Errorf("expected no citations for low similarity")
-	}
-}
-
-func TestInsertCitationsWithVectors_Happy(t *testing.T) {
-	chunks := []SourcedChunk{{ID: "abc123"}, {ID: "def456"}}
-	sentences, sIdx := splitAnswer("First sentence is interesting. Second one too.")
-	sentenceVecs := [][]float64{{1, 0, 0}, {0, 1, 0}}
-	chunkVecs := [][]float64{{1, 0, 0}, {0, 1, 0}}
-	answer, cited := InsertCitationsWithVectors(
-		"First sentence is interesting. Second one too.",
-		chunks, sentenceVecs, chunkVecs, sentences, sIdx)
-	if len(cited) == 0 {
-		t.Fatal("expected citations")
-	}
-	// Markers carry the chunk's position in `chunks` (the list the caller returns
-	// as the reference), not its chunk id.
-	if !strings.Contains(answer, "[ID:0]") {
-		t.Errorf("answer should contain [ID:0]: %q", answer)
-	}
-	if !strings.Contains(answer, "[ID:1]") {
-		t.Errorf("answer should contain [ID:1]: %q", answer)
-	}
-}
-
-func TestInsertCitationsWithVectors_Empty(t *testing.T) {
-	answer, cited := InsertCitationsWithVectors("", nil, nil, nil, nil, nil)
-	if answer != "" || len(cited) != 0 {
-		t.Error("empty input should give empty output")
-	}
-}
-
-func TestApplyCitations(t *testing.T) {
-	chunks := []SourcedChunk{{ID: "c1"}}
-	cites := map[int][]int{0: {0}}
-	answer, cited := applyCitations("Hello world.", []string{"Hello world."}, []int{0}, cites, chunks)
-	if answer != "Hello world. [ID:0]" {
-		t.Errorf("got %q", answer)
-	}
-	if len(cited) != 1 || cited[0] != 0 {
-		t.Errorf("cited = %v", cited)
-	}
-}
-
-// fakeEmbedder implements Embedder with pre-computed vectors.
-type fakeEmbedder struct {
-	vecs [][]float64
-	err  error
-}
-
-func (f *fakeEmbedder) Encode(ctx context.Context, texts []string) ([][]float64, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.vecs, nil
-}
-
-func TestInsertCitations_Happy(t *testing.T) {
-	ctx := t.Context()
-	chunks := []SourcedChunk{{ID: "abc123"}, {ID: "def456"}}
-	chunkVectors := [][]float64{{1, 0, 0}, {0, 1, 0}}
-	embedder := &fakeEmbedder{vecs: [][]float64{{1, 0, 0}, {0, 1, 0}}}
-	answer, cited := InsertCitations(ctx, "First sentence. Second sentence here.", chunks, embedder, chunkVectors)
-	if len(cited) == 0 {
-		t.Fatalf("expected citations, got none. answer=%q", answer)
-	}
-	if !strings.Contains(answer, "[ID:0]") || !strings.Contains(answer, "[ID:1]") {
-		t.Errorf("missing positional [ID:*] markers: %q", answer)
-	}
-}
-
-func TestInsertCitations_EmptyAnswer(t *testing.T) {
-	ctx := t.Context()
-	c, _ := InsertCitations(ctx, "", nil, &fakeEmbedder{}, nil)
-	if c != "" {
-		t.Errorf("empty answer: %q", c)
-	}
-}
-
-func TestInsertCitations_NoChunks(t *testing.T) {
-	ctx := t.Context()
-	c, _ := InsertCitations(ctx, "Hello world.", nil, &fakeEmbedder{}, [][]float64{})
-	if c != "Hello world." {
-		t.Errorf("no chunks should return original: %q", c)
-	}
-}
-
-func TestInsertCitations_EncodeError(t *testing.T) {
-	ctx := t.Context()
-	c, _ := InsertCitations(ctx, "Hello world.", []SourcedChunk{{ID: "c1"}}, &fakeEmbedder{err: fmt.Errorf("offline")}, [][]float64{{1, 0}})
-	if c != "Hello world." {
-		t.Errorf("encode error should return original: %q", c)
-	}
-}
-
-func TestInsertCitations_EncodeEmpty(t *testing.T) {
-	ctx := t.Context()
-	c, _ := InsertCitations(ctx, "Hello world.", []SourcedChunk{{ID: "c1"}}, &fakeEmbedder{vecs: [][]float64{}}, [][]float64{{1, 0}})
-	if c != "Hello world." {
-		t.Errorf("empty encode result should return original: %q", c)
-	}
-}
-
-func TestCosineSimMatrix_ZeroVectors(t *testing.T) {
-	m := cosineSimMatrix([][]float64{{0, 0}}, [][]float64{{1, 2}})
-	if m[0][0] != 0 {
-		t.Errorf("zero vector sim should be 0: %f", m[0][0])
 	}
 }
 

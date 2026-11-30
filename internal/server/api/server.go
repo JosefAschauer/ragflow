@@ -320,7 +320,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		modelFactory,
 		chunkService,
 	)
-	askService := service.NewAskService(chunkService, nil, 0, 0)
+	askService := service.NewAskService(chunkService, service.NewAskEmbeddingResolver(modelFactory), 0, 0)
 	searchBotHandler.SetAskService(askService)
 	chatHandler.SetMindMapDependencies(searchService, tenantService, modelFactory, chunkService)
 	searchHandler.SetCompletionDependencies(modelFactory, askService)

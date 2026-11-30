@@ -69,6 +69,11 @@ type ChatPipelineService struct {
 	forkGuard dao.ForkGuard
 	// featureEngine answers the dataset feature gate; nil is engine.Get().
 	featureEngine engine.DocEngine
+	// citationScorer and vectorEngine score answer citations and read the
+	// chunk vectors; nil is the process-wide query builder and tokenizer, and
+	// engine.Get().
+	citationScorer *citationScorer
+	vectorEngine   engine.DocEngine
 }
 
 // NewChatPipelineService creates a new ChatPipelineService with all required dependencies.
@@ -1419,7 +1424,7 @@ func (s *ChatPipelineService) AsyncChat(
 			}
 			// Pass nil for ttsModel — audio was already produced per-delta.
 			final := decorateStreamFinal(raw, func(body string) AsyncChatResult {
-				return s.decorateAnswer(ctx, body, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+				return s.decorateAnswer(ctx, body, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), kbIDStrings(kbs), len(knowledges) > 0)
 			})
 			final.Final = true
 			final.AudioBinary = nil
@@ -1462,7 +1467,7 @@ func (s *ChatPipelineService) AsyncChat(
 			common.Debug("User: " + userContent + "|Assistant: " + answer)
 
 			// Synthesize TTS for the full answer (non-stream, one-shot).
-			final := s.decorateAnswer(ctx, answer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, ttsModel, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+			final := s.decorateAnswer(ctx, answer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, ttsModel, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), kbIDStrings(kbs), len(knowledges) > 0)
 			final.Final = true
 			sendResult(final)
 		}
@@ -2918,6 +2923,12 @@ func HydrateChunkVectors(ctx context.Context, kbinfos map[string]interface{}, te
 	if docEngine == nil {
 		return 0, nil
 	}
+	// The fork reads no vectors on these engines (_hydrate_chunk_vectors,
+	// dialog_service.py:285): their retrieval carries them.
+	switch engine.Type(docEngine) {
+	case engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB:
+		return 0, nil
+	}
 
 	// A vector counts as present only when it carries signal. The agentic
 	// evidence pool reaches this function with no `vector` key at all (the
@@ -3063,6 +3074,7 @@ func (s *ChatPipelineService) decorateAnswer(
 	llmModelConfig map[string]interface{},
 	tenantID string,
 	tenantIDs []string,
+	kbIDs []string,
 	hasKnowledges bool,
 ) AsyncChatResult {
 
@@ -3114,34 +3126,30 @@ func (s *ChatPipelineService) decorateAnswer(
 						dim = len(probe[0])
 					}
 				}
-				if _, err := HydrateChunkVectors(ctx, kbinfos, tenantIDs, nil, dim, engine.Get()); err != nil {
+				if _, err := HydrateChunkVectors(ctx, kbinfos, tenantIDs, kbIDs, dim, s.vectorEngine); err != nil {
 					common.Warn("hydrate chunk vectors failed", zap.Error(err))
 				}
 			}
 			if embModel != nil && !HasCitationMarkers(ans) {
-				// Build chunkVectors aligned with chunksRaw. A chunk that still
-				// has no vector scores as zeros — exactly what Python does when
-				// it substitutes [0.0]*dim on a dimension mismatch
-				// (rag/nlp/search.py:463-468): that chunk simply never wins a
-				// citation, instead of one vector-less chunk (an image chunk, a
-				// web snippet) suppressing every citation in the answer.
-				dim := firstChunkVectorDim(chunksRaw)
+				// Score every chunk, with or without a vector (fork
+				// dialog_service.py:3681-3692, weights 1-vsw / vsw). A chunk
+				// that still has no vector, or one of another width, scores
+				// cosine 0, as the fork's zero substitution
+				// (rag/nlp/search.py:1902-1911): it is cited on its tokens, and
+				// one vector-less chunk (an image chunk, a web snippet) does
+				// not suppress every citation in the answer.
+				texts := make([]string, len(chunksRaw))
 				chunkVectors := make([][]float64, len(chunksRaw))
 				for i, cm := range chunksRaw {
-					cv := chunkVector(cm)
-					if len(cv) != dim {
-						cv = make([]float64, dim)
-					}
-					chunkVectors[i] = cv
+					texts[i] = citationTextForChunk(cm)
+					chunkVectors[i] = chunkVector(cm)
 				}
-				if dim > 0 {
-					embedder := &embeddingModelEmbedder{embModel: embModel}
-					if decorated, cited := InsertCitations(ctx, ans, NewSourcedChunks(chunksRaw), embedder, chunkVectors); len(cited) > 0 {
-						ans = decorated
-						citationIdx = make(map[int]struct{})
-						for _, ci := range cited {
-							citationIdx[ci] = struct{}{}
-						}
+				embedder := &embeddingModelEmbedder{embModel: embModel}
+				if decorated, cited := InsertCitations(ctx, scorerOrProcess(s.citationScorer), ans, texts, embedder, chunkVectors, 1-vectorSimilarityWeight, vectorSimilarityWeight); len(cited) > 0 {
+					ans = decorated
+					citationIdx = make(map[int]struct{})
+					for _, ci := range cited {
+						citationIdx[ci] = struct{}{}
 					}
 				}
 			} else if HasCitationMarkers(normalizedOutput) {

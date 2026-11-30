@@ -65,16 +65,19 @@ func ChunksFormat(chunks []SourcedChunk) []map[string]interface{} {
 // falls back to a character-based approximation on systems where the tokenizer
 // dictionary is not installed.
 //
-// Corresponds to kb_prompt() in rag/prompts/generator.py.
-func KbPrompt(chunks []SourcedChunk, maxTokens int) string {
+// Corresponds to kb_prompt() in rag/prompts/generator.py. It also returns how
+// many chunks the prompt kept: the prompt is a prefix of chunks, and only those
+// chunks are citable and referenced (the fork's prompt_chunks).
+func KbPrompt(chunks []SourcedChunk, maxTokens int) (string, int) {
 	if len(chunks) == 0 || maxTokens <= 0 {
-		return ""
+		return "", 0
 	}
 	const tokenRatio = 0.97
 	limit := int(float64(maxTokens) * tokenRatio)
 
 	var b strings.Builder
 	used := 0
+	kept := 0
 	for i, ck := range chunks {
 		entry := formatChunkEntry(ck, i)
 		tokens := tokenizer.NumTokensFromString(entry)
@@ -83,8 +86,9 @@ func KbPrompt(chunks []SourcedChunk, maxTokens int) string {
 		}
 		b.WriteString(entry)
 		used += tokens
+		kept++
 	}
-	return b.String()
+	return b.String(), kept
 }
 
 // formatChunkEntry renders a single chunk as a tree-structured entry for the LLM

@@ -231,7 +231,7 @@ func TestDecorateStreamFinalCitesTheBodyOnly(t *testing.T) {
 			kbinfos := newKBInfos()
 			final := decorateStreamFinal(tc.raw, func(body string) AsyncChatResult {
 				return s.decorateAnswer(t.Context(), body, kbinfos, "system prompt", []string{"q"}, 0, timer,
-					nil, 0.0, !tc.noQuote, nil, "", nil, "", nil, true)
+					nil, 0.0, !tc.noQuote, nil, "", nil, "", nil, nil, true)
 			})
 			if final.Answer != tc.answer {
 				t.Fatalf("final answer = %q, want %q", final.Answer, tc.answer)

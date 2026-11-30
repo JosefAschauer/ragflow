@@ -8,16 +8,16 @@ import (
 )
 
 func TestKbPrompt_Empty(t *testing.T) {
-	if got := KbPrompt(nil, 100); got != "" {
+	if got, kept := KbPrompt(nil, 100); got != "" || kept != 0 {
 		t.Errorf("expected empty for nil chunks")
 	}
-	if got := KbPrompt([]SourcedChunk{}, 100); got != "" {
+	if got, kept := KbPrompt([]SourcedChunk{}, 100); got != "" || kept != 0 {
 		t.Errorf("expected empty for empty chunks")
 	}
-	if got := KbPrompt([]SourcedChunk{{Content: "x"}}, 0); got != "" {
+	if got, kept := KbPrompt([]SourcedChunk{{Content: "x"}}, 0); got != "" || kept != 0 {
 		t.Errorf("expected empty for maxTokens=0")
 	}
-	if got := KbPrompt([]SourcedChunk{{Content: "x"}}, -1); got != "" {
+	if got, kept := KbPrompt([]SourcedChunk{{Content: "x"}}, -1); got != "" || kept != 0 {
 		t.Errorf("expected empty for maxTokens=-1")
 	}
 }
@@ -29,7 +29,7 @@ func TestKbPrompt_Format(t *testing.T) {
 		DocName: "Test Document",
 		URL:     "http://example.com",
 	}}
-	result := KbPrompt(chunks, 10000)
+	result, _ := KbPrompt(chunks, 10000)
 	if result == "" {
 		t.Fatal("expected non-empty prompt")
 	}
@@ -68,12 +68,15 @@ func TestKbPrompt_TokenLimit(t *testing.T) {
 	// tokenizer and the rune-based fallback.
 	entryTokens := tokenizer.NumTokensFromString(formatChunkEntry(chunks[0], 0))
 	maxToks := int(float64(entryTokens+1) / 0.97) // just enough for first
-	result := KbPrompt(chunks, maxToks)
+	result, kept := KbPrompt(chunks, maxToks)
 	if !contains(result, "ID: 0") {
 		t.Error("first chunk should be included")
 	}
 	if contains(result, "ID: 1") {
 		t.Error("second chunk should be excluded under tight limit")
+	}
+	if kept != 1 {
+		t.Errorf("kept = %d, want 1: the count names the chunks the prompt carries", kept)
 	}
 }
 
@@ -86,7 +89,7 @@ func TestKbPrompt_DocMetadata(t *testing.T) {
 			"year":   "2024",
 		},
 	}}
-	result := KbPrompt(chunks, 10000)
+	result, _ := KbPrompt(chunks, 10000)
 	if !contains(result, "author: test author") {
 		t.Errorf("missing metadata author: %s", result)
 	}
@@ -100,7 +103,7 @@ func TestKbPrompt_NoDocNameOrURL(t *testing.T) {
 		ID:      "simple",
 		Content: "plain content",
 	}}
-	result := KbPrompt(chunks, 10000)
+	result, _ := KbPrompt(chunks, 10000)
 	if contains(result, "Title:") {
 		t.Error("should not have title when empty")
 	}
@@ -128,7 +131,7 @@ func TestKbPrompt_TokenLimitAccurate(t *testing.T) {
 	}
 	entryTokens := tokenizer.NumTokensFromString(formatChunkEntry(chunks[0], 0))
 	maxToks := int(float64(entryTokens+1) / 0.97) // just enough for first entry
-	result := KbPrompt(chunks, maxToks)
+	result, _ := KbPrompt(chunks, maxToks)
 	if !contains(result, "ID: 0") {
 		t.Error("first chunk should fit")
 	}
@@ -142,9 +145,9 @@ func TestKbPrompt_AllFit(t *testing.T) {
 		{ID: "1", Content: "a"},
 		{ID: "2", Content: "b"},
 	}
-	result := KbPrompt(chunks, 1000)
-	if !contains(result, "ID: 0") || !contains(result, "ID: 1") {
-		t.Error("both chunks should fit under generous limit")
+	result, kept := KbPrompt(chunks, 1000)
+	if !contains(result, "ID: 0") || !contains(result, "ID: 1") || kept != 2 {
+		t.Errorf("both chunks should fit under generous limit (kept %d)", kept)
 	}
 }
 

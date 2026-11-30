@@ -295,74 +295,6 @@ func TestAskService_TemperatureMissingUsesLLMSettingDefaults(t *testing.T) {
 	}
 }
 
-func TestExtractChunkVectors_Empty(t *testing.T) {
-	if got := ExtractChunkVectors(nil); got != nil {
-		t.Errorf("expected nil for nil input, got %v", got)
-	}
-	if got := ExtractChunkVectors([]map[string]interface{}{}); len(got) != 0 {
-		t.Errorf("expected empty for empty input, got %v", got)
-	}
-}
-
-func TestExtractChunkVectors_Float64Slice(t *testing.T) {
-	chunks := []map[string]interface{}{
-		{"vector": []float64{1.0, 2.0, 3.0}},
-		{"vector": []float64{0.0, 0.0, 0.0}},
-	}
-	result := ExtractChunkVectors(chunks)
-	if len(result) != 2 {
-		t.Fatalf("expected 2, got %d", len(result))
-	}
-	if len(result[0]) != 3 || result[0][0] != 1.0 {
-		t.Errorf("first vector should be [1,2,3]: %v", result[0])
-	}
-	if result[1] != nil {
-		t.Errorf("zero vector should be nil: %v", result[1])
-	}
-}
-
-func TestExtractChunkVectors_InterfaceSlice(t *testing.T) {
-	chunks := []map[string]interface{}{
-		{"vector": []interface{}{float64(4.0), float64(5.0)}},
-	}
-	result := ExtractChunkVectors(chunks)
-	if len(result) != 1 || len(result[0]) != 2 || result[0][1] != 5.0 {
-		t.Errorf("expected [4,5]: %v", result)
-	}
-}
-
-func TestExtractChunkVectors_MissingField(t *testing.T) {
-	chunks := []map[string]interface{}{{"id": "c1"}}
-	result := ExtractChunkVectors(chunks)
-	if len(result) != 1 || result[0] != nil {
-		t.Errorf("missing vector field should give nil entry, got %v", result)
-	}
-}
-
-func TestToFloat64Slice_Types(t *testing.T) {
-	if got := toFloat64Slice(nil); got != nil {
-		t.Error("nil should return nil")
-	}
-	if got := toFloat64Slice([]float64{1.0, 2.0}); len(got) != 2 || got[1] != 2.0 {
-		t.Error("[]float64 should be copied")
-	}
-	if got := toFloat64Slice([]interface{}{float64(3.0)}); len(got) != 1 || got[0] != 3.0 {
-		t.Error("[]interface{} containing float64 should work")
-	}
-	if got := toFloat64Slice("string"); got != nil {
-		t.Error("unknown type should return nil")
-	}
-}
-
-func TestToFloat64Slice_Independence(t *testing.T) {
-	orig := []float64{1.0, 2.0, 3.0}
-	result := toFloat64Slice(orig)
-	result[0] = 999.0
-	if orig[0] != 1.0 {
-		t.Error("returned slice should be independent copy")
-	}
-}
-
 func TestAskService_ContextCancel(t *testing.T) {
 	ret := &fakeRetriever{result: &RetrievalTestResponse{
 		Chunks: []map[string]interface{}{
@@ -418,38 +350,5 @@ func TestAskService_LLMErrorValueIsRealError(t *testing.T) {
 	}
 	if !strings.Contains(deltas[0].Value, "provider name missing in model name") {
 		t.Errorf("expected real sync error surfaced, got %q", deltas[0].Value)
-	}
-}
-
-func TestToFloat64Slice(t *testing.T) {
-	tests := []struct {
-		name   string
-		v      interface{}
-		want   []float64
-		wantOk bool
-	}{
-		{"valid", []interface{}{1.0, 2.5, 3.0}, []float64{1.0, 2.5, 3.0}, true},
-		{"empty", []interface{}{}, []float64{}, true},
-		{"wrong type", "not a slice", nil, false},
-		{"non-float element", []interface{}{1.0, "x"}, nil, false},
-		{"nil", nil, nil, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := toFloat64Slice(tt.v)
-			if (got != nil) != tt.wantOk {
-				t.Errorf("toFloat64Slice() ok = %v, want %v", got != nil, tt.wantOk)
-				return
-			}
-			if len(got) != len(tt.want) {
-				t.Errorf("toFloat64Slice() len = %d, want %d", len(got), len(tt.want))
-				return
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("toFloat64Slice()[%d] = %v, want %v", i, got[i], tt.want[i])
-				}
-			}
-		})
 	}
 }
