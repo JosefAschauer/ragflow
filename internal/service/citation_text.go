@@ -19,6 +19,7 @@ package service
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -87,11 +88,54 @@ func stripMarkup(text string) string {
 		}
 		return tag
 	})
-	stripped = html.UnescapeString(stripped)
+	stripped = pyUnescape(stripped)
 	stripped = markupBlankRunRE.ReplaceAllString(stripped, " ")
 	stripped = markupLineBreakRE.ReplaceAllString(stripped, "\n")
 	stripped = markupNewlinesRE.ReplaceAllString(stripped, "\n")
 	return strings.TrimFunc(stripped, isPySpace)
+}
+
+// pyCharRefRE is Python's html._charref: the references html.unescape
+// replaces, scanned once from left to right.
+var pyCharRefRE = regexp.MustCompile(`&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)`)
+
+// pyUnescape is Python's html.unescape. Go's html.UnescapeString resolves each
+// reference the same way, except that Python drops a numeric reference to a
+// code point in _invalid_codepoints that _invalid_charrefs does not remap
+// (CPython html/__init__.py, 3.10 and 3.13 alike).
+func pyUnescape(s string) string {
+	if !strings.Contains(s, "&") {
+		return s
+	}
+	return pyCharRefRE.ReplaceAllStringFunc(s, func(ref string) string {
+		if pyDroppedCharRef(ref) {
+			return ""
+		}
+		return html.UnescapeString(ref)
+	})
+}
+
+// pyDroppedCharRef reports a numeric reference Python's html.unescape drops:
+// U+0001-0008, U+000B, U+000E-001F, U+007F, U+FDD0-FDEF, and the last two
+// code points of every plane.
+func pyDroppedCharRef(ref string) bool {
+	digits := strings.TrimSuffix(strings.TrimPrefix(ref, "&#"), ";")
+	if digits == ref || digits == "" {
+		return false
+	}
+	base := 10
+	if digits[0] == 'x' || digits[0] == 'X' {
+		digits, base = digits[1:], 16
+	}
+	v, err := strconv.ParseUint(digits, base, 32)
+	if err != nil || v > 0x10FFFF {
+		return false
+	}
+	switch {
+	case v >= 0x1 && v <= 0x8, v == 0xB, v >= 0xE && v <= 0x1F, v == 0x7F, v >= 0xFDD0 && v <= 0xFDEF:
+		return true
+	}
+	return v&0xFFFE == 0xFFFE
 }
 
 // isPySpace reports Python's str.isspace for one character.

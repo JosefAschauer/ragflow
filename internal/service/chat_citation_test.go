@@ -62,6 +62,9 @@ func TestChatCitesWithoutChunkVectors(t *testing.T) {
 	if got := chatDecorate(t, eng, coldWinds, chunks, 0.3).Answer; got != coldWinds+" [ID:1]" {
 		t.Fatalf("answer = %q, want the quoted chunk cited", got)
 	}
+	if len(eng.requests) != 1 {
+		t.Fatalf("vector reads = %d, want the failing read attempted once", len(eng.requests))
+	}
 }
 
 // The vector read names the chat's datasets (fork: dialog.kb_ids).

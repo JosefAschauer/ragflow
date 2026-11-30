@@ -381,25 +381,45 @@ func TestCitedDocAggs(t *testing.T) {
 	}
 }
 
-// HydrateChunkVectors reads no vectors on the engines the fork skips
-// (dialog_service.py:285) and reads them on the others.
-func TestHydrateChunkVectorsEngineSkip(t *testing.T) {
-	for _, tc := range []struct {
-		engineType engine.EngineType
-		reads      int
-	}{
-		{engine.EngineInfinity, 0},
-		{engine.EngineOceanBase, 0},
-		{engine.EngineSereneDB, 0},
-		{engine.EngineElasticsearch, 1},
-	} {
-		eng := &vectorFetchEngine{engineType: string(tc.engineType)}
-		kbinfos := map[string]interface{}{"chunks": []map[string]interface{}{askChunk("c0", "d0", "a")}}
+// HydrateChunkVectors reads the vectors of the chunks that carry none with
+// signal, on every engine: Go retrieval leaves zero vectors on Infinity,
+// OceanBase and SereneDB too (nlp/retrieval.go:410-415). A chunk whose vector
+// has signal is never re-read, so hydration costs nothing where vectors arrive.
+func TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal(t *testing.T) {
+	for _, engineType := range []engine.EngineType{engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB, engine.EngineElasticsearch} {
+		withSignal := askChunk("c-signal", "d0", "a")
+		withSignal["vector"] = []float64{1, 0}
+		placeholder := askChunk("c-zero", "d0", "b")
+		placeholder["vector"] = []float64{0, 0}
+		eng := &vectorFetchEngine{engineType: string(engineType)}
+		kbinfos := map[string]interface{}{"chunks": []map[string]interface{}{withSignal, placeholder, askChunk("c-none", "d0", "c")}}
 		if _, err := HydrateChunkVectors(t.Context(), kbinfos, []string{"t1"}, []string{"kb-1"}, 2, eng); err != nil {
-			t.Fatalf("%s: %v", tc.engineType, err)
+			t.Fatalf("%s: %v", engineType, err)
 		}
-		if len(eng.requests) != tc.reads {
-			t.Errorf("%s: %d vector reads, want %d", tc.engineType, len(eng.requests), tc.reads)
+		if len(eng.requests) != 1 || !reflect.DeepEqual(eng.requests[0].Filter["id"], []string{"c-zero", "c-none"}) {
+			t.Errorf("%s: vector reads %+v, want one read of c-zero and c-none", engineType, eng.requests)
 		}
+
+		eng = &vectorFetchEngine{engineType: string(engineType)}
+		allSignal := map[string]interface{}{"chunks": []map[string]interface{}{withSignal}}
+		if _, err := HydrateChunkVectors(t.Context(), allSignal, []string{"t1"}, []string{"kb-1"}, 2, eng); err != nil || len(eng.requests) != 0 {
+			t.Errorf("%s: %d vector reads (err %v), want none when every chunk has a vector", engineType, len(eng.requests), err)
+		}
+	}
+}
+
+// Two chunks with the same text tie on tokens; only the hydrated vectors pick
+// the winner, so the citation follows the vector read.
+func TestAskCitesByTheHydratedVector(t *testing.T) {
+	a := askChunk("c-a", "d-a", coldWinds)
+	a["vector"] = []float64{0, 0, 0, 0}
+	b := askChunk("c-b", "d-b", coldWinds)
+	b["vector"] = []float64{0, 0, 0, 0}
+	ret := &countingRetriever{result: &RetrievalTestResponse{Chunks: []map[string]interface{}{a, b}}}
+	svc := NewAskService(ret, (&askBinding{emb: &fakeEmbedder{vec: []float64{1, 0}}}).resolve, 0, 0)
+	svc.docEngine = &vectorFetchEngine{engineType: string(engine.EngineElasticsearch),
+		vectors: map[string][]float64{"c-a": {0, 1}, "c-b": {1, 0}}}
+	if final := askFinal(t, svc, coldWinds); final.Value != coldWinds+" [ID:1]" {
+		t.Fatalf("final = %q, want the chunk whose hydrated vector matches", final.Value)
 	}
 }

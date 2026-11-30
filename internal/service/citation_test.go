@@ -251,6 +251,22 @@ func TestStripMarkupMatchesFork(t *testing.T) {
 		{in: "<h1_x>underscore</h1_x>", want: "<h1_x>underscore</h1_x>"},
 		{in: "\u001cedge text\u001f", want: "edge text"},
 		{in: "a\u001c\nb", want: "a\nb"},
+		// Numeric references: Python's html.unescape drops _invalid_codepoints
+		// (recorded in the lab api container's Python 3.13 fork environment).
+		{in: "wind&#11;storm", want: "windstorm"},
+		{in: "a&#x7F;b", want: "ab"},
+		{in: "&#xFDD0;x&#x1FFFF;y&#xFFFE;z", want: "xyz"},
+		{in: "c&#x81;d&#128;e", want: "c\u0081d€e"},
+		{in: "keep\u000bliteral", want: "keep\u000bliteral"},
+		{in: "&&#11;amp;", want: "&amp;"},
+		{in: "e&#13;f", want: "e\rf"},
+		{in: "g&#0;h", want: "g�h"},
+		{in: "i&#xD800;j", want: "i�j"},
+		{in: "k&#1114112;l", want: "k�l"},
+		{in: "m&#9;n&#x1f;o", want: "m no"},
+		{in: "p&#x10FFFF;q&#x10FFFD;r", want: "pq\U0010FFFDr"},
+		{in: "s&#11t", want: "st"},
+		{in: "&amptext", want: "&text"},
 	} {
 		if got := stripMarkup(tc.in); got != tc.want {
 			t.Errorf("stripMarkup(%q) = %q, want %q", tc.in, got, tc.want)

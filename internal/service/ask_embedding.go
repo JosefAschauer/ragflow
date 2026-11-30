@@ -52,6 +52,10 @@ var (
 	errAskMixedEmbedding  = errors.New("Knowledge bases use different embedding models.")
 	errAskEmbeddingAbsent = errors.New("Embedding model not found for async_ask")
 	errAskDatasetLookup   = errors.New("dataset lookup failed")
+	// errAskRetrievalFailed is Ask's generic retrieval refusal. A dataset the
+	// caller cannot use gets it, as when retrieval itself refused it, so the
+	// answer does not tell a foreign dataset from a missing one.
+	errAskRetrievalFailed = errors.New("retrieval failed")
 )
 
 // askEmbeddingBinding is the model reference, the tenant that owns it, and the
@@ -137,10 +141,20 @@ func distinctNonEmpty(kbs []*entity.Knowledgebase, field func(*entity.Knowledgeb
 }
 
 // NewAskEmbeddingResolver reads the datasets and binds their embedding model;
-// the model is built by factory in the owner tenant's scope.
+// the model is built by factory in the owner tenant's scope. Each dataset must
+// first pass the use check retrieval makes (RetrievalTest, the fork's
+// _accessible_kbs): nothing is read from a dataset the caller cannot use.
 func NewAskEmbeddingResolver(factory *ModelFactory) AskEmbeddingResolver {
 	kbDAO := dao.NewKnowledgebaseDAO()
 	return func(ctx context.Context, datasetIDs []string) (*AskEmbedding, error) {
+		checker := permission.NewDatabaseChecker(dao.DB)
+		for _, id := range datasetIDs {
+			ref := permission.ResourceRef{Kind: permission.ResourceKindDataset, ID: id}
+			if err := checker.CheckResource(ctx, ref, permission.OperationUse); err != nil {
+				common.Warn("Ask embedding binding: dataset not usable", zap.String("datasetID", id), zap.Error(err))
+				return nil, errAskRetrievalFailed
+			}
+		}
 		var kbs []*entity.Knowledgebase
 		if len(datasetIDs) > 0 {
 			rows, err := kbDAO.GetByIDs(ctx, dao.DB, datasetIDs)

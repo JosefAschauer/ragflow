@@ -223,7 +223,7 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 	result, err := s.retriever.RetrievalTest(ctx, req)
 	if err != nil {
 		common.Warn("AskService retrieval failed", zap.Error(err))
-		text := "retrieval failed"
+		text := errAskRetrievalFailed.Error()
 		// A fork retrieval's refusal or failure carries its message verbatim.
 		var forkErr *forkretrieval.Error
 		if errors.Is(err, dao.ErrForkRetrieval) || errors.Is(err, dao.ErrForkMixedRetrieval) || errors.As(err, &forkErr) {

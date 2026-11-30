@@ -2923,12 +2923,6 @@ func HydrateChunkVectors(ctx context.Context, kbinfos map[string]interface{}, te
 	if docEngine == nil {
 		return 0, nil
 	}
-	// The fork reads no vectors on these engines (_hydrate_chunk_vectors,
-	// dialog_service.py:285): their retrieval carries them.
-	switch engine.Type(docEngine) {
-	case engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB:
-		return 0, nil
-	}
 
 	// A vector counts as present only when it carries signal. The agentic
 	// evidence pool reaches this function with no `vector` key at all (the

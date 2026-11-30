@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,40 @@ import (
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
 )
+
+// /searchbots/ask over a dataset the caller cannot use answers what it answered
+// before the Ask binding existed: retrieval's use check refused it, and Ask said
+// "retrieval failed". The binding must not read the dataset first. This one
+// has no embedding model, so a read before the check would answer "Embedding
+// model not found for async_ask" and show that the dataset exists.
+func TestSearchBotAskRefusesADatasetTheCallerCannotUse(t *testing.T) {
+	db := askForkDB(t)
+	valid := "1"
+	if err := db.Create(&entity.Knowledgebase{ID: "kb-foreign", TenantID: "user-2", Name: "foreign", EmbdID: "",
+		Permission: string(entity.TenantPermissionMe), CreatedBy: "user-2", ParserID: string(entity.ParserTypeNaive),
+		ParserConfig: entity.JSONMap{}, Status: &valid}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Before the binding existed, RetrievalTest's use check refused the
+	// dataset (chunk/chunk.go:192).
+	ret := &fakeChunkRetriever{err: errors.New("permission denied")}
+	factory := service.NewModelFactory()
+	h := NewSearchBotHandler(nil, service.NewTenantService(), factory, ret)
+	h.SetAskService(service.NewAskService(ret, service.NewAskEmbeddingResolver(factory), 0, 0))
+	buf := &bufferSSEWriter{}
+	h.sseWriter = buf
+	c, _ := cw()
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/searchbots/ask",
+		strings.NewReader(`{"question": "q", "kb_ids": ["kb-foreign"]}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("user", &entity.User{ID: "user-1"})
+	c.Request = c.Request.WithContext(permission.WithIdentity(c.Request.Context(), "user-1", "user-1"))
+	h.Ask(c)
+	want := `data: {"code":500,"message":"retrieval failed","data":{"answer":"**ERROR**: retrieval failed","reference":[],"final":false}}` + "\n\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("stream = %q, want the pre-binding refusal %q", got, want)
+	}
+}
 
 // /searchbots/ask over datasets with different embedding models: the Ask
 // binding refuses before retrieval, and the SSE error frame carries the fork's
