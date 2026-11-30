@@ -388,10 +388,10 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 				// which is what left an answer opening mid-sentence.
 
 				if result.Final {
+					// final_content is the final answer in its visible form,
+					// reasoning included, as the fork's final_answer
+					// (openai_api.py:160,210).
 					finalContent := strings.TrimSpace(result.Answer)
-					if result.AnswerIsAuthoritative {
-						finalContent = strings.TrimSpace(ExtractVisibleAnswer(result.Answer))
-					}
 					fullContent = finalContent
 					finalReference = []FormattedChunk{}
 					if ref, ok := result.Reference["chunks"]; ok {
@@ -477,10 +477,9 @@ func (s *OpenAIChatService) OpenAIChatCompletions(c *gin.Context, chatID string,
 			return
 		}
 
-		content := strings.TrimSpace(finalResult.Answer)
-		if finalResult.AnswerIsAuthoritative {
-			content = strings.TrimSpace(ExtractVisibleAnswer(finalResult.Answer))
-		}
+		// The fork's OpenAI non-stream content is the answer without its
+		// reasoning (openai_api.py:355 over the stripped async_chat answer).
+		content := strings.TrimSpace(nonStreamVisibleAnswer(finalResult.Answer))
 		completionTokens := tokenizer.NumTokensFromString(content)
 		resp := &OpenAICompletionResponse{
 			Model:            openaiReq.Model,

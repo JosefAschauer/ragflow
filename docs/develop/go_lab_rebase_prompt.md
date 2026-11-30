@@ -4309,3 +4309,7 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `Dehyphenate` keeps the field flowing. Pins `TestLineToTextBoxSameLineSpaces`, `TestSameLineGlyphsDegenerateGeometry`,
   `TestTextMergeCarriesLineToTextBoxOffsets`, `TestDehyphenateJoinEdgeWhitespaceResidual`,
   `TestSameLineSpacesMultiLineDetectBox`, `TestSameLineSpacesBuildTextBoxes`, `TestDehyphenateSameLineSpaces`.
+
+## L98 — Chat and Ask finals carry the fork's think form (register RC-350; 2026-11-30)
+
+- `think_tag.go` `ForkVisibleAnswer` (fork `_extract_visible_answer`, `<think>T</think>\n\nA`) builds the AsyncChat stream final (`decorateStreamFinal`: exactly one `</think>` splits, only the body is decorated), the solo stream final, the legacy closing fallback (amends L95), the Ask final (from `StreamThinkTagDelta`'s raw text) and the agentic final (`agenticFinalAnswer`); `RemoveReasoningContent` (fork `_remove_reasoning_content`) strips the non-stream tool-loop answer and is the body `answerIsError` reads at the five `**ERROR**` checks of `ChatCompletions`; native and OpenAI non-stream answers use `nonStreamVisibleAnswer`, OpenAI `final_content` is the final as sent; upstream `ExtractVisibleAnswer` keeps its strip form. Record `audits/rc350_visible_answer_20261130/design.md` (r3); pins in `fork_visible_answer_test.go`, `think_tag_test.go`.

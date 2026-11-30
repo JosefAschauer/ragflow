@@ -213,7 +213,8 @@ func TestStreamThinkTagDelta(t *testing.T) {
 
 	var texts []string
 	var markers []string
-	for d := range StreamThinkTagDelta(ctx, ch, 16) {
+	deltas, _ := StreamThinkTagDelta(ctx, ch, 16)
+	for d := range deltas {
 		switch d.Kind {
 		case ThinkDeltaText:
 			texts = append(texts, d.Value)
@@ -248,7 +249,8 @@ func TestStreamThinkTagDelta_IncrementalFlush(t *testing.T) {
 	close(ch)
 
 	var texts []string
-	for d := range StreamThinkTagDelta(ctx, ch, 1) {
+	deltas, _ := StreamThinkTagDelta(ctx, ch, 1)
+	for d := range deltas {
 		if d.Kind == ThinkDeltaText {
 			texts = append(texts, d.Value)
 		}
@@ -268,7 +270,8 @@ func TestStreamThinkTagDelta_NoThinkTags(t *testing.T) {
 	close(ch)
 
 	var texts []string
-	for d := range StreamThinkTagDelta(ctx, ch, 4) {
+	deltas, _ := StreamThinkTagDelta(ctx, ch, 4)
+	for d := range deltas {
 		texts = append(texts, d.Value)
 	}
 
@@ -289,7 +292,8 @@ func TestStreamThinkTagDelta_DeferredClose(t *testing.T) {
 	close(ch)
 
 	var markers []string
-	for d := range StreamThinkTagDelta(ctx, ch, 1) {
+	deltas, _ := StreamThinkTagDelta(ctx, ch, 1)
+	for d := range deltas {
 		if d.Kind == ThinkDeltaMarker {
 			markers = append(markers, d.Value)
 		}
@@ -338,5 +342,62 @@ func TestReasoningChannelWrapsThinkTags(t *testing.T) {
 	wantVisible := "visible answer"
 	if got := ExtractVisibleAnswer(state.fullText); got != wantVisible {
 		t.Errorf("ExtractVisibleAnswer(%q) = %q, want %q", state.fullText, got, wantVisible)
+	}
+}
+
+// TestForkVisibleAnswer pins the fork's final-answer form. Each want is the
+// output of the fork's _extract_visible_answer (dialog_service.py:4973-4986),
+// run with python3 -I on the same input; the second application checks that
+// the form is idempotent, as the fork's is.
+func TestForkVisibleAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"S0 plain", "A", "A"},
+		{"S1 think then answer", "<think>T</think>A", "<think>T</think>\n\nA"},
+		{"S2 reasoning only", "<think>T</think>", "<think>T</think>\n\n"},
+		{"S3 blank reasoning", "<think> </think>A", "A"},
+		{"S4 two blocks", "<think>T1</think>X<think>T2</think>A", "<think>T1XT2</think>\n\nA"},
+		{"S5 unclosed", "<think>T", "T"},
+		{"S6 stray close", "T</think>A", "<think>T</think>\n\nA"},
+		{"S7 pipe table", "<think>T</think>| a | b |", "<think>T</think>\n\n| a | b |"},
+		{"S8 trailing block", "A<think>T</think>", "<think>AT</think>\n\n"},
+		{"S9 U+001F padding", "<think>\x1f T\x1f</think>\x1f\n A", "<think>T</think>\n\nA"},
+		{"whitespace padding", "<think>\n T \n</think>\n\n  A", "<think>T</think>\n\nA"},
+		{"empty", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ForkVisibleAnswer(tc.in)
+			if got != tc.want {
+				t.Fatalf("ForkVisibleAnswer(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if again := ForkVisibleAnswer(got); again != tc.want {
+				t.Fatalf("ForkVisibleAnswer is not idempotent on %q: %q", got, again)
+			}
+		})
+	}
+}
+
+// TestRemoveReasoningContent pins the fork's non-stream strip. Each want is the
+// output of the fork's _remove_reasoning_content (llm_service.py:528-547), run
+// with python3 -I on the same input.
+func TestRemoveReasoningContent(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"S0 plain", "A", "A"},
+		{"S1 think then answer", "<think>T</think>A", "A"},
+		{"S4 two blocks", "<think>T1</think>X<think>T2</think>A", "A"},
+		{"S5 unclosed", "<think>T", "<think>T"},
+		{"S6 stray close", "T</think>A", "T</think>A"},
+		{"error reply", "**ERROR**: x</think>y", "**ERROR**: x</think>y"},
+		{"tags in tail", "<think>T</think>A<think>B", "A<think>B"},
+		{"close before open", "X</think>Y<think>Z", "X</think>Y<think>Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := RemoveReasoningContent(tc.in); got != tc.want {
+				t.Fatalf("RemoveReasoningContent(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
 	}
 }

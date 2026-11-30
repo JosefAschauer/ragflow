@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"strings"
+	"unicode"
 
 	"ragflow/internal/common"
 	"ragflow/internal/tokenizer"
@@ -323,11 +324,14 @@ func FlushRemaining(state *ThinkStreamState) []ThinkDelta {
 // StreamThinkTagDelta takes a channel of raw LLM text chunks and produces a
 // channel of structured deltas.  When ctx is cancelled (e.g. client
 // disconnect), the goroutine drains the input channel silently and exits.
-func StreamThinkTagDelta(ctx context.Context, chunks <-chan string, minTokens int) <-chan ThinkDelta {
+// The returned function reports the parser's raw text, think tags included
+// and cumulative chunks counted once; call it only after the delta channel is
+// closed.
+func StreamThinkTagDelta(ctx context.Context, chunks <-chan string, minTokens int) (<-chan ThinkDelta, func() string) {
 	out := make(chan ThinkDelta, 32)
+	state := &ThinkStreamState{}
 	go func() {
 		defer close(out)
-		state := &ThinkStreamState{}
 		for {
 			select {
 			case <-ctx.Done():
@@ -362,7 +366,7 @@ func StreamThinkTagDelta(ctx context.Context, chunks <-chan string, minTokens in
 			}
 		}
 	}()
-	return out
+	return out, func() string { return state.fullText }
 }
 
 // ExtractVisibleAnswer returns the visible answer text after the last </think>.
@@ -375,6 +379,53 @@ func ExtractVisibleAnswer(raw string) string {
 	// residual stray tags. With no </think> the cut is a no-op and all tags
 	// are stripped — same behaviour as before.
 	return stripThinkTags(common.StripThinkTrailing(raw))
+}
+
+// ForkVisibleAnswer is the fork's final-answer form (dialog_service.py
+// _extract_visible_answer). Without </think> it strips every think tag.
+// Otherwise it splits on the last </think>: the reasoning (tags stripped,
+// trimmed) and the answer (tags stripped) become
+// "<think>reasoning</think>\n\nanswer" with the answer's leading whitespace
+// removed; blank reasoning yields the answer alone. The blank line keeps a
+// markdown block (a pipe table) after the rendered think section intact.
+// Trimming follows Python's str.strip, which also removes U+001C-U+001F.
+func ForkVisibleAnswer(raw string) string {
+	idx := strings.LastIndex(raw, thinkClose)
+	if idx < 0 {
+		return stripThinkTags(raw)
+	}
+	thought := strings.TrimFunc(stripThinkTags(raw[:idx]), isPythonSpace)
+	answer := stripThinkTags(raw[idx+len(thinkClose):])
+	if thought == "" {
+		return answer
+	}
+	return thinkOpen + thought + thinkClose + "\n\n" + strings.TrimLeftFunc(answer, isPythonSpace)
+}
+
+// RemoveReasoningContent is the fork's non-stream answer strip
+// (llm_service.py _remove_reasoning_content). It returns the text whole when
+// it starts with **ERROR**, has no <think>, has no </think>, or its last
+// </think> precedes its first <think>; otherwise the text after the last
+// </think>, tags in that tail kept.
+func RemoveReasoningContent(text string) string {
+	if strings.HasPrefix(text, "**ERROR**") {
+		return text
+	}
+	first := strings.Index(text, thinkOpen)
+	if first < 0 {
+		return text
+	}
+	last := strings.LastIndex(text, thinkClose)
+	if last < 0 || last < first {
+		return text
+	}
+	return text[last+len(thinkClose):]
+}
+
+// isPythonSpace reports whether Python's str.isspace holds for r: Go's
+// unicode.IsSpace plus the separators U+001C-U+001F.
+func isPythonSpace(r rune) bool {
+	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
 }
 
 // BufferAnswerDelta processes an answer delta through the think-state lifecycle.

@@ -400,7 +400,13 @@ func TestChatCompletionsPersistsAnswerDetailsForHistory(t *testing.T) {
 					t.Fatalf("old answer details changed: %v", payload.Messages[2])
 				}
 				answer := payload.Messages[len(payload.Messages)-1]
-				if answer["content"] != final.Answer {
+				wantContent := final.Answer
+				if !mode.stream {
+					// A non-stream turn stores the answer without its reasoning,
+					// as the fork's non-stream route does (chat_api.py:1919-1922).
+					wantContent = "new answer"
+				}
+				if answer["content"] != wantContent {
 					t.Fatalf("missing stored answer details: %v", answer)
 				}
 				ref, ok := answer["reference"].(map[string]interface{})

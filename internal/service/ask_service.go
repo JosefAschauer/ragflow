@@ -247,13 +247,12 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 	}
 
 	// Phase 3: Stream LLM output with think-tag processing.
-	var fullAnswer string
-	for delta := range StreamThinkTagDelta(ctx, ch, s.minStreamTokens) {
+	deltas, rawText := StreamThinkTagDelta(ctx, ch, s.minStreamTokens)
+	for delta := range deltas {
 		switch delta.Kind {
 		case ThinkDeltaMarker:
 			s.sendOrCancel(out, AskDelta{Kind: AskDeltaMarker, Value: delta.Value}, ctx)
 		case ThinkDeltaText:
-			fullAnswer += delta.Value
 			s.sendOrCancel(out, AskDelta{Kind: AskDeltaAnswer, Value: delta.Value}, ctx)
 		}
 	}
@@ -272,8 +271,10 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 		return
 	}
 
-	// Phase 4: Finalize — citation insertion + reference formatting.
-	visible := ExtractVisibleAnswer(fullAnswer)
+	// Phase 4: Finalize — citation insertion + reference formatting. The final
+	// is the fork form of the raw text (dialog_service.py:5253, last_state.full_text):
+	// a reasoning-only answer keeps its think block instead of failing.
+	visible := ForkVisibleAnswer(rawText())
 	if strings.TrimSpace(visible) == "" {
 		common.Warn("AskService LLM stream completed without visible answer")
 		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: "LLM call failed"}, ctx)

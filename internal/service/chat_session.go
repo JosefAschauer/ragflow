@@ -1396,7 +1396,7 @@ func (s *ChatSessionService) ChatCompletions(
 				reference[len(reference)-1] = result.Reference
 			}
 			if result.Final {
-				failed := strings.Contains(result.Answer, "**ERROR**")
+				failed := answerIsError(result.Answer)
 				if session != nil && !failed {
 					// Store with <think>thinking content</think>
 					content := fullAnswer.String()
@@ -1423,7 +1423,7 @@ func (s *ChatSessionService) ChatCompletions(
 			}
 			if legacy {
 				if result.Final {
-					if strings.Contains(result.Answer, "**ERROR**") {
+					if answerIsError(result.Answer) {
 						ans := s.structureAnswer(session, result.Answer, messageID, sessionID, reference)
 						if chatID != "" {
 							ans["chat_id"] = chatID
@@ -1439,12 +1439,13 @@ func (s *ChatSessionService) ChatCompletions(
 					// The closing frame is the final event, as Python's
 					// final_chunk = {**final_answer, "answer": visible}: it says
 					// final:true and carries the final's answer, which the
-					// pipeline already reduced to its visible part (the native
+					// pipeline already put in its visible form (the native
 					// final sends the same text); only when the final has none
-					// does it fall back to the visible part of the streamed text.
+					// does it fall back to the visible form of the streamed text
+					// (chat_api.py:1848).
 					closingAnswer := result.Answer
 					if closingAnswer == "" {
-						closingAnswer = ExtractVisibleAnswer(fullAnswer.String())
+						closingAnswer = ForkVisibleAnswer(fullAnswer.String())
 					}
 					finalLegacyAnswer = s.structureAnswer(session, closingAnswer, messageID, sessionID, reference)
 					finalLegacyAnswer["final"] = true
@@ -1458,7 +1459,7 @@ func (s *ChatSessionService) ChatCompletions(
 					// The final carries the audio only it synthesized (the
 					// empty-response fallback), as the native final does; an
 					// error final carries none.
-					if !strings.Contains(result.Answer, "**ERROR**") {
+					if !answerIsError(result.Answer) {
 						finalLegacyAnswer["audio_binary"] = result.AudioBinary
 					}
 					attachTurnCost(finalLegacyAnswer, result)
@@ -1507,7 +1508,7 @@ func (s *ChatSessionService) ChatCompletions(
 					// event before building the response. This does not write
 					// through to the DAO.
 					s.compactSessionAssistant(session, result.Answer, messageID)
-					if strings.Contains(result.Answer, "**ERROR**") {
+					if answerIsError(result.Answer) {
 						ans := s.structureAnswer(session, result.Answer, messageID, sessionID, reference)
 						if chatID != "" {
 							ans["chat_id"] = chatID
@@ -1606,12 +1607,17 @@ func (s *ChatSessionService) ChatCompletions(
 		}
 	} else {
 		ans := accumulateNonStreamAnswer(resultChan)
+		failed := answerIsError(stringValue(ans["answer"]))
+		// The reply, the stored turn and the non-stream channel carry the
+		// answer without its reasoning, as the fork's non-stream route stores
+		// and returns it (chat_api.py:1919-1922).
+		ans["answer"] = nonStreamVisibleAnswer(stringValue(ans["answer"]))
 		if session != nil {
 			result := s.structureAnswerWithConv(session, ans, messageID, sessionID, reference)
 			if chatID != "" {
 				result["chat_id"] = chatID
 			}
-			if ctx.Err() == nil && !strings.Contains(stringValue(ans["answer"]), "**ERROR**") {
+			if ctx.Err() == nil && !failed {
 				saveCtx, saveCancel := context.WithTimeout(context.Background(), 5*time.Second)
 				s.updateSessionMessages(saveCtx, session, s.getSessionMessagesAsSlice(session), reference)
 				saveCancel()
@@ -1630,6 +1636,24 @@ func (s *ChatSessionService) ChatCompletions(
 }
 
 // --- Helpers for ChatCompletions ---
+
+// answerIsError reports whether a final answer is an error reply. It reads the
+// answer without its reasoning (RemoveReasoningContent, which keeps a reply
+// starting with **ERROR** whole), so reasoning that quotes the marker does not
+// fail a good turn.
+func answerIsError(answer string) bool {
+	return strings.Contains(RemoveReasoningContent(answer), "**ERROR**")
+}
+
+// nonStreamVisibleAnswer is a non-stream reply's answer: the visible part,
+// trimmed (the fork's non-stream answers carry no reasoning,
+// llm_service.py:528-547). An error reply stays whole so its prefix survives.
+func nonStreamVisibleAnswer(answer string) string {
+	if strings.HasPrefix(answer, "**ERROR**") {
+		return answer
+	}
+	return strings.TrimSpace(ExtractVisibleAnswer(answer))
+}
 
 // accumulateNonStreamAnswer drains the pipeline result channel of a non-stream
 // completion and builds the response answer map.

@@ -238,7 +238,7 @@ func TestChatCompletionsStreamDeltaCarriesItsAudio(t *testing.T) {
 
 // RC-282: the legacy closing frame is the final event, as Python's
 // final_chunk = {**final_answer, "answer": visible}: final:true, the final's
-// answer as the native final sends it (the visible part of the streamed text
+// answer as the native final sends it (the visible form of the streamed text
 // only when the final has none), and the final's prompt, created_at and
 // chat_id. The deltas before it stay final:false.
 func TestChatCompletionsLegacyClosingFrameIsTheFinal(t *testing.T) {
@@ -259,9 +259,10 @@ func TestChatCompletionsLegacyClosingFrameIsTheFinal(t *testing.T) {
 			answer: "Hello world! [ID:0]",
 		},
 		{
+			// The fork form of the streamed text (chat_api.py:1848).
 			name:   "final without answer",
 			final:  AsyncChatResult{Prompt: "system prompt", CreatedAt: 42, Final: true},
-			answer: "Hello world!",
+			answer: "<think>thinking</think>\n\nHello world!",
 		},
 		{
 			name:   "authoritative final with reasoning",
