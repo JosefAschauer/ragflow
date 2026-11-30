@@ -1,0 +1,31 @@
+PASS tcm search app created 0
+PASS tcm search app configured 0
+PASS stub rc353p2-296f522e-tcm-p1 begun 
+PASS tcm pass 1 kept chunks with a unique sentence chunks 12 pick 0
+PASS stub rc353p2-296f522e-tcm-p2 begun 
+PASS tcm ask has [ID:n] [0]
+PASS tcm ask a marker indexes the quoted chunk ids [0] chunks 12
+PASS tcm ask doc_aggs names the cited doc doc 40a0dbb27ec911f1993b31a3871b2b61 aggs ['40a0dbb27ec911f1993b31a3871b2b61']
+PASS tcm search app deleted 0
+PASS upstream dataset created 0
+PASS upstream doc uploaded 0
+PASS upstream parse started 0
+PASS upstream parse done run COMPLETED chunks 1
+PASS upstream search app created 0
+PASS upstream search app configured 0
+PASS stub rc353p2-296f522e-upstream-p1 begun 
+PASS upstream pass 1 kept chunks with a unique sentence chunks 1 pick 0
+PASS stub rc353p2-296f522e-upstream-p2 begun 
+PASS upstream ask has [ID:n] [0]
+PASS upstream ask a marker indexes the quoted chunk ids [0] chunks 1
+PASS upstream ask doc_aggs names the cited doc doc 9a57662a24374744951ca88059f4b890 aggs ['9a57662a24374744951ca88059f4b890']
+PASS upstream search app deleted 0
+PASS upstream chat created 0 success
+PASS stub rc353p2-296f522e-chat begun 
+PASS upstream chat has [ID:n] [0]
+PASS upstream chat a marker indexes the quoted chunk ids [0] chunks 1
+PASS upstream chat doc_aggs names the cited doc doc 9a57662a24374744951ca88059f4b890 aggs ['9a57662a24374744951ca88059f4b890']
+PASS throwaway chat deleted 0
+PASS throwaway dataset deleted 0
+FAILS 0
+FAILS 0

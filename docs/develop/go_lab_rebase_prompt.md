@@ -4320,3 +4320,22 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   non-stream answers use `nonStreamVisibleAnswer`; OpenAI `final_content` is the final as sent; upstream
   `ExtractVisibleAnswer` keeps its strip form. Record `audits/rc350_visible_answer_20261130/design.md` (r3); pins in
   `fork_visible_answer_test.go`, `think_tag_test.go`.
+
+## L99 — Ask and chat citations follow the fork's `insert_citations` (register RC-353, RC-360; 2026-11-30)
+
+- `citation.go` `InsertCitations(ctx, scorer, answer, citationTexts, embedder, chunkVectors, tkweight, vtweight)`
+  scores pieces with `nlp.HybridSimilarity` (fork `hybrid_similarity`; token-only when every cosine is 0) through an
+  injected `citationScorer` (query builder + tokenize; nil = process-wide); `splitAnswer` / `applyCitations` are a
+  port of `rag/nlp/search.py:1858-1945` (fork regex with U+060C/U+06D4, anchored fix-up, rune length ≥ 5, fence
+  `\n`, rebuilt text). `citation_text.go`: `citationTextForChunk` (fork `citation_text_for_chunk`, page text, not
+  `cited_content_with_weight`) and the `stripMarkup` / `pyUnescape` port of `common/string_utils.py` `strip_markup`.
+- Ask (`ask_service.go`, `ask_embedding.go`, wired in `server.go`): `NewAskEmbeddingResolver` runs the dataset
+  `OperationUse` check, then `bindAskEmbedding` (fork `_resolve_shared_kb_model_config`: `tenant_embd_id` first)
+  before retrieval; the model loads only when a kept chunk carries a vector (upstream-kind; fork-profile chunks carry
+  none, so they score on tokens as prod does, RC-359); `KbPrompt` returns the kept count and only kept chunks are
+  scored and referenced; 0.7/0.3; rebuilt text adopted unconditionally; `doc_aggs` narrowed to cited docs (all when
+  none match); API-key hint on the final. Chat (`decorateAnswer`): dataset ids to `HydrateChunkVectors`, no `dim > 0`
+  gate, `1 - vsw` / `vsw`. `HydrateChunkVectors` has no engine skip (Go retrieval does not return vectors on
+  Infinity/OceanBase/SereneDB). Record `audits/rc353_ask_citations_20261130/design.md` (r3); pins in
+  `citation_test.go`, `ask_citation_test.go`, `chat_citation_test.go`, `citation_manual_test.go` (manual tier),
+  `handler/searchbot_ask_citation_test.go`.

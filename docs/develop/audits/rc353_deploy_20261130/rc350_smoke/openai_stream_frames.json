@@ -1,0 +1,74 @@
+[
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": "<think>Stub reasoning line.</think>| a | b |\n|---|---|\n",
+     "function_call": null,
+     "reasoning_content": null,
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796048486,
+  "id": "chatcmpl-ec9cbf4dc2aa40148def81b240aac2dd",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": "| 1 | 2 |",
+     "function_call": null,
+     "reasoning_content": null,
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": null,
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796048486,
+  "id": "chatcmpl-ec9cbf4dc2aa40148def81b240aac2dd",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": null
+ },
+ {
+  "choices": [
+   {
+    "delta": {
+     "content": null,
+     "final_content": "<think>Stub reasoning line.</think>\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+     "function_call": null,
+     "reasoning_content": null,
+     "reference": [],
+     "role": "assistant",
+     "tool_calls": null
+    },
+    "finish_reason": "stop",
+    "index": 0,
+    "logprobs": null
+   }
+  ],
+  "created": 1796048486,
+  "id": "chatcmpl-ec9cbf4dc2aa40148def81b240aac2dd",
+  "model": "lab-chat-stub@chat-stub@OpenAI-API-Compatible",
+  "object": "chat.completion.chunk",
+  "system_fingerprint": "",
+  "usage": {
+   "completion_tokens": 26,
+   "prompt_tokens": 4,
+   "total_tokens": 30
+  }
+ }
+]

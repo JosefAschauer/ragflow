@@ -5555,8 +5555,11 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     fork's (ASCII `,`/`.` in place of U+060C/U+06D4, unanchored fix-up, byte length; CJK markers landed mid-word),
     there was no `strip_markup` port for the citation text, and Ask cited against all retrieved chunks rather than
     the prompt-kept ones. Fix: design r3 units U1 (citation core) + U2 (Ask) + U3 (chat call site, RC-360).
-  - Production status: not applicable (fork inserts them; see RC-359 for what the fork actually scores). Lab: fix in
-    progress (branch `lab/rc353-ask-citations`).
+  - Production status: not applicable (fork inserts them; see RC-359 for what the fork actually scores). Lab: fixed
+    (merge `faec18cc0`, deployed 2026-11-30 as Go `b2d3bc7c`, `audits/rc353_deploy_20261130/`): TCM Ask, upstream-kind
+    Ask and chat put `[ID:n]` on the quoted kept chunk at runtime. Behaviour change (fork-faithful): at 0.7/0.3 a
+    pure vector match scores ≤ 0.3, so Ask on ES/Infinity no longer cites a sentence sharing no token with a chunk.
+    Residual gaps of the last review round: RC-367, RC-368.
 - **RC-354 (lab Go, pre-existing, Low, candidate: the Go tool stream sends no tool-progress notices and drops the
   last call's answer at the round limit; found 2026-11-30 by the RC-350 design sol r2 review):**
   - Where: the `AsyncChat` tool stream path (`internal/service/chat_pipeline.go`, `ChatStreamlyWithTools` callback)
@@ -5608,8 +5611,10 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`:3128-3141`) skipped citations when no chunk carried a vector (the fork zero-fills and still scores tokens).
     Runtime: an upstream-kind stub chat turn quoting a kept chunk verbatim had no marker
     (`audits/rc353_ask_citations_20261130/baseline_c9522190/`).
-  - Production status: not applicable. Lab: fix in progress (RC-353 U3); fork-profile chats are refused before this
-    pipeline, so only upstream-kind datasets and non-lab engines are reached.
+  - Production status: not applicable. Lab: fixed with RC-353 (merge `faec18cc0`, Go `b2d3bc7c`; an upstream-kind
+    stub chat turn cites the quoted chunk at runtime); fork-profile chats are refused before this pipeline, so only
+    upstream-kind datasets and non-lab engines are reached. The hydration dim is still read from the first chunk
+    (RC-365).
 - **RC-361 (fork + lab Go, pre-existing, Low, candidate: the hybrid similarity's zero-vector fallback condition
   differs; found 2026-11-30 by the RC-353 design sol r1 review, F5):**
   - Where: the fork returns the token similarity alone when the cosine similarities SUM to 0 (`rag/nlp/query.py:179`);
@@ -5651,6 +5656,25 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     `oceanbase` only. The RC-353 hydration skip follows the fork's three names (infinity, oceanbase, serenedb), so
     seekdb hydrates. Other `IsOceanBaseFamily` call sites may diverge from the fork the same way (not swept).
   - Production status: n/a. Lab: open, candidate (no lab deployment runs seekdb).
+- **RC-367 (lab Go, pre-existing, Low, candidate: SereneDB returns chunk vectors as array text, so citation vector
+  hydration gets zeros; found 2026-11-30 by the RC-353 code review r2, A):**
+  - Where: SereneDB stores `q_<dim>_vec` as `FLOAT[n]`; `decodeValue` splits only `arraySet` columns
+    (`internal/engine/serenedb/common.go:188,313-316`, `chunk.go:48`), so the vector arrives as `"{1,0}"` and
+    `FetchChunkVectors` (`internal/service/nlp/retrieval.go:1435-1444`) parses it as tab-separated → zero vector. Chat
+    and Ask citations on SereneDB score on tokens only (chat already did before RC-353).
+  - Production status: n/a. Lab: open, candidate (the lab runs Qdrant).
+- **RC-368 (lab Go, new with RC-353, Low, candidate: Ask citation residuals of the last review round; found
+  2026-11-30 by the RC-353 code review r2, B/C/D):**
+  - `pyUnescape` (`internal/service/citation_text.go:98-140`) still decodes numeric references with Go's decoder:
+    `&#4294967361;` → `A` and `&#x110000000b;` → `\v` (CPython: U+FFFD), `a&#9b` stays literal (CPython: tab), and the
+    html5-only named reference `&nGt;` stays literal. Only the token side of citation scoring for such chunk text.
+    Fix: decode numeric refs in CPython's order (`_invalid_charrefs`, U+FFFD for surrogates / > 0x10FFFF, drop set).
+  - A deleted or inactive dataset the caller once owned now answers `retrieval failed` (the use check refuses first,
+    as before RC-353); the fork says `The selected KB is not valid` after its own access check. Kept: it closes the
+    existence oracle the binding opened.
+  - The resolver repeats the per-dataset permission reads RetrievalTest and the saved-search completion already make
+    (about 2 SQL reads per dataset per Ask); not measured.
+  - Production status: n/a. Lab: open, candidate.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-11-30: Go binary `b2d3bc7c` deployed (RC-353, RC-360); RC-359..368 registered
+
+Record `audits/rc353_deploy_20261130/`. Merge `faec18cc0` (lab/rc353-ask-citations); design
+`audits/rc353_ask_citations_20261130/design.md` r3 (sol r1 + r2 folded, review cap reached); code review sol r1 (two
+regressions fixed: access check before the Ask binding, no hydration engine skip) + r2 SHIP; rebase prompt L99.
+
+- RC-353: the Ask final cites its answer. Port of the fork's `insert_citations` (hybrid token/vector scoring, splitter,
+  `citation_text_for_chunk`, `strip_markup`); per-request embedding binding (fork resolver order, after the dataset use
+  check); only prompt-kept chunks are scored and referenced; `doc_aggs` narrowed to cited docs. RC-360: Go chat passes
+  its dataset ids to hydration, scores `1 - vsw` / `vsw`, and cites without chunk vectors.
+- Runtime: `probe2.py` FAILS 0 (TCM Ask, upstream-kind Ask + stub chat turn, each `[ID:n]` on the quoted kept chunk;
+  6 FAILs on the old binary); RC-350 smoke FAILS 0; logs clean.
+- Fork finding RC-359 (prod candidate, operator decision): fork citation hydration never runs (ranked chunks carry
+  `vector: []`), so prod Ask and chat cite on the token term only; the lab mirrors that for fork-profile datasets.
+- Registered: RC-359..368.
+
 ## 2026-11-30: Go binary `c9522190` deployed (RC-350); RC-354..356 registered
 
 Record `audits/rc350_deploy_20261130/`. Merge `9fb8c04a5` (lab/rc350-visible-answer); design

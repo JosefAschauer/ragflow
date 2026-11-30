@@ -1,0 +1,51 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "x",
+   "reference": {},
+   "final": false
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "x",
+   "reference": {
+    "chunks": [
+     {
+      "content": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.\nThe copper bell of the Ostrava observatory was recast in 1872 after a lightning strike split its rim.\nGlassblowers in the river town of Kesh cool their finished bowls slowly in banks of warm volcanic sand.\nOrchard keepers in the Tamsin valley graft pear branches onto quince roots to keep the trees small.\n",
+      "dataset_id": "2f0f3f8e4004478792756e0e662f7c6e",
+      "doc_type": "text",
+      "document_id": "9a57662a24374744951ca88059f4b890",
+      "document_metadata": null,
+      "document_name": "rc353p2-296f522e.txt",
+      "id": "fe8c91f8e4c5b535",
+      "image_id": "",
+      "positions": "",
+      "row_id": "fe8c91f8e4c5b535",
+      "similarity": 0.6887877450619344,
+      "term_similarity": 0.7081975329456206,
+      "url": "",
+      "vector_similarity": 0.64349824
+     }
+    ],
+    "doc_aggs": [
+     {
+      "count": 1,
+      "doc_id": "9a57662a24374744951ca88059f4b890",
+      "doc_name": "rc353p2-296f522e.txt"
+     }
+    ]
+   },
+   "final": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]
