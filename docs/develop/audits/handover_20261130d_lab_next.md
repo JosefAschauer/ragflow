@@ -29,7 +29,9 @@ stub recreated with the `reasoning_channel` option. This session is the only wri
 6. RC-371 residuals (Low), and RC-369 on the lab side together with prod if the operator wants it.
 7. Items 2-6 of `handover_20261129b_lab_next.md` "Next" carry over unchanged.
 
-Waiting on others: unchanged from `handover_20261129b_lab_next.md`, plus the operator's call on RC-359 and RC-370.
+Waiting on others: unchanged from `handover_20261129b_lab_next.md`, plus the operator's call on RC-359 and RC-370, and
+on the RC-352 r2 fix `bcef4f2b6`: it was deployed without a third review, so the operator can accept it or ask for one
+narrow review of `664218522..bcef4f2b6` (README process note).
 
 ## Notes
 
