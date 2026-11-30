@@ -35,7 +35,7 @@ MUTANTS = [
     ("M10", R, "\tif len(a) != len(b) {\n\t\treturn 0.0\n\t}\n", "\tif len(b) > len(a) {\n\t\tb = b[:len(a)]\n\t} else if len(a) > len(b) {\n\t\ta = a[:len(b)]\n\t}\n", "TestInsertCitationsDimensionMismatchScoresZero"),
     ("M18", T, "regexp.MustCompile(`[` + pySpace + `]*\\n[` + pySpace + `]*`)", "regexp.MustCompile(`\\s*\\n\\s*`)", "TestStripMarkupMatchesFork"),
     ("M19", T, "regexp.MustCompile(`</?([A-Za-z][A-Za-z0-9]*)(?:[^\\p{L}\\p{N}_>][^>]*)?>`)", "regexp.MustCompile(`</?([A-Za-z][A-Za-z0-9]*)\\b[^>]*>`)", "TestStripMarkupMatchesFork"),
-    ("M20", T, "stripped = html.UnescapeString(stripped)", "_ = html.UnescapeString", "TestStripMarkupMatchesFork"),
+    ("M20", T, "\tstripped = pyUnescape(stripped)", "\t_ = pyUnescape", "TestStripMarkupMatchesFork"),
     ("M21", T, "return strings.TrimFunc(stripped, isPySpace)", "return strings.TrimSpace(stripped)", "TestStripMarkupMatchesFork"),
     ("M22", T, '[]string{"content_with_weight", "content", "vision_expansion"}', '[]string{"content", "content_with_weight", "vision_expansion"}', "TestCitationTextForChunkMatchesFork"),
     ("M23", T, "\tltks, _ := chunk[\"content_ltks\"].(string)\n\treturn ltks", "\tltks, _ := chunk[\"content_ltks\"].(string)\n\treturn stripMarkup(ltks)", "TestCitationTextForChunkMatchesFork"),
@@ -64,14 +64,31 @@ MUTANTS = [
     ("M46", P, "HydrateChunkVectors(ctx, kbinfos, tenantIDs, kbIDs, dim, s.vectorEngine)", "HydrateChunkVectors(ctx, kbinfos, tenantIDs, nil, dim, s.vectorEngine)", "TestChatVectorReadNamesTheDatasets"),
     ("M47", P, "ans, texts, embedder, chunkVectors, 1-vectorSimilarityWeight, vectorSimilarityWeight)", "ans, texts, embedder, chunkVectors, 0.7, 0.3)", "TestChatCitationWeightsFollowTheChat"),
     ("M48", P, "chunkVectors, 1-vectorSimilarityWeight, vectorSimilarityWeight); len(cited) > 0 {\n\t\t\t\t\tans = decorated", "chunkVectors, 1-vectorSimilarityWeight, vectorSimilarityWeight); true {\n\t\t\t\t\tans = decorated", "TestChatKeepsTheAnswerWhenNothingIsCited"),
-    ("M49", P, "\tcase engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB:\n\t\treturn 0, nil\n", "\tcase \"none\":\n\t\treturn 0, nil\n", "TestHydrateChunkVectorsEngineSkip"),
-    ("M50", P, "\tcase engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB:\n", "\tcase engine.EngineInfinity, engine.EngineOceanBase:\n", "TestHydrateChunkVectorsEngineSkip"),
+    # M49/M50 pinned the engine skip, which r1 removed (review finding 2); M57 now pins its absence.
     ("M51", K, "\t\tused += tokens\n\t\tkept++\n", "\t\tused += tokens\n", "TestKbPrompt_TokenLimit|TestKbPrompt_AllFit|TestAskCitesTheQuotedChunk"),
 ]
 
 # M45 restores the old `dim > 0` gate around the chat InsertCitations call.
 GATE_OLD = "\t\t\t\tembedder := &embeddingModelEmbedder{embModel: embModel}\n\t\t\t\tif decorated, cited := InsertCitations("
 GATE_NEW = "\t\t\t\tembedder := &embeddingModelEmbedder{embModel: embModel}\n\t\t\t\tif firstChunkVectorDim(chunksRaw) <= 0 {\n\t\t\t\t\tembedder = nil\n\t\t\t\t\ttexts = nil\n\t\t\t\t}\n\t\t\t\tif decorated, cited := InsertCitations("
+
+MT = "internal/service/citation_manual_test.go"
+MUTANTS += [
+    # M52: the real-token pin (manual tier) with the tokenizer bypassed.
+    ("M52", C, "tokenized, err := c.tokenize(c.qb.RmWWW(text))", "tokenized, err := c.qb.RmWWW(text), error(nil)", "TestInsertCitationsRealTokensMatchFork"),
+    ("M53", A, "\tif embedding != nil {\n\t\tvisible, cited = s.insertCitations", "\tif true {\n\t\tvisible, cited = s.insertCitations", "TestAskWithoutResolverInsertsNoMarkers"),
+    # r1 fix round
+    ("M55", E, "\t\tchecker := permission.NewDatabaseChecker(dao.DB)\n\t\tfor _, id := range datasetIDs {", "\t\tchecker := permission.NewDatabaseChecker(dao.DB)\n\t\tfor _, id := range datasetIDs[:0] {", "TestSearchBotAskRefusesADatasetTheCallerCannotUse"),
+    ("M56", E, "\t\t\t\treturn nil, errAskRetrievalFailed\n", "\t\t\t\treturn nil, err\n", "TestSearchBotAskRefusesADatasetTheCallerCannotUse"),
+    ("M57", P, "\tif docEngine == nil {\n\t\treturn 0, nil\n\t}\n\n\t// A vector counts", "\tif docEngine == nil {\n\t\treturn 0, nil\n\t}\n\tswitch engine.Type(docEngine) {\n\tcase engine.EngineInfinity, engine.EngineOceanBase, engine.EngineSereneDB:\n\t\treturn 0, nil\n\t}\n\n\t// A vector counts", "TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal"),
+    ("M58", P, "\tvar missing []string\n\tfor _, cm := range chunksRaw {\n\t\tif vectorHasSignal(chunkVector(cm)) {\n\t\t\tcontinue\n\t\t}\n", "\tvar missing []string\n\tfor _, cm := range chunksRaw {\n", "TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal"),
+    ("M59", T, "\t\tif pyDroppedCharRef(ref) {", "\t\tif false && pyDroppedCharRef(ref) {", "TestStripMarkupMatchesFork"),
+    ("M60", T, "\tstripped = pyUnescape(stripped)", "\tstripped = html.UnescapeString(stripped)", "TestStripMarkupMatchesFork"),
+    ("M61", A, "\t\tvectors[i] = chunkVector(ck)\n", "\t\tvectors[i] = nil\n", "TestAskCitesByTheHydratedVector"),
+    ("M62", P, "HydrateChunkVectors(ctx, kbinfos, tenantIDs, kbIDs, dim, s.vectorEngine)", "HydrateChunkVectors(ctx, kbinfos, nil, kbIDs, dim, s.vectorEngine)", "TestChatCitesWithoutChunkVectors"),
+]
+HANDLER = {"M30", "M31", "M55", "M56"}
+EXTRA = {"M52": "-e RAGFLOW_GO_TAGS=manual"}
 
 for mid, rel, old, new, run in MUTANTS:
     if mid == "M45":
@@ -83,6 +100,6 @@ for mid, rel, old, new, run in MUTANTS:
     path = os.path.join(OUT, f"{mid}_{os.path.basename(rel)}")
     open(path, "w", encoding="utf-8").write(src.replace(old, new))
     pkg = "./internal/service/"
-    if mid in ("M30", "M31"):
+    if mid in HANDLER:
         pkg = pkg + " ./internal/handler/"
-    print(f"{mid}\t{rel}\t{path}\t{run}\t{pkg}")
+    print(f"{mid}\t{rel}\t{path}\t{run}\t{pkg}\t{EXTRA.get(mid, '')}")

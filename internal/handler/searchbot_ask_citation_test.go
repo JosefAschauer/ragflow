@@ -20,10 +20,17 @@ import (
 func TestSearchBotAskRefusesADatasetTheCallerCannotUse(t *testing.T) {
 	db := askForkDB(t)
 	valid := "1"
-	if err := db.Create(&entity.Knowledgebase{ID: "kb-foreign", TenantID: "user-2", Name: "foreign", EmbdID: "",
-		Permission: string(entity.TenantPermissionMe), CreatedBy: "user-2", ParserID: string(entity.ParserTypeNaive),
-		ParserConfig: entity.JSONMap{}, Status: &valid}).Error; err != nil {
-		t.Fatal(err)
+	// Another user's own tenant and its private dataset: user-1 is no member.
+	for _, row := range []any{
+		&entity.Tenant{ID: "user-2", Status: &valid},
+		&entity.UserTenant{ID: "user-2-owner", UserID: "user-2", TenantID: "user-2", Role: "owner", InvitedBy: "user-2", Status: &valid},
+		&entity.Knowledgebase{ID: "kb-foreign", TenantID: "user-2", Name: "foreign", EmbdID: "",
+			Permission: string(entity.TenantPermissionMe), CreatedBy: "user-2", ParserID: string(entity.ParserTypeNaive),
+			ParserConfig: entity.JSONMap{}, Status: &valid},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("seed %T: %v", row, err)
+		}
 	}
 	// Before the binding existed, RetrievalTest's use check refused the
 	// dataset (chunk/chunk.go:192).

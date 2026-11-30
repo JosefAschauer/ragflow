@@ -1,57 +1,62 @@
-M1	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/|_a_|_b_|_|_c_|_d_|_Table_done. TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Hello_world._This_is_a_test. TestSplitAnswerMatchesFork/In_his_life,_a_plague_struck_the_town,_and_he_wrote_3.5_books_about_it. TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=
-M2	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=_2._```_After_the_block. ]	panic=0	pass=10
-M3	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/مرحبا_بالعالم،_هذا_اختبار._نعم۔_لا؟_حسنا TestSplitAnswerMatchesFork/你好世界。这是一个测试。 ]	panic=0	pass=10
-M4	KILLED	rc=1	fail=[TestAskAdoptsTheRebuiltText TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=_2._```_After_the_block. ]	panic=0	pass=10
-M5	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code ]	panic=0	pass=11
-M6	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/مرحبا_بالعالم،_هذا_اختبار._نعم۔_لا؟_حسنا TestSplitAnswerMatchesFork/你好世界。这是一个测试。 ]	panic=0	pass=10
-M7	KILLED	rc=1	fail=[TestApplyCitationsCitesEachChunkOnce ]	panic=0	pass=0
-M8	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk TestInsertCitationsCitesOnTokensWithoutVectors ]	panic=0	pass=0
-M9	KILLED	rc=1	fail=[TestInsertCitationsWeightsPickTheWinner ]	panic=0	pass=0
-M11	KILLED	rc=1	fail=[TestInsertCitationsEncodeFailureScoresTokens ]	panic=0	pass=0
-M12	KILLED	rc=1	fail=[TestInsertCitationsEncodeFailureScoresTokens ]	panic=1	pass=0
-M13	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
-M14	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
-M15	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
-M16	KILLED	rc=1	fail=[TestInsertCitationsNothingToScore ]	panic=0	pass=0
-M17	KILLED	rc=1	fail=[TestInsertCitationsNothingToScore ]	panic=0	pass=0
-M10	KILLED	rc=1	fail=[TestInsertCitationsDimensionMismatchScoresZero ]	panic=0	pass=0
-M18	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
-M19	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
-M20	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
-M21	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
-M22	KILLED	rc=1	fail=[TestCitationTextForChunkMatchesFork ]	panic=0	pass=0
-M23	KILLED	rc=1	fail=[TestCitationTextForChunkMatchesFork ]	panic=0	pass=0
-M24	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/request_order_decides ]	panic=0	pass=7
-M25	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/one_tenant_model_id_wins_over_differing_names ]	panic=0	pass=7
-M26	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/two_tenant_model_ids,_same_base_model ]	panic=0	pass=7
-M27	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/no_dataset_selected TestBindAskEmbedding/selected_datasets_do_not_exist ]	panic=0	pass=6
-M28	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/nothing_set ]	panic=0	pass=7
-M29	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/no_tenant_model_id,_two_names ]	panic=0	pass=7
-M30	KILLED	rc=1	fail=[TestAskRefusesTheBindingBeforeRetrieval TestSearchBotAskRefusesMixedEmbeddingModels ]	panic=0	pass=0
-M31	KILLED	rc=1	fail=[TestAskRefusesTheBindingBeforeRetrieval TestSearchBotAskRefusesMixedEmbeddingModels ]	panic=0	pass=0
-M32	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks ]	panic=0	pass=0
-M33	KILLED	rc=1	fail=[]	panic=0	pass=0
-M34	KILLED	rc=1	fail=[TestAskNilChunkKeepsPositions ]	panic=0	pass=0
-M35	KILLED	rc=1	fail=[TestAskAdoptsTheRebuiltText ]	panic=0	pass=0
-M36	KILLED	rc=1	fail=[]	panic=0	pass=0
-M37	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks TestCitedDocAggs ]	panic=0	pass=0
-M38	KILLED	rc=1	fail=[TestAskAppendsTheAPIKeyHint ]	panic=0	pass=0
-M39	KILLED	rc=1	fail=[]	panic=0	pass=0
-M40	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
-M41	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
-M42	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
-M43	KILLED	rc=1	fail=[TestAskModelFailureScoresTokens ]	panic=0	pass=0
-M44	KILLED	rc=1	fail=[TestAskScoresAtTheForkWeights ]	panic=0	pass=0
-M45	KILLED	rc=1	fail=[TestChatCitesWithoutChunkVectors ]	panic=0	pass=0
-M46	KILLED	rc=1	fail=[TestChatVectorReadNamesTheDatasets ]	panic=0	pass=0
-M47	KILLED	rc=1	fail=[TestChatCitationWeightsFollowTheChat ]	panic=0	pass=0
-M48	KILLED	rc=1	fail=[TestChatKeepsTheAnswerWhenNothingIsCited ]	panic=0	pass=0
-M49	KILLED	rc=1	fail=[TestHydrateChunkVectorsEngineSkip ]	panic=0	pass=0
-M50	KILLED	rc=1	fail=[TestHydrateChunkVectorsEngineSkip ]	panic=0	pass=0
-M51	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk TestKbPrompt_AllFit TestKbPrompt_TokenLimit ]	panic=0	pass=1
-M33	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks ]	panic=0	pass=0
-M36	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=0	pass=0
-M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=1	pass=0
-M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=1	pass=0
-M53	KILLED	rc=1	fail=[TestAskWithoutResolverInsertsNoMarkers ]	panic=0	pass=0
-M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=0	pass=0
+# RC-353 mutants on the final pin set (after the r1 fix round). One row per mutant id defined in make_mutants.py.
+# mode: KILLED/test = a pinned test failed on an assertion; KILLED/panic = a pinned test panicked (M12: intended index panic).
+# No mutant was a build failure. M49/M50 pinned the engine skip that r1 removed; M54 was a premise check (the manual pin without t.Chdir passes), not a mutant.
+M1	KILLED/test	pins=TestSplitAnswerMatchesFork	failed=TestSplitAnswerMatchesFork	passed=
+M2	KILLED/test	pins=TestSplitAnswerMatchesFork	failed=TestSplitAnswerMatchesFork	passed=
+M3	KILLED/test	pins=TestSplitAnswerMatchesFork	failed=TestSplitAnswerMatchesFork	passed=
+M4	KILLED/test	pins=TestSplitAnswerMatchesFork|TestAskAdoptsTheRebuiltText	failed=TestAskAdoptsTheRebuiltText,TestSplitAnswerMatchesFork	passed=
+M5	KILLED/test	pins=TestSplitAnswerMatchesFork	failed=TestSplitAnswerMatchesFork	passed=
+M6	KILLED/test	pins=TestSplitAnswerMatchesFork	failed=TestSplitAnswerMatchesFork	passed=
+M7	KILLED/test	pins=TestApplyCitationsCitesEachChunkOnce	failed=TestApplyCitationsCitesEachChunkOnce	passed=
+M8	KILLED/test	pins=TestInsertCitationsCitesOnTokensWithoutVectors|TestAskCitesTheQuotedChunk	failed=TestAskCitesTheQuotedChunk,TestInsertCitationsCitesOnTokensWithoutVectors	passed=
+M9	KILLED/test	pins=TestInsertCitationsWeightsPickTheWinner	failed=TestInsertCitationsWeightsPickTheWinner	passed=
+M10	KILLED/test	pins=TestInsertCitationsDimensionMismatchScoresZero	failed=TestInsertCitationsDimensionMismatchScoresZero	passed=
+M11	KILLED/test	pins=TestInsertCitationsEncodeFailureScoresTokens	failed=TestInsertCitationsEncodeFailureScoresTokens	passed=
+M12	KILLED/panic	pins=TestInsertCitationsEncodeFailureScoresTokens	failed=TestInsertCitationsEncodeFailureScoresTokens	passed=
+M13	KILLED/test	pins=TestInsertCitationsScoringUnavailable	failed=TestInsertCitationsScoringUnavailable	passed=
+M14	KILLED/test	pins=TestInsertCitationsScoringUnavailable	failed=TestInsertCitationsScoringUnavailable	passed=
+M15	KILLED/test	pins=TestInsertCitationsScoringUnavailable	failed=TestInsertCitationsScoringUnavailable	passed=
+M16	KILLED/test	pins=TestInsertCitationsNothingToScore	failed=TestInsertCitationsNothingToScore	passed=
+M17	KILLED/test	pins=TestInsertCitationsNothingToScore	failed=TestInsertCitationsNothingToScore	passed=
+M18	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M19	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M20	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M21	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M22	KILLED/test	pins=TestCitationTextForChunkMatchesFork	failed=TestCitationTextForChunkMatchesFork	passed=
+M23	KILLED/test	pins=TestCitationTextForChunkMatchesFork	failed=TestCitationTextForChunkMatchesFork	passed=
+M24	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M25	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M26	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M27	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M28	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M29	KILLED/test	pins=TestBindAskEmbedding	failed=TestBindAskEmbedding	passed=
+M30	KILLED/test	pins=TestAskRefusesTheBindingBeforeRetrieval|TestSearchBotAskRefusesMixedEmbeddingModels	failed=TestAskRefusesTheBindingBeforeRetrieval,TestSearchBotAskRefusesMixedEmbeddingModels	passed=
+M31	KILLED/test	pins=TestAskRefusesTheBindingBeforeRetrieval|TestSearchBotAskRefusesMixedEmbeddingModels	failed=TestAskRefusesTheBindingBeforeRetrieval,TestSearchBotAskRefusesMixedEmbeddingModels	passed=
+M32	KILLED/test	pins=TestAskCitesOnlyKeptChunks	failed=TestAskCitesOnlyKeptChunks	passed=
+M33	KILLED/test	pins=TestAskCitesOnlyKeptChunks	failed=TestAskCitesOnlyKeptChunks	passed=
+M34	KILLED/test	pins=TestAskNilChunkKeepsPositions	failed=TestAskNilChunkKeepsPositions	passed=
+M35	KILLED/test	pins=TestAskAdoptsTheRebuiltText	failed=TestAskAdoptsTheRebuiltText	passed=
+M36	KILLED/test	pins=TestAskCitesTheQuotedChunk	failed=TestAskCitesTheQuotedChunk	passed=
+M37	KILLED/test	pins=TestCitedDocAggs|TestAskCitesOnlyKeptChunks	failed=TestAskCitesOnlyKeptChunks,TestCitedDocAggs	passed=
+M38	KILLED/test	pins=TestAskAppendsTheAPIKeyHint	failed=TestAskAppendsTheAPIKeyHint	passed=
+M39	KILLED/test	pins=TestAskCitesTheQuotedChunk	failed=TestAskCitesTheQuotedChunk	passed=
+M40	KILLED/test	pins=TestAskHydratesWhenAChunkCarriesAVector	failed=TestAskHydratesWhenAChunkCarriesAVector	passed=
+M41	KILLED/test	pins=TestAskHydratesWhenAChunkCarriesAVector	failed=TestAskHydratesWhenAChunkCarriesAVector	passed=
+M42	KILLED/test	pins=TestAskHydratesWhenAChunkCarriesAVector	failed=TestAskHydratesWhenAChunkCarriesAVector	passed=
+M43	KILLED/test	pins=TestAskModelFailureScoresTokens	failed=TestAskModelFailureScoresTokens	passed=
+M44	KILLED/test	pins=TestAskScoresAtTheForkWeights	failed=TestAskScoresAtTheForkWeights	passed=
+M45	KILLED/test	pins=TestChatCitesWithoutChunkVectors	failed=TestChatCitesWithoutChunkVectors	passed=
+M46	KILLED/test	pins=TestChatVectorReadNamesTheDatasets	failed=TestChatVectorReadNamesTheDatasets	passed=
+M47	KILLED/test	pins=TestChatCitationWeightsFollowTheChat	failed=TestChatCitationWeightsFollowTheChat	passed=
+M48	KILLED/test	pins=TestChatKeepsTheAnswerWhenNothingIsCited	failed=TestChatKeepsTheAnswerWhenNothingIsCited	passed=
+M51	KILLED/test	pins=TestKbPrompt_TokenLimit|TestKbPrompt_AllFit|TestAskCitesTheQuotedChunk	failed=TestAskCitesTheQuotedChunk,TestKbPrompt_AllFit,TestKbPrompt_TokenLimit	passed=
+M52	KILLED/test	pins=TestInsertCitationsRealTokensMatchFork	failed=TestInsertCitationsRealTokensMatchFork	passed=
+M53	KILLED/test	pins=TestAskWithoutResolverInsertsNoMarkers	failed=TestAskWithoutResolverInsertsNoMarkers	passed=
+M55	KILLED/test	pins=TestSearchBotAskRefusesADatasetTheCallerCannotUse	failed=TestSearchBotAskRefusesADatasetTheCallerCannotUse	passed=
+M56	KILLED/test	pins=TestSearchBotAskRefusesADatasetTheCallerCannotUse	failed=TestSearchBotAskRefusesADatasetTheCallerCannotUse	passed=
+M57	KILLED/test	pins=TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal	failed=TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal	passed=
+M58	KILLED/test	pins=TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal	failed=TestHydrateChunkVectorsReadsOnlyChunksWithoutSignal	passed=
+M59	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M60	KILLED/test	pins=TestStripMarkupMatchesFork	failed=TestStripMarkupMatchesFork	passed=
+M61	KILLED/test	pins=TestAskCitesByTheHydratedVector	failed=TestAskCitesByTheHydratedVector	passed=
+M62	KILLED/test	pins=TestChatCitesWithoutChunkVectors	failed=TestChatCitesWithoutChunkVectors	passed=
