@@ -5015,17 +5015,14 @@ func (p *plainThinkStream) marker(open bool) bool {
 	})
 }
 
-// forward sends the parser's deltas in order. It reports whether a </think>
-// marker went out and whether every send succeeded.
-func (p *plainThinkStream) forward(deltas []ThinkDelta) (closed, ok bool) {
+// forward sends the parser's deltas in order. It reports whether every send
+// succeeded.
+func (p *plainThinkStream) forward(deltas []ThinkDelta) bool {
 	for _, d := range deltas {
 		switch {
 		case d.Kind == ThinkDeltaMarker:
-			if d.Value == thinkClose {
-				closed = true
-			}
 			if !p.marker(d.Value == thinkOpen) {
-				return closed, false
+				return false
 			}
 		case d.Value != "":
 			var audio interface{}
@@ -5038,11 +5035,11 @@ func (p *plainThinkStream) forward(deltas []ThinkDelta) (closed, ok bool) {
 				AudioBinary: audio,
 				CreatedAt:   float64(time.Now().Unix()),
 			}) {
-				return closed, false
+				return false
 			}
 		}
 	}
-	return closed, true
+	return true
 }
 
 // sender is the ChatStreamlyWithSender callback.
@@ -5052,20 +5049,15 @@ func (p *plainThinkStream) sender(ctx context.Context) func(answer *string, reas
 			if p.state.EnterReasoning() && !p.marker(true) {
 				return ctx.Err()
 			}
-			if _, ok := p.forward(NextThinkDelta(p.state, *reason, 16)); !ok {
+			if !p.forward(NextThinkDelta(p.state, *reason, 16)) {
 				return ctx.Err()
 			}
 		}
 		if isContentDelta(answer) {
-			if p.state.ExitReasoning() {
-				if _, ok := p.forward(FlushRemaining(p.state)); !ok {
-					return ctx.Err()
-				}
-				if !p.marker(false) {
-					return ctx.Err()
-				}
+			if p.state.inReasoning && !p.endReasoning() {
+				return ctx.Err()
 			}
-			if _, ok := p.forward(NextThinkDelta(p.state, *answer, 16)); !ok {
+			if !p.forward(NextThinkDelta(p.state, *answer, 16)) {
 				return ctx.Err()
 			}
 		}
@@ -5073,17 +5065,30 @@ func (p *plainThinkStream) sender(ctx context.Context) func(answer *string, reas
 	}
 }
 
+// endReasoning closes a reasoning-channel block: it drains the parser and
+// sends one EndToThink unless a </think> inside the reasoning already closed
+// the block (the fork's driver yields `</think>` into a parser whose in_think
+// guard then emits nothing). It reports whether every send succeeded.
+func (p *plainThinkStream) endReasoning() bool {
+	// FlushRemaining clears inThink when it sends a deferred close.
+	if !p.forward(FlushRemaining(p.state)) {
+		return false
+	}
+	open := p.state.inThink
+	p.state.ExitReasoning()
+	if !open {
+		return true
+	}
+	return p.marker(false)
+}
+
 // finish drains the parser at the end of the stream (the fork's final flush
 // order: think buffer, deferred marker, answer buffer, text after the close)
 // and closes a reasoning block the stream left open. It reports whether every
 // send succeeded.
 func (p *plainThinkStream) finish() bool {
-	closed, ok := p.forward(FlushRemaining(p.state))
-	if !ok {
-		return false
+	if p.state.inReasoning {
+		return p.endReasoning()
 	}
-	if !closed && p.state.ExitReasoning() {
-		return p.marker(false)
-	}
-	return true
+	return p.forward(FlushRemaining(p.state))
 }

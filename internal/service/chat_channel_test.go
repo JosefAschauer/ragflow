@@ -613,23 +613,48 @@ func TestConsumeChannelStreamReportsErrorFrames(t *testing.T) {
 }
 
 func TestConsumeChannelStreamDropsThinking(t *testing.T) {
-	frames := make(chan string, 6)
-	frames <- "data:" + `{"code": 0, "message": "success", "data": {"answer": "<think>", "start_to_think": true}}` + "\n\n"
-	frames <- "data:" + `{"code": 0, "message": "success", "data": {"answer": "secret reasoning"}}` + "\n\n"
-	frames <- "data:" + `{"code": 0, "message": "success", "data": {"answer": "</think>Hello", "end_to_think": true}}` + "\n\n"
-	close(frames)
-
-	var seen []string
-	got := consumeChannelStream(frames, func(text string) { seen = append(seen, text) })
-
-	if got.err != nil {
-		t.Fatalf("consumeChannelStream error = %v", got.err)
+	frame := func(data string) string {
+		return "data:" + `{"code": 0, "message": "success", "data": ` + data + `}` + "\n\n"
 	}
-	if got.answer != "Hello" {
-		t.Fatalf("answer = %q, want Hello", got.answer)
-	}
-	if len(seen) != 1 || seen[0] != "Hello" {
-		t.Fatalf("deltas = %v, want only the visible answer", seen)
+	for _, tc := range []struct {
+		name   string
+		frames []string
+	}{
+		// The native frame form since RC-352 U4: a marker frame carries the
+		// flag and the marker result's own text, never the tag text.
+		{"flag-only markers", []string{
+			frame(`{"answer": "", "start_to_think": true}`),
+			frame(`{"answer": "secret reasoning"}`),
+			frame(`{"answer": "", "end_to_think": true}`),
+			frame(`{"answer": "Hello"}`)}},
+		{"text riding on the markers", []string{
+			frame(`{"answer": "secret", "start_to_think": true}`),
+			frame(`{"answer": " reasoning"}`),
+			frame(`{"answer": "Hello", "end_to_think": true}`)}},
+		{"tag text in the answer", []string{
+			frame(`{"answer": "<think>secret reasoning"}`),
+			frame(`{"answer": "</think>Hello"}`)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frames := make(chan string, len(tc.frames))
+			for _, f := range tc.frames {
+				frames <- f
+			}
+			close(frames)
+
+			var seen []string
+			got := consumeChannelStream(frames, func(text string) { seen = append(seen, text) })
+
+			if got.err != nil {
+				t.Fatalf("consumeChannelStream error = %v", got.err)
+			}
+			if got.answer != "Hello" {
+				t.Fatalf("answer = %q, want Hello", got.answer)
+			}
+			if len(seen) != 1 || seen[0] != "Hello" {
+				t.Fatalf("deltas = %q, want only the visible answer", seen)
+			}
+		})
 	}
 }
 

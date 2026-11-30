@@ -67,9 +67,12 @@ func (s *ThinkStreamState) EnterReasoning() bool {
 	s.inReasoning = true
 	s.fullText += "<think>"
 	// The fork's driver yields the tag as a stream chunk, so it is part of
-	// last_model_full too; without it a content chunk that starts with the
-	// reasoning so far would pass the cumulative-prefix check and be cut.
+	// last_model_full too (without it a content chunk that starts with the
+	// reasoning so far would pass the cumulative-prefix check and be cut), and
+	// the parser is inside the think block (a <think> within the reasoning
+	// opens nothing).
 	s.lastModelFull += "<think>"
+	s.inThink = true
 	return true
 }
 
@@ -84,6 +87,7 @@ func (s *ThinkStreamState) ExitReasoning() bool {
 	s.inReasoning = false
 	s.fullText += "</think>"
 	s.lastModelFull += "</think>"
+	s.inThink = false
 	return true
 }
 

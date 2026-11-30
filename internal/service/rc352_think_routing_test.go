@@ -86,6 +86,14 @@ func TestPlainStreamThinkSequence(t *testing.T) {
 			[]string{"S", "a:R"}},
 		{"P12 reason channel and inline tags", []scriptedStep{{reason: "R"}, {answer: "<think>x</think>A"}},
 			[]string{"S", "a:R", "E", "S", "a:x", "E", "a:A"}},
+		{"P13 reasoning only", []scriptedStep{{reason: "R"}},
+			[]string{"S", "a:R", "E"}},
+		{"P14 deferred close inside the reasoning", []scriptedStep{{reason: "a<think>x</think>"}, {answer: "C"}},
+			[]string{"S", "a:ax", "E", "a:C"}},
+		{"P15 open inside the reasoning", []scriptedStep{{reason: "x<think>R"}, {answer: "A"}},
+			[]string{"S", "a:xR", "E", "a:A"}},
+		{"P16 close inside the reasoning, then more reasoning", []scriptedStep{{reason: "R</think>Q"}, {answer: "A"}},
+			[]string{"S", "a:R", "E", "a:QA"}},
 	}
 	for _, path := range []struct {
 		name        string
