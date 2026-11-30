@@ -1420,11 +1420,14 @@ func TestChatCompletionsStreamFinalCarriesDecoratedReference(t *testing.T) {
 			AsyncChatResult{EndToThink: true, Reference: map[string]interface{}{"chunks": []interface{}{}}, Final: false},
 			AsyncChatResult{Answer: "Marigold is a depth-estimation model.", Reference: map[string]interface{}{"chunks": []interface{}{}}, Final: false},
 			AsyncChatResult{
-				Answer:    "Marigold is a depth-estimation model. [ID:0]",
-				Reference: finalReference,
-				Prompt:    "### Query: what is marigold",
-				CreatedAt: 123,
-				Final:     true,
+				// The retrieval stream final: fork form, citations inserted,
+				// authoritative for the stored turn (RC-356).
+				Answer:                "<think>checking sources</think>\n\nMarigold is a depth-estimation model. [ID:0]",
+				Reference:             finalReference,
+				Prompt:                "### Query: what is marigold",
+				CreatedAt:             123,
+				Final:                 true,
+				AnswerIsAuthoritative: true,
 			},
 		),
 	}
@@ -1476,7 +1479,7 @@ func TestChatCompletionsStreamFinalCarriesDecoratedReference(t *testing.T) {
 	if finalData == nil {
 		t.Fatal("missing final SSE data")
 	}
-	if got := finalData["answer"]; got != "Marigold is a depth-estimation model. [ID:0]" {
+	if got := finalData["answer"]; got != "<think>checking sources</think>\n\nMarigold is a depth-estimation model. [ID:0]" {
 		t.Fatalf("final answer = %v", got)
 	}
 	if got := finalData["prompt"]; got != "### Query: what is marigold" {
@@ -1498,8 +1501,8 @@ func TestChatCompletionsStreamFinalCarriesDecoratedReference(t *testing.T) {
 		t.Fatalf("final reference total = %v", got)
 	}
 	stored := parseMessages(store.sessions["session-1"].Message)
-	if got := stored[len(stored)-1]["content"]; got != "<think>checking sources</think>Marigold is a depth-estimation model." {
-		t.Fatalf("stored assistant content = %q, want tagged reasoning and visible answer", got)
+	if got := stored[len(stored)-1]["content"]; got != "<think>checking sources</think>\n\nMarigold is a depth-estimation model. [ID:0]" {
+		t.Fatalf("stored assistant content = %q, want the authoritative final with its citation", got)
 	}
 }
 

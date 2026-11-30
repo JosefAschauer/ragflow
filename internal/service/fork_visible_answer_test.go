@@ -19,6 +19,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -169,6 +170,10 @@ func TestAsyncChatStreamFinalIsForkVisibleForm(t *testing.T) {
 			if final.Answer != tc.want {
 				t.Fatalf("stream final = %q, want %q", final.Answer, tc.want)
 			}
+			// RC-356: the decorated final replaces the stored turn.
+			if !final.AnswerIsAuthoritative {
+				t.Fatal("retrieval stream final is not authoritative")
+			}
 		})
 	}
 }
@@ -266,6 +271,11 @@ func TestAsyncChatSoloStreamFinalIsForkVisibleForm(t *testing.T) {
 			final := runScriptedTurn(t, chat, ctx, true, nil)
 			if final.Answer != tc.want {
 				t.Fatalf("solo stream final = %q, want %q", final.Answer, tc.want)
+			}
+			// RC-356: the fork's solo stream has no final, so the stored turn
+			// stays the accumulated deltas.
+			if final.AnswerIsAuthoritative {
+				t.Fatal("solo stream final is authoritative")
 			}
 		})
 	}
@@ -414,6 +424,57 @@ func TestChatCompletionsErrorMarkerReadsTheBody(t *testing.T) {
 				t.Fatalf("error frames %d, final frames %d; want %d, %d", errorFrames, finals, wantErrorFrames, wantFinals)
 			}
 		})
+	}
+}
+
+// RC-356: the stream writer stores an authoritative non-empty final (the
+// retrieval final carries the citation markers the deltas lack), and the
+// accumulated deltas otherwise: an unflagged final (solo) or an empty one, as
+// the fork's structure_answer keeps the accumulated content when the final
+// answer is empty. One store block serves the native and the legacy stream.
+func TestChatCompletionsStreamStoresAuthoritativeFinal(t *testing.T) {
+	deltas := []AsyncChatResult{
+		{StartToThink: true},
+		{Reasoning: "T"},
+		{EndToThink: true, Answer: "A"},
+	}
+	const streamed = "<think>T</think>A"
+	for _, tc := range []struct {
+		name  string
+		final AsyncChatResult
+		want  string
+	}{
+		{name: "authoritative final", final: AsyncChatResult{Answer: "<think>T</think>\n\nA [ID:0]", AnswerIsAuthoritative: true, Final: true}, want: "<think>T</think>\n\nA [ID:0]"},
+		{name: "unflagged final", final: AsyncChatResult{Answer: "<think>T</think>\n\nA", Final: true}, want: streamed},
+		{name: "authoritative empty final", final: AsyncChatResult{AnswerIsAuthoritative: true, Final: true}, want: streamed},
+		// No deltas (SQL path): the unflagged final is the stored turn.
+		{name: "final only", final: AsyncChatResult{Answer: "S [ID:0]", Final: true}, want: "S [ID:0]"},
+	} {
+		for _, legacy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/legacy=%t", tc.name, legacy), func(t *testing.T) {
+				results := append([]AsyncChatResult{}, deltas...)
+				if tc.name == "final only" {
+					results = nil
+				}
+				events, _, stored := runSessionTurn(t, legacy, true, append(results, tc.final)...)
+				if content, saved := storedAssistant(stored); !saved || content != tc.want {
+					t.Fatalf("stored answer = %q (saved %v), want %q", content, saved, tc.want)
+				}
+				if !legacy {
+					return
+				}
+				// The legacy closing frame falls back to the visible form of
+				// the streamed text when the final answer is empty.
+				wantClosing := tc.final.Answer
+				if wantClosing == "" {
+					wantClosing = ForkVisibleAnswer(streamed)
+				}
+				last := events[len(events)-1].data
+				if last["final"] != true || last["answer"] != wantClosing {
+					t.Fatalf("legacy closing frame = %v, want final answer %q", last, wantClosing)
+				}
+			})
+		}
 	}
 }
 

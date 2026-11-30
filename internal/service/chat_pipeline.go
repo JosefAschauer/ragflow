@@ -127,9 +127,12 @@ type AsyncChatResult struct {
 	Usage     *ChatTurnUsage `json:"usage,omitempty"`
 	ElapsedMs float64        `json:"elapsed_ms,omitempty"`
 	// Internal-only: set when Answer is the run's authoritative full text —
-	// <think> stretch included, citation handles already compacted against the
-	// shipped reference — so the session writer must persist it instead of the
-	// accumulated stream deltas, which still carry the pre-compaction handles.
+	// <think> stretch included, citations inserted (retrieval stream final) or
+	// handles compacted against the shipped reference (agentic final) — so the
+	// session writer must persist it instead of the accumulated stream deltas,
+	// which lack the markers or still carry the pre-compaction handles. The solo
+	// final stays unset: the fork's solo stream has no final and stores the
+	// deltas.
 	AnswerIsAuthoritative bool
 	// Internal-only: accumulated answer for building the decorated final result.
 	accumulatedAnswer string
@@ -1321,6 +1324,10 @@ func (s *ChatPipelineService) AsyncChat(
 			})
 			final.Final = true
 			final.AudioBinary = nil
+			// The decorated final carries the inserted citation markers the
+			// deltas lack, so it replaces the stored turn, as the fork's
+			// structure_answer does with a non-empty final answer.
+			final.AnswerIsAuthoritative = true
 			send(final)
 		} else {
 			// Non-streaming: get the answer synchronously.
