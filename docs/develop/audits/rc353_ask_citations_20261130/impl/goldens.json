@@ -1,0 +1,296 @@
+{
+ "strip_markup": [
+  {
+   "in": "",
+   "out": ""
+  },
+  {
+   "in": "plain prose stays",
+   "out": "plain prose stays"
+  },
+  {
+   "in": "<table><tr><td>Herb</td><td>Dose</td></tr><tr><td>Ma Huang</td><td>9 g</td></tr></table>",
+   "out": "Herb\nDose\nMa Huang\n9 g"
+  },
+  {
+   "in": "<p>First   para</p>\n\n\n<p>Second\tpara</p>",
+   "out": "First para\nSecond para"
+  },
+  {
+   "in": "a < b and List<T> and x <- y",
+   "out": "a < b and List<T> and x <- y"
+  },
+  {
+   "in": "<b>bold</b> and <i>it</i>alic",
+   "out": "bold and it alic"
+  },
+  {
+   "in": "<foo>unknown</foo> element",
+   "out": "<foo>unknown</foo> element"
+  },
+  {
+   "in": "Fish &amp; chips &lt;tag&gt; &quot;q&quot; &#39;s &#x41; &copy; &nbsp;x",
+   "out": "Fish & chips <tag> \"q\" 's A ©  x"
+  },
+  {
+   "in": "line one&nbsp;\n&nbsp;line two",
+   "out": "line one\nline two"
+  },
+  {
+   "in": "<bé>not a tag</bé> <bé>x",
+   "out": "<bé>not a tag</bé> <bé>x"
+  },
+  {
+   "in": "<br/>break<br />again<BR>",
+   "out": "break\nagain"
+  },
+  {
+   "in": "<div class=\"x\">　 wide  space </div>",
+   "out": "wide  space"
+  },
+  {
+   "in": "  \n  lead and trail  \n ",
+   "out": "lead and trail"
+  },
+  {
+   "in": "<span>a</span><span>b</span>",
+   "out": "a b"
+  },
+  {
+   "in": "&amp text &unknown; &#128512;",
+   "out": "& text &unknown; 😀"
+  },
+  {
+   "in": "<td١>arabic digit after name</td>",
+   "out": "<td١>arabic digit after name"
+  },
+  {
+   "in": "<h1_x>underscore</h1_x>",
+   "out": "<h1_x>underscore</h1_x>"
+  }
+ ],
+ "citation_text": [
+  {
+   "in": {
+    "content_with_weight": "<p>Body</p>",
+    "content": "other",
+    "vision_expansion": "v",
+    "content_ltks": "t"
+   },
+   "out": "Body"
+  },
+  {
+   "in": {
+    "content_with_weight": "",
+    "content": "<td>Cell</td>",
+    "content_ltks": "t"
+   },
+   "out": "Cell"
+  },
+  {
+   "in": {
+    "content": "",
+    "vision_expansion": "<b>Vision</b> text",
+    "content_ltks": "t"
+   },
+   "out": "Vision text"
+  },
+  {
+   "in": {
+    "content_with_weight": "",
+    "content": "",
+    "vision_expansion": "",
+    "content_ltks": "<b>raw</b> ltks"
+   },
+   "out": "<b>raw</b> ltks"
+  },
+  {
+   "in": {
+    "cited_content_with_weight": "cited",
+    "content_ltks": ""
+   },
+   "out": ""
+  },
+  {
+   "in": {},
+   "out": ""
+  }
+ ],
+ "split": [
+  {
+   "answer": "Hello world. This is a test.",
+   "pieces": [
+    "Hello world",
+    ". ",
+    "This is a test."
+   ],
+   "idx": [
+    0,
+    2
+   ],
+   "cited_all": "Hello world [ID:0]. This is a test. [ID:1]"
+  },
+  {
+   "answer": "你好世界。这是一个测试。",
+   "pieces": [
+    "你好世界",
+    "。",
+    "这是一个测试",
+    "。",
+    ""
+   ],
+   "idx": [
+    2
+   ],
+   "cited_all": "你好世界。这是一个测试 [ID:0]。"
+  },
+  {
+   "answer": "In his life, a plague struck the town, and he wrote 3.5 books about it.",
+   "pieces": [
+    "In his life, a plague struck the town, and he wrote 3.5 books about it."
+   ],
+   "idx": [
+    0
+   ],
+   "cited_all": "In his life, a plague struck the town, and he wrote 3.5 books about it. [ID:0]"
+  },
+  {
+   "answer": "The dose is 3.5 g daily. Take it with water.",
+   "pieces": [
+    "The dose is 3.5 g daily",
+    ". ",
+    "Take it with water."
+   ],
+   "idx": [
+    0,
+    2
+   ],
+   "cited_all": "The dose is 3.5 g daily [ID:0]. Take it with water. [ID:1]"
+  },
+  {
+   "answer": "مرحبا بالعالم، هذا اختبار. نعم۔ لا؟ حسنا",
+   "pieces": [
+    "مرحبا بالعالم",
+    "،",
+    " هذا اختبار",
+    ". ",
+    "نعم",
+    "۔",
+    " لا",
+    "؟",
+    " حسنا"
+   ],
+   "idx": [
+    0,
+    2,
+    8
+   ],
+   "cited_all": "مرحبا بالعالم [ID:0]، هذا اختبار [ID:1]. نعم۔ لا؟ حسنا [ID:2]"
+  },
+  {
+   "answer": "Intro text here.\n```python\nx = 1. y = 2.\n```\nAfter the block.",
+   "pieces": [
+    "Intro text here",
+    ".\n",
+    "",
+    "```python\nx = 1. y = 2.\n```\n",
+    "\nAfter the block."
+   ],
+   "idx": [
+    0,
+    3,
+    4
+   ],
+   "cited_all": "Intro text here [ID:0].\n```python\nx = 1. y = 2.\n```\n [ID:1]\nAfter the block. [ID:2]"
+  },
+  {
+   "answer": "Before fence. ```unterminated code. still code",
+   "pieces": [
+    "Before fence",
+    ". ",
+    "",
+    "```unterminated code. still code\n"
+   ],
+   "idx": [
+    0,
+    3
+   ],
+   "cited_all": "Before fence [ID:0]. ```unterminated code. still code\n [ID:1]"
+  },
+  {
+   "answer": "The answer is here [ID:0]. More text follows!",
+   "pieces": [
+    "The answer is here [ID:0]. More text follows",
+    "!",
+    ""
+   ],
+   "idx": [
+    0
+   ],
+   "cited_all": "The answer is here [ID:0]. More text follows [ID:0]!"
+  },
+  {
+   "answer": "Short. Hi! A longer sentence goes here?",
+   "pieces": [
+    "Short",
+    ". ",
+    "Hi",
+    "!",
+    " A longer sentence goes here?"
+   ],
+   "idx": [
+    0,
+    4
+   ],
+   "cited_all": "Short [ID:0]. Hi! A longer sentence goes here? [ID:1]"
+  },
+  {
+   "answer": "| a | b |\n| c | d |\nTable done.",
+   "pieces": [
+    "| a | b |\n| c | d |\nTable done."
+   ],
+   "idx": [
+    0
+   ],
+   "cited_all": "| a | b |\n| c | d |\nTable done. [ID:0]"
+  },
+  {
+   "answer": "Line one\nLine two\nLine three",
+   "pieces": [
+    "Line one",
+    "\n",
+    "Line two",
+    "\n",
+    "Line three"
+   ],
+   "idx": [
+    0,
+    2,
+    4
+   ],
+   "cited_all": "Line one [ID:0]\nLine two [ID:1]\nLine three [ID:2]"
+  },
+  {
+   "answer": "Is it? yes; no! ok.",
+   "pieces": [
+    "Is it",
+    "? ",
+    "yes",
+    "; ",
+    "no",
+    "!",
+    " ok."
+   ],
+   "idx": [
+    0
+   ],
+   "cited_all": "Is it [ID:0]? yes; no! ok."
+  },
+  {
+   "answer": "",
+   "pieces": null,
+   "idx": null,
+   "cited_all": ""
+  }
+ ]
+}

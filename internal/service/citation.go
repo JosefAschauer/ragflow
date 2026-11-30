@@ -18,21 +18,68 @@ package service
 
 import (
 	"context"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"ragflow/internal/common"
+	"ragflow/internal/service/nlp"
+	"ragflow/internal/tokenizer"
+
+	"go.uber.org/zap"
 )
 
-// sentenceSplitRE splits text on Chinese / English / Arabic sentence-ending
-// punctuation.  Matches the Python regex in rag/nlp/search.py:insert_citations.
-var sentenceSplitRE = regexp.MustCompile(`([^\|][；。？!！,؛؟.\n]|[a-z؀-ۿ][.?;!،؛؟][ \n])`)
+// citationSplitPattern is the fork's sentence boundary (rag/nlp/search.py:1883,
+// insert_citations): a CJK/Arabic terminator or newline after any character
+// but a table pipe, or a Latin/Arabic letter followed by an ASCII or Arabic
+// terminator and a space or newline. ASCII "," and "." alone never split.
+const citationSplitPattern = `[^\|][；。？!！،؛؟۔\n]|[a-z\x{0600}-\x{06FF}][.?;!،؛؟][ \n]`
 
-const minSentenceLen = 5
+var (
+	citationSplitRE = regexp.MustCompile(citationSplitPattern)
+	// citationSplitPrefixRE is the same boundary anchored at the start, as the
+	// fork's fix-up loop tests it with re.match.
+	citationSplitPrefixRE = regexp.MustCompile(`^(?:` + citationSplitPattern + `)`)
+)
+
+// minCitationPieceRunes is the fork's `len(t) < 5` filter: characters, untrimmed.
+const minCitationPieceRunes = 5
 
 // Embedder abstracts embedding-model access so InsertCitations is testable.
 type Embedder interface {
 	Encode(ctx context.Context, texts []string) ([][]float64, error)
+}
+
+// citationScorer is the token side of citation scoring: the query builder that
+// weighs terms and the tokenizer that splits text into them (the fork's
+// qryr.rmWWW and rag_tokenizer.tokenize).
+type citationScorer struct {
+	qb       *nlp.QueryBuilder
+	tokenize func(string) (string, error)
+}
+
+// processCitationScorer is the process-wide scorer: the query builder and the
+// tokenizer the API server initialises at startup.
+func processCitationScorer() citationScorer {
+	return citationScorer{qb: nlp.GetQueryBuilder(), tokenize: tokenizer.Tokenize}
+}
+
+// scorerOrProcess returns *override, or the process-wide scorer when it is nil.
+func scorerOrProcess(override *citationScorer) citationScorer {
+	if override != nil {
+		return *override
+	}
+	return processCitationScorer()
+}
+
+// tokens is the fork's rag_tokenizer.tokenize(qryr.rmWWW(text)).split().
+func (c citationScorer) tokens(text string) ([]string, error) {
+	tokenized, err := c.tokenize(c.qb.RmWWW(text))
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(tokenized), nil
 }
 
 // CitationMarkerPattern matches "[ID:N]" or bare "[N]" with Arabic digit support,
@@ -52,200 +99,195 @@ var badCitationPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\(\s*\**\s*ID\s*[:： ]*\s*([0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]+)\s*\**\s*\)`), // (**ID: 12**)
 }
 
-// InsertCitations decorates answer with [ID:n] citation markers.
+// InsertCitations decorates answer with [ID:n] citation markers, as the fork's
+// Dealer.insert_citations (rag/nlp/search.py:1862-1945):
+//  1. Split the answer into pieces; a ``` block is one piece.
+//  2. Score the pieces of at least five characters against every chunk with
+//     the hybrid similarity tkWeight·token + vtWeight·cosine, which is the
+//     token similarity alone when every cosine is 0 (nlp.HybridSimilarity).
+//  3. Threshold descent (0.63 → 0.3, ×0.8 per round): a piece cites the chunks
+//     scoring above 0.99 of its best, at most 4.
+//  4. Rebuild the answer with " [ID:n]" after each citing piece, each chunk once.
 //
-// Algorithm mirrors Python Dealer.insert_citations:
-//  1. Split into sentences, preserving ``` code blocks.
-//  2. Drop sentences shorter than minSentenceLen.
-//  3. Encode sentences → sentence vectors.
-//  4. Compute cosine similarity between each sentence and each chunk vector.
-//  5. Threshold descent (0.63 → 0.3, ×0.8 per round): find chunks where
-//     similarity > max*0.99.  Up to 4 chunks per sentence.
-//  6. Rebuild answer text with [ID:n] markers inserted after cited sentences,
-//     where n is the cited chunk's position in chunks (see applyCitations).
+// citationTexts[n] is chunk n's citation text (citationTextForChunk) and n its
+// position in the list the caller returns as the reference. chunkVectors[n] is
+// its vector; a missing one, or one whose length differs from the answer
+// encoding, scores cosine 0 (the fork substitutes zeros). A nil embedder, an
+// encode error or an empty encoding scores on the token term alone.
 //
-// Returns the decorated answer and the set of cited chunk indices.
-func InsertCitations(ctx context.Context, answer string, chunks []SourcedChunk, embedder Embedder, chunkVectors [][]float64) (string, []int) {
-	sentences, sentenceIdx := splitAnswer(answer)
-	if len(sentences) == 0 || len(chunks) == 0 || len(chunkVectors) == 0 {
+// Returns the rebuilt answer and the cited positions. With no citation texts,
+// no piece long enough, or no usable scorer it returns answer unchanged.
+func InsertCitations(ctx context.Context, scorer citationScorer, answer string, citationTexts []string, embedder Embedder, chunkVectors [][]float64, tkWeight, vtWeight float64) (string, []int) {
+	if len(citationTexts) == 0 {
 		return answer, nil
 	}
-
-	sentenceVecs, err := embedder.Encode(ctx, sentences)
-	if err != nil || len(sentenceVecs) == 0 {
+	pieces, idx := splitAnswer(answer)
+	if len(idx) == 0 {
 		return answer, nil
 	}
-
-	return InsertCitationsWithVectors(answer, chunks, sentenceVecs, chunkVectors, sentences, sentenceIdx)
-}
-
-// InsertCitationsWithVectors is the pure core: pre-split sentences, pre-encoded
-// vectors.  Separated from the encoding step for testability.
-func InsertCitationsWithVectors(
-	answer string,
-	chunks []SourcedChunk,
-	sentenceVecs, chunkVectors [][]float64,
-	sentences []string,
-	sentenceIdx []int,
-) (string, []int) {
-	if len(sentences) != len(sentenceVecs) {
-		n := len(sentenceVecs)
-		if n < len(sentences) {
-			sentences = sentences[:n]
-			sentenceIdx = sentenceIdx[:n]
+	if !scorer.qb.WeighsTerms() || scorer.tokenize == nil {
+		common.Warn("citation scoring unavailable: no query builder term weights")
+		return answer, nil
+	}
+	chunkTokens := make([][]string, len(citationTexts))
+	for i, text := range citationTexts {
+		tks, err := scorer.tokens(text)
+		if err != nil {
+			common.Warn("citation scoring unavailable: tokenizer failed", zap.Error(err))
+			return answer, nil
 		}
+		chunkTokens[i] = tks
+	}
+	scored := make([]string, len(idx))
+	pieceTokens := make([][]string, len(idx))
+	for k, i := range idx {
+		scored[k] = pieces[i]
+		tks, err := scorer.tokens(pieces[i])
+		if err != nil {
+			common.Warn("citation scoring unavailable: tokenizer failed", zap.Error(err))
+			return answer, nil
+		}
+		pieceTokens[k] = tks
 	}
 
-	sim := cosineSimMatrix(sentenceVecs, chunkVectors)
-	cites := findCitations(sim)
+	pieceVecs := encodeCitationPieces(ctx, embedder, scored)
+	chunkVecs := make([][]float64, len(citationTexts))
+	copy(chunkVecs, chunkVectors)
 
-	return applyCitations(answer, sentences, sentenceIdx, cites, chunks)
+	sims := make([][]float64, len(idx))
+	for k := range idx {
+		var pieceVec []float64
+		if pieceVecs != nil {
+			pieceVec = pieceVecs[k]
+		}
+		sims[k], _, _ = nlp.HybridSimilarity(pieceVec, chunkVecs, pieceTokens[k], chunkTokens, tkWeight, vtWeight, scorer.qb, "")
+	}
+	return applyCitations(pieces, idx, findCitations(sims), len(citationTexts))
 }
 
-// splitAnswer splits answer text into sentences, preserving ``` code blocks.
+// encodeCitationPieces encodes the scored pieces, or returns nil (token term
+// only) for a nil embedder, an encode error, or an encoding that does not give
+// one vector per piece.
+func encodeCitationPieces(ctx context.Context, embedder Embedder, pieces []string) [][]float64 {
+	if embedder == nil {
+		return nil
+	}
+	vecs, err := embedder.Encode(ctx, pieces)
+	if err != nil {
+		common.Warn("citation encode failed; scoring on tokens only", zap.Error(err))
+		return nil
+	}
+	if len(vecs) != len(pieces) {
+		common.Warn("citation encode returned the wrong vector count; scoring on tokens only",
+			zap.Int("pieces", len(pieces)), zap.Int("vectors", len(vecs)))
+		return nil
+	}
+	return vecs
+}
+
+// splitAnswer splits answer into the fork's pieces (search.py:1866-1890) and
+// returns them with the positions of the pieces long enough to be scored.
+// Joining pieces gives the answer back, plus a "\n" after each ``` block.
 func splitAnswer(answer string) ([]string, []int) {
-	blocks := strings.Split(answer, "```")
-	var rawPieces []string
-	for i, block := range blocks {
-		if i%2 == 1 {
-			// Code block — keep intact, won't receive citations.
-			rawPieces = append(rawPieces, "```"+block+"```\n")
-		} else {
-			// Regular text — split on sentence boundaries.
-			rawPieces = append(rawPieces, sentenceSplit(block)...)
-		}
-	}
-	// Rejoin the trailing punctuation that the regex captured as a separate piece.
-	for i := 1; i < len(rawPieces); i++ {
-		if sentenceSplitRE.MatchString(rawPieces[i]) {
-			r := []rune(rawPieces[i])
-			rawPieces[i-1] += string(r[0])
-			rawPieces[i] = string(r[1:])
-		}
-	}
-	// Filter out short pieces.
-	var sentences []string
-	var sentenceIdx []int
-	for i, t := range rawPieces {
-		if len(strings.TrimSpace(t)) >= minSentenceLen {
-			sentences = append(sentences, t)
-			sentenceIdx = append(sentenceIdx, i)
-		}
-	}
-	return sentences, sentenceIdx
-}
-
-func sentenceSplit(text string) []string {
-	indices := sentenceSplitRE.FindAllStringIndex(text, -1)
-	if len(indices) == 0 {
-		return []string{text}
-	}
-	var result []string
-	prev := 0
-	for _, idx := range indices {
-		result = append(result, text[prev:idx[1]])
-		prev = idx[1]
-	}
-	if prev < len(text) {
-		result = append(result, text[prev:])
-	}
-	return result
-}
-
-// applyCitations rebuilds the answer text with [ID:n] markers inserted after
-// each cited sentence position.
-//
-// n is the cited chunk's POSITION in chunks, not its chunk id: the caller returns
-// that same list as the reference, and the client resolves a marker by indexing it
-// with the number the marker carries. A chunk id (opaque text, only digits parse)
-// would come back as a dead marker on both consumers.
-func applyCitations(answer string, sentences []string, sentenceIdx []int, cites map[int][]int, chunks []SourcedChunk) (string, []int) {
-	blocks := strings.Split(answer, "```")
-	var rawPieces []string
-	for i, block := range blocks {
-		if i%2 == 1 {
-			rawPieces = append(rawPieces, "```"+block+"```\n")
-		} else {
-			rawPieces = append(rawPieces, sentenceSplit(block)...)
-		}
-	}
-	for i := 1; i < len(rawPieces); i++ {
-		if sentenceSplitRE.MatchString(rawPieces[i]) {
-			r := []rune(rawPieces[i])
-			rawPieces[i-1] += string(r[0])
-			rawPieces[i] = string(r[1:])
-		}
-	}
-
-	// Map sentence position → chunk IDs to insert.
-	citedChunks := make(map[int]string)
-	seenChunks := make(map[int]bool)
-	var citedIndices []int
-	for i, rawIdx := range sentenceIdx {
-		if chunkIdxs, ok := cites[i]; ok {
-			var markers []string
-			for _, ci := range chunkIdxs {
-				if ci < len(chunks) && !seenChunks[ci] {
-					seenChunks[ci] = true
-					markers = append(markers, " [ID:"+strconv.Itoa(ci)+"]")
-					citedIndices = append(citedIndices, ci)
-				}
-			}
-			citedChunks[rawIdx] = strings.Join(markers, "")
-		}
-	}
-
-	var b strings.Builder
-	for i, p := range rawPieces {
-		b.WriteString(p)
-		if markers, ok := citedChunks[i]; ok {
-			b.WriteString(markers)
-		}
-	}
-	return b.String(), citedIndices
-}
-
-// ---- Pure computation helpers ----
-
-func cosineSimMatrix(a, b [][]float64) [][]float64 {
-	m := make([][]float64, len(a))
-	for i := range a {
-		m[i] = make([]float64, len(b))
-		na := vecNorm(a[i])
-		if na == 0 {
-			continue
-		}
-		for j := range b {
-			nb := vecNorm(b[j])
-			if nb == 0 {
+	parts := splitKeepingFences(answer)
+	var pieces []string
+	if len(parts) >= 3 {
+		for i := 0; i < len(parts); {
+			if parts[i] != "```" {
+				pieces = append(pieces, splitCitationSentences(parts[i])...)
+				i++
 				continue
 			}
-			m[i][j] = dot(a[i], b[j]) / (na * nb)
+			// A ``` block runs to its closing fence, or to the end when unclosed.
+			st := i
+			i++
+			for i < len(parts) && parts[i] != "```" {
+				i++
+			}
+			if i < len(parts) {
+				i++
+			}
+			pieces = append(pieces, strings.Join(parts[st:i], "")+"\n")
+		}
+	} else {
+		pieces = splitCitationSentences(answer)
+	}
+	// Each separator gives its first character back to the piece before it.
+	for i := 1; i < len(pieces); i++ {
+		if citationSplitPrefixRE.MatchString(pieces[i]) {
+			_, size := utf8.DecodeRuneInString(pieces[i])
+			pieces[i-1] += pieces[i][:size]
+			pieces[i] = pieces[i][size:]
 		}
 	}
-	return m
+	var idx []int
+	for i, p := range pieces {
+		if utf8.RuneCountInString(p) >= minCitationPieceRunes {
+			idx = append(idx, i)
+		}
+	}
+	return pieces, idx
 }
 
-func vecNorm(v []float64) float64 {
-	var s float64
-	for _, x := range v {
-		s += x * x
+// splitKeepingFences is Python's re.split(r"(```)", s): the text between
+// fences with each fence kept as its own element.
+func splitKeepingFences(s string) []string {
+	texts := strings.Split(s, "```")
+	parts := make([]string, 0, 2*len(texts)-1)
+	for i, t := range texts {
+		if i > 0 {
+			parts = append(parts, "```")
+		}
+		parts = append(parts, t)
 	}
-	return math.Sqrt(s)
+	return parts
 }
 
-func dot(a, b []float64) float64 {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
+// splitCitationSentences is Python's re.split over the fork's boundary with the
+// separator captured: text, separator, text, …, text (empty texts kept).
+func splitCitationSentences(text string) []string {
+	var out []string
+	prev := 0
+	for _, m := range citationSplitRE.FindAllStringIndex(text, -1) {
+		out = append(out, text[prev:m[0]], text[m[0]:m[1]])
+		prev = m[1]
 	}
-	var s float64
-	for i := 0; i < n; i++ {
-		s += a[i] * b[i]
-	}
-	return s
+	return append(out, text[prev:])
 }
 
+// applyCitations rebuilds the answer from pieces with " [ID:n]" after each
+// citing piece, each chunk once (search.py:1925-1943). cites maps a position in
+// idx to the chunks it cites.
+//
+// n is the cited chunk's POSITION in the caller's chunk list, not its chunk id:
+// the caller returns that same list as the reference, and the client resolves a
+// marker by indexing it with the number the marker carries. A chunk id (opaque
+// text, only digits parse) would come back as a dead marker on both consumers.
+func applyCitations(pieces []string, idx []int, cites map[int][]int, chunkCount int) (string, []int) {
+	markers := make(map[int]string, len(cites))
+	seen := make(map[int]bool)
+	var cited []int
+	for k, i := range idx {
+		var b strings.Builder
+		for _, c := range cites[k] {
+			if c < 0 || c >= chunkCount || seen[c] {
+				continue
+			}
+			seen[c] = true
+			cited = append(cited, c)
+			b.WriteString(" [ID:" + strconv.Itoa(c) + "]")
+		}
+		markers[i] = b.String()
+	}
+	var out strings.Builder
+	for i, p := range pieces {
+		out.WriteString(p)
+		out.WriteString(markers[i])
+	}
+	return out.String(), cited
+}
+
+// findCitations is the fork's threshold descent over sim[piece][chunk].
 func findCitations(sim [][]float64) map[int][]int {
 	cites := make(map[int][]int)
 	thr := 0.63

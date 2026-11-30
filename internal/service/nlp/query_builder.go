@@ -123,6 +123,12 @@ func NewQueryBuilder() *QueryBuilder {
 	}
 }
 
+// WeighsTerms reports whether qb can weigh terms. Without a term-weight dealer
+// TokenSimilarity scores every pair 0 and reports no error.
+func (qb *QueryBuilder) WeighsTerms() bool {
+	return qb != nil && qb.termWeight != nil
+}
+
 // IsChinese determines whether a line of text is primarily Chinese.
 // Algorithm: split by whitespace, if segments <=3 return true; otherwise count ratio of non-pure-alphabet segments, return true if ratio >=0.7.
 func (qb *QueryBuilder) IsChinese(line string) bool {

@@ -23,6 +23,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
 	modelModule "ragflow/internal/entity/models"
 	forkretrieval "ragflow/internal/forkquery/retrieval"
 	"ragflow/internal/rag/prompts"
@@ -104,22 +105,37 @@ func llmErrorMessage(err error) string {
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "invalid key") || strings.Contains(msg, "invalid api") {
-		return msg + " Please set LLM API-Key in 'User Setting -> Model Providers -> API-Key'"
+		return msg + apiKeyHint
 	}
 	return msg
 }
 
+// apiKeyHint follows an answer or error that reports a rejected API key.
+const apiKeyHint = " Please set LLM API-Key in 'User Setting -> Model Providers -> API-Key'"
+
+// Ask's citation weights, the fork's async_ask insert_citations call
+// (dialog_service.py:5216-5217).
+const (
+	askCitationTokenWeight  = 0.7
+	askCitationVectorWeight = 0.3
+)
+
 // AskService performs retrieval-augmented Q&A with streaming output.
-// Embedder may be nil; if nil, citation insertion is skipped.
 type AskService struct {
-	retriever       Retriever
-	embedder        Embedder
-	tokenBudget     int
-	minStreamTokens int
+	retriever Retriever
+	// resolveEmbedding binds the datasets' embedding model before retrieval;
+	// nil skips citation insertion.
+	resolveEmbedding AskEmbeddingResolver
+	tokenBudget      int
+	minStreamTokens  int
+	// scorer and docEngine score citations and read chunk vectors; nil is the
+	// process-wide query builder and tokenizer, and engine.Get().
+	scorer    *citationScorer
+	docEngine engine.DocEngine
 }
 
 // NewAskService creates an AskService.
-func NewAskService(retriever Retriever, embedder Embedder, tokenBudget, minStreamTokens int) *AskService {
+func NewAskService(retriever Retriever, resolveEmbedding AskEmbeddingResolver, tokenBudget, minStreamTokens int) *AskService {
 	if tokenBudget <= 0 {
 		tokenBudget = DefaultAskTokenBudget
 	}
@@ -127,10 +143,10 @@ func NewAskService(retriever Retriever, embedder Embedder, tokenBudget, minStrea
 		minStreamTokens = DefaultAskStreamMinTokens
 	}
 	return &AskService{
-		retriever:       retriever,
-		embedder:        embedder,
-		tokenBudget:     tokenBudget,
-		minStreamTokens: minStreamTokens,
+		retriever:        retriever,
+		resolveEmbedding: resolveEmbedding,
+		tokenBudget:      tokenBudget,
+		minStreamTokens:  minStreamTokens,
 	}
 }
 
@@ -152,6 +168,17 @@ func (s *AskService) StreamWithOptions(ctx context.Context, llm StreamingLLM, qu
 }
 
 func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string, datasetIDs []string, opts AskStreamOptions, out chan<- AskDelta) {
+	// Phase 0: the datasets' embedding binding, refused before anything
+	// streams (fork async_ask, dialog_service.py:5104-5128).
+	var embedding *AskEmbedding
+	if s.resolveEmbedding != nil {
+		var err error
+		if embedding, err = s.resolveEmbedding(ctx, datasetIDs); err != nil {
+			s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: err.Error()}, ctx)
+			return
+		}
+	}
+
 	// Phase 1: Retrieval.
 	topK := DefaultAskTopK
 	if opts.TopK != nil {
@@ -196,7 +223,7 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 	result, err := s.retriever.RetrievalTest(ctx, req)
 	if err != nil {
 		common.Warn("AskService retrieval failed", zap.Error(err))
-		text := "retrieval failed"
+		text := errAskRetrievalFailed.Error()
 		// A fork retrieval's refusal or failure carries its message verbatim.
 		var forkErr *forkretrieval.Error
 		if errors.Is(err, dao.ErrForkRetrieval) || errors.Is(err, dao.ErrForkMixedRetrieval) || errors.As(err, &forkErr) {
@@ -205,15 +232,27 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: text}, ctx)
 		return
 	}
-	if result == nil || len(result.Chunks) == 0 {
+	var raw []map[string]interface{}
+	if result != nil {
+		for _, ck := range result.Chunks {
+			if ck != nil {
+				raw = append(raw, ck)
+			}
+		}
+	}
+	if len(raw) == 0 {
 		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: "Sorry, no relevant information provided."}, ctx)
 		return
 	}
 
-	chunks := NewSourcedChunks(result.Chunks)
+	// raw and chunks come from one nil-free slice, so position k is the same
+	// chunk in both.
+	chunks := NewSourcedChunks(raw)
 
-	// Phase 2: Build system prompt.
-	knowledge := KbPrompt(chunks, s.tokenBudget)
+	// Phase 2: Build system prompt. Only the chunks the prompt keeps are
+	// citable and referenced (the fork's prompt_chunks).
+	knowledge, kept := KbPrompt(chunks, s.tokenBudget)
+	keptRaw, keptChunks := raw[:kept], chunks[:kept]
 	prompt, err := (prompts.EmbeddedPromptLoader{}).Load("ask_summary")
 	if err != nil {
 		common.Warn("AskService failed to load prompt", zap.Error(err))
@@ -280,66 +319,95 @@ func (s *AskService) run(ctx context.Context, llm StreamingLLM, question string,
 		s.sendOrCancel(out, AskDelta{Kind: AskDeltaError, Value: "LLM call failed"}, ctx)
 		return
 	}
-	chunkRefs := ChunksFormat(chunks)
-
-	// Attempt citation insertion if embedder is available.
-	chunkVectors := ExtractChunkVectors(result.Chunks)
-	if len(chunkVectors) > 0 && s.embedder != nil {
-		if decorated, cited := InsertCitations(ctx, visible, chunks, s.embedder, chunkVectors); len(cited) > 0 {
-			visible = decorated
-		}
+	// The fork's decorate_answer (dialog_service.py:5209-5235): citations over
+	// the kept chunks, the rebuilt text adopted as it comes back, doc_aggs
+	// narrowed to the cited documents, then the API-key hint.
+	var cited []int
+	if embedding != nil {
+		visible, cited = s.insertCitations(ctx, embedding, datasetIDs, visible, keptRaw)
 	}
-
 	refs := map[string]interface{}{
-		"chunks":   chunkRefs,
-		"doc_aggs": result.DocAggs,
+		"chunks":   ChunksFormat(keptChunks),
+		"doc_aggs": citedDocAggs(result.DocAggs, keptChunks, cited),
+	}
+	lower := strings.ToLower(visible)
+	if strings.Contains(lower, "invalid key") || strings.Contains(lower, "invalid api") {
+		visible += apiKeyHint
 	}
 	s.sendOrCancel(out, AskDelta{Kind: AskDeltaFinal, Value: visible, Refs: refs}, ctx)
+}
+
+// insertCitations scores answer against the kept chunks (fork insert_citations
+// at 0.7 token / 0.3 vector). The model is loaded, and the chunk vectors
+// hydrated, only when a kept chunk carries a vector: retrieval gives
+// fork-profile chunks none, and then the score is the token term alone (as the
+// fork's, whose retrieval ships empty vectors).
+func (s *AskService) insertCitations(ctx context.Context, embedding *AskEmbedding, datasetIDs []string, answer string, kept []map[string]interface{}) (string, []int) {
+	var embedder Embedder
+	for _, ck := range kept {
+		if len(chunkVector(ck)) > 0 {
+			embedder = s.hydrateChunkVectors(ctx, embedding, datasetIDs, kept)
+			break
+		}
+	}
+	texts := make([]string, len(kept))
+	vectors := make([][]float64, len(kept))
+	for i, ck := range kept {
+		texts[i] = citationTextForChunk(ck)
+		vectors[i] = chunkVector(ck)
+	}
+	return InsertCitations(ctx, scorerOrProcess(s.scorer), answer, texts, embedder, vectors, askCitationTokenWeight, askCitationVectorWeight)
+}
+
+// hydrateChunkVectors loads the embedding model and fills the kept chunks'
+// vectors from the engine (fork _hydrate_chunk_vectors). The vector field's
+// dimension is the model's, measured with one probe encode: a chunk's own
+// vector may be a placeholder of another width. Returns nil, and the citations
+// score on tokens alone, when the model cannot be loaded or encode.
+func (s *AskService) hydrateChunkVectors(ctx context.Context, embedding *AskEmbedding, datasetIDs []string, kept []map[string]interface{}) Embedder {
+	embedder, err := embedding.Load(ctx)
+	if err != nil {
+		common.Warn("Ask citations: embedding model unavailable; scoring on tokens only", zap.Error(err))
+		return nil
+	}
+	probe, err := embedder.Encode(ctx, []string{"x"})
+	if err != nil || len(probe) == 0 || len(probe[0]) == 0 {
+		common.Warn("Ask citations: embedding probe failed; scoring on tokens only", zap.Error(err))
+		return nil
+	}
+	// HydrateChunkVectors logs its own failure; the citations then score the
+	// vectors the chunks already carry.
+	_, _ = HydrateChunkVectors(ctx, map[string]interface{}{"chunks": kept}, embedding.TenantIDs, datasetIDs, len(probe[0]), s.docEngine)
+	return embedder
+}
+
+// citedDocAggs is the fork's recall_docs: the aggregations of the cited
+// chunks' documents, or all of them when that leaves none.
+func citedDocAggs(aggs []map[string]interface{}, kept []SourcedChunk, cited []int) []map[string]interface{} {
+	docs := make(map[string]struct{}, len(cited))
+	for _, ci := range cited {
+		if ci >= 0 && ci < len(kept) {
+			docs[kept[ci].DocID] = struct{}{}
+		}
+	}
+	var out []map[string]interface{}
+	for _, agg := range aggs {
+		if id, ok := agg["doc_id"].(string); ok {
+			if _, hit := docs[id]; hit {
+				out = append(out, agg)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return aggs
+	}
+	return out
 }
 
 func (s *AskService) sendOrCancel(out chan<- AskDelta, d AskDelta, ctx context.Context) {
 	select {
 	case out <- d:
 	case <-ctx.Done():
-	}
-}
-
-// ExtractChunkVectors extracts float64 vectors from retrieval result chunks.
-// Returns nil for chunks that have no, empty, or all-zero vectors.
-func ExtractChunkVectors(chunks []map[string]interface{}) [][]float64 {
-	if len(chunks) == 0 {
-		return nil
-	}
-	out := make([][]float64, 0, len(chunks))
-	for _, ck := range chunks {
-		v := toFloat64Slice(ck["vector"])
-		if len(v) == 0 || common.IsZeroVector(v) {
-			out = append(out, nil)
-		} else {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-func toFloat64Slice(v interface{}) []float64 {
-	switch val := v.(type) {
-	case []float64:
-		out := make([]float64, len(val))
-		copy(out, val)
-		return out
-	case []interface{}:
-		out := make([]float64, len(val))
-		for i, x := range val {
-			if f, ok := x.(float64); ok {
-				out[i] = f
-			} else {
-				return nil
-			}
-		}
-		return out
-	default:
-		return nil
 	}
 }
 
