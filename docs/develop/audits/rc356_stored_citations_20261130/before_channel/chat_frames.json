@@ -1,0 +1,127 @@
+[
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796069573.1793435,
+   "final": false,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1",
+   "start_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Recall the migration notes.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796069573.1793766,
+   "final": false,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796069573.17939,
+   "final": false,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1",
+   "end_to_think": true
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "Lantern tortoises migrate across the Velmora salt flats every autumn ",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796069573.1794724,
+   "final": false,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "in long single-file columns.",
+   "audio_binary": null,
+   "prompt": "",
+   "created_at": 1796069573.1796024,
+   "final": false,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1"
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": {
+   "answer": "<think>Recall the migration notes.</think>\n\nLantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns. [ID:0]",
+   "reference": {
+    "chunks": [
+     {
+      "content": "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.\nThe copper bell of the Ostrava observatory was recast in 1872 after a lightning strike split its rim.\nGlassblowers in the river town of Kesh cool their finished bowls slowly in banks of warm volcanic sand.\n",
+      "dataset_id": "9db471daafe8484a987029a0ecb38017",
+      "doc_type": "text",
+      "document_id": "8785a19e27c84065a15b09fd39e7653b",
+      "document_metadata": null,
+      "document_name": "rc356-9b621deb.txt",
+      "id": "a6884dbb9d4bc377",
+      "image_id": "",
+      "positions": [],
+      "row_id": null,
+      "similarity": 0.6860189550619344,
+      "term_similarity": 0.7081975329456206,
+      "url": null,
+      "vector_similarity": 0.63426894
+     }
+    ],
+    "doc_aggs": [
+     {
+      "count": 1,
+      "doc_id": "8785a19e27c84065a15b09fd39e7653b",
+      "doc_name": "rc356-9b621deb.txt"
+     }
+    ],
+    "total": 1
+   },
+   "audio_binary": null,
+   "prompt": "You are a test assistant.   \n------  \n  \nID: 0  \n├── Title: rc356-9b621deb.txt  \n└── Content:  \nLantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns.  \nThe copper bell of the Ostrava observatory was recast in 1872 after a lightning strike split its rim.  \nGlassblowers in the river town of Kesh cool their finished bowls slowly in banks of warm volcanic sand.  \n  \n  \n### Query:  \nWhere do lantern tortoises migrate every autumn?  \n## Time elapsed:  \n  - Total: 224.8ms  \n  - Check LLM: 1.8ms  \n  - Check Langfuse tracer: 0.0ms  \n  - Bind models: 3.5ms  \n  - Query refinement(LLM): 0.0ms  \n  - Retrieval: 130.6ms  \n  - Generate answer: 1.2ms  \n  - Other: 87.8ms  \n  \n  \n  - Generated tokens(approximately): 27  \n  - Token speed: 120/s",
+   "created_at": 1796069573,
+   "final": true,
+   "id": "674fc1431f644e54900bf0ff818fab4a",
+   "session_id": "a37b307edb6a430ab039f423b1058849",
+   "chat_id": "58b2c54ec3a04c06b957bb9f654782b1",
+   "usage": {
+    "prompt_tokens": 111,
+    "completion_tokens": 27,
+    "total_tokens": 138
+   },
+   "elapsed_ms": 224.799555
+  }
+ },
+ {
+  "code": 0,
+  "message": "success",
+  "data": true
+ }
+]

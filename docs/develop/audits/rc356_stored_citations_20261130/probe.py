@@ -5,7 +5,10 @@ One upstream-kind throwaway dataset (one small txt, real parse + encode), one th
 streamed turn whose stub reply quotes a sentence of the only chunk (so the final carries an inserted [ID:n] marker the
 stream text lacks). Then the session is reloaded and the stored assistant content is compared with the final answer.
 Throwaways (chat, dataset) are deleted. Uses the tcm-copy API token (never printed).
-Usage: probe.py <out-dir>
+Usage: probe.py <out-dir> [plain|think|channel]
+  plain   stub reply = the sentence
+  think   stub reply = <think>T</think> + sentence (inline tags)
+  channel the same reply with reasoning_channel (T sent as reasoning_content)
 """
 import json, re, subprocess, sys, time, uuid
 import urllib.error, urllib.request
@@ -16,6 +19,7 @@ TOKEN = Path("/home/jo/rf/config_go/secrets/identity/tcm-copy-api-token").read_t
 STUB_LLM = "lab-chat-stub@chat-stub@OpenAI-API-Compatible"
 EMBED = "jinaai/jina-embeddings-v4@default@HuggingFace"
 out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
+MODE = sys.argv[2] if len(sys.argv) > 2 else "plain"
 tag = "rc356-" + uuid.uuid4().hex[:8]
 log, fails = [], [0]
 SENTENCE = "Lantern tortoises migrate across the Velmora salt flats every autumn in long single-file columns."
@@ -99,7 +103,11 @@ try:
             chat = (res.get("data") or {}).get("id")
             check("chat created", bool(chat), f"{res.get('code')} {res.get('message', '')}")
     if chat:
-        r = stub("begin", f"{tag}-chat", json.dumps({"mode": "script", "default": SENTENCE}))
+        spec = {"mode": "script", "default": SENTENCE if MODE == "plain" else "<think>Recall the migration notes.</think>" + SENTENCE}
+        if MODE == "channel":
+            spec["reasoning_channel"] = True
+        say(f"mode {MODE} stub {json.dumps(spec)}")
+        r = stub("begin", f"{tag}-chat", json.dumps(spec))
         check("stub begun", r.returncode == 0, r.stderr.strip()[:200])
         try:
             _, _, text = call("POST", "/chat/completions", {"chat_id": chat, "question": QUESTION, "stream": True})

@@ -1,0 +1,15 @@
+PASS dataset created 0
+PASS doc uploaded 0
+PASS parse started 0
+PASS parse done run COMPLETED chunks 1
+PASS chat created 0 success
+PASS stub begun 
+PASS final carries [ID:n] 
+PASS stream text lacks [ID:n] (precondition) 
+PASS session id seen a37b307edb6a430ab039f423b1058849
+FAIL stored content carries [ID:n] 
+FAIL stored content equals the final answer 
+PASS throwaway chat deleted 0
+PASS throwaway dataset deleted 0
+FAILS 2
+FAILS 2
