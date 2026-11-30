@@ -4928,6 +4928,14 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
       `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` (sha256 `07557b45…2de97f`, checked by the
       lab 2026-11-29): generation 0 `ragflow_{t}_{kb}_vision`, N ≥ 1 `ragflow_{t}_{kb}_g{N}_vision` (0..2147483647,
       no leading zero), legacy `ragflow_{t}_vision` owned by no dataset; open: non-hex id and empty `kb_id` refusal.
+    - Prod step 4 (relayed by prod 2026-11-30; fork branch `rc267-step4`, commit `6a21c9db9`, **not deployed**; record
+      `audits/prodbug_round4_20261025/rc267_step4_impl_ledger_20261130.md` on that branch): per-dataset vision
+      collection generations (invariant 291). Golden v2: `rules.open` empty; decided (1) the encoder does not check
+      the id shape, the parser is strict (32-character lowercase hex); (2) an empty `kb_id` is refused with and
+      without a generation (new rows R4-empty-kb-without-generation, R5-empty-kb-with-generation), only an absent
+      (null) `kb_id` gives the legacy name; encode and encode_refused rows asserted against the fork producer. Lab:
+      vendor v2 and bind R4/R5 in Go (pending; RC-267 step 4 of "Waiting on others" is now unblocked). Closes in
+      prod with the same deploy: RC-338 and RC-339 (prod C-2/C-3) and RC-342 (C-7). New candidates RC-357, RC-358.
       Lab: not vendored yet. No lab consumer until prod step 4 gives `vision_index_name` a generation; the lab
       vendors the golden and pins the Go name code against it with that step (cross-boundary golden).
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
@@ -5424,6 +5432,9 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (invariant 170, the 2026-07-02 DONE-with-partial-index incident).
   - Production status: open, candidate; prod notes RC-267's strict dataset read at queue time closes it for the
     generation design. Lab: not checked.
+  - Prod 2026-11-30: closed by RC-267 step 4 (fork branch `rc267-step4`, `6a21c9db9`, not deployed; T1 one strict read
+    gives stamp and reuse gate). RC-338 and RC-339 (prod C-2/C-3, whole-row `run` write-backs) are closed by the same
+    commit per prod; status changes to FIXED with the prod deploy.
 - **RC-343..RC-345 (lab Go and vendored, pre-existing, Low, candidates found by the lab RC-329/RC-285 unit,
   2026-11-28; record `audits/rc329_rc285_space_20261128/`). Production status: RC-343 and RC-345 not applicable (Go
   upstream code); RC-344 reaches the fork (below).**
@@ -5555,6 +5566,19 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     (`internal/service/chat_session.go:1401-1405`); the fork replaces the stored turn with the final answer when it is
     non-empty (`conversation_service.py:213-217`), which carries the inserted citations.
   - Production status: not applicable. Lab: open, candidate; unverified at runtime (reload a lab turn with citations).
+- **RC-357 (fork, pre-existing, Medium, candidate: a rename retry can leave an in-place vision quantization applied
+  while the dataset row keeps the old value; found by prod's RC-267 step-4 sol r2 review, R2-5, relayed
+  2026-11-30):**
+  - Where: `FileService.update_dataset_and_rename_folders` carries a deadlock-retry decorator that re-runs the whole
+    body, including the vision decision; when the retries run out, a Qdrant in-place quantization update already
+    applied stays applied while the MySQL row keeps the old setting (Qdrant and MySQL fail apart).
+  - Production status: open, candidate (record `rc267_step4_impl_ledger_20261130.md` on fork branch `rc267-step4`).
+    Lab: not checked (the lab settings route runs under the tenant index lock; the Go rename path not analysed).
+- **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
+  found by prod's RC-267 step-4 review, relayed 2026-11-30):**
+  - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
+  - Production status: fixed by RC-267 step 4 (now reported; F-E / R2-1 in the step-4 ledger), branch `rc267-step4`
+    `6a21c9db9`, not deployed. Lab: not checked.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

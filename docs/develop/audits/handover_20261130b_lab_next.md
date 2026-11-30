@@ -22,7 +22,10 @@ session is the only writer of the production bug register.
 3. RC-356: reload a lab turn with citations and compare the stored content with the final.
 4. RC-350 residual: M6b / M8f need an agentic end-to-end turn (fork chat with the agentic route); one runtime check
    of the agentic final's think form when a reasoning model is available in the lab.
-5. Items 2-6 of `handover_20261129b_lab_next.md` "Next" carry over unchanged (lab harness hygiene, RC-347, RC-351,
+5. RC-267 step 4 (unblocked 2026-11-30): vendor golden v2 from fork `6a21c9db9` (branch `rc267-step4`, not yet
+   deployed in prod: confirm the golden's sha256 against prod's final commit before vendoring) and bind rows R4/R5
+   (empty `kb_id` refused with and without a generation) in the Go name code. Register: RC-267 entry, RC-357, RC-358.
+6. Items 2-6 of `handover_20261129b_lab_next.md` "Next" carry over unchanged (lab harness hygiene, RC-347, RC-351,
    vendor update, RC-277 residual).
 
 Waiting on others: unchanged from `handover_20261129b_lab_next.md`.
