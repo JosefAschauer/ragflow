@@ -200,8 +200,10 @@ func TestAskCitesTheQuotedChunk(t *testing.T) {
 		Chunks:  []map[string]interface{}{askChunk("c-sleep", "d-sleep", sleepCalm), askChunk("c-cold", "d-cold", coldWinds)},
 		DocAggs: askAggs("d-sleep", "d-cold"),
 	}}
-	binding := &askBinding{}
-	final := askFinal(t, NewAskService(ret, binding.resolve, 0, 0), coldWinds)
+	binding := &askBinding{emb: &fakeEmbedder{vec: []float64{1, 0}}}
+	svc := NewAskService(ret, binding.resolve, 0, 0)
+	svc.docEngine = &vectorFetchEngine{engineType: string(engine.EngineElasticsearch)}
+	final := askFinal(t, svc, coldWinds)
 	if final.Value != coldWinds+" [ID:1]" {
 		t.Fatalf("final = %q, want the quoted chunk cited", final.Value)
 	}

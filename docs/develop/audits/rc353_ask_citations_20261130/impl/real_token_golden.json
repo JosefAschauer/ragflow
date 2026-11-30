@@ -1,0 +1,28 @@
+[
+ {
+  "answer": "Cold winds bring a fever and a stiff neck in early spring. Sound sleep needs a calm mind.",
+  "chunks": [
+   "Sound sleep depends on a calm mind and a regular evening routine.",
+   "Cold winds bring a fever and a stiff neck in early spring.",
+   "Rivers flood the valley when the snow melts in the mountains."
+  ],
+  "want": "Cold winds bring a fever and a stiff neck in early spring [ID:1]. Sound sleep needs a calm mind. [ID:0]",
+  "cited": [
+   0,
+   1
+  ]
+ },
+ {
+  "answer": "春天的寒风会带来发热和颈部僵硬。安稳的睡眠需要平静的心。",
+  "chunks": [
+   "安稳的睡眠取决于平静的心和规律的作息。",
+   "春天的寒风会带来发热和颈部僵硬。",
+   "山上的雪融化时河水会淹没山谷。"
+  ],
+  "want": "春天的寒风会带来发热和颈部僵硬 [ID:1]。安稳的睡眠需要平静的心 [ID:0]。",
+  "cited": [
+   0,
+   1
+  ]
+ }
+]

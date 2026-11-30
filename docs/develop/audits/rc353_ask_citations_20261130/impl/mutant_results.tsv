@@ -1,0 +1,57 @@
+M1	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/|_a_|_b_|_|_c_|_d_|_Table_done. TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Hello_world._This_is_a_test. TestSplitAnswerMatchesFork/In_his_life,_a_plague_struck_the_town,_and_he_wrote_3.5_books_about_it. TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=
+M2	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=_2._```_After_the_block. ]	panic=0	pass=10
+M3	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/مرحبا_بالعالم،_هذا_اختبار._نعم۔_لا؟_حسنا TestSplitAnswerMatchesFork/你好世界。这是一个测试。 ]	panic=0	pass=10
+M4	KILLED	rc=1	fail=[TestAskAdoptsTheRebuiltText TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code TestSplitAnswerMatchesFork/Intro_text_here._```python_x_=_1._y_=_2._```_After_the_block. ]	panic=0	pass=10
+M5	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/Before_fence._```unterminated_code._still_code ]	panic=0	pass=11
+M6	KILLED	rc=1	fail=[TestSplitAnswerMatchesFork TestSplitAnswerMatchesFork/مرحبا_بالعالم،_هذا_اختبار._نعم۔_لا؟_حسنا TestSplitAnswerMatchesFork/你好世界。这是一个测试。 ]	panic=0	pass=10
+M7	KILLED	rc=1	fail=[TestApplyCitationsCitesEachChunkOnce ]	panic=0	pass=0
+M8	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk TestInsertCitationsCitesOnTokensWithoutVectors ]	panic=0	pass=0
+M9	KILLED	rc=1	fail=[TestInsertCitationsWeightsPickTheWinner ]	panic=0	pass=0
+M11	KILLED	rc=1	fail=[TestInsertCitationsEncodeFailureScoresTokens ]	panic=0	pass=0
+M12	KILLED	rc=1	fail=[TestInsertCitationsEncodeFailureScoresTokens ]	panic=1	pass=0
+M13	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
+M14	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
+M15	KILLED	rc=1	fail=[TestInsertCitationsScoringUnavailable ]	panic=0	pass=0
+M16	KILLED	rc=1	fail=[TestInsertCitationsNothingToScore ]	panic=0	pass=0
+M17	KILLED	rc=1	fail=[TestInsertCitationsNothingToScore ]	panic=0	pass=0
+M10	KILLED	rc=1	fail=[TestInsertCitationsDimensionMismatchScoresZero ]	panic=0	pass=0
+M18	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
+M19	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
+M20	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
+M21	KILLED	rc=1	fail=[TestStripMarkupMatchesFork ]	panic=0	pass=0
+M22	KILLED	rc=1	fail=[TestCitationTextForChunkMatchesFork ]	panic=0	pass=0
+M23	KILLED	rc=1	fail=[TestCitationTextForChunkMatchesFork ]	panic=0	pass=0
+M24	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/request_order_decides ]	panic=0	pass=7
+M25	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/one_tenant_model_id_wins_over_differing_names ]	panic=0	pass=7
+M26	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/two_tenant_model_ids,_same_base_model ]	panic=0	pass=7
+M27	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/no_dataset_selected TestBindAskEmbedding/selected_datasets_do_not_exist ]	panic=0	pass=6
+M28	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/nothing_set ]	panic=0	pass=7
+M29	KILLED	rc=1	fail=[TestBindAskEmbedding TestBindAskEmbedding/no_tenant_model_id,_two_names ]	panic=0	pass=7
+M30	KILLED	rc=1	fail=[TestAskRefusesTheBindingBeforeRetrieval TestSearchBotAskRefusesMixedEmbeddingModels ]	panic=0	pass=0
+M31	KILLED	rc=1	fail=[TestAskRefusesTheBindingBeforeRetrieval TestSearchBotAskRefusesMixedEmbeddingModels ]	panic=0	pass=0
+M32	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks ]	panic=0	pass=0
+M33	KILLED	rc=1	fail=[]	panic=0	pass=0
+M34	KILLED	rc=1	fail=[TestAskNilChunkKeepsPositions ]	panic=0	pass=0
+M35	KILLED	rc=1	fail=[TestAskAdoptsTheRebuiltText ]	panic=0	pass=0
+M36	KILLED	rc=1	fail=[]	panic=0	pass=0
+M37	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks TestCitedDocAggs ]	panic=0	pass=0
+M38	KILLED	rc=1	fail=[TestAskAppendsTheAPIKeyHint ]	panic=0	pass=0
+M39	KILLED	rc=1	fail=[]	panic=0	pass=0
+M40	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
+M41	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
+M42	KILLED	rc=1	fail=[TestAskHydratesWhenAChunkCarriesAVector ]	panic=0	pass=0
+M43	KILLED	rc=1	fail=[TestAskModelFailureScoresTokens ]	panic=0	pass=0
+M44	KILLED	rc=1	fail=[TestAskScoresAtTheForkWeights ]	panic=0	pass=0
+M45	KILLED	rc=1	fail=[TestChatCitesWithoutChunkVectors ]	panic=0	pass=0
+M46	KILLED	rc=1	fail=[TestChatVectorReadNamesTheDatasets ]	panic=0	pass=0
+M47	KILLED	rc=1	fail=[TestChatCitationWeightsFollowTheChat ]	panic=0	pass=0
+M48	KILLED	rc=1	fail=[TestChatKeepsTheAnswerWhenNothingIsCited ]	panic=0	pass=0
+M49	KILLED	rc=1	fail=[TestHydrateChunkVectorsEngineSkip ]	panic=0	pass=0
+M50	KILLED	rc=1	fail=[TestHydrateChunkVectorsEngineSkip ]	panic=0	pass=0
+M51	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk TestKbPrompt_AllFit TestKbPrompt_TokenLimit ]	panic=0	pass=1
+M33	KILLED	rc=1	fail=[TestAskCitesOnlyKeptChunks ]	panic=0	pass=0
+M36	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=0	pass=0
+M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=1	pass=0
+M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=1	pass=0
+M53	KILLED	rc=1	fail=[TestAskWithoutResolverInsertsNoMarkers ]	panic=0	pass=0
+M39	KILLED	rc=1	fail=[TestAskCitesTheQuotedChunk ]	panic=0	pass=0
