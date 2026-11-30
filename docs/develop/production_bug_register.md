@@ -5541,14 +5541,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Production status: not applicable (fork routes by markers). Lab: open, candidate; confirmed at runtime
     2026-11-30 (`audits/rc350_deploy_20261130/smoke/openai_stream_frames.json`: the joined content deltas carry
     `<think>…</think>`, `reasoning_content` empty in every chunk).
-- **RC-353 (lab Go, pre-existing, Medium, candidate: the Ask / search final never gets citations; found 2026-11-30 by
+- **RC-353 (lab Go, pre-existing, Medium, confirmed: the Ask / search final never gets citations; found 2026-11-30 by
   the RC-350 enumeration sol r1 review, E1):**
   - Where: `internal/server/api/server.go:323` builds `NewAskService(chunkService, nil, 0, 0)` with a nil embedder and
     nothing sets it later, so `AskService.run` skips `InsertCitations` (`ask_service.go:281-286`); the fork's
     `async_ask` `decorate_answer` inserts citations (`dialog_service.py:5217-5223`). Consumers: `handler/search.go:408`,
     `handler/searchbot.go:333`.
-  - Production status: not applicable (fork inserts them). Lab: open, candidate; unverified at runtime (check a lab
-    Ask answer for `[ID:n]` markers first).
+  - Confirmed at runtime 2026-11-30 (`audits/rc353_ask_citations_20261130/`, `out/probe.log`, `baseline_c9522190/`):
+    an Ask whose stub answer quotes a kept chunk verbatim has no `[ID:n]`, on TCM (fork-profile) and on an
+    upstream-kind throwaway dataset; `doc_aggs` lists every retrieved doc (fork: cited docs only).
+  - Wiring the embedder alone is not enough (design r3, two sol rounds): the Go citation core scored cosine-only
+    (the fork scores `hybrid_similarity`, 0.7 token / 0.3 vector for Ask), its sentence splitter differed from the
+    fork's (ASCII `,`/`.` in place of U+060C/U+06D4, unanchored fix-up, byte length; CJK markers landed mid-word),
+    there was no `strip_markup` port for the citation text, and Ask cited against all retrieved chunks rather than
+    the prompt-kept ones. Fix: design r3 units U1 (citation core) + U2 (Ask) + U3 (chat call site, RC-360).
+  - Production status: not applicable (fork inserts them; see RC-359 for what the fork actually scores). Lab: fix in
+    progress (branch `lab/rc353-ask-citations`).
 - **RC-354 (lab Go, pre-existing, Low, candidate: the Go tool stream sends no tool-progress notices and drops the
   last call's answer at the round limit; found 2026-11-30 by the RC-350 design sol r2 review):**
   - Where: the `AsyncChat` tool stream path (`internal/service/chat_pipeline.go`, `ChatStreamlyWithTools` callback)
@@ -5579,6 +5587,62 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
   - Production status: fixed by RC-267 step 4 (now reported; F-E / R2-1 in the step-4 ledger), branch `rc267-step4`
     `6a21c9db9`, not deployed. Lab: not checked.
+- **RC-359 (fork, pre-existing, Medium, candidate: citation vector hydration never runs, so chat and Ask citations
+  score on the token term only; found 2026-11-30 by the RC-353 design sol r2 review, N1, verified in fork source):**
+  - Where: `rag/nlp/search.py` `search()` sets `retrieval_vector_field = None` (`:1716`) and passes it on unchanged
+    (`:1848`); ranked chunks take that column (`:392`, `:1165` → `_build_ranked_chunk`, `:348-362`), so every chunk
+    carries `vector: []`. `_hydrate_chunk_vectors` (`api/db/services/dialog_service.py:276-316`) derives its dim from
+    the chunks, finds 0 and returns before fetching. `insert_citations` then zero-fills every chunk vector
+    (`search.py:1902-1911`) and `hybrid_similarity` falls back to the raw token similarity (`query.py:179-180`). Both
+    chat (`dialog_service.py:3684-3692`) and Ask (`:5220-5223`) are affected; the code comments say hydration exists
+    because retrieval stopped shipping vectors.
+  - Fix direction: give `_hydrate_chunk_vectors` the embedding dim (from `embd_mdl` or the query vector) instead of
+    reading it from the chunks. This moves which citations appear in prod (token term → 0.7/0.3 or vsw blend), so it
+    needs an operator decision and an A/B on gold questions. Production status: open, candidate. Lab: fork-profile
+    datasets mirror prod (token term only); upstream-kind datasets hydrate and blend (RC-353 design r3).
+- **RC-360 (lab Go, pre-existing, Medium, candidate: Go chat citations scored cosine-only, hydration was dead on the lab
+  engine, and no chunk vector meant no citations at all; found 2026-11-30 by the RC-353 design sol r1 review, F1/F9):**
+  - Where: `internal/service/chat_pipeline.go` `decorateAnswer`: `InsertCitations` was cosine-only (fork:
+    `tkweight = 1 - vsw`, `vtweight = vsw`, `dialog_service.py:3688-3689`); `HydrateChunkVectors` got `nil` kbIDs
+    (`:3117`), which the lab router refuses (`engine/fork_qdrant_router.go:257-263`); the `dim > 0` gate
+    (`:3128-3141`) skipped citations when no chunk carried a vector (the fork zero-fills and still scores tokens).
+    Runtime: an upstream-kind stub chat turn quoting a kept chunk verbatim had no marker
+    (`audits/rc353_ask_citations_20261130/baseline_c9522190/`).
+  - Production status: not applicable. Lab: fix in progress (RC-353 U3); fork-profile chats are refused before this
+    pipeline, so only upstream-kind datasets and non-lab engines are reached.
+- **RC-361 (fork + lab Go, pre-existing, Low, candidate: the hybrid similarity's zero-vector fallback condition
+  differs; found 2026-11-30 by the RC-353 design sol r1 review, F5):**
+  - Where: the fork returns the token similarity alone when the cosine similarities SUM to 0 (`rag/nlp/query.py:179`);
+    Go `nlp.HybridSimilarity` when every one is 0 (`internal/service/nlp/reranker.go:285-297`). They differ only when
+    cosines cancel (negative similarities). Reaches Go retrieval reranking (`RerankStandard`) and citations.
+  - Production status: n/a (the fork is the reference). Lab: open, candidate.
+- **RC-362 (lab Go, pre-existing, Medium, candidate: Go `KbPrompt` is a budget prefix, not the fork's `kb_prompt`;
+  found 2026-11-30 by the RC-353 design sol r1 review, F7):**
+  - Where: the fork's `kb_prompt` (`rag/prompts/generator.py:677-740`) drops navigation chunks, dedupes, caps two
+    chunks per document and trims oversized chunks; Go `KbPrompt` (`internal/service/kb_prompt.go:69-88`) keeps a
+    budget prefix. The chunks the model reads, can cite and gets back as reference differ from the fork's (Ask; check
+    the chat path's equivalent). The Ask budget also differs (`DefaultAskTokenBudget` vs `derive_prompt_budget`).
+  - Production status: n/a. Lab: open, candidate.
+- **RC-363 (lab Go, pre-existing, Low, candidate: RetrievalTest binds the embedding model by base name only; found
+  2026-11-30 by the RC-353 design sol r2 review, N3):**
+  - Where: `internal/service/chunk/chunk.go:231-239` resolves the datasets' embedding model from `embd_id` names; the
+    fork resolves `tenant_embd_id` first (`_resolve_shared_kb_model_config`, `dialog_service.py:604-617`). On datasets
+    that mix a tenant model id and a legacy name, retrieval and Ask citations (RC-353 resolver) can bind different
+    models; the result is a dim mismatch and token-only citations, not a wrong answer.
+  - Production status: n/a. Lab: open, candidate.
+- **RC-364 (lab Go, pre-existing, Low, candidate: Go chat keeps the citation-rebuilt text only when something was
+  cited; found 2026-11-30 by the RC-353 design sol r2 review, N5):**
+  - Where: the fork returns `insert_citations`' rebuilt text unconditionally (e.g. a `\n` after a fenced block,
+    `rag/nlp/search.py:1867-1880,1930`); Go chat adopts it only when `len(cited) > 0`
+    (`internal/service/chat_pipeline.go:3137-3139`). Ask adopts it unconditionally under RC-353.
+  - Production status: n/a. Lab: open, candidate.
+- **RC-365 (lab Go, pre-existing, Low, candidate: the RetrievalTest vector hydrator never hydrates, and promoted
+  parents carry a 1024-wide zero vector; found 2026-11-30 by the RC-353 design sol r2 review, N8):**
+  - Where: `internal/service/chunk/chunk.go:604` reads `id`, but the shaped chunks carry `chunk_id`
+    (`internal/service/nlp/retrieval.go:326`); `RetrievalByChildren` gives a parent without a child vector a fixed
+    1024 zero placeholder (`nlp/retrieval.go:1142,1222`), whatever the dataset's dim. RC-353 takes its hydration dim
+    from the embedder, not from the chunks.
+  - Production status: n/a. Lab: open, candidate.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
