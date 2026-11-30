@@ -194,6 +194,7 @@ func TestDecorateStreamFinalCitesTheBodyOnly(t *testing.T) {
 		name     string
 		raw      string
 		answer   string
+		noQuote  bool
 		wantDocs []string
 	}{
 		{
@@ -214,6 +215,15 @@ func TestDecorateStreamFinalCitesTheBodyOnly(t *testing.T) {
 			answer:   "R [ID:0] body [ID:1]",
 			wantDocs: []string{"d0", "d1"},
 		},
+		{
+			// Citations off: the body loses its markers, the think part is
+			// returned untouched, as the fork's think + answer
+			// (dialog_service.py:4171); no doc_aggs ship without citations.
+			name:    "quote off: the think part keeps its marker",
+			raw:     "<think>R [ID:0]</think>A",
+			answer:  "<think>R [ID:0]</think>\n\nA",
+			noQuote: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &ChatPipelineService{}
@@ -221,7 +231,7 @@ func TestDecorateStreamFinalCitesTheBodyOnly(t *testing.T) {
 			kbinfos := newKBInfos()
 			final := decorateStreamFinal(tc.raw, func(body string) AsyncChatResult {
 				return s.decorateAnswer(t.Context(), body, kbinfos, "system prompt", []string{"q"}, 0, timer,
-					nil, 0.0, true, nil, "", nil, "", nil, true)
+					nil, 0.0, !tc.noQuote, nil, "", nil, "", nil, true)
 			})
 			if final.Answer != tc.answer {
 				t.Fatalf("final answer = %q, want %q", final.Answer, tc.answer)
@@ -487,16 +497,33 @@ func TestAgenticFinalAnswerIsForkVisibleForm(t *testing.T) {
 // runOpenAITurn runs one OpenAI-compatible completion over the scripted model
 // with references requested and returns the stream's final_content or the
 // non-stream message content.
-func runOpenAITurn(t *testing.T, driver *scriptedChatDriver, stream bool) string {
+func runOpenAITurn(t *testing.T, driver *scriptedChatDriver, stream, withDataset bool) string {
 	t.Helper()
-	chat, _ := scriptedChatFixture(t, driver, false)
-	// A chat is readable by its owner tenant's own identity.
+	chat, _ := scriptedChatFixture(t, driver, withDataset)
+	// A chat is readable by its owner tenant's own identity, which becomes
+	// the tenant's one owner (a tenant with two owners fails every check) and
+	// holds the model provider.
+	if err := dao.DB.Model(&entity.UserTenant{}).Where("id = ?", "user-tenant-1").Update("role", "normal").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.DB.Model(&entity.TenantModelProvider{}).Where("id = ?", "provider-zhipu").Update("user_id", "tenant-1").Error; err != nil {
+		t.Fatal(err)
+	}
 	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
 	valid := string(entity.StatusValid)
 	chat.Status = &valid
 	chat.LLMSetting = entity.JSONMap{}
 	if err := dao.DB.Create(chat).Error; err != nil {
 		t.Fatal(err)
+	}
+	if withDataset {
+		// The owner tenant's own dataset, as a chat's datasets are checked
+		// for the caller.
+		if err := dao.DB.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-1").Updates(map[string]interface{}{
+			"created_by": "tenant-1", "status": valid, "permission": string(entity.TenantPermissionTeam),
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	gin.SetMode(gin.TestMode)
 	svc := &OpenAIChatService{chatSvc: NewChatService(), pipeline: NewChatPipelineService()}
@@ -551,7 +578,13 @@ func runOpenAITurn(t *testing.T, driver *scriptedChatDriver, stream bool) string
 // answer does (openai_api.py:355).
 func TestOpenAIFinalContentForms(t *testing.T) {
 	t.Run("stream final_content keeps the think block", func(t *testing.T) {
-		got := runOpenAITurn(t, &scriptedChatDriver{stream: []scriptedStep{{reason: "T"}, {answer: "A"}}}, true)
+		got := runOpenAITurn(t, &scriptedChatDriver{stream: []scriptedStep{{reason: "T"}, {answer: "A"}}}, true, false)
+		if want := "<think>T</think>\n\nA"; got != want {
+			t.Fatalf("final_content = %q, want %q", got, want)
+		}
+	})
+	t.Run("retrieval stream final_content keeps the think block", func(t *testing.T) {
+		got := runOpenAITurn(t, &scriptedChatDriver{stream: []scriptedStep{{answer: "<think>T</think>A"}}}, true, true)
 		if want := "<think>T</think>\n\nA"; got != want {
 			t.Fatalf("final_content = %q, want %q", got, want)
 		}
@@ -560,7 +593,7 @@ func TestOpenAIFinalContentForms(t *testing.T) {
 		answer := "<think>T</think>A"
 		driver := &scriptedChatDriver{}
 		driver.reply.Answer = &answer
-		if got := runOpenAITurn(t, driver, false); got != "A" {
+		if got := runOpenAITurn(t, driver, false, false); got != "A" {
 			t.Fatalf("content = %q, want %q", got, "A")
 		}
 	})
