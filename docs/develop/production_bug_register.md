@@ -5643,6 +5643,12 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     1024 zero placeholder (`nlp/retrieval.go:1142,1222`), whatever the dataset's dim. RC-353 takes its hydration dim
     from the embedder, not from the chunks.
   - Production status: n/a. Lab: open, candidate.
+- **RC-366 (lab Go, pre-existing, Low, candidate: Go's OceanBase engine family includes seekdb, the fork's
+  `DOC_ENGINE_OCEANBASE` does not; found 2026-11-30 by the RC-353 implementation):**
+  - Where: Go `engine.IsOceanBaseFamily` counts seekdb as OceanBase; the fork's `settings.DOC_ENGINE_OCEANBASE` is
+    `oceanbase` only. The RC-353 hydration skip follows the fork's three names (infinity, oceanbase, serenedb), so
+    seekdb hydrates. Other `IsOceanBaseFamily` call sites may diverge from the fork the same way (not swept).
+  - Production status: n/a. Lab: open, candidate (no lab deployment runs seekdb).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
