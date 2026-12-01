@@ -49,17 +49,14 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 | State | Count |
 |---|---|
 | DONE in the lab | 167 |
-| A | 2 |
+| A | 1 |
 | B | 9 |
 | C | 123 |
-| D | 87 |
+| D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 
 - **A:**
-  - RC-103: the 64 KiB stderr cap on a sidecar run (`forkrun/sidecar.go:55`) fails a good parse with `ErrLimit` when
-    the vendored code logs a traceback per undecodable image. It is a lab-only Go defect on admitted fork PDF/EPUB
-    ingestion, and production ingests the same document. A is an explicit exception to the precondition rule.
   - RC-157: `ListFolderByParentID` lacks `id != parent_id` (`internal/dao/file.go:380`), so
     `GET /folders|workspaces/<root>/changes` recurses without bound on a self-parented root. Production fixed it on
     2026-11-18. A is an explicit exception to the census clause: any authenticated client can reach it. The recursion
@@ -255,6 +252,8 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
   - Production-only: RC-39, RC-58, RC-110, RC-155, RC-245.
   - Not vendored: RC-56, RC-66, RC-268, RC-248, RC-317.
   - Vendored, branch guarded off in the modes: RC-63, RC-76, RC-105, RC-337.
+  - Sidecar output guard (re-triaged A → D 2026-12-01, see the entry): RC-103. `canonical.py:501-504` sends fd 1 and
+    fd 2 to `/dev/null` before any fork import.
   - Go owns the route or behaviour: RC-69, RC-99, RC-102, RC-122, RC-156, RC-235, RC-261, RC-280, RC-287, RC-289,
     RC-291, RC-316, RC-318, RC-321, RC-323, RC-324, RC-330, RC-331, RC-334, RC-338, RC-375, RC-254, RC-194, RC-196,
     RC-198.
@@ -2542,6 +2541,13 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
   overflow fails the range with `ErrLimit` even on success (`visioncanonical/caller.go:82-87`). Many undecodable images
   can therefore fail an otherwise good parse. **Solution:** log decode failures without the traceback (one line with
   the id), or route sidecar logging to a bounded handler.
+  - **Lab D 2026-12-01 (was class A in the triage pass; RC-103 design review sol r1 F1, checked by the lead):** no lab
+    reach. `canonical.py` `main` (`:497-504`) saves fd 2 as `error_fd` and points fd 1 and fd 2 at `/dev/null` before any
+    fork import, so fork logging, C-library writes and grandchildren never reach the pipe Go reads; only the
+    `canonical: <code>` line is written to `error_fd` (`:534`). Both Go command sites run this entry point
+    (`service/fork_document.go:108`, `forkeval/abstain/wire.go:124`). The sink predates the entry (`926246d92`,
+    2026-10-02); the reviewer found 0 `resource limit exceeded` lines in the lab ingestor log over 720 h. No code change.
+    Design and review: `audits/rc103_stderr_20261201/`. Re-open if a mode stops redirecting fd 2.
 - **RC-104 (P2b design review r3 R3-7, 2026-11-04; lab; pre-existing):** Go runs never write
   `document.progress_msg` (`go_migration_execution.md`, D15 entry). The fork's parse messages, including the P2b skip
   report, land only in the ingestion task log and the ingestor log, so a user sees none of them. **Solution:** write
