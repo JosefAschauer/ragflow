@@ -5667,6 +5667,22 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
     - D6 (lab): the lab settings route runs the in-place call under the tenant index lock. The Go rename path and
       `internal/service/dataset/*` are still not analysed.
     - Production status: open, design reviewed, operator decisions pending. Lab: not checked.
+    - Operator decisions 2026-12-01 (relayed by prod; ragflow_p1 `3437effca`, design record "Operator decisions"):
+      - D2: the dataset row is authoritative. The collection quantization is derived state, and C brings it to the
+        row after every committed save.
+      - D3: if C ends UNCONVERGED or UNKNOWN, the save returns a failure: the settings were saved, but the quantization
+        could not be confirmed, so save again. If the 10 s deadline passes, the save returns "saved; not confirmed
+        within 10 s, continues in the background". "Report success and only log" was rejected.
+      - D2a: `sweep_vision_generations.py` reports current-generation quantization splits and read failures in its dry
+        run. With `--apply` it runs C on them.
+      - Prod next: implementation plan, then a sol review.
+    - Both UNVERIFIED items settled by the lab probe 2026-12-01 (`audits/rc357_qdrant_probe_20261201/`; the same
+      Qdrant 1.19.0 commit as prod, single node on both):
+      - A GET right after prod's `update_collection` diff shows the new `quantization_config` and `on_disk` (60/60
+        transitions). The status is still `yellow` then: the index is rebuilt after the config is visible. Back to
+        none, `on_disk` reads false.
+      - `rescore` with `oversampling` 2.0 on an unquantized collection is accepted. It returns the same ids and scores
+        as without params, in the 2-stage and 3-stage shapes, including during the yellow window.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.

@@ -1,0 +1,32 @@
+PASS collection created (mode none, prod legacy shape) 200
+PASS points upserted 300 points
+PASS initial config is none {"dense": [null, null], "late": [null, null]}
+Q2: rescore/oversampling on an unquantized collection
+Q2 without params: http 200, 10 hits; with rescore params: http 200, 10 hits
+PASS Q2 rescore on unquantized: accepted (no error) 200
+PASS Q2 rescore on unquantized: same ids and scores as without params first [(41, 2.8658457), (34, 2.772252), (186, 2.6514754)]
+PASS Q2 3-stage shape: accepted and identical http 200/200
+Q1: GET right after PATCH returns
+  rep 0 -> int8: patch http 200 3 ms; immediate GET status yellow config {"dense": [{"scalar": {"type": "int8", "always_ram": true}}, true], "late": [{"scalar": {"type": "int8", "always_ram": true}}, true]} MATCH
+  rep 0 -> int8: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> int8: status green after 0.5s; config {"dense": [{"scalar": {"type": "int8", "always_ram": true}}, true], "late": [{"scalar": {"type": "int8", "always_ram": true}}, true]}
+  rep 0 -> binary: patch http 200 2 ms; immediate GET status yellow config {"dense": [{"binary": {"always_ram": true}}, true], "late": [{"binary": {"always_ram": true}}, true]} MATCH
+  rep 0 -> binary: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> binary: status green after 0.5s; config {"dense": [{"binary": {"always_ram": true}}, true], "late": [{"binary": {"always_ram": true}}, true]}
+  rep 0 -> none: patch http 200 2 ms; immediate GET status yellow config {"dense": [null, false], "late": [null, false]} MATCH
+  rep 0 -> none: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> none: status green after 0.5s; config {"dense": [null, false], "late": [null, false]}
+  rep 0 -> binary: patch http 200 2 ms; immediate GET status yellow config {"dense": [{"binary": {"always_ram": true}}, true], "late": [{"binary": {"always_ram": true}}, true]} MATCH
+  rep 0 -> binary: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> binary: status green after 0.5s; config {"dense": [{"binary": {"always_ram": true}}, true], "late": [{"binary": {"always_ram": true}}, true]}
+  rep 0 -> int8: patch http 200 2 ms; immediate GET status yellow config {"dense": [{"scalar": {"type": "int8", "always_ram": true}}, true], "late": [{"scalar": {"type": "int8", "always_ram": true}}, true]} MATCH
+  rep 0 -> int8: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> int8: status green after 0.5s; config {"dense": [{"scalar": {"type": "int8", "always_ram": true}}, true], "late": [{"scalar": {"type": "int8", "always_ram": true}}, true]}
+  rep 0 -> none: patch http 200 2 ms; immediate GET status yellow config {"dense": [null, false], "late": [null, false]} MATCH
+  rep 0 -> none: rescore query right after PATCH http 200, 10 hits
+  rep 0 -> none: status green after 0.5s; config {"dense": [null, false], "late": [null, false]}
+PASS Q1 immediate GET shows the new config (60/60) 
+PASS probe collection deleted 200
+PASS no rc357probe_ leftovers []
+FAILS 0
+FAILS 0
