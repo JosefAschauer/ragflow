@@ -1,0 +1,84 @@
+M	api/apps/canvas_app.py	step4 +4-4	VENDORED=parent (applies clean) | base..parent 0
+M	api/apps/restful_apis/agent_api.py	step4 +4-4	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +5-1
+M	api/apps/restful_apis/chunk_api.py	step4 +7-3	VENDORED=parent (applies clean) | base..parent 0
+M	api/apps/restful_apis/document_api.py	step4 +5-1	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +59-39
+M	api/apps/services/dataset_api_service.py	step4 +221-179	VENDORED lab_change (base 22bb64331) | base..parent +173-40
+M	api/apps/services/document_api_service.py	step4 +6-3	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +68-19
+M	api/db/db_models.py	step4 +58-0	VENDORED=parent (applies clean) | base..parent 0
+M	api/db/joint_services/memory_message_service.py	step4 +2-1	VENDORED=parent (applies clean) | base..parent 0
+M	api/db/services/document_service.py	step4 +201-27	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +117-30
+M	api/db/services/file_service.py	step4 +46-25	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +489-34
+M	api/db/services/knowledgebase_service.py	step4 +91-0	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +125-13
+M	api/db/services/storage_artifact_gc.py	step4 +8-1	VENDORED=parent (applies clean) | base..parent 0
+M	api/db/services/task_service.py	step4 +46-9	VENDORED=parent (applies clean) | base..parent 0
+M	api/db/services/vision_pipeline.py	step4 +4-4	VENDORED=parent (applies clean) | base..parent 0
+A	docs/develop/audits/prodbug_round4_20261025/rc267_step4_impl_ledger_20261130.md	step4 +100-0	NOT-VENDORED
+M	docs/develop/audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md	step4 +11-1	NOT-VENDORED
+M	docs/develop/vision_rag_phase1_audit.md	step4 +41-0	NOT-VENDORED
+M	docs/develop/vision_rag_rebase_prompt.md	step4 +54-9	NOT-VENDORED
+M	rag/nlp/search.py	step4 +20-11	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +63-29
+M	rag/svr/task_executor.py	step4 +48-4	VENDORED lab_change (base 22bb64331) | base..parent +27-6
+M	rag/svr/task_executor_refactor/artifact_enrichment.py	step4 +21-5	VENDORED=parent (applies clean) | base..parent 0
+M	rag/svr/task_executor_refactor/task_handler.py	step4 +23-2	VENDORED lab_change (base 22bb64331) | base..parent +16-4
+M	rag/utils/qdrant_conn.py	step4 +37-0	VENDORED=older base 121177aa2 (base->parent drift) | base..parent +12-0
+M	rag/utils/vision_rag.py	step4 +66-5	VENDORED lab_change (base 22bb64331) | base..parent +44-1
+M	rag/visual_graph.py	step4 +7-1	VENDORED=parent (applies clean) | base..parent 0
+M	scripts/audit_conversation_vision_references.py	step4 +4-2	NOT-VENDORED
+M	scripts/audit_vision_image_refs.py	step4 +12-2	VENDORED=parent (applies clean) | base..parent 0
+M	scripts/backfill_figure_caption_crops.py	step4 +1-1	NOT-VENDORED
+M	scripts/backfill_navigation_kind.py	step4 +8-0	NOT-VENDORED
+M	scripts/backfill_vision_frames.py	step4 +7-1	VENDORED=parent (applies clean) | base..parent 0
+M	scripts/backfill_vision_page_sizes.py	step4 +7-1	VENDORED=parent (applies clean) | base..parent 0
+M	scripts/backfill_vision_structural.py	step4 +24-4	VENDORED=parent (applies clean) | base..parent 0
+M	scripts/migrate_vision_legacy_collection.py	step4 +44-17	NOT-VENDORED
+A	scripts/rc267_add_vision_generation_columns.py	step4 +95-0	NOT-VENDORED
+M	scripts/repair_parser_config_ext.py	step4 +22-4	NOT-VENDORED
+A	scripts/sweep_vision_generations.py	step4 +106-0	NOT-VENDORED
+M	scripts/verify_vision_rebase.sh	step4 +44-8	NOT-VENDORED
+M	scripts/vidore_ladder.py	step4 +2-2	NOT-VENDORED
+M	scripts/vision_live_stack_check.py	step4 +10-2	NOT-VENDORED
+M	test/unit_test/api/apps/restful_apis/test_rerun_agent_authorization.py	step4 +1-1	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py	step4 +13-0	NOT-VENDORED
+M	test/unit_test/api/apps/services/test_dataset_api_service.py	step4 +40-7	VENDORED=older base 121177aa2 (base->parent drift) | base..parent +46-3
+M	test/unit_test/api/apps/services/test_delete_datasets.py	step4 +81-2	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +53-12
+M	test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py	step4 +3-1	VENDORED=older base 488e7379c (base->parent drift) | base..parent +22-5
+M	test/unit_test/api/apps/services/test_rc247_stage_guard.py	step4 +96-74	VENDORED=parent (applies clean) | base..parent 0
+A	test/unit_test/api/apps/services/test_rc267_u9_route.py	step4 +429-0	NOT-VENDORED
+M	test/unit_test/api/apps/services/test_reset_retry_rc120_inv232.py	step4 +3-1	NOT-VENDORED
+M	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py	step4 +159-43	VENDORED=older base 121177aa2 (base->parent drift) | base..parent +90-6
+A	test/unit_test/api/apps/test_rc267_u11_run_writers.py	step4 +57-0	NOT-VENDORED
+M	test/unit_test/api/db/services/test_artifact_enrichment_queue.py	step4 +12-2	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_document_service_metadata_paging.py	step4 +69-10	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_document_service_purge.py	step4 +15-4	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_enrichment_enqueue_failure_inv217.py	step4 +1-1	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_lifecycle_inv170.py	step4 +2-1	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_parser_config_patch_rc346.py	step4 +13-0	NOT-VENDORED
+A	test/unit_test/api/db/services/test_rc267_u3_stamps.py	step4 +105-0	NOT-VENDORED
+A	test/unit_test/api/db/services/test_rc267_u6_readers.py	step4 +314-0	NOT-VENDORED
+A	test/unit_test/api/db/services/test_rc267_u8_settle_gate.py	step4 +284-0	NOT-VENDORED
+M	test/unit_test/api/db/services/test_reparse_stops_additive_inv219.py	step4 +11-0	VENDORED=older base 22bb64331 (base->parent drift) | base..parent +1-1
+M	test/unit_test/api/db/services/test_storage_artifact_gc.py	step4 +4-0	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_structure_task_anchor_inv230.py	step4 +13-1	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_task_service_queue_tasks.py	step4 +48-5	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py	step4 +4-0	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/api/db/test_gaussdb_adaptation_points.py	step4 +2-0	VENDORED=parent (applies clean) | base..parent 0
+A	test/unit_test/api/db/test_rc267_vision_generation_columns.py	step4 +170-0	NOT-VENDORED
+M	test/unit_test/api/test_vision_settings_propagation.py	step4 +8-3	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/nlp/test_group_collapse.py	step4 +15-3	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/nlp/test_rc266_multi_kb_stages.py	step4 +8-0	NOT-VENDORED
+M	test/unit_test/rag/nlp/test_vision_group_collapse.py	step4 +4-1	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/svr/task_executor_refactor/conftest.py	step4 +5-2	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py	step4 +61-11	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/svr/task_executor_refactor/test_enrichment_progress_lease_inv215.py	step4 +6-0	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py	step4 +55-0	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py	step4 +35-2	VENDORED=parent (applies clean) | base..parent 0
+A	test/unit_test/rag/svr/test_rc267_u4_receive.py	step4 +181-0	NOT-VENDORED
+M	test/unit_test/rag/svr/test_task_executor.py	step4 +67-10	VENDORED lab_change (base 22bb64331) | base..parent 0
+M	test/unit_test/rag/test_visual_graph_refresh.py	step4 +6-2	VENDORED=parent (applies clean) | base..parent 0
+M	test/unit_test/rag/utils/rc267_vision_collection_name_golden.json	step4 +21-6	NOT-VENDORED
+M	test/unit_test/rag/utils/test_rc267_vision_collection_name_golden.py	step4 +21-19	NOT-VENDORED
+A	test/unit_test/rag/utils/test_rc267_vision_collection_names.py	step4 +93-0	NOT-VENDORED
+A	test/unit_test/scripts/test_rc267_sweep_vision_generations.py	step4 +85-0	NOT-VENDORED
+M	test/unit_test/scripts/test_rc268_legacy_migration_stages.py	step4 +53-3	NOT-VENDORED
+M	test/unit_test/scripts/test_vidore_ladder.py	step4 +1-1	NOT-VENDORED
+M	test/unit_test/wiring/test_vision_lifecycle_contracts.py	step4 +7-1	VENDORED=parent (applies clean) | base..parent 0

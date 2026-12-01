@@ -5839,6 +5839,33 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   - A resend of the same request does not run the propagation again. It compares against the pre-update row, which
     now equals the saved one. Unparsed documents can therefore keep stale vision settings.
   - Production status: open, candidate. Lab: not checked (Go dataset update route and the vendored service).
+  - Lab reach read 2026-12-01 (`audits/rc267_step4_lab_enum_20261201/README.md` §7): the propagation to unparsed
+    documents runs inside the save transaction (`applyInTx`, `fork_vision_settings.go:514-537`), before the PageRank step
+    (`fork_routes.go:745-748`), so the lab propagation does not reach. Connector links were not re-read.
+- **RC-376 (lab Go, pre-existing, Medium, candidate: the fork settings route can leave a vision collection's
+  quantization or sparse state different from its recorded settings without a refusal; the lab form of RC-357, found
+  2026-12-01 by the RC-267 step-4 lab enumeration and its sol r1 review):**
+  - W6: the store steps (drop, in-place quantization, sparse wipe) run under the tenant lock before the second pass
+    commits. The record and the row commit together (`applyInTx`, `fork_vision_settings.go:514-537`). If the process
+    dies after a quantize or wipe step, both stay old. A next run whose plan snapshot matches the old record is admitted
+    (`forkrun/sidecar.go:548-566,592-607`), and the vendored `_vision_schema_matches` (`qdrant_conn.py:1150-1175`)
+    ignores quantization.
+  - W8: `PlanVisionStoreSteps` returns no step while the stored config has vision off (`forksettings/dataset.go:366-369`),
+    an enable included. With `chunk_num` 0 over a collection that still holds points (`fork_vision_settings.go:404-415`),
+    an enable records the requested quantization without a PATCH.
+  - W5: an HTTP error after Qdrant applied the PATCH is refused as "not applied" (`:490-494`). A repeat converges.
+  - W9 reaches as in prod (`vision_quantization` not in `VISION_DATASET_DEFAULTED_KEYS`; prod D5).
+  - Production status: n/a (prod RC-357 covers the fork). Lab: open, candidate. Its fix goes with RC-357 D2/D3/D5 and
+    RC-267 step 4 design.
+- **RC-377 (lab Go, pre-existing, Low, candidate: the dataset PageRank store write can fail without a repairable
+  error; the lab form of RC-358/R2-1, found 2026-12-01 by the RC-267 step-4 lab enumeration and its sol r1 review):**
+  - `updateDatasetPagerankChunks` (`service/dataset/update.go:594-609`) swallows `types.ErrIndexNotFound`, which the
+    Qdrant doc engine returns when the text collection is absent (`engine/qdrant/docengine.go:615-616`).
+  - The row's PageRank commits before the store write (`fork_routes.go:691,745-748`; upstream `update.go:354,518-521`).
+    After a store failure, a retry with the same value skips the store (`n != kb.Pagerank`), so it cannot repair.
+  - The "nothing else was saved, retry" suffix (`fork_vision_settings.go:302-306`) is also appended to errors raised
+    after the commit (`fork_routes.go:745-753`), when the row and record were saved.
+  - Production status: RC-358 FIXED in the fork (R2-1). Lab: open, candidate.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
