@@ -3136,6 +3136,12 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
     `question_text`) and the delivery render (`:3387`, `pre_translation_question or question_text`) see different
     strings when `cross_languages` or `keyword` is on, because `:1507` appends keywords after `:1497`. The evidence
     budget is computed for a prompt that is not the one sent. Open.
+    Lab (P-XLANG U2, 2026-12-01): fixed in the vendored `dialog_service.py`. The budget render (now `:2925`) takes
+    `pre_translation_question or question_text`, the same expression as the delivery render (`:3423`). It is pinned by
+    `test_rc139_budget_render_takes_the_delivery_question_under_cross_languages` in the vendored
+    `test_dialog_service_final_answer.py`; the pin fails with the old line. The budget only feeds a log line, so evidence
+    packing is unchanged. Recorded as a manifest lab change and as rebase prompt L103. Merged as `4646465c4`, and not
+    deployed yet. Prod fix: apply the same one-line change at the fork's budget render (`:2888`).
 - **RC-140 (Mistral OCR import of an undefined function; lab vendor design review, sol r1, 2026-11-12; fork code;
   pre-existing; not fixed):** `rag/app/naive.py:541-543` and `rag/flow/parser/parser.py:584-586` import and call
   `ensure_mistral_ocr_from_env` from `api/db/joint_services/tenant_model_service.py`, which defines no such function
