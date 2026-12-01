@@ -552,7 +552,13 @@ func TestForkRefusals(t *testing.T) {
 		{name: "tts", dialog: func(d *entity.Chat) { d.PromptConfig["tts"] = true }, want: forkanswer.RefuseTTS},
 		{name: "use_kg", dialog: func(d *entity.Chat) { d.PromptConfig["use_kg"] = true }, want: forkanswer.RefuseUseKG},
 		{name: "keyword", dialog: func(d *entity.Chat) { d.PromptConfig["keyword"] = true }, want: forkanswer.RefuseKeyword},
-		{name: "cross_languages", dialog: func(d *entity.Chat) { d.PromptConfig["cross_languages"] = []interface{}{"German"} }, want: forkanswer.RefuseCrossLanguages},
+		// P-XLANG U1: cross_languages is served (the answer worker translates);
+		// beside keyword the keyword refusal still decides.
+		{name: "cross_languages served", dialog: func(d *entity.Chat) { d.PromptConfig["cross_languages"] = []interface{}{"German"} }},
+		{name: "cross_languages and keyword", dialog: func(d *entity.Chat) {
+			d.PromptConfig["cross_languages"] = []interface{}{"German"}
+			d.PromptConfig["keyword"] = true
+		}, want: forkanswer.RefuseKeyword},
 		{name: "cross_languages empty served", dialog: func(d *entity.Chat) { d.PromptConfig["cross_languages"] = []interface{}{} }},
 		{name: "toc_enhance", dialog: func(d *entity.Chat) { d.PromptConfig["toc_enhance"] = true }, want: forkanswer.RefuseTocEnhance},
 		// RC-251 (fork reasoning_enabled): the body key wins when present, else the

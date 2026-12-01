@@ -83,7 +83,6 @@ const (
 	RefuseWebSearch           = "web_search"
 	RefuseReasoning           = "reasoning"
 	RefuseKeyword             = route.RefuseKeyword
-	RefuseCrossLanguages      = route.RefuseCrossLanguages
 	RefuseTocEnhance          = route.RefuseTocEnhance
 	RefuseTagKBs              = route.RefuseTagKBs
 	RefuseAttachments         = "attachments"
@@ -109,7 +108,6 @@ var refusalReasons = map[string]string{
 	RefuseWebSearch:           "web search is not served on fork chats",
 	RefuseReasoning:           "the agentic reasoning loop is not served on fork chats",
 	RefuseKeyword:             "keyword extraction is not served on fork chats",
-	RefuseCrossLanguages:      "cross-language rewriting is not served on fork chats",
 	RefuseTocEnhance:          "TOC enhancement is not served on fork chats",
 	RefuseTagKBs:              "datasets with tag datasets are not served on fork chats",
 	RefuseAttachments:         "message attachments are not served on fork chats",

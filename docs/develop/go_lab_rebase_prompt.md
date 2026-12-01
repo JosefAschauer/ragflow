@@ -2648,10 +2648,11 @@ delegation, owns every write and relays the worker's frames:
   `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
   `has_web_search_provider` knows and the request's flag true), `reasoning` (RC-251: the fork's `reasoning_enabled`,
   the body key when present, else the dialog's `prompt_config.reasoning`; on when truthy and not `"0"` after
-  trimming), `keyword`, `cross_languages`,
+  trimming), `keyword`,
   `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter_auto` (method `auto` or `semi_auto`),
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
-  from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is
+  from the handler's mode, e.g. null). `reference_metadata`, the manual meta filter and `cross_languages` (P-XLANG
+  U1: the answer worker's vendored `dialog_service` translates) are served. Every refusal is
   decided before any write.
 - Turn order (`service.forkTurn`): `Register` (deadline = now + `answer.timeout` (the 3600 s outer cap) +
   `route.WriteMargin`; moved by `Delegations.Extend`, below) → the
