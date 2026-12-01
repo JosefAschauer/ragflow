@@ -374,10 +374,11 @@ func (dao *FileDAO) ListNonFolderByParentID(ctx context.Context, db *gorm.DB, pa
 	return files, err
 }
 
-// ListFolderByParentID lists sub-folders directly under a parent folder.
+// ListFolderByParentID lists sub-folders directly under a parent folder. A
+// tenant root is its own parent and is not its own sub-folder.
 func (dao *FileDAO) ListFolderByParentID(ctx context.Context, db *gorm.DB, parentID string) ([]*entity.File, error) {
 	var files []*entity.File
-	err := db.WithContext(ctx).Where("parent_id = ? AND type = ?", parentID, "folder").Find(&files).Error
+	err := db.WithContext(ctx).Where("parent_id = ? AND id != ? AND type = ?", parentID, parentID, "folder").Find(&files).Error
 	return files, err
 }
 
