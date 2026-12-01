@@ -1,0 +1,298 @@
+# P-XLANG enumeration (2026-12-01, lead; sol r1 and r2 REVISE, both applied, review cap reached: `review_r1.md`, `review_r2.md`)
+
+Package (triage `facts.md:55`, readiness WP4 subset): lift the `cross_languages` refusal for fork chat, and https
+egress for api.x.ai, router.huggingface.co and DashScope. Class-B entry riding along: RC-139. Base: the current
+`v1.0.0`-based tree (operator 2026-12-01, "we merge only on releases"). The delta report scores the package
+upstream-quiet in the files it edits (`upstream_delta_20261201/REPORT.md:57,63`).
+
+## Hard facts (verified this session)
+
+- Runtime: api, ingestor and admin run Go `27e0bc2b`. `vision_sidecar/` is bind-mounted live into the lab app
+  containers, so vendor edits happen in a worktree and reach the lab only by merge plus a container recreate.
+  A `manifest.json` change needs api, ingestor and admin recreated.
+- Go tests run through `bash build.sh --test <pkg>` only. Sidecar checks: named-file host pytest (never the whole
+  directory), `python3 -B vision_sidecar/vendor_tool.py verify`, and pyright with `pyrightconfig.lab.json`.
+- No paid model calls in tests. Lab end-to-end turns go through the chat stub's script mode
+  (memory `reference_lab_stub_answer_turns.md`).
+- `/home/jo/rf/config_go/service_conf.go-lab.yaml` is outside git. A change to it is recorded in the ledger.
+
+## Census facts (production, read-only SELECTs under `timeout 60`, 2026-12-01)
+
+Queries: `queries/xl_q.py` … `xl_q7.py` (`xl_q2.py` failed on an int id and was superseded by `xl_q3`-`xl_q5`), through `docker exec -i ragflow_test python3` with a READ ONLY session.
+
+### Dialogs with `cross_languages` set
+
+There are 7 rows; 6 have status 1. None sets `keyword` or `reasoning`, so after the lift those refusals still do
+not fire for them.
+
+| dialog | name | chat model → instance base_url | conv 90d / all |
+|---|---|---|---|
+| `9f3f7f84` | music | deepseek-V4-Pro@LLM → `http://192.168.178.70:4000/v1` (LAN) | 9 / 29 |
+| `eae1f4a2` | psychology | qwen3-vl-235b@def → `https://openrouter.ai/api/v1` | 13 / 13 |
+| `8d737d04` | Tarot | deepseek-V4-Pro@LLM → LAN `:4000` | 0 / 4 |
+| `d2fc809a` | music (personal copy) | deepseek-V4-Pro@LLM → LAN `:4000` | 0 / 0 |
+| `5d68309a` | History | Qwen3-14B-AWQ@vllm-8000 → `http://vllm:8000/v1` | 0 / 3 |
+| `eb9fe09a` | astro (0 kbs) | Qwen3-8B-FP8@vllm-8000 → `http://vllm:8000/v1` | 0 / 2 |
+| `1c384c46` | music copy, status 0 | LAN `:4000` | 0 / 0 |
+
+- The translation call uses `dialog.llm_id` (`generator.py:1282-1299`, called at `dialog_service.py:1529`). None of
+  these dialogs uses x.ai, the HF router or DashScope.
+- **So the lift does not depend on the new egress (U3)**, but it does depend on the scheme change U1b. Under the current lab egress, only psychology's model
+  (OpenRouter) is reachable. The LAN LiteLLM (`192.168.178.70:4000`) and production `vllm:8000` are not.
+- **Gap for the operator, not in P-XLANG:** music, the most used of these dialogs, runs on the LAN LiteLLM. Go-live
+  reach to it, and to `vllm:8000`, is a deployment-topology item (P-DEPLOY).
+
+### The three https hosts
+
+- **api.x.ai:** instance `api-x-ai`, models grok-3-beta (chat) and grok-2-vision-1212 (`model_type` 8, image2text).
+  Two dialogs use them: `00722482` "default" (grok-3-beta, 1 kb) and `ab668b12` "Grok Vision" (1 kb). Neither has a
+  conversation in 90 days (3 and 1 in total). Two tenants carry a malformed `grok-3-beta''@default@BAAI` `llm_id`.
+- **router.huggingface.co:** model Qwen2.5-VL-72B-Instruct:ovhcloud (image2text).
+- **dashscope-intl.aliyuncs.com** (`/compatible-mode/v1`): model qwen-plus (image2text).
+- Neither the HF router nor DashScope is referenced by any dialog, tenant, `user_tenant` or `knowledgebase` row
+  (full-row scan for the model and instance names). They are registered models with no consumer today.
+- **The https scheme check misses the `"vision"` type (sol r1 F1, verified).**
+  - `HTTPS_MODEL_TYPES = ("chat", "image2text")` (`canonical_answer.py:52`) gates every model construction
+    (`:213-221`).
+  - A `tenant_model` bitmask with bit 8 reads as the human type `"vision"` (`constants.py:96,106`;
+    `resolve_model_type`, `tenant_model_service.py:795-813`).
+  - The answer path resolves `LLMType.VISION`, so the config carries `model_type` `"vision"` and is admitted on http
+    only, at these sites:
+    - the dialog model without the chat bit: `dialog_service.py:511-523` and `:1287-1299`; this is grok-2-vision,
+      dialog `ab668b12`;
+    - the translation call whenever `"vision"` is among the types, even beside `"chat"`: `generator.py:1291-1292`;
+    - `generator.py:1047`, which only `agent_with_tools.py:293` reaches, with `chat_mdl` set, so it is not on the
+      answer path.
+  - Grounding resolves IMAGE2TEXT (`vision_pipeline.py:5922,5957`) and is unaffected.
+  - Production psychology's model `2c389cc2` (qwen3-vl over OpenRouter https) has bitmask 9 (`xl_q4.py`). So its
+    first translated turn would end in `FailBoundary` without a sidecar change. U1 therefore includes U1b below.
+
+## Unit U1: lift the fork-chat `cross_languages` refusal
+
+- **Job:** a fork chat whose `prompt_config.cross_languages` is non-empty is served instead of refused.
+- **Input:** the current tree.
+- **Output:** the Go diff and pins.
+- **Failure state:** if any listed site cannot be changed as stated, U1 stops and reports. It is not partially lifted.
+
+### Go sites
+
+1. `internal/service/chat_fork.go:392-394`: delete the refusal.
+2. `internal/forkanswer/laberror.go:86,112`: the alias `RefuseCrossLanguages` and its message. After the deletion,
+   check its readers (`codegraph callers`, Serena `find_referencing_symbols`). If only the table test reads it,
+   delete it and the `laberror_test.go:38` entry. The route keeps its own constant.
+3. `internal/service/chat_fork_test.go:555`: flip the case to served. Add a cell where `cross_languages` and `keyword`
+   are both set, which must still refuse with `RefuseKeyword` (order pin).
+4. `internal/service/chat_fork.go:325-329`: the `forkRefusals` doc names W0 §6. Record the change there and in the
+   rebase prompt's chat refusal list, `go_lab_rebase_prompt.md:2651` only. Lines `:3124` and `:3128` describe the
+   retrieval adapter's list, which keeps the refusal (sol r1 F5).
+
+### U1b: admit https for the `"vision"` model type (sidecar, not vendor)
+
+1. Add `"vision"` to `HTTPS_MODEL_TYPES` (`vision_sidecar/canonical_answer.py:52`). The host:port allow list still
+   applies to every type unchanged. The guard narrows nothing, so it has no new writer to fail.
+2. **The guard's reach:** every model construction in the answer worker (`install_endpoint_check`, `:236-246`).
+   - It admits https for every answer-worker construction whose config carries `model_type` `"vision"`. The four
+     sites listed under census facts are the known resolution sites. `vision_retrieval` stays http-only
+     (`test_canonical_answer.py:613,650`).
+   - No other model type changes.
+   - The query and probe workers' own endpoint checks are separate and unchanged. Before the edit, confirm with
+     `codegraph callers model_endpoint` that this is the only caller.
+3. **Pin:** a cell in `test_canonical_answer.py` `EndpointCheckTests`. An allow-listed `https` host with `model_type`
+   `"vision"` is admitted; the same host off the list is denied.
+   - **Mutation check:** drop `"vision"` and the cell fails.
+4. Update the comment at `canonical_answer.py:51` and the ANSWER.md endpoint text, if it names the types.
+
+### Not changed, with evidence
+
+- **The fork retrieval route's refusal** (`internal/forkquery/route/route.go:630-631`, "needs a chat model
+  (Gate Q3)"). It applies to `POST /api/v1/retrieval` and the chunk/dataset search bodies, not to chat. Census:
+  `/retrieval` and the search routes are not in census use (`register_triage_20261201/facts.md:40-44`). The answer
+  worker translates in `dialog_service` and calls the vendored retriever itself (`dialog_service.py:1636`). The
+  gateway carries vectors and filters, never question text or `cross_languages` (no hit in `canonical_answer.py` or `canonical_query.py`), so this refusal is not
+  on the chat path.
+- **Upstream Go `CrossLanguages`** (`internal/service/generator.go:120`) serves non-fork chats. Not touched.
+
+### Vendored behaviour that becomes reachable
+
+This is the fork's own behaviour; no edit except RC-139 (U2).
+
+- `dialog_service.py:1522-1529`: `pre_translation_question` is kept, then `cross_languages()` is called under
+  `call_kind("query.translate")`.
+- `dialog_service.py:1168` / `:1916`: the follow-up retrieval retry is off when cross_languages is on.
+- `dialog_service.py:1664-1669`: the no-hit raw-history fallback retrieves with the untranslated
+  `" ".join(raw_questions)`. It runs when cross_languages is on, `refine_multiturn` is on, there is more than one
+  user question and the expanded query differs from the primary one (`:1670`) (sol r1 F3, r2 R2-5).
+- `dialog_service.py:3423`: the delivery render uses `pre_translation_question`, so the answer is written for the
+  question as asked (A1 row 45, inventory row 44, question-language rule).
+- `generator.py:1302-1304`: an `**ERROR**` reply falls back to the original query. An exception is not caught there. For
+  example, `SideEffectDenied("model_endpoint")` for a model not on the allow list becomes a boundary terminal
+  (`canonical_answer.py:399-400`). The client sees `FailBoundary`, and `model_endpoint` appears only in the api's
+  Warn log (`chat_fork_stream.go:216-219`). The question row is already written (`chat_fork.go:227`).
+- **Timing:** translation is one extra chat call before the first answer token. It runs under the fork's own
+  silence clock (`chat_fork_stream.go:20-22,92-97`; keepalive in every silence, inv-199a), so no Go change is needed.
+
+### Pins
+
+The lab cases run end to end through the stub, on a throwaway stub-bound fork dialog with cross_languages
+`["German"]`.
+
+| cell | input | expected | where |
+|---|---|---|---|
+| P1 | cross_languages `["German"]`, no other trigger | served (forkRefusals nil) | Go unit, chat_fork_test |
+| P2 | cross_languages + keyword | RefuseKeyword | Go unit |
+| P3 | cross_languages `[]` | served (existing row 556) | Go unit |
+| P4 | stub-bound dialog, cross_languages `["German", "English"]`; the stub matches the translate request by `contains` `"A streamlined multilingual translator"` (only in `cross_languages_sys_prompt.md`; never `**Output:**`/`**Input:**`, which other prompts share) and replies `"<de text>===<en text>"` (no spaces: `generator.py:1306` does not strip the pieces) | (a) the transcript holds the translate request; (b) a later model request carries the joined translation `"<de text>\n<en text>"`, in a grounding prompt (`dialog_service.py:2422,2549,2737`) or the faithfulness check (`:3931`), because `question_text` is rendered there; (c) the answer request carries the original question | lab e2e (stub), mandatory |
+| P5 | the stub replies `**ERROR**` to the translate request (same `contains`) | the turn is served, and a grounding or faithfulness request carries the original question. The answer request carries it in every case, so it proves nothing here (r2 R2-2) | lab e2e (stub), unconditional |
+| P6 | the dialog's model row has the vision bit (bitmask 9, as the stub row `1cf6ecad` already has) and an https base_url | the translation's model construction passes the endpoint check | the U1b sidecar cell; the lab stub is http, so it cannot show this |
+
+The throwaway dialog runs the grounding path, as `966f337e` does (`llm_id` and `vision_grounding_id` on the stub), so
+(b) is observable there. With the stub's plain-text grounding reply, only the grounding-failure path runs. So P4(c)
+does not exercise the `:3423` delivery render; that render is covered by U2's unit pin (r2 R2-1).
+
+The gateway carries vectors and filters, never question text, so a multi-line question has no boundary to cross
+(sol r1 F2).
+
+`cross_languages` input shapes:
+
+| shape | pinned by |
+|---|---|
+| absent or null | existing served cases |
+| `[]` | P3 |
+| one language | P1 |
+| several | P4 |
+| non-list truthy | not pinned: the fork's validation (`validation_utils.py:1221,1255`) makes it a list on save, and Go reads `pyTruthy` only |
+
+**Mutation checks:**
+- Restore the refusal: P1 and P4 fail.
+- Swap the keyword and cross_languages order: P2 fails.
+- Drop `"vision"` from `HTTPS_MODEL_TYPES`: P6 fails.
+
+## Unit U2: RC-139, the budget render and the delivery render see the same question
+
+The unit fixes this in the lab vendor. The production fork is the prod session's; it gets the register lab line by
+message.
+
+- **Job:** the evidence-budget render uses the same question string as the delivery render.
+- **Input:** the vendor tree at `vision_sidecar/vendor/api/db/services/dialog_service.py`, which is byte-identical to
+  production at these lines (production `9bb626445`: `:1526`, `:3423`).
+- **Output:** the vendor edit, manifest and golden digests, a sidecar pin, the rebase prompt line and the register
+  lab line.
+- **Effect (sol r1 F4, verified):** in this tree `evidence_token_budget` (`:2695`, `:2933`) is read only by the log
+  at `:2852-2861`. Stage-2 packing (`_render_grounded`, `_window_cost`, `:3420-3450`) measures the real delivery
+  prompt. So RC-139 changes a logged diagnostic value, not what is packed or sent. It is a correctness fix of the
+  diagnostic, and it rides with U1 because U1 makes it reachable. It is not a deploy gate.
+- **Failure state:** if `vendor_tool.py verify` or a digest golden cannot be brought green, revert U2 alone. U1 then
+  deploys without it, and the register line records that RC-139 is open in the lab.
+
+### The site
+
+- The budget render, `dialog_service.py:2923-2931`, passes `question=question_text` to the answer template.
+- The delivery render, `:3421-3429`, passes `question=pre_translation_question or question_text`.
+- `question_text` (`:1816`) is the translated question, plus keywords when `keyword` is on (`:1532-1534`).
+- `pre_translation_question` (`:1526`) is neither.
+- **Fix:** the budget render takes the delivery expression. Only the cross_languages half is reachable in the lab,
+  because keyword stays refused.
+
+### Observed, not in scope
+
+The budget render passes `domain_context=""` and the delivery render passes `answer_guidance["domain_context"]`.
+This is not a defect. The budget-site comment (`:2915-2919`) renders the template with empty evidence and domain on
+purpose, the value is a logged diagnostic only, and delivery packing (`_render_grounded`, `_window_cost`,
+`:3420-3450`) measures the real prompt, `domain_context` included (sol r1 F4, r2 R2-5).
+
+### Pin
+
+The test is a sidecar unit test in the vendor's test location for `dialog_service`, named in the manifest's test
+list (`manifest.json:18,291-294`). With cross_languages on and a translated `question_text`, the budget render's
+question equals the delivery render's. The pin asserts the render input (the question string), not a packing
+outcome. **Mutation check:** revert the one line and the pin fails.
+
+### The vendor protocol
+
+1. `vendor_tool.py verify`, and the two golden digests (memory `reference_lab_vendor_digests_and_vision_smoke.md`).
+2. The rebase prompt line.
+3. The register RC-139 lab line, written by this session as the only writer.
+4. A SendMessage to the prod session naming the fix.
+
+## Unit U3: https egress for api.x.ai, router.huggingface.co and dashscope-intl.aliyuncs.com
+
+- **Job:** the api's answer workers can reach the three hosts under their real names, each through a
+  single-destination TLS-preserving forwarder, following the L14 Q2/Q3 amendment pattern
+  (`go_lab_rebase_prompt.md:657-680`).
+- **Input:** `docker/compose.go-egress.yml`, `docker/compose.go-app.yml`, the lab conf and the rebase prompt L14.
+- **Output:** compose and conf changes, an L14 amendment, and the probe log.
+- **Failure state, two triggers (sol r1 F6):**
+  - a non-admitted destination is reachable;
+  - an admitted host fails its positive probe (DNS mapping, TCP or the TLS handshake).
+- **Rollback for either trigger:** stop the forwarders, remove the api's network attachments and `extra_hosts`, revert
+  `fork_sidecar.answer.endpoints`, then recreate the api and report.
+
+### Places each host must appear
+
+1. **A forwarder service** in `compose.go-egress.yml`, a copy of `answer-chat-egress`: `EGRESS_TARGET <host>:443`,
+   `:443` listen, the same hardening, and a static address.
+   - **Address:** one new internal /29 per host, keeping "each internal network holds one forwarder"
+     (`compose.go-egress.yml:41-42`). The reviewer agreed: it also keeps the forwarders from reaching each other.
+     The compose files use only `.0`, `.8` and `.16`. Candidates are 172.31.250.24/29, .32/29 and .40/29, checked
+     with `docker network inspect` before use.
+2. **Network definitions** in `compose.go-egress.yml` (pattern `:41-57`): per host, an internal network with IPAM
+   for the /29, and its own uplink bridge.
+3. **The api side** in `compose.go-app.yml` (pattern `:45-63` and `:75-84`):
+   - top-level `external` declarations of the three internal networks;
+   - the api's `networks` entries;
+   - `extra_hosts` `<host>:<static ip>`.
+   - The ingestor joins none of them, so parse-time use of these models is P-PARSERS'.
+   - **Reach note (sol r1 F7):** `extra_hosts` applies to the whole api container, and to admin through the shared
+     namespace. Once key rows exist, upstream Go paths (KB-less chat, the OpenAI route, related questions) can call
+     these paid hosts directly, not only the answer workers. The L14 amendment states this, as the Q2/Q3 text does for
+     OpenRouter (`go_lab_rebase_prompt.md:671-674`).
+4. **`fork_sidecar.answer.endpoints`** in the lab conf: add `api.x.ai:443`, `router.huggingface.co:443` and
+   `dashscope-intl.aliyuncs.com:443`. That is the worker's allow list, built at `internal/server/api/fork_answer.go:67`.
+5. **Keys:** only the lab `tenant_model_instance.api_key` rows of copied instances. The answer workers read the DB
+   row, so no secrets file is needed.
+   - This is operator data: the lead does not copy production keys without an explicit OK.
+   - Without a key the forwarders are reachable but unused.
+6. **L14 amendment and probes:** the probe script
+   (`audits/vision_critical_path_20261018/w1/l14_probes.sh:28-36`) hardcodes its expect and block lists, so a rerun as
+   it stands passes with the forwarders missing (sol r1 F6). Extend it:
+   - **expect** the three hosts on `:443` from the api;
+   - **block** them on `:80`, and block every other port of the new forwarder IPs;
+   - **from the ingestor**, block the three hosts and the new forwarder IPs on `:443`;
+   - **a gating TLS handshake per host** through its forwarder IP: SNI set to the host name, certificate verified, no
+     request body. `egress_probe.py` is TCP connect only, and a forwarder that accepts locally passes `--expect`
+     even when its upstream TLS fails (r2 R2-3);
+   - keep the declared sshd exception and the existing set.
+   - Run it before the change (the new expect lines fail, which shows the probe bites) and after it (all pass).
+
+### Reach and verification
+
+- **Reach today:** x.ai has two dialogs with no conversation in 90 days. HF router and DashScope have no consumer.
+- **Verification is a TLS handshake probe only** (SNI and certificate match through the forwarder, no request
+  body). A paid completion needs the operator's OK (memory `feedback_no_live_llm_testing.md`).
+
+**Review:** astra, one narrow pass on the compose and allow-list diff (readiness plan WP4 review column).
+
+## Order, worktree and deploy
+
+1. **Worktree:** `/home/jo/rf/ragflow_go-xlang`, branch `lab/p-xlang` from `9e8bffacc`, then `codegraph init`.
+   One implementer builds U1, U1b and U2. U3 has disjoint files (compose, conf and the L14 prose) and is done by the lead,
+   or by a second worktree after U1+U2.
+2. **Deploy:** one new lab binary carries U1 and RC-157 (merged, not yet deployed; handover c item 2).
+   - **U1b ships in the same api recreate as the U1 binary, never after it (r2 R2-4).** `canonical_answer.py` is
+     bind-mounted live, is not in the manifest, and is loaded once when an answer worker starts. If the U1 binary goes
+     live without U1b, psychology's first translated turn fails.
+   - Merge U1b and U2 into the main checkout only after the preflight.
+   - The U2 vendor change needs api, ingestor and admin recreated. If U2 is reverted, the api recreate is still
+     needed for U1b.
+   - **Preflight:** no RUNNING ingestion task and no running `artifact_enrichment` task rows.
+   - **After the deploy:** smoke one retrieval per test dataset, scan the logs for `byte drift|traceback|panic`, run
+     P4 (and P5), and run RC-157's runtime-path check.
+3. **Rebase debt for WP17:** none expected for U1 and U2 (upstream-quiet files). U3 touches `compose.go-*.yml`, which
+   P-RFCHAT and P-DEPLOY also edit; there is no upstream change to them.
+
+## Open questions for the operator (asked after review, not blocking U1/U2)
+
+- **Q1:** copy the x.ai key (and the HF and DashScope keys) into lab instance rows, yes or no? Or build the
+  forwarders without keys? With keys, the whole api (upstream Go paths included) can reach these paid hosts.
+- **Q2:** the music, Tarot and History dialogs' models (LAN LiteLLM and production `vllm:8000`) are outside the
+  P-XLANG egress list. Record them as a P-DEPLOY item?
