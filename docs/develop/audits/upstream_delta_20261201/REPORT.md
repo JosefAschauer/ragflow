@@ -42,6 +42,9 @@ report time: `2ce26aad7` (merge-base with upstream `v1.0.0`); upstream `origin/m
   - **the next GA tag**, date unknown.
   - **build go-live on `v1.0.0` and merge after go-live**, which keeps the 20 rewrites as post-go-live debt on live
     code.
+  - **Operator decision (2026-12-01): "We merge only on releases."** No cut point on `origin/main`. The go-live
+    packages proceed on the current `v1.0.0`-based tree; WP17 runs when the next GA tag appears, with a fresh delta
+    run (the tooling here) against that tag. The file-commit keep/drop and the Scoring bit become WP17 plan decisions.
 
 ## Lead addendum after the review cap (unreviewed): write sets
 

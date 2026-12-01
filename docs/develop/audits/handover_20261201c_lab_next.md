@@ -36,24 +36,22 @@ Supersedes `handover_20261201b_lab_next.md`. Runtime unchanged: api, ingestor an
   commit for the P-RC267 class-B port (with RC-267 step 4).
 - **Worktree** `/home/jo/rf/ragflow_go-rc157` (branch `lab/rc157-folder-self-parent`, merged) can be removed.
 
-## Operator decisions needed (from the report)
+## Operator decision (2026-12-01): "We merge only on releases"
 
-1. **Merge before the packages?** The lead recommends an upstream merge (WP17) before P-DEPLOY, P-RFCHAT, P-SYNC and
-   the P-PARSERS slices that adopt upstream Go chunkers; P-XLANG and the fork-lane parser slices can go first. There is no GA tag, so choose one:
-   - a cut point on `origin/main`: the one-week rule allows up to about 2026-11-24, which absorbs 12 of the 20
-     commits, and a second merge follows;
-   - wait for the next GA tag;
-   - build on `v1.0.0` and merge after go-live.
-2. **File-commit feature:** keep it in the lab (a production fork feature) against `753c8f94e`, or drop it with
-   upstream. RC-157 and RC-199 closing depends on this.
-3. **Model-type bit for Scoring** (`1<<8` collides with lab VisionRerank).
+No cut point on `origin/main`. All go-live packages proceed on the current `v1.0.0`-based tree. WP17 runs when the
+next GA tag appears: fresh delta run against the tag (`upstream_delta_20261201/` tooling), then the merge plan plus
+astra review (memory `feedback_rebase_plan_first_astra.md`). Two report decisions move into that WP17 plan:
+
+- **File-commit feature:** keep it in the lab (a production fork feature) against `753c8f94e`, or drop it with
+  upstream. RC-157 and RC-199 closing depends on this; RC-157 is fixed on the current tree regardless.
+- **Model-type bit for Scoring** (`1<<8` collides with lab VisionRerank): only relevant once the tag brings Scoring.
 
 ## Next (lab)
 
-1. The operator decisions above. Then either the WP17 merge plan (memory `feedback_rebase_plan_first_astra.md`: plan
-   plus astra review before any hunk), or package work on the current tree.
-2. Meanwhile: P-XLANG (cross-language + egress), the fork-lane P-PARSERS slices, and the RC-68 fix (P-SYNC, class B,
-   no upstream exposure). Deploy RC-157 with the next lab binary
+1. Package work on the current tree, go-live order: P-XLANG (cross-language + egress), the P-PARSERS slices, the
+   RC-68 fix (P-SYNC, class B), then P-RFCHAT, P-SYNC and P-DEPLOY. The report's merge-exposure notes for the
+   latter become rebase debt for WP17: record each touched upstream-rewritten file in the rebase prompt.
+2. Deploy RC-157 with the next lab binary
    (memory `reference_lab_go_binary_deploy.md`), then add its runtime-path check.
 3. Open from the triage: RC-97 (UNSETTLED), RC-328, and the 15 stale register texts.
 
