@@ -2922,7 +2922,7 @@ async def async_chat(dialog, messages, stream=True, **kwargs):
             # Invariant 231 (S-C C2g): the note is the delivery note, known only after grounding; its worst case.
             base_answer_prompt = PROMPT_JINJA_ENV.from_string(VISION_GROUNDED_ANSWER_PROMPT).render(
                 mode=multimodal_answer_mode,
-                question=question_text,
+                question=pre_translation_question or question_text,
                 grounded_evidence="",
                 domain_context="",
                 claim_anchor_mode=structured_citation_attribution,
