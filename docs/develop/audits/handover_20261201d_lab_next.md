@@ -16,25 +16,31 @@ production bug register.
     - `284d8826f` (U1b): `"vision"` is added to `HTTPS_MODEL_TYPES`.
     - `a58b2f9e9` (U2): RC-139 fix in the vendored `dialog_service.py`; manifest lab change; rebase prompt L103.
   - Review: sol diff review r1 APPROVE, no findings.
-  - Implementer mutations: M1 to M4 each failed the intended pin.
+  - Pins re-run by the lead on the merged checkout:
+    - Go `TestForkRefusals`: ok.
+    - Host `EndpointCheckTests` and `test_vendor`: 64 OK.
+    - forktest on the RC-139 pin file: 98 passed.
+  - Implementer mutations M1 to M4 each failed the intended pin. The lead did not re-run them.
   - Deploy record: `audits/p_xlang_20261201/deploy/README.md`.
     - Retrieval smoke 3/3; logs clean.
     - P4 and P5 stub e2e pass in stream and non-stream (`e2e/e2e_xlang.py`, `e2e/run1`).
     - The throwaway chat `p-xlang-e2e-stub-throwaway` is kept for re-runs.
 - **RC-157 is deployed** in the same binary. Its runtime path was checked on MySQL: `/changes` on the token's root
-  returns 91 unique entries in 0.01 s, and the root is not listed. Class A is now empty.
+  returns 91 unique entries in 0.01 s, and the root is not listed. RC-157 (A) and RC-139 (B) moved to DONE in
+  the register tally (A 0, B 8, DONE 169).
 - **RC-139:** the register lab line is added (`baa82d39e`, `0fbbc03fa`). The prod session was sent the one-line prod fix
   by SendMessage; it had not read it when this handover was written.
 - The worktrees `ragflow_go-rc157` and `ragflow_go-xlang` are removed; their branches are merged.
 
 ## Next (lab)
 
-1. **P-XLANG U3 (egress for api.x.ai, router.huggingface.co and DashScope)** waits on two operator answers, both
-   still unasked by the operator (enumeration "Open questions"):
+1. **P-XLANG U3 (egress for api.x.ai, router.huggingface.co and DashScope) can start now.** Only place 5, the key
+   rows in lab `tenant_model_instance`, waits on Q1. Two operator questions are open; they were put to the operator at
+   the end of this session and are not answered yet:
    - **Q1:** copy the x.ai, HF and DashScope keys into lab instance rows, or build the forwarders without keys? With
      keys, the whole api can reach these paid hosts.
    - **Q2:** record the LAN LiteLLM and `vllm:8000` reach (music, Tarot and History dialogs) as a P-DEPLOY item?
-   - After the answers, U3's job is in the enumeration's U3 section:
+   - The rest of U3 is in the enumeration's U3 section, places 1-4 and 6:
      - a forwarder per host on a new /29 (candidates `172.31.250.24/29`, `.32/29`, `.40/29`; check with
        `docker network inspect`);
      - the api `extra_hosts` and the conf `answer.endpoints`;

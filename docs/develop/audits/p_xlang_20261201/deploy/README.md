@@ -42,18 +42,28 @@ open and waits on operator Q1 (`../ENUMERATION.md`).
 | check | result |
 |---|---|
 | Retrieval smoke on Psychology, music and TCM (`smoke_retrieval.txt`) | 3/3 PASS, 30 chunks each |
-| Log scan since 23:36Z (`logs_*.txt`) for `byte drift\|traceback\|panic` and error lines | 0 hits in api, ingestor and admin |
+| Log scan from 23:36Z, re-captured after the RC-157 probes (`logs_*.txt`), for `byte drift\|traceback\|panic\|stack overflow` and tab-separated `error`-level lines | 0 hits in api, ingestor and admin. The api log holds the `/changes` requests. The first capture used an error pattern that did not match this log format; the re-capture's pattern does. |
 | P4 (`../e2e/run1`): stub translation `"<de>===<en>"`, stream and non-stream | PASS (a): exactly one translate request. PASS (b): the grounding request (#1) and the faithfulness request (#3) carry `"<de>\n<en>"`. PASS (c): the answer request (#2) carries the original question. Both requests return 200 with a served answer. |
 | P5: stub translation `**ERROR**`, stream and non-stream | PASS: the turn is served (200). The grounding and faithfulness requests carry the original question, and no German text appears. |
 | api `fork answer turn` log lines for the four turns | all `outcome: final`, `refusals: []` |
-| RC-157 runtime path (`rc157_runtime_path.txt`) | `/folders` and `/workspaces/<own root>/changes` return 200 in 0.01 s, with 91 unique entries, equal to the tenant's 91 non-folder files; the root is not listed. Another tenant's root returns 404. |
+| RC-157 runtime path (`rc157_runtime_path.txt`) | `/folders` and `/workspaces/<own root>/changes` return 200 in 0.01 s, with 91 unique entries, equal to the tenant's 91 non-folder files; the root is not listed. Another tenant's root returns HTTP 200 with envelope `code: 404` ("Workspace not found"). |
 
 The P4/P5 throwaway chat is `p-xlang-e2e-stub-throwaway`, and its id is in `../e2e/run1/chat_id`. It was copied from
 the stub chat `966f337e` with `cross_languages ["German", "English"]` and keyword off. It is kept for re-runs.
 
 Observation, not a defect: P5 makes two answer-shape classifier calls and P4 makes none. The classifier runs only when
-`catalog_candidate` accepts the retrieved chunks (`dialog_service.py:1850`). The translated retrieval returns
-different chunks, so the difference follows from the data.
+`catalog_candidate` accepts the retrieved chunks (`dialog_service.py:1850`). The likely cause is that the translated
+retrieval returns different chunks; the chunk sets were not compared.
+
+## Pins re-run by the lead on the merged main checkout
+
+- `go-lab-test.sh ./internal/forkanswer/ ./internal/service/ -run 'TestForkRefusals|TestLab'` (P1 to P3 cells):
+  forkanswer and service ok.
+- Host `python3 -B -m unittest test_canonical_answer.EndpointCheckTests test_vendor`: 64 tests OK, 1 skipped. This
+  covers the U1b cell (P6) and the vendor generalisation.
+- `forktest.sh` on the vendored `test_dialog_service_final_answer.py`: 98 collected, 98 passed. This covers the RC-139
+  pin.
+- The mutation results M1 to M4 are the implementer's and were not re-run by the lead.
 
 ## Not shown here
 

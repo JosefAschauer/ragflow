@@ -46,27 +46,27 @@ does not change any production status.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01). RC-103
-moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
+moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
+DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
 | State | Count |
 |---|---|
-| DONE in the lab | 167 |
-| A | 1 |
-| B | 9 |
+| DONE in the lab | 169 |
+| A | 0 |
+| B | 8 |
 | C | 123 |
 | D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 
-- **A:**
-  - RC-157: `ListFolderByParentID` lacks `id != parent_id` (`internal/dao/file.go:380`), so
-    `GET /folders|workspaces/<root>/changes` recurses without bound on a self-parented root. Production fixed it on
-    2026-11-18. A is an explicit exception to the census clause: any authenticated client can reach it. The recursion
-    is verified; the process crash is suspected. Lab fixed and deployed 2026-12-01 (binary `23c090b5`, runtime path
-    checked on MySQL); see the entry.
+- **A:** none open. The only A entry was RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
+  `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
+  A as an explicit exception to the census clause, because any authenticated client could reach it. The lab fixed
+  and deployed it on 2026-12-01 (binary `23c090b5`), with the runtime path checked on MySQL, and it is now DONE (see
+  the entry).
 - **B:**
   - P-SYNC: RC-68.
-  - P-XLANG: RC-139 (lab fixed and deployed 2026-12-01).
+  - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
   - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
@@ -3757,7 +3757,7 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
     - `GET /folders/<root>/changes` and `/workspaces/<root>/changes` both return 200 in 0.01 s.
     - The list has 91 entries, all unique. That equals the tenant's 91 non-folder `file` rows, and the root is not
       listed.
-    - Another tenant's root returns 404.
+    - Another tenant's root returns HTTP 200 with envelope `code: 404` ("Workspace not found").
     - The api stays at 0 restarts.
 - **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
   (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
