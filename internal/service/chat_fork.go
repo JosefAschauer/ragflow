@@ -324,9 +324,10 @@ func forkQuestionText(body map[string]interface{}) string {
 	return query
 }
 
-// forkRefusals is W0 §6 as amended (w2d_design.md §4.2 B2) on the client's
-// body, the dialog and the rows' fork parser_config, in the design's order;
-// nil when the turn is served. Every trigger is the fork's effective value
+// forkRefusals is W0 §6 as amended (w2d_design.md §4.2 B2; P-XLANG U1 serves
+// cross_languages, which the answer worker translates) on the client's body,
+// the dialog and the rows' fork parser_config, in the design's order; nil
+// when the turn is served. Every trigger is the fork's effective value
 // (dialog config, body key, dataset row, last message), not a body key alone.
 func forkRefusals(body map[string]interface{}, dialog *entity.Chat, rows []route.Knowledgebase, configs map[string]*pyvalue.Dict, stream bool) *forkanswer.LabError {
 	if lab := forkMessagesRefusal(body); lab != nil {
@@ -388,9 +389,6 @@ func forkRefusals(body map[string]interface{}, dialog *entity.Chat, rows []route
 	}
 	if pyTruthy(promptConfig["keyword"]) {
 		return forkanswer.Refuse(forkanswer.RefuseKeyword)
-	}
-	if pyTruthy(promptConfig["cross_languages"]) {
-		return forkanswer.Refuse(forkanswer.RefuseCrossLanguages)
 	}
 	if pyTruthy(promptConfig["toc_enhance"]) {
 		return forkanswer.Refuse(forkanswer.RefuseTocEnhance)

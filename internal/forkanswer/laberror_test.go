@@ -35,7 +35,7 @@ func TestLabErrorForms(t *testing.T) {
 	}
 	for _, code := range []string{RefuseProfile, RefuseParserConfig, RefuseInvalidMessages, RefuseQuestionAndMessages, RefuseNoStoreHistory,
 		RefusePassAllHistory, RefuseChatModelOverride, RefuseClientTools, RefuseTTS, RefuseUseKG, RefuseSQLRetrieval, RefuseWebSearch, RefuseReasoning,
-		RefuseKeyword, RefuseCrossLanguages, RefuseTocEnhance, RefuseTagKBs, RefuseAttachments, RefuseVisionRerank, RefuseMetaFilterAuto,
+		RefuseKeyword, RefuseTocEnhance, RefuseTagKBs, RefuseAttachments, RefuseVisionRerank, RefuseMetaFilterAuto,
 		RefuseVisualGraphHarvest} {
 		if _, ok := refusalReasons[code]; !ok {
 			t.Errorf("refusal %s without a reason", code)

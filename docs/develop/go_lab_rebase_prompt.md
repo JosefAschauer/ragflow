@@ -2648,10 +2648,11 @@ delegation, owns every write and relays the worker's frames:
   `use_kg`, `sql_retrieval`, `web_search` (a provider the fork's
   `has_web_search_provider` knows and the request's flag true), `reasoning` (RC-251: the fork's `reasoning_enabled`,
   the body key when present, else the dialog's `prompt_config.reasoning`; on when truthy and not `"0"` after
-  trimming), `keyword`, `cross_languages`,
+  trimming), `keyword`,
   `toc_enhance`, `tag_kb_ids`, `attachments`, `vision_rerank`, `meta_data_filter_auto` (method `auto` or `semi_auto`),
   `visual_graph_harvest`, `parser_config`) plus `stream_flag` (a `stream` value whose Python truth value differs
-  from the handler's mode, e.g. null). `reference_metadata` and the manual meta filter are served. Every refusal is
+  from the handler's mode, e.g. null). `reference_metadata`, the manual meta filter and `cross_languages` (P-XLANG
+  U1: the answer worker's vendored `dialog_service` translates) are served. Every refusal is
   decided before any write.
 - Turn order (`service.forkTurn`): `Register` (deadline = now + `answer.timeout` (the 3600 s outer cap) +
   `route.WriteMargin`; moved by `Delegations.Extend`, below) → the
@@ -4384,3 +4385,15 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
 - Pins `TestFileDAO_ListFolderByParentID_ExcludesSelfParentedRoot` (`internal/dao/file_test.go`),
   `TestUncommittedChanges_RootFolderScanTerminates`, `TestUncommittedChanges_OrdinaryFolderScanUnchanged`
   (`internal/service/file/file_commit_changes_test.go`).
+
+## L103 — The evidence-budget render takes the delivery question (register RC-139; P-XLANG U2; 2026-12-01)
+
+- Vendored `api/db/services/dialog_service.py` (lab change at its commit `317a1ee02`, register RC-139): the budget
+  render of `VISION_GROUNDED_ANSWER_PROMPT` passes `question=pre_translation_question or question_text`, as the
+  delivery render `_render_grounded` does. Under `cross_languages` (served on fork chats since P-XLANG U1) the logged
+  `evidence_token_budget` measures the question as asked, not the translation; packing is unchanged. A re-vendor of
+  `dialog_service.py` keeps the line until the fork carries it (then retire the record).
+- The pin lives in the vendored `test_dialog_service_final_answer.py` (lab change at `c6a22f151`):
+  `test_rc139_budget_render_takes_the_delivery_question_under_cross_languages`. These are the first lab changes on
+  files ahead of the base; `test_vendor.py` takes a lab change's commit from `PER_FILE_COMMITS`. Record
+  `audits/p_xlang_20261201/ENUMERATION.md` (Unit U2).

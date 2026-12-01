@@ -151,7 +151,14 @@ class VendorTests(unittest.TestCase):
     # RC-135 (inv-234) is no lab change since format 2: symbol_lexicon.py (at 317a1ee02 since R-10, unit C) and its
     # test (at 20f1a44f6) are plain entries (PER_FILE_COMMITS); the stopgap record of bbecac5b5 is superseded by the
     # migration.
+    # RC-139 (P-XLANG U2, audits/p_xlang_20261201/ENUMERATION.md) is the first lab change on files ahead of the base:
+    # dialog_service.py (317a1ee02) and its pin file (c6a22f151) keep their PER_FILE_COMMITS commit, whose blob is the
+    # recorded fork digest.
     LAB_CHANGES = {
+        "api/db/services/dialog_service.py": (
+            "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed", ["RC-139"]),
+        "test/unit_test/api/db/services/test_dialog_service_final_answer.py": (
+            "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b", ["RC-139"]),
         "api/apps/services/dataset_api_service.py": (
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119", "RC-239", "RC-247"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
@@ -454,18 +461,22 @@ class VendorTests(unittest.TestCase):
             self.assertEqual(changed[name]["register"], register, name)
             self.assertNotEqual(manifest["files"][name]["sha256"], fork, name)
             self.assertEqual(set(changed[name]), set(vendor.LAB_CHANGE_KEYS))
-            self.assertEqual(manifest["files"][name]["commit"], BASE_COMMIT, name)
+            commit = self.PER_FILE_COMMITS[name][0] if name in self.PER_FILE_COMMITS else BASE_COMMIT
+            self.assertEqual(manifest["files"][name]["commit"], commit, name)
 
     def test_per_file_commits_are_exactly_the_recorded_ones(self):
         # design pin 18: the RC-135 pair are plain entries at 20f1a44f6 and the RC-144 closure at 488e7379c;
-        # everything else sits at the base
+        # everything else sits at the base. A lab change among them (LAB_CHANGES) keeps its commit's blob digest as
+        # its fork digest; every other entry is that blob.
         manifest = json.loads((vendor.BASE / "manifest.json").read_text())
         ahead = {n: e for n, e in manifest["files"].items() if e["commit"] != manifest["source_head"]}
         self.assertEqual(set(ahead), set(self.PER_FILE_COMMITS))
         for name, (commit, digest) in self.PER_FILE_COMMITS.items():
-            self.assertEqual({"commit": commit, "sha256": digest},
-                             {"commit": ahead[name]["commit"], "sha256": ahead[name]["sha256"]}, name)
-            self.assertNotIn("lab_change", ahead[name], name)
+            entry = ahead[name]
+            blob = entry["lab_change"]["fork_sha256"] if name in self.LAB_CHANGES else entry["sha256"]
+            self.assertEqual({"commit": commit, "sha256": digest}, {"commit": entry["commit"], "sha256": blob}, name)
+            if name not in self.LAB_CHANGES:
+                self.assertNotIn("lab_change", entry, name)
 
     # The static-import closure residue of the base tree (design §4.1, pin 21a): violations the fork carries at
     # 22bb643, as (rule, importer, importee, name, detail) -> count. RC-140: ensure_mistral_ocr_from_env (2 sites);

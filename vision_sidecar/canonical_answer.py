@@ -49,7 +49,8 @@ ANSWER_MODULES = (("dialog_service", "api.db.services.dialog_service"),
                   ("user_service", "api.db.services.user_service"))
 GENERATION_PARAMS = "api/apps/restful_apis/_generation_params.py"
 # Model types that may use a cloud endpoint (https); every other model is a lab-local http endpoint (§2.3 step 8).
-HTTPS_MODEL_TYPES = ("chat", "image2text")
+# "vision" is a chat model row with the vision bit, which the answer path resolves as LLMType.VISION (P-XLANG U1b).
+HTTPS_MODEL_TYPES = ("chat", "image2text", "vision")
 START_FIELDS = ("type", "gateway_url", "allow", "settings", "database")
 ANSWER_FIELDS = ("type", "request_id", "token", "chat_id", "session_id", "message_id", "tenant_ids", "kbs",
                  "conversation", "request", "tenant_defaults", "dialog_columns")

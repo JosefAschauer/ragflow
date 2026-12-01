@@ -1315,9 +1315,17 @@
       "sha256": "b08fd3a5833421665b7a81cd75cd3cd217f2ac5ea3ceda8692a5e75bfbdd03b4"
     },
     "api/db/services/dialog_service.py": {
-      "bytes": 305337,
+      "bytes": 305365,
       "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
-      "sha256": "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed"
+      "lab_change": {
+        "fork_sha256": "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed",
+        "plan": "docs/develop/audits/p_xlang_20261201/ENUMERATION.md",
+        "reason": "RC-139: the evidence-budget render of the grounded answer template takes the delivery render's question (pre_translation_question or question_text), so under cross_languages the logged evidence_token_budget measures the question as asked, not the translation",
+        "register": [
+          "RC-139"
+        ]
+      },
+      "sha256": "2424e61eae14e38f25b6ca955e6318af782faa2e6e8698233a3ddf67e93795e2"
     },
     "api/db/services/doc_metadata_service.py": {
       "bytes": 68331,
@@ -4944,9 +4952,17 @@
       "sha256": "62da1a44d28f52f5613a62cb426af93f3a65e153dc3b79354eec2273877f6677"
     },
     "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
-      "bytes": 129841,
+      "bytes": 132186,
       "commit": "c6a22f151ea84ff38d178b6947ac28a3a8424ec5",
-      "sha256": "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b"
+      "lab_change": {
+        "fork_sha256": "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b",
+        "plan": "docs/develop/audits/p_xlang_20261201/ENUMERATION.md",
+        "reason": "RC-139: pin test_rc139_budget_render_takes_the_delivery_question_under_cross_languages (both grounded-answer renders get the question as asked under cross_languages)",
+        "register": [
+          "RC-139"
+        ]
+      },
+      "sha256": "da1061398decac37c6edf50596bd0b5fc3165c3293047992f6946d55feaf7f06"
     },
     "test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py": {
       "bytes": 8090,
