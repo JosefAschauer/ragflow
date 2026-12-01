@@ -1,0 +1,8602 @@
+[
+{
+"id": "PB-1",
+"spans": [
+[
+41,
+76
+]
+],
+"parent": null,
+"chars": 3078,
+"py_vendored": [
+"api/db/services/llm_service.py",
+"rag/llm/rerank_model.py",
+"rag/nlp/search.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"harness/q1e3_prodbug_mutation_check.py",
+"vision_sidecar/test_prodbug_rerank_refusal.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix:**"
+]
+},
+{
+"id": "PB-2",
+"spans": [
+[
+77,
+99
+]
+],
+"parent": null,
+"chars": 1857,
+"py_vendored": [
+"rag/nlp/search.py",
+"rag/nlp/synonym.py"
+],
+"py_not_vendored": [
+"q1e_fq20_recompute.py"
+],
+"py_lab_own": [
+"harness/gen_retrieval_goldens.py",
+"test_prodbug_synonym_order.py"
+],
+"go_paths": [
+"internal/service/nlp/synonym.go"
+],
+"lab_status_hint": [
+"**Lab fix:**"
+]
+},
+{
+"id": "PB-3",
+"spans": [
+[
+100,
+163
+]
+],
+"parent": null,
+"chars": 5909,
+"py_vendored": [
+"rag/svr/task_executor_refactor/artifact_enrichment.py (by basename artifact_enrichment.py)",
+"common/string_utils.py",
+"deepdoc/parser/docling_parser.py",
+"scripts/migrate_pb3_text_vectors.py (by basename migrate_pb3_text_vectors.py)",
+"rag/nlp/__init__.py",
+"rag/utils/qdrant_conn.py",
+"test/unit_test/rag/svr/task_executor_refactor/test_artifact_enrichment.py (by basename test_artifact_enrichment.py)"
+],
+"py_not_vendored": [
+"test_prodbug_empty_content.py"
+],
+"py_lab_own": [
+"test_q1e3_prodbug.py"
+],
+"go_paths": [
+"internal/forkquery/shapes.go"
+],
+"lab_status_hint": [
+"**Lab fix:**",
+"**Lab status (2026-10-27, r34 lab data steps, `revendor_r34_",
+"Lab fix (vendored\n    `artifact_enrichment"
+]
+},
+{
+"id": "PB-4",
+"spans": [
+[
+164,
+200
+]
+],
+"parent": null,
+"chars": 3830,
+"py_vendored": [
+"common/string_utils.py",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"rag/utils/qdrant_conn.py",
+"common/string_utils.py (by basename string_utils.py)",
+"common/string_utils.py"
+],
+"py_not_vendored": [
+"q1e_prodbug.py"
+],
+"py_lab_own": [
+"harness/q1e_prodbug.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix (2026-10-19, uncommitted at the time of writing):*"
+]
+},
+{
+"id": "PB-5",
+"spans": [
+[
+201,
+239
+]
+],
+"parent": null,
+"chars": 3987,
+"py_vendored": [
+"api/db/services/section_evidence.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/utils/sections.py",
+"api/db/services/section_evidence.py (by basename section_evidence.py)",
+"rag/utils/sections.py (by basename sections.py)",
+"test/unit_test/api/db/services/test_section_evidence.py (by basename test_section_evidence.py)",
+"test/unit_test/rag/utils/test_sections.py (by basename test_sections.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix (2026-10-20, branch `lab/section-prefetch`: 33383e"
+]
+},
+{
+"id": "CAND-1",
+"spans": [
+[
+242,
+252
+]
+],
+"parent": null,
+"chars": 969,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"forkindex/visiongateway.go",
+"forkrun/large_source.go",
+"service/fork_document.go",
+"sidecar.go",
+"slot_lock.go",
+"visioncanonical/caller.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "CAND-2",
+"spans": [
+[
+253,
+285
+]
+],
+"parent": null,
+"chars": 2968,
+"py_vendored": [
+"api/db/services/section_evidence.py",
+"rag/utils/sections.py",
+"test/unit_test/api/db/services/test_section_evidence.py",
+"test/unit_test/api/db/services/test_section_span_evidence.py",
+"test/unit_test/rag/utils/test_section_units.py",
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab steps, in ONE lab commit:**"
+]
+},
+{
+"id": "CAND-3",
+"spans": [
+[
+286,
+302
+]
+],
+"parent": null,
+"chars": 1785,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "CAND-4",
+"spans": [
+[
+303,
+304
+]
+],
+"parent": null,
+"chars": 95,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "CAND-5",
+"spans": [
+[
+305,
+330
+]
+],
+"parent": null,
+"chars": 2220,
+"py_vendored": [
+"api/db/services/answer_faithfulness.py (by basename answer_faithfulness.py)",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"rag/llm/cv_model.py (by basename cv_model.py)",
+"rag/svr/task_executor_refactor/dataset_skill_generator.py (by basename dataset_skill_generator.py)",
+"rag/prompts/generator.py (by basename generator.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"rag/llm/chat_model.py",
+"test/unit_test/rag/llm/test_provider_reply_errors.py",
+"rag/advanced_rag/knowlege_compile/wiki.py (by basename wiki.py)"
+],
+"py_not_vendored": [
+"w2a_step0.py"
+],
+"py_lab_own": [
+"harness/w2a_step0.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: not re-vendored yet.**"
+]
+},
+{
+"id": "CAND-6",
+"spans": [
+[
+331,
+341
+]
+],
+"parent": null,
+"chars": 1080,
+"py_vendored": [
+"rag/llm/chat_model.py",
+"test/unit_test/rag/llm/test_provider_reply_errors.py (by basename test_provider_reply_errors.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-1",
+"spans": [
+[
+342,
+346
+]
+],
+"parent": null,
+"chars": 678,
+"py_vendored": [
+"rag/nlp/search.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.",
+"lab: it\n  changes which citations an answer gets (a beh"
+]
+},
+{
+"id": "RC-2",
+"spans": [
+[
+347,
+350
+]
+],
+"parent": null,
+"chars": 511,
+"py_vendored": [
+"rag/llm/rerank_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a."
+]
+},
+{
+"id": "RC-3",
+"spans": [
+[
+351,
+356
+]
+],
+"parent": null,
+"chars": 620,
+"py_vendored": [
+"rag/nlp/search.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab fix 2026-10-19 (operator:\n  take it, fork w"
+]
+},
+{
+"id": "RC-4",
+"spans": [
+[
+357,
+358
+]
+],
+"parent": null,
+"chars": 206,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-5",
+"spans": [
+[
+359,
+367
+]
+],
+"parent": null,
+"chars": 920,
+"py_vendored": [
+"rag/svr/task_executor_refactor/dataset_structure_merger.py",
+"rag/utils/qdrant_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-6",
+"spans": [
+[
+368,
+385
+]
+],
+"parent": null,
+"chars": 1710,
+"py_vendored": [
+"rag/svr/task_executor_refactor/dataset_structure_merger.py (by basename dataset_structure_merger.py)",
+"api/db/services/file_commit_service.py (by basename file_commit_service.py)",
+"rag/advanced_rag/knowlege_compile/structure.py (by basename knowlege_compile/structure.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"test/unit_test/rag/utils/test_qdrant_bookkeeping_rows.py (by basename test_qdrant_bookkeeping_rows.py)",
+"rag/advanced_rag/knowlege_compile/wiki.py (by basename wiki.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab:**",
+"closed set of\n      bookkeeping kind"
+]
+},
+{
+"id": "RC-7",
+"spans": [
+[
+386,
+389
+]
+],
+"parent": null,
+"chars": 390,
+"py_vendored": [
+"api/db/services/document_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-8",
+"spans": [
+[
+390,
+395
+]
+],
+"parent": null,
+"chars": 637,
+"py_vendored": [
+"rag/nlp/search.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-9",
+"spans": [
+[
+396,
+400
+]
+],
+"parent": null,
+"chars": 548,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py (by basename chunk_api.py)",
+"common/string_utils.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-10",
+"spans": [
+[
+401,
+432
+]
+],
+"parent": null,
+"chars": 3737,
+"py_vendored": [
+"scripts/ensure_qdrant_filter_indexes.py (by basename ensure_qdrant_filter_indexes.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/utils/qdrant_conn.py",
+"scripts/ensure_qdrant_filter_indexes.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkindex/gateway.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.",
+"**Lab status (2026-10-27, r34 lab data steps, `revendor_r34_",
+"**Lab steps:**"
+]
+},
+{
+"id": "RC-11",
+"spans": [
+[
+433,
+464
+]
+],
+"parent": null,
+"chars": 3710,
+"py_vendored": [
+"agent/tools/retrieval.py",
+"rag/svr/task_executor_refactor/chunk_service.py (by basename chunk_service.py)",
+"rag/svr/task_executor_refactor/dataflow_service.py (by basename dataflow_service.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/svr/task_executor_refactor/embedding_service.py (by basename embedding_service.py)",
+"rag/svr/task_executor_refactor/embedding_utils.py (by basename embedding_utils.py)",
+"rag/advanced_rag/harness/tools/search.py",
+"rag/utils/chunk_identity.py",
+"rag/utils/qdrant_conn.py",
+"rag/svr/task_executor.py (by basename task_executor.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_index.py",
+"canonical_plan.py"
+],
+"go_paths": [
+"internal/service/chunk/chunk.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-10-26, r34 step 3a):**",
+"**Lab status (2026-11-05, r36):**",
+"**Lab steps:**",
+"lab: Go already refuses without a count credit, but a r"
+]
+},
+{
+"id": "RC-12",
+"spans": [
+[
+465,
+564
+]
+],
+"parent": null,
+"chars": 9202,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/apps/restful_apis/chunk_api.py (by basename chunk_api.py)",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"rag/utils/doc_store_replace.py (by basename doc_store_replace.py)",
+"api/db/services/file_commit_service.py (by basename file_commit_service.py)",
+"rag/advanced_rag/knowlege_compile/structure.py (by basename knowlege_compile/structure.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/graphrag/search.py",
+"rag/graphrag/utils.py",
+"rag/nlp/search.py",
+"rag/utils/structure_rows.py",
+"rag/utils/vectorless_rows.py",
+"rag/visual_graph.py",
+"rag/advanced_rag/knowlege_compile/runner.py (by basename runner.py)",
+"rag/utils/text_lexical.py (by basename text_lexical.py)",
+"rag/utils/vectorless_rows.py (by basename vectorless_rows.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**",
+"Closed set (now `rag/utils/vectorles",
+"closed",
+"closed; gate EXIT=0"
+]
+},
+{
+"id": "RC-13",
+"spans": [
+[
+565,
+600
+]
+],
+"parent": null,
+"chars": 3775,
+"py_vendored": [
+"rag/svr/task_executor_refactor/dataflow_service.py (by basename dataflow_service.py)",
+"rag/flow/tokenizer/tokenizer.py",
+"rag/svr/task_executor.py",
+"rag/svr/task_executor_refactor/dataflow_service.py",
+"rag/svr/task_executor_refactor/embedding_utils.py",
+"rag/svr/task_executor.py (by basename task_executor.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-17**",
+"Lab reach: none (the lab never\n  runs dataflow th"
+]
+},
+{
+"id": "RC-14",
+"spans": [
+[
+601,
+621
+]
+],
+"parent": null,
+"chars": 2154,
+"py_vendored": [
+"rag/flow/parser/parser.py",
+"rag/svr/task_executor.py",
+"rag/svr/task_executor_refactor/dataflow_service.py",
+"test/unit_test/rag/svr/task_executor_refactor/test_dataflow_service.py (by basename test_dataflow_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-18**"
+]
+},
+{
+"id": "RC-15",
+"spans": [
+[
+622,
+635
+]
+],
+"parent": null,
+"chars": 1403,
+"py_vendored": [
+"rag/svr/task_executor.py",
+"rag/svr/task_executor_refactor/embedding_utils.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-18**"
+]
+},
+{
+"id": "RC-16",
+"spans": [
+[
+636,
+645
+]
+],
+"parent": null,
+"chars": 985,
+"py_vendored": [
+"rag/flow/extractor/extractor.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-18**"
+]
+},
+{
+"id": "RC-17",
+"spans": [
+[
+646,
+656
+]
+],
+"parent": null,
+"chars": 1190,
+"py_vendored": [
+"rag/flow/parser/parser.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-18**"
+]
+},
+{
+"id": "RC-18",
+"spans": [
+[
+657,
+680
+]
+],
+"parent": null,
+"chars": 2494,
+"py_vendored": [
+"api/utils/api_utils.py",
+"rag/flow/parser/parser.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-10-18**"
+]
+},
+{
+"id": "RC-19",
+"spans": [
+[
+681,
+730
+]
+],
+"parent": null,
+"chars": 4661,
+"py_vendored": [
+"agent/canvas.py",
+"agent/component/invoke.py",
+"agent/tools/code_exec.py",
+"api/apps/restful_apis/agent_api.py (by basename agent_api.py)",
+"api/utils/api_utils.py",
+"api/utils/api_utils.py (by basename api_utils.py)",
+"agent/component/invoke.py (by basename invoke.py)",
+"rag/utils/redis_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical.py",
+"canonical_index.py",
+"canonical_plan.py",
+"vision_sidecar/rc19_detector.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: in progress 2026-10-18.**",
+"Lab reach: the R and U sites are agent and API co"
+]
+},
+{
+"id": "RC-20",
+"spans": [
+[
+731,
+740
+]
+],
+"parent": null,
+"chars": 1121,
+"py_vendored": [
+"agent/canvas.py",
+"agent/component/excel_processor.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"lab fix"
+]
+},
+{
+"id": "RC-21",
+"spans": [
+[
+741,
+782
+]
+],
+"parent": null,
+"chars": 4245,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py",
+"rag/nlp/search.py",
+"rag/nlp/search.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab fix scheduled in S2 (the worker reports\n  t",
+"Lab status (2026-10-22, W2b, `w2b_design",
+"Lab status (2026-10-23, R1): the query worker carr",
+"lab fix",
+"lab: with `answer-rerank-egress` stopped, a TCM retriev"
+]
+},
+{
+"id": "RC-22",
+"spans": [
+[
+783,
+793
+]
+],
+"parent": null,
+"chars": 1194,
+"py_vendored": [
+"rag/svr/task_executor_refactor/embedding_utils.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"test_prodbug_index_writers.py"
+],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-23",
+"spans": [
+[
+794,
+813
+]
+],
+"parent": null,
+"chars": 2175,
+"py_vendored": [
+"api/db/joint_services/tenant_model_service.py",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"common/constants.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/app/audio.py",
+"test/unit_test/api/db/joint_services/test_tenant_model_service.py (by basename test_tenant_model_service.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-24",
+"spans": [
+[
+814,
+850
+]
+],
+"parent": null,
+"chars": 3612,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/db/services/dialog_service.py",
+"api/db/services/vision_pipeline.py",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"rag/llm/cv_model.py (by basename cv_model.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"rag/llm/chat_model.py",
+"rag/utils/vision_rag.py",
+"test/unit_test/api/db/services/test_grounding_table_glue.py",
+"test/unit_test/api/db/services/test_llm_bundle_langfuse_cancel.py",
+"test/unit_test/api/db/services/test_dialog_service_final_answer.py (by basename test_dialog_service_final_answer.py)",
+"test/unit_test/api/db/services/test_dialog_service_prompt_sanitization.py (by basename test_dialog_service_prompt_sanitization.py)",
+"test/unit_test/api/db/services/test_vision_toggles.py (by basename test_vision_toggles.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix**",
+"closed or cancelled stream)",
+"lab: the\n    vendored `llm_service"
+]
+},
+{
+"id": "RC-25",
+"spans": [
+[
+851,
+902
+]
+],
+"parent": null,
+"chars": 4571,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/vision_pipeline.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_dialog_service_final_answer.py",
+"test/unit_test/wiring/test_vision_grounding_contracts.py",
+"test/unit_test/api/db/services/test_mixed_evidence_grounding.py (by basename test_mixed_evidence_grounding.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix**"
+]
+},
+{
+"id": "CAND-7",
+"spans": [
+[
+903,
+924
+]
+],
+"parent": null,
+"chars": 2117,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: the vendored `chat_model"
+]
+},
+{
+"id": "CAND-8",
+"spans": [
+[
+925,
+931
+]
+],
+"parent": null,
+"chars": 771,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-26",
+"spans": [
+[
+932,
+1005
+]
+],
+"parent": null,
+"chars": 6863,
+"py_vendored": [
+"agent/component/llm.py",
+"agent/component/agent_with_tools.py (by basename agent_with_tools.py)",
+"api/db/db_models.py",
+"api/db/services/dialog_service.py",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"rag/advanced_rag/agentic_rag.py",
+"test/unit_test/api/db/services/test_dialog_service_final_answer.py",
+"test/unit_test/api/db/services/test_dialog_service_rag_agent_messages.py (by basename test_dialog_service_rag_agent_messages.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/openai_chat.go",
+"openai_chat.go"
+],
+"lab_status_hint": [
+"**Lab fix**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-27",
+"spans": [
+[
+1006,
+1034
+]
+],
+"parent": null,
+"chars": 3042,
+"py_vendored": [
+"api/db/services/doc_metadata_service.py",
+"api/db/services/doc_metadata_service.py (by basename doc_metadata_service.py)",
+"rag/utils/qdrant_conn.py",
+"test/unit_test/api/db/services/test_doc_metadata_tenant_reads_inv204.py (by basename test_doc_metadata_tenant_reads_inv204.py)",
+"test/unit_test/rag/utils/test_qdrant_get_missing_collection_inv204.py (by basename test_qdrant_get_missing_collection_inv204.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.",
+"**Lab steps:**"
+]
+},
+{
+"id": "RC-28",
+"spans": [
+[
+1035,
+1168
+]
+],
+"parent": null,
+"chars": 12021,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/llm_service.py",
+"api/db/services/task_service.py",
+"api/db/services/vision_pipeline.py",
+"api/utils/validation_utils.py",
+"deepdoc/parser/landscape.py",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/llm/vision_retrieval_model.py",
+"rag/nlp/search.py",
+"rag/svr/task_executor.py",
+"rag/svr/task_executor_refactor/artifact_enrichment.py",
+"rag/utils/minio_conn.py",
+"rag/utils/page_orientation.py",
+"rag/utils/patch_grounding.py",
+"rag/utils/pdf_render_isolated.py",
+"rag/utils/vision_frame.py",
+"rag/utils/vision_rag.py",
+"scripts/backfill_vision_frames.py",
+"scripts/backfill_vision_page_sizes.py",
+"scripts/backfill_vision_structural.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"test/unit_test/rag/svr/test_backfill_vision_structural_inv208.py (by basename test_backfill_vision_structural_inv208.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [
+"_inv208.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab coupling:**",
+"**Lab status (2026-10-26, r34 step 3a, `revendor_r34_step3a.",
+"**Lab status (2026-10-27, r34 lab data steps, `revendor_r34_",
+"**Lab status (2026-10-27, r35, `revendor_r35.md`):**",
+"**Lab steps:**",
+"Lab: re-vendor the script with the batch fix",
+"Lab: run the same script on lab data after re-vendoring",
+"closed",
+"lab: B1/B2 (with\n      production's), the dataset form'"
+]
+},
+{
+"id": "RC-29",
+"spans": [
+[
+1169,
+1203
+]
+],
+"parent": null,
+"chars": 3413,
+"py_vendored": [
+"api/db/services/vision_pipeline.py",
+"test/unit_test/api/db/services/test_vision_page_image_docs_inv205.py (by basename test_vision_page_image_docs_inv205.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-10-26):**",
+"**Lab steps:**",
+"Lab: the S3c gateway answers a non-inventoried key with"
+]
+},
+{
+"id": "RC-30",
+"spans": [
+[
+1204,
+1235
+]
+],
+"parent": null,
+"chars": 3048,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/channels/bootstrap.py",
+"api/db/services/dialog_service.py",
+"api/db/services/conversation_service.py (by basename conversation_service.py)",
+"api/apps/restful_apis/openai_api.py (by basename openai_api.py)",
+"test/unit_test/api/db/services/test_dialog_service_nonstream_first_event.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_answer.py",
+"vision_sidecar/canonical_answer.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab steps:**"
+]
+},
+{
+"id": "RC-31",
+"spans": [
+[
+1236,
+1270
+]
+],
+"parent": null,
+"chars": 3002,
+"py_vendored": [
+"rag/prompts/generator.py (by basename generator.py)",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-32",
+"spans": [
+[
+1271,
+1315
+]
+],
+"parent": null,
+"chars": 3537,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/vision_pipeline.py",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"rag/nlp/search.py",
+"rag/prompts/generator.py",
+"test/unit_test/rag/nlp/test_grounded_image_id_inv207.py (by basename test_grounded_image_id_inv207.py)",
+"test/unit_test/rag/nlp/test_page_grounding_inv206.py (by basename test_page_grounding_inv206.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [
+"_inv207.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-10-27, r35, `revendor_r35.md`):**",
+"**Lab steps:**"
+]
+},
+{
+"id": "RC-33",
+"spans": [
+[
+1316,
+1330
+]
+],
+"parent": null,
+"chars": 1235,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab steps:**"
+]
+},
+{
+"id": "RC-34",
+"spans": [
+[
+1331,
+1366
+]
+],
+"parent": null,
+"chars": 3315,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py",
+"api/utils/image_utils.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chunk/chunk_image_restore_test.go"
+],
+"lab_status_hint": [
+"**Lab fix:**",
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**",
+"lab fix: `store_chunk_image` returns the prior "
+]
+},
+{
+"id": "RC-35",
+"spans": [
+[
+1367,
+1392
+]
+],
+"parent": null,
+"chars": 2640,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py",
+"api/db/services/dialog_service.py",
+"api/db/services/common_service.py (by basename common_service.py)",
+"rag/utils/qdrant_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix:**"
+]
+},
+{
+"id": "RC-36",
+"spans": [
+[
+1393,
+1418
+]
+],
+"parent": null,
+"chars": 2536,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix:**",
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-37",
+"spans": [
+[
+1419,
+1451
+]
+],
+"parent": null,
+"chars": 3563,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat.go"
+],
+"lab_status_hint": [
+"**Lab fix:**",
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-38",
+"spans": [
+[
+1452,
+1479
+]
+],
+"parent": null,
+"chars": 2804,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix:**",
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-39",
+"spans": [
+[
+1480,
+1499
+]
+],
+"parent": null,
+"chars": 1728,
+"py_vendored": [
+"common/misc_utils.py",
+"rag/svr/task_executor.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"closed at pages 733\u2013756 (encode\n    ",
+"closed, and a re-parse leaves the do"
+]
+},
+{
+"id": "RC-40",
+"spans": [
+[
+1500,
+1525
+]
+],
+"parent": null,
+"chars": 2296,
+"py_vendored": [
+"api/db/services/document_service.py",
+"scripts/ensure_qdrant_filter_indexes.py (by basename ensure_qdrant_filter_indexes.py)",
+"scripts/ensure_qdrant_filter_indexes.py"
+],
+"py_not_vendored": [
+"qdrant_owner_indexes.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-41",
+"spans": [
+[
+1526,
+1549
+]
+],
+"parent": null,
+"chars": 2194,
+"py_vendored": [
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_bootstrap.py"
+],
+"go_paths": [
+"internal/service/document_parse.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**",
+"lab: the lab never runs `handle_task`\n    (`has_cancele"
+]
+},
+{
+"id": "RC-42",
+"spans": [
+[
+1550,
+1577
+]
+],
+"parent": null,
+"chars": 2649,
+"py_vendored": [
+"rag/visual_graph.py",
+"rag/visual_graph.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**",
+"lab: the VG build is refused in plan mode and the query"
+]
+},
+{
+"id": "RC-43",
+"spans": [
+[
+1578,
+1587
+]
+],
+"parent": null,
+"chars": 911,
+"py_vendored": [
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-44",
+"spans": [
+[
+1588,
+1602
+]
+],
+"parent": null,
+"chars": 1543,
+"py_vendored": [
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"forkrun/fork_enrichment.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-45",
+"spans": [
+[
+1603,
+1629
+]
+],
+"parent": null,
+"chars": 2354,
+"py_vendored": [
+"api/db/services/document_service.py",
+"rag/advanced_rag/knowlege_compile/raptor.py (by basename raptor.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkrun/enrichment.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-46",
+"spans": [
+[
+1630,
+1675
+]
+],
+"parent": null,
+"chars": 4435,
+"py_vendored": [
+"common/constants.py",
+"api/db/services/document_service.py (by basename document_service.py)",
+"rag/svr/task_executor_refactor/artifact_enrichment.py",
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"test_canonical_enrich.py",
+"vision_sidecar/canonical_enrich.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-47",
+"spans": [
+[
+1676,
+1693
+]
+],
+"parent": null,
+"chars": 1758,
+"py_vendored": [
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-48",
+"spans": [
+[
+1694,
+1721
+]
+],
+"parent": null,
+"chars": 2528,
+"py_vendored": [
+"api/db/services/document_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkrun/enrichment.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-49",
+"spans": [
+[
+1722,
+1791
+]
+],
+"parent": null,
+"chars": 7102,
+"py_vendored": [
+"deepdoc/parser/epub_parser.py",
+"rag/app/naive.py (by basename naive.py)",
+"rag/app/naive.py",
+"rag/nlp/__init__.py",
+"rag/svr/task_executor.py",
+"rag/svr/task_executor_refactor/chunk_builder.py",
+"rag/svr/task_executor_refactor/task_handler.py",
+"rag/utils/base64_image.py",
+"test/unit_test/deepdoc/test_epub_images.py",
+"test/unit_test/rag/svr/test_task_executor.py",
+"test/unit_test/rag/utils/test_base64_image.py",
+"deepdoc/parser/epub_parser.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-03):**",
+"**Lab status (2026-11-04):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-50",
+"spans": [
+[
+1792,
+1811
+]
+],
+"parent": null,
+"chars": 1915,
+"py_vendored": [
+"rag/llm/embedding_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-51",
+"spans": [
+[
+1812,
+1835
+]
+],
+"parent": null,
+"chars": 2363,
+"py_vendored": [
+"rag/svr/task_executor_refactor/artifact_enrichment.py (by basename artifact_enrichment.py)",
+"rag/utils/vision_rag.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkrun/purge.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-52",
+"spans": [
+[
+1836,
+1865
+]
+],
+"parent": null,
+"chars": 2609,
+"py_vendored": [
+"api/apps/services/provider_api_service.py",
+"api/apps/restful_apis/provider_api.py (by basename provider_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab:**"
+]
+},
+{
+"id": "RC-53",
+"spans": [
+[
+1866,
+1887
+]
+],
+"parent": null,
+"chars": 2140,
+"py_vendored": [
+"common/doc_store/infinity_conn_base.py",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/utils/es_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-54",
+"spans": [
+[
+1888,
+1899
+]
+],
+"parent": null,
+"chars": 1150,
+"py_vendored": [
+"memory/utils/es_conn.py (by basename es_conn.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-55",
+"spans": [
+[
+1900,
+1914
+]
+],
+"parent": null,
+"chars": 1400,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"Lab: the Go server's skill routes are single-segment an",
+"lab: RAPTOR and `structure_compile` are refused in plan"
+]
+},
+{
+"id": "RC-56",
+"spans": [
+[
+1915,
+1919
+]
+],
+"parent": null,
+"chars": 590,
+"py_vendored": [],
+"py_not_vendored": [
+"test/testcases/test_http_api/test_chat_assistant_management/test_chat_sdk_routes_unit.py",
+"test_doc_sdk_routes_unit.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-57",
+"spans": [
+[
+1920,
+1956
+]
+],
+"parent": null,
+"chars": 3706,
+"py_vendored": [
+"rag/nlp/__init__.py",
+"rag/svr/task_executor_refactor/artifact_enrichment.py",
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab:**"
+]
+},
+{
+"id": "RC-58",
+"spans": [
+[
+1957,
+1975
+]
+],
+"parent": null,
+"chars": 1949,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab:**"
+]
+},
+{
+"id": "RC-59",
+"spans": [
+[
+1976,
+2005
+]
+],
+"parent": null,
+"chars": 3140,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py",
+"scripts/audit_vision_image_refs.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkrun/purge.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-60",
+"spans": [
+[
+2006,
+2021
+]
+],
+"parent": null,
+"chars": 1584,
+"py_vendored": [
+"rag/svr/task_executor_refactor/artifact_enrichment.py (by basename artifact_enrichment.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-61",
+"spans": [
+[
+2022,
+2025
+]
+],
+"parent": null,
+"chars": 470,
+"py_vendored": [
+"test/unit_test/api/db/services/test_task_service_queue_tasks.py",
+"test/unit_test/rag/svr/task_executor_refactor/test_task_handler.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-62",
+"spans": [
+[
+2026,
+2037
+]
+],
+"parent": null,
+"chars": 1030,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/document_parse.go"
+],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-63",
+"spans": [
+[
+2038,
+2043
+]
+],
+"parent": null,
+"chars": 589,
+"py_vendored": [
+"rag/utils/redis_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-64",
+"spans": [
+[
+2044,
+2054
+]
+],
+"parent": null,
+"chars": 1056,
+"py_vendored": [
+"rag/llm/embedding_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**",
+"**Lab:**"
+]
+},
+{
+"id": "RC-65",
+"spans": [
+[
+2055,
+2065
+]
+],
+"parent": null,
+"chars": 1060,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-66",
+"spans": [
+[
+2066,
+2086
+]
+],
+"parent": null,
+"chars": 1985,
+"py_vendored": [],
+"py_not_vendored": [
+"_unit.py",
+"restful_api/test_connector_routes_unit.py",
+"test_doc_sdk_routes_unit.py",
+"test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py",
+"test_http_api/test_session_management/test_session_sdk_routes_unit.py",
+"test_web_api/test_agent_app/test_agents_webhook_unit.py",
+"test_web_api/test_connector_app/test_connector_routes_unit.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-67",
+"spans": [
+[
+2087,
+2100
+]
+],
+"parent": null,
+"chars": 1486,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status (2026-11-05, r36):**"
+]
+},
+{
+"id": "RC-68",
+"spans": [
+[
+2101,
+2106
+]
+],
+"parent": null,
+"chars": 594,
+"py_vendored": [
+"api/db/services/connector_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-69",
+"spans": [
+[
+2107,
+2111
+]
+],
+"parent": null,
+"chars": 470,
+"py_vendored": [
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-70",
+"spans": [
+[
+2112,
+2118
+]
+],
+"parent": null,
+"chars": 715,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-71",
+"spans": [
+[
+2119,
+2122
+]
+],
+"parent": null,
+"chars": 433,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py (by basename document_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-72",
+"spans": [
+[
+2123,
+2129
+]
+],
+"parent": null,
+"chars": 674,
+"py_vendored": [
+"api/db/services/document_service.py (by basename document_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-73",
+"spans": [
+[
+2130,
+2133
+]
+],
+"parent": null,
+"chars": 442,
+"py_vendored": [
+"memory/utils/es_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-74",
+"spans": [
+[
+2134,
+2138
+]
+],
+"parent": null,
+"chars": 477,
+"py_vendored": [
+"rag/utils/gaussdb_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-75",
+"spans": [
+[
+2139,
+2143
+]
+],
+"parent": null,
+"chars": 568,
+"py_vendored": [
+"common/doc_store/infinity_conn_base.py (by basename infinity_conn_base.py)",
+"memory/utils/ob_conn.py (by basename ob_conn.py)",
+"rag/utils/serenedb_conn.py (by basename serenedb_conn.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-76",
+"spans": [
+[
+2144,
+2147
+]
+],
+"parent": null,
+"chars": 371,
+"py_vendored": [
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-77",
+"spans": [
+[
+2148,
+2150
+]
+],
+"parent": null,
+"chars": 243,
+"py_vendored": [
+"rag/advanced_rag/knowlege_compile/dataset_nav.py (by basename knowlege_compile/dataset_nav.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-78",
+"spans": [
+[
+2151,
+2153
+]
+],
+"parent": null,
+"chars": 296,
+"py_vendored": [
+"api/db/joint_services/memory_message_service.py (by basename memory_message_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-79",
+"spans": [
+[
+2154,
+2157
+]
+],
+"parent": null,
+"chars": 391,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-80",
+"spans": [
+[
+2158,
+2161
+]
+],
+"parent": null,
+"chars": 444,
+"py_vendored": [
+"rag/graphrag/general/index.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-81",
+"spans": [
+[
+2162,
+2168
+]
+],
+"parent": null,
+"chars": 715,
+"py_vendored": [
+"rag/utils/gaussdb_conn.py (by basename gaussdb_conn.py)",
+"memory/utils/ob_conn.py (by basename ob_conn.py)",
+"rag/utils/opensearch_conn.py (by basename opensearch_conn.py)",
+"rag/utils/serenedb_conn.py (by basename serenedb_conn.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-82",
+"spans": [
+[
+2169,
+2172
+]
+],
+"parent": null,
+"chars": 468,
+"py_vendored": [
+"common/doc_store/infinity_conn_base.py (by basename infinity_conn_base.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-83",
+"spans": [
+[
+2173,
+2176
+]
+],
+"parent": null,
+"chars": 444,
+"py_vendored": [
+"api/ragflow_server.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chunk/chunk.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-84",
+"spans": [
+[
+2177,
+2188
+]
+],
+"parent": null,
+"chars": 1253,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/db/services/connector_service.py",
+"api/db/services/connector_service.py (by basename connector_service.py)",
+"api/apps/restful_apis/dataset_api.py (by basename dataset_api.py)",
+"rag/svr/sync_data_source.py",
+"api/utils/validation_utils.py (by basename validation_utils.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/dao/connector.go"
+],
+"lab_status_hint": [
+"**Lab fix:**"
+]
+},
+{
+"id": "RC-85",
+"spans": [
+[
+2189,
+2194
+]
+],
+"parent": null,
+"chars": 583,
+"py_vendored": [
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-86",
+"spans": [
+[
+2195,
+2200
+]
+],
+"parent": null,
+"chars": 574,
+"py_vendored": [
+"rag/graphrag/general/index.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-87",
+"spans": [
+[
+2201,
+2205
+]
+],
+"parent": null,
+"chars": 551,
+"py_vendored": [
+"api/channels/core/__init__.py (by basename __init__.py)",
+"rag/advanced_rag/knowlege_compile/wiki.py",
+"rag/advanced_rag/knowlege_compile/runner.py (by basename runner.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-88",
+"spans": [
+[
+2206,
+2210
+]
+],
+"parent": null,
+"chars": 483,
+"py_vendored": [
+"rag/advanced_rag/knowlege_compile/dataset_nav.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"closed-set material, because it is c"
+]
+},
+{
+"id": "RC-89",
+"spans": [
+[
+2211,
+2216
+]
+],
+"parent": null,
+"chars": 675,
+"py_vendored": [
+"rag/utils/opensearch_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-90",
+"spans": [
+[
+2217,
+2220
+]
+],
+"parent": null,
+"chars": 391,
+"py_vendored": [
+"rag/utils/qdrant_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-91",
+"spans": [
+[
+2221,
+2226
+]
+],
+"parent": null,
+"chars": 674,
+"py_vendored": [
+"common/doc_store/es_conn_base.py",
+"rag/graphrag/search.py",
+"rag/utils/es_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-92",
+"spans": [
+[
+2227,
+2231
+]
+],
+"parent": null,
+"chars": 492,
+"py_vendored": [
+"rag/graphrag/general/index.py (by basename index.py)",
+"rag/svr/task_executor_refactor/raptor_service.py (by basename raptor_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-93",
+"spans": [
+[
+2232,
+2236
+]
+],
+"parent": null,
+"chars": 481,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"component.go",
+"internal/ingestion/knowledge_compile/writer.go",
+"internal/service/graph/pipeline.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-94",
+"spans": [
+[
+2237,
+2241
+]
+],
+"parent": null,
+"chars": 559,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-95",
+"spans": [
+[
+2242,
+2250
+]
+],
+"parent": null,
+"chars": 772,
+"py_vendored": [
+"test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py",
+"test/unit_test/rag/prompts/test_vision_figure_prompt.py",
+"test/unit_test/rag/prompts/test_generator_message_fit_in.py (by basename test_generator_message_fit_in.py)"
+],
+"py_not_vendored": [
+"restful_api/test_user_tenant_routes_unit.py",
+"test/testcases/test_web_api/test_agent_app/test_agents_webhook_unit.py",
+"test_connector_app/test_connector_routes_unit.py",
+"test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py",
+"test_user_app/test_user_app_unit.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-96",
+"spans": [
+[
+2251,
+2260
+]
+],
+"parent": null,
+"chars": 1049,
+"py_vendored": [
+"api/db/services/document_service.py (by basename document_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-97",
+"spans": [
+[
+2261,
+2271
+]
+],
+"parent": null,
+"chars": 1121,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"common/doc_store/es_conn_base.py",
+"rag/utils/qdrant_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-98",
+"spans": [
+[
+2272,
+2277
+]
+],
+"parent": null,
+"chars": 659,
+"py_vendored": [
+"api/db/services/document_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-99",
+"spans": [
+[
+2278,
+2286
+]
+],
+"parent": null,
+"chars": 907,
+"py_vendored": [
+"api/apps/restful_apis/chunk_api.py",
+"api/apps/services/document_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-100",
+"spans": [
+[
+2287,
+2292
+]
+],
+"parent": null,
+"chars": 704,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-101",
+"spans": [
+[
+2293,
+2298
+]
+],
+"parent": null,
+"chars": 594,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/canonical_index.py"
+],
+"go_paths": [
+"visiongateway.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-102",
+"spans": [
+[
+2299,
+2302
+]
+],
+"parent": null,
+"chars": 451,
+"py_vendored": [
+"api/db/services/document_service.py (by basename document_service.py)",
+"rag/svr/task_executor.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"fork_document.go",
+"purge.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-103",
+"spans": [
+[
+2303,
+2307
+]
+],
+"parent": null,
+"chars": 526,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"forkrun/sidecar.go",
+"visioncanonical/caller.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-104",
+"spans": [
+[
+2308,
+2311
+]
+],
+"parent": null,
+"chars": 394,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-105",
+"spans": [
+[
+2312,
+2315
+]
+],
+"parent": null,
+"chars": 395,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-106",
+"spans": [
+[
+2316,
+2322
+]
+],
+"parent": null,
+"chars": 752,
+"py_vendored": [
+"rag/nlp/__init__.py",
+"rag/nlp/delim.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-107",
+"spans": [
+[
+2323,
+2333
+]
+],
+"parent": null,
+"chars": 965,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-108",
+"spans": [
+[
+2334,
+2345
+]
+],
+"parent": null,
+"chars": 973,
+"py_vendored": [
+"api/db/services/vision_pipeline.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-109",
+"spans": [
+[
+2346,
+2354
+]
+],
+"parent": null,
+"chars": 878,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-110",
+"spans": [
+[
+2355,
+2360
+]
+],
+"parent": null,
+"chars": 580,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-111",
+"spans": [
+[
+2361,
+2370
+]
+],
+"parent": null,
+"chars": 974,
+"py_vendored": [
+"api/db/services/follow_up.py (by basename follow_up.py)",
+"rag/prompts/generator.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-112",
+"spans": [
+[
+2371,
+2391
+]
+],
+"parent": null,
+"chars": 2157,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py",
+"api/apps/restful_apis/chunk_api.py (by basename chunk_api.py)",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)",
+"api/db/services/document_service.py (by basename document_service.py)",
+"test/unit_test/api/db/services/test_document_service_purge.py (by basename test_document_service_purge.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/ingestion/forkrun/purge.go"
+],
+"lab_status_hint": [
+"Lab: `PurgeDocument` deletes text rows by `doc_id` only",
+"Lab: the\n    same in `PurgeDocument`, in the D25 visual"
+]
+},
+{
+"id": "RC-113",
+"spans": [
+[
+2392,
+2402
+]
+],
+"parent": null,
+"chars": 1223,
+"py_vendored": [
+"api/db/services/document_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-114",
+"spans": [
+[
+2403,
+2416
+]
+],
+"parent": null,
+"chars": 1375,
+"py_vendored": [
+"rag/visual_graph.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-115",
+"spans": [
+[
+2417,
+2429
+]
+],
+"parent": null,
+"chars": 1158,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-116",
+"spans": [
+[
+2430,
+2441
+]
+],
+"parent": null,
+"chars": 1170,
+"py_vendored": [
+"api/db/services/document_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-117",
+"spans": [
+[
+2442,
+2451
+]
+],
+"parent": null,
+"chars": 956,
+"py_vendored": [
+"rag/visual_graph.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-118",
+"spans": [
+[
+2452,
+2463
+]
+],
+"parent": null,
+"chars": 1177,
+"py_vendored": [
+"api/db/services/document_service.py",
+"rag/advanced_rag/knowlege_compile/dataset_nav.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no nav writer and 0 nav rows"
+]
+},
+{
+"id": "RC-119",
+"spans": [
+[
+2464,
+2507
+]
+],
+"parent": null,
+"chars": 4183,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/utils/api_utils.py",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/forksettings/dataset.go",
+"internal/forksettings/parser_config.go"
+],
+"lab_status_hint": [
+"**Lab data repair done 2026-11-07:**",
+"Lab: TCM's two keys were restored to their pre-test val"
+]
+},
+{
+"id": "RC-120",
+"spans": [
+[
+2508,
+2554
+]
+],
+"parent": null,
+"chars": 4723,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)",
+"api/apps/services/document_api_service.py (by basename document_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/forksettings/document.go",
+"internal/service/document/fork_document_update.go"
+],
+"lab_status_hint": [
+"Lab: fixed",
+"Lab: the probe in `/home/jo/rf/ragflow_go-fencetests` s",
+"closed with no prod write: step 2 (r"
+]
+},
+{
+"id": "RC-121",
+"spans": [
+[
+2555,
+2566
+]
+],
+"parent": null,
+"chars": 1154,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py (by basename document_api.py)",
+"api/apps/services/document_api_service.py (by basename document_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"document_metadata.go",
+"internal/ingestion/forkrun/purge.go"
+],
+"lab_status_hint": [
+"Lab: fixed with\n    RC-120 (`fix/rc120-reset-retry`, me"
+]
+},
+{
+"id": "RC-122",
+"spans": [
+[
+2567,
+2586
+]
+],
+"parent": null,
+"chars": 1860,
+"py_vendored": [
+"api/apps/restful_apis/document_api.py",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)",
+"api/apps/services/document_api_service.py (by basename document_api_service.py)",
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"fork_document.go",
+"ingestion_service.go",
+"runner.go"
+],
+"lab_status_hint": [
+"Lab: not reachable"
+]
+},
+{
+"id": "RC-123",
+"spans": [
+[
+2587,
+2611
+]
+],
+"parent": null,
+"chars": 2270,
+"py_vendored": [
+"api/db/services/doc_metadata_service.py (by basename doc_metadata_service.py)",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)",
+"api/apps/services/document_api_service.py (by basename document_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"document_dataset_update.go",
+"forksettings/document.go",
+"internal/ingestion/forkrun/purge.go",
+"internal/service/document/fork_document_update.go",
+"parser_config.go"
+],
+"lab_status_hint": [
+"lab: PATCH B carries only meta_fields, so it has no res"
+]
+},
+{
+"id": "RC-124",
+"spans": [
+[
+2612,
+2631
+]
+],
+"parent": null,
+"chars": 2094,
+"py_vendored": [
+"deepdoc/vision/ocr.py",
+"deepdoc/vision/ocr.py (by basename ocr.py)"
+],
+"py_not_vendored": [
+"onnxruntime_inference_collection.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: fix written (`lab/p5-bounds` `21018c7df`, `9c37b00"
+]
+},
+{
+"id": "RC-125",
+"spans": [
+[
+2632,
+2644
+]
+],
+"parent": null,
+"chars": 1327,
+"py_vendored": [
+"api/db/services/vision_pipeline.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: its Go path ports the invariant 231 builder"
+]
+},
+{
+"id": "RC-126",
+"spans": [
+[
+2645,
+2677
+]
+],
+"parent": null,
+"chars": 3443,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"api/apps/restful_apis/document_api.py (by basename document_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/handler/dataset.go",
+"internal/service/dataset/update.go"
+],
+"lab_status_hint": [
+"Lab: fixed by `e75cdd144` (F-R, 2026-11-17: `updateFork",
+"Lab: upstream v1"
+]
+},
+{
+"id": "RC-127",
+"spans": [
+[
+2678,
+2701
+]
+],
+"parent": null,
+"chars": 2564,
+"py_vendored": [
+"api/db/services/vision_pipeline.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_evidence_header_anchor_rc127.py (by basename test_evidence_header_anchor_rc127.py)",
+"rag/advanced_rag/think_log.py (by basename think_log.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)",
+"api/db/services/vision_pipeline.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-128",
+"spans": [
+[
+2702,
+2756
+]
+],
+"parent": null,
+"chars": 5612,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py",
+"deepdoc/parser/text_provenance.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/test_pdf_text_layer.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab fix (2026-11-09, `audits/vision_critical_path_20261018",
+"Lab: fixed and deployed (`d8bec8312`, word-space fix `0"
+]
+},
+{
+"id": "RC-129",
+"spans": [
+[
+2757,
+2771
+]
+],
+"parent": null,
+"chars": 1543,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-130",
+"spans": [
+[
+2772,
+2775
+]
+],
+"parent": null,
+"chars": 436,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-131",
+"spans": [
+[
+2776,
+2793
+]
+],
+"parent": null,
+"chars": 2040,
+"py_vendored": [
+"api/db/services/chunk_feedback_service.py",
+"api/db/services/chunk_feedback_service.py (by basename chunk_feedback_service.py)",
+"test/unit_test/api/db/services/test_chunk_feedback_unscored_rc131.py (by basename test_chunk_feedback_unscored_rc131.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat_session.go"
+],
+"lab_status_hint": [
+"Lab: Go `allocateFeedbackDeltas` (`internal/service/cha"
+]
+},
+{
+"id": "RC-132",
+"spans": [
+[
+2794,
+2872
+]
+],
+"parent": null,
+"chars": 7807,
+"py_vendored": [
+"api/apps/__init__.py",
+"api/db/services/citation_attribution.py",
+"api/db/services/vision_pipeline.py",
+"api/db/services/citation_attribution.py (by basename citation_attribution.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/utils/symbol_lexicon.py",
+"test/unit_test/rag/utils/test_symbol_lexicon.py",
+"test/unit_test/api/db/services/test_citation_attribution.py (by basename test_citation_attribution.py)",
+"test/unit_test/rag/nlp/test_cross_modal_rerank.py (by basename test_cross_modal_rerank.py)",
+"test/unit_test/api/db/services/test_llm_setting_penalties_round3.py (by basename test_llm_setting_penalties_round3.py)",
+"test/unit_test/api/db/services/test_normalize_markdown_structure.py (by basename test_normalize_markdown_structure.py)",
+"test/unit_test/api/test_sse_producer_liveness.py (by basename test_sse_producer_liveness.py)",
+"test/unit_test/rag/test_structure_rows_excluded_inv229.py (by basename test_structure_rows_excluded_inv229.py)",
+"test/unit_test/rag/utils/test_symbol_lexicon.py (by basename test_symbol_lexicon.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: the lab session re-vendors `20f1a44f6` (operator, ",
+"closed: the fourth failed approach ("
+]
+},
+{
+"id": "RC-137",
+"spans": [
+[
+2873,
+2885
+]
+],
+"parent": null,
+"chars": 1403,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/follow_up.py (by basename follow_up.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-140",
+"spans": [
+[
+2886,
+2893
+]
+],
+"parent": null,
+"chars": 874,
+"py_vendored": [
+"api/db/joint_services/tenant_model_service.py",
+"rag/app/naive.py",
+"rag/flow/parser/parser.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/test_vendor.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: the same two sites are vendored at `22bb643`"
+]
+},
+{
+"id": "RC-141",
+"spans": [
+[
+2894,
+2901
+]
+],
+"parent": null,
+"chars": 873,
+"py_vendored": [
+"rag/advanced_rag/knowlege_compile/raptor.py",
+"rag/svr/task_executor_refactor/dataset_skill_generator.py",
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-142",
+"spans": [
+[
+2902,
+2919
+]
+],
+"parent": null,
+"chars": 1768,
+"py_vendored": [
+"api/apps/__init__.py",
+"api/apps/restful_apis/evaluation_api.py",
+"api/ragflow_server.py",
+"api/apps/restful_apis/chunk_api.py (by basename chunk_api.py)",
+"api/apps/restful_apis/coverage_api.py (by basename coverage_api.py)",
+"api/apps/restful_apis/evaluation_api.py (by basename evaluation_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-143",
+"spans": [
+[
+2920,
+2927
+]
+],
+"parent": null,
+"chars": 826,
+"py_vendored": [
+"test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py",
+"test/unit_test/api/db/services/test_dialog_service_final_answer.py (by basename test_dialog_service_final_answer.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-144",
+"spans": [
+[
+2928,
+3010
+]
+],
+"parent": null,
+"chars": 7281,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/llm/chat_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab status: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-145",
+"spans": [
+[
+3011,
+3027
+]
+],
+"parent": null,
+"chars": 1652,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-146",
+"spans": [
+[
+3028,
+3087
+]
+],
+"parent": null,
+"chars": 6220,
+"py_vendored": [
+"api/apps/restful_apis/file2document_api.py",
+"api/db/services/file2document_service.py",
+"api/apps/restful_apis/file2document_api.py (by basename file2document_api.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [
+"acu_copy.py",
+"acu_swap.py",
+"tmp/eu_smoke/acu_collide.py",
+"tmp/eu_smoke/acu_copy.py",
+"tmp/eu_smoke/acu_diag.py",
+"tmp/eu_smoke/acu_exportcheck.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"document_crud.go",
+"document_upload.go",
+"handler/file.go",
+"ingestion/component/document_storage.go",
+"internal/dao/connector.go",
+"internal/router/router.go",
+"internal/service/document/file2document.go",
+"internal/service/file/file_content.go"
+],
+"lab_status_hint": [
+"Lab fix (2026-11-14, merged `e32df0429`, deploy",
+"Lab: `document_upload",
+"Lab: same fallthrough"
+]
+},
+{
+"id": "RC-147",
+"spans": [
+[
+3088,
+3197
+]
+],
+"parent": null,
+"chars": 10397,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/apps/services/file_api_service.py",
+"api/db/joint_services/user_account_service.py",
+"api/db/services/file_service.py",
+"api/apps/restful_apis/file2document_api.py (by basename file2document_api.py)",
+"api/db/services/file2document_service.py (by basename file2document_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"api/db/joint_services/user_account_service.py (by basename user_account_service.py)"
+],
+"py_not_vendored": [
+"scripts/repair_linked_files.py",
+"tmp/eu_smoke/acu_swap.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"admin/user_delete.go",
+"internal/dao/connector.go",
+"internal/service/dataset/crud.go",
+"internal/service/document/document_crud.go"
+],
+"lab_status_hint": [
+"Lab fix (2026-11-14, merged `e32df0429`, deploy",
+"Lab: fixed and merged `cf7697442` (2026-11-15), deploye",
+"closed"
+]
+},
+{
+"id": "RC-148",
+"spans": [
+[
+3198,
+3214
+]
+],
+"parent": null,
+"chars": 1617,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/dataset/crud.go"
+],
+"lab_status_hint": [
+"Lab: narrower"
+]
+},
+{
+"id": "RC-149",
+"spans": [
+[
+3215,
+3272
+]
+],
+"parent": null,
+"chars": 5047,
+"py_vendored": [
+"api/apps/restful_apis/file_commit_api.py",
+"api/db/services/file_commit_service.py"
+],
+"py_not_vendored": [
+"test_file_commit_authz_rc149.py",
+"test_file_manager_container_rc156.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/file/file_commit.go"
+],
+"lab_status_hint": [
+"Lab: has that fix (it is in `spike/go-qdrant-rc1`"
+]
+},
+{
+"id": "RC-150",
+"spans": [
+[
+3273,
+3297
+]
+],
+"parent": null,
+"chars": 2119,
+"py_vendored": [
+"api/db/services/file_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/dao/file.go",
+"internal/service/file/file_folder.go"
+],
+"lab_status_hint": [
+"Lab: not affected"
+]
+},
+{
+"id": "RC-151",
+"spans": [
+[
+3298,
+3325
+]
+],
+"parent": null,
+"chars": 2211,
+"py_vendored": [
+"api/db/services/storage_artifact_gc.py",
+"api/db/services/storage_artifact_gc.py (by basename scripts/storage_artifact_gc.py)",
+"api/db/services/storage_artifact_gc.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: the module is vendored unchanged (`vision_sidecar/"
+]
+},
+{
+"id": "RC-152",
+"spans": [
+[
+3326,
+3355
+]
+],
+"parent": null,
+"chars": 2454,
+"py_vendored": [
+"api/db/joint_services/user_account_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: fixed",
+"closed it; not fixed):**\n  - Where: "
+]
+},
+{
+"id": "RC-153",
+"spans": [
+[
+3356,
+3395
+]
+],
+"parent": null,
+"chars": 3472,
+"py_vendored": [
+"api/apps/restful_apis/file_commit_api.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"file_commit.go",
+"file_content.go",
+"file_folder.go",
+"handler/file.go",
+"handler/file_commit.go",
+"internal/service/file/file_commit.go"
+],
+"lab_status_hint": [
+"**Lab fixed 2026-11-16, merged in `ed8fcf9e9` (unit 1, branc"
+]
+},
+{
+"id": "RC-154",
+"spans": [
+[
+3396,
+3420
+]
+],
+"parent": null,
+"chars": 2094,
+"py_vendored": [
+"rag/svr/task_executor_refactor/task_handler.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-155",
+"spans": [
+[
+3421,
+3432
+]
+],
+"parent": null,
+"chars": 1069,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-156",
+"spans": [
+[
+3433,
+3458
+]
+],
+"parent": null,
+"chars": 2495,
+"py_vendored": [
+"api/apps/restful_apis/file_api.py",
+"api/apps/services/file_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"file_folder.go",
+"internal/service/file/file_upload.go"
+],
+"lab_status_hint": [
+"Lab: not affected, by reading (main session, 2026-11-16"
+]
+},
+{
+"id": "RC-157",
+"spans": [
+[
+3459,
+3485
+]
+],
+"parent": null,
+"chars": 2569,
+"py_vendored": [
+"api/db/services/file_commit_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"file_commit.go",
+"internal/dao/file.go",
+"internal/service/file/file_commit.go",
+"router.go"
+],
+"lab_status_hint": [
+"Lab: `collectAllFilesRecursive` (`internal/service/file"
+]
+},
+{
+"id": "RC-158",
+"spans": [
+[
+3486,
+3515
+]
+],
+"parent": null,
+"chars": 2913,
+"py_vendored": [
+"api/db/services/file_commit_service.py (by basename file_commit_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/file/file_commit.go"
+],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-27**",
+"Lab: `CreateCommit` reads the latest commit and its `tr"
+]
+},
+{
+"id": "RC-159",
+"spans": [
+[
+3516,
+3523
+]
+],
+"parent": null,
+"chars": 661,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"file_commit.go",
+"file_folder.go"
+],
+"lab_status_hint": [
+"Lab: the commit rename updates only `file"
+]
+},
+{
+"id": "RC-160",
+"spans": [
+[
+3524,
+3536
+]
+],
+"parent": null,
+"chars": 1308,
+"py_vendored": [
+"api/common/check_team_permission.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"handler/file_commit.go",
+"internal/permission/database_source.go",
+"policy.go"
+],
+"lab_status_hint": [
+"Lab: `fileResource` gives shared access\n     `OwnerOper"
+]
+},
+{
+"id": "RC-161",
+"spans": [
+[
+3537,
+3561
+]
+],
+"parent": null,
+"chars": 2081,
+"py_vendored": [
+"rag/llm/vision_retrieval_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no row and no dataset names a ColQwen/ColPali mode"
+]
+},
+{
+"id": "RC-162",
+"spans": [
+[
+3562,
+3581
+]
+],
+"parent": null,
+"chars": 1796,
+"py_vendored": [
+"rag/llm/vision_retrieval_model.py"
+],
+"py_not_vendored": [
+"qwen2_5_vl.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: identical vendor copy"
+]
+},
+{
+"id": "RC-163",
+"spans": [
+[
+3582,
+3607
+]
+],
+"parent": null,
+"chars": 2514,
+"py_vendored": [
+"api/db/db_models.py",
+"api/db/services/file_commit_service.py (by basename file_commit_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"file_commit.go",
+"internal/entity/file_commit.go",
+"internal/service/file/file_commit.go"
+],
+"lab_status_hint": [
+"Lab fixed 2026-11-17 (RC-153 unit 3 U2, merged "
+]
+},
+{
+"id": "RC-164",
+"spans": [
+[
+3608,
+3658
+]
+],
+"parent": null,
+"chars": 4509,
+"py_vendored": [
+"api/apps/services/file_api_service.py",
+"api/db/services/file_commit_service.py (by basename file_commit_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"rag/utils/minio_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dao/file.go",
+"file_folder.go"
+],
+"lab_status_hint": [
+"Lab fixed 2026-11-17 (RC-153 unit 3, merged `de"
+]
+},
+{
+"id": "RC-165",
+"spans": [
+[
+3659,
+3669
+]
+],
+"parent": null,
+"chars": 919,
+"py_vendored": [
+"api/db/services/file_commit_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked (the wiki commit store `"
+]
+},
+{
+"id": "RC-166",
+"spans": [
+[
+3670,
+3693
+]
+],
+"parent": null,
+"chars": 1817,
+"py_vendored": [
+"test/unit_test/rag/advanced_rag/knowlege_compile/test_wiki_incremental.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-167",
+"spans": [
+[
+3694,
+3706
+]
+],
+"parent": null,
+"chars": 1138,
+"py_vendored": [
+"rag/utils/minio_conn.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/dao/file_object.go",
+"internal/storage/oss.go"
+],
+"lab_status_hint": [
+"Lab: runs MinIO, which is not affected (its single-buck"
+]
+},
+{
+"id": "RC-168",
+"spans": [
+[
+3707,
+3723
+]
+],
+"parent": null,
+"chars": 1358,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dao/file.go",
+"document_upload.go",
+"file_commit.go",
+"linked_file_repair.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-169",
+"spans": [
+[
+3724,
+3736
+]
+],
+"parent": null,
+"chars": 1108,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"crud.go",
+"fork_routes.go",
+"handler/dataset.go"
+],
+"lab_status_hint": [
+"Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23",
+"lab: the fork dataset create skips upstream's quota, te"
+]
+},
+{
+"id": "RC-170",
+"spans": [
+[
+3737,
+3744
+]
+],
+"parent": null,
+"chars": 582,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab fixed 2026-11-17 (unit 5, merged `7f2cdac23",
+"lab: the fork dataset rename does not rename the datase"
+]
+},
+{
+"id": "RC-171",
+"spans": [
+[
+3745,
+3755
+]
+],
+"parent": null,
+"chars": 1197,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-27**",
+"lab: file delete reads its mappings before its row tran"
+]
+},
+{
+"id": "RC-172",
+"spans": [
+[
+3756,
+3788
+]
+],
+"parent": null,
+"chars": 3391,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"crud.go"
+],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-27**",
+"closed by RC-126 G-3 (`885f5be66`, i",
+"closed): the folder-recreation half ",
+"lab: dataset delete reads its document list outside its"
+]
+},
+{
+"id": "RC-277",
+"spans": [
+[
+3789,
+3809
+]
+],
+"parent": null,
+"chars": 2193,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dao/skill_space.go",
+"internal/service/skill_space.go",
+"internal/service/skill_space_delete_retry_test.go"
+],
+"lab_status_hint": [
+"Lab: fixed 2026-11-27, merged `bb2d5cfbf` (branch\n    `"
+]
+},
+{
+"id": "RC-173",
+"spans": [
+[
+3810,
+3827
+]
+],
+"parent": null,
+"chars": 1533,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: the lab runtime was provisioned from a copy of pro"
+]
+},
+{
+"id": "RC-174",
+"spans": [
+[
+3828,
+3834
+]
+],
+"parent": null,
+"chars": 822,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dify_retrieval_handler.go",
+"internal/handler/dify_retrieval_fork_test.go"
+],
+"lab_status_hint": [
+"Lab: fixed 2026-11-27/28, merged `f9017b637` (branch `l",
+"lab: Dify retrieval answers a mixed fork and upstream d"
+]
+},
+{
+"id": "RC-175",
+"spans": [
+[
+3835,
+3848
+]
+],
+"parent": null,
+"chars": 1559,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/handler/fork_mixed_save_test.go"
+],
+"lab_status_hint": [
+"Lab: fixed 2026-11-27/28 with RC-174 (merged `f9017b637",
+"lab: dialog and search-app saves accept a mixed fork an"
+]
+},
+{
+"id": "RC-176",
+"spans": [
+[
+3849,
+3852
+]
+],
+"parent": null,
+"chars": 612,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-177",
+"spans": [
+[
+3853,
+3856
+]
+],
+"parent": null,
+"chars": 563,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-178",
+"spans": [
+[
+3857,
+3859
+]
+],
+"parent": null,
+"chars": 399,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-179",
+"spans": [
+[
+3860,
+3861
+]
+],
+"parent": null,
+"chars": 396,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-180",
+"spans": [
+[
+3862,
+3866
+]
+],
+"parent": null,
+"chars": 551,
+"py_vendored": [
+"api/db/services/storage_artifact_gc.py (by basename scripts/storage_artifact_gc.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-181",
+"spans": [
+[
+3867,
+3868
+]
+],
+"parent": null,
+"chars": 229,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"reader.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-182",
+"spans": [
+[
+3869,
+3870
+]
+],
+"parent": null,
+"chars": 191,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"grep_service.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-183",
+"spans": [
+[
+3871,
+3883
+]
+],
+"parent": null,
+"chars": 1410,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dao/kb.go"
+],
+"lab_status_hint": [
+"lab reach); R2-1"
+]
+},
+{
+"id": "RC-184",
+"spans": [
+[
+3884,
+3889
+]
+],
+"parent": null,
+"chars": 590,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"lab: engines may disagree on the dense score scale"
+]
+},
+{
+"id": "RC-186",
+"spans": [
+[
+3890,
+3894
+]
+],
+"parent": null,
+"chars": 544,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"query_builder.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-187",
+"spans": [
+[
+3895,
+3898
+]
+],
+"parent": null,
+"chars": 475,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-188",
+"spans": [
+[
+3899,
+3915
+]
+],
+"parent": null,
+"chars": 1499,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-191",
+"spans": [
+[
+3916,
+3931
+]
+],
+"parent": null,
+"chars": 1096,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-192",
+"spans": [
+[
+3932,
+3954
+]
+],
+"parent": null,
+"chars": 1941,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-201",
+"spans": [
+[
+3955,
+3981
+]
+],
+"parent": null,
+"chars": 2615,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-202",
+"spans": [
+[
+3982,
+3997
+]
+],
+"parent": null,
+"chars": 1414,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-205",
+"spans": [
+[
+3998,
+4014
+]
+],
+"parent": null,
+"chars": 1454,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not affected (unit C)"
+]
+},
+{
+"id": "RC-206",
+"spans": [
+[
+4015,
+4041
+]
+],
+"parent": null,
+"chars": 2437,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-207",
+"spans": [
+[
+4042,
+4067
+]
+],
+"parent": null,
+"chars": 2419,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**",
+"lab: classname BAD=0, RC-226 replay BAD=0/23"
+]
+},
+{
+"id": "RC-208",
+"spans": [
+[
+4068,
+4086
+]
+],
+"parent": null,
+"chars": 1711,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-209",
+"spans": [
+[
+4087,
+4122
+]
+],
+"parent": null,
+"chars": 3565,
+"py_vendored": [
+"api/apps/restful_apis/openai_api.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/apps/restful_apis/openai_api.py (by basename openai_api.py)",
+"test/unit_test/api/apps/restful_apis/test_openai_stream_no_duplicate.py (by basename test_openai_stream_no_duplicate.py)",
+"test/unit_test/api/db/services/test_rc209_answer_tail.py (by basename test_rc209_answer_tail.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: DEPLOYED 2026-11-21**",
+"Lab reach: Go owns the OpenAI route and refuses\n "
+]
+},
+{
+"id": "RC-230",
+"spans": [
+[
+4123,
+4190
+]
+],
+"parent": null,
+"chars": 6052,
+"py_vendored": [
+"api/apps/restful_apis/openai_api.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"api/apps/restful_apis/openai_api.py (by basename openai_api.py)",
+"test/unit_test/api/db/services/test_rc230_revision_stream.py (by basename test_rc230_revision_stream.py)",
+"test/unit_test/api/apps/restful_apis/test_sse_keepalive.py (by basename test_sse_keepalive.py)",
+"test/unit_test/api/test_sse_producer_liveness.py (by basename test_sse_producer_liveness.py)",
+"api/db/services/vision_toggles.py (by basename vision_toggles.py)"
+],
+"py_not_vendored": [
+"chat_stub.py"
+],
+"py_lab_own": [
+"canonical_answer.py",
+"vendor_tool.py"
+],
+"go_paths": [
+"bot_completion.go",
+"chat_channel.go",
+"chat_pipeline.go"
+],
+"lab_status_hint": [
+"CLOSED** in prod (live 2026-11-22 13",
+"Lab: FIXED and DEPLOYED 2026-11-22 (see the \"Lab vendor",
+"Lab: vendor `dialog_service"
+]
+},
+{
+"id": "RC-231",
+"spans": [
+[
+4191,
+4234
+]
+],
+"parent": null,
+"chars": 4019,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: FIXED and DEPLOYED 2026-11-21 (merge `5262982b4`, ",
+"Lab: open",
+"lab: 9 `forkRunRefusal*`/`forkUnavailable*` keys, 2 `fo"
+]
+},
+{
+"id": "RC-232",
+"spans": [
+[
+4235,
+4245
+]
+],
+"parent": null,
+"chars": 948,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-232a",
+"spans": [
+[
+4246,
+4307
+]
+],
+"parent": null,
+"chars": 5186,
+"py_vendored": [
+"api/channels/bootstrap.py (by basename bootstrap.py)",
+"api/db/services/citation_attribution.py (by basename citation_attribution.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_rc232a_quote_off_grounded.py (by basename test_rc232a_quote_off_grounded.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: DEPLOYED 2026-11-21**"
+]
+},
+{
+"id": "RC-234",
+"spans": [
+[
+4308,
+4312
+]
+],
+"parent": null,
+"chars": 462,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-235",
+"spans": [
+[
+4313,
+4324
+]
+],
+"parent": null,
+"chars": 1275,
+"py_vendored": [
+"api/apps/restful_apis/file2document_api.py (by basename file2document_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not ported (G9 polls on the row instead)"
+]
+},
+{
+"id": "RC-232b",
+"spans": [
+[
+4325,
+4356
+]
+],
+"parent": null,
+"chars": 2832,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked",
+"Lab: nothing to port"
+]
+},
+{
+"id": "RC-236",
+"spans": [
+[
+4357,
+4419
+]
+],
+"parent": null,
+"chars": 6100,
+"py_vendored": [
+"rag/utils/sections.py",
+"api/db/services/section_evidence.py (by basename section_evidence.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked",
+"Lab: nothing to port"
+]
+},
+{
+"id": "RC-233",
+"spans": [
+[
+4420,
+4460
+]
+],
+"parent": null,
+"chars": 3833,
+"py_vendored": [
+"rag/utils/corpus_coverage.py (by basename corpus_coverage.py)",
+"api/apps/restful_apis/coverage_api.py (by basename coverage_api.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"fork_eval.go"
+],
+"lab_status_hint": [
+"**Lab: DEPLOYED 2026-11-21**",
+"Lab: deployed 2026-11-21 (below)",
+"Lab: the fork files are vendored at `1a9bd5660` (merge "
+]
+},
+{
+"id": "RC-237",
+"spans": [
+[
+4461,
+4560
+]
+],
+"parent": null,
+"chars": 9670,
+"py_vendored": [
+"api/db/services/vision_pipeline.py",
+"api/apps/restful_apis/coverage_api.py (by basename coverage_api.py)",
+"rag/utils/corpus_coverage.py",
+"rag/utils/symbol_lexicon.py (by basename symbol_lexicon.py)",
+"test/unit_test/api/apps/restful_apis/test_coverage_rc233_237.py (by basename test_coverage_rc233_237.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"database_source.go",
+"fork_eval.go",
+"internal/forkeval/symbols/symbols.go",
+"internal/handler/fork_eval.go",
+"internal/permission/policy.go",
+"process.go",
+"symbols.go"
+],
+"lab_status_hint": [
+"**Lab: FIXED and deployed 2026-11-22**",
+"Lab: **reaches**",
+"Lab: REACHED, by a different mechanism (code read 2026-",
+"Lab: not reached"
+]
+},
+{
+"id": "RC-238",
+"spans": [
+[
+4561,
+4567
+]
+],
+"parent": null,
+"chars": 731,
+"py_vendored": [],
+"py_not_vendored": [
+"audits/rc233_auto_view_20261121/smoke/probe_update.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-239",
+"spans": [
+[
+4568,
+4603
+]
+],
+"parent": null,
+"chars": 3327,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/forksettings/dataset.go",
+"internal/forksettings/parser_config.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-22** (merge `774f0499",
+"lab: `forksettings"
+]
+},
+{
+"id": "RC-240",
+"spans": [
+[
+4604,
+4627
+]
+],
+"parent": null,
+"chars": 2202,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: FIXED and DEPLOYED 2026-11-21 (web `dist-5262982b4",
+"lab: `web/src/locales/en"
+]
+},
+{
+"id": "RC-241",
+"spans": [
+[
+4628,
+4660
+]
+],
+"parent": null,
+"chars": 3093,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_dialog_service_final_answer.py (by basename test_dialog_service_final_answer.py)",
+"test/unit_test/api/db/services/test_vision_toggles.py (by basename test_vision_toggles.py)",
+"api/db/services/dialog_service.py",
+"api/db/services/vision_toggles.py (by basename vision_toggles.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-23** (merge `c0efb9fd"
+]
+},
+{
+"id": "RC-242",
+"spans": [
+[
+4661,
+4696
+]
+],
+"parent": null,
+"chars": 3425,
+"py_vendored": [
+"agent/canvas.py",
+"api/db/services/dialog_service.py",
+"agent/canvas.py (by basename canvas.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/utils/tts_cache.py",
+"test/unit_test/api/db/services/test_rc242_tts_sentences.py (by basename test_rc242_tts_sentences.py)",
+"rag/utils/tts_cache.py (by basename tts_cache.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/agent/component/message.go",
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-23** (merge `548b47c7",
+"Lab: no Go code emits `##N$$` into an answer, and\n     "
+]
+},
+{
+"id": "RC-243",
+"spans": [
+[
+4697,
+4736
+]
+],
+"parent": null,
+"chars": 3735,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"common/liveness.py",
+"common/liveness.py (by basename liveness.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"rag/llm/chat_model.py",
+"test/unit_test/rag/llm/test_rc243_guarded_liveness.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_answer.py"
+],
+"go_paths": [
+"internal/service/chat_fork_stream.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-23** (merge `8df2853f",
+"Lab: **reaches** (lab review of RC-230, 2026-11-22)"
+]
+},
+{
+"id": "RC-244",
+"spans": [
+[
+4737,
+4792
+]
+],
+"parent": null,
+"chars": 5925,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"common/misc_utils.py",
+"rag/llm/cv_model.py (by basename cv_model.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/graphrag/general/index.py (by basename index.py)",
+"common/misc_utils.py (by basename misc_utils.py)",
+"rag/llm/chat_model.py",
+"rag/nlp/search.py"
+],
+"py_not_vendored": [
+"quart/asgi.py"
+],
+"py_lab_own": [
+"canonical_answer.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"Lab reach (code read 2026-11-23): Go serves HTTP,",
+"Lab reach:\n      `thread_pool_exec` on the sideca",
+"Lab: **FIXED and DEPLOYED 2026-11-24** (merge `0d854a3c",
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-275",
+"spans": [
+[
+4793,
+4817
+]
+],
+"parent": null,
+"chars": 2557,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-11-28**",
+"Lab: open, candidate",
+"Lab: port pending (check the lab web message-item code ",
+"Lab: same web code"
+]
+},
+{
+"id": "RC-276",
+"spans": [
+[
+4818,
+4850
+]
+],
+"parent": null,
+"chars": 3114,
+"py_vendored": [
+"rag/utils/tts_cache.py (by basename tts_cache.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"bot_completion.go",
+"chat_fork.go",
+"chat_pipeline.go",
+"chat_session.go",
+"internal/service/chat_pipeline.go",
+"internal/service/chat_session.go"
+],
+"lab_status_hint": [
+"Lab: fixed 2026-11-27, merged `19aa6e99e` (branch\n    `"
+]
+},
+{
+"id": "RC-272",
+"spans": [
+[
+4851,
+4868
+]
+],
+"parent": null,
+"chars": 1782,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [
+"harness/gen_retrieval_goldens.py",
+"vision_sidecar/harness/q1_fake_gateway.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: open, candidates"
+]
+},
+{
+"id": "RC-270",
+"spans": [
+[
+4869,
+4885
+]
+],
+"parent": null,
+"chars": 1571,
+"py_vendored": [
+"docker/jina_runtime/server.py",
+"docker/jina_runtime/server.py (by basename server.py)",
+"test/unit_test/deepdoc/test_text_provenance.py",
+"test/unit_test/rag/test_search_pagination.py",
+"test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py (by basename test_gaussdb_table_chunk_column_roles.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: file vendored",
+"Lab: open, candidates",
+"Lab: the vendored test equals prod's"
+]
+},
+{
+"id": "RC-266",
+"spans": [
+[
+4886,
+4948
+]
+],
+"parent": null,
+"chars": 6699,
+"py_vendored": [
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"test/unit_test/rag/svr/test_rc269_dataset_defaulted_keys.py (by basename test_rc269_dataset_defaulted_keys.py)",
+"test/unit_test/api/apps/services/test_update_document_name_only.py (by basename test_update_document_name_only.py)",
+"rag/utils/vision_rag.py (by basename vision_rag.py)"
+],
+"py_not_vendored": [
+"migrate_vision_legacy_collection.py"
+],
+"py_lab_own": [
+"test_canonical_plan.py"
+],
+"go_paths": [
+"enrich.go",
+"forkrun/runner.go",
+"forkrun/sidecar.go",
+"visualgraph.go"
+],
+"lab_status_hint": [
+"Lab reach read 2026-11-26 with the\n    RC-247 por",
+"Lab: not vendored yet",
+"Lab: open, candidates",
+"Lab: the\n      sidecar overlay needs the same `VISION_D",
+"Lab: vendor v2 and bind R4/R5 (next)",
+"lab reach not yet read (read with the RC-247\n  la"
+]
+},
+{
+"id": "RC-259",
+"spans": [
+[
+4949,
+5017
+]
+],
+"parent": null,
+"chars": 6900,
+"py_vendored": [
+"api/apps/restful_apis/agent_api.py",
+"api/apps/services/dataset_api_service.py",
+"api/apps/services/provider_api_service.py",
+"rag/svr/task_executor_refactor/chunk_post_processor.py (by basename chunk_post_processor.py)",
+"common/misc_utils.py",
+"common/ssrf_guard.py",
+"rag/advanced_rag/knowlege_compile/dataset_nav.py (by basename dataset_nav.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"rag/advanced_rag/think_log.py",
+"rag/graphrag/general/index.py",
+"rag/graphrag/utils.py",
+"test/unit_test/rag/graphrag/test_lock_lease.py (by basename test_lock_lease.py)",
+"test/unit_test/common/test_rc259_gather_settled.py (by basename test_rc259_gather_settled.py)",
+"test/unit_test/rag/graphrag/test_rc259_soft_sites_graphrag.py (by basename test_rc259_soft_sites_graphrag.py)",
+"test/unit_test/rag/advanced_rag/test_rc265_think_log_sink_context.py (by basename test_rc265_think_log_sink_context.py)",
+"rag/advanced_rag/think_log.py (by basename think_log.py)"
+],
+"py_not_vendored": [
+"rag/utils/lock_lease.py",
+"test_rc259_store_ops_settle.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab reach read 2026-11-25\n  (status bullet below)",
+"Lab: reach read 2026-11-25 (code reads, no lab run",
+"Lab: vendor `think_log",
+"Lab: vendored code, no reach today",
+"closed from a\n    different task, `r",
+"closed on a failed renewal task, and",
+"lab reach (non-stream `rag_agent`)"
+]
+},
+{
+"id": "RC-245",
+"spans": [
+[
+5018,
+5028
+]
+],
+"parent": null,
+"chars": 946,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/test_vendor.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not reached"
+]
+},
+{
+"id": "RC-246",
+"spans": [
+[
+5029,
+5040
+]
+],
+"parent": null,
+"chars": 1140,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: closed, intended behaviour (the lab's Go\n    branc",
+"closed, intended behaviour** (operat"
+]
+},
+{
+"id": "RC-247",
+"spans": [
+[
+5041,
+5083
+]
+],
+"parent": null,
+"chars": 4351,
+"py_vendored": [
+"rag/svr/task_executor_refactor/artifact_enrichment.py (by basename artifact_enrichment.py)",
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/nlp/search.py",
+"rag/svr/task_executor.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)",
+"rag/utils/vision_rag.py (by basename vision_rag.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab reach (confirmed by code read, 2026-11-22): t",
+"Lab: **FIXED and DEPLOYED 2026-11-26** (merge `8f446062",
+"Lab: open"
+]
+},
+{
+"id": "RC-248",
+"spans": [
+[
+5084,
+5100
+]
+],
+"parent": null,
+"chars": 1798,
+"py_vendored": [
+"api/utils/api_utils.py",
+"api/utils/configs.py (by basename test/testcases/configs.py)",
+"test/unit_test/api/apps/services/test_dataset_api_service.py (by basename test_dataset_api_service.py)"
+],
+"py_not_vendored": [
+"restful_api/test_datasets.py",
+"test/testcases/test_http_api/test_dataset_management/test_update_dataset.py",
+"test_update_dataset.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no reach (re-checked 2026-11-27): the lab tree car"
+]
+},
+{
+"id": "RC-278",
+"spans": [
+[
+5101,
+5111
+]
+],
+"parent": null,
+"chars": 1009,
+"py_vendored": [],
+"py_not_vendored": [
+"sdk/python/ragflow_sdk/modules/dataset.py",
+"test/testcases/test_sdk_api/test_dataset_mangement/test_update_dataset.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no reach (the lab's SDK-tier file has no switch ce"
+]
+},
+{
+"id": "RC-279",
+"spans": [
+[
+5112,
+5121
+]
+],
+"parent": null,
+"chars": 906,
+"py_vendored": [
+"api/utils/configs.py (by basename test/testcases/configs.py)"
+],
+"py_not_vendored": [
+"test_create_dataset.py",
+"test_http_api/.../test_update_dataset.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no reach found: `test/testcases/configs"
+]
+},
+{
+"id": "RC-280",
+"spans": [
+[
+5122,
+5138
+]
+],
+"parent": null,
+"chars": 1666,
+"py_vendored": [
+"api/db/services/document_service.py",
+"api/db/services/file_service.py",
+"api/db/services/document_service.py (by basename document_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: no reach (no Go writer of\n    `field_map`, RC-183)"
+]
+},
+{
+"id": "RC-281",
+"spans": [
+[
+5139,
+5160
+]
+],
+"parent": null,
+"chars": 2300,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED 2026-11-28**",
+"Lab: open, candidate",
+"lab fix below"
+]
+},
+{
+"id": "RC-282",
+"spans": [
+[
+5161,
+5175
+]
+],
+"parent": null,
+"chars": 1571,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_session_stream_audio_test.go",
+"internal/service/chat_session.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED 2026-11-29**\n    (merge `20e75a456`, rebas"
+]
+},
+{
+"id": "RC-283",
+"spans": [
+[
+5176,
+5185
+]
+],
+"parent": null,
+"chars": 1060,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/document/link_race_mysql_integration_test.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED\n    2026-11-29** (merge `3d8004663`, test-"
+]
+},
+{
+"id": "RC-284",
+"spans": [
+[
+5186,
+5193
+]
+],
+"parent": null,
+"chars": 1063,
+"py_vendored": [
+"rag/utils/redis_conn.py (by basename redis_conn.py)",
+"test/unit_test/rag/utils/test_rc284_lock_token_threads.py (by basename test_rc284_lock_token_threads.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_enrich.py",
+"canonical_vg.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked (vendored `redis_conn",
+"closed at its first renewal; `lock"
+]
+},
+{
+"id": "RC-285",
+"spans": [
+[
+5194,
+5213
+]
+],
+"parent": null,
+"chars": 2277,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py",
+"deepdoc/parser/pdf_parser.py (by basename pdf_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"layout/chars_boxes.go",
+"layout/layout.go"
+],
+"lab_status_hint": [
+"**Lab: PORTED and DEPLOYED 2026-11-28**"
+]
+},
+{
+"id": "RC-286",
+"spans": [
+[
+5214,
+5216
+]
+],
+"parent": null,
+"chars": 421,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-287",
+"spans": [
+[
+5217,
+5219
+]
+],
+"parent": null,
+"chars": 360,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-288",
+"spans": [
+[
+5220,
+5222
+]
+],
+"parent": null,
+"chars": 422,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-289",
+"spans": [
+[
+5223,
+5225
+]
+],
+"parent": null,
+"chars": 320,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-290",
+"spans": [
+[
+5226,
+5228
+]
+],
+"parent": null,
+"chars": 355,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-291",
+"spans": [
+[
+5229,
+5231
+]
+],
+"parent": null,
+"chars": 288,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-292",
+"spans": [
+[
+5232,
+5252
+]
+],
+"parent": null,
+"chars": 2390,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked (see RC-275, RC-281)",
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-293",
+"spans": [
+[
+5253,
+5255
+]
+],
+"parent": null,
+"chars": 338,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-294",
+"spans": [
+[
+5256,
+5258
+]
+],
+"parent": null,
+"chars": 449,
+"py_vendored": [
+"rag/app/qa.py (by basename qa.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-295",
+"spans": [
+[
+5259,
+5262
+]
+],
+"parent": null,
+"chars": 380,
+"py_vendored": [
+"api/db/services/evidence_units.py (by basename evidence_units.py)",
+"api/db/services/follow_up.py (by basename follow_up.py)",
+"rag/prompts/generator.py (by basename generator.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-296",
+"spans": [
+[
+5263,
+5266
+]
+],
+"parent": null,
+"chars": 439,
+"py_vendored": [
+"test/unit_test/api/db/services/conftest.py (by basename rag/conftest.py)",
+"test/unit_test/api/apps/services/test_delete_datasets.py (by basename test_delete_datasets.py)"
+],
+"py_not_vendored": [
+"test_file_routes.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-297",
+"spans": [
+[
+5267,
+5269
+]
+],
+"parent": null,
+"chars": 491,
+"py_vendored": [
+"rag/graphrag/general/index.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked (vendored code, no reach today per RC-"
+]
+},
+{
+"id": "RC-298",
+"spans": [
+[
+5270,
+5272
+]
+],
+"parent": null,
+"chars": 326,
+"py_vendored": [
+"rag/graphrag/entity_resolution.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-299",
+"spans": [
+[
+5273,
+5275
+]
+],
+"parent": null,
+"chars": 289,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-300",
+"spans": [
+[
+5276,
+5278
+]
+],
+"parent": null,
+"chars": 325,
+"py_vendored": [
+"common/ssrf_guard.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-301",
+"spans": [
+[
+5279,
+5281
+]
+],
+"parent": null,
+"chars": 294,
+"py_vendored": [
+"rag/svr/task_executor_refactor/chunk_service.py (by basename chunk_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-302",
+"spans": [
+[
+5282,
+5285
+]
+],
+"parent": null,
+"chars": 461,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-303",
+"spans": [
+[
+5286,
+5288
+]
+],
+"parent": null,
+"chars": 309,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-304",
+"spans": [
+[
+5289,
+5291
+]
+],
+"parent": null,
+"chars": 285,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-305",
+"spans": [
+[
+5292,
+5294
+]
+],
+"parent": null,
+"chars": 263,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-306",
+"spans": [
+[
+5295,
+5304
+]
+],
+"parent": null,
+"chars": 1141,
+"py_vendored": [
+"rag/llm/tts_model.py",
+"rag/llm/tts_model.py (by basename tts_model.py)"
+],
+"py_not_vendored": [
+"test/unit_test/rag/llm/test_rc306_fish_audio_timeout.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"internal/entity/models/fishaudio.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-307",
+"spans": [
+[
+5305,
+5307
+]
+],
+"parent": null,
+"chars": 336,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-308",
+"spans": [
+[
+5308,
+5310
+]
+],
+"parent": null,
+"chars": 302,
+"py_vendored": [
+"rag/llm/cv_model.py (by basename cv_model.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-309",
+"spans": [
+[
+5311,
+5313
+]
+],
+"parent": null,
+"chars": 253,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-310",
+"spans": [
+[
+5314,
+5316
+]
+],
+"parent": null,
+"chars": 279,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-311",
+"spans": [
+[
+5317,
+5319
+]
+],
+"parent": null,
+"chars": 329,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-312",
+"spans": [
+[
+5320,
+5322
+]
+],
+"parent": null,
+"chars": 292,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-313",
+"spans": [
+[
+5323,
+5325
+]
+],
+"parent": null,
+"chars": 312,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-314",
+"spans": [
+[
+5326,
+5328
+]
+],
+"parent": null,
+"chars": 265,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-315",
+"spans": [
+[
+5329,
+5331
+]
+],
+"parent": null,
+"chars": 249,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-316",
+"spans": [
+[
+5332,
+5334
+]
+],
+"parent": null,
+"chars": 276,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-317",
+"spans": [
+[
+5335,
+5337
+]
+],
+"parent": null,
+"chars": 284,
+"py_vendored": [],
+"py_not_vendored": [
+"migrate_vision_legacy_collection.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-318",
+"spans": [
+[
+5338,
+5340
+]
+],
+"parent": null,
+"chars": 280,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-319",
+"spans": [
+[
+5341,
+5343
+]
+],
+"parent": null,
+"chars": 349,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-320",
+"spans": [
+[
+5344,
+5346
+]
+],
+"parent": null,
+"chars": 301,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-321",
+"spans": [
+[
+5347,
+5349
+]
+],
+"parent": null,
+"chars": 302,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-322",
+"spans": [
+[
+5350,
+5352
+]
+],
+"parent": null,
+"chars": 293,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-323",
+"spans": [
+[
+5353,
+5355
+]
+],
+"parent": null,
+"chars": 335,
+"py_vendored": [],
+"py_not_vendored": [
+"sdk/python/ragflow_sdk/modules/dataset.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-324",
+"spans": [
+[
+5356,
+5358
+]
+],
+"parent": null,
+"chars": 348,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-325",
+"spans": [
+[
+5359,
+5361
+]
+],
+"parent": null,
+"chars": 417,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-326",
+"spans": [
+[
+5362,
+5364
+]
+],
+"parent": null,
+"chars": 372,
+"py_vendored": [
+"api/apps/services/file_api_service.py (by basename file_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-327",
+"spans": [
+[
+5365,
+5368
+]
+],
+"parent": null,
+"chars": 411,
+"py_vendored": [
+"test/unit_test/rag/svr/task_executor_refactor/test_dataset_structure_merger.py (by basename test_dataset_structure_merger.py)",
+"test/unit_test/rag/test_structure_rows_excluded_inv229.py (by basename test_structure_rows_excluded_inv229.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-328",
+"spans": [
+[
+5369,
+5373
+]
+],
+"parent": null,
+"chars": 465,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-329",
+"spans": [
+[
+5374,
+5395
+]
+],
+"parent": null,
+"chars": 2310,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py (by basename pdf_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/deepdoc/parser/pdf/parser_ocr.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-28** in both parsers "
+]
+},
+{
+"id": "RC-330",
+"spans": [
+[
+5396,
+5404
+]
+],
+"parent": null,
+"chars": 912,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/handler/chat_audio.go"
+],
+"lab_status_hint": [
+"Lab: not affected"
+]
+},
+{
+"id": "RC-331",
+"spans": [
+[
+5405,
+5419
+]
+],
+"parent": null,
+"chars": 1480,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"api/utils/validation_utils.py (by basename validation_utils.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-337",
+"spans": [
+[
+5420,
+5435
+]
+],
+"parent": null,
+"chars": 1608,
+"py_vendored": [
+"api/apps/restful_apis/agent_api.py (by basename agent_api.py)",
+"api/apps/canvas_app.py (by basename canvas_app.py)",
+"api/db/services/document_service.py (by basename document_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"api/db/services/knowledgebase_service.py (by basename knowledgebase_service.py)",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"document_crud.go",
+"document_ingest.go",
+"internal/dao/kb.go"
+],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-342",
+"spans": [
+[
+5436,
+5448
+]
+],
+"parent": null,
+"chars": 1281,
+"py_vendored": [
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: RC-338/339 Go analogues still not analysed",
+"Lab: not checked",
+"closed by RC-267 step 4 (fork branch",
+"closed by the same\n    commit per pr"
+]
+},
+{
+"id": "RC-343",
+"spans": [
+[
+5449,
+5482
+]
+],
+"parent": null,
+"chars": 3573,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py (by basename pdf_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dehyphen_inbox_test.go",
+"layout/dehyphen.go"
+],
+"lab_status_hint": [
+"**Lab FIXED and DEPLOYED 2026-11-29**",
+"**Lab Go FIXED and DEPLOYED 2026-11-29**"
+]
+},
+{
+"id": "RC-346",
+"spans": [
+[
+5483,
+5510
+]
+],
+"parent": null,
+"chars": 2906,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"api/db/services/knowledgebase_service.py (by basename knowledgebase_service.py)",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"rag/svr/task_executor_refactor/task_handler.py (by basename task_handler.py)"
+],
+"py_not_vendored": [
+"repair_parser_config_ext.py",
+"test_parser_config_patch_rc346.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"dataset/metadata.go",
+"dataset/update.go",
+"internal/dao/kb.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate",
+"Lab: vendored `knowledgebase_service"
+]
+},
+{
+"id": "RC-348",
+"spans": [
+[
+5511,
+5513
+]
+],
+"parent": null,
+"chars": 265,
+"py_vendored": [
+"rag/app/table.py (by basename table.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: vendored, not checked"
+]
+},
+{
+"id": "RC-349",
+"spans": [
+[
+5514,
+5517
+]
+],
+"parent": null,
+"chars": 354,
+"py_vendored": [
+"api/db/services/document_service.py (by basename document_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: vendored `document_service"
+]
+},
+{
+"id": "RC-350",
+"spans": [
+[
+5518,
+5552
+]
+],
+"parent": null,
+"chars": 3759,
+"py_vendored": [
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_pipeline.go",
+"internal/service/think_tag.go"
+],
+"lab_status_hint": [
+"Fixed and deployed in the lab 2026-11-30 (Go `c9522190`, `a",
+"Lab: closed",
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-352",
+"spans": [
+[
+5553,
+5573
+]
+],
+"parent": null,
+"chars": 2227,
+"py_vendored": [
+"api/apps/restful_apis/openai_api.py"
+],
+"py_not_vendored": [
+"smoke_rc352.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"chat_pipeline.go",
+"internal/service/openai_chat.go"
+],
+"lab_status_hint": [
+"Fixed and deployed in the lab 2026-11-30 (Go `518a61da`, me",
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-353",
+"spans": [
+[
+5574,
+5592
+]
+],
+"parent": null,
+"chars": 1960,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"ask_service.go",
+"handler/search.go",
+"handler/searchbot.go",
+"internal/server/api/server.go"
+],
+"lab_status_hint": [
+"Lab: fixed\n    (merge `faec18cc0`, deployed 2026-11-30 "
+]
+},
+{
+"id": "RC-354",
+"spans": [
+[
+5593,
+5598
+]
+],
+"parent": null,
+"chars": 648,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_pipeline.go",
+"internal/service/chat_pipeline.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-355",
+"spans": [
+[
+5599,
+5603
+]
+],
+"parent": null,
+"chars": 467,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-356",
+"spans": [
+[
+5604,
+5620
+]
+],
+"parent": null,
+"chars": 1757,
+"py_vendored": [
+"api/db/services/conversation_service.py (by basename conversation_service.py)"
+],
+"py_not_vendored": [
+"audits/rc356_stored_citations_20261130/probe.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat_session.go"
+],
+"lab_status_hint": [
+"Fixed and deployed in the lab 2026-11-30** (Go `27e0bc2b`, ",
+"Lab: open, **confirmed at runtime 2026-11-30** for one "
+]
+},
+{
+"id": "RC-357",
+"spans": [
+[
+5621,
+5687
+]
+],
+"parent": null,
+"chars": 6595,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"scripts/backfill_vision_structural.py",
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"api/db/services/task_service.py (by basename task_service.py)"
+],
+"py_not_vendored": [
+"sweep_vision_generations.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: Go rename path and\n    `internal/service/dataset/*",
+"Lab: no action",
+"Lab: not checked",
+"Lab: not checked (the lab settings route runs under the"
+]
+},
+{
+"id": "RC-358",
+"spans": [
+[
+5688,
+5692
+]
+],
+"parent": null,
+"chars": 455,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked"
+]
+},
+{
+"id": "RC-359",
+"spans": [
+[
+5693,
+5705
+]
+],
+"parent": null,
+"chars": 1424,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/nlp/query.py (by basename query.py)",
+"rag/nlp/search.py",
+"rag/advanced_rag/harness/tools/search.py (by basename search.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: fork-profile\n    datasets mirror prod (token term "
+]
+},
+{
+"id": "RC-360",
+"spans": [
+[
+5706,
+5717
+]
+],
+"parent": null,
+"chars": 1190,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"engine/fork_qdrant_router.go",
+"internal/service/chat_pipeline.go"
+],
+"lab_status_hint": [
+"Lab: fixed with RC-353 (merge `faec18cc0`, Go `b2d3bc7c"
+]
+},
+{
+"id": "RC-361",
+"spans": [
+[
+5718,
+5723
+]
+],
+"parent": null,
+"chars": 606,
+"py_vendored": [
+"rag/nlp/query.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/nlp/reranker.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-362",
+"spans": [
+[
+5724,
+5730
+]
+],
+"parent": null,
+"chars": 686,
+"py_vendored": [
+"rag/prompts/generator.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/kb_prompt.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-363",
+"spans": [
+[
+5731,
+5737
+]
+],
+"parent": null,
+"chars": 659,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chunk/chunk.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-364",
+"spans": [
+[
+5738,
+5743
+]
+],
+"parent": null,
+"chars": 527,
+"py_vendored": [
+"rag/nlp/search.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat_pipeline.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-365",
+"spans": [
+[
+5744,
+5752
+]
+],
+"parent": null,
+"chars": 899,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_pipeline.go",
+"internal/service/chunk/chunk.go",
+"internal/service/nlp/retrieval.go",
+"nlp/retrieval.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-366",
+"spans": [
+[
+5753,
+5758
+]
+],
+"parent": null,
+"chars": 613,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: open, candidate (no lab deployment runs seekdb)"
+]
+},
+{
+"id": "RC-367",
+"spans": [
+[
+5759,
+5765
+]
+],
+"parent": null,
+"chars": 682,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chunk.go",
+"internal/engine/serenedb/common.go",
+"internal/service/nlp/retrieval.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate (the lab runs Qdrant)"
+]
+},
+{
+"id": "RC-368",
+"spans": [
+[
+5766,
+5777
+]
+],
+"parent": null,
+"chars": 1125,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/citation_text.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-369",
+"spans": [
+[
+5778,
+5786
+]
+],
+"parent": null,
+"chars": 988,
+"py_vendored": [
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/think_tag.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate (Go Ask and chat)"
+]
+},
+{
+"id": "RC-370",
+"spans": [
+[
+5787,
+5795
+]
+],
+"parent": null,
+"chars": 881,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [
+"smoke_rc352.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/ask_service.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-371",
+"spans": [
+[
+5796,
+5807
+]
+],
+"parent": null,
+"chars": 1038,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_pipeline.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-372",
+"spans": [
+[
+5808,
+5817
+]
+],
+"parent": null,
+"chars": 931,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_session.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-373",
+"spans": [
+[
+5818,
+5822
+]
+],
+"parent": null,
+"chars": 475,
+"py_vendored": [
+"rag/nlp/search.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: not checked (vendored sidecar search)"
+]
+},
+{
+"id": "RC-374",
+"spans": [
+[
+5823,
+5832
+]
+],
+"parent": null,
+"chars": 1007,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"agentic_pipeline.go",
+"internal/agentic_rag/agent.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate (observation only, not fixed)"
+]
+},
+{
+"id": "RC-375",
+"spans": [
+[
+5833,
+5844
+]
+],
+"parent": null,
+"chars": 1179,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"fork_routes.go",
+"fork_vision_settings.go"
+],
+"lab_status_hint": [
+"Lab reach read 2026-12-01 (`audits/rc267_step4_la",
+"Lab: not checked (Go dataset update route and the vendo"
+]
+},
+{
+"id": "RC-376",
+"spans": [
+[
+5845,
+5859
+]
+],
+"parent": null,
+"chars": 1465,
+"py_vendored": [
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"fork_vision_settings.go",
+"forkrun/sidecar.go",
+"forksettings/dataset.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-377",
+"spans": [
+[
+5860,
+5868
+]
+],
+"parent": null,
+"chars": 966,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"engine/qdrant/docengine.go",
+"fork_routes.go",
+"fork_vision_settings.go",
+"service/dataset/update.go",
+"update.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-351",
+"spans": [
+[
+5869,
+5878
+]
+],
+"parent": null,
+"chars": 933,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py (by basename pdf_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"layout/chars_boxes.go"
+],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-347",
+"spans": [
+[
+5879,
+5887
+]
+],
+"parent": null,
+"chars": 915,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: open, candidate"
+]
+},
+{
+"id": "RC-249",
+"spans": [
+[
+5888,
+5908
+]
+],
+"parent": null,
+"chars": 2116,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: **fixed and deployed** 2026-11-26 (record `audits/",
+"Lab: the same web code",
+"closed window, a final's audio appen"
+]
+},
+{
+"id": "RC-250",
+"spans": [
+[
+5909,
+5933
+]
+],
+"parent": null,
+"chars": 2434,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/canonical_answer.py"
+],
+"go_paths": [
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab: **FIXED and DEPLOYED 2026-11-23** (merge\n    `7af7"
+]
+},
+{
+"id": "RC-251",
+"spans": [
+[
+5934,
+5982
+]
+],
+"parent": null,
+"chars": 5368,
+"py_vendored": [
+"api/db/services/dialog_service.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_rc251_reasoning_predicate.py (by basename test_rc251_reasoning_predicate.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"chat_fork.go",
+"chat_fork_test.go",
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab reach: Go's refusal `reasoning` (`internal/se",
+"Lab: **FIXED and DEPLOYED 2026-11-25** (vendor `cea3c1d"
+]
+},
+{
+"id": "RC-252",
+"spans": [
+[
+5983,
+6067
+]
+],
+"parent": null,
+"chars": 9028,
+"py_vendored": [
+"api/utils/chat_request_refusals.py",
+"api/apps/restful_apis/bot_api.py (by basename bot_api.py)",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"api/utils/chat_request_refusals.py (by basename chat_request_refusals.py)",
+"rag/llm/cv_model.py (by basename cv_model.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"rag/llm/rerank_model.py (by basename rerank_model.py)",
+"test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py",
+"rag/llm/tts_model.py (by basename tts_model.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_answer.py"
+],
+"go_paths": [
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab: **not reached** on the chat\n    route: Go refuses ",
+"Lab: **reaches** the same way",
+"Lab: Go refuses them by name in `forkRefusals` (`intern",
+"Lab: open as above",
+"Lab: open, candidates",
+"Lab: reaches",
+"Lab: vendored (`rerank_model",
+"Lab: vendored fork-equal",
+"Lab: vendored fork-equal\n    (`chat_model",
+"lab fix, its refusals checked neither key; the\n"
+]
+},
+{
+"id": "RC-210",
+"spans": [
+[
+6068,
+6097
+]
+],
+"parent": null,
+"chars": 2819,
+"py_vendored": [
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"rag/llm/chat_model.py",
+"test/unit_test/rag/llm/test_chat_model_rc210_stream_retry.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-211",
+"spans": [
+[
+6098,
+6168
+]
+],
+"parent": null,
+"chars": 7141,
+"py_vendored": [
+"agent/component/llm.py",
+"agent/component/agent_with_tools.py (by basename agent_with_tools.py)",
+"rag/advanced_rag/agentic_rag_graph.py (by basename agentic_rag_graph.py)",
+"api/apps/services/provider_api_service.py",
+"api/db/services/dialog_service.py",
+"api/db/services/llm_service.py",
+"api/apps/restful_apis/bot_api.py (by basename bot_api.py)",
+"agent/canvas.py (by basename canvas.py)",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"agent/component/llm.py (by basename llm.py)",
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"agent/component/message.py (by basename message.py)",
+"api/apps/services/provider_api_service.py (by basename provider_api_service.py)",
+"rag/advanced_rag/harness/stats.py",
+"rag/llm/chat_model.py",
+"api/apps/restful_apis/search_api.py (by basename search_api.py)",
+"test/unit_test/agent/component/test_stream_close_rc211.py",
+"test/unit_test/rag/llm/test_chat_model_rc211_stream_close.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_answer.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab follow-up: vendor from fork `1d2360ebc`**",
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-212",
+"spans": [
+[
+6169,
+6206
+]
+],
+"parent": null,
+"chars": 3499,
+"py_vendored": [
+"rag/llm/chat_model.py (by basename chat_model.py)",
+"rag/llm/chat_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-213",
+"spans": [
+[
+6207,
+6221
+]
+],
+"parent": null,
+"chars": 1177,
+"py_vendored": [
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-217",
+"spans": [
+[
+6222,
+6230
+]
+],
+"parent": null,
+"chars": 825,
+"py_vendored": [
+"rag/llm/chat_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-218",
+"spans": [
+[
+6231,
+6255
+]
+],
+"parent": null,
+"chars": 2492,
+"py_vendored": [
+"rag/llm/chat_model.py"
+],
+"py_not_vendored": [
+"streaming_handler.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-219",
+"spans": [
+[
+6256,
+6264
+]
+],
+"parent": null,
+"chars": 794,
+"py_vendored": [
+"rag/llm/cv_model.py (by basename cv_model.py)",
+"rag/llm/cv_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-220",
+"spans": [
+[
+6265,
+6272
+]
+],
+"parent": null,
+"chars": 614,
+"py_vendored": [
+"rag/llm/chat_model.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-221",
+"spans": [
+[
+6273,
+6280
+]
+],
+"parent": null,
+"chars": 589,
+"py_vendored": [
+"api/apps/restful_apis/provider_api.py",
+"api/apps/services/provider_api_service.py",
+"api/apps/restful_apis/provider_api.py (by basename provider_api.py)",
+"api/apps/services/provider_api_service.py (by basename provider_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-222",
+"spans": [
+[
+6281,
+6285
+]
+],
+"parent": null,
+"chars": 450,
+"py_vendored": [
+"api/db/services/dialog_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-223",
+"spans": [
+[
+6286,
+6295
+]
+],
+"parent": null,
+"chars": 830,
+"py_vendored": [
+"rag/advanced_rag/knowlege_compile/structure.py",
+"test/unit_test/api/db/services/test_structure_task_anchor_inv230.py (by basename test_structure_task_anchor_inv230.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-224",
+"spans": [
+[
+6296,
+6350
+]
+],
+"parent": null,
+"chars": 5857,
+"py_vendored": [
+"api/db/services/vision_pipeline.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/db/services/test_strip_fallback_answer_rc224.py",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [
+"audits/rc201_latex_20261119/smoke_render.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: vendored and deployed 2026-11-19**",
+"Lab: vendor `cdc76e8fb` (plus any review follow-up comm",
+"Lab: vendor the fork commit\n    (one unit, sol review),",
+"lab: `_strip_fallback_answer_text` collapses every para"
+]
+},
+{
+"id": "RC-225",
+"spans": [
+[
+6351,
+6378
+]
+],
+"parent": null,
+"chars": 2731,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**",
+"lab: the fork dataset forms show raw `knowledgeConfigur"
+]
+},
+{
+"id": "RC-226",
+"spans": [
+[
+6379,
+6439
+]
+],
+"parent": null,
+"chars": 6318,
+"py_vendored": [
+"api/db/services/citation_attribution.py (by basename citation_attribution.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"vision_sidecar/harness/chat_stub.py"
+],
+"go_paths": [],
+"lab_status_hint": [
+"lab: block math renders at inline size"
+]
+},
+{
+"id": "RC-214",
+"spans": [
+[
+6440,
+6467
+]
+],
+"parent": null,
+"chars": 1984,
+"py_vendored": [
+"docker/jina_runtime/server.py",
+"scripts/audit_vision_image_refs.py",
+"scripts/backfill_text_provenance.py",
+"scripts/purge_undeclared_metadata.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"test_vendor.py",
+"vision_sidecar/vendor_tool.py"
+],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-215",
+"spans": [
+[
+6468,
+6477
+]
+],
+"parent": null,
+"chars": 921,
+"py_vendored": [
+"rag/nlp/__init__.py",
+"test/unit_test/rag/conftest.py",
+"test/unit_test/deepdoc/parser/test_mineru_parser.py (by basename test_mineru_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-216",
+"spans": [
+[
+6478,
+6503
+]
+],
+"parent": null,
+"chars": 2638,
+"py_vendored": [
+"test/unit_test/_db_isolation.py (by basename _db_isolation.py)",
+"test/unit_test/_db_isolation.py",
+"test/unit_test/conftest.py",
+"test/unit_test/test_db_isolation_rc166.py (by basename test_db_isolation_rc166.py)",
+"test/unit_test/api/db/services/test_evidence_units_inv231.py (by basename test_evidence_units_inv231.py)",
+"test/unit_test/api/db/services/test_follow_up_units_inv231.py (by basename test_follow_up_units_inv231.py)",
+"test/unit_test/api/db/services/test_llm_call_kind_inv231.py (by basename test_llm_call_kind_inv231.py)"
+],
+"py_not_vendored": [
+"_inv231.py",
+"test_grounding_unit_locator_inv231.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab status (2026-11-19, merged `2a551f098`, deploy"
+]
+},
+{
+"id": "RC-203",
+"spans": [
+[
+6504,
+6513
+]
+],
+"parent": null,
+"chars": 1047,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-204",
+"spans": [
+[
+6514,
+6535
+]
+],
+"parent": null,
+"chars": 1841,
+"py_vendored": [],
+"py_not_vendored": [
+"test/unit_test/api/apps/services/test_file_manager_container_rc156.py",
+"test/unit_test/api/db/services/test_file_commit_authz_rc149.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: fixed and deployed 2026-11-19**"
+]
+},
+{
+"id": "RC-193",
+"spans": [
+[
+6536,
+6554
+]
+],
+"parent": null,
+"chars": 2023,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/file/file_commit.go"
+],
+"lab_status_hint": [
+"Lab: fixed 2026-11-27, merged `b97c6f682` (`998ad6134`,"
+]
+},
+{
+"id": "RC-194",
+"spans": [
+[
+6555,
+6558
+]
+],
+"parent": null,
+"chars": 315,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-195",
+"spans": [
+[
+6559,
+6560
+]
+],
+"parent": null,
+"chars": 190,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-196",
+"spans": [
+[
+6561,
+6566
+]
+],
+"parent": null,
+"chars": 441,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-197",
+"spans": [
+[
+6567,
+6572
+]
+],
+"parent": null,
+"chars": 423,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-198",
+"spans": [
+[
+6573,
+6574
+]
+],
+"parent": null,
+"chars": 170,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-199",
+"spans": [
+[
+6575,
+6580
+]
+],
+"parent": null,
+"chars": 534,
+"py_vendored": [
+"api/db/services/file_service.py (by basename file_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-200",
+"spans": [
+[
+6581,
+6583
+]
+],
+"parent": null,
+"chars": 201,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-189",
+"spans": [
+[
+6584,
+6590
+]
+],
+"parent": null,
+"chars": 726,
+"py_vendored": [
+"test/unit_test/api/apps/services/test_update_document_name_only.py (by basename test_update_document_name_only.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-190",
+"spans": [
+[
+6591,
+6608
+]
+],
+"parent": null,
+"chars": 1744,
+"py_vendored": [
+"api/db/joint_services/tenant_model_service.py (by basename tenant_model_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"CLOSED 2026-11-17: false positive"
+]
+},
+{
+"id": "RC-185",
+"spans": [
+[
+6609,
+6784
+]
+],
+"parent": null,
+"chars": 16762,
+"py_vendored": [
+"api/apps/restful_apis/chat_api.py",
+"api/apps/restful_apis/coverage_api.py",
+"api/db/services/artifact_gold_service.py",
+"api/db/services/eval_feedback_service.py",
+"api/utils/api_utils.py",
+"rag/svr/task_executor_refactor/artifact_enrichment.py (by basename artifact_enrichment.py)",
+"api/db/services/artifact_gold_service.py (by basename artifact_gold_service.py)",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"api/apps/restful_apis/coverage_api.py (by basename coverage_api.py)",
+"deepdoc/parser/docling_parser.py",
+"docker/jina_runtime/server.py",
+"api/apps/services/file_api_service.py (by basename file_api_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)",
+"rag/advanced_rag/harness/tools/search.py",
+"rag/app/naive.py"
+],
+"py_not_vendored": [
+"rf_chat/web/app.py",
+"run_abstain_ab.py",
+"scripts/export_abstain_candidates.py",
+"scripts/run_abstain_ab.py",
+"tests/e2e_stream.py"
+],
+"py_lab_own": [],
+"go_paths": [
+"internal/admin/user_delete.go",
+"internal/agent/tool/agentic_search.go",
+"internal/dao/connector.go",
+"internal/dao/migration.go",
+"internal/service/connector.go",
+"retrieval_nlp.go"
+],
+"lab_status_hint": [
+"Lab fix: WP9 U11 (2026-11-11): the Go merge `ab",
+"Lab fix: WP9 U11 (2026-11-11): the sidecar's ab",
+"Lab fix: WP9 U6 (`8f609cc63`) and U9 (`87f26315",
+"Lab fix: WP9 U8 (`b8d04b5bf`, phase B r1 `961dc",
+"Lab: lab ingests in the same window also encoded throug"
+]
+},
+{
+"id": "RC-227",
+"spans": [
+[
+6785,
+6806
+]
+],
+"parent": null,
+"chars": 1919,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"lab: `LLMModelItem` falls back to a locale key that nev"
+]
+},
+{
+"id": "RC-228",
+"spans": [
+[
+6807,
+6841
+]
+],
+"parent": null,
+"chars": 3412,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: FIXED and deployed 2026-11-20**",
+"Lab: scheduled as W6 f2 unit U2 (`audits/w6_f2_gap_2026",
+"lab: the Docling OCR options have no locale keys"
+]
+},
+{
+"id": "RC-229",
+"spans": [
+[
+6842,
+6861
+]
+],
+"parent": null,
+"chars": 1897,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab: DEPLOYED 2026-11-21**"
+]
+},
+{
+"id": "RC-133",
+"spans": [
+[
+2804,
+2807
+]
+],
+"parent": "RC-132",
+"parent_head": [
+2794,
+2797
+],
+"chars": 363,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-134",
+"spans": [
+[
+2808,
+2812
+]
+],
+"parent": "RC-132",
+"parent_head": [
+2794,
+2797
+],
+"chars": 540,
+"py_vendored": [
+"api/db/services/vision_pipeline.py",
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-135",
+"spans": [
+[
+2813,
+2817
+]
+],
+"parent": "RC-132",
+"parent_head": [
+2794,
+2797
+],
+"chars": 516,
+"py_vendored": [
+"rag/utils/symbol_lexicon.py",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-136",
+"spans": [
+[
+2818,
+2822
+]
+],
+"parent": "RC-132",
+"parent_head": [
+2794,
+2797
+],
+"chars": 468,
+"py_vendored": [
+"api/db/services/citation_attribution.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-138",
+"spans": [
+[
+2878,
+2881
+]
+],
+"parent": "RC-137",
+"parent_head": [
+2873,
+2873
+],
+"chars": 436,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"api/db/services/follow_up.py (by basename follow_up.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-139",
+"spans": [
+[
+2882,
+2885
+]
+],
+"parent": "RC-137",
+"parent_head": [
+2873,
+2873
+],
+"chars": 414,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-273",
+"spans": [
+[
+4859,
+4863
+]
+],
+"parent": "RC-272",
+"parent_head": [
+4851,
+4852
+],
+"chars": 505,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [
+"harness/gen_retrieval_goldens.py",
+"vision_sidecar/harness/q1_fake_gateway.py"
+],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-274",
+"spans": [
+[
+4864,
+4867
+]
+],
+"parent": "RC-272",
+"parent_head": [
+4851,
+4852
+],
+"chars": 375,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-271",
+"spans": [
+[
+4879,
+4880
+]
+],
+"parent": "RC-270",
+"parent_head": [
+4869,
+4871
+],
+"chars": 224,
+"py_vendored": [
+"test/unit_test/rag/test_search_pagination.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: file vendored"
+]
+},
+{
+"id": "RC-267",
+"spans": [
+[
+4891,
+4894
+]
+],
+"parent": "RC-266",
+"parent_head": [
+4886,
+4888
+],
+"chars": 382,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-268",
+"spans": [
+[
+4895,
+4896
+]
+],
+"parent": "RC-266",
+"parent_head": [
+4886,
+4888
+],
+"chars": 183,
+"py_vendored": [],
+"py_not_vendored": [
+"migrate_vision_legacy_collection.py"
+],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-269",
+"spans": [
+[
+4897,
+4898
+]
+],
+"parent": "RC-266",
+"parent_head": [
+4886,
+4888
+],
+"chars": 176,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-260",
+"spans": [
+[
+4959,
+4961
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 246,
+"py_vendored": [
+"common/ssrf_guard.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-261",
+"spans": [
+[
+4962,
+4963
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 222,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py",
+"rag/advanced_rag/knowlege_compile/dataset_nav.py (by basename dataset_nav.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-262",
+"spans": [
+[
+4964,
+4965
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 185,
+"py_vendored": [
+"api/apps/services/provider_api_service.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-263",
+"spans": [
+[
+4966,
+4970
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 418,
+"py_vendored": [
+"rag/graphrag/general/index.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-264",
+"spans": [
+[
+4971,
+4975
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 547,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-265",
+"spans": [
+[
+4976,
+4979
+]
+],
+"parent": "RC-259",
+"parent_head": [
+4949,
+4951
+],
+"chars": 357,
+"py_vendored": [
+"rag/advanced_rag/think_log.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"closed from a\n    different task, `r"
+]
+},
+{
+"id": "RC-332",
+"spans": [
+[
+5410,
+5411
+]
+],
+"parent": "RC-331",
+"parent_head": [
+5405,
+5407
+],
+"chars": 179,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-333",
+"spans": [
+[
+5412,
+5413
+]
+],
+"parent": "RC-331",
+"parent_head": [
+5405,
+5407
+],
+"chars": 179,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"rag/utils/qdrant_conn.py (by basename qdrant_conn.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-334",
+"spans": [
+[
+5414,
+5415
+]
+],
+"parent": "RC-331",
+"parent_head": [
+5405,
+5407
+],
+"chars": 168,
+"py_vendored": [
+"rag/svr/task_executor.py (by basename task_executor.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-335",
+"spans": [
+[
+5416,
+5417
+]
+],
+"parent": "RC-331",
+"parent_head": [
+5405,
+5407
+],
+"chars": 211,
+"py_vendored": [
+"api/apps/services/dataset_api_service.py (by basename dataset_api_service.py)",
+"api/db/services/file_service.py (by basename file_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-336",
+"spans": [
+[
+5418,
+5419
+]
+],
+"parent": "RC-331",
+"parent_head": [
+5405,
+5407
+],
+"chars": 155,
+"py_vendored": [
+"rag/svr/task_executor.py (by basename task_executor.py)",
+"api/utils/validation_utils.py (by basename validation_utils.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-338",
+"spans": [
+[
+5428,
+5429
+]
+],
+"parent": "RC-337",
+"parent_head": [
+5420,
+5424
+],
+"chars": 216,
+"py_vendored": [
+"api/apps/restful_apis/agent_api.py (by basename agent_api.py)",
+"api/apps/canvas_app.py (by basename canvas_app.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-339",
+"spans": [
+[
+5430,
+5431
+]
+],
+"parent": "RC-337",
+"parent_head": [
+5420,
+5424
+],
+"chars": 174,
+"py_vendored": [
+"api/db/services/file_service.py (by basename file_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-340",
+"spans": [
+[
+5432,
+5433
+]
+],
+"parent": "RC-337",
+"parent_head": [
+5420,
+5424
+],
+"chars": 136,
+"py_vendored": [
+"api/db/services/document_service.py (by basename document_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-341",
+"spans": [
+[
+5434,
+5435
+]
+],
+"parent": "RC-337",
+"parent_head": [
+5420,
+5424
+],
+"chars": 147,
+"py_vendored": [
+"api/db/services/knowledgebase_service.py (by basename knowledgebase_service.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": []
+},
+{
+"id": "RC-344",
+"spans": [
+[
+5463,
+5480
+]
+],
+"parent": "RC-343",
+"parent_head": [
+5449,
+5451
+],
+"chars": 1882,
+"py_vendored": [
+"deepdoc/parser/pdf_parser.py (by basename pdf_parser.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"**Lab Go FIXED and DEPLOYED 2026-11-29**"
+]
+},
+{
+"id": "RC-345",
+"spans": [
+[
+5481,
+5482
+]
+],
+"parent": "RC-343",
+"parent_head": [
+5449,
+5451
+],
+"chars": 227,
+"py_vendored": [],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"dehyphen_inbox_test.go"
+],
+"lab_status_hint": []
+},
+{
+"id": "RC-253",
+"spans": [
+[
+5992,
+5994
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 268,
+"py_vendored": [
+"rag/llm/chat_model.py (by basename chat_model.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: vendored fork-equal"
+]
+},
+{
+"id": "RC-254",
+"spans": [
+[
+5995,
+5998
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 410,
+"py_vendored": [
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"rag/llm/tts_model.py (by basename tts_model.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab: **not reached** on the chat\n    route: Go refuses "
+]
+},
+{
+"id": "RC-255",
+"spans": [
+[
+5999,
+6002
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 386,
+"py_vendored": [
+"api/db/services/llm_service.py (by basename llm_service.py)",
+"api/db/services/vision_pipeline.py (by basename vision_pipeline.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: reaches"
+]
+},
+{
+"id": "RC-256",
+"spans": [
+[
+6003,
+6005
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 253,
+"py_vendored": [
+"rag/llm/cv_model.py (by basename cv_model.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: reaches"
+]
+},
+{
+"id": "RC-257",
+"spans": [
+[
+6006,
+6008
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 298,
+"py_vendored": [
+"rag/llm/rerank_model.py (by basename rerank_model.py)"
+],
+"py_not_vendored": [],
+"py_lab_own": [],
+"go_paths": [],
+"lab_status_hint": [
+"Lab: vendored (`rerank_model"
+]
+},
+{
+"id": "RC-258",
+"spans": [
+[
+6009,
+6058
+]
+],
+"parent": "RC-252",
+"parent_head": [
+5983,
+5988
+],
+"chars": 5492,
+"py_vendored": [
+"api/utils/chat_request_refusals.py",
+"api/apps/restful_apis/bot_api.py (by basename bot_api.py)",
+"api/apps/restful_apis/chat_api.py (by basename chat_api.py)",
+"api/utils/chat_request_refusals.py (by basename chat_request_refusals.py)",
+"api/db/services/dialog_service.py (by basename dialog_service.py)",
+"test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py"
+],
+"py_not_vendored": [],
+"py_lab_own": [
+"canonical_answer.py"
+],
+"go_paths": [
+"internal/service/chat_fork.go"
+],
+"lab_status_hint": [
+"Lab: **reaches** the same way",
+"Lab: Go refuses them by name in `forkRefusals` (`intern",
+"lab fix, its refusals checked neither key; the\n"
+]
+}
+]

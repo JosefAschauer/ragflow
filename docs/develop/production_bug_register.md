@@ -31,6 +31,243 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
   run of the deletion-marker point on the live connection gives a zero vector, where before it was refused
   (read-only, 2026-10-23).
 
+## Lab triage 2026-12-01 (classes A-D, operator 2026-12-01)
+
+Lab-only classification of every entry below, valid until go-live (memory `feedback_lab_triage_classes.md`). It
+does not change any production status.
+- Audit: `audits/register_triage_20261201/` (README, `table.md` with per-entry evidence and triggers, two sol
+  review rounds).
+- Where an entry's own lab line disagrees with this section, this section wins until the entry is next edited.
+- Classes:
+  - **A:** fix before go-live.
+  - **B:** fixed inside the named go-live package.
+  - **C:** after go-live, or when its trigger fires.
+  - **D:** closed for the lab, with reach evidence.
+
+Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
+
+| State | Count |
+|---|---|
+| DONE in the lab | 167 |
+| A | 2 |
+| B | 9 |
+| C | 123 |
+| D | 87 |
+| UNSETTLED | 2 |
+| parent, class follows its children | 2 |
+
+- **A:**
+  - RC-103: the 64 KiB stderr cap on a sidecar run (`forkrun/sidecar.go:55`) fails a good parse with `ErrLimit` when
+    the vendored code logs a traceback per undecodable image. It is a lab-only Go defect on admitted fork PDF/EPUB
+    ingestion, and production ingests the same document. A is an explicit exception to the precondition rule.
+  - RC-157: `ListFolderByParentID` lacks `id != parent_id` (`internal/dao/file.go:380`), so
+    `GET /folders|workspaces/<root>/changes` recurses without bound on a self-parented root. Production fixed it on
+    2026-11-18. A is an explicit exception to the census clause: any authenticated client can reach it. The recursion
+    is verified; the process crash is suspected.
+- **B:**
+  - P-SYNC: RC-68.
+  - P-XLANG: RC-139.
+  - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
+- **UNSETTLED:**
+  - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
+    document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
+    this is a Go twin of RC-97.
+  - RC-328: a container entry. Its candidates are not split into entries and it names no lab path.
+- **Parent:** RC-12, RC-232 (class follows the children).
+- **C, each with its re-check trigger (full text in `table.md`):**
+  - CAND-1: a lab/prod vision document hits LargeSourceWait/maxSource/largeSource/IndexBudget in real ingestion, or
+    the operator schedules a settings design.
+  - RC-4: a rerank model resolves to hosted Jina /v1/rerank multimodal (not self-owned jina-m0 /score) in lab or
+    prod config.
+  - RC-19: the operator resumes RC-19 epochs E0-E3, or the detector reports a hit in chunk/index, or a lab path
+    serializes a datetime or non-JSON value via json.dumps.
+  - RC-28: a pre-r35 lab dataset is carried into go-live, or the operator OKs running
+    backfill_vision_frames/structural on lab collections.
+  - RC-31: prod fixes RC-31/RC-107/RC-108 (next re-vendor of search.py/generator.py), or a lab smoke shows a
+    continuation page missing from a retrieved package.
+  - RC-33: the fork picks batching or a group cap (next re-vendor of dialog_service grounding), or a go-live TCM
+    turn exceeds the paid-call budget.
+  - RC-43: an operator reports an enrichment run that looks stuck, or a gateway progress route is scheduled.
+  - RC-52: an embedding provider instance base_url is changed or renamed (the P-DEPLOY owned-Jina switch), or
+    production fixes it.
+  - RC-57: a go-live dataset enables artifact_enrichment_enabled with chunk_token_num != 0 or a non-Docling layout,
+    or the next re-vendor of the enrichment code.
+  - RC-71: the next change to forksettings PlanDocumentPatch, or production fixes it.
+  - RC-83: the operator puts chunk editing in go-live scope, or the next change to chunk.go List.
+  - RC-85: a dialog enables toc_enhance, or the operator decides the chat-settings surface.
+  - RC-90: a lab path writes get_fields output back to Qdrant (skills or any rewrite), or a consumer reads an int
+    field from get_fields without coercion.
+  - RC-93: a dialog enables use_kg, or structure rows exist in a KG-queried dataset.
+  - RC-95: the next change to the vendored test harness, or a re-vendor of those test files.
+  - RC-100: a dataset gets a compilation template whose kind is changed, or structure KB use appears in the census.
+  - RC-101: a vision/enrichment task fails with 'object read failed', or the P-DEPLOY backup/restore drill reports
+    missing objects.
+  - RC-104: the operator wants parse messages in the document list / rf-chat, or a P-PARSERS slice touches the
+    runner messages.
+  - RC-106: a go-live dataset stores a delimiter containing a literal backslash-n, or the UI/API is shown to accept
+    one.
+  - RC-107: prod fixes RC-31/RC-107/RC-108 (next re-vendor of search.py/generator.py), or a lab smoke shows a missing
+    continuation.
+  - RC-108: the fork lands a flow-order successor fix (next re-vendor of vision_pipeline.py), or a lab answer shows a
+    wrong appended continuation.
+  - RC-109: evidence-unit RFC invariant 231 is re-vendored, or answer revision is enabled on a go-live dialog.
+  - RC-111: a follow-up planner prompt hits a context limit in a go-live dialog, or the evidence-unit RFC 4.6 view is
+    re-vendored.
+  - RC-118: a nav writer lands in the lab (VG design V7), or the Go purge gains a nav-cascade step.
+  - RC-123: a client issues concurrent document PATCHes on a fork dataset, or the operator puts document edit in
+    go-live scope.
+  - RC-124: an ingestor hits pids.max again, or a thread count is measured and chosen (then apply
+    sess_options=options).
+  - RC-129: the fork lands a measured-gap join rule, or the lab builds a detect-box vs char-extent measurement
+    harness.
+  - RC-130: a lab parse logs the zoomin retry / empty page_images, or P-PARSERS touches pdf_parser.py.
+  - RC-132: the fork opens a fifth approach for RC-132/RC-133, or the operator reopens answer scope.
+  - RC-133: the operator rules on a fifth approach for RC-132/RC-133, or prod ships a fix (next re-vendor of the
+    answer prompts).
+  - RC-137: the fork measures label stability, or a lab turn shows a flipped answer shape on a repeat question.
+  - RC-138: a lab/prod follow-up turn drops an earlier restriction, or the fork designs a restriction-carrying
+    rewrite.
+  - RC-140: canonical_plan/LOCAL_LAYOUT_PARSERS admits a layout beyond DeepDOC/Docling (P-PARSERS lifts the refusal),
+    or a dataset selects Mistral OCR.
+  - RC-141: a skill-generation or RAPTOR task is created in the lab, or the next re-vendor of
+    dataset_skill_generator.py.
+  - RC-142: the next change to harness/forktest.sh, or a re-vendor that adds api.apps-dependent pins.
+  - RC-143: the next re-vendor or edit of test_dialog_service_chat_tail_round3.py.
+  - RC-145: the fork finds a prompt/validation fix, or the faithfulness check is measured to miss these.
+  - RC-148: a second same-name knowledgebase folder can exist in one tenant (e.g. per-user dataset folders), or the
+    next change to deleteDataset folder cleanup.
+  - RC-159: the operator puts file commit/file manager in scope, or the O4/O8 rename decision is made.
+  - RC-160: the operator decides O1/O2/O9, or opens the RC-160 unit.
+  - RC-161: a lab model row or dataset names a ColQwen/ColPali model, or the ST v6 MultiVectorEncoder re-vendor of
+    vision_retrieval_model.py.
+  - RC-162: a local in-process HuggingFace jina-v4 or nemotron vision model is configured in the lab, or
+    deprecated_colpali U1/U0b lands.
+  - RC-167: the lab or go-live compose selects OSS shared-bucket storage (oss.bucket set).
+  - RC-168: the operator puts file-manager/commit residuals in scope, or a deterministic wrong answer is shown.
+  - RC-172: the next change to the dataset delete transaction (internal/service/dataset crud.go), or a dataset delete
+    refused with ErrDatasetChanged in the lab.
+  - RC-173: P-DEPLOY (WP13) or any lab image rebuild runs uv sync / uv pip check from the vendor uv.lock.
+  - RC-181: a knowledge-compile (wiki, mindmap or skill) task is created in the lab, or an upstream PR for it is
+    taken.
+  - RC-182: agentic list_chunks deep read is enabled on an upstream-profile dataset, or a Qdrant regexp path is added.
+  - RC-183: a table-method dataset is created on an engine with text-to-SQL (ES/Infinity/OceanBase), or the operator
+    unparks the design.
+  - RC-184: the lab runs an Elasticsearch doc engine, or a threshold keyed to dense score is added.
+  - RC-186: the lab runs an Elasticsearch doc engine, or an upstream PR for query_builder.go is taken.
+  - RC-187: the next change to use-knowledge-request.ts, or a caller of useUpdateKnowledge that omits name.
+  - RC-234: prod designs a quote-off fix for the text route (follow-up of RC-232a), or a quote-off turn leaks [ID:N]
+    markers in the lab.
+  - RC-232b: prod re-opens RC-232b with an index-coverage design, or a lab turn shows a run of 100+ citation markers.
+  - RC-236: prod re-opens RC-236 on heading-level evidence (block geometry or parser-stored level), or re-vendors
+    rag/utils/sections.py.
+  - RC-272: a writer other than the validated settings route can store a non-finite vision_search_stages, or a lab
+    row holds one.
+  - RC-273: the next change to harness/q1_fake_gateway.py or gen_retrieval_goldens.py (stage-3 / S23s goldens).
+  - RC-270: a re-vendor of docker/jina_runtime/server.py past prod 9d657566c.
+  - RC-271: the lab unit suite is run under xdist (-n).
+  - RC-259: an enumeration of the ~74 default-gather sites, or the next re-vendor of
+    agent_api/canvas/chat_model/chunk_post_processor gather_settled sites.
+  - RC-262: verifyProviderModel starts persisting a verification result.
+  - RC-286: the operator deletes a user whose datasets can still receive uploads or connector syncs (or P-SYNC syncs
+    into such datasets).
+  - RC-293: CHUNK_FEEDBACK_ENABLED is set for a lab/prod deployment, or rf-chat starts using the message feedback
+    route.
+  - RC-294: the RC-129 measured-gap design starts, or prod fixes RC-294 (next re-vendor of pdf_parser.py).
+  - RC-295: prod fixes the RC-127 sibling readers (next re-vendor of follow_up.py / dialog_service.py).
+  - RC-296: the lab unit suite runs test_delete_datasets.py alone, or the next re-vendor of its stubs.
+  - RC-301: prod confirms the replayed put, or a lab parse leaves an image object after a terminal purge.
+  - RC-302: the lab unit suite runs these files alone, or the next re-vendor of the stubs.
+  - RC-303: a tenant adds a Replicate model.
+  - RC-304: a tenant adds a Baidu model.
+  - RC-305: a tenant adds a Baidu model.
+  - RC-307: the next re-vendor of vision_pipeline.py/llm_service.py carrying prod's RC-255 fix, or an idle-timeout
+    abort observed on a vision answer.
+  - RC-308: an enrichment VLM call hangs, or the next re-vendor of rag/llm/cv_model.py.
+  - RC-309: a dialog configures a Bedrock rerank model.
+  - RC-310: a dialog configures a HuggingFace rerank model.
+  - RC-311: a dataset is found with vision enabled and parser_config {}.
+  - RC-312: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+  - RC-313: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+  - RC-314: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+  - RC-319: P-PARSERS admits the table parser on fork datasets, or the RC-183 field_map writer lands.
+  - RC-320: an upstream-kind dataset is used with auto-metadata, or the next change to service/dataset/metadata.go.
+  - RC-327: the lab unit suite runs them in one process after other files, or the next re-vendor of the stubs.
+  - RC-335: P-SYNC lands (the syncer inserts into datasets), or an operator reports a refused dataset delete that lost
+    data.
+  - RC-336: prod confirms RC-336, or a lab dataset has a None vision_sparse key and a document-level value.
+  - RC-344: the next re-vendor of deepdoc/parser/pdf_parser.py after prod's fork fix (class-table guard), or an
+    SA-script PDF in a fork dataset; P-PARSERS may carry it.
+  - RC-345: a lab PDF with U+2010/U+2011/U+2043 line-break hyphens is found, or the next change to
+    layout/dehyphen.go.
+  - RC-346: concurrent parser_config saves on one dataset, or the RC-183 F1 locked read-modify-write is unparked.
+  - RC-348: P-PARSERS admits the table parser on fork datasets.
+  - RC-349: an upstream-kind dataset is used with concurrent document config edits, or the next change to
+    document_dataset_update.go.
+  - RC-354: a Go route or channel starts binding a ToolCallSession/tools into async chat.
+  - RC-355: search/Ask apps are enabled, or an upstream-kind dataset is used by a go-live dialog.
+  - RC-358: PageRank use is shown (see RC-377).
+  - RC-359: prod fixes hydration (next re-vendor of dialog_service.py/search.py).
+  - RC-361: the next change to nlp/reranker.go, or a negative-cosine citation is seen on an upstream-kind dataset.
+  - RC-362: an upstream-kind dataset is used by a go-live dialog, or Ask/search is enabled.
+  - RC-363: a dataset mixes a tenant model id and a legacy embd_id name in a go-live dialog.
+  - RC-364: the next change to chat_pipeline.go decorateAnswer, or an upstream-kind go-live dialog.
+  - RC-365: an upstream-kind non-1024-dim dataset in a go-live dialog.
+  - RC-366: a go-live or later deployment selects seekdb/OceanBase as doc engine.
+  - RC-367: a deployment selects SereneDB as doc engine.
+  - RC-368: a go-live Ask or Go-profile chat dataset holds chunk text with malformed numeric entities and shows a
+    citation misattribution, or the next change to the helper.
+  - RC-369: prod fixes RC-369/RC-213 (next re-vendor of dialog_service.py; apply the Go mirror in think_tag.go in the
+    same unit), or a lost-first-token answer is observed.
+  - RC-370: a search app or searchbot Ask is enabled in go-live, or the operator rules on follow-fork vs
+    keep-upstream.
+  - RC-371: a Go route binds a ToolCallSession, or the OpenAI-compatible route is enabled for go-live clients.
+  - RC-372: native Go-profile chat sessions enter go-live use, or the next change to the chat_session.go save path.
+  - RC-373: a go-live dialog binds vision datasets with different quantization/oversampling, or prod fixes RC-373
+    (next re-vendor of search.py).
+  - RC-374: a dialog or request selects agentic reasoning (agent_mode / reasoning level agentic) in go-live.
+  - RC-377: a dataset sets pagerank != 0, or P-RC267 touches updateDatasetPagerankChunks / the settings-save error
+    suffix.
+  - RC-351: a Korean PDF is in a go-live dataset, or P-PARSERS rewrites chars_boxes.go.
+  - RC-347: TTS is enabled for go-live chat (the Go tts refusal is lifted), or an iOS client without MediaSource is in
+    scope.
+  - RC-252: a lab/prod tenant adds a Baidu Yiyan model, or the next re-vendor of chat_model.py brings fork 8a8e9c580.
+  - RC-253: a Go route or channel binds a ToolCallSession/tools into the sidecar async_chat.
+  - RC-255: a census dialog enables vision hit expansion with multimodal answering off, or the invariant-277
+    re-vendor (with RC-256/252/254/257).
+  - RC-256: the next re-vendor of cv_model.py carrying prod's 8a8e9c580 fix, or an idle-timeout abort of a vision
+    answer during a CV retry back-off.
+  - RC-257: a dialog's rerank model is on the HuggingFace factory.
+  - RC-213: prod fixes RC-213/RC-369 (next re-vendor of dialog_service.py), or a missing runaway notice is observed.
+  - RC-219: a lab dataset answers through a streamed CV model (VLM answer goal), or prod ships a CV stream retry (next
+    re-vendor of cv_model.py).
+  - RC-220: a lab/prod tenant adds an MWS or native Google (google-genai) chat model.
+  - RC-222: a lab route binds tools or runs an agent canvas, or prod verifies RC-222.
+  - RC-215: the next change to vendored test/unit_test/rag/conftest.py or test_mineru_parser.py, or the combined fork
+    test run becomes a gate.
+  - RC-195: the operator rules on OP4 (refuse vs skip), or file-manager use appears in go-live.
+  - RC-197: a client uploads several files with 255-rune colliding names, or the next change to file_upload.go.
+  - RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate.
+- **D, closed for the lab (evidence per row in `table.md`):**
+  - Vendored, no call path from a sidecar mode: RC-7, RC-20, RC-72, RC-73, RC-74, RC-75, RC-77, RC-78, RC-79, RC-80,
+    RC-81, RC-82, RC-86, RC-87, RC-88, RC-89, RC-91, RC-92, RC-94, RC-96, RC-150, RC-151, RC-165, RC-176, RC-177,
+    RC-178, RC-179, RC-180, RC-260, RC-288, RC-290, RC-297, RC-298, RC-299, RC-300, RC-306, RC-315, RC-322, RC-325,
+    RC-326, RC-339, RC-340, RC-341, RC-221, RC-199, RC-200.
+  - Production-only: RC-39, RC-58, RC-110, RC-155, RC-245.
+  - Not vendored: RC-56, RC-66, RC-268, RC-248, RC-317.
+  - Vendored, branch guarded off in the modes: RC-63, RC-76, RC-105, RC-337.
+  - Go owns the route or behaviour: RC-69, RC-99, RC-102, RC-122, RC-156, RC-235, RC-261, RC-280, RC-287, RC-289,
+    RC-291, RC-316, RC-318, RC-321, RC-323, RC-324, RC-330, RC-331, RC-334, RC-338, RC-375, RC-254, RC-194, RC-196,
+    RC-198.
+  - Lab harness: RC-278, RC-279.
+- **Register text stale** (the lab state is DONE per the audit; the entry text says otherwise): PB-4, CAND-2, CAND-6,
+  RC-6, RC-8, RC-21, CAND-7, RC-30, RC-61, RC-115, RC-125, RC-135, RC-154, RC-166, RC-217. The CAND numbers are the
+  un-numbered candidates in register order (audit README, Method 1).
+- **Go twins found** (the lab Go form of the entry; class C): RC-100, RC-286, RC-320, RC-335, RC-349.
+- **Upstream re-check flagged** (item 2 of the order): CAND-1, RC-39, RC-57, RC-68, RC-99, RC-100, RC-101, RC-102,
+  RC-103, RC-104, RC-106, RC-122, RC-124, RC-129, RC-130, RC-140, RC-157, RC-181, RC-183, RC-259, RC-288, RC-294,
+  RC-301, RC-311, RC-319, RC-322, RC-325, RC-331, RC-334, RC-336, RC-337, RC-339, RC-341, RC-344, RC-345, RC-348,
+  RC-349, RC-351, RC-199.
+
 ## Entries
 
 > Deploy note 2026-11-07 10:38 UTC (prod session; ragflow_p1 audit `08cafafaf`, "Deploy of invariants 216-232",
