@@ -62,10 +62,11 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
   - RC-157: `ListFolderByParentID` lacks `id != parent_id` (`internal/dao/file.go:380`), so
     `GET /folders|workspaces/<root>/changes` recurses without bound on a self-parented root. Production fixed it on
     2026-11-18. A is an explicit exception to the census clause: any authenticated client can reach it. The recursion
-    is verified; the process crash is suspected.
+    is verified; the process crash is suspected. Lab fixed and deployed 2026-12-01 (binary `23c090b5`, runtime path
+    checked on MySQL); see the entry.
 - **B:**
   - P-SYNC: RC-68.
-  - P-XLANG: RC-139.
+  - P-XLANG: RC-139 (lab fixed and deployed 2026-12-01).
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
   - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
@@ -3140,8 +3141,9 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
     `pre_translation_question or question_text`, the same expression as the delivery render (`:3423`). It is pinned by
     `test_rc139_budget_render_takes_the_delivery_question_under_cross_languages` in the vendored
     `test_dialog_service_final_answer.py`; the pin fails with the old line. The budget only feeds a log line, so evidence
-    packing is unchanged. Recorded as a manifest lab change and as rebase prompt L103. Merged as `4646465c4`, and not
-    deployed yet. Prod fix: apply the same one-line change at the fork's budget render (`:2888`).
+    packing is unchanged. Recorded as a manifest lab change and as rebase prompt L103. Merged as `4646465c4`. Deployed
+    2026-12-01 23:37Z with the api, ingestor and admin recreate; the sidecar digests inside all three containers match
+    the repo. Prod fix: apply the same one-line change at the fork's budget render (`:2888`).
 - **RC-140 (Mistral OCR import of an undefined function; lab vendor design review, sol r1, 2026-11-12; fork code;
   pre-existing; not fixed):** `rag/app/naive.py:541-543` and `rag/flow/parser/parser.py:584-586` import and call
   `ensure_mistral_ocr_from_env` from `api/db/joint_services/tenant_model_service.py`, which defines no such function
@@ -3749,6 +3751,14 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
     diff review APPROVE. Not run on MySQL; route not exercised end to end. Upstream `753c8f94e` (2026-12-01) moves
     the whole file-commit feature to the enterprise edition, so the next merge deletes this caller from the tree.
     Longer folder cycles (A → B → A, corrupt data only) still recurse; pre-existing, not part of this entry.
+  - **Lab DEPLOYED 2026-12-01 23:37Z** in Go binary `23c090b5` (P-XLANG deploy; record
+    `audits/p_xlang_20261201/deploy/README.md`). Runtime-path check on MySQL, with the tcm-copy token on its own
+    tenant root `18ae69f2`:
+    - `GET /folders/<root>/changes` and `/workspaces/<root>/changes` both return 200 in 0.01 s.
+    - The list has 91 entries, all unique. That equals the tenant's 91 non-folder `file` rows, and the root is not
+      listed.
+    - Another tenant's root returns 404.
+    - The api stays at 0 restarts.
 - **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
   (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
   pre-existing; not fixed):**

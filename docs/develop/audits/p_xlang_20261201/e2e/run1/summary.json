@@ -1,0 +1,63 @@
+{
+ "chat": "1efc921004314e688514b1b367387f06",
+ "started": "2026-12-01T23:37:58Z",
+ "cases": {
+  "P4_plain": {
+   "label": "p-xlang-p4-plain-1796168278",
+   "status": 200,
+   "seconds": 48.7,
+   "answer": "The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2]",
+   "requests": 4,
+   "translate_requests": 1,
+   "later_with_joined_translation": 2,
+   "later_with_question": 1,
+   "later_with_german": 2,
+   "last_request_has_question": false,
+   "stub_begin": "{\"run\": \"p-xlang-p4-plain-1796168278\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"p-xlang-p4-plain-1796168278\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"p-xlang-p4-plain-1796168278.bodies.jsonl\", \"requests\": 4, \"hits\": 4, \"misses\": 0, \"statuses\": {\"200\": 4}, \"kinds\": {\"batch\": 4}, \"distinct_hashes\": 4, \"multiset_sha256\": \"409db0e4d984814b7caa03a420a12051cd1478814393a00edfe599ce4755e5ef\", \"seconds\": 48.9}"
+  },
+  "P4_stream": {
+   "label": "p-xlang-p4-stream-1796168327",
+   "status": 200,
+   "seconds": 37.6,
+   "answer": "The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2]",
+   "requests": 4,
+   "translate_requests": 1,
+   "later_with_joined_translation": 2,
+   "later_with_question": 1,
+   "later_with_german": 2,
+   "last_request_has_question": false,
+   "stub_begin": "{\"run\": \"p-xlang-p4-stream-1796168327\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"p-xlang-p4-stream-1796168327\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"p-xlang-p4-stream-1796168327.bodies.jsonl\", \"requests\": 4, \"hits\": 4, \"misses\": 0, \"statuses\": {\"200\": 4}, \"kinds\": {\"batch\": 4}, \"distinct_hashes\": 4, \"multiset_sha256\": \"e0c5d298fed76128322c77d994bebf8d1f5fbca7028a4386bfe69d771d339437\", \"seconds\": 37.8}"
+  },
+  "P5_plain": {
+   "label": "p-xlang-p5-plain-1796168365",
+   "status": 200,
+   "seconds": 41.3,
+   "answer": "The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "requests": 6,
+   "translate_requests": 1,
+   "later_with_joined_translation": 0,
+   "later_with_question": 5,
+   "later_with_german": 0,
+   "last_request_has_question": true,
+   "stub_begin": "{\"run\": \"p-xlang-p5-plain-1796168365\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"p-xlang-p5-plain-1796168365\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"p-xlang-p5-plain-1796168365.bodies.jsonl\", \"requests\": 6, \"hits\": 6, \"misses\": 0, \"statuses\": {\"200\": 6}, \"kinds\": {\"batch\": 6}, \"distinct_hashes\": 6, \"multiset_sha256\": \"3dd6a3580c30fa7d4c6cbd6174cd6e6ed390e1d577bfd572ce0f7ee692c712e1\", \"seconds\": 41.5}"
+  },
+  "P5_stream": {
+   "label": "p-xlang-p5-stream-1796168406",
+   "status": 200,
+   "seconds": 38.4,
+   "answer": "The spleen governs transformation and transportation. [ID:0] [ID:1] [ID:2] [ID:3] [ID:4]",
+   "requests": 6,
+   "translate_requests": 1,
+   "later_with_joined_translation": 0,
+   "later_with_question": 5,
+   "later_with_german": 0,
+   "last_request_has_question": true,
+   "stub_begin": "{\"run\": \"p-xlang-p5-stream-1796168406\", \"mode\": \"script\", \"fixtures\": 0}",
+   "stub_end": "{\"run\": \"p-xlang-p5-stream-1796168406\", \"mode\": \"script\", \"fail\": [], \"fixtures\": null, \"bodies\": \"p-xlang-p5-stream-1796168406.bodies.jsonl\", \"requests\": 6, \"hits\": 6, \"misses\": 0, \"statuses\": {\"200\": 6}, \"kinds\": {\"batch\": 6}, \"distinct_hashes\": 6, \"multiset_sha256\": \"a01a2e344ac2e5fb3e7fb403e55f159e8dcd918c8b0125ec6cfc2e46350e48d3\", \"seconds\": 38.6}"
+  }
+ },
+ "ended": "2026-12-01T23:40:45Z"
+}

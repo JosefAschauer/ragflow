@@ -1,0 +1,3 @@
+retrieval Psychology: http 200 code 0 chunks 30 9.1s PASS
+retrieval music: http 200 code 0 chunks 30 1.6s PASS
+retrieval TCM: http 200 code 0 chunks 30 7.9s PASS

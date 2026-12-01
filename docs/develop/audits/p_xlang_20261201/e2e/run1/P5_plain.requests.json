@@ -1,0 +1,56 @@
+[
+ {
+  "index": 0,
+  "translate": true,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 732,
+  "head": "## Role\nA streamlined multilingual translator.\n\n## Behavior Rules\n1. Accept batch translation requests in the following format:\n   **Input:** `[text]`\n   **Targ"
+ },
+ {
+  "index": 1,
+  "translate": false,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 1340,
+  "head": "You classify requests. Output JSON only.\n## Role\nYou decide the answer shape of a user's request to a document assistant.\n\n## Task\nClassify the latest user requ"
+ },
+ {
+  "index": 2,
+  "translate": false,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 1537,
+  "head": "You classify requests. Output JSON only.\n## Role\nYou decide the answer shape of a user's request to a document assistant.\n\n## Task\nClassify the latest user requ"
+ },
+ {
+  "index": 3,
+  "translate": false,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 112897,
+  "head": "You are grounding a user request against retrieved document images.\n\nTask mode:\nqa\n\nUser question:\nWhat does the spleen govern?\n\nEvidence order:\n[Region 1] imag"
+ },
+ {
+  "index": 4,
+  "translate": false,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 124774,
+  "head": "You are answering a user question from visual evidence that was already extracted from retrieved document images.\n\nTask mode:\nqa\n\nUser question:\nWhat does the s"
+ },
+ {
+  "index": 5,
+  "translate": false,
+  "joined_translation": false,
+  "german": false,
+  "question": true,
+  "chars": 106616,
+  "head": "You are a strict faithfulness checker. You must decide whether the candidate answer is supported by the provided evidence.\n\nUser question:\nWhat does the spleen "
+ }
+]
