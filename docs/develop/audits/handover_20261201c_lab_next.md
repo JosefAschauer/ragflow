@@ -19,7 +19,12 @@ Supersedes `handover_20261201b_lab_next.md`. Runtime unchanged: api, ingestor an
     5. dataset, document and file semantics;
     6. the model-type bit `1<<8` collision;
     7. two connectors production does not use.
-  - Free to start now: the RC-68 fix (`dao/sync_task.go` is identical upstream).
+  - Lead addendum (unreviewed, added after the cap): scored on the files each package's go-live items edit
+    (`write_sets.py`), P-XLANG is upstream-quiet (0 of 14 files changed; one hop from `forkTurn` reaches the
+    upstream-changed `chat_session.go`), and so are P-PARSERS' fork-lane slices (1 of 106: `builtin_registry.go`).
+    P-RFCHAT, P-SYNC and P-DEPLOY edit files upstream rewrote.
+  - Free to start now: P-XLANG, the P-PARSERS fork-lane slices, and the RC-68 fix (`dao/sync_task.go` is identical
+    upstream; the RC-68 entry carries a corrected lab line).
 - **RC-157 (class A): fixed in the lab, not deployed.** Commit `9e7a1818b`, merge `e1d5b22ad`, rebase prompt L102,
   register lab line `b4ece59bf`. Sol diff review APPROVE; pins re-run green by the lead (sqlite unit tier). Not run on
   MySQL; the route was not exercised end to end. Upstream `753c8f94e` deletes its only caller at the next merge.
@@ -33,8 +38,8 @@ Supersedes `handover_20261201b_lab_next.md`. Runtime unchanged: api, ingestor an
 
 ## Operator decisions needed (from the report)
 
-1. **Merge before the packages?** The lead recommends an upstream merge (WP17) before the P-DEPLOY, P-RFCHAT, P-XLANG,
-   P-PARSERS and P-SYNC sink work. There is no GA tag, so choose one:
+1. **Merge before the packages?** The lead recommends an upstream merge (WP17) before P-DEPLOY, P-RFCHAT, P-SYNC and
+   the P-PARSERS slices that adopt upstream Go chunkers; P-XLANG and the fork-lane parser slices can go first. There is no GA tag, so choose one:
    - a cut point on `origin/main`: the one-week rule allows up to about 2026-11-24, which absorbs 12 of the 20
      commits, and a second merge follows;
    - wait for the next GA tag;
@@ -47,7 +52,8 @@ Supersedes `handover_20261201b_lab_next.md`. Runtime unchanged: api, ingestor an
 
 1. The operator decisions above. Then either the WP17 merge plan (memory `feedback_rebase_plan_first_astra.md`: plan
    plus astra review before any hunk), or package work on the current tree.
-2. Meanwhile: the RC-68 fix (P-SYNC, class B, no upstream exposure). Deploy RC-157 with the next lab binary
+2. Meanwhile: P-XLANG (cross-language + egress), the fork-lane P-PARSERS slices, and the RC-68 fix (P-SYNC, class B,
+   no upstream exposure). Deploy RC-157 with the next lab binary
    (memory `reference_lab_go_binary_deploy.md`), then add its runtime-path check.
 3. Open from the triage: RC-97 (UNSETTLED), RC-328, and the 15 stale register texts.
 

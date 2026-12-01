@@ -43,6 +43,39 @@ report time: `2ce26aad7` (merge-base with upstream `v1.0.0`); upstream `origin/m
   - **build go-live on `v1.0.0` and merge after go-live**, which keeps the 20 rewrites as post-go-live debt on live
     code.
 
+## Lead addendum after the review cap (unreviewed): write sets
+
+The verdicts above score broad read sets. This addendum scores the files each package's go-live items actually edit,
+cited from `readiness_plan.md` section 2 (WP4, WP5, WP6, WP11, WP13), against upstream (`write_sets.py`,
+`write_sets_out.txt`). It was added after the second review round and is not reviewed.
+
+| Package | Write-set files | Changed upstream | Trial-merge conflicts | "Replaces" commits touching it |
+|---|---|---|---|---|
+| P-XLANG | 14 | 0 | 0 | none |
+| P-PARSERS (fork lane) | 106 | 1 (`pipeline/builtin_registry.go`) | 0 | none |
+| P-RFCHAT | 12 | 6 | 2 (`handler/chat_session.go`, `service/chat_session.go`) | `5e69d088d`, `50c63934d`, `753c8f94e` |
+| P-SYNC | 114 | 37 (most of `internal/syncer/`) | 2 (`sync_document.go`, `connector/rest_api.go`) | `8d301ed26`, `c451c648a`, `92e93c40d`, `a4b05638c` |
+| P-DEPLOY | 104 | 13 | 5 (`build.sh`, `cmd/ragflow_server.go`, `docker/entrypoint.sh`, `docker/launch_backend_service.sh`, `bootstrap/args.go`) | `92e93c40d`, `e5a51b680` |
+
+- **P-XLANG is upstream-quiet** in what it edits: the cross-language lift sits in lab-only `chat_fork.go`, the vendored
+  dialog service and the egress compose. Its WAIT/ADOPT verdict comes only from merge cost on the shared chat pipeline.
+- **P-PARSERS' fork-lane slices are upstream-quiet:** admission in `canonical_plan.py`, parse-time transport in the
+  sidecar and `forkrun`, `fork_routes.go` `pipeline_id`. The exception is WP6's "parser ids the fork does not
+  specialise run the upstream Go chunkers" (`builtin_registry.go`): those slices adopt upstream's Go parsers, which
+  churned heavily (120 U1 rows). Grouped by file-path keyword (rough: one commit can count in several groups, and
+  `doc` also matches `document`): picture/image 38, office doc/docx 42, md/txt/csv/xlsx/json 32, pdf/deepdoc layout 50,
+  pipeline/templates 34, chunkers 35, parse-time model calls 19, book 3, html 4. Those slices should start from
+  upstream's newer code, so after the merge.
+- **P-RFCHAT, P-SYNC and P-DEPLOY** edit files upstream rewrote; their verdict holds on the write set too.
+- **Revised recommendation:** start P-XLANG and the P-PARSERS fork-lane slices now, alongside the RC-68 fix. Merge
+  (with the cut-point decision above) before P-DEPLOY, P-RFCHAT, P-SYNC and the P-PARSERS slices that adopt upstream
+  Go chunkers.
+- One-hop callee check for P-XLANG (lead, `codegraph callees forkTurn`, 25 callees): the callee files changed upstream
+  are `service/chat_session.go` (9 upstream commits, a trial-merge conflict) and `common/logger.go` (3);
+  `chat_fork*.go`, `forkanswer/` and `forkquery/route/` are unchanged. A fork turn does not call `chat_pipeline.go`.
+  So P-XLANG's code is quiet, but it calls session helpers that the P-RFCHAT merge reshapes. The other packages' entry
+  symbols were not walked.
+
 ## The "replaces the lab approach" commits (merge themes)
 
 1. **Server start and modes** (P-DEPLOY, P-PARSERS): `92e93c40d` (2026-11-18) rewrites `cmd/ragflow_server.go`

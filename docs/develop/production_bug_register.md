@@ -2342,6 +2342,14 @@ moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
   the source changes or a full reindex runs. Blob connectors (S3/R2/OCI/GCS) re-fetch by fingerprint and do retry.
   - **Solution:** do not advance the poll window past a batch with per-file errors, or record the refused ids for
     the next sync.
+  - **Lab line 2026-12-01 (class B, P-SYNC; triage basis corrected):** the Go twin is `CompleteSyncTask`
+    (`dao/sync_task.go:419`), identical on `origin/main` (upstream delta report `audits/upstream_delta_20261201/`).
+    The triage reasoned that admission refuses fork datasets; that refusal (`forkrun/admit.go`
+    `ErrAdmissionNotConfigured`) covers a fork re-parse only. A sync insert publishes, links and commits the document
+    (`service/document/sync_document.go:156-190`) and queues its parse through `StartParseDocuments`, which runs the
+    fork path for fork documents. B stands because the lab compose deploys no syncer (`docker/compose.go-app.yml`), so
+    nothing reaches it today; P-SYNC deploys it, and the fix rides with P-SYNC. It is free of upstream exposure and can
+    start before the merge; its enumeration starts from `sync_document.go:156-190` and `CompleteSyncTask`.
 - **RC-69 (code-read 2026-11-02, RC-59 code review r2; production; accepted residual, RC-60 class):** on the
   connector path (no step B) and between step B and `task_service.queue_tasks` (~749) on the route paths, a run that
   takes the enrichment lease after step A is not flagged again before `queue_tasks` deletes the rows. The DONE check
