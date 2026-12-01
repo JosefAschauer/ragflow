@@ -5683,6 +5683,8 @@ Production deploys (`ragflow_test` restarts by the operator; the processes run f
         none, `on_disk` reads false.
       - `rescore` with `oversampling` 2.0 on an unquantized collection is accepted. It returns the same ids and scores
         as without params, in the 2-stage and 3-stage shapes, including during the yellow window.
+      - Prod took this into the design (ragflow_p1 `052fff38f`): C confirms the mode by reading the config back. It does
+        not wait for the collection `status`, because no reader depends on the index rebuild. Lab: no action.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
