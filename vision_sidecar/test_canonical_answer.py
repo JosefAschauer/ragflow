@@ -258,6 +258,15 @@ class EndpointCheckTests(unittest.TestCase):
         self.assertEqual(ca.model_endpoint(config("chat", TCM_BASE), paid), ("openrouter.ai", 443))
         self.assertEqual(ca.model_endpoint(config("image2text", TCM_BASE), paid), ("openrouter.ai", 443))
 
+    def test_vision_model_type_may_use_an_allowed_https_endpoint(self):
+        # P-XLANG U1b: a chat row with the vision bit resolves as LLMType.VISION on the answer path (the dialog
+        # model, the translation call); an allow-listed https host is admitted, the same host off the list is not.
+        # Mutation: drop "vision" from HTTPS_MODEL_TYPES → the admitted cell is denied.
+        paid = STEP0_ALLOW | {("openrouter.ai", 443)}
+        self.assertEqual(ca.model_endpoint(config("vision", TCM_BASE), paid), ("openrouter.ai", 443))
+        with self.assertRaisesRegex(c.SideEffectDenied, "^model_endpoint$"):
+            ca.model_endpoint(config("vision", TCM_BASE), STEP0_ALLOW)
+
     def test_denials_are_side_effect_denied_never_an_exception(self):
         cells = (config("embedding", "ftp://model-egress:18080"),            # allowed host, wrong scheme
                  config("embedding", "https://model-egress:18080"),          # https on an embedding config
