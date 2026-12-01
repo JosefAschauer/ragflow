@@ -45,6 +45,8 @@ does not change any production status.
   - **D:** closed for the lab, with reach evidence.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
+Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01). RC-103
+moved A → D on 2026-12-01 (see the entry); the tally below includes that move.
 
 | State | Count |
 |---|---|
@@ -6116,6 +6118,29 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
   - The "nothing else was saved, retry" suffix (`fork_vision_settings.go:302-306`) is also appended to errors raised
     after the commit (`fork_routes.go:745-753`), when the row and record were saved.
   - Production status: RC-358 FIXED in the fork (R2-1). Lab: open, candidate.
+- **RC-378 (fork test harness, pre-existing, Low, candidate: `test_update_document_name_only.py` cannot import;
+  reported 2026-12-01 by the prod session during RC-357 U6):**
+  - Both tests in `test/unit_test/api/apps/services/test_update_document_name_only.py` fail on the prod main tree with
+    `ImportError: cannot import name 'merge_parser_config' from 'api.db.services…'`. Stub or test drift; root cause not
+    investigated.
+  - Lab: the file is vendored (`manifest.json`). Class **C**, lab harness: trigger the next re-vendor or change of
+    that test or of the module it imports.
+- **RC-379 (fork test harness, pre-existing, Low, candidate: collecting a dataset-service harness reads the configured
+  Qdrant; reported 2026-12-01 by the prod session, RC-357 review R2):**
+  - A harness that imports the real `api.apps.services.dataset_api_service` (for example `test_rc267_u9_route.py`,
+    `test_rc357_route.py`) runs `api/apps/__init__.py` `settings.init_settings()` at collection. That makes one
+    read-only `get_collections` call against the configured Qdrant, which is production's inside `ragflow_test`. No
+    writes.
+  - Lab: `api/apps/__init__.py` and `dataset_api_service.py` are vendored; in the lab image the configured Qdrant is
+    `qdrant-go`. Class **C**: trigger a lab or host run whose config resolves Qdrant to production (`localhost:6333`),
+    or the next change to that harness.
+- **RC-380 (fork, RC-357 code, Low, not live, candidate: a gRPC NOT_FOUND is not read as an absent vision collection;
+  reported 2026-12-01 by the prod session, RC-357 review R3):**
+  - `vision_quantization_state` and `vision_collection_state` treat only a REST `UnexpectedResponse` 404 as absent. With
+    `prefer_grpc: true` a missing collection raises a gRPC NOT_FOUND, and the converge step ends UNKNOWN.
+  - Production and lab configs use REST. Lab: the code arrives with the P-RC267 re-vendor of production's RC-357
+    settings code. Class **C**: trigger any config setting `prefer_grpc: true`, or production fixing it (then it rides
+    with that re-vendor).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
