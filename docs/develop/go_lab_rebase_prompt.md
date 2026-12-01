@@ -4373,3 +4373,14 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `TestChatCompletionsStreamStoresAuthoritativeFinal`, the authoritative checks in
   `TestAsyncChatStreamFinalIsForkVisibleForm` / `TestAsyncChatSoloStreamFinalIsForkVisibleForm`
   (`fork_visible_answer_test.go`), `TestChatCompletionsStreamFinalCarriesDecoratedReference` (`chat_session_test.go`).
+
+## L102 — The sub-folder listing excludes a self-parented root (register RC-157; 2026-12-01)
+
+- `internal/dao/file.go` `ListFolderByParentID` binds `parent_id = ? AND id != ? AND type = ?`, like
+  `ListAllFilesByParentID` and `ListNonFolderByParentID`; a tenant root is its own parent, and without the filter the
+  uncommitted-changes scan (`collectAllFilesRecursive`) recursed into it without bound. Upstream `753c8f94e` moves the
+  file-commit feature (its only caller) to the enterprise edition: when a merge deletes that caller, keep the DAO
+  filter if the listing survives, and drop the `file_commit_changes_test.go` pins with the deleted code.
+- Pins `TestFileDAO_ListFolderByParentID_ExcludesSelfParentedRoot` (`internal/dao/file_test.go`),
+  `TestUncommittedChanges_RootFolderScanTerminates`, `TestUncommittedChanges_OrdinaryFolderScanUnchanged`
+  (`internal/service/file/file_commit_changes_test.go`).

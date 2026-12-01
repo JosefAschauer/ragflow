@@ -3720,6 +3720,13 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
     the changes scan on a root folder terminates and lists files of nested sub-folders.
   - Production steps: none until fixed.
   - **Fork fix implemented 2026-11-17 with RC-149** (invariant 241; not committed, not deployed; see RC-149).
+  - **Lab FIXED 2026-12-01, not deployed** (class A; commit `9e7a1818b`, merge `e1d5b22ad`; rebase prompt L102):
+    `ListFolderByParentID` binds `id != parent_id` like its sibling listings. Pins
+    `TestFileDAO_ListFolderByParentID_ExcludesSelfParentedRoot` and `TestUncommittedChanges_RootFolderScanTerminates` /
+    `…OrdinaryFolderScanUnchanged` (sqlite unit tier; mutants "filter removed" and `parent_id != ?` both killed); sol
+    diff review APPROVE. Not run on MySQL; route not exercised end to end. Upstream `753c8f94e` (2026-12-01) moves
+    the whole file-commit feature to the enterprise edition, so the next merge deletes this caller from the tree.
+    Longer folder cycles (A → B → A, corrupt data only) still recurse; pre-existing, not part of this entry.
 - **RC-158 (concurrent file commits on one folder lose each other's tree state; found by the RC-153 unit 1 design
   (`Mythos_session`, design §7 S1) 2026-11-16, confirmed by the lab session reading; not run; upstream origin;
   pre-existing; not fixed):**
