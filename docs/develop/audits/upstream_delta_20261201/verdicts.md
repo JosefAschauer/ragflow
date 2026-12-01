@@ -2,8 +2,8 @@
 |---|---|---|---|---|---|---|
 | P-DEPLOY | WAIT/ADOPT | 177 | 8 | 0 | 16 | 98 |
 | P-PARSERS | WAIT/ADOPT | 180 | 4 | 0 | 12 | 84 |
-| P-RFCHAT | WAIT/ADOPT | 161 | 14 | 0 | 12 | 103 |
-| P-SYNC | ABSORB | 31 | 0 | 0 | 0 | 16 |
+| P-RFCHAT | WAIT/ADOPT | 161 | 15 | 0 | 12 | 103 |
+| P-SYNC | WAIT/ADOPT | 31 | 2 | 0 | 0 | 16 |
 | P-XLANG | WAIT/ADOPT | 66 | 3 | 0 | 2 | 42 |
 
 ## P-DEPLOY
@@ -20,13 +20,13 @@
 
 ## P-RFCHAT
 
-- replaces_lab_approach yes: U3_CHAT:5e69d088d, U3_CHAT:530fbd88c, U3_CHAT:50c63934d, U3_CHAT:753c8f94e, U4_DEPLOY:8e3e549a3, U5_INGEST:64bc9f3f4, U5_INGEST:efa2e4c31, U5_INGEST:3d9a070f8, U5_INGEST:a4b05638c, U5_INGEST:b305b6561, U5_INGEST:f4d99ab4f, U5_INGEST:0976cf30e, U5_INGEST:bd1ea9daf, U5_INGEST:753c8f94e
+- replaces_lab_approach yes: U2_SYNC:8d301ed26, U3_CHAT:5e69d088d, U3_CHAT:530fbd88c, U3_CHAT:50c63934d, U3_CHAT:753c8f94e, U4_DEPLOY:8e3e549a3, U5_INGEST:64bc9f3f4, U5_INGEST:efa2e4c31, U5_INGEST:3d9a070f8, U5_INGEST:a4b05638c, U5_INGEST:b305b6561, U5_INGEST:f4d99ab4f, U5_INGEST:0976cf30e, U5_INGEST:bd1ea9daf, U5_INGEST:753c8f94e
 - unsettled: none
 - semantic conflicts: U3_CHAT:d48d9455c, U3_CHAT:d5cef8388, U3_CHAT:70ce02bfa, U3_CHAT:ac2293055, U4_DEPLOY:8e3e549a3, U4_DEPLOY:5e5589ddb, U4_DEPLOY:60d466f44, U4_DEPLOY:4572889e8, U4_DEPLOY:0d202fac1, U5_INGEST:64bc9f3f4, U5_INGEST:49d1b629f, U5_INGEST:d58a5b529
 
 ## P-SYNC
 
-- replaces_lab_approach yes: none
+- replaces_lab_approach yes: U2_SYNC:c451c648a, U2_SYNC:8d301ed26
 - unsettled: none
 - semantic conflicts: none
 

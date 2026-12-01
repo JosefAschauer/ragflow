@@ -11,7 +11,8 @@ Verdict rule per package, over the (unit, sha) rows whose unit files map to that
   WAIT/ADOPT any row replaces_lab_approach 'yes';
   ABSORB     any row of kind other than test/no-package;
   QUIET      otherwise.
-Conflicting values for one sha across units: the worst wins (unknown > yes > no; unknown > semantic > textual > none).
+Each (unit, sha) row is scored on its own: a commit counts for a package only through the row whose unit files fall in
+that package's read set (no propagation of a value from the same sha's other units).
 """
 import csv
 import glob

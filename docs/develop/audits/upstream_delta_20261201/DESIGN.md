@@ -85,7 +85,8 @@ r1 figures, superseded by the r2 run below.
 - F7 (verdicts by rule): packages are computed in code from path read sets (`PACKAGES` in `map_units.py`), not by the
   explorers. `merge.py` checks the exact (unit, sha) set and the schema, and assigns verdicts by a fixed rule (its
   docstring): UNSETTLED on any unread or unknown row, WAIT/ADOPT on any `replaces_lab_approach: yes`, ABSORB on any
-  non-test row, else QUIET. The worst value wins when one sha appears in several units.
+  non-test row, else QUIET. Each (unit, sha) row is scored on its own (report review r2 F3 corrected an earlier "worst value wins" line that
+  the code never implemented).
 - F8 (stale inputs): `map_units.py` deletes old unit files on every run; the 2 pathless commits (`68fafc4fe`,
   `e22af565f`) are listed in `commit_packages.tsv` as PATHLESS.
 - F6 (U6 rows): U6 adds RC-199, RC-288, RC-322, RC-325, RC-341 (their Go counterpart is the P-SYNC sink) and RC-140
