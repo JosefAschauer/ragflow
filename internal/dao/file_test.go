@@ -17,6 +17,7 @@
 package dao
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -311,5 +312,38 @@ func TestFileDAO_GetByIDAndTenant(t *testing.T) {
 	// the lookup the tag-source loader must not use with a user-supplied ID.
 	if _, err := d.GetByID(ctx, db, "f-t2"); err != nil {
 		t.Fatalf("unscoped GetByID should still see the row: %v", err)
+	}
+}
+
+// RC-157: a tenant root is self-parented (parent_id = id); the sub-folder
+// listing of the root must not return the root itself, and the listing of an
+// ordinary folder is unchanged.
+func TestFileDAO_ListFolderByParentID_ExcludesSelfParentedRoot(t *testing.T) {
+	db := setupFileTestDB(t)
+	seedFileTree(t, db)
+	d := NewFileDAO()
+	ctx := t.Context()
+
+	cases := []struct {
+		label, parentID string
+		want            []string
+	}{
+		{"self-parented root", "root", []string{"dirA"}},
+		{"ordinary folder", "dirA", []string{"subB"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			rows, err := d.ListFolderByParentID(ctx, db, tc.parentID)
+			if err != nil {
+				t.Fatalf("ListFolderByParentID(%s): %v", tc.parentID, err)
+			}
+			got := make([]string, 0, len(rows))
+			for _, r := range rows {
+				got = append(got, r.ID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("sub-folders of %s = %v, want %v", tc.parentID, got, tc.want)
+			}
+		})
 	}
 }
