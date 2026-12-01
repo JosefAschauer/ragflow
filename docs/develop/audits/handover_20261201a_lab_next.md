@@ -23,7 +23,30 @@ Supersedes `handover_20261130f_lab_next.md`. The runtime is unchanged: api, inge
   swallowed `ErrIndexNotFound`, a retry cannot repair, an overstated retry message). RC-375 lab reach added (the
   propagation does not reach).
 
-## Next (lab)
+## Next (lab), REORDERED by the operator 2026-12-01
+
+The operator adopted register triage classes A-D and a go-live-first work order for the lab until go-live (memory
+`feedback_lab_triage_classes.md`; Fable 5.2 advisory memo; operator: "yes, adopt (a)-(c) and the order"). The classes:
+- A: fix before go-live.
+- B: fix inside the go-live package that rewrites the code.
+- C: after go-live, with a re-check trigger.
+- D: close with reach evidence.
+
+Order:
+1. Register triage pass over every open entry, including the ~135 without a lab status line, with one sol review. The
+   RC-352/353-type chat fixes depend on whether rf-chat uses the API-token routes (census Q8 unknown): settle that in
+   the pass.
+2. Read-only upstream delta report against the go-live packages (needs a fetch; origin/main was 327 commits past
+   v1.0.0 on 2026-11-23, with ingestion, deepdoc, parser and syncer churning).
+3. Upstream-quiet packages: rf-chat on the lab, cross-language chat + egress, deployment stack.
+4. Parsers and connector sync, informed by item 2.
+5. The remaining class A entries, then acceptance (WP14) and Phase 8.
+
+RC-267 step 4 is now class B. It is done once, together with the next re-vendor of prod's RC-357 settings code, and
+RC-376 rides with it. RC-377 is class C unless PageRank use is shown. The former item 1 below is kept as input for that
+unit.
+
+### Former order (superseded, kept as input)
 
 1. RC-267 step 4 design, on the plan→review route (sol). It starts from enumeration §8:
    - the generation carrier: the shared `knowledgebase` column as in prod, or `fork_dataset_profile` next to
