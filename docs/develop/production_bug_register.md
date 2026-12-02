@@ -6108,6 +6108,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate. Lab: class C. Trigger: a lab streaming image-model call (answer or chat path)
     ends on a stop chunk with content and no usage, or the prod RC-369 unit touches this method (fix in the same
     re-vendor). Lab reach not traced.
+  - Rides with RC-369 (operator decision 2026-12-02, relayed by the prod session; prod commit `cce544197`): cv `Base`
+    gets a None-safe usage read, like `Zhipu4V`'s `total_token_count_from_response`, in the same method as RC-369's
+    error-tail change. That closes RC-369's C9 gap at its cause; the C9 pin stays. Lab: follows RC-369's re-vendor
+    (the trigger above).
 - **RC-385 (fork + lab vendored, pre-existing, Medium, candidate: `AnthropicCV` streaming is broken; found 2026-12-02
   by the prod RC-369 sol r1, checked locally by the prod session, relayed):**
   - Where: prod `cv_model.py:1297`; lab vendored `:1312`. `self.async_client.messages.create(...)` is not awaited.
