@@ -47,7 +47,7 @@ does not change any production status.
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
-relayed by the prod session). RC-103
+relayed by the prod session), RC-387 (C, 2026-12-02, P-PARSERS T1). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6124,6 +6124,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `AnthropicCV.async_chat_streamly`, which reads `self.async_client`, so the stream always errors.
   - Production status: open, candidate. Lab: class C. Trigger: a tenant configures a Vertex claude image model for a
     streaming path, or RC-385 is fixed (the same method). Lab reach not traced.
+- **RC-387 (lab Go, pre-existing, Low, candidate: Go `decodeExtra` resolves model rows whose `extra` the fork cannot
+  read; found 2026-12-02 by the P-PARSERS T1 implementer, partly corrected by the lead):**
+  - Where: `internal/ingestion/forkrun/visionmodel.go:213-225` `decodeExtra`, shared by the chat, image2text, vision
+    and image-default lanes. It returns `{}` for a whitespace-only `extra` and for JSON `null`.
+  - The fork reads `json.loads(x) if x else {}` (vendored `tenant_model_service.py:659-660`; the provider-instance
+    step catches only a bad model `extra`, `:581-584`). An empty string matches Go. A whitespace-only value raises
+    `JSONDecodeError`. JSON `null` yields `None`, and the later `.get` raises `AttributeError`. The implementer probed
+    six such cases on the fork, and it raised in every one.
+  - Effect: Go resolves a model the fork refuses or skips. On the image lane (P-PARSERS T1), figures are described
+    where production silently skips them.
+  - Production status: n/a (Go only). Lab: class C. Trigger: a lab or go-live `tenant_model` or provider-instance row
+    has a whitespace-only or `null` `extra`, or the next change to `decodeExtra`. Lab reach not counted.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
   found 2026-11-30 by the RC-352 acceptance):**
   - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`
