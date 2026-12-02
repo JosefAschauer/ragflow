@@ -35,7 +35,9 @@ def described(name, figures, img2txt_id=DEFAULT, **overrides):
     epub = overrides.pop("epub", False)
     req = request(epub_bytes(), name="unit.epub", doc_type="doc", **overrides) if epub else request(pdf_bytes(3), **overrides)
     req["chunking_config"]["img2txt_id"] = img2txt_id
-    return name, req, figures
+    # Planned from the request as the file stores it (sorted keys): the range digest hashes str(parser_config), so
+    # its key order is part of the result.
+    return name, json.loads(json.dumps(req, sort_keys=True)), figures
 
 
 CASES = [

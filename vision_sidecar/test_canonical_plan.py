@@ -781,10 +781,7 @@ class ForkPlanTests(unittest.TestCase):
             with self.subTest(case["name"]):
                 parsed, binary = cp.read_plan_request(encode(case["plan_request"]))
                 result = json.loads(cp.serialize_plan_result(parsed, cp.plan(parsed, binary)))
-                # The range digest is not reproducible across processes; the pages are.
-                pages = [[(r["from_page"], r["to_page"]) for r in out.pop("ranges")] for out in (result, dict(case["plan_result"]))]
-                self.assertEqual(pages[0], pages[1])
-                self.assertEqual(result, {k: v for k, v in case["plan_result"].items() if k != "ranges"})
+                self.assertEqual(result, case["plan_result"])
                 self.assertIs(result["figure_description"], case["figure_description"])
                 self.assertEqual(result["refused"], [])
                 doc = parsed["doc"]

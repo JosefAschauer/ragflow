@@ -22,7 +22,7 @@ Status legend: TODO, GREEN (green, mutant not yet run), DONE (green and mutant f
 | V5 | lab, same | yes | yes | case "V5 ... layout absent". Mutant (default `"Docling"`): failures in both tests |
 | V6 | lab, test_canonical_admit.py (`FrameTests.test_verdict_self_check`); unit `TestCheckAdmitResult` | yes | yes | Mutant V6 (drop the key from `check_verdict`'s invalid rule): 1 failure. Mutant V6b (`not_judged` sets `True`): 1 error. Go mutant V6g (drop `*v.FigureDescription` from the invalid rule): `invalid beside figure_description: admitted` |
 | V7 | unit, plan_test.go, admit_test.go; lab `PlanBoundaryTests.test_result_shape` | yes | yes | V7a (`len(m) != 11`): `good plan = <nil>, invalid result`. V7b (key dropped from `verdictKeys`): `verdict keys`. V7c (key dropped from the non-null list): `figure_description null: err = <nil>`. V7p (sidecar: drop the bool check in `serialize_plan_result`): 3 failures |
-| V8 | lab + unit, figure_verdict_cases.json | yes | yes | Go `TestFigureVerdictCasesPlan`, `TestFigureVerdictCasesAdmit`, `TestPlanEnrichmentGolden` (every enrichment case now carries the flag). Mutant V8 (Go json tag `figure_descriptions`): `TestPlanEnrichmentGolden` and `TestFigureVerdictCasesPlan` fail. Python side: the V1-V5 mutants above |
+| V8 | lab + unit, figure_verdict_cases.json | yes | yes | Go `TestFigureVerdictCasesPlan`, `TestFigureVerdictCasesAdmit`, `TestPlanEnrichmentGolden` (every enrichment case now carries the flag). Mutant V8 (Go json tag `figure_descriptions`): `TestPlanEnrichmentGolden` and `TestFigureVerdictCasesPlan` fail. Python side: the V1-V5 mutants above. Correction after the first commit: the generator planned from the insertion-ordered request but stored it with sorted keys, and the range digest hashes `str(parser_config)`, so the stored digests of the multi-key cases differed from a recomputation (the test had compared pages only, with a wrong "not reproducible" comment). The generator now plans from the stored form; the regenerated file keeps V3's and V5's digests (single-key `parser_config`), and the sidecar test compares the full result again (green on both sides) |
 
 ## 9.2 Go resolver (U2), unit, chatmodel_test.go
 
@@ -55,7 +55,9 @@ existing chat and image2text goldens stay unchanged and green after the shared `
 | R12 | yes | yes | case "R12 catalog max_tokens 0 ...". Mutant (refuse a catalog 0): `ErrCatalogMaxTokens where the fork resolved` |
 
 Note: the first runs of mutants R1, R5 and R7 did not compile (unused variables), so they were rerun with
-compiling mutants; the results above are from the reruns.
+compiling mutants; the results above are from the reruns. All sixteen R mutants were run again on the final
+`chatmodel.go` (after the `notFound` lane-noun change): all fail on assertions (R8e with its anchor updated to the
+new `notFound` call).
 
 ## 9.3 Go wiring (U5), unit, internal/ingestion/forkrun
 
