@@ -3145,6 +3145,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     packing is unchanged. Recorded as a manifest lab change and as rebase prompt L103. Merged as `4646465c4`. Deployed
     2026-12-01 23:37Z with the api, ingestor and admin recreate; the sidecar digests inside all three containers match
     the repo. Prod fix: apply the same one-line change at the fork's budget render (`:2888`).
+    Prod (relayed by the prod session, 2026-12-02): fixed as `0b46fcc67` on `feat/artifact-enrichment-p1`. The budget
+    render (prod `:2925`) takes `pre_translation_question or question_text`, the same as the delivery render (`:3423`).
+    The lab pin was ported verbatim; it fails on the old line, and `test_dialog_service_final_answer.py` passes 98/98 in
+    `ragflow_test`. Recorded as invariant 293, gate block 293 and the audit entry "2026-12-02 — RC-139". Not live: the
+    restart waits for the operator's OK.
 - **RC-140 (Mistral OCR import of an undefined function; lab vendor design review, sol r1, 2026-11-12; fork code;
   pre-existing; not fixed):** `rag/app/naive.py:541-543` and `rag/flow/parser/parser.py:584-586` import and call
   `ensure_mistral_ocr_from_env` from `api/db/joint_services/tenant_model_service.py`, which defines no such function
