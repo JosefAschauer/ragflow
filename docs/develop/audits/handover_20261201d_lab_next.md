@@ -41,18 +41,29 @@ production bug register.
        `192.168.178.70:4000`. The lab LAN rows take `base_url` `http://litellm-gateway:4000/v1`.
      - **U3-D:** the six prod instances of tenant `18ae692a` and their models are copied, ids kept, with a backup and
        one transaction; keys are never printed.
-   - Sol plan review r1 was started at the end of this session. Its findings file is
-     `/tmp/claude-1000/-home-jo-rf-ragflow-go/4e951930-5913-479d-a536-792534ad1a83/scratchpad/u3_amend_review_r1.md`
-     (scratchpad: it may be gone). If it is missing or incomplete, re-run the review: TIER regular, scoped to that
-     section, with the four questions:
-     - does the `base_url` rewrite hold on every reader path?
-     - is the copy complete (legacy `tenant_llm` rows, tenant default-model columns)?
-     - do the probes show each forwarder is single-destination and that the ingestor is blocked?
-     - is it consistent with the L14 conventions?
-     Apply its findings, then implement U3-N, then U3-D, then run the astra narrow pass on the compose and allow-list
-     diff.
-   - The lead assumed the LiteLLM key is copied too: without it the instances are unusable. The operator was told and
-     has not objected.
+   - **Sol plan review r1: REVISE** (`p_xlang_20261201/review_u3_amend_r1.md`). The findings are not applied yet;
+     apply them, then run r2, which is the last round. The review confirms:
+     - every reader takes `extra.base_url`, so the rewrite holds;
+     - the copy is complete: the lab tenant has no `tenant_llm` rows, and no lab consumer refers to the copied ids;
+     - the subnets and compose conventions are clean.
+   - Findings:
+     - **R1 (High):** the LiteLLM instances' `api_key` is a prod key outside Q1. Get the operator's explicit OK, or copy
+       those three rows without a key. The operator was told of the lead's assumption and has not answered yet.
+     - **R2 (Medium):** each allow-list host is resolved when an answer worker starts (`canonical_bootstrap.py:104-112`).
+       A conf entry without its `extra_hosts` mapping stops every answer worker from starting. The conf entry and
+       `extra_hosts` must land in the same api recreate, and the rollback must remove both together.
+     - **R3 (Medium):** "block every other port" cannot be built (about 262k probe arguments). Name a finite port set;
+       `golabegress` listens on one port.
+     - **R4 (Medium):** add block lines for the forwarders' uplink-side IPs (from the api and the ingestor), for the
+       providers' real IPs from the api, and for other LAN hosts.
+     - **R5:** run the TLS and `/health/liveliness` checks inside `ragflow-go-app-api-1`, by name.
+     - **R6:** the L14 amendment must state the `base_url` exception for the LiteLLM rows (`go_lab_rebase_prompt.md:668`).
+     - **R7:** say whether a network rollback also removes the data rows.
+     - **R8:** the "Writers reached" label actually lists readers; fix the label and the list.
+     - **R9:** copy the timestamp columns, or set them to now.
+     - **R10 (pre-existing):** Go sends the `___OpenAI-API` model-name suffix; Python strips it
+       (`base_model.go:576-579` vs `chat_model.py:1673`). Register it as a new RC; it is not a U3 fix.
+   - Then implement U3-N, then U3-D, then run the astra narrow pass on the compose and allow-list diff.
    - Production `vllm:8000` (History and astro) was not covered by the answer. It stays an open P-DEPLOY gap.
    - The original U3 places 1-4 and 6 still apply:
      - a forwarder per host on a new /29 (candidates `172.31.250.24/29`, `.32/29`, `.40/29`; check with
