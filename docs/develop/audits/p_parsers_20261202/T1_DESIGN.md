@@ -1,4 +1,4 @@
-# P-PARSERS T1 design: an image-model slot in canonical parse mode (2026-12-02; design only; sol r1 APPROVE WITH CHANGES applied, section 15)
+# P-PARSERS T1 design: an image-model slot in canonical parse mode (2026-12-02; design only; sol r1 and r2 APPROVE WITH CHANGES, both applied; review cap reached)
 
 Lifts the `figure_description` refusal (7,771 active documents, `ENUMERATION.md` census). No source, test or
 config was edited for this document.
@@ -166,14 +166,22 @@ Each decision names what was chosen, why, and what was rejected.
   | resolved | a step returned a config | the slot carries it |
   | unresolvable (`ErrImageModelUnresolvable`) | the fork raises an `Exception` on the same rows: no row, disabled, unsupported, wrong capability, missing provider or instance, a broken `extra`, no legacy row | layer 1, D4 |
   | refused by name | the one Go limit of this lane, and only where the fork would return a config: `ErrChatKeyPayload` (`chatmodel.go:39`) | the document is not admitted |
-  | store read failed | any read error other than a missing row | the admission or run fails; it is not a refusal |
-- **Check order (review r1 F3).** A Go limit applies only after every check on which the fork would raise.
-  The fork decodes the key without an error and then decodes both `extra` values
-  (`tenant_model_service.py:657-659`), so a row with a payload key and a non-JSON `extra` is a
-  `JSONDecodeError` there, a silent skip. Go's `byID` tests the key payload first (`chatmodel.go:169-179`). The
-  image lane therefore decodes the instance and model `extra` before it tests the key payload, in the id step
-  and in the provider-instance step. If the implementer reorders the shared `byID`, the chat and image2text
-  goldens must stay unchanged; otherwise the lane gets its own order.
+  | store read failed | any read error other than a missing row | the resolver returns an error that is neither "unresolvable" nor a refusal by name. What the caller does with it differs: the run fails with it; the API admission reports it as that request's refusal reason (the F4 bullet below) |
+- **Check order (review r1 F3, r2 N3).** A Go limit applies only after every check on which the fork would
+  raise. The fork never raises on the key. What it does with a non-JSON `extra` depends on the step:
+
+  | Step | Non-JSON instance `extra` | Non-JSON model `extra` |
+  |---|---|---|
+  | id step (`tenant_model_service.py:657-659`) | `JSONDecodeError`: unresolvable | `JSONDecodeError`: unresolvable |
+  | provider-instance step (`:562`, `:582-585`) | `JSONDecodeError`: unresolvable | replaced by `{}`; the fork returns a config |
+
+  Go's `byID` tests the key payload before it decodes either `extra` (`chatmodel.go:169-179`), so with a
+  payload key it would refuse where the fork skips. The image lane decodes first what the fork raises on (both
+  `extra` values in the id step, the instance `extra` in the provider-instance step) and tests the key payload
+  after. In the provider-instance step a non-JSON model `extra` is the empty one, as Go already has it
+  (`chatmodel.go:240-246`), so a payload key there is a refusal by name. If the implementer reorders the
+  shared `byID`, which also serves `ChatConfig` and `Image2TextConfig`, their goldens must stay unchanged;
+  otherwise the lane gets its own order.
 - `ErrCatalogMaxTokens` is not on this lane: only `visionmodel.go:121` raises it. The provider-instance step
   takes the catalog's `max_tokens` as it is, as the chat lane does (`chatmodel.go:251-260`).
 - **Store read errors on the API admission path (review r1 F4): a recorded deviation shared with the existing
@@ -305,8 +313,11 @@ exception.** Details in section 7.
   `admitDocuments`.
 - **T3 item (review r1 F10), no design change here:** `ChatEndpoint`'s cloud check (`chatmodel.go:385-394`)
   accepts hosts that the sidecar's `_model_endpoint` refuses (`canonical_index.py:68-74`, a host pattern). Such
-  an `api_base` passes admission and fails in the sidecar after the purge. Cloud mode only; the chat slot has
-  the same gap. T3 gives both one shared rule.
+  an `api_base` passes admission and fails in the sidecar after the purge. Both modes have the mismatch
+  (review r2 N8): the stub branch accepts any http URL with a host (`chatmodel.go:381-383`), which the
+  sidecar's host pattern (`canonical_index.py:72`) can still refuse, for example an IPv6 literal. In stub mode
+  the URL is the operator's `chat_stub_url`, not tenant data. The chat slot has the same gap. T3 gives both
+  one shared rule.
 - Also not decidable before the purge, and so parse-time failures: model construction (D4), a provider error
   (layer 2) and the Docling fallback (D7).
 
@@ -336,7 +347,8 @@ Goldens:
 | `vision_sidecar/testdata/figure_verdict_cases.json` (new): one case per document row of section 9, each with the records, the expected plan result and the expected admit verdict | `vision_sidecar/harness/gen_figure_verdict.py` (new), which runs `plan()` and `judge()` in the lab runtime | Go: `plan_test.go` and `admit_test.go` validate every stored result and verdict with `validatePlanResult` and `CheckAdmitAnswer` and compare the decoded flag. Python: `test_canonical_plan.py` and `test_canonical_admit.py` recompute each case and compare |
 
 Hand-written results and verdicts in existing tests that gain the key (review r1 F8; each fails loudly
-without it): the raw verdict map of the fake admit worker (`forkrun/admit_test.go:244-245`), the plan result
+without it): the `goodPlan` JSON constant of `internal/visioncanonical/plan_test.go:17-19` (review r2 N9),
+the raw verdict map of the fake admit worker (`forkrun/admit_test.go:244-245`), the plan result
 bases at `test_canonical_plan.py:146` and `:174`, and the verdicts of `test_canonical_admit.py:143-148`. The Go
 integration tests that decode real results are `admit_integration_test.go:91` and `supervisor_test.go:300`
 (named by the review, not re-opened).
@@ -380,6 +392,9 @@ Never `api_key`, `api_key_payload` or `id`; each is refused by its own code (`im
   - `image_model_unresolvable` must be the literal `true` or `false`;
   - a non-null `image_model_config` must hold every required key and no key outside the required and
     optional sets of the table above;
+  - its `max_tokens` must be a JSON integer, not `null` (review r2 N10): a `null` decodes to 0 in Go
+    (`index.go:63`), while Python refuses it (`canonical_index.py:119`). The other required keys are strings,
+    and a `null` there decodes to the empty string, which the chat-field check already refuses;
   - then the decoded config passes the chat-field check with `ImageModelType`, as `enrich.go:186-190` does
     for the VLM slot.
   Only bytes Go itself marshalled reach this check today, so the gap could not be hit; the check keeps the
@@ -543,21 +558,33 @@ both take the name from the same `Defaults` row that fed the verdict's `chunking
 
 **A second hang point: the interpreter exit (review r1 F2).** Even if the chunk thread left the loop some
 other way, the pool worker of step 4 is still blocked. `canonical.py` ends with `raise SystemExit(main())`
-(`:557`), and the interpreter then joins the `shared_executor` workers (INFERRED from CPython's
+(`:554`), and the interpreter then joins the `shared_executor` workers (INFERRED from CPython's
 `concurrent.futures` exit handler; not executed). `main` would already have written its code line, but the
 process would not exit, and Go waits for the exit (`caller.go:84-104`) until its own timeout. A fix that only
 gets the chunk thread out of the loop is therefore not enough: no worker may stay blocked. A test child must
-exit normally, never through `os._exit`, or it cannot see this.
+exit normally, never through `os._exit`.
+
+No pin of this design observes the exit join by itself (review r2 N5). Under the hang pins' mutation the
+loop spins and `main` never returns, so the child never reaches the exit. The join stays INFERRED. The design
+does not rely on it either way: with the wrapper, no worker is left blocked.
 
 ### 7.2 The mechanism (U4)
 
-**A failure latch in `canonical.py`**, beside `FAILURE_MESSAGE` (`:313-338`):
-- `record_failure(code)`: thread-safe, first record wins.
+**A failure latch in `canonical.py`**, replacing the separate `FAILURE_MESSAGE` global (`:313-338`):
+- `record_failure(code, message=None)`: thread-safe. The first call wins and stores the code and its
+  message together as one record; a later call changes neither (review r2 N4). Today a negative `progress`
+  overwrites `FAILURE_MESSAGE` every time (`canonical.py:316-328`), so with several figure jobs failing, the
+  code of one failure could leave with the message of another. The message keeps its present treatment
+  (`str`, cut at 2,000 characters, never raises).
 - `raise_recorded_failure()`: raises `SideEffectDenied(code)` when a failure is recorded.
 - `compute` (`canonical.py:400-407`) calls `raise_recorded_failure()` when `build` raises an `Exception` and
-  again after `build` returns. These are the latch's only readers.
-- `progress` is unchanged: a negative progress records its message and raises
-  `SideEffectDenied("parser_failure")`, as today. It does **not** read the latch (review r1 F1). The fork's
+  again after `build` returns. These two calls are the only places where the latch decides control flow.
+- `failure_document(code)` returns the recorded message only when the recorded code is the code `main` is
+  about to report (`canonical.py:531-545`); otherwise there is no document. Code and message on the wire
+  therefore always come from one failure. Go reads the message only beside a code (`caller.go:119-121`).
+- `progress`: a negative progress calls `record_failure("parser_failure", msg)` and raises
+  `SideEffectDenied("parser_failure")`, as today. It writes the latch but does **not** read it: what it
+  raises never depends on an earlier record (review r1 F1). The fork's
   wait loop calls `callback(0.75, "")` each second and guards its cancel of the queued jobs with
   `except Exception` (`figure_parser.py:326-329`). A `BaseException` raised from that callback would leave
   the loop without the cancel: the queued jobs would still run, each a provider call, and the exit join
@@ -620,7 +647,9 @@ the `canonical: <code>` line and the failure document are written by `compute` a
   - the layout parser: `rag.app.naive.Pdf` (read from the module globals by `by_deepdoc` when no `pdf_cls` is passed, `naive.py:269-270`)
     is replaced by a class that returns one text section and the figure items of the pin, so the pin does
     not depend on layout detection or its models. `naive.chunk` passes no `pdf_cls` (`naive.py:1384-1398`;
-    `chunk_builder.py:108-119` passes none either), so `Pdf()` is what `by_deepdoc` builds;
+    `chunk_builder.py:108-119` passes none either), so `Pdf()` is what `by_deepdoc` builds. The stand-in
+    is returned as `pdf_parser` and used after parsing, so it must also offer `crop(text, need_position=True)`
+    and `remove_tag(text)` (`rag/nlp/__init__.py:970-972`, reached from `naive.py:1661`; review r2 N6);
   - the provider. L2: a local HTTP server in the parent that answers 500 to `/v1/chat/completions`; the
     slot's `api_base` is its loopback URL, so the fork's own CV class and client raise. L4: the CV class's
     `describe_with_prompt` raises `SideEffectDenied("side_effect_denied")`, as the audit hook does for an
@@ -633,11 +662,21 @@ the `canonical: <code>` line and the failure document are written by `compute` a
 - **Mutation, the same for both pins:** remove the wrapper's `BaseException` branch. The exception then
   leaves the `@timeout` thread, the wait loop spins (`progress` no longer offers another way out) and the
   child is killed at the bound.
-- **L-cancel, the interleaving pin (review r1 F1).** Same launcher, 30 figures, a local server that counts
-  requests: the first request is answered at once, the second with 500, every other one after 5 s. Expected:
-  the child exits within the bound with `parser_failure`, and the server saw clearly fewer than 30 figure
-  calls (the 20 queued jobs were cancelled; the exact number depends on how many a freed worker picked up
-  first and on the client's retries of the failed call, so the assertion is "at most 18 requests").
+- **L-cancel, the interleaving pin (review r1 F1, r2 N1).** Same launcher, 30 figures, a local server that
+  counts requests and gates its replies:
+  - The first request to arrive (A) is answered 200 at once.
+  - The second to arrive (B) is answered **400**, and only after A's reply has been written. The SDK does not
+    retry a 400: its retry rule covers 408, 409, 429 and 500 and above (`BaseClient._should_retry`, read in
+    the lab ingestor's `/lab-python`, where `openai.__version__` is 2.41.0), and the fork builds its client
+    with the SDK's default retry count (`cv_model.py:770-778`). A 500 here would be retried and the retry
+    could succeed, so no failure would be raised at all.
+  - Every other request is held. The server releases them 3 s after it wrote B's reply and answers 200. The
+    order is fixed by the server's gate, not by arrival times.
+  - Expected: the child exits within the bound with `parser_failure` and B's error text in the failure
+    document, and the server saw fewer than 30 requests. The ten workers start ten jobs; the workers freed by
+    A and B can each pick up one more before the cancel; so the assertion is "at most 14 requests".
+  - Unobserved until run: whether 3 s is enough for the loop to cancel before the release. The implementer
+    confirms it by the count and widens the gate if not; the count must stay well under 30 either way.
   Mutation: put the first design back, that is, the wrapper records
   the failure and returns `""`, and `progress` raises on a recorded failure. The loop then leaves through
   `callback(0.75, "")` without the cancel and the server sees all 30.
@@ -723,7 +762,10 @@ All in `chatmodel_test.go` (unit), driven by `image_default_resolution_cases.jso
 | R6 | name whose model row has the chat bit only | unresolvable (no chat fallback for VISION) | reuse `fromProviderInstance`'s image2text/chat fallback |
 | R7 | nothing resolves (unknown provider, instance or model; a name without `@`) | unresolvable | return a refusal by name |
 | R8 | key stored as a payload, rows otherwise valid (`fork` set, `fork_payload: true`) | refused by name (`ErrChatKeyPayload`) | wrap it as unresolvable |
-| R8c | key stored as a payload **and** a non-JSON instance or model `extra` (`fork_error: JSONDecodeError`), in the id step and in the provider-instance step | unresolvable, not the refusal (D2 check order, review r1 F3) | test the key payload before decoding `extra` |
+| R8c | id step: payload key and a non-JSON **instance** `extra` (`fork_error: JSONDecodeError`) | unresolvable, not the refusal (D2 check order) | test the key payload before decoding `extra` |
+| R8d | id step: payload key and a non-JSON **model** `extra` (`fork_error: JSONDecodeError`) | unresolvable, not the refusal | the same |
+| R8e | provider-instance step: payload key and a non-JSON **instance** `extra` (`fork_error: JSONDecodeError`) | unresolvable, not the refusal | the same |
+| R8f | provider-instance step: payload key and a non-JSON **model** `extra` (the fork uses `{}` and returns a config, `fork_payload: true`; review r2 N3) | refused by name (`ErrChatKeyPayload`) | treat a non-JSON model `extra` as an error in this step |
 | R8b | id row whose provider belongs to another tenant, name resolves | resolved by name (the fork's `LookupError`) | refuse by name |
 | R9 | a store read fails | an error that is neither unresolvable nor a refusal | wrap read errors as unresolvable |
 | R10 | default instance name with exactly one active instance | resolved (the fork's single-instance fallback, `tenant_model_service.py:495-513`) | require an exact instance name |
@@ -753,7 +795,7 @@ row (`runner.go:370-383`), so without one the "after the purge" mutations would 
 | G1 | `go_parse_request_image.json` | byte-equal; each passes `ValidateRequest` | rename a key |
 | A11 | verdict `true`; the image resolver's store read fails | run: an error that is not `ErrNotAdmitted`, purger not called. Admission (`admitResources`): that document's refusal reason carries the read error's text, as for the other lanes today (D2, recorded deviation); never an admitted document with the unresolvable flag | map a read error to unresolvable |
 | G2 | request with a config and `image_model_unresolvable: true`; `model_type` `"image2text"`; a missing key | `ErrRequest` | drop the check |
-| G3 | raw request bytes with `image_model_unresolvable: null`; with an unknown key inside the config; with a required config key missing (review r1 F7) | `ErrRequest` for each | check only the decoded struct |
+| G3 | raw request bytes with `image_model_unresolvable: null`; with an unknown key inside the config; with a required config key missing; with `max_tokens: null` (review r1 F7, r2 N10) | `ErrRequest` for each | check only the decoded struct |
 
 ### 9.4 Sidecar slot and guard (U3)
 
@@ -793,11 +835,12 @@ the parent at 120 s.
 | L1b | unresolvable | the same; the adapter raised `LookupError` | raise `SideEffectDenied` from the adapter |
 | L1c | resolved, `llm_factory` without a CV class | `image_model_construction` | remove the `LLMBundle` wrapper |
 | L2-hang | the provider answers 500 on a figure (section 7.3) | the child exits by itself within the bound, status 1, `canonical: parser_failure`, the provider error's text in the failure document | remove the wrapper's `BaseException` branch (the wait loop then spins and the child is killed) |
-| L3 | a figure whose description list holds a non-string; the provider answers 200. The `TypeError` is raised in the chunk thread's join (`figure_parser.py:322-324`), outside the wrapper, and the fork answers it with `callback(0.8, "Visual model error: …")` | exit 0, chunks returned, the figure keeps its text without a description | widen the failure test of `progress` from a negative progress to any progress below 1 (the 0.8 call then fails the parse) |
+| L3 | the provider answers 200; one figure's description rows are strings held in a `list` subclass whose first iteration raises `RuntimeError` and whose later iterations are normal. The first iteration is the fork's join after the model call (`figure_parser.py:322-324`), in the chunk thread and outside the wrapper; the fork answers with `callback(0.8, "Visual model error: … Skipping figure parsing enhancement.")` (`:164-165`) and keeps the original tables, whose rows are still strings, so tokenisation goes on (the first version's non-string row broke it later and ended as `parser_failure`, review r2 N2) | exit 0, chunks returned, the figure keeps its text without a description, and the "Visual model error" message was seen by a pass-through recorder that the launcher puts on `canonical.progress` (it writes each call to a file under `/tmp`) | **None.** Layer 3 has no lab branch of its own: the wrapper has one branch, for a `BaseException`, and this exception never passes through it. L3 is a characterisation pin of the fork's behaviour under the lab adapters; the asserted message is what shows the layer-3 path ran. INFERRED: that `str.join` iterates a `list` subclass through its `__iter__`, and that nothing iterates the rows earlier; if the message is not seen, the trigger is wrong and the pin is reworked, not weakened |
 | L4-hang | `SideEffectDenied` inside a figure job (section 7.3) | the child exits by itself within the bound, status 1, `canonical: side_effect_denied` | the same mutation as L2-hang |
-| L-cancel | 30 figures; one job fails after another has completed, 20 are still queued (section 7.3) | exit within the bound, `parser_failure`, at most 18 requests at the server | put the first design back: the wrapper returns `""` after recording, and `progress` raises on a recorded failure |
+| L-cancel | 30 figures; the server answers the first request 200, then the second 400 (not retried by the SDK), and holds the rest until 3 s after that (section 7.3) | exit within the bound, `parser_failure` with the 400's text, at most 14 requests at the server | put the first design back: the wrapper returns `""` after recording, and `progress` raises on a recorded failure |
 | L5 | a recorded failure whose carrier is swallowed; `build` returns chunks | `compute` raises the recorded code (host, `test_canonical.py`, with the fake build) | remove the check after `build` |
 | L6 | a failure is recorded, then `progress` is called with a non-negative progress through the fork's binding `partial(progress, task_id, from_page, to_page)` | no raise: `progress` does not read the latch (host, `test_canonical.py`) | add a latch check to `progress` |
+| L7 | `record_failure("side_effect_denied")`, then a negative `progress` with message "B"; and the reverse order with messages "A" then "B" (review r2 N4) | first case: the record stays `side_effect_denied` without a message, and `failure_document("parser_failure")` is `None`. Second case: the record is `parser_failure` with "A", and the document carries "A" (host, `test_canonical.py`) | let a later negative `progress` overwrite the message |
 | DF1 | a Docling parse whose converter raises "Input document is not valid." | `docling_fallback` | remove the replacement (the result becomes `side_effect_denied`) |
 
 ### 9.6 Full pipeline
@@ -947,8 +990,22 @@ directory is kept either way.
 10. **Store read errors as refusals on the API admission path (D2, review r1 F4).** `admitResources` does this
     for every lane today. Is it a defect for the register (a transient read error shown as a refusal), or
     accepted because nothing is purged and a retry works?
-11. **Does the interpreter exit really join a blocked `shared_executor` worker (7.1)?** INFERRED yes. The
-    hang pins, run on the unadapted tree, show it; the design assumes the worse case.
+11. **Does the interpreter exit really join a blocked `shared_executor` worker (7.1)?** INFERRED yes, and no pin
+    of this design shows it: under the hang pins' mutation the loop spins and `main` never returns
+    (review r2 N5). The design does not depend on the answer, because the wrapper leaves no worker blocked.
+12. **Remaining risk after the last review round (`review_t1_r2.md`), binding on the implementation:**
+    - Unobserved until run: the cancellation timing (L-cancel's 3 s gate and its request count), the clean
+      exit of the child in every launcher pin, the L3 trigger, and whether each pin's mutation bites. The
+      implementer executes every pin and its mutation and records the result; a pin whose mutation does not
+      bite is reworked, not kept.
+    - Pre-existing, for the register or a later unit: `admitResources` turning a store read error into a
+      refusal on every lane (question 10), and the mismatch between Go's and the sidecar's endpoint rule
+      (T3, D8).
+13. **Which `openai` version the sidecar runs. SETTLED (lead, 2026-12-02).** The sidecar interpreter is
+    `/lab-python/bin/python` (`fork_sidecar` `python:` in `/home/jo/rf/config_go/service_conf.go-lab.yaml:72`); in
+    `ragflow-go-app-ingestor-1` it reports `openai` 2.41.0 with `DEFAULT_MAX_RETRIES` 2. The lead's earlier 2.29.0
+    was the container's system `python3`, which the sidecar does not run. The retry rule read there (408, 409, 429,
+    500 and above) is the one L-cancel relies on.
 
 ## 14. Corrections to `ENUMERATION.md`
 
@@ -983,4 +1040,20 @@ One line per finding. Each was checked against source before it was applied.
 | F11 missing cells | Applied: pins S13 and R11 | 9.2, 9.4, 9.7 |
 | F12 O2 provider row collision | Applied: the image block reuses the chat block's provider row when the names are equal and adds its own instance | 10 |
 | F13 `CANONICAL.md` plan Result list | Applied | 11 |
+
+## 16. Review r2 applied (`review_t1_r2.md`, sol, APPROVE WITH CHANGES; last round)
+
+| Finding | Resolution | Sections changed |
+|---|---|---|
+| N1 L-cancel fails on the correct design | Applied: the failing reply is a 400, which the SDK does not retry, and the server gates the order (first reply 200, then the 400, the rest held for 3 s). Assertion now "at most 14 requests" | 7.3, 9.5 |
+| N2 L3 unreachable, mutation breaks every parse | Applied: a trigger whose rows stay strings (a `list` subclass whose first iteration raises); the pin asserts the "Visual model error" message. L3 has no lab branch and no mutation, stated in the row | 9.5 |
+| N3 R8c wrong for the provider-instance step | Applied: split into R8c to R8f by step and by which `extra`; D2 has the step table. A non-JSON model `extra` in the provider-instance step is `{}`, so a payload key there is the refusal | D2, 9.2 |
+| N4 code and message from different failures | Applied: one record of code and message, first wins; `failure_document(code)` gives the message only for the recorded code; `progress` writes the record but does not read it. Pin L7 | 7.2, 9.5 |
+| N5 the hang pins cannot show the exit join | Applied by rewording: no pin shows it, it stays INFERRED, and the design does not depend on it | 7.1, 13 (question 11) |
+| N6 `Pdf` stand-in needs `crop` and `remove_tag` | Applied | 7.3 |
+| N7 D2 table row contradicts the F4 bullet | Applied: the row now states what the resolver returns and names the two callers' handling | D2 |
+| N8 F10 is not cloud-only | Applied: wording covers the stub branch | D8 |
+| N9 `goodPlan` missing from the inventory | Applied | 4.1 |
+| N10 `max_tokens: null` | Applied: the raw check requires a JSON integer; G3 gains the case | 4.2, 9.3 |
+| N11 `SystemExit(main())` line | Applied: `canonical.py:554` | 7.1 |
 
