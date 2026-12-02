@@ -46,7 +46,8 @@ does not change any production status.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
-and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02). RC-103
+and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
+relayed by the prod session). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6078,6 +6079,51 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `1`. Only the first chunks can hit it (a later delta would have to start with everything already sent).
   - Fix direction (both sides): diff only when the driver is cumulative, or drop the check for delta drivers; pin the
     `The`/`There` cell. Production status: open, candidate. Lab: open, candidate (Go Ask and chat).
+  - Prod step 1 enumeration (relayed by the prod session, 2026-12-02; prod commit `a66642141`, record
+    `audits/prodbug_round4_20261025/rc369_enumeration_20261202.md`, sol r1 changes applied, no code changed):
+    - Where, corrected: `_think_delta_events` (prod `dialog_service.py:5026-5034`). The check came from upstream
+      `1996aa0da` (#12453); upstream main has no Python `dialog_service` any more, so the check is fork-owned.
+    - Observed in `ragflow_test`: the pairs `The`,`There` and `1`,`1` finalize as `There` and `1` (cells C1, C2).
+      Trigger unchanged: only early chunks, a delta that starts with everything sent so far.
+    - All six production callers take deltas from `LLMBundle.async_chat_streamly_delta`; no producer yields cumulative
+      text on a normal path.
+    - The check is load-bearing on one path: the GeminiCV mid-stream error tail is the accumulated text plus the error
+      (C5), so dropping the check alone would regress it.
+    - Related producer defect, same fix: on an error, cv `Base`, `Zhipu4V` and `OllamaCV` re-send their last delta in
+      the error tail, so `Hel`,`lo` shows as `Hellolo` (C6).
+    - Recommended fix D-A (not yet designed): the parser treats every chunk as a delta, and each CV error tail carries
+      only text not yet yielded, plus the error. cv `Base` can raise before yielding its last delta (C9, observed), so
+      its tail keeps that delta.
+    - Prod proposes class B (fork code, Low; parser and producers). Prod next: D-A design, sol review, implementation.
+  - Lab: class C unchanged; its trigger ("prod fixes RC-369") is now firing. When the prod fix lands, the lab re-vendors
+    `dialog_service.py` and the CV producers and mirrors D-A in Go `NextThinkDelta` (`internal/service/think_tag.go`)
+    in the same unit. Go `NextThinkDelta` is the lab's side.
+- **RC-384 (fork + lab vendored, pre-existing, Low-Medium, candidate: cv `Base.async_chat_streamly` turns a finished
+  answer into an error when the stop chunk has content and `usage=None`; found 2026-12-02 by the prod RC-369 sol r1,
+  checked locally by the prod session, relayed):**
+  - Where: prod `rag/llm/cv_model.py:339-340`; lab vendored `:350`. `tk_count += resp.usage.total_tokens` runs on
+    `finish_reason == "stop"` without a `usage` check, so `AttributeError` reaches the `except` and the stream ends with
+    `**ERROR**`.
+  - Observed in `ragflow_test` with a stub. Every OpenAI-compatible CV class that inherits `Base` streaming is exposed.
+  - Production status: open, candidate. Lab: class C. Trigger: a lab streaming image-model call (answer or chat path)
+    ends on a stop chunk with content and no usage, or the prod RC-369 unit touches this method (fix in the same
+    re-vendor). Lab reach not traced.
+- **RC-385 (fork + lab vendored, pre-existing, Medium, candidate: `AnthropicCV` streaming is broken; found 2026-12-02
+  by the prod RC-369 sol r1, checked locally by the prod session, relayed):**
+  - Where: prod `cv_model.py:1297`; lab vendored `:1312`. `self.async_client.messages.create(...)` is not awaited.
+    `AsyncAnthropic` returns a coroutine, so `async for` raises `TypeError`, and every call yields only the error.
+  - Second defect behind it: `think` is never reset (prod `:1313-1314`; lab `:1328-1329`). After a thinking block,
+    every text delta becomes `</think>`.
+  - Effect: image2text streaming via Anthropic does not work.
+  - Production status: open, candidate. Lab: class C. Trigger: a tenant configures an Anthropic image model for a
+    streaming path, or the prod RC-369 unit touches this method. Lab reach not traced.
+- **RC-386 (fork + lab vendored, pre-existing, Low, candidate: the `GoogleCV` claude route cannot stream; found
+  2026-12-02 by the prod RC-369 sol r1, checked locally by the prod session, relayed):**
+  - Where: prod `cv_model.py:1357-1368`; lab vendored `:1381-1388`. For a `claude` model, `__init__` builds only a
+    sync `AnthropicVertex` client and no `async_client`. `async_chat_streamly` (lab `:1421-1424`) delegates to
+    `AnthropicCV.async_chat_streamly`, which reads `self.async_client`, so the stream always errors.
+  - Production status: open, candidate. Lab: class C. Trigger: a tenant configures a Vertex claude image model for a
+    streaming path, or RC-385 is fixed (the same method). Lab reach not traced.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
   found 2026-11-30 by the RC-352 acceptance):**
   - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`
