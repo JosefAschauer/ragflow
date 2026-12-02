@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"ragflow/internal/dao"
@@ -470,23 +472,56 @@ func chatMaxTokens(modelExtra map[string]any) (int, error) {
 	return 0, errors.New("model max_tokens is not a positive integer")
 }
 
+// modelHost is the sidecar's host grammar (canonical_index._model_endpoint):
+// letters, digits, dots and hyphens, 1-253 characters. An underscore or an IPv6
+// literal is refused there, so it is refused here.
+var modelHost = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
+
+// maxModelBaseBytes is the request readers' bound on api_base (ValidateRequest
+// and the other modes' identifier check, MaxIdentifierBytes).
+const maxModelBaseBytes = 255
+
+// modelEndpoint is the one endpoint rule of a model slot, the sidecar's
+// _model_endpoint(config, ("http", "https")) that every chat-shaped slot reader
+// applies (chat, image, enrichment lane, abstain) plus the readers' identifier
+// check of api_base: http or https, a host of the sidecar's grammar, a port in
+// range, and at most 255 bytes without surrounding space or control line breaks.
+// A base the sidecar would refuse at parse time is refused at admission, before
+// any purge.
+func modelEndpoint(base string) error {
+	if base == "" || len(base) > maxModelBaseBytes || strings.TrimSpace(base) != base || strings.ContainsAny(base, "\x00\r\n") {
+		return errors.New("is not a model endpoint the sidecar admits (empty, over 255 bytes, or padded)")
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || !modelHost.MatchString(parsed.Hostname()) {
+		return errors.New("is not an http(s) endpoint with a host the sidecar admits")
+	}
+	if port := parsed.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n > 65535 {
+			return errors.New("has a port out of range")
+		}
+	}
+	return nil
+}
+
 // ChatEndpoint applies the lab's chat mode to a resolved config. In stub mode the
-// api_base becomes the configured local stub (the model name stays the tenant's,
-// so request bodies and cache keys match the real model); in cloud mode the
-// resolved api_base is kept and must be an http or https endpoint. Only the chat
-// model may be https.
+// api_base becomes the configured local stub (an http URL; the model name stays
+// the tenant's, so request bodies and cache keys match the real model); in cloud
+// mode the resolved api_base is kept. Either endpoint must pass modelEndpoint.
 func ChatEndpoint(config visioncanonical.ChatModelConfig, mode, stubURL string) (visioncanonical.ChatModelConfig, error) {
 	switch mode {
 	case "stub":
 		parsed, err := url.Parse(stubURL)
-		if err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
+		if err != nil || parsed.Scheme != "http" {
 			return config, fmt.Errorf("fork profile: fork_sidecar.chat_stub_url %q is not an http URL", stubURL)
+		}
+		if err := modelEndpoint(stubURL); err != nil {
+			return config, fmt.Errorf("fork profile: fork_sidecar.chat_stub_url %q %v", stubURL, err)
 		}
 		config.APIBase, config.Mode = stubURL, visioncanonical.ChatModeStub
 	case "cloud":
-		parsed, err := url.Parse(config.APIBase)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
-			return config, fmt.Errorf("fork profile: chat model %q base_url %q is not an http(s) endpoint", config.Ref, config.APIBase)
+		if err := modelEndpoint(config.APIBase); err != nil {
+			return config, fmt.Errorf("fork profile: model %q base_url %q %v", config.Ref, config.APIBase, err)
 		}
 		config.Mode = visioncanonical.ChatModeCloud
 	default:

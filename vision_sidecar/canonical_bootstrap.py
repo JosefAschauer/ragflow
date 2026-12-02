@@ -419,10 +419,10 @@ def image_construction(llm_bundle):
     """figure_parser.LLMBundle for a resolved image slot: the fork's own bundle, whose construction failure (the
     provider has no CV class, `assert self.mdl` in LLM4Tenant) ends the parse as image_model_construction.
 
-    T1 design D4 (open operator question): the fork skips figure descriptions silently here (its
-    `except Exception` at figure_parser.py:134-135); the lab fails the document by name, because Go resolved a row
-    that claims the image capability. This wrapper is the one place that decides it: following the fork means not
-    installing it (install_figure_adapters)."""
+    T1 design D4, decided by the operator 2026-12-02: fail by name. The fork skips figure descriptions silently here
+    (its `except Exception` at figure_parser.py:134-135); the lab fails the document, because Go resolved a row that
+    claims the image capability. This wrapper is the one place that decides it (installed by
+    install_figure_adapters)."""
     @functools.wraps(llm_bundle)
     def build(*args, **kwargs):
         try:

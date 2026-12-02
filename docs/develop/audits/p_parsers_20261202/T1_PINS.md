@@ -116,7 +116,7 @@ Class `ImageSlotTests` (host and lab). Mutants run in the lab with the mutated `
 | F1 | yes | yes | `test_f1_each_description_on_its_own_figure`: 2 requests, DESC-ALPHA only on figure alpha, DESC-BETA only on beta. Mutant (`image_lookup` raises `LookupError` for a resolved slot): `0 != 2` requests |
 | L1a | yes | yes | `test_l1a_no_default`: exit 0, no call, figures unchanged. Mutant (`img2txt_id` dropped from `TenantRow.FIELDS`): `canonical: tenant_field` |
 | L1b | yes | yes | `test_l1b_unresolvable`: exit 0, figures unchanged. Mutant (adapter raises `SideEffectDenied`): `canonical: image_model_lookup` |
-| L1c | yes | yes | `test_l1c_no_cv_class`: `canonical: image_model_construction`. Mutant (no `LLMBundle` wrapper): exit 0 with a result (the fork's silent skip) |
+| L1c | yes | yes | `test_l1c_no_cv_class`: `canonical: image_model_construction`. Pins the operator's D4 decision (2026-12-02: fail by name). Mutant (no `LLMBundle` wrapper): exit 0 with a result (the fork's silent skip) |
 | L2-hang (before the wrapper: must hang) | hung as required | n/a | killed at the 120 s bound on the U3 tree |
 | L2-hang | yes | yes | `FigureFailureTests.test_l2_...`: exit 1 after 43.3 s, `canonical: parser_failure`, the 500's text in the failure document, 6 requests (2 figures x 3 SDK attempts). Mutant (wrapper's `BaseException` branch removed): killed at the bound |
 | L3 | yes | none by design | `test_l3_other_exception_keeps_the_figures`: exit 0, "Visual model error: rows unreadable once" seen, caption kept without a description |
@@ -180,3 +180,27 @@ deploy that section 12 requires.
   (`rag/nlp/__init__.py`, `tb = "\n".join(image_rows)`), outside the figure wrapper's `try`, which would end the
   parse as `parser_failure` instead (the design's INFERRED "nothing iterates the rows earlier" holds only at 0).
 - **Exit join** (open question 11): still not shown by a pin, as the design says; not relied on.
+
+## Code review round (astra, `review_t1_code_astra.md`, APPROVE WITH CHANGES)
+
+| Finding | Pin | Green | Mutant failed | Evidence |
+|---|---|---|---|---|
+| F1 endpoint rule | `TestModelEndpointRule` (unit; cloud and stub) | yes | yes | Cases: valid host, valid host with port, underscore host, IPv6 literal, over-length (over 255 bytes), port out of range. Mutants: host grammar dropped (underscore, IPv6 admitted), length check dropped (over-length admitted), cloud mode back to scheme-only, stub mode without the rule: each fails the table |
+| F1 before the purge | `TestEndpointRefusedBeforeThePurge` (image lane and chat lane, cloud mode, prior ledger row) | yes | yes | Each bad base ends the run with `order = []` and the re-parse request is refused (`ErrNotAdmitted`); the valid bases run. Host-grammar mutant: 4 subtests fail (image and chat, underscore and IPv6); cloud scheme-only mutant: 8 fail; length mutant: the over-length run reaches the sidecar after `[purge ledger]` |
+| F2 recorded code | `FailureDocumentTests.test_a_recorded_runtime_failure_keeps_its_code` (host and lab) | yes | yes | A figure job ending in a non-`Exception` `BaseException` reports `runtime_failure:Interrupted:test_canonical`. Mutant (no `RecordedFailure` branch in `failure_code`): `'boundary_failure' != 'runtime_failure:…'` |
+
+F1 is one rule: `forkrun.modelEndpoint`, applied by `ChatEndpoint` in both modes. It serves every chat-shaped slot:
+chat/TOC, image, the enrichment lane and abstain. All four sidecar readers call `_model_endpoint(…, ("http",
+"https"))`; stub mode keeps its stricter http-only rule for the operator's stub URL. The chat lane had the same gap
+before T1, and this closes it too. No existing chat-lane test or golden moved (`TestChatEndpointAppliesTheChatMode`
+and the TOC run tests are unchanged and green).
+
+F2: `raise_recorded_failure` raises `RecordedFailure`, a `SideEffectDenied` whose code `failure_code` reports
+verbatim. Every recorded code is `parser_failure` or a `failure_code` result, so it already has a reported code's
+shape (`[a-z_]{1,64}` or `runtime_failure:<Name>:<module>`); no mapping is needed.
+
+F3 (recorded, not changed): after a figure failure, the process exit waits for the figure jobs already in flight
+(at most ten provider calls). Their `shared_executor` workers block on `result_queue.get()` without a timeout
+(`ENABLE_TIMEOUT_ASSERTION` is unset, as in production), and the interpreter's exit joins them. The wait is bounded
+by the VLM client's timeout, so it is not a hang, and the fork behaves the same. Seen in L-cancel: the held requests
+were answered 3 s after the 400, and the child then exited.

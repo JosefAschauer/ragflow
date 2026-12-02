@@ -918,6 +918,24 @@ class FailureDocumentTests(unittest.TestCase):
         self.assertEqual(c.failure_document("parser_failure"), self.document("A"))
         self.assertIsNone(c.failure_document("side_effect_denied"))
 
+    def test_a_recorded_runtime_failure_keeps_its_code(self):
+        # Review F2: a figure job ending in a BaseException other than SideEffectDenied records its failure_code
+        # (runtime_failure:<Name>:<module>); the parse ends with exactly that code, not boundary_failure.
+        class Interrupted(BaseException):
+            pass
+
+        def describe(*args, **kwargs):
+            raise Interrupted()
+        job = bootstrap.figure_job(describe, RuntimeError)
+        with self.assertRaises(RuntimeError):
+            job()
+        assert c.FAILURE is not None
+        recorded = c.FAILURE[0]
+        self.assertEqual(recorded, "runtime_failure:Interrupted:test_canonical")
+        with self.assertRaises(c.SideEffectDenied) as raised:
+            c.raise_recorded_failure()
+        self.assertEqual(c.failure_code(raised.exception), recorded)
+
     def test_a_failing_document_write_keeps_the_code(self):
         # P14: building the document fails, and writing the built document fails.
         self.assertEqual(self.canonical_main("document_raises", "lost"), (1, b"", b"canonical: parser_failure\n"))

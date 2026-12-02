@@ -406,3 +406,86 @@ func TestGoParseRequestImageGolden(t *testing.T) {
 		}
 	}
 }
+
+// endpointCases are the api_base shapes of review F1: the sidecar's
+// _model_endpoint refuses an underscore host, an IPv6 literal and (the request
+// readers) a base over 255 bytes; a normal host passes.
+var endpointCases = map[string]struct {
+	base string
+	ok   bool
+}{
+	"valid host":        {"https://openrouter.ai/api/v1", true},
+	"valid host port":   {"http://llm.local:11434/v1", true},
+	"underscore host":   {"https://my_model.example/v1", false},
+	"ipv6 literal":      {"http://[::1]:8000/v1", false},
+	"over-length":       {"https://api.example/" + strings.Repeat("a", 250), false},
+	"port out of range": {"http://llm.local:70000/v1", false},
+}
+
+// TestModelEndpointRule pins the shared rule on ChatEndpoint in both modes.
+func TestModelEndpointRule(t *testing.T) {
+	for name, c := range endpointCases {
+		_, err := ChatEndpoint(visioncanonical.ChatModelConfig{Ref: "r", APIBase: c.base}, "cloud", "")
+		if (err == nil) != c.ok {
+			t.Errorf("cloud %s: err = %v, want ok %v", name, err, c.ok)
+		}
+		if strings.HasPrefix(c.base, "http://") {
+			_, err := ChatEndpoint(visioncanonical.ChatModelConfig{Ref: "r"}, "stub", c.base)
+			if (err == nil) != c.ok {
+				t.Errorf("stub %s: err = %v, want ok %v", name, err, c.ok)
+			}
+		}
+	}
+}
+
+// TestEndpointRefusedBeforeThePurge pins F1 on both lanes: in cloud mode an
+// image or chat api_base the sidecar would refuse ends the run before the purge
+// of a prior run, and a re-parse request is refused; a valid one runs.
+func TestEndpointRefusedBeforeThePurge(t *testing.T) {
+	for _, lane := range []string{"image", "chat"} {
+		for name, c := range endpointCases {
+			t.Run(lane+"/"+name, func(t *testing.T) {
+				store := figureStore()
+				plan := twoRanges()
+				runtime := "m"
+				config := visioncanonical.ChatModelConfig{LLMFactory: "OpenRouter", LLMName: "m", APIBase: c.base, MaxTokens: 8192, RuntimeModelName: &runtime}
+				models := &fakeModels{}
+				if lane == "image" {
+					plan.FigureDescription = true
+					config.Ref, config.ModelType = imageRef, visioncanonical.ImageModelType
+					models.image = &config
+				} else {
+					plan.TOC = true
+					store.defaults.LLMID = tocChatRef
+					store.profile.ParserConfig = entity.JSONMap{"toc_extraction": true}
+					config.Ref, config.ModelType = tocChatRef, visioncanonical.ChatModelType
+					models.chat = &config
+				}
+				runner := figureRunner(&fakeSidecar{plan: plan, canonical: recordedDocling(t)}, store, models)
+				runner.ChatMode = visioncanonical.ChatModeCloud
+				runner.ChatKeyFile = keyFile(t, "k\n", true)
+				runner.ImageKeyFile = imageKeyFile(t, "k\n", true)
+				in := tocInput()
+				_, runErr := runner.Run(context.Background(), in, nil)
+				if c.ok {
+					if runErr != nil {
+						t.Fatalf("valid base refused: %v", runErr)
+					}
+					return
+				}
+				if runErr == nil || len(store.order) != 0 {
+					t.Fatalf("err = %v, order = %v; want a refusal before any purge", runErr, store.order)
+				}
+				adm, admitter := admissionsFor(t, store, models, in.Doc)
+				adm.ChatMode = visioncanonical.ChatModeCloud
+				admitter.verdict = func(visioncanonical.AdmitDocument) visioncanonical.AdmitVerdict {
+					return visioncanonical.AdmitVerdict{Refused: []string{}, FigureDescription: lane == "image", TOC: lane == "chat"}
+				}
+				useAdmissions(t, adm)
+				if _, err := AdmitDocuments(context.Background(), in.KB, in.Tenant, []*entity.Document{in.Doc}); !errors.Is(err, ErrNotAdmitted) {
+					t.Fatalf("re-parse request: %v; want a refusal", err)
+				}
+			})
+		}
+	}
+}

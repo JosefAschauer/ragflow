@@ -43,6 +43,11 @@ class SideEffectDenied(BaseException):
     """Cannot be swallowed by fork best-effort handlers."""
 
 
+class RecordedFailure(SideEffectDenied):
+    """The parse's recorded failure, raised by compute. Its code was made by failure_code (or is parser_failure), so
+    main reports it as it is: a recorded runtime_failure:<Name>:<module> keeps its diagnostic."""
+
+
 def deny(*args, **kwargs):
     raise SideEffectDenied("side_effect_denied")
 
@@ -373,7 +378,7 @@ def record_failure(code, message=None):
 def raise_recorded_failure():
     """End the parse with the recorded failure's code, if one is recorded."""
     if FAILURE is not None:
-        raise SideEffectDenied(FAILURE[0])
+        raise RecordedFailure(FAILURE[0])
 
 
 def failure_document(code=None):
@@ -471,6 +476,9 @@ async def compute(request, binary):
 def failure_code(error):
     """Fixed boundary codes or exception class/module, never exception messages.
     The fork's own failure text travels separately, in the stdout failure document."""
+    if isinstance(error, RecordedFailure):
+        # Recorded only by record_failure from parser_failure or a failure_code result: already a reported code.
+        return str(error)
     if isinstance(error, (BoundaryError, SideEffectDenied)):
         code = str(error)
         return code if re.fullmatch(r"[a-z_]{1,64}", code) else "boundary_failure"
