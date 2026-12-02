@@ -47,7 +47,7 @@ does not change any production status.
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
-relayed by the prod session), RC-387 (C, 2026-12-02, P-PARSERS T1). RC-103
+relayed by the prod session), RC-387, RC-388 (both C, 2026-12-02, P-PARSERS T1). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6140,6 +6140,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     where production silently skips them.
   - Production status: n/a (Go only). Lab: class C. Trigger: a lab or go-live `tenant_model` or provider-instance row
     has a whitespace-only or `null` `extra`, or the next change to `decodeExtra`. Lab reach not counted.
+- **RC-388 (lab Go, pre-existing, Low, candidate: API admission turns a store read error into a document refusal;
+  found 2026-12-02 by the P-PARSERS T1 design sol r1, F4; registered on the operator's instruction, 2026-12-02):**
+  - Where: `internal/ingestion/forkrun/admit.go:332-337` `admitResources`. Every `admitModels` error except
+    `context.Canceled` and `context.DeadlineExceeded` becomes the document's refusal reason (`return err.Error(),
+    nil`). That covers the vision, chat/TOC, embedding and (with T1) image lanes.
+  - Bug: a transient store read error (MySQL) is reported as a refusal of the document, not as a failed request. The
+    resolvers classify it as a store failure (`isStoreFailure`/`storeReadError`), so a run would fail it instead.
+  - Effect: low. Nothing is purged, because admission comes before the purge, and a retry works. The client sees a
+    refusal with a database error text.
+  - T1 records it as a deliberate deviation shared with the existing lanes, pinned by A11 (`T1_DESIGN.md` D2).
+  - Production status: n/a (Go only). Lab: class C. Trigger: a store read error is observed refusing a document in the
+    lab or at go-live, or the next change to `admitResources`.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
   found 2026-11-30 by the RC-352 acceptance):**
   - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`

@@ -291,7 +291,21 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
 
   `pipeline_id` and the upstream-chunker ids wait for WP1.
 
-## Operator questions (not blocking T1 and T2 in the lab)
+## Operator decisions (2026-12-02)
+
+- **D4 (T1 layer 1):** fail by name. A default that Go resolved but the sidecar cannot build fails the document with
+  `image_model_construction`; this deliberately departs from the fork's silent skip, and pin L1c pins it.
+- **Q10:** register it. This is RC-388 (class C): API admission turns a store read error into a refusal.
+- **Phase 8 re-ingest:** re-describe. The Phase 8 re-ingest re-describes the figures with the tenant's image model
+  (mimo on OpenRouter for `18ae692a`), a paid production run; no carry-over design. The operator answered "I assume
+  yes"; confirm once more with the cost estimate before the run starts.
+- **T3 timing:** the operator delegated it ("use best practices"). The lead's choice: T3 is its own unit right after
+  T1 and T2, not deferred to P-DEPLOY. This puts the egress, key secrets and probe changes behind the slot code under
+  review and probe early, rather than at the go-live deploy. It also brings the open endpoint and key items into
+  scope: r1 F10, D8's cloud-key gap, the live config's template source, and the shared Go/sidecar endpoint rule (T1
+  astra F1 covers the Go side). Its compose diff gets one narrow astra pass.
+
+## Operator questions (not blocking T1 and T2 in the lab; answered above)
 
 1. **Phase 8 re-ingest cost.** A fresh re-ingest re-describes the figures of up to about 7,800 active documents with
    mimo on OpenRouter. That is an upper bound, because documents without figures make no call (F12). It is production
