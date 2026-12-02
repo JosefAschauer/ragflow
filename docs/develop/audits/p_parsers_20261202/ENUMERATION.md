@@ -9,7 +9,8 @@ are designed after review.
   each finding. All ten findings (R2-1 to R2-10) were applied without a third round; the lead re-checked R2-4 and
   R2-5.
 - **Residuals, binding on the T1 design:**
-  - the Docling version in the lab image;
+  - the Docling version in the lab image, now settled: the lab ingestor and the production venv both run Docling
+    2.107.0;
   - the unmeasured rate at which Docling rejects PDFs;
   - the figure-worker hang, whose chain is verified but was not executed.
 
@@ -165,8 +166,8 @@ Not computed: `structure_compile`, `artifact_enrichment_vlm_model`, `artifact_he
   `BaseException`, which passes the fork's `except Exception` (`:360`) and fails the document with
   `side_effect_denied`.
 - This is **RC-383** (class B, P-PARSERS). The fix needs OCR provider discovery and OCR model construction, not only
-  the VISION slot. It is also conditional on the lab image's Docling version: the fallback is reached only when that
-  version raises a matching invalid-input error inside `convert`.
+  the VISION slot. The fallback is reached only when Docling raises a matching invalid-input error inside `convert`.
+  The lab and the production venv run the same Docling, 2.107.0.
 
 **Model calls behind `parser:` or layout refusals**, reached once they are admitted:
 - VISION:

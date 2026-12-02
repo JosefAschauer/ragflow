@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-02: P-PARSERS T0 enumeration approved (parse-time model transport); RC-383 registered
+
+Record `audits/p_parsers_20261202/ENUMERATION.md`. Sol r1 REVISE (12 findings) and r2 APPROVE WITH CHANGES (10
+findings), both applied; review cap reached. No code changed.
+
+- **Census** (read-only production SELECTs): `figure_description` blocks 7,960 of 11,241 documents (7,771 active),
+  because tenant `18ae692a` has an `img2txt` default (mimo on OpenRouter). The other refusals:
+  - `parser:`: 2,882;
+  - `parent_chunks`: 13;
+  - `llm_extras`: 5;
+  - `raptor`: 0.
+- **Boundary:** figure descriptions and the LLM extras run in parse mode (`build_chunks`), which today has no model
+  lookup, no endpoint and no cache transport. Index mode's TOC slot and enrich's VLM slot are the patterns to follow.
+- **Units:**
+  - T1: an image-model slot in parse mode, admit verdicts, name-based default resolution, and four figure error layers
+    with no hang.
+  - T2: a chat model for keywords, questions and metadata; `tag_kb` stays refused.
+  - T3: ingestor cloud egress (go-live).
+  - Then the parser branches in census order. `pipeline_id` and the upstream chunkers wait for WP1.
+- **RC-383** (class B): the Docling-to-MinerU fallback fails with `side_effect_denied` in parse mode. The lab and
+  production both run Docling 2.107.0.
+- **RC-139:** the prod fix `0b46fcc67` is recorded; the restart waits for the operator's OK.
+
 ## 2026-12-02: P-XLANG U3 deployed (egress to x.ai, HF router, DashScope, LAN LiteLLM; copied model rows)
 
 Record `audits/p_xlang_20261201/deploy/u3/`, commit `9d7213196`. The U1, U1b and U2 deploy of 2026-12-01 (Go binary

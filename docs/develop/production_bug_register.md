@@ -6228,9 +6228,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     branch.
     - The parse guard admits naive/general PDFs with the Docling layout (`canonical.py:163-171`;
       `canonical_plan.py:396-397`). Production uses Docling on naive PDFs.
-    - Conditional: the lab image's Docling version must raise the matching invalid-input error inside `convert`. This
-      is SUSPECTED from the production venv's Docling and not checked in the lab image. How often Docling rejects a
-      PDF this way is unmeasured.
+    - The fallback is reached only when Docling raises the matching invalid-input error inside `convert`. The lab
+      image (ingestor `/lab-python`) and the production venv both carry Docling 2.107.0 (lead, 2026-12-02), so the
+      production venv's behaviour applies. How often Docling rejects a PDF this way is unmeasured.
   - Fix direction: add OCR provider discovery and MinerU OCR model construction to the parse-mode model transport that
     P-PARSERS T1 adds (`audits/p_parsers_20261202/ENUMERATION.md`); the VISION slot alone does not cover it. The other
     option is to refuse the fallback by name. Pin: a Docling-rejected PDF reaches the fallback against a stub.
