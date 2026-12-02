@@ -46,7 +46,7 @@ does not change any production status.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
-and RC-382 (both C, 2026-12-02). RC-103
+and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -67,6 +67,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   the entry).
 - **B:**
   - P-SYNC: RC-68.
+  - P-PARSERS: RC-383 (registered after the pass, not in the tally).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -6207,6 +6208,25 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     on an `extra` that mixes types.
   - Production status: n/a (Go only). Lab: open, candidate. Class **C**: trigger an instance whose `extra` holds a
     non-string value.
+- **RC-383 (lab vendored, pre-existing, Medium, candidate: the fork's Docling-to-OCR fallback cannot run in canonical
+  parse mode; found 2026-12-02 by the P-PARSERS T0 enumeration sol r1 review, F7):**
+  - Where: vendored `rag/app/naive.py` `by_docling` (`:424-478`). When Docling rejects a PDF as invalid ("input
+    document", "is not valid", "could not load document"), the fork tries `by_mineru` and then `by_paddleocr`.
+    `by_mineru` resolves the tenant's MinerU OCR model through `get_first_provider_model_name`, `resolve_model_config`
+    and `LLMBundle` (`naive.py:356-367`).
+  - Bug: canonical parse mode admits no model lookup (`canonical_bootstrap.py:458-464` `builtin_lookup`) and no model
+    endpoint. So a PDF that Docling rejects cannot reach the OCR fallback in the lab, while production parses it with
+    MinerU when the tenant has one configured. Production uses MinerU (census 2026-12-02: 4 active naive/pdf documents
+    with the MinerU layout).
+  - Reach: admitted path. Naive/general PDF with the Docling layout is admitted (`canonical_plan.py:396-397`; 1,095
+    book and most naive PDFs in the census use Docling).
+  - Lab outcome UNVERIFIED: either the fork's own `RuntimeError` ("no OCR parser fallback was available") or a
+    `SideEffectDenied` from the denied lookup. Both fail the document; neither loses data silently.
+  - Fix direction: route the fallback's OCR model through the parse-mode model transport that P-PARSERS T1 adds
+    (`audits/p_parsers_20261202/ENUMERATION.md`), or refuse a Docling document by name when the tenant has an OCR
+    provider. Pin: a Docling-rejected PDF reaches the fallback against a stub.
+  - Production status: n/a (production runs the fallback). Lab: open, candidate. Class **B**: P-PARSERS (parse-mode
+    model transport).
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
