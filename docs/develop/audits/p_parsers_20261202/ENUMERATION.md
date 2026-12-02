@@ -1,10 +1,17 @@
-# P-PARSERS enumeration, unit T0: parse-time model transport (2026-12-02, lead; sol r1 REVISE applied, r2 pending)
+# P-PARSERS enumeration, unit T0: parse-time model transport (2026-12-02, lead; sol r1 REVISE and r2 APPROVE WITH CHANGES, both applied; review cap reached)
 
 Package P-PARSERS (WP6, `audits/readiness_20261107/readiness_plan.md` row WP6). This document enumerates only; units
 are designed after review.
 - Source explorer reports (scratchpad, not retained): fork call paths, Go and deployment egress, production census.
 - Review r1 (sol): `review_r1.md`, REVISE, 12 findings. The lead checked F1, F3, F4 and F7 against source and applied
   all twelve. F7 became register entry RC-383. Lead-verified claims are marked "lead".
+- Review r2 (sol): `review_r2.md`. Codex said REVISE; the reviewer recommended APPROVE WITH CHANGES after verifying
+  each finding. All ten findings (R2-1 to R2-10) were applied without a third round; the lead re-checked R2-4 and
+  R2-5.
+- **Residuals, binding on the T1 design:**
+  - the Docling version in the lab image;
+  - the unmeasured rate at which Docling rejects PDFs;
+  - the figure-worker hang, whose chain is verified but was not executed.
 
 ## Hard facts (verified this session)
 
@@ -21,16 +28,19 @@ are designed after review.
   - serves OpenAI-compatible `POST /v1/chat/completions` only (`:453-455`);
   - scripts responses per request (`contains` match, then default, else miss; `:34-37`, `:134`, `:321`);
   - reads only text parts, so image parts are skipped (`:114-131`, verified by r1);
-  - UNKNOWN: whether its body limit admits base64 images.
+  - has a body limit of 64 MiB (`:82`, `:449`), so base64 images fit; it hashes the whole body (`:95-100`).
 - **Where the model calls run: parse mode, not index mode** (r1 F1, lead).
   - The figure descriptions and keyword/question/metadata extras run inside `build_chunks`. That is parse mode
-    (`fork-canonical.v2`, `canonical.py` `compute` `:398-407`, dispatched at `:524-526`), where `chunk_service.py:186-218`
+    (`fork-canonical.v2`, `canonical.py` `compute` `:400-407`, dispatched at `:524-526`), where `chunk_service.py:186-218`
     runs the extras.
   - Index mode runs only TOC.
   - Go runs `canonicalRange` before `indexRange` (`runner.go:413`, `:453`), and parse calls run ahead concurrently.
-- **Parse mode re-checks admission.** `read_request` repeats the parser, layout and model-capability guards
-  (`canonical.py:162-170`: `unsupported_parser`, `unsupported_parser_model`, `unsupported_model_capability`, lead).
-  Every lifted refusal must change both the plan guard and this one.
+- **Parse mode re-checks part of admission.** `read_request` repeats the parser, layout and model-capability guards
+  (`canonical.py:163-171`: `unsupported_parser`, `unsupported_parser_model`, `unsupported_model_capability`, lead).
+  - A lift of `parser:`, a layout or `llm_extras` changes both guards.
+  - `read_request` has no `figure_description` check: only the model-lookup denial keeps that path closed in parse mode
+    today (r2 R2-2). T1 therefore adds a parse-side consistency check: the image slot is present exactly when the
+    verdict says the document describes figures.
 - **`admission()` has two callers:** the plan (`canonical_plan.py:486`) and the admit worker (`canonical_admit.py:95`,
   which feeds Go `admit.go:333`; r1 impact check).
 
@@ -85,8 +95,12 @@ Not computed: `structure_compile`, `artifact_enrichment_vlm_model`, `artifact_he
 - **Parse mode reaches no model at all.**
   - Model lookups: `TenantModelService.get_by_id` is replaced by `builtin_lookup`, which raises `SideEffectDenied` for
     any id other than a local layout label (`canonical_bootstrap.py:458-464`, lead).
-  - Tenant defaults: `TenantService` answers from the task's model columns (`:466-475`). So the fork's
-    `get_tenant_default_model_by_type` either finds the default or reaches its own "No default model" path.
+  - Tenant defaults: `TenantService` answers from the task's model columns (`:466-476`).
+    - With no default set, the fork reaches its own "No default model" path.
+    - With a default set, the name path goes `resolve_model_config` → `TenantModelService.get_by_id` =
+      `builtin_lookup`, which raises `SideEffectDenied`. That is a `BaseException`, so it passes layer 1's
+      `except Exception` and fails the document (r2 R2-3).
+    - T1 therefore needs the lookup adapter as well as the slot.
   - Network: the socket audit hook (`canonical_bootstrap.py:167-207`) admits only host:port pairs added with
     `allow_endpoint` (`:104-112`). Parse mode adds none today.
   - Missing from parse mode altogether: model-construction adapters and the `/llm_cache` transport.
@@ -122,14 +136,16 @@ Not computed: `structure_compile`, `artifact_enrichment_vlm_model`, `artifact_he
 | `figure_description` | VISION (IMAGE2TEXT) | naive DeepDOC → `vision_figure_parser_pdf_wrapper` (`figure_parser.py:123-166`) → `VisionFigureParser.__call__` (`:288-330`, a `shared_executor` with 10 workers, `:234`, `:317`) → `picture.py:182-205` `describe_with_prompt` → `llm_service.py:394-407` → the provider's CV class (`cv_model.py`; e.g. `GptV4` `:428-460`, `OpenRouterCV`: key as JSON, default host when `api_base` is empty) | `get_tenant_default_model_by_type(tenant, VISION)` (`tenant_model_service.py:422-466`: id, then name) | none (r1 Q3) |
 | `llm_extras`: auto_keywords | CHAT | `chunk_post_processor.py:91-103` | `resolve_model_config(tenant, CHAT, llm_id)` (`tenant_model_service.py:518-525`) → `LLMBundle` → `TenantLLMService.model_instance` (`tenant_llm_service.py:273-347`) | fork Redis cache, 24 h (`graphrag/utils.py:215-246`) |
 | `llm_extras`: auto_questions | CHAT | `chunk_post_processor.py:133-170` | as above | as above |
-| `llm_extras`: metadata | CHAT | `chunk_post_processor.py:213-250`; it is a second metadata writer (`:279`, `:301-307`) | as above | UNKNOWN |
+| `llm_extras`: metadata | CHAT | `chunk_post_processor.py:213-250`; it is a second metadata writer (`:279`, `:301-307`) through `DocMetadataService`, which is bound at import (`:35`); the bootstrap patches only `chunk_builder`'s binding (`canonical_bootstrap.py:496`) | as above | fork LLM cache (`:229`, `:236`) |
 | `llm_extras`: tag_kb | CHAT + doc-store search | `apply_tags` (`chunk_post_processor.py:312-380`) → `settings.retriever` (`rag/nlp/search.py:3051-3060`), which is `Closed()` in canonical mode (`canonical_bootstrap.py:441`) | as above | cross-dataset tag search |
 
 **Error layers of the figure path** (r1 F4, lead `figure_parser.py:130-165`):
 1. The default cannot be resolved (`get_tenant_default_model_by_type` or `LLMBundle` raises `Exception`): the fork
    silently parses without descriptions (`:130-135`).
-2. A per-figure provider error: `callback(-1)` fails the document. Production then cascade-cancels the task (ragflow_p1
-   `task_executor.py:270-305`); the lab raises `parser_failure`.
+2. A per-figure provider error: `callback(-1)` (`picture.py:203`) fails the document. Production then cascade-cancels
+   the task (ragflow_p1 `task_executor.py:270-305`).
+   - The call runs inside the `@timeout` worker. In the lab, `callback(-1)` raises a `BaseException`, so this layer
+     hangs the same way as layer 4 (r2 R2-4; the chain is verified, not executed).
 3. Any other `Exception` from `VisionFigureParser`: progress 0.8 "Skipping figure parsing enhancement", and the
    document keeps no descriptions (`:160-165`).
 4. Lab only (r1 F5; the chain was verified, an end-to-end run was not): the fork's `@timeout` worker catches only
@@ -137,10 +153,20 @@ Not computed: `structure_compile`, `artifact_enrichment_vlm_model`, `artifact_he
    (a `BaseException`) inside a figure job therefore leaves the result queue empty, and the job blocks until the
    wall-clock deadline instead of failing as `parser_failure`.
 
-**Model calls on paths admitted today** (r1 F7): the Docling layout, when Docling rejects the PDF as invalid, falls
-back to `by_mineru` and then `by_paddleocr` (vendored `naive.py:424-478`). `by_mineru` resolves the tenant's OCR model
-(`:356-367`) and can use the tenant's VISION default. In the lab that lookup is denied: **RC-383** (class B,
-P-PARSERS).
+**Model calls on paths admitted today** (r1 F7; r2 R2-5 corrected it; lead re-checked):
+- When Docling rejects a naive/general PDF as invalid, the Docling layout falls back to `by_mineru`
+  (vendored `naive.py:424-478`).
+- PaddleOCR is tried only when MinerU returns `None` sections. With no MinerU configured, `by_mineru` raises
+  `RuntimeError` (`:395`), which ends the loop.
+- `by_mineru` first discovers the tenant's MinerU provider: `get_first_provider_model_name` (`:359`), which reads
+  `TenantModelProviderService` (`tenant_model_service.py:256-258`). It then builds the OCR model (`:365-367`) and,
+  optionally, the VISION default (`:375-376`).
+- In the lab the provider read hits the ORM deny (`canonical_bootstrap.py:424-426`). That raises `SideEffectDenied`, a
+  `BaseException`, which passes the fork's `except Exception` (`:360`) and fails the document with
+  `side_effect_denied`.
+- This is **RC-383** (class B, P-PARSERS). The fix needs OCR provider discovery and OCR model construction, not only
+  the VISION slot. It is also conditional on the lab image's Docling version: the fallback is reached only when that
+  version raises a matching invalid-input error inside `convert`.
 
 **Model calls behind `parser:` or layout refusals**, reached once they are admitted:
 - VISION:
@@ -148,7 +174,8 @@ P-PARSERS).
     (`naive.py:1331-1344`);
   - xlsx images (`table.py:93` → `figure_parser.py:82-120`), manual, paper, one (`manual.py:285`, `:308`;
     `paper.py:205`; `one.py:95`);
-  - resume (`resume.py:1058`).
+  - the Mistral OCR branch's VISION default (`naive.py:657`).
+- CHAT: resume (`resume.py:1058`).
 - ASR: audio (`audio.py:48`).
 - Non-local layouts:
   - VisionParser by model id (`naive.py:689-696`). It resolves the layout's own model, not the tenant default, so it
@@ -156,7 +183,7 @@ P-PARSERS).
   - MinerU, PaddleOCR, OpenDataLoader, SoMark, Mistral OCR (`naive.py:359-657`; `mistral_parser.py`; see also RC-140).
 
 No model call: html, txt/code, json, EPUB (`naive.py:1526-1553`, `:154-230`). The vendored by_deepdoc figure call is
-at `naive.py:269-280`; `canonical_plan.py:446` cites the production line `:174` (r1 F11). The comment is fixed in T1.
+at `naive.py:269-280`; `canonical_plan.py:445` cites the production line `:174` (r1 F11). The comment is fixed in T1.
 
 ## Network: what the ingestor can reach
 
@@ -168,8 +195,8 @@ at `naive.py:269-280`; `canonical_plan.py:446` cites the production line `:174` 
   `192.168.178.70:4000`, so it either needs the U3-D style rewrite or an IP route.
 - **`chat-cloud-egress`** (`compose.go-egress.yml:140`, profile `cloud-chat`, `172.31.250.2`) exists but is not
   started.
-- **`l14_probes.sh`** (`audits/vision_critical_path_20261018/w1/l14_probes.sh`) has block targets only for the ingestor
-  (`:21`, `:101-103`, `:118-120`).
+- **`l14_probes.sh`** (`audits/vision_critical_path_20261018/w1/l14_probes.sh`): the api run has expect and block
+  targets; the ingestor run has block targets only (`:21`, `:101-103`, `:118-120`).
 - **The live config** is the host file `/home/jo/rf/config_go/service_conf.go-lab.yaml`, bind-mounted into all three
   services (r1 F10). It is still UNKNOWN whether it is rendered from `docker/config_go/service_conf.go-lab.yaml.tmpl`,
   which has no `answer` block.
@@ -184,13 +211,25 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
 - **T1: an image-model slot in parse mode; lifts `figure_description`.**
   - **Verdict (r1 F2).** The plan/admit result gains an explicit verdict that the document describes figures. The
     sites:
-    - `PlanResult` (`internal/visioncanonical/plan.go:96`), `canonical_plan.py:489` and `:506-511`;
-    - `canonical_admit.py:95-99`, Go `AdmitResult`, `ADMIT.md`;
-    - `modelNeeds` and all four `admitModels` callers (`run`, `admitResources`, `PrepareEnrich`,
-      `VisualGraphInput`).
+    - `PlanResult` (`internal/visioncanonical/plan.go:96`) and `planEnvelope` (`plan.go:228`); `canonical_plan.py:489`
+      and `:506-511`;
+    - the admit verdict and its strict validators (r2 R2-1):
+      - Python: `VERDICT_FIELDS` (`canonical_admit.py:30`), `not_judged` (`:80`), `check_verdict` (`:105`), and the
+        result at `:95-99`;
+      - Go: `AdmitVerdict` (`admit.go:88`), `verdictKeys` (`:199`) and `checkVerdict` (`:227`);
+      - `ADMIT.md`, and the plan and admit result goldens.
+    - `modelNeeds` (built at `runner.go:360`, `enrich.go:122`, `visualgraph.go:110`, `admit.go:333`) and all four
+      `admitModels` callers: `run` (`runner.go:359`), `admitResources` (`admit.go:332`), `PrepareEnrich`
+      (`enrich.go:134`) and `VisualGraphInput` (`visualgraph.go:115`).
     - Admit must fail before a re-parse purges.
-  - **Go resolution (r1 F3).** Resolve the tenant default the fork's way: the id, then the composite name. `forkTask`
-    gains `tenant_img2txt_id`. `ChatEndpoint` applies stub or cloud mode.
+  - **Go resolution (r1 F3, r2 R2-8).** Resolve the tenant default as the fork's `get_tenant_default_model_by_type`
+    does (`tenant_model_service.py:438-466`):
+    1. require a non-empty name;
+    2. try the `tenant_model` id;
+    3. on `LookupError` only, fall back to the composite name, including its provider-instance step.
+
+    `planRecords` (`runner.go:900`) and `forkTask` (`:917-927`) gain `tenant_img2txt_id`. `ChatEndpoint` applies stub
+    or cloud mode.
   - **Sidecar.**
     - The parse request gains an image-model slot, validated in `read_request` and admitted with `allow_endpoint`.
     - `TenantService` already answers the default. Parse mode adds the model-construction adapter that
@@ -202,12 +241,16 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
   - **Failure state:** each of the four error layers above is either followed exactly or deviated from on purpose and
     recorded:
     1. Layer 1: follow the fork (a silent skip), or refuse when Go resolved a default the sidecar then cannot build.
-    2. Layer 2: `parser_failure`, as today.
+    2. Layer 2: the document fails as in the fork, and it must not hang (r2 R2-4).
     3. Layer 3: follow the fork.
-    4. Layer 4: must not hang. A `BaseException` in a worker is surfaced as a boundary failure, with a pin.
+    4. Layer 4: must not hang. A `BaseException` in a worker is surfaced as a boundary failure.
+
+    One pin per layer.
   - **Oracle:** a stub-scripted parse of a DeepDOC PDF with figures, compared with the fork's output on the same stub
     replies.
-  - **RC-383** rides along: the Docling fallback's OCR model goes through the same transport, or is refused by name.
+  - **RC-383** rides along. Either T1 (or a named follow-on) adds OCR provider discovery and MinerU OCR model
+    construction to parse mode, or the fallback is refused by name. Without one of these, RC-383 becomes class C with
+    the trigger "a lab Docling parse fails with a Docling invalid-input error" (r2 R2-5).
 - **T2: a chat model in parse mode for keywords, questions and metadata; narrows `llm_extras`.**
   - The shared capability guard (`requests_model_capability`, used at `canonical.py:170` and `canonical_plan.py:442`)
     splits into per-extra checks. `tag_kb` stays refused by name: 0 datasets, and it needs a cross-dataset search.
@@ -218,8 +261,13 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
       (`chunk_post_processor.py:34-41`);
     - the cache through `/llm_cache` (a new parse-mode transport, or the fork's own no-cache path if the design says
       so).
-  - Metadata: `MetadataCapture` accepts one delta and refuses a second (`metadata_conflict`, `canonical.py:296-299`).
-    The extras' metadata writer needs a merge rule that follows the fork's order (r1 F6).
+  - **Metadata.** `MetadataCapture` accepts one delta and refuses a second (`metadata_conflict`,
+    `canonical.py:296-299`). The extras' metadata writer needs a merge rule that follows the fork's order (r1 F6).
+    - `chunk_post_processor.py:35` binds `DocMetadataService` at import, but the bootstrap patches only
+      `chunk_builder`'s binding (`canonical_bootstrap.py:496`).
+    - `MetadataCapture` has no `merge_extracted_metadata`.
+    - Metadata uses the fork's LLM cache (`:229`, `:236`).
+  - **Verdict sites:** T2's "needs extras" verdict touches the same plan and admit sites as T1's (r2 R2-1).
   - Failure state: as in T1, from the fork's error handling in `chunk_post_processor.py`, to be enumerated in the
     design.
   - Runs after T1 in the same worktree, because both touch `canonical.py`, `canonical_bootstrap.py`, `runner.go` and

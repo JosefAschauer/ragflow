@@ -6210,23 +6210,33 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     non-string value.
 - **RC-383 (lab vendored, pre-existing, Medium, candidate: the fork's Docling-to-OCR fallback cannot run in canonical
   parse mode; found 2026-12-02 by the P-PARSERS T0 enumeration sol r1 review, F7):**
-  - Where: vendored `rag/app/naive.py` `by_docling` (`:424-478`). When Docling rejects a PDF as invalid ("input
-    document", "is not valid", "could not load document"), the fork tries `by_mineru` and then `by_paddleocr`.
-    `by_mineru` resolves the tenant's MinerU OCR model through `get_first_provider_model_name`, `resolve_model_config`
-    and `LLMBundle` (`naive.py:356-367`).
-  - Bug: canonical parse mode admits no model lookup (`canonical_bootstrap.py:458-464` `builtin_lookup`) and no model
-    endpoint. So a PDF that Docling rejects cannot reach the OCR fallback in the lab, while production parses it with
-    MinerU when the tenant has one configured. Production uses MinerU (census 2026-12-02: 4 active naive/pdf documents
-    with the MinerU layout).
-  - Reach: admitted path. Naive/general PDF with the Docling layout is admitted (`canonical_plan.py:396-397`; 1,095
-    book and most naive PDFs in the census use Docling).
-  - Lab outcome UNVERIFIED: either the fork's own `RuntimeError` ("no OCR parser fallback was available") or a
-    `SideEffectDenied` from the denied lookup. Both fail the document; neither loses data silently.
-  - Fix direction: route the fallback's OCR model through the parse-mode model transport that P-PARSERS T1 adds
-    (`audits/p_parsers_20261202/ENUMERATION.md`), or refuse a Docling document by name when the tenant has an OCR
-    provider. Pin: a Docling-rejected PDF reaches the fallback against a stub.
-  - Production status: n/a (production runs the fallback). Lab: open, candidate. Class **B**: P-PARSERS (parse-mode
-    model transport).
+  - Where: vendored `rag/app/naive.py` `by_docling` (`:424-478`).
+    - When Docling rejects a PDF as invalid ("input document", "is not valid", "could not load document"), the fork
+      calls `by_mineru`.
+    - It tries `by_paddleocr` only if MinerU returns `None` sections. With no MinerU configured, `by_mineru` raises
+      `RuntimeError` (`:395`), which ends the loop.
+    - `by_mineru` first discovers the tenant's MinerU provider: `get_first_provider_model_name` (`:359`), which reads
+      `TenantModelProviderService` (`api/db/joint_services/tenant_model_service.py:256-258`).
+    - It then builds the OCR model (`resolve_model_config`, `LLMBundle`, `:365-367`) and, optionally, the VISION
+      default (`:375-376`).
+  - Bug: in canonical parse mode the provider read hits the ORM deny (`canonical_bootstrap.py:424-426`). That raises
+    `SideEffectDenied`, a `BaseException`, which passes the fork's `except Exception` at `:360`.
+    - The document fails with `side_effect_denied`. Production instead parses it with MinerU when the tenant has one
+      configured, or fails with the fork's `RuntimeError`.
+    - The lead and sol r2 verified the chain; it was not executed.
+  - Reach: parse `compute` → `build_chunks` → `chunk_builder.py:118` → naive `chunk` (`:1384`) → `by_docling`'s except
+    branch.
+    - The parse guard admits naive/general PDFs with the Docling layout (`canonical.py:163-171`;
+      `canonical_plan.py:396-397`). Production uses Docling on naive PDFs.
+    - Conditional: the lab image's Docling version must raise the matching invalid-input error inside `convert`. This
+      is SUSPECTED from the production venv's Docling and not checked in the lab image. How often Docling rejects a
+      PDF this way is unmeasured.
+  - Fix direction: add OCR provider discovery and MinerU OCR model construction to the parse-mode model transport that
+    P-PARSERS T1 adds (`audits/p_parsers_20261202/ENUMERATION.md`); the VISION slot alone does not cover it. The other
+    option is to refuse the fallback by name. Pin: a Docling-rejected PDF reaches the fallback against a stub.
+  - Production status: n/a (production runs the fallback). Lab: open, candidate. Class **B**, P-PARSERS, on the
+    condition that T1 or a named follow-on carries the fix. Otherwise class C, with the trigger "a lab Docling parse
+    fails with a Docling invalid-input error".
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and
