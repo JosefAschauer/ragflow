@@ -2,10 +2,12 @@ import json, sys, yaml, pymysql
 # U3-D lab write (ENUMERATION.md "U3-D"): reads xl_u3d_export.py's JSON on stdin and inserts the six instances and
 # their tenant_model rows into the lab in one transaction, ids and timestamps kept. The LAN LiteLLM instances' base_url
 # becomes http://litellm-gateway:4000/v1 (L14 P-XLANG U3 amendment); nothing else changes. Prints counts, checksums
-# and key lengths only. Run inside ragflow-go-app-api-1 with /lab-python/bin/python -B -.
+# and key lengths only. Run inside ragflow-go-app-api-1: /lab-python/bin/python -B - <json path> < xl_u3d_import.py
+# (the JSON staged in the container's /tmp tmpfs with mode 600 and removed afterwards).
 LAN = "http://192.168.178.70:4000/v1"
 LAB = "http://litellm-gateway:4000/v1"
-doc = json.load(sys.stdin)
+with open(sys.argv[1]) as fh:
+    doc = json.load(fh)
 inst, models = doc["instances"], doc["models"]
 ids = [i["id"] for i in inst]
 for i in inst:

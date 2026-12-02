@@ -1,0 +1,9 @@
+instance 0e890ac4 router-huggingface-co keylen 37 base_url https://router.huggingface.co/v1
+instance 0e8dbf42 api-x-ai keylen 84 base_url https://api.x.ai/v1
+instance 23c67032 default-e7ce1b2f keylen 35 base_url https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+instance 34c02f7c LLM-graph keylen 7 base_url http://litellm-gateway:4000/v1
+instance 9fd4bfca LLM keylen 7 base_url http://litellm-gateway:4000/v1
+instance e687ed42 LLM-graphrag keylen 7 base_url http://litellm-gateway:4000/v1
+inserted instances 6 of 6 models 31 of 31
+other rows before ((6, '040e0f8180dd467d04698a12e0d004b3'), (6, 'def95bc477df7a1a9d2e84cf98685084')) after ((6, '040e0f8180dd467d04698a12e0d004b3'), (6, 'def95bc477df7a1a9d2e84cf98685084'))
+COMMITTED

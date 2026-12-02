@@ -1,5 +1,41 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-02: P-XLANG U3 deployed (egress to x.ai, HF router, DashScope, LAN LiteLLM; copied model rows)
+
+Record `audits/p_xlang_20261201/deploy/u3/`, commit `9d7213196`. The U1, U1b and U2 deploy of 2026-12-01 (Go binary
+`23c090b5`, with RC-157) is recorded in `audits/p_xlang_20261201/deploy/README.md`.
+- **Plan:** `ENUMERATION.md`, "U3 amendment". Sol r1 REVISE and r2 APPROVE WITH CHANGES, both applied; review cap
+  reached.
+- **Operator answers 2026-12-02:**
+  - Q1: copy the keys.
+  - Q2: make the LAN LiteLLM reachable.
+  - R1: copy the LiteLLM key too.
+- **Pre-deploy reviews:**
+  - astra on the compose and allow-list diff: APPROVE;
+  - sol on the probe script: four findings, applied.
+
+- **U3-N:**
+  - Four single-destination forwarders (`172.31.250.26`, `.34`, `.42` and `.50`), each on its own internal /29 with
+    its own uplink.
+  - The api's networks and `extra_hosts`, plus four `fork_sidecar.answer.endpoints` entries, changed in one api and
+    admin recreate. The binary is unchanged.
+  - `l14_probes.sh`: `--before` PASS, and after the change PASS:
+    - api: 580 block targets;
+    - ingestor: 34 block targets;
+    - TLS verified per https host;
+    - LiteLLM liveliness returns 200.
+  - Answer worker ready. P4 and P5 stub turns pass. Retrieval smoke 3/3. Logs clean.
+- **U3-D:** the six prod instances of tenant `18ae692a` and their 31 models were copied, with ids, keys and timestamps
+  kept.
+  - The LiteLLM rows take `http://litellm-gateway:4000/v1` (L14 exception).
+  - One transaction. The checksum of all other rows is unchanged. A backup was taken first.
+  - A Go `GET /api/v1/models` lists them. No paid call was made.
+- **Registered:**
+  - RC-381: Go sends the `___OpenAI-API` suffix.
+  - RC-382: a `map[string]string` decode of `extra` loses `base_url` on non-string values.
+  - Both class C.
+  - RC-357's prod deploy was recorded (relayed by prod).
+
 ## 2026-11-30: Go binary `27e0bc2b` deployed (RC-356); RC-372, RC-373 registered
 
 Record `audits/rc356_deploy_20261130/`. Merge `374c19669` (lab/rc356-stored-final); design
