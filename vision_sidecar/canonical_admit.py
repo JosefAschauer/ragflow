@@ -3,7 +3,8 @@
 Plan-before-purge (docs/develop/audits/go_query_seam_20261008/plan_before_purge_plan_v2*.md §2.2). The Go API
 process starts `/lab-python/bin/python -B /sidecar/canonical_admit.py` once and exchanges length-prefixed JSON frames
 on stdin/stdout (ADMIT.md; the frames of QUERY.md). Per request frame (one dataset, at most MAX_ADMIT_DOCUMENTS
-documents) it answers, per document, the functions plan mode calls: `admission()` and `toc_requested()` on the same
+documents) it answers, per document, the functions plan mode calls: `admission()`, `toc_requested()` and
+`figure_verdict()` on the same
 `doc`, `kb_parser_config` and `chunking_config` records, checked by the same functions as plan mode's reader. No
 source is read, `queue_tasks` is not called, nothing reads a store or writes.
 """
@@ -17,7 +18,7 @@ import time
 
 from canonical import BoundaryError, check_source_name, fields, identifier
 from canonical_index import toc_requested
-from canonical_plan import PROFILE, VISION_SETTING_KEYS, admission, check_chunking, check_doc
+from canonical_plan import PROFILE, VISION_SETTING_KEYS, admission, check_chunking, check_doc, figure_verdict
 from canonical_query import _rss_bytes, boundary_code, encode_frame, read_frame, write_frame
 
 PROTOCOL = "fork-admit.v1"
@@ -27,7 +28,7 @@ MAX_ADMIT_DOCUMENTS = 256
 FRAME_FIELDS = ("type", "request_id", "profile", "documents")
 DOCUMENT_FIELDS = ("scope", "doc", "kb_parser_config", "chunking_config")
 SCOPE_FIELDS = ("tenant_id", "kb_id", "doc_id")
-VERDICT_FIELDS = ("doc_id", "invalid", "refused", "vision", "vision_settings", "toc")
+VERDICT_FIELDS = ("doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description")
 # The fixed code of an exception the fork's predicates raise on one document (never its text).
 ADMISSION_ERROR = "admission_error"
 
@@ -78,7 +79,8 @@ def check_document(entry):
 
 
 def not_judged(doc_id, code):
-    return {"doc_id": doc_id, "invalid": code, "refused": [], "vision": False, "vision_settings": None, "toc": False}
+    return {"doc_id": doc_id, "invalid": code, "refused": [], "vision": False, "vision_settings": None, "toc": False,
+            "figure_description": False}
 
 
 def judge(entry, fork):
@@ -94,12 +96,13 @@ def judge(entry, fork):
     try:
         refused, settings = admission(request, fork)
         toc = toc_requested(request["doc"])
+        figures = figure_verdict(request)
     except BoundaryError as error:
         return not_judged(doc_id, boundary_code(error))
     except Exception:
         return not_judged(doc_id, ADMISSION_ERROR)
     return {"doc_id": doc_id, "invalid": None, "refused": refused, "vision": settings is not None,
-            "vision_settings": settings, "toc": toc}
+            "vision_settings": settings, "toc": toc, "figure_description": figures}
 
 
 def check_verdict(verdict):
@@ -109,11 +112,12 @@ def check_verdict(verdict):
     if (set(verdict) != set(VERDICT_FIELDS) or not isinstance(refused, list)
             or any(not isinstance(stage, str) for stage in refused) or len(set(refused)) != len(refused)
             or type(verdict["vision"]) is not bool or verdict["vision"] != (settings is not None)
-            or type(verdict["toc"]) is not bool
+            or type(verdict["toc"]) is not bool or type(verdict["figure_description"]) is not bool
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))):
         raise BoundaryError("admit_result")
-    if verdict["invalid"] is not None and (refused or verdict["vision"] or verdict["toc"]):
+    if verdict["invalid"] is not None and (refused or verdict["vision"] or verdict["toc"]
+                                           or verdict["figure_description"]):
         raise BoundaryError("admit_result")
 
 

@@ -12,7 +12,7 @@ import canonical as c
 import canonical_admit as ca
 import canonical_bootstrap as cb
 import canonical_plan as cp
-from test_canonical_plan import LAB_RUNTIME, VISION_KB, load_fork_plan_modules, pdf_bytes, request
+from test_canonical_plan import FIGURE_CASES, LAB_RUNTIME, VISION_KB, load_fork_plan_modules, pdf_bytes, request
 from test_canonical_validate import HERE, WorkerProcess
 
 LAUNCH = "import sys; sys.path.insert(0, '/sidecar'); import canonical_admit as ca; %s; raise SystemExit(ca.main())"
@@ -144,9 +144,11 @@ class FrameTests(unittest.TestCase):
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
         good = {"doc_id": "d", "invalid": None, "refused": ["raptor"], "vision": True, "vision_settings": settings,
-                "toc": False}
+                "toc": False, "figure_description": True}
         ca.check_verdict(good)
         ca.check_verdict(ca.not_judged("d", "source_name"))
+        # V6: a document outside the boundary was not judged, so it describes no figure.
+        self.assertIs(ca.not_judged("d", "source_name")["figure_description"], False)
         for name, verdict in {
                 "duplicate refusal": dict(good, refused=["raptor", "raptor"]),
                 "flag without settings": dict(good, vision_settings=None),
@@ -156,7 +158,12 @@ class FrameTests(unittest.TestCase):
                 "toc not a bool": dict(good, toc=1),
                 "extra key": dict(good, source="x"),
                 "invalid beside a refusal": dict(ca.not_judged("d", "doc_type"), refused=["raptor"]),
-                "invalid beside toc": dict(ca.not_judged("d", "doc_type"), toc=True)}.items():
+                "invalid beside toc": dict(ca.not_judged("d", "doc_type"), toc=True),
+                # V6/V7 (the sidecar's half): the figure flag is a bool and no invalid document carries it.
+                "invalid beside figure_description": dict(ca.not_judged("d", "doc_type"), figure_description=True),
+                "figure_description not a bool": dict(good, figure_description=1),
+                "figure_description null": dict(good, figure_description=None),
+                "figure_description missing": {k: v for k, v in good.items() if k != "figure_description"}}.items():
             with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "admit_result"):
                 ca.check_verdict(verdict)
 
@@ -210,7 +217,7 @@ def corpus():
 
 
 def judged(outcome):
-    return {key: outcome[key] for key in ("refused", "vision", "vision_settings", "toc")}
+    return {key: outcome[key] for key in ("refused", "vision", "vision_settings", "toc", "figure_description")}
 
 
 @unittest.skipUnless(LAB_RUNTIME, "admit mode imports the vendored fork only in the lab runtime")
@@ -218,10 +225,11 @@ class AdmitModeTests(unittest.TestCase):
     """One long-lived worker for the class; plan() runs in this process on the same records."""
     worker: WorkerProcess
     ready: dict
+    fork: dict
 
     @classmethod
     def setUpClass(cls):
-        load_fork_plan_modules(cls)
+        cls.fork = load_fork_plan_modules(cls)
         cls.worker = WorkerProcess(LAUNCH % "pass")
         cls.worker.send({"type": "start"})
         cls.ready = cls.worker.recv(timeout=300)
@@ -272,6 +280,19 @@ class AdmitModeTests(unittest.TestCase):
         self.assertIs(by_name["toc"]["toc"], True)
         self.assertIs(by_name["vision admitted"]["vision"], True)
 
+    def test_figure_verdict_cases(self):
+        """V1-V5 and V8 (T1 design 9.1): every case of figure_verdict_cases.json judged in this process and by the
+        worker equals the stored verdict (the flag beside no refusal); the worker's frame passes check_verdict."""
+        cases = json.loads(FIGURE_CASES.read_bytes())
+        for case in cases:
+            with self.subTest(case["name"]):
+                verdict = ca.judge(copy.deepcopy(case["admit_entry"]), self.fork)
+                self.assertEqual(verdict, case["admit_verdict"])
+                self.assertIs(verdict["figure_description"], case["figure_description"])
+                self.assertEqual(verdict["refused"], [])
+                answer = self.ask(frame(case["admit_entry"], request_id="a-figure"))
+                self.assertEqual(answer["verdicts"], [case["admit_verdict"]])
+
     def test_invalid_documents_are_answered_and_the_worker_stays(self):
         """A5.4: user-renamed documents get `invalid` in the not-judged shape; the others are judged; the same
         worker answers the next frame."""
@@ -279,7 +300,7 @@ class AdmitModeTests(unittest.TestCase):
                                 entry(request(), "d3"), request_id="a-names"))
         self.assertEqual(answer["verdicts"], [ca.not_judged("d1", "source_name"), ca.not_judged("d2", "source_name"),
                                               {"doc_id": "d3", "invalid": None, "refused": [], "vision": False,
-                                               "vision_settings": None, "toc": False}])
+                                               "vision_settings": None, "toc": False, "figure_description": False}])
         again = self.ask(frame(entry(request(), "d4"), request_id="a-again"))
         self.assertEqual((again["request_id"], again["verdicts"][0]["invalid"]), ("a-again", None))
 

@@ -84,14 +84,16 @@ type admitFrame struct {
 // the document's records are outside the boundary or the fork's predicates
 // raised (a fixed code): the document was not judged. Otherwise Refused lists
 // the stages the lab does not run (admission()'s list); VisionSettings may be
-// set beside a refusal and is meaningful only for an admitted document.
+// set beside a refusal and is meaningful only for an admitted document, as is
+// FigureDescription (PlanResult.FigureDescription).
 type AdmitVerdict struct {
-	DocID          string          `json:"doc_id"`
-	Invalid        *string         `json:"invalid"`
-	Refused        []string        `json:"refused"`
-	Vision         bool            `json:"vision"`
-	VisionSettings *VisionSettings `json:"vision_settings"`
-	TOC            bool            `json:"toc"`
+	DocID             string          `json:"doc_id"`
+	Invalid           *string         `json:"invalid"`
+	Refused           []string        `json:"refused"`
+	Vision            bool            `json:"vision"`
+	VisionSettings    *VisionSettings `json:"vision_settings"`
+	TOC               bool            `json:"toc"`
+	FigureDescription bool            `json:"figure_description"`
 }
 
 // Admitted reports a judged document with no refused stage.
@@ -196,7 +198,7 @@ func CheckAdmitResult(req AdmitRequest, answer []byte) (*AdmitResult, error) {
 	return &AdmitResult{RequestID: frame.RequestID, Verdicts: frame.Verdicts}, nil
 }
 
-var verdictKeys = []string{"doc_id", "invalid", "refused", "vision", "vision_settings", "toc"}
+var verdictKeys = []string{"doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description"}
 
 // CheckAdmitAnswer validates a result frame's whole shape (ADMIT.md "result");
 // the pool ends a worker whose frame it rejects. It sees the answer only: the
@@ -230,14 +232,16 @@ func checkVerdict(raw json.RawMessage) error {
 		return errors.New("verdict keys")
 	}
 	var v struct {
-		DocID   *string   `json:"doc_id"`
-		Invalid *string   `json:"invalid"`
-		Refused *[]string `json:"refused"`
-		Vision  *bool     `json:"vision"`
-		TOC     *bool     `json:"toc"`
+		DocID             *string   `json:"doc_id"`
+		Invalid           *string   `json:"invalid"`
+		Refused           *[]string `json:"refused"`
+		Vision            *bool     `json:"vision"`
+		TOC               *bool     `json:"toc"`
+		FigureDescription *bool     `json:"figure_description"`
 	}
 	// The key set is exact (above); vision_settings is checked below.
-	if json.Unmarshal(raw, &v) != nil || v.DocID == nil || v.Refused == nil || v.Vision == nil || v.TOC == nil {
+	if json.Unmarshal(raw, &v) != nil || v.DocID == nil || v.Refused == nil || v.Vision == nil || v.TOC == nil ||
+		v.FigureDescription == nil {
 		return errors.New("verdict types")
 	}
 	if !identifier(*v.DocID, admitLimits) {
@@ -269,7 +273,7 @@ func checkVerdict(raw json.RawMessage) error {
 			return errors.New("vision_settings values")
 		}
 	}
-	if v.Invalid != nil && (len(*v.Refused) > 0 || *v.Vision || *v.TOC) {
+	if v.Invalid != nil && (len(*v.Refused) > 0 || *v.Vision || *v.TOC || *v.FigureDescription) {
 		return errors.New("an invalid document carries a judgement")
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,11 +23,11 @@ func admitRequest(ids ...string) AdmitRequest {
 }
 
 const (
-	admittedVerdict = `{"doc_id":"d1","invalid":null,"refused":[],"vision":false,"vision_settings":null,"toc":true}`
+	admittedVerdict = `{"doc_id":"d1","invalid":null,"refused":[],"vision":false,"vision_settings":null,"toc":true,"figure_description":true}`
 	// The labdata §7.1 case: a refusal beside the vision stage's settings (plan v2.1 A2).
 	refusedVisionVerdict = `{"doc_id":"d2","invalid":null,"refused":["raptor"],"vision":true,"vision_settings":` +
-		visionSettingsJSON + `,"toc":false}`
-	invalidVerdict = `{"doc_id":"d3","invalid":"source_name","refused":[],"vision":false,"vision_settings":null,"toc":false}`
+		visionSettingsJSON + `,"toc":false,"figure_description":false}`
+	invalidVerdict = `{"doc_id":"d3","invalid":"source_name","refused":[],"vision":false,"vision_settings":null,"toc":false,"figure_description":false}`
 )
 
 func admitAnswer(verdicts ...string) string {
@@ -42,7 +43,7 @@ func TestCheckAdmitResult(t *testing.T) {
 	if err != nil || len(got.Verdicts) != 3 {
 		t.Fatalf("good answer: %+v %v", got, err)
 	}
-	if v := got.Verdicts[0]; !v.Admitted() || !v.TOC || v.Vision || v.VisionSettings != nil {
+	if v := got.Verdicts[0]; !v.Admitted() || !v.TOC || v.Vision || v.VisionSettings != nil || !v.FigureDescription {
 		t.Errorf("admitted verdict = %+v", v)
 	}
 	if v := got.Verdicts[1]; v.Admitted() || !v.Vision || v.VisionSettings == nil || v.VisionSettings.Quantization != "int8" ||
@@ -96,7 +97,15 @@ func TestCheckAdmitResult(t *testing.T) {
 		"invalid beside a refusal": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"refused":[]`, `"refused":["raptor"]`, 1)},
 		"invalid beside vision": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict,
 			`"vision":false,"vision_settings":null`, `"vision":true,`+settings, 1)},
-		"invalid beside toc":   {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"toc":false`, `"toc":true`, 1)},
+		"invalid beside toc": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"toc":false`, `"toc":true`, 1)},
+		// V6/V7: the figure flag is a required boolean that no invalid document carries.
+		"invalid beside figure_description": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict,
+			`"figure_description":false`, `"figure_description":true`, 1)},
+		"figure_description missing": {strings.Replace(admittedVerdict, `,"figure_description":true`, ``, 1), refusedVisionVerdict, invalidVerdict},
+		"figure_description null": {strings.Replace(admittedVerdict, `"figure_description":true`, `"figure_description":null`, 1),
+			refusedVisionVerdict, invalidVerdict},
+		"figure_description not a bool": {strings.Replace(admittedVerdict, `"figure_description":true`, `"figure_description":"true"`, 1),
+			refusedVisionVerdict, invalidVerdict},
 		"invalid not a code":   {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"source_name"`, `"Source Name"`, 1)},
 		"invalid not a string": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"source_name"`, `1`, 1)},
 	} {
@@ -204,4 +213,53 @@ func manyIDs(n int) []string {
 		ids[i] = "d" + strconv.Itoa(i)
 	}
 	return ids
+}
+
+// figureVerdictCases is the figure_description verdict per document row (T1 design 9.1, V8), written by
+// vision_sidecar/harness/gen_figure_verdict.py and read by the sidecar's plan and admit tests too.
+const figureVerdictCases = "../../vision_sidecar/testdata/figure_verdict_cases.json"
+
+type figureVerdictCase struct {
+	Name              string          `json:"name"`
+	FigureDescription bool            `json:"figure_description"`
+	PlanRequest       json.RawMessage `json:"plan_request"`
+	PlanResult        json.RawMessage `json:"plan_result"`
+	AdmitVerdict      json.RawMessage `json:"admit_verdict"`
+}
+
+func loadFigureVerdictCases(t *testing.T) []figureVerdictCase {
+	t.Helper()
+	data, err := os.ReadFile(figureVerdictCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []figureVerdictCase
+	if err := json.Unmarshal(data, &cases); err != nil || len(cases) < 6 {
+		t.Fatalf("figure verdict cases: %v, %d cases", err, len(cases))
+	}
+	return cases
+}
+
+// TestFigureVerdictCasesAdmit pins V8 on the admit wire: every verdict the sidecar's judge() produced passes the
+// pool's answer check and decodes to the case's flag, both values present.
+func TestFigureVerdictCasesAdmit(t *testing.T) {
+	seen := map[bool]bool{}
+	for _, c := range loadFigureVerdictCases(t) {
+		answer := admitAnswer(string(c.AdmitVerdict))
+		if err := CheckAdmitAnswer([]byte(answer)); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+			continue
+		}
+		var frame struct {
+			Verdicts []AdmitVerdict `json:"verdicts"`
+		}
+		if err := json.Unmarshal([]byte(answer), &frame); err != nil || len(frame.Verdicts) != 1 ||
+			frame.Verdicts[0].FigureDescription != c.FigureDescription || !frame.Verdicts[0].Admitted() {
+			t.Errorf("%s: decoded %+v (%v), want figure_description %v", c.Name, frame.Verdicts, err, c.FigureDescription)
+		}
+		seen[c.FigureDescription] = true
+	}
+	if !seen[true] || !seen[false] {
+		t.Errorf("the cases cover figure_description %v", seen)
+	}
 }

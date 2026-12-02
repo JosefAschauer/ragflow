@@ -19,12 +19,14 @@
       "kb_parser_config",
       "enrichment",
       "refused",
-      "vision"
+      "vision",
+      "figure_description"
     ],
     "notes": [
       "document.type/name select the plan request fixture (PDF or EPUB); doc_parser_config and kb_parser_config are the RAW configs the fork functions read.",
       "enrichment is the plan result's enrichment object; refused is the plan result's full refused list for the case (a 3-page PDF or the unit EPUB with layout DeepDOC refuses nothing else); vision is the plan result's vision flag.",
-      "Readers: vision_sidecar/test_canonical_plan.py (equality with the fork's functions and with plan()), internal/visioncanonical/plan_test.go (the Go contract decodes every case)."
+      "Readers: vision_sidecar/test_canonical_plan.py (equality with the fork's functions and with plan()), internal/visioncanonical/plan_test.go (the Go contract decodes every case).",
+      "figure_description is the plan result's figure flag (T1): every case's chunking_config has an empty img2txt_id, so it is false; figure_verdict_cases.json holds the cells where it is true."
     ]
   },
   "cases": [
@@ -51,7 +53,8 @@
         "vision_for_doc": true
       },
       "refused": [],
-      "vision": true
+      "vision": true,
+      "figure_description": false
     },
     {
       "name": "document opt-out wins over the dataset toggle (no VLM hash while disabled)",
@@ -77,7 +80,8 @@
         "vision_for_doc": true
       },
       "refused": [],
-      "vision": true
+      "vision": true,
+      "figure_description": false
     },
     {
       "name": "document on, dataset unset",
@@ -98,7 +102,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "dataset off, no model, nobody chose vision",
@@ -120,7 +125,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "stale document copy of a model is ignored: the dataset's pick wins",
@@ -143,7 +149,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "heading prefix on with enrichment on",
@@ -168,7 +175,8 @@
       "refused": [
         "artifact_heading_prefix"
       ],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "heading prefix on with enrichment on and the VLM lane",
@@ -196,7 +204,8 @@
       "refused": [
         "artifact_heading_prefix"
       ],
-      "vision": true
+      "vision": true,
+      "figure_description": false
     },
     {
       "name": "document heading-prefix opt-out wins",
@@ -220,7 +229,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "heading prefix on while enrichment is off: the fork never runs the re-embed, so it plans; the version still carries .hp1",
@@ -242,7 +252,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "heading prefix on, document enrichment opt-out: plans",
@@ -266,7 +277,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "vision document opt-out: vision_for_doc false, enrichment untouched",
@@ -292,7 +304,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "vision on in the dataset, EPUB without vision_adaptive_scope: vision_for_doc true while plan.vision is false",
@@ -317,7 +330,8 @@
         "vision_for_doc": true
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "dataset model model@instance@provider, document enrichment opt-out: plans with the fork's string",
@@ -341,7 +355,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "dataset model model@instance@provider with enrichment on: refused by name",
@@ -366,7 +381,8 @@
       "refused": [
         "artifact_enrichment_vlm_model"
       ],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "dataset model model@instance@provider with enrichment off: plans",
@@ -389,7 +405,8 @@
         "vision_for_doc": false
       },
       "refused": [],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     },
     {
       "name": "plain model name (the settings pin's qwen2.5-vl-3b-instruct-AWQ) with enrichment on: refused by name",
@@ -414,7 +431,8 @@
       "refused": [
         "artifact_enrichment_vlm_model"
       ],
-      "vision": false
+      "vision": false,
+      "figure_description": false
     }
   ]
 }

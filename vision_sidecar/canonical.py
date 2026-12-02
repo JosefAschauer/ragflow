@@ -88,6 +88,19 @@ def is_epub(parser_id, doc_type, name):
             and isinstance(name, str) and name.lower().endswith(".epub"))
 
 
+def describes_figures(parser_id, doc_type, name, parser_config, img2txt_id):
+    """Whether the fork asks for the tenant's VISION default on this document: a DeepDOC parse describes its figures
+    (by_deepdoc's figure call, vendored rag/app/naive.py:269-280, into vision_figure_parser_pdf_wrapper,
+    deepdoc/parser/figure_parser.py:123-166) once get_tenant_default_model_by_type finds a default name. The name
+    test is the fork's own `if not model_name` (tenant_model_service.py:458): no stripping, so a name of spaces only
+    goes on to the fork's lookup. The EPUB branch never calls VisionFigureParser. Meaningful only for an admitted
+    document; plan, admit and parse mode decide on it."""
+    if is_epub(parser_id, doc_type, name):
+        return False
+    layout = (parser_config or {}).get("layout_recognize", "DeepDOC")
+    return layout == "DeepDOC" and bool(img2txt_id)
+
+
 def check_task_pages(task, epub):
     """A PDF task's (from_page, to_page] inside MAX_PDF_TASK_PAGE; an EPUB task is
     exactly the fork's NON_PDF_TASK_PAGES."""
