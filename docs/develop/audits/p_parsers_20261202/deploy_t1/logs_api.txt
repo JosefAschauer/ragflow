@@ -1,0 +1,63 @@
+2026-12-02 21:29:55.374+00:00	info	api_server	in-process DeepDoc backend registered (production backend)	{"pid": 7, "model_dir": "/ragflow-go/rag/res/deepdoc"}
+2026-12-02 21:29:55.374+00:00	info	api_server	in-process DeepDoc inference limit registered	{"pid": 7, "max_concurrent_inference": 1, "cpu_cores_per_inference": 1, "total_cpu_cores_budget": 1, "gomaxprocs": 8}
+2026-12-02 21:29:55.374+00:00	info	api_server	in-process DeepDoc page worker pool registered	{"pid": 7, "page_concurrency": 2}
+2026-12-02 21:29:55.374+00:00	info	api_server	Starting api server: api_server_9380, mode: release	{"pid": 7}
+2026-12-02 21:29:55.375+00:00	info	api_server	=== All Configurations ===	{"pid": 7}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "qdrant", "value": {"host":"qdrant-go","http_port":6333,"timeout":60}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "api", "value": {"host":"0.0.0.0","http_port":9380,"trusted_proxies":[]}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "kvrocks", "value": {"db":1,"host":"kvrocks-go:6379","password":"<redacted>","username":""}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "general", "value": {"analytic_engine":"clickhouse","cache_engine":"kvrocks","database":"mysql","doc_engine":"qdrant","language":"en","mode":"release","queue_engine":"nats","storage_engine":"minio"}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "minio", "value": {"bucket":"ragflow-go","host":"minio-go:9000","password":"<redacted>","prefix_path":"","region":"","secure":false,"user":"c144179f6cda48bc0f0a","verify":true}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "clickhouse", "value": {"database":"ragflow_go","host":"clickhouse-go","password":"<redacted>","port":9000,"user":"golab"}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "nats", "value": {"host":"nats-go","port":4222}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "ingestor", "value": {"compiler_pool_size":0,"concurrent_workers":5,"mq_type":"nats"}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "otel", "value": {"enable":false,"host":"otel-go","port":4318,"sample_ratio":0,"secure":false,"stdout":false}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "mysql", "value": {"charset":"utf8mb4","host":"mysql-go","max_allowed_packet":67108864,"max_connections":50,"name":"ragflow_go","password":"<redacted>","port":3306,"stale_timeout":300,"user":"golab"}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "log", "value": {"level":"info"}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "admin", "value": {"host":"0.0.0.0","http_port":9381}}
+2026-12-02 21:29:55.375+00:00	info	api_server	config	{"pid": 7, "key": "fork_sidecar", "value": {"abstain":{"endpoints":["chat-stub:18090"]},"admit":{"max_rss_mib":2240,"queue":8,"startup_budget":"81s","timeout":"10s","workers":1},"answer":{"db_user":"golab_answer","endpoints":["model-egress:18080","jina-reranker-m0:8000","openrouter.ai:443","chat-stub:18090","api.x.ai:443","router.huggingface.co:443","dashscope-intl.aliyuncs.com:443","litellm-gateway:4000"],"workers":1},"canonical_lookahead_children":5,"canonical_lookahead_slots":1,"canonical_parallel":2,"chat_model":"stub","chat_stub_url":"http://chat-stub:18090/v1","child_sample_interval":"200ms","dir":"/sidecar","embedding_runtime_endpoints":["model-egress:18080"],"env":[],"eval_store":{"dir":"/ragflow-go/eval-store"},"index_slots":3,"probe":{"coverage_covered_rank":3,"coverage_max_queries":0,"coverage_top_k":10,"endpoints":["model-egress:18080"],"eval_top_k":10,"max_rss_mib":2048,"queue":2,"startup_budget":"120s","timeout":"120s","workers":1},"python":"/lab-python/bin/python","query":{"endpoints":["model-egress:18080","jina-reranker-m0:8000"],"max_content_length":1000000000,"max_rss_mib":3072,"queue":4,"startup_budget":"120s","timeout":"600s","workers":1},"symbol_map_dirs":["/lab-assets/rag/res/symbol_maps","/config/symbol_maps"],"validate":{"max_rss_mib":128,"queue":8,"startup_budget":"30s","timeout":"10s","workers":1},"vision_slots":3}}
+2026-12-02 21:29:55.375+00:00	info	api_server	=== End Configurations ===	{"pid": 7}
+2026-12-02 21:29:55.484+00:00	warn	api_server	No template directories found, skipping canvas template seeding	{"pid": 7}
+2026-12-02 21:29:55.484+00:00	info	api_server	Database connected and migrated successfully	{"pid": 7}
+2026-12-02 21:29:55.505+00:00	info	api_server	Model providers loaded successfully	{"pid": 7}
+2026-12-02 21:29:55.511+00:00	warn	api_server	Cannot compare code version with database version, skipping the downgrade check	{"pid": 7, "code_version": "unknown", "database_version": "v1.0.0.1"}
+2026-12-02 21:29:55.511+00:00	info	api_server	Doc engine initialized	{"pid": 7, "type": "qdrant"}
+2026-12-02 21:29:55.514+00:00	info	api_server	Kvrocks client initialized	{"pid": 7, "host": "kvrocks-go", "port": 6379, "db": 1}
+2026-12-02 21:29:55.514+00:00	info	api_server	Storage initialized: minio	{"pid": 7}
+2026-12-02 21:29:55.517+00:00	info	api_server	NATS stream create successfully at nats://nats-go:4222	{"pid": 7}
+2026-12-02 21:29:55.517+00:00	info	api_server	NATS stream RAGFLOW_TASKS ready at nats://nats-go:4222	{"pid": 7}
+2026-12-02 21:29:55.517+00:00	info	api_server	Server variables initialized successfully	{"pid": 7}
+2026-12-02 21:29:55.517+00:00	info	api_server	Initializing analyzer pool	{"pid": 7, "dict_path": "/usr/share/infinity/resource", "min_size": 32, "max_size": 256, "idle_timeout": 300, "acquire_timeout": 10}
+2026-12-02 21:29:55.637+00:00	info	api_server	Analyzer pool initialized successfully	{"pid": 7, "pre_warmed": 32, "current_size": 32}
+2026-12-02 21:29:55.797+00:00	warn	api_server	Realtime synonym is disabled, since no redis connection.	{"pid": 7}
+2026-12-02 21:29:55.797+00:00	info	api_server	agent: retrieval service adapter installed	{"pid": 7}
+2026-12-02 21:29:55.797+00:00	info	api_server	agent: smart-reasoning corpus services installed (grep + bm25)	{"pid": 7}
+2026-12-02 21:29:55.797+00:00	info	api_server	agent: smart-reasoning compiled-knowledge graph service installed	{"pid": 7}
+2026-12-02 21:29:55.797+00:00	info	api_server	agent: runtime retrieval service wired	{"pid": 7}
+2026-12-02 21:29:55.804+00:00	info	api_server	fork probe workers started	{"pid": 7, "workers": 1}
+2026-12-02 21:29:55.804+00:00	info	api_server	fork retrieval route served	{"pid": 7, "workers": 1, "gateway_port": 35607, "fork_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5"}
+2026-12-02 21:29:55.807+00:00	info	api_server	fork re-parse admission served	{"pid": 7, "workers": 1}
+2026-12-02 21:29:55.807+00:00	info	api_server	fork settings validator served	{"pid": 7, "workers": 1}
+2026-12-02 21:29:55.807+00:00	info	api_server	fork answer workers started	{"pid": 7, "workers": 1, "gateway_port": 35607}
+2026-12-02 21:29:55.807+00:00	info	api_server	agent: redis-backed run infra installed (24h TTL on checkpoint store + run tracker; eino default serializer)	{"pid": 7}
+2026-12-02 21:29:55.807+00:00	info	api_server	agent: TTS model-call dispatch installed (audio.Synthesize → ModelCallService.AudioSpeech)	{"pid": 7}
+2026-12-02 21:29:55.811+00:00	info	api_server	
+        ____   ___    ______ ______ __
+       / __ \ /   |  / ____// ____// /____  _      __
+      / /_/ // /| | / / __ / /_   / // __ \| | /| / /
+     / _, _// ___ |/ /_/ // __/  / // /_/ /| |/ |/ /
+    /_/ |_|/_/  |_|\____//_/    /_/ \____/ |__/|__/
+	{"pid": 7}
+2026-12-02 21:29:55.811+00:00	info	api_server	RAGFlow Go Version: unknown	{"pid": 7}
+2026-12-02 21:29:55.811+00:00	info	api_server	Server starting on port: 9380	{"pid": 7}
+2026-12-02 21:29:55.811+00:00	info	api_server_9380	Heartbeat HTTP client initialized	{"pid": 7, "admin_host": "0.0.0.0", "admin_port": 9381}
+2026-12-02 21:29:55.816+00:00	warn	api_server_9380	Admin server is available	{"pid": 7}
+2026-12-02 21:29:55.816+00:00	info	api_server_9380	Task started	{"pid": 7, "name": "Heartbeat reporter"}
+2026-12-02 21:30:01.711+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-validate", "slot": 0, "import_seconds": 5.576, "rss_bytes": 67063808}
+2026-12-02 21:30:20.451+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-admit", "slot": 0, "import_seconds": 24.335, "rss_bytes": 1401671680}
+2026-12-02 21:30:20.719+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-query", "slot": 0, "import_seconds": 24.605, "rss_bytes": 1416863744}
+2026-12-02 21:30:20.796+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-probe", "slot": 0, "import_seconds": 24.678, "rss_bytes": 1425567744}
+2026-12-02 21:30:22.172+00:00	info	api_server_9380	fork worker ready	{"pid": 7, "worker": "canonical-answer", "slot": 0, "import_seconds": 26.044, "rss_bytes": 1462476800, "masked": "{\"api_4_conversation\":[\"message\",\"reference\"],\"conversation\":[\"message\",\"reference\"],\"document\":[\"parser_config\",\"run\"],\"knowledgebase\":[\"parser_config\",\"structure_task_finish_at\",\"structure_task_id\",\"visual_graph_task_id\"],\"task\":[\"chunk_credit\"],\"tenant\":[\"asr_id\",\"embd_id\",\"img2txt_id\",\"llm_id\",\"ocr_id\",\"rerank_id\",\"tenant_asr_id\",\"tenant_embd_id\",\"tenant_img2txt_id\",\"tenant_llm_id\",\"tenant_ocr_id\",\"tenant_rerank_id\",\"tenant_tts_id\",\"tenant_vision_rerank_id\",\"tenant_vision_retrieval_id\",\"tts_id\",\"vision_rerank_id\",\"vision_retrieval_id\"],\"tenant_llm\":[\"profile\",\"runtime_model_name\"],\"tenant_model_group\":[\"create_date\",\"create_time\",\"group_type\",\"id\",\"model_name\",\"strategy\",\"update_date\",\"update_time\"],\"tenant_model_group_mapping\":[\"create_date\",\"create_time\",\"group_id\",\"instance_id\",\"model_id\",\"provider_id\",\"status\",\"update_date\",\"update_time\",\"weight\"]}"}
+2026-12-02 21:30:53.249+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 8.703412244, "client_ip": "172.20.0.9", "size": 119807, "has_query": false, "query_len": 0}
+2026-12-02 21:30:54.809+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 1.5393801, "client_ip": "172.20.0.9", "size": 147771, "has_query": false, "query_len": 0}
+2026-12-02 21:31:03.397+00:00	info	api_server_9380	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/retrieval", "latency": 8.567594542, "client_ip": "172.20.0.9", "size": 101590, "has_query": false, "query_len": 0}
