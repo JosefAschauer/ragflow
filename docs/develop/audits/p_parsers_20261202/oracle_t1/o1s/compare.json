@@ -1,0 +1,64 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": []
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 4,
+  "b": 0,
+  "bytes_differ": [],
+  "ok": false,
+  "only_a": [
+   [
+    "e98fcd16b34b431caeeb9abcf800bca5",
+    "3261f1bd75a7f0eb"
+   ],
+   [
+    "e98fcd16b34b431caeeb9abcf800bca5",
+    "5cd2b6e6143a6665"
+   ],
+   [
+    "e98fcd16b34b431caeeb9abcf800bca5",
+    "d7685c59a61f7ce3"
+   ],
+   [
+    "e98fcd16b34b431caeeb9abcf800bca5",
+    "t1-figures.pdf"
+   ]
+  ],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": false,
+ "sparse": "exact",
+ "text_points": {
+  "ok": false,
+  "only_a": [
+   "584b5512-858a-5ee2-b193-db36a8d531c3",
+   "59008995-8f78-5238-881f-71dbbf87529b"
+  ],
+  "only_b": [
+   "3dfbd0b7-c7a4-5226-b742-6d8007a5fbd3",
+   "6aa037be-3b36-5dc9-95d5-b1f5f8b6585a"
+  ],
+  "payload_mismatch": [],
+  "payload_mismatch_count": 0,
+  "points_a": 3,
+  "points_b": 3,
+  "vectors": {
+   "checked": 3,
+   "kinds": {
+    "dense": 1,
+    "sparse": 2
+   },
+   "mismatch": []
+  }
+ },
+ "vision_points": {}
+}

@@ -1,0 +1,51 @@
+{
+ "chat": {
+  "instance": {
+   "api_key": "REDACTED",
+   "extra": "{\"base_url\":\"http://chat-stub:18090/v1\",\"region\":\"\"}",
+   "id": "22e9cd71b1ef4ea8a5da5f3d65cf81c4",
+   "instance_name": "vlm-o2",
+   "provider_id": "d012b29398604520ad04e036a1b07e6a",
+   "status": "active"
+  },
+  "model": {
+   "extra": "{\"max_tokens\":8192}",
+   "id": "509dc54234494f2b82cf0c140d3cf38d",
+   "instance_id": "22e9cd71b1ef4ea8a5da5f3d65cf81c4",
+   "model_name": "t1-vlm2",
+   "model_type": 8,
+   "provider_id": "d012b29398604520ad04e036a1b07e6a",
+   "status": "active"
+  },
+  "provider": {
+   "id": "d012b29398604520ad04e036a1b07e6a",
+   "provider_name": "OpenAI-API-Compatible",
+   "tenant_id": "108f079994f84930bcc669dcbeb3fd7d"
+  }
+ },
+ "instance": {
+  "api_key": "REDACTED",
+  "extra": "{\"base_url\":\"http://model-egress:18080\",\"region\":\"\"}",
+  "id": "a257aefad3ef4f55acf5f98a3fad538d",
+  "instance_name": "jina-runtime",
+  "provider_id": "a0cfe008c6a946eb8f05303d367fc028",
+  "status": "active"
+ },
+ "models": [
+  {
+   "extra": "{\"max_tokens\":32768}",
+   "id": "1828e87b5b8a42178c50ef72c48c03f8",
+   "instance_id": "a257aefad3ef4f55acf5f98a3fad538d",
+   "model_name": "jinaai/jina-embeddings-v4",
+   "model_type": 2,
+   "provider_id": "a0cfe008c6a946eb8f05303d367fc028",
+   "status": "active"
+  }
+ ],
+ "provider": {
+  "id": "a0cfe008c6a946eb8f05303d367fc028",
+  "provider_name": "HuggingFace",
+  "tenant_id": "108f079994f84930bcc669dcbeb3fd7d"
+ },
+ "source": "lab MySQL ragflow_go (throwaway tenant t1-oracle), read-only SELECT"
+}

@@ -1,0 +1,1 @@
+{"run": "t1-o1e-lab", "mode": "script", "fail": [], "fixtures": null, "bodies": "t1-o1e-lab.bodies.jsonl", "requests": 2, "hits": 2, "misses": 0, "statuses": {"200": 2}, "kinds": {"batch": 2}, "distinct_hashes": 2, "multiset_sha256": "f16911b2f7a5b01ed508a5eab39906e1e182211b6e72bc05e0649e82f5368195", "seconds": 111.0}

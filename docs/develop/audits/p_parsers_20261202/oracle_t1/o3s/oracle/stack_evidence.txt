@@ -1,0 +1,10 @@
+== network
+internal=true driver=bridge
+== containers (published ports must be empty)
+ragflow-go-oracle-oracle-qdrant-1 qdrant/qdrant ports=[6333-6334/tcp]
+ragflow-go-oracle-oracle-redis-1 redis ports=[6379/tcp]
+ragflow-go-oracle-oracle-minio-1 pgsty/minio ports=[9000/tcp]
+ragflow-go-oracle-oracle-mysql-1 mysql ports=[3306/tcp, 33060/tcp]
+== qdrant version
+qdrant 1.19.0
+oracle_run exit status: 0

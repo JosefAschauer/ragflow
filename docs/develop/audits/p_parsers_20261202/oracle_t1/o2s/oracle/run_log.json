@@ -1,0 +1,869 @@
+{
+ "chat_stub": {
+  "bodies": "t1-o2s-oracle.bodies.jsonl",
+  "distinct_hashes": 2,
+  "fail": [],
+  "fixtures": null,
+  "hits": 2,
+  "kinds": {
+   "batch": 2
+  },
+  "misses": 0,
+  "mode": "script",
+  "multiset_sha256": "7156ab874213f83872972b2d2abb62410c3e069b59dec5d066626c365b0bac20",
+  "requests": 2,
+  "run": "t1-o2s-oracle",
+  "seconds": 9.9,
+  "statuses": {
+   "200": 2
+  }
+ },
+ "failure": null,
+ "final": {
+  "document": {
+   "artifact_enrichment_version": "",
+   "chunk_num": 3,
+   "content_hash": "",
+   "create_date": "2026-12-02T22:06:07",
+   "create_time": 1796249167598,
+   "created_by": "108f079994f84930bcc669dcbeb3fd7d",
+   "id": "5d70a7f956074aa89c05d2274314be23",
+   "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+   "location": "t1-figures.pdf",
+   "name": "t1-figures.pdf",
+   "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": false,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": true
+    },
+    "html4excel": false,
+    "image_context_size": 32,
+    "layout_recognize": "DeepDOC",
+    "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": true
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": null,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "parser_id": "naive",
+   "pipeline_id": null,
+   "process_begin_at": "2026-12-02T22:06:08",
+   "process_duration": 0.0,
+   "progress": 0.005609,
+   "progress_msg": "Task is queued...",
+   "run": "1",
+   "size": 81538,
+   "source_type": "local",
+   "status": "1",
+   "suffix": "pdf",
+   "token_num": 344,
+   "type": "pdf",
+   "update_date": "2026-12-02T22:06:31",
+   "update_time": 1796249191929
+  },
+  "knowledgebase": {
+   "avatar": null,
+   "chunk_num": 3,
+   "create_date": "2026-12-02T22:06:07",
+   "create_time": 1796249167595,
+   "created_by": "108f079994f84930bcc669dcbeb3fd7d",
+   "description": null,
+   "doc_num": 1,
+   "embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+   "graphrag_task_finish_at": null,
+   "graphrag_task_id": null,
+   "id": "c15cdc91b3d44b3789aa7e23f340938c",
+   "language": "English",
+   "mindmap_task_finish_at": null,
+   "mindmap_task_id": null,
+   "name": "oracle",
+   "pagerank": 0,
+   "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": false,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": true
+    },
+    "html4excel": false,
+    "image_context_size": 32,
+    "layout_recognize": "DeepDOC",
+    "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": true
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": null,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "parser_id": "naive",
+   "permission": "me",
+   "pipeline_id": null,
+   "raptor_task_finish_at": null,
+   "raptor_task_id": null,
+   "session_essence_task_finish_at": null,
+   "session_essence_task_id": null,
+   "session_graph_task_finish_at": null,
+   "session_graph_task_id": null,
+   "similarity_threshold": 0.2,
+   "skill_task_finish_at": null,
+   "skill_task_id": null,
+   "status": "1",
+   "structure_graph_task_finish_at": null,
+   "structure_graph_task_id": null,
+   "structure_mindmap_task_finish_at": null,
+   "structure_mindmap_task_id": null,
+   "structure_published": null,
+   "structure_task_finish_at": null,
+   "structure_task_id": null,
+   "tenant_embd_id": "1828e87b5b8a42178c50ef72c48c03f8",
+   "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+   "timeline_task_finish_at": null,
+   "timeline_task_id": null,
+   "token_num": 344,
+   "update_date": "2026-12-02T22:06:31",
+   "update_time": 1796249191930,
+   "vector_similarity_weight": 0.3,
+   "visual_graph_task_id": null,
+   "wiki_task_finish_at": null,
+   "wiki_task_id": null
+  },
+  "system_settings": [
+   {
+    "create_date": "2026-12-02T22:06:24",
+    "create_time": 1796249184900,
+    "data_type": "json",
+    "name": "qdrant.text_lexical_migration.ragflow_108f079994f84930bcc669dcbeb3fd7d",
+    "source": "qdrant_text_lexical_migration",
+    "update_date": "2026-12-02T22:06:25",
+    "update_time": 1796249185333,
+    "value": "{\"collection\":\"ragflow_108f079994f84930bcc669dcbeb3fd7d\",\"counts\":{\"conflicting\":0,\"marked\":0,\"total\":0},\"error\":null,\"fenced\":false,\"generation\":\"rag_tokenizer-nfkc-blake2b32-logtf-v2\",\"intent\":\"new_empty_collection\",\"phase\":\"complete\"}"
+   }
+  ],
+  "task": {
+   "begin_at": "2026-12-02T22:06:08",
+   "chunk_credit": {
+    "chunking": [
+     3,
+     344
+    ]
+   },
+   "chunk_ids": "c47f2a2455bcd74b 70b8115fc84526fa b937d8ae7d764d4c",
+   "create_date": "2026-12-02T22:06:08",
+   "create_time": 1796249168036,
+   "digest": "87f5460c0edf8388",
+   "doc_id": "5d70a7f956074aa89c05d2274314be23",
+   "from_page": 0,
+   "id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+   "priority": 0,
+   "process_duration": 26.6011,
+   "progress": 1.0,
+   "progress_msg": "\n22:06:24 Task has been received.\n22:06:25 Page(1~2): Start to parse.\n22:06:25 Page(1~2): OCR started\n22:06:27 Page(1~2): OCR finished (1.90s)\n22:06:28 Page(1~2): Layout analysis (1.38s)\n22:06:28 Page(1~2): Table analysis (0.00s)\n22:06:28 Page(1~2): Text merged (0.02s)\n22:06:28 Page(1~2): Visual model detected. Attempting to enhance figure extraction...\n22:06:29 Page(1~2): Finish parsing.\n22:06:31 Page(1~2): Generate 3 chunks\n22:06:31 Page(1~2): Embedding chunks (0.19s)\n22:06:31 Page(1~2): Indexing done (0.18s).\n22:06:34 Page(1~2): Task done (9.25s)",
+   "retry_count": 1,
+   "task_type": "",
+   "to_page": 2,
+   "update_date": "2026-12-02T22:06:34",
+   "update_time": 1796249194601
+  },
+  "tasks": [
+   {
+    "begin_at": "2026-12-02T22:06:08",
+    "chunk_credit": {
+     "chunking": [
+      3,
+      344
+     ]
+    },
+    "chunk_ids": "c47f2a2455bcd74b 70b8115fc84526fa b937d8ae7d764d4c",
+    "create_date": "2026-12-02T22:06:08",
+    "create_time": 1796249168036,
+    "digest": "87f5460c0edf8388",
+    "doc_id": "5d70a7f956074aa89c05d2274314be23",
+    "from_page": 0,
+    "id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+    "priority": 0,
+    "process_duration": 26.6011,
+    "progress": 1.0,
+    "progress_msg": "\n22:06:24 Task has been received.\n22:06:25 Page(1~2): Start to parse.\n22:06:25 Page(1~2): OCR started\n22:06:27 Page(1~2): OCR finished (1.90s)\n22:06:28 Page(1~2): Layout analysis (1.38s)\n22:06:28 Page(1~2): Table analysis (0.00s)\n22:06:28 Page(1~2): Text merged (0.02s)\n22:06:28 Page(1~2): Visual model detected. Attempting to enhance figure extraction...\n22:06:29 Page(1~2): Finish parsing.\n22:06:31 Page(1~2): Generate 3 chunks\n22:06:31 Page(1~2): Embedding chunks (0.19s)\n22:06:31 Page(1~2): Indexing done (0.18s).\n22:06:34 Page(1~2): Task done (9.25s)",
+    "retry_count": 1,
+    "task_type": "",
+    "to_page": 2,
+    "update_date": "2026-12-02T22:06:34",
+    "update_time": 1796249194601
+   }
+  ]
+ },
+ "object_gets": [
+  {
+   "bucket": "c15cdc91b3d44b3789aa7e23f340938c",
+   "key": "t1-figures.pdf",
+   "phase": "canonical"
+  }
+ ],
+ "object_puts": [
+  {
+   "bucket": "c15cdc91b3d44b3789aa7e23f340938c",
+   "key": "c47f2a2455bcd74b",
+   "phase": "canonical",
+   "range": 0,
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f335635df90>",
+   "sha256": "cc44015f352a6e36e8cbdb6aa362bba5f3a9a279a79660571144dc70f36200e6",
+   "size": 27297
+  },
+  {
+   "bucket": "c15cdc91b3d44b3789aa7e23f340938c",
+   "key": "70b8115fc84526fa",
+   "phase": "canonical",
+   "range": 0,
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f335557a490>",
+   "sha256": "6d26b40ab9958b90dbc7792c34df85122dc96bbd9f0eb047baf5ca393ea48610",
+   "size": 32775
+  },
+  {
+   "bucket": "c15cdc91b3d44b3789aa7e23f340938c",
+   "key": "b937d8ae7d764d4c",
+   "phase": "canonical",
+   "range": 0,
+   "result": "<minio.helpers.ObjectWriteResult object at 0x7f33551d4b00>",
+   "sha256": "e2578263613f0d00ef4730e8911c3296075ddafd3de4a1234262469f63f558d6",
+   "size": 214845
+  }
+ ],
+ "peak_rss_mib": {
+  "children": 2922,
+  "self": 2922
+ },
+ "progress": [
+  {
+   "msg": "Start to parse.",
+   "prog": 0.1,
+   "t": 1796249185.363
+  },
+  {
+   "msg": "OCR started",
+   "prog": null,
+   "t": 1796249185.631
+  },
+  {
+   "msg": "OCR finished (1.90s)",
+   "prog": null,
+   "t": 1796249187.528
+  },
+  {
+   "msg": "Layout analysis (1.38s)",
+   "prog": 0.63,
+   "t": 1796249188.913
+  },
+  {
+   "msg": "Table analysis (0.00s)",
+   "prog": 0.65,
+   "t": 1796249188.918
+  },
+  {
+   "msg": "Text merged (0.02s)",
+   "prog": 0.67,
+   "t": 1796249188.945
+  },
+  {
+   "msg": "Visual model detected. Attempting to enhance figure extraction...",
+   "prog": 0.7,
+   "t": 1796249188.963
+  },
+  {
+   "msg": "",
+   "prog": 0.75,
+   "t": 1796249189.776
+  },
+  {
+   "msg": "",
+   "prog": 0.75,
+   "t": 1796249189.78
+  },
+  {
+   "msg": "Finish parsing.",
+   "prog": 0.8,
+   "t": 1796249189.788
+  },
+  {
+   "msg": "Generate 3 chunks",
+   "prog": null,
+   "t": 1796249191.546
+  },
+  {
+   "msg": "",
+   "prog": 0.7666666666666666,
+   "t": 1796249191.726
+  },
+  {
+   "msg": "Embedding chunks (0.19s)",
+   "prog": null,
+   "t": 1796249191.738
+  },
+  {
+   "msg": "",
+   "prog": 0.8333333333333334,
+   "t": 1796249191.92
+  },
+  {
+   "msg": "Indexing done (0.18s).",
+   "prog": null,
+   "t": 1796249191.925
+  },
+  {
+   "msg": "Task done (9.25s)",
+   "prog": 1.0,
+   "t": 1796249194.597
+  }
+ ],
+ "ranges": [
+  {
+   "chunks": [
+    {
+     "content_ltks": "the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other desc alpha figur 2 beta chart month visitor of the coastal museum alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other",
+     "content_sm_ltks": "the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other desc alpha figur 2 beta chart month visitor of the coastal museum alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other",
+     "content_with_weight": ". The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.\nDESC-ALPHA.\nFigure 2. Beta chart: monthly visitors of the coastal museum\nALPHAMARK. The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.",
+     "create_time": "2026-12-02 22:06:31",
+     "create_timestamp_flt": 1796249191.534086,
+     "doc_id": "5d70a7f956074aa89c05d2274314be23",
+     "doc_type_kwd": "table",
+     "docnm_kwd": "t1-figures.pdf",
+     "id": "c47f2a2455bcd74b",
+     "img_id": "c15cdc91b3d44b3789aa7e23f340938c-c47f2a2455bcd74b",
+     "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+     "page_num_int": [
+      1,
+      2
+     ],
+     "position_int": [
+      [
+       1,
+       104,
+       522,
+       1768,
+       2004
+      ],
+      [
+       2,
+       72,
+       379,
+       458,
+       469
+      ]
+     ],
+     "title_sm_tks": "t1 figur",
+     "title_tks": "t1 figur",
+     "top_int": [
+      1768,
+      458
+     ]
+    },
+    {
+     "content_ltks": "the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other desc alpha figur 1 alpha chart quarter rainfal of the northern valley alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other",
+     "content_sm_ltks": "the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other desc alpha figur 1 alpha chart quarter rainfal of the northern valley alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other",
+     "content_with_weight": ". The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.\nDESC-ALPHA.\nFigure 1. Alpha chart: quarterly rainfall of the northern valley\nALPHAMARK. The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.",
+     "create_time": "2026-12-02 22:06:31",
+     "create_timestamp_flt": 1796249191.535796,
+     "doc_id": "5d70a7f956074aa89c05d2274314be23",
+     "doc_type_kwd": "table",
+     "docnm_kwd": "t1-figures.pdf",
+     "id": "70b8115fc84526fa",
+     "img_id": "c15cdc91b3d44b3789aa7e23f340938c-70b8115fc84526fa",
+     "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+     "page_num_int": [
+      1
+     ],
+     "position_int": [
+      [
+       1,
+       104,
+       522,
+       184,
+       420
+      ]
+     ],
+     "title_sm_tks": "t1 figur",
+     "title_tks": "t1 figur",
+     "top_int": [
+      184
+     ]
+    },
+    {
+     "content_ltks": "alpha section alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other this close paragraph restat the general method of the studi in plain word it name no chart and no section and it onli repeat that everi measur wa taken in the same way on everi day of the trial with the same instrument and the same team of observ beta section betamark the beta section explain the beta chart in plain word for the reader the chart below show the month visitor count of the coastal museum in thousand rise steadili through the summer month this close paragraph restat the general method of the studi in plain word it name no chart and no section and it onli repeat that everi measur wa taken in the same way on everi day of the trial with the same instrument and the same team of observ",
+     "content_sm_ltks": "alpha section alphamark the alpha section explain the alpha chart in plain word for the reader the chart below show the quarter rainfal of the northern valley measur in millimetr with the wettest quarter stand far abov the other this close paragraph restat the general method of the studi in plain word it name no chart and no section and it onli repeat that everi measur wa taken in the same way on everi day of the trial with the same instrument and the same team of observ beta section betamark the beta section explain the beta chart in plain word for the reader the chart below show the month visitor count of the coastal museum in thousand rise steadili through the summer month this close paragraph restat the general method of the studi in plain word it name no chart and no section and it onli repeat that everi measur wa taken in the same way on everi day of the trial with the same instrument and the same team of observ",
+     "content_with_weight": "\nAlpha Section\nALPHAMARK. The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.\nThis closing paragraph restates the general method of the study in plain words. It names no chart and no section, and it only repeats that every measurement was taken in the same way on every day of the trial, with the same instruments and the same team of observers.\nBeta Section\nBETAMARK. The beta section explains the beta chart in plain words for the reader.\nThe chart below shows the monthly visitor count of the coastal museum, in thousands, rising steadily through the summer months.\nThis closing paragraph restates the general method of the study in plain words. It names no chart and no section, and it only repeats that every measurement was taken in the same way on every day of the trial, with the same instruments and the same team of observers.",
+     "create_time": "2026-12-02 22:06:31",
+     "create_timestamp_flt": 1796249191.537397,
+     "doc_id": "5d70a7f956074aa89c05d2274314be23",
+     "docnm_kwd": "t1-figures.pdf",
+     "id": "b937d8ae7d764d4c",
+     "img_id": "c15cdc91b3d44b3789aa7e23f340938c-b937d8ae7d764d4c",
+     "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+     "page_num_int": [
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2
+     ],
+     "position_int": [
+      [
+       1,
+       73,
+       196,
+       60,
+       75
+      ],
+      [
+       1,
+       72,
+       516,
+       94,
+       136
+      ],
+      [
+       1,
+       71,
+       534,
+       490,
+       546
+      ],
+      [
+       2,
+       73,
+       184,
+       60,
+       72
+      ],
+      [
+       2,
+       71,
+       525,
+       94,
+       106
+      ],
+      [
+       2,
+       71,
+       486,
+       110,
+       136
+      ],
+      [
+       2,
+       71,
+       534,
+       489,
+       546
+      ]
+     ],
+     "source_blocks_json": "[{\"id\": \"block-0\", \"text\": \"Alpha Section\", \"layout\": \"\", \"positions\": [[1, 73.0, 196.0, 60.0, 75.0]], \"matched_by_tag\": true}, {\"id\": \"block-1\", \"text\": \"ALPHAMARK. The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others.\", \"layout\": \"\", \"positions\": [[1, 72.0, 516.0, 94.0, 136.0]], \"matched_by_tag\": true}, {\"id\": \"block-2\", \"text\": \"This closing paragraph restates the general method of the study in plain words. It names no chart and no section, and it only repeats that every measurement was taken in the same way on every day of the trial, with the same instruments and the same team of observers.\", \"layout\": \"\", \"positions\": [[1, 71.0, 534.0, 490.0, 546.0]], \"matched_by_tag\": true}, {\"id\": \"block-3\", \"text\": \"Beta Section\", \"layout\": \"\", \"positions\": [[2, 73.0, 184.0, 60.0, 72.0]], \"matched_by_tag\": true}, {\"id\": \"block-4\", \"text\": \"BETAMARK. The beta section explains the beta chart in plain words for the reader.\", \"layout\": \"\", \"positions\": [[2, 71.0, 525.0, 94.0, 106.0]], \"matched_by_tag\": true}, {\"id\": \"block-5\", \"text\": \"The chart below shows the monthly visitor count of the coastal museum, in thousands, rising steadily through the summer months.\", \"layout\": \"\", \"positions\": [[2, 71.0, 486.0, 110.0, 136.0]], \"matched_by_tag\": true}, {\"id\": \"block-6\", \"text\": \"This closing paragraph restates the general method of the study in plain words. It names no chart and no section, and it only repeats that every measurement was taken in the same way on every day of the trial, with the same instruments and the same team of observers.\", \"layout\": \"\", \"positions\": [[2, 71.0, 534.0, 489.0, 546.0]], \"matched_by_tag\": true}]",
+     "title_sm_tks": "t1 figur",
+     "title_tks": "t1 figur",
+     "top_int": [
+      60,
+      94,
+      490,
+      60,
+      94,
+      110,
+      489
+     ]
+    }
+   ],
+   "from_page": 0,
+   "task_id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+   "to_page": 2
+  }
+ ],
+ "redis_keys": [
+  "doc:chunking_done:bc05d47c6ec8bb82350fdaaae9a721f1",
+  "ragflow:system:secret_key"
+ ],
+ "run_seconds": 9.9,
+ "task_dict": {
+  "asr_id": "",
+  "doc_id": "5d70a7f956074aa89c05d2274314be23",
+  "doc_progress": 0.005609,
+  "doc_run": "1",
+  "embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "from_page": 0,
+  "id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+  "img2txt_id": "t1-vlm2@vlm-o2@OpenAI-API-Compatible",
+  "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+  "kb_parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": false,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": true
+   },
+   "html4excel": false,
+   "image_context_size": 32,
+   "layout_recognize": "DeepDOC",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": true
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": null,
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "language": "English",
+  "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+  "location": "t1-figures.pdf",
+  "name": "t1-figures.pdf",
+  "pagerank": 0,
+  "parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": false,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": true
+   },
+   "html4excel": false,
+   "image_context_size": 32,
+   "layout_recognize": "DeepDOC",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": true
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": null,
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "parser_id": "naive",
+  "retry_count": 0,
+  "size": 81538,
+  "task_type": "",
+  "tenant_embd_id": "1828e87b5b8a42178c50ef72c48c03f8",
+  "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+  "tenant_llm_id": "73068b42c2ae44feac711ae7650f1032",
+  "to_page": 2,
+  "type": "pdf",
+  "update_time": 1796249168036
+ },
+ "task_dicts": {
+  "bc05d47c6ec8bb82350fdaaae9a721f1": {
+   "asr_id": "",
+   "doc_id": "5d70a7f956074aa89c05d2274314be23",
+   "doc_progress": 0.005609,
+   "doc_run": "1",
+   "embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+   "from_page": 0,
+   "id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+   "img2txt_id": "t1-vlm2@vlm-o2@OpenAI-API-Compatible",
+   "kb_id": "c15cdc91b3d44b3789aa7e23f340938c",
+   "kb_parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": false,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": true
+    },
+    "html4excel": false,
+    "image_context_size": 32,
+    "layout_recognize": "DeepDOC",
+    "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": true
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": null,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "language": "English",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "location": "t1-figures.pdf",
+   "name": "t1-figures.pdf",
+   "pagerank": 0,
+   "parser_config": {
+    "auto_keywords": 0,
+    "auto_questions": 0,
+    "children_delimiter": "",
+    "chunk_token_num": 512,
+    "delimiter": "\n",
+    "enable_vision_rag": false,
+    "graphrag": {
+     "batch_chunk_token_size": 4096,
+     "build_subgraph_min_timeout_seconds": 600,
+     "build_subgraph_timeout_per_chunk_seconds": 300,
+     "community_timeout_seconds": 1800,
+     "entity_types": [
+      "organization",
+      "person",
+      "geo",
+      "event",
+      "category"
+     ],
+     "lock_acquire_timeout_seconds": 600,
+     "merge_timeout_seconds": 180,
+     "method": "light",
+     "resolution_timeout_seconds": 1800,
+     "retry_attempts": 2,
+     "retry_backoff_max_seconds": 60.0,
+     "retry_backoff_seconds": 2.0,
+     "use_graphrag": true
+    },
+    "html4excel": false,
+    "image_context_size": 32,
+    "layout_recognize": "DeepDOC",
+    "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+    "parent_child": {
+     "children_delimiter": "\n",
+     "use_parent_child": false
+    },
+    "raptor": {
+     "clustering_ratio": 0.5,
+     "clustering_threshold": 0.1,
+     "max_cluster": 64,
+     "max_token": 256,
+     "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+     "random_seed": 0,
+     "use_raptor": true
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "topn_tags": 3,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": null,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "parser_id": "naive",
+   "retry_count": 0,
+   "size": 81538,
+   "task_type": "",
+   "tenant_embd_id": "1828e87b5b8a42178c50ef72c48c03f8",
+   "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+   "tenant_llm_id": "73068b42c2ae44feac711ae7650f1032",
+   "to_page": 2,
+   "type": "pdf",
+   "update_time": 1796249168036
+  }
+ },
+ "task_id": "bc05d47c6ec8bb82350fdaaae9a721f1",
+ "total_seconds": 53.8
+}
