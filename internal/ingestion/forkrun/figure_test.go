@@ -407,32 +407,45 @@ func TestGoParseRequestImageGolden(t *testing.T) {
 	}
 }
 
-// endpointCases are the api_base shapes of review F1: the sidecar's
-// _model_endpoint refuses an underscore host, an IPv6 literal and (the request
-// readers) a base over 255 bytes; a normal host passes.
+// endpointCases are the api_base shapes of review F1 and its fix review (N1,
+// N2). endpoint is the sidecar's _model_endpoint(config, ("http", "https"))
+// verdict (ChatEndpoint, every lane); slot adds the Go readers' identifier
+// bound (chat, image and enrichment lanes): over 255 bytes or padded is refused
+// there although the sidecar's urlsplit would take it.
 var endpointCases = map[string]struct {
-	base string
-	ok   bool
+	base           string
+	endpoint, slot bool
 }{
-	"valid host":        {"https://openrouter.ai/api/v1", true},
-	"valid host port":   {"http://llm.local:11434/v1", true},
-	"underscore host":   {"https://my_model.example/v1", false},
-	"ipv6 literal":      {"http://[::1]:8000/v1", false},
-	"over-length":       {"https://api.example/" + strings.Repeat("a", 250), false},
-	"port out of range": {"http://llm.local:70000/v1", false},
+	"valid host":        {"https://openrouter.ai/api/v1", true, true},
+	"valid host port":   {"http://llm.local:11434/v1", true, true},
+	"port 0":            {"http://llm.local:0/v1", true, true},
+	"empty port":        {"http://llm.local:/v1", true, true},
+	"kelvin sign host":  {"http://\u212Aey.com/", true, true},
+	"underscore host":   {"https://my_model.example/v1", false, false},
+	"ipv6 literal":      {"http://[::1]:8000/v1", false, false},
+	"port out of range": {"http://llm.local:70000/v1", false, false},
+	"over-length":       {"https://api.example/" + strings.Repeat("a", 250), true, false},
+	"padded":            {" https://openrouter.ai/api/v1", true, false},
+	"trailing space":    {"https://openrouter.ai/api/v1 ", true, false},
 }
 
-// TestModelEndpointRule pins the shared rule on ChatEndpoint in both modes.
+// TestModelEndpointRule pins ChatEndpoint to the sidecar's endpoint rule in
+// cloud mode and, for an http base, in stub mode.
 func TestModelEndpointRule(t *testing.T) {
 	for name, c := range endpointCases {
 		_, err := ChatEndpoint(visioncanonical.ChatModelConfig{Ref: "r", APIBase: c.base}, "cloud", "")
-		if (err == nil) != c.ok {
-			t.Errorf("cloud %s: err = %v, want ok %v", name, err, c.ok)
+		if (err == nil) != c.endpoint {
+			t.Errorf("cloud %s: err = %v, want ok %v", name, err, c.endpoint)
 		}
-		if strings.HasPrefix(c.base, "http://") {
+		if strings.HasPrefix(strings.TrimSpace(c.base), "http://") {
 			_, err := ChatEndpoint(visioncanonical.ChatModelConfig{Ref: "r"}, "stub", c.base)
-			if (err == nil) != c.ok {
-				t.Errorf("stub %s: err = %v, want ok %v", name, err, c.ok)
+			if (err == nil) != c.endpoint {
+				t.Errorf("stub %s: err = %v, want ok %v", name, err, c.endpoint)
+			}
+		}
+		if c.endpoint {
+			if err := slotBase(c.base); (err == nil) != c.slot {
+				t.Errorf("slotBase %s: err = %v, want ok %v", name, err, c.slot)
 			}
 		}
 	}
@@ -467,7 +480,7 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 				runner.ImageKeyFile = imageKeyFile(t, "k\n", true)
 				in := tocInput()
 				_, runErr := runner.Run(context.Background(), in, nil)
-				if c.ok {
+				if c.slot {
 					if runErr != nil {
 						t.Fatalf("valid base refused: %v", runErr)
 					}

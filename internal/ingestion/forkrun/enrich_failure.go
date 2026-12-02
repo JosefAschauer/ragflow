@@ -138,8 +138,10 @@ var goCodes = map[string]bool{CodeNoSidecar: true, CodeNoForkProfile: true, Code
 // with a Go code re-runs once when it is raised (design §7.1).
 // TestEnrichmentRulesDigest fails until it is raised after a change of the
 // files it hashes. 2: model-resolution store reads wait instead of failing
-// (code review r1 F2).
-const enrichmentRulesVersion = 2
+// (code review r1 F2). 3: the lane model's api_base must pass the sidecar's
+// endpoint rule and the readers' identifier bound at setup (CodeModel), not
+// at the request check (P-PARSERS T1 review F1/N1).
+const enrichmentRulesVersion = 3
 
 // Code families (design §7.1): which identity re-arms a failed code.
 const (

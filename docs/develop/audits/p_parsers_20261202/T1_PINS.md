@@ -204,3 +204,27 @@ F3 (recorded, not changed): after a figure failure, the process exit waits for t
 (`ENABLE_TIMEOUT_ASSERTION` is unset, as in production), and the interpreter's exit joins them. The wait is bounded
 by the VLM client's timeout, so it is not a hang, and the fork behaves the same. Seen in L-cancel: the held requests
 were answered 3 s after the 400, and the child then exited.
+
+## Code review round 2 (sol, `review_t1_fix_sol.md`, APPROVE WITH CHANGES; cap reached)
+
+- **One endpoint rule.** The faithful urlsplit port from `forkquery/route` (where it was http-only and unexported)
+  moved to `visioncanonical.ModelEndpoint(base, schemes...)`. It is the one rule used by the query worker
+  (`"http"`) and by every chat-shaped slot (`"http", "https"`, in `forkrun.ChatEndpoint`, both modes). https
+  defaults to port 443, and Python's hostname lowercasing goes through `pyvalue.Lower` (N2). `forkrun` cannot import
+  `forkquery/route`, because route imports forkrun (a cycle), so the shared home is `visioncanonical`, which both
+  already import. Route's `TestModelEndpoint` moved with it.
+- **N1.** The Go readers' identifier bound on `api_base` (at most 255 bytes, no padding) is now `slotBase`. It is
+  applied after `ChatEndpoint` only on the lanes whose Go reader enforces it: chat/TOC and image (`admitModels`),
+  and the enrichment lane (`PrepareEnrich`). The abstain lane keeps only the sidecar grammar. Raising
+  `enrichmentRulesVersion` to 3 and re-recording the digest: a padded or over-length lane base is now a `CodeModel`
+  setup error rather than a failure at the request check.
+- **Lab check.** Every case was compared with the real `canonical_index._model_endpoint` in `/lab-python`: all
+  match. For example, port 0 and an empty port give 80 or 443, `http://Key.com/` gives `key.com`, a leading or
+  trailing space is accepted by the sidecar, and `[::1]` and `_` are refused.
+
+| Pin | Green | Mutant failed | Evidence |
+|---|---|---|---|
+| `visioncanonical.TestModelEndpoint` (moved route cases, https cases, the Kelvin sign, a space in the host) | yes | yes | Mutant (no `pyvalue.Lower`): `ModelEndpoint("http://Key.com/") = ""`, and `H\nost` keeps its case |
+| `forkrun.TestModelEndpointRule` (cases: port 0, empty port, Kelvin sign, padded, trailing space, over-length; `endpoint` vs `slot` verdicts) | yes | yes | Mutants: no `Lower` (Kelvin sign refused in cloud and stub); port 0 refused (valid hosts, empty port and port 0 fail); no leading-space strip (padded fails) |
+| `forkrun.TestEndpointRefusedBeforeThePurge` (image and chat lanes; over-length, padded and trailing-space bases refused before the purge) | yes | yes | Mutants: `slotBase` dropped on the image lane (the run reaches `ValidateRequest` after `[purge ledger]`); dropped on the chat lane (`err = <nil>, order = [purge ledger]`) |
+| `abstain.TestABStubBaseHasNoIdentifierBound` (the golden's 322-byte "ab long api_base" and "ab api_base trailing space" stub bases through `AB` → `resolveModel`) | yes | yes | Mutant (`slotBase` inside `ChatEndpoint`): `ab long api_base: exit 1` |

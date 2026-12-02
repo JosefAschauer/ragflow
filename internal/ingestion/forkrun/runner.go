@@ -747,6 +747,9 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 			return out, err
 		}
+		if err := slotBase(model.APIBase); err != nil {
+			return out, err
+		}
 		out.chat = &model
 	}
 	if needs.figures {
@@ -765,6 +768,9 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 			return out, fmt.Errorf("fork profile: image model resolved to %q (%s), not %q", model.Ref, model.ModelType, image.name)
 		default:
 			if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+				return out, err
+			}
+			if err := slotBase(model.APIBase); err != nil {
 				return out, err
 			}
 			out.image = &model

@@ -9,6 +9,7 @@ import (
 
 	"ragflow/internal/entity"
 	"ragflow/internal/pyvalue"
+	"ragflow/internal/visioncanonical"
 )
 
 // The fork's LLMType values the route resolves; their tenant_model.model_type
@@ -155,7 +156,7 @@ func buildConfig(provider string, model *entity.TenantModel, modelType string, i
 	if !ok {
 		return ModelConfig{}, refused(RefuseModelConfig)
 	}
-	if _, _, ok := modelEndpoint(apiBase); !ok {
+	if _, _, ok := visioncanonical.ModelEndpoint(apiBase, "http"); !ok {
 		// The worker reaches only http endpoints (QUERY.md), as it parses them.
 		return ModelConfig{}, refused(RefuseModelConfig)
 	}

@@ -156,6 +156,9 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 			if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
 				return nil, setupError(CodeModel, err)
 			}
+			if err := slotBase(model.APIBase); err != nil {
+				return nil, setupError(CodeModel, err)
+			}
 			if r.ChatMode == visioncanonical.ChatModeCloud {
 				if err := r.requireChatKey(); err != nil {
 					return nil, setupError(CodeChatKey, err)
