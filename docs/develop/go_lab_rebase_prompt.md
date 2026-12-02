@@ -690,6 +690,28 @@ network (`ragflow-go-lab_chat-stub`), so answer workers can serve dialogs bound 
 `/run/secrets/answer-db-password` for the workers' SELECT-only database user. Repeat the probes from the api after
 recreating it with this topology.
 
+P-XLANG U3 amendment (operator 2026-12-02, `audits/p_xlang_20261201/ENUMERATION.md` "U3 amendment"): four more
+standing single-destination forwarders in `docker/compose.go-egress.yml`, each on its own internal /29 plus its own
+uplink bridge, serve the api (and admin through the shared namespace):
+- `answer-xai-egress` 172.31.250.26 `:443` → `api.x.ai:443`;
+- `answer-hf-egress` 172.31.250.34 `:443` → `router.huggingface.co:443`;
+- `answer-dashscope-egress` 172.31.250.42 `:443` → `dashscope-intl.aliyuncs.com:443`;
+- `answer-litellm-egress` 172.31.250.50 `:4000` → the LAN LiteLLM gateway `192.168.178.70:4000` (plain http, as in
+  production), reached through the host's NAT.
+The api maps each name to its forwarder with `extra_hosts`, and `fork_sidecar.answer.endpoints` admits the same four
+`host:port` pairs. Each mapping and its allow-list entry change in the same api recreate, and a rollback removes both:
+an answer worker resolves every allow-list host at start, so an unmapped entry stops every answer worker. The https
+instances keep production's base_urls. Exception: the three LiteLLM instances (`LLM`, `LLM-graph`, `LLM-graphrag`)
+take `http://litellm-gateway:4000/v1`, because production's base_url is the IP literal `192.168.178.70`, which
+`extra_hosts` cannot remap. Their lab rows and those of the x.ai, HF and DashScope instances are copies of production's
+rows with production's keys (operator 2026-12-02, Q1 and the LiteLLM key). With these keys and mappings, upstream Go
+paths can call these paid hosts directly, not only the answer workers, and LiteLLM forwards to further paid upstreams.
+The ingestor joins none of these networks. Probes: `audits/vision_critical_path_20261018/w1/l14_probes.sh` (`--before`
+before a topology change, the default mode after it) expects the four pairs from the api, blocks a named port set on
+the forwarder IPs, their uplink-side addresses, the hosts' real addresses, the LiteLLM host directly and the LAN router
+from the api and the ingestor, and gates on a verified TLS handshake per https host and LiteLLM's
+`/health/liveliness`. Production's `vllm:8000` is not reachable from the lab (P-DEPLOY gap).
+
 ## L15 — Go executes every fork index mutation through a validating gateway (2026-10-03)
 
 `internal/ingestion/forkindex` is the only path from the index sidecar to Qdrant and SQL, so Go

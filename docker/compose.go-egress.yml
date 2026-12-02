@@ -55,6 +55,41 @@ networks:
     ipam:
       config:
         - subnet: 172.31.250.16/29
+  # P-XLANG U3 (operator 2026-12-02, audits/p_xlang_20261201/ENUMERATION.md "U3 amendment"): the answer models of the
+  # x.ai, HF router, DashScope and LAN LiteLLM instances. Same pattern: one internal /29 per forwarder plus its own
+  # uplink bridge as its only route out.
+  answer-xai:
+    name: ragflow-go-lab_answer-xai
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.24/29
+  answer-xai-uplink:
+    name: ragflow-go-lab_answer-xai-uplink
+  answer-hf:
+    name: ragflow-go-lab_answer-hf
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.32/29
+  answer-hf-uplink:
+    name: ragflow-go-lab_answer-hf-uplink
+  answer-dashscope:
+    name: ragflow-go-lab_answer-dashscope
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.40/29
+  answer-dashscope-uplink:
+    name: ragflow-go-lab_answer-dashscope-uplink
+  answer-litellm:
+    name: ragflow-go-lab_answer-litellm
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.48/29
+  answer-litellm-uplink:
+    name: ragflow-go-lab_answer-litellm-uplink
 
 services:
   jina-egress:
@@ -199,6 +234,74 @@ services:
       answer-rerank:
         ipv4_address: 172.31.250.18
       production: {}
+
+  # P-XLANG U3: four standing forwarders, the hardening of answer-chat-egress. The three https ones are raw TCP pipes
+  # that keep TLS end to end: the api maps each host name to its forwarder (extra_hosts), so SNI and the certificate
+  # match. The LiteLLM one forwards plain http to the LAN gateway 192.168.178.70:4000 (production's base_url is that IP
+  # literal, which extra_hosts cannot remap, so the lab rows use http://litellm-gateway:4000/v1); its uplink reaches the
+  # LAN through the host's NAT like every Docker bridge. LiteLLM forwards to paid upstreams.
+  answer-xai-egress: &answer-u3-egress
+    image: alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["/egress/golabegress"]
+    environment:
+      EGRESS_LISTEN: ":443"
+      EGRESS_TARGET: "api.x.ai:443"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - type: bind
+        source: /home/jo/rf/ragflow_go/.runtime/egress
+        target: /egress
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      answer-xai:
+        ipv4_address: 172.31.250.26
+      answer-xai-uplink: {}
+
+  answer-hf-egress:
+    <<: *answer-u3-egress
+    environment:
+      EGRESS_LISTEN: ":443"
+      EGRESS_TARGET: "router.huggingface.co:443"
+    networks:
+      answer-hf:
+        ipv4_address: 172.31.250.34
+      answer-hf-uplink: {}
+
+  answer-dashscope-egress:
+    <<: *answer-u3-egress
+    environment:
+      EGRESS_LISTEN: ":443"
+      EGRESS_TARGET: "dashscope-intl.aliyuncs.com:443"
+    networks:
+      answer-dashscope:
+        ipv4_address: 172.31.250.42
+      answer-dashscope-uplink: {}
+
+  answer-litellm-egress:
+    <<: *answer-u3-egress
+    environment:
+      EGRESS_LISTEN: ":4000"
+      EGRESS_TARGET: "192.168.178.70:4000"
+    sysctls: {}
+    networks:
+      answer-litellm:
+        ipv4_address: 172.31.250.50
+      answer-litellm-uplink: {}
 
   # ---- Gate Q1 slice Q1-e (profile q1e; plan docs/develop/audits/go_query_seam_20261008/q1e_plan_v2*.md) ----
   # Lifecycle (every step explicit; never `down` this project: it would remove jina-egress too). The oracle window

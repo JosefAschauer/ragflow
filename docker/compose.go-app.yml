@@ -61,6 +61,19 @@ networks:
   answer-rerank:
     name: ragflow-go-lab_answer-rerank
     external: true
+  # P-XLANG U3 forwarders (x.ai, HF router, DashScope, LAN LiteLLM; L14 amendment 2026-12-02).
+  answer-xai:
+    name: ragflow-go-lab_answer-xai
+    external: true
+  answer-hf:
+    name: ragflow-go-lab_answer-hf
+    external: true
+  answer-dashscope:
+    name: ragflow-go-lab_answer-dashscope
+    external: true
+  answer-litellm:
+    name: ragflow-go-lab_answer-litellm
+    external: true
 
 services:
   api:
@@ -72,16 +85,27 @@ services:
     # answer-chat / answer-rerank: the live chat model and the reranker (L14 amendment 2026-10-18). extra_hosts maps
     # the production host names to the forwarders' static addresses, so model base_urls stay production's.
     # chat-stub: the answer workers' turns on stub-bound dialogs (W2d; lab-internal, no new egress class).
+    # answer-xai / answer-hf / answer-dashscope / answer-litellm: P-XLANG U3 (L14 amendment 2026-12-02). Each mapping
+    # below ships in the same api recreate as its fork_sidecar.answer.endpoints entry, and a rollback removes both
+    # together: an answer worker resolves every allow-list host at start, and an unmapped name stops every worker.
     networks:
       lab:
         aliases: [ragflow-api]
       model-egress: {}
       answer-chat: {}
       answer-rerank: {}
+      answer-xai: {}
+      answer-hf: {}
+      answer-dashscope: {}
+      answer-litellm: {}
       chat-stub: {}
     extra_hosts:
       - "openrouter.ai:172.31.250.10"
       - "jina-reranker-m0:172.31.250.18"
+      - "api.x.ai:172.31.250.26"
+      - "router.huggingface.co:172.31.250.34"
+      - "dashscope-intl.aliyuncs.com:172.31.250.42"
+      - "litellm-gateway:172.31.250.50"
     volumes:
       - {type: bind, source: /home/jo/rf/ragflow-go-lab/build/bin/ragflow_server, target: /ragflow-go/bin/ragflow_server, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/config_go/service_conf.go-lab.yaml, target: /ragflow-go/lab-conf/service_conf.yaml, read_only: true, bind: {create_host_path: false}}

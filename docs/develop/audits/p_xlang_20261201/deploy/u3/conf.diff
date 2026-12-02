@@ -1,0 +1,12 @@
+--- /tmp/claude-1000/-home-jo-rf-ragflow-go/06874cbf-1723-459a-bf33-23b29eadd2f6/scratchpad/u3/conf.current.yaml	2026-12-02 08:05:47.680619180 +0000
++++ /tmp/claude-1000/-home-jo-rf-ragflow-go/06874cbf-1723-459a-bf33-23b29eadd2f6/scratchpad/u3/conf.new.yaml	2026-12-02 08:05:47.684619204 +0000
+@@ -127,7 +127,8 @@
+   # until the worker's bound/draining frame, 900 s queue wait, 120 s drain; inv-199a), 3456 MiB, 4 connections).
+   answer:
+     workers: 1
+-    endpoints: ["model-egress:18080", "jina-reranker-m0:8000", "openrouter.ai:443", "chat-stub:18090"]
++    endpoints: ["model-egress:18080", "jina-reranker-m0:8000", "openrouter.ai:443", "chat-stub:18090", "api.x.ai:443",
++                "router.huggingface.co:443", "dashscope-intl.aliyuncs.com:443", "litellm-gateway:4000"]
+     db_user: golab_answer
+   # The fork's evaluation stores (WP9): one root on the rw bind of docker/compose.go-app.yml (api and ingestor). The
+   # fork's layout under it: eval_citation_feedback.jsonl, gold_sets/, artifact_gold/, plus eval_runs/.
