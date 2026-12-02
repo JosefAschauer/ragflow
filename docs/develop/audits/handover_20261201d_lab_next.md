@@ -34,13 +34,27 @@ production bug register.
 
 ## Next (lab)
 
-1. **P-XLANG U3 (egress for api.x.ai, router.huggingface.co and DashScope) can start now.** Only place 5, the key
-   rows in lab `tenant_model_instance`, waits on Q1. Two operator questions are open; they were put to the operator at
-   the end of this session and are not answered yet:
-   - **Q1:** copy the x.ai, HF and DashScope keys into lab instance rows, or build the forwarders without keys? With
-     keys, the whole api can reach these paid hosts.
-   - **Q2:** record the LAN LiteLLM and `vllm:8000` reach (music, Tarot and History dialogs) as a P-DEPLOY item?
-   - The rest of U3 is in the enumeration's U3 section, places 1-4 and 6:
+1. **P-XLANG U3: the operator answered on 2026-12-02. Q1 "yes" (copy the keys). Q2 "make my LiteLLM gateway
+   reachable".**
+   - The plan is the enumeration section "U3 amendment: operator answers 2026-12-02", commit `642d986cc`:
+     - **U3-N:** four forwarders on `.26`, `.34`, `.42` and `.50`. The LiteLLM forwarder targets
+       `192.168.178.70:4000`. The lab LAN rows take `base_url` `http://litellm-gateway:4000/v1`.
+     - **U3-D:** the six prod instances of tenant `18ae692a` and their models are copied, ids kept, with a backup and
+       one transaction; keys are never printed.
+   - Sol plan review r1 was started at the end of this session. Its findings file is
+     `/tmp/claude-1000/-home-jo-rf-ragflow-go/4e951930-5913-479d-a536-792534ad1a83/scratchpad/u3_amend_review_r1.md`
+     (scratchpad: it may be gone). If it is missing or incomplete, re-run the review: TIER regular, scoped to that
+     section, with the four questions:
+     - does the `base_url` rewrite hold on every reader path?
+     - is the copy complete (legacy `tenant_llm` rows, tenant default-model columns)?
+     - do the probes show each forwarder is single-destination and that the ingestor is blocked?
+     - is it consistent with the L14 conventions?
+     Apply its findings, then implement U3-N, then U3-D, then run the astra narrow pass on the compose and allow-list
+     diff.
+   - The lead assumed the LiteLLM key is copied too: without it the instances are unusable. The operator was told and
+     has not objected.
+   - Production `vllm:8000` (History and astro) was not covered by the answer. It stays an open P-DEPLOY gap.
+   - The original U3 places 1-4 and 6 still apply:
      - a forwarder per host on a new /29 (candidates `172.31.250.24/29`, `.32/29`, `.40/29`; check with
        `docker network inspect`);
      - the api `extra_hosts` and the conf `answer.endpoints`;
