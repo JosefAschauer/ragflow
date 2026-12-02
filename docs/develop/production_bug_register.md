@@ -45,7 +45,8 @@ does not change any production status.
   - **D:** closed for the lab, with reach evidence.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
-Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01). RC-103
+Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
+(C, 2026-12-02). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -5961,6 +5962,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         as without params, in the 2-stage and 3-stage shapes, including during the yellow window.
       - Prod took this into the design (ragflow_p1 `052fff38f`): C confirms the mode by reading the config back. It does
         not wait for the collection `status`, because no reader depends on the index rebuild. Lab: no action.
+  - **Production status: deployed 2026-12-02** in `ragflow_test` (relayed by prod 2026-12-02). Merge commit
+    `59397b03e` (branch `rc357-converge`, code `59f92c557`; A1 sol r2 SHIP, `4cc1ac6d2`). Prod checks: healthz ok,
+    md5 sums match 21/21, sweep dry run keep 8 with quantization `[]` and exit 0, full gate exit 0 (block 292: 93
+    passed). A1 sol r2 found no defects. Recorded only (Low): a cancelled pool future would give an empty reason, not
+    a crash, and no cancel path reaches the pool.
+    - Lab: class B in P-RC267, unchanged. The port takes RC-267 step 4 together with the RC-357 settings code (D2,
+      D3, D2a, D5), as agreed with prod.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
@@ -6165,6 +6173,21 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production and lab configs use REST. Lab: the code arrives with the P-RC267 re-vendor of production's RC-357
     settings code. Class **C**: trigger any config setting `prefer_grpc: true`, or production fixing it (then it rides
     with that re-vendor).
+- **RC-381 (lab Go, pre-existing, Low, candidate: Go sends the `___OpenAI-API` model-name suffix to the provider;
+  found 2026-12-02 by the P-XLANG U3 amendment sol r1 review, R10):**
+  - Where: the Go OpenAI-compatible driver passes the stored model name unchanged into the request body
+    (`internal/entity/models/openai_api_compatible.go:98`, `buildRequestBody` in `base_model.go:576-579`). The fork
+    strips everything from the first `___` before the call (vendored `rag/llm/chat_model.py:1673`,
+    `OpenAI_APIChat.__init__`). No `___` strip on the Go chat path was found (lab grep 2026-12-02; only the
+    HuggingFace runtime cuts it, `huggingface_runtime.go:72`).
+  - Bug: a Go chat path (KB-less chat, the OpenAI route, related questions) on a model stored as
+    `qwen-plus___OpenAI-API` sends `"model": "qwen-plus___OpenAI-API"`, and the provider rejects the unknown model.
+    The fork's answer workers are not affected.
+  - Reach: lab none today. U3-D copies such twins into the lab tenant, but no lab chat points at them.
+  - Fix direction: strip the factory suffix the way the fork does, in one place before the driver call, with a pin on
+    the request body.
+  - Production status: n/a (the fork strips the suffix). Lab: open, candidate. Class **C**: trigger a lab or go-live
+    chat that a Go path serves with a `___`-suffixed model.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

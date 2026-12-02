@@ -10,3 +10,9 @@ R7 U3-N/U3-D rollback | Low | network rollback after U3-D leaves active rows (fa
 R8 U3-D | Low | "Writers reached" = readers, incomplete list (llm_credentials.go:155-163,316-329; forkquery/route/models.go:154; ingestion forkrun chatmodel.go:280, visionmodel.go:110; dispatch_model.go:290,355; model_service.go:393,1213,1804). All read instance extra.base_url. No lab dialog/KB/user_tenant/canvas references copied ids/names.
 R9 U3-D | Low | BaseModel timestamps not in field list (nullable).
 R10 pre-existing | Low | Go OpenAI-compatible request body sends ___OpenAI-API suffix (base_model.go:576-579); Python strips it (chat_model.py:1673). Register, not U3.
+
+## Applied (lead, 2026-12-02)
+
+- R1: operator OK 2026-12-02, "Copy the LiteLLM key" (ENUMERATION.md, U3 amendment, Q1).
+- R2-R9: applied in ENUMERATION.md, U3-N and U3-D, each marked "amendment r1 Rn".
+- R10: registered as RC-381 (class C).
