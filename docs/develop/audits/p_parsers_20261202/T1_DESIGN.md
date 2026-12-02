@@ -1,4 +1,4 @@
-# P-PARSERS T1 design: an image-model slot in canonical parse mode (2026-12-02; design only, review pending)
+# P-PARSERS T1 design: an image-model slot in canonical parse mode (2026-12-02; design only; sol r1 APPROVE WITH CHANGES applied, section 15)
 
 Lifts the `figure_description` refusal (7,771 active documents, `ENUMERATION.md` census). No source, test or
 config was edited for this document.
@@ -165,8 +165,24 @@ Each decision names what was chosen, why, and what was rejected.
   |---|---|---|
   | resolved | a step returned a config | the slot carries it |
   | unresolvable (`ErrImageModelUnresolvable`) | the fork raises an `Exception` on the same rows: no row, disabled, unsupported, wrong capability, missing provider or instance, a broken `extra`, no legacy row | layer 1, D4 |
-  | refused by name | a Go limit, where the fork would return a config: `ErrChatKeyPayload` (`chatmodel.go:39`), `ErrCatalogMaxTokens` (`:52`) | the document is not admitted |
+  | refused by name | the one Go limit of this lane, and only where the fork would return a config: `ErrChatKeyPayload` (`chatmodel.go:39`) | the document is not admitted |
   | store read failed | any read error other than a missing row | the admission or run fails; it is not a refusal |
+- **Check order (review r1 F3).** A Go limit applies only after every check on which the fork would raise.
+  The fork decodes the key without an error and then decodes both `extra` values
+  (`tenant_model_service.py:657-659`), so a row with a payload key and a non-JSON `extra` is a
+  `JSONDecodeError` there, a silent skip. Go's `byID` tests the key payload first (`chatmodel.go:169-179`). The
+  image lane therefore decodes the instance and model `extra` before it tests the key payload, in the id step
+  and in the provider-instance step. If the implementer reorders the shared `byID`, the chat and image2text
+  goldens must stay unchanged; otherwise the lane gets its own order.
+- `ErrCatalogMaxTokens` is not on this lane: only `visionmodel.go:121` raises it. The provider-instance step
+  takes the catalog's `max_tokens` as it is, as the chat lane does (`chatmodel.go:251-260`).
+- **Store read errors on the API admission path (review r1 F4): a recorded deviation shared with the existing
+  lanes.** `admitResources` turns every `admitModels` error except a cancel or a deadline into that
+  document's refusal reason (`admit.go:332-338`). An image-lane read error therefore refuses the re-parse
+  request with the read error's text; nothing is purged and a retry works. It is never turned into
+  "unresolvable" and never sends a skip. On the run path it stays an error. Changing `admitResources` would
+  change the vision, chat and embedding lanes too, so T1 does not; the behaviour is pinned (A11) and listed
+  as open question 10.
 - A provider that belongs to another tenant (`ErrChatForeignProvider`, `:42`) counts as a `LookupError`, as in
   the fork (`tenant_model_service.py:648-653`; the existing image2text golden has the case "provider of
   another tenant" with `LookupError`). Named gap: the fork also admits a provider of a joined tenant, which the
@@ -187,6 +203,9 @@ Each decision names what was chosen, why, and what was rejected.
   `resolve_model_config(tenant, VISION, img2txt_id)` (`tenant_model_service.py:461-466`), which is the one
   call the sidecar adapter answers with the config Go resolved in the fork's order.
 - Go reads `Defaults.TenantImg2TxtID` (`entity/user_tenant.go:43`) directly for D2.
+- The sidecar enforces the absence (review r1 F9): `read_image_slot` refuses a task with a truthy
+  `tenant_img2txt_id` (`task_tenant_img2txt_id`). `TenantRow` would hand such a value to the fork
+  (`canonical_bootstrap.py:393-397`), which would then take its id step into the denied lookup.
 - Why: one adapter call shape instead of two with a "which step won" flag; no change to the index and enrich
   requests (`forkTask` has four callers) or to their three goldens.
 - Cost, stated: inside the sidecar the fork's id step does not run. Its result is reproduced in Go and pinned by
@@ -236,6 +255,9 @@ exception.** Details in section 7.
   `TaskCanceledException`, which the `@timeout` target queues and the fork's three handlers pass up. The
   parse then ends with the recorded boundary code. One branch serves both layers: in layer 2 the
   `BaseException` is the `SideEffectDenied("parser_failure")` that the lab's `progress` raises.
+- The carrier is the only way out of the fork's wait loop. `progress` does not read the latch (review r1 F1):
+  a `BaseException` raised from the loop's `callback(0.75, "")` would skip the fork's cancel of the queued
+  jobs.
 - Why this exception: it is what production raises on the same path, it is an `Exception`, so no thread is
   left blocked, and no vendored file changes.
 - Rejected: setting `ENABLE_TIMEOUT_ASSERTION` (a deviation from production that turns the failure into a
@@ -277,6 +299,14 @@ exception.** Details in section 7.
   re-parse after its purge. The chat key has the same gap today (`runOnlyChecks`, `runner.go:610-630`). It
   does not arise in stub mode. Closing it needs the API to know the ingestor's key state, which is T3's
   (deployment) to decide.
+- Further entries into the same admission (review r1 F8): `PrepareForkReparseWith`
+  (`document_reparse.go:33`, called from `document_ingest.go:158`) and `PrepareForkReparse` (`:25`), which the
+  review found passed as a method value at `chunk.go:846-849` (not re-opened here). Both end in
+  `admitDocuments`.
+- **T3 item (review r1 F10), no design change here:** `ChatEndpoint`'s cloud check (`chatmodel.go:385-394`)
+  accepts hosts that the sidecar's `_model_endpoint` refuses (`canonical_index.py:68-74`, a host pattern). Such
+  an `api_base` passes admission and fails in the sidecar after the purge. Cloud mode only; the chat slot has
+  the same gap. T3 gives both one shared rule.
 - Also not decidable before the purge, and so parse-time failures: model construction (D4), a provider error
   (layer 2) and the Docling fallback (D7).
 
@@ -304,6 +334,12 @@ Goldens:
 |---|---|---|
 | `vision_sidecar/testdata/plan_enrichment_golden.json` (existing; every case's result gains the key) | its existing regeneration procedure in the lab runtime (not opened for this design; the implementer reads the file's `header`) | `internal/visioncanonical/plan_test.go:28` (`TestPlanEnrichmentGolden`), `vision_sidecar/test_canonical_plan.py:25` |
 | `vision_sidecar/testdata/figure_verdict_cases.json` (new): one case per document row of section 9, each with the records, the expected plan result and the expected admit verdict | `vision_sidecar/harness/gen_figure_verdict.py` (new), which runs `plan()` and `judge()` in the lab runtime | Go: `plan_test.go` and `admit_test.go` validate every stored result and verdict with `validatePlanResult` and `CheckAdmitAnswer` and compare the decoded flag. Python: `test_canonical_plan.py` and `test_canonical_admit.py` recompute each case and compare |
+
+Hand-written results and verdicts in existing tests that gain the key (review r1 F8; each fails loudly
+without it): the raw verdict map of the fake admit worker (`forkrun/admit_test.go:244-245`), the plan result
+bases at `test_canonical_plan.py:146` and `:174`, and the verdicts of `test_canonical_admit.py:143-148`. The Go
+integration tests that decode real results are `admit_integration_test.go:91` and `supervisor_test.go:300`
+(named by the review, not re-opened).
 
 There is no admit result golden today (`grep` over both test trees found none); `figure_verdict_cases.json` is
 the first. `vision_sidecar/ADMIT.md` (`:101-116`) gains the key in the result example, the key list and the
@@ -337,11 +373,20 @@ Never `api_key`, `api_key_payload` or `id`; each is refused by its own code (`im
 - Go: `visioncanonical.Request` (`transport.go:38-45`) gains `ImageModelConfig *ChatModelConfig`
   (`json:"image_model_config"`, no `omitempty`) and `ImageModelUnresolvable bool`
   (`json:"image_model_unresolvable"`). A new constant `ImageModelType = "vision"` sits beside `VLMModelType`
-  (`enrich.go:20`). `ValidateRequest` (`validate.go:127`) requires the eight keys, validates the config with the
-  existing chat-field check (as `enrich.go:186-190` does for the VLM slot) and refuses a config together with
-  `image_model_unresolvable: true`.
+  (`enrich.go:20`). `ValidateRequest` (`validate.go:127`) requires the eight keys and refuses a config together
+  with `image_model_unresolvable: true`. It checks the raw JSON before decoding (review r1 F7), because the
+  struct decode behind `validChatField` (`index.go:247-261`) turns a `null` boolean into `false` and drops
+  unknown nested keys:
+  - `image_model_unresolvable` must be the literal `true` or `false`;
+  - a non-null `image_model_config` must hold every required key and no key outside the required and
+    optional sets of the table above;
+  - then the decoded config passes the chat-field check with `ImageModelType`, as `enrich.go:186-190` does
+    for the VLM slot.
+  Only bytes Go itself marshalled reach this check today, so the gap could not be hit; the check keeps the
+  two readers equally strict.
 - Python: `read_request` (`canonical.py:134`) requires the eight keys and calls a new
-  `read_image_slot(request)`, which holds the table's checks and the guard of section 6.
+  `read_image_slot(request)`, which holds the table's checks, the guard of section 6 and the refusal of a
+  truthy `tenant_img2txt_id` on the task (D3, `task_tenant_img2txt_id`).
 
 Goldens:
 
@@ -357,8 +402,13 @@ The parse result is unchanged: the descriptions are part of the fork's chunk con
 |---|---|---|
 | `vision_sidecar/testdata/image_default_resolution_cases.json` (new): per case the three model tables, the tenant's `tenant_img2txt_id` and `img2txt_id`, and the fork's outcome (`fork` config, or `fork_error` with the exception class) | `vision_sidecar/harness/gen_chat_resolution.py` with a new argument `image_default`, which runs the vendored `get_tenant_default_model_by_type(tenant, LLMType.VISION)` unchanged over its in-memory tables, as it does today for `image2text` (`:253`) | Go: `internal/ingestion/forkrun/chatmodel_test.go`, a new `TestImageDefaultConfigMatchesTheFork` beside `TestImage2TextConfigMatchesTheFork`. Python: a regeneration test that runs the generator and compares its output with the file, as `test_canonical_index_chat.py:769` does for the chat cases |
 
-Go maps a case to its outcome: `fork` set means resolved with an equal config; `fork_error` means unresolvable;
-the cases that hit a Go limit carry `fork_payload: true` and must be refused by name.
+Go maps a case to its outcome from two fields the generator writes, as the image2text file has them today:
+- `fork_error` set (any exception class): unresolvable, whatever the key looks like;
+- `fork` set and `fork_payload: true`: refused by name (`ErrChatKeyPayload`);
+- `fork` set and `fork_payload: false`: resolved with an equal config.
+
+The second rule is what makes the check order of D2 testable: a case with a payload key and a broken `extra`
+has `fork_error`, so Go must answer unresolvable, not the refusal.
 
 ## 5. Units
 
@@ -384,7 +434,7 @@ separate functions); the implementer builds them in one worktree in the order U1
 | **U1 verdict wire** | Carry `figure_description` from the fork's predicate to Go on both verdict wires, and stop refusing. | The records plan and admit already receive. | The key on the plan result and the admit verdict (4.1); `describes_figures` in `canonical.py`; `figure_verdict_cases.json`. | A side that does not send or accept the key fails its strict check: `plan_result` or `admit_result` (`BoundaryError`) in Python, `ErrResult` or a worker ended by `CheckAdmitAnswer` in Go. Nothing is defaulted. A partial deploy therefore fails every plan loudly (section 12). |
 | **U2 Go resolver** | Resolve the tenant's image default in the fork's order (D2). | Tenant id, `TenantImg2TxtID`, `Img2TxtID`, the three model tables. | `ImageDefaultConfig` on `ChatModelResolver` and on `forkrun.Models` (8 implementers), with the four outcomes of D2; `image_default_resolution_cases.json`. | A store read error is returned as an error, never as unresolvable. A row shape the method does not know is a refusal by name, never a guess. |
 | **U3 sidecar slot** | Read the slot, check it against the task, and make the fork's lookup, model construction and endpoint work from it. | The parse request (4.2), as hand-written fixtures in its own tests. | `read_image_slot` and the guard; `image_model_key`; `install_figure_adapters` in `canonical_bootstrap.py`; the endpoint admitted with `allow_endpoint`. | Any slot defect is a `BoundaryError` with a named code before isolation ends and before any parse work. A cloud request without its key file is `image_model_key` before any work. |
-| **U4 error layers** | Give each of the four layers its decided behaviour (section 7). | U3's adapters. | The failure latch in `canonical.py`; the figure-job wrapper; the construction wrapper. | A failure inside a figure job is recorded and ends the parse with its code within one loop turn. If the carrier is swallowed anywhere, the latch is still read after `build` returns, so a recorded failure cannot end as a success. |
+| **U4 error layers** | Give each of the four layers its decided behaviour (section 7). | U3's adapters. | The failure latch in `canonical.py`; the figure-job wrapper; the construction wrapper. | A failure inside a figure job is recorded and leaves the wait loop as the fork's own exception, so the queued jobs are cancelled and no worker stays blocked. If the carrier is swallowed anywhere, the latch is still read after `build` returns, so a recorded failure cannot end as a success. |
 | **U5 Go wiring** | Ask for the model when the verdict says so, before any purge, and send the slot. | U1's verdict; U2's resolver. | `modelNeeds.figures`; `admittedModels.image` and `.imageUnresolvable`; `admitModels` and its four callers; `Request` fields set in `canonicalRange`; the run-only key check; the step-message note of D4; `go_parse_request_image.json` and both of its readers (the Go test and pin S1, which reads U3's `read_request`). | A verdict without a default name, a refusal by name, a bad stub URL or a missing cloud key ends the run or the admission before the purge. A verdict of `false` sends `null` and `false`. |
 | **U6 RC-383 refusal** | Make the Docling fallback fail by its own name. | none | The two replaced functions (D7). | The replacement raises unconditionally; it has no partial state. |
 | **U7 documents** | Record the contract. | U1, U3, U4, U6 as built. | The `CANONICAL.md` parse entry, `ADMIT.md`, the corrected comment, the register entry text for RC-383 (section 11). | none (prose) |
@@ -427,7 +477,11 @@ The figure path uses no LLM cache (`ENUMERATION.md`, r1 Q3), so T1 adds no cache
 **The guard** (`read_image_slot`, code `figure_inputs`): with `d = describes_figures(task)`,
 
 - a config and `image_model_unresolvable: true` together are refused;
-- `d` must equal "a config is present or `image_model_unresolvable` is true".
+- `d` must equal "a config is present or `image_model_unresolvable` is true". A flag of `true` on a task that
+  does not describe figures is refused like a config on one.
+
+`read_image_slot` also refuses a truthy `tenant_img2txt_id` on the task (D3). Its only producer is `forkTask`,
+which does not send the key.
 
 So a document that describes figures always arrives with a decision from Go, and a document that does not
 never carries a model. This is the parse-side check r2 R2-2 asked for; it replaces the incidental
@@ -444,6 +498,9 @@ The guard can fail a parse, so every producer of a parse request is listed. `gre
 | `validate_test.go` `testRequest()` (`:27-33`), also used by `roundtrip_manual_test.go:100` and `source_name_test.go` | Go `ValidateRequest`; the manual round trip also reaches `read_request` | **In scope.** It marshals the `Request` struct, so it gains `null` and `false` with the struct; its task has no `img2txt_id`, so the guard holds |
 | `vision_sidecar/test_canonical.py` `read` helper (`:85-86`) and its request fixture | `read_request` | **In scope (U3).** The fixture gains the two keys; this is where the guard pins live |
 | `vision_sidecar/test_canonical_index_language.py:318` | calls `load_chunk_service` with its own request dict, not `read_request` | **In scope (U3).** `install_figure_adapters` reads the two keys, so the fixture gains them |
+| `EPUB_PARSE`, a script string in `test_canonical.py:984` run at `:1012` and imported by `test_canonical_index_vision.py:27` (run at `:1206`, `:1284`); neither index tool sees it (review r1 F8) | builds a parse request and reads it through `read_request` | **In scope (U3).** Its request gains `null` and `false` (an EPUB never describes figures) |
+| `test_canonical.py:770-797` (`canonical_main`, the failure-document tests) | pipes a fixture request into `main` | **In scope (U3).** The fixture gains the two keys |
+| `test_canonical_index_vision.py:219-221` | pads a `fork-canonical.v2` body to test the input caps and expects `envelope_fields` or `input_limit` | In scope only as a check: the padded body has neither key set and must keep failing with the same codes |
 | Go fakes that decode a parse request: `runner_test.go:93` (calls `ValidateRequest`), `lookahead_test.go:143-145`, `admission_entries_test.go:185-197`, `large_source_test.go:53`, `record_manual_test.go:63`, `vision_replay_manual_test.go:153` | readers, not producers; they receive `canonicalRange`'s request | Covered by U5. `runner_test.go:93` validates strictly; the others decode into their own structs and ignore extra keys |
 | `internal/ingestion/forkrun/testdata/fork_canonical_docling_outline.json` | a parse **result** (its keys are `schema` … `chunks`, `objects`, `document_metadata`, `executed`) | Excluded: not a request; the result shape does not change |
 | `vision_sidecar/test_canonical_plan.py:919`, `:928` | run `canonical.py` with a plan request | Excluded: plan schema, dispatched to plan mode (`canonical.py:515`) |
@@ -484,16 +541,27 @@ both take the name from the same `Defaults` row that fed the verdict's `chunking
    because the chunk thread is still inside the one-worker pool that `thread_pool_exec` waits for, so the Go
    parent's kill at 81 minutes is what ends it. This last step is the part only an execution can settle.
 
+**A second hang point: the interpreter exit (review r1 F2).** Even if the chunk thread left the loop some
+other way, the pool worker of step 4 is still blocked. `canonical.py` ends with `raise SystemExit(main())`
+(`:557`), and the interpreter then joins the `shared_executor` workers (INFERRED from CPython's
+`concurrent.futures` exit handler; not executed). `main` would already have written its code line, but the
+process would not exit, and Go waits for the exit (`caller.go:84-104`) until its own timeout. A fix that only
+gets the chunk thread out of the loop is therefore not enough: no worker may stay blocked. A test child must
+exit normally, never through `os._exit`, or it cannot see this.
+
 ### 7.2 The mechanism (U4)
 
 **A failure latch in `canonical.py`**, beside `FAILURE_MESSAGE` (`:313-338`):
-- `record_failure(code, message=None)`: thread-safe, first record wins; it also records the message for the
-  failure document when one is given.
+- `record_failure(code)`: thread-safe, first record wins.
 - `raise_recorded_failure()`: raises `SideEffectDenied(code)` when a failure is recorded.
-- `progress` calls `raise_recorded_failure()` first on every call. A negative progress then records
-  `parser_failure` with its message and raises, as today.
 - `compute` (`canonical.py:400-407`) calls `raise_recorded_failure()` when `build` raises an `Exception` and
-  again after `build` returns.
+  again after `build` returns. These are the latch's only readers.
+- `progress` is unchanged: a negative progress records its message and raises
+  `SideEffectDenied("parser_failure")`, as today. It does **not** read the latch (review r1 F1). The fork's
+  wait loop calls `callback(0.75, "")` each second and guards its cancel of the queued jobs with
+  `except Exception` (`figure_parser.py:326-329`). A `BaseException` raised from that callback would leave
+  the loop without the cancel: the queued jobs would still run, each a provider call, and the exit join
+  would wait for them.
 
 **The figure-job wrapper**, installed as `figure_parser.picture_vision_llm_chunk`. It runs inside the
 `@timeout` thread and calls the fork's function with the arguments it was given, the fork's callback
@@ -502,8 +570,8 @@ included:
   code>)`, then raise `TaskCanceledException`. Layer 2 arrives here as the `SideEffectDenied("parser_failure")`
   that the lab's `progress` raised from `callback(-1, …)`, with the message already recorded; layer 4 arrives
   as the denial itself;
-- an `Exception` out of the fork's function: passed on unchanged (layer 3 keeps the fork's handling);
-- a normal return: passed on unchanged.
+- everything else is the fork's: the wrapper has no other branch. An ordinary `Exception` does not normally
+  leave the fork's function at all, which catches it and calls `callback(-1, …)` (`picture.py:202-203`).
 
 **What then happens**, each step being the fork's own code:
 1. The `@timeout` target queues the `TaskCanceledException`; the pool worker re-raises it; no thread stays
@@ -514,11 +582,17 @@ included:
    `chunk_builder.py:123-124`).
 4. `compute` sees an `Exception` with a recorded failure and raises `SideEffectDenied(code)`. `main` writes
    the code and, for `parser_failure`, the failure document, as today.
-5. If any handler on the way swallowed the carrier, the next `progress` call or the check after `build` still
-   ends the parse with the recorded code.
+5. If any handler on the way swallowed the carrier, the check after `build` still ends the parse with the
+   recorded code. The parse then runs to its end first; no known handler does this.
+
+The carrier is the only exit from the wait loop, and it goes through the fork's own `except Exception`, so
+the queued jobs are cancelled on every interleaving: whichever future the loop looks at first, the failed
+job's future is in `pending` or `done` until its `result()` raises. Pin L-cancel (section 9.5) executes one
+interleaving where another job completes first.
 
 Figure jobs already running when the first one fails finish their own request; they are not interrupted (the
-same in production, where the cancelled task's other threads also run on).
+same in production, where the cancelled task's other threads also run on). The exit join waits for them: at
+most ten provider calls, each bounded by the client's own timeout.
 
 **Named residual.** A `BaseException` raised in `process` outside the wrapped function (prompt rendering,
 logging) would still leave a worker blocked. No call there is known to raise one: the prompt templates are
@@ -530,18 +604,43 @@ that case.
 The T0 residual says the hang was never executed. Two pins execute it, and the implementer runs both **before**
 adding the wrapper, to record the hang as observed (the pin must fail by timeout on the unadapted tree):
 
-- **L2-hang** and **L4-hang** (section 9) run a child Python process in the lab runtime. The child runs
-  `isolate()`, installs the adapters through `load_chunk_service` with a resolved slot, and calls the vendored
-  `vision_figure_parser_pdf_wrapper` on two figure items with a model whose `describe_with_prompt` raises
-  `RuntimeError` (L2) or `SideEffectDenied` (L4). Only the provider is replaced; the executor, the `@timeout`
-  thread, `picture.vision_llm_chunk` and the lab's `progress` are the real ones.
-- The parent waits with `communicate(timeout=60)`. On expiry it kills the child and fails with "figure job
-  hung". The bound must be a hard kill by the parent, because a hung child cannot report its own hang.
-- Expected: exit within the bound, with `canonical: parser_failure` (L2) or `canonical: side_effect_denied`
-  (L4).
-- Mutation, the same for both pins: remove the wrapper's `BaseException` branch (let the exception leave the
-  thread). Each pin must then fail by timeout. One branch carries both layers, so one mutation kills both
-  pins; a pin that still passes under it does not test the hang.
+The first version of these pins called the vendored wrapper directly with the lab's `progress`. That cannot
+work (review r1 F2): the fork's callback is `partial(progress, task_id, from_page, to_page)`
+(`task_context.py:283-289`; `test_canonical.py:319`), so a raw `progress(-1, msg)` binds -1 to `task_id`, and
+the `canonical: <code>` line and the failure document are written by `compute` and `main`
+(`canonical.py:400-407`, `:531-545`), which a direct call never reaches.
+
+- **The child is the real entry.** A launcher script in the test module runs `canonical.py`'s `main` on a real
+  `fork-canonical.v2` request from stdin (a DeepDOC task with a resolved slot in stub mode) and ends with
+  `raise SystemExit(main())`, never `os._exit`. `test_canonical.py:770-797` runs `main` the same way. So the
+  request reader, `load_chunk_service`, `TaskContext`'s callback binding, `run_chunking`, the figure chain,
+  the latch, `compute`, `main` and the interpreter exit are all the real ones.
+- **Two stand-ins, both outside the code under test**, installed by the launcher after `load_chunk_service`
+  returns:
+  - the layout parser: `rag.app.naive.Pdf` (read from the module globals by `by_deepdoc` when no `pdf_cls` is passed, `naive.py:269-270`)
+    is replaced by a class that returns one text section and the figure items of the pin, so the pin does
+    not depend on layout detection or its models. `naive.chunk` passes no `pdf_cls` (`naive.py:1384-1398`;
+    `chunk_builder.py:108-119` passes none either), so `Pdf()` is what `by_deepdoc` builds;
+  - the provider. L2: a local HTTP server in the parent that answers 500 to `/v1/chat/completions`; the
+    slot's `api_base` is its loopback URL, so the fork's own CV class and client raise. L4: the CV class's
+    `describe_with_prompt` raises `SideEffectDenied("side_effect_denied")`, as the audit hook does for an
+    unlisted host.
+- **Bound.** The parent waits with `communicate(timeout=120)`. On expiry it kills the child and fails with
+  "figure job hung". The bound must be a hard kill by the parent, because a hung child cannot report its own
+  hang.
+- **Expected.** The child exits by itself with status 1; stderr is `canonical: parser_failure` (L2) or
+  `canonical: side_effect_denied` (L4); for L2, stdout is the failure document with the provider error's text.
+- **Mutation, the same for both pins:** remove the wrapper's `BaseException` branch. The exception then
+  leaves the `@timeout` thread, the wait loop spins (`progress` no longer offers another way out) and the
+  child is killed at the bound.
+- **L-cancel, the interleaving pin (review r1 F1).** Same launcher, 30 figures, a local server that counts
+  requests: the first request is answered at once, the second with 500, every other one after 5 s. Expected:
+  the child exits within the bound with `parser_failure`, and the server saw clearly fewer than 30 figure
+  calls (the 20 queued jobs were cancelled; the exact number depends on how many a freed worker picked up
+  first and on the client's retries of the failed call, so the assertion is "at most 18 requests").
+  Mutation: put the first design back, that is, the wrapper records
+  the failure and returns `""`, and `progress` raises on a recorded failure. The loop then leaves through
+  `callback(0.75, "")` without the cancel and the server sees all 30.
 - The full-pipeline counterpart is oracle run O4 (section 10): a stub `http500` rule on a lab ingest, with a
   bounded wait in the driver.
 
@@ -623,21 +722,28 @@ All in `chatmodel_test.go` (unit), driven by `image_default_resolution_cases.jso
 | R5 | id row with a non-JSON `extra` (the fork raises `JSONDecodeError`), name would resolve | unresolvable; the name is not tried | fall back to the name on every id error |
 | R6 | name whose model row has the chat bit only | unresolvable (no chat fallback for VISION) | reuse `fromProviderInstance`'s image2text/chat fallback |
 | R7 | nothing resolves (unknown provider, instance or model; a name without `@`) | unresolvable | return a refusal by name |
-| R8 | key stored as a payload | refused by name (`ErrChatKeyPayload`) | wrap it as unresolvable |
+| R8 | key stored as a payload, rows otherwise valid (`fork` set, `fork_payload: true`) | refused by name (`ErrChatKeyPayload`) | wrap it as unresolvable |
+| R8c | key stored as a payload **and** a non-JSON instance or model `extra` (`fork_error: JSONDecodeError`), in the id step and in the provider-instance step | unresolvable, not the refusal (D2 check order, review r1 F3) | test the key payload before decoding `extra` |
 | R8b | id row whose provider belongs to another tenant, name resolves | resolved by name (the fork's `LookupError`) | refuse by name |
 | R9 | a store read fails | an error that is neither unresolvable nor a refusal | wrap read errors as unresolvable |
 | R10 | default instance name with exactly one active instance | resolved (the fork's single-instance fallback, `tenant_model_service.py:495-513`) | require an exact instance name |
+| R11 | `tenant_img2txt_id` unset; `img2txt_id` holds a `tenant_model` id (review r1 F11) | resolved by the name step's own by-id try (`tenant_model_service.py:518-520`); `ref` is that id | send a name without `@` straight to "unresolvable" |
+| R12 | provider-instance step, catalog `max_tokens` of 0 for the model | resolved with `max_tokens` 0, as the chat lane (`chatmodel.go:251-260`); no `ErrCatalogMaxTokens` on this lane | refuse a catalog 0 |
 
 ### 9.3 Go wiring (U5): verdict × outcome × mode × provider
 
 All unit, `internal/ingestion/forkrun` (`figure_test.go`, `admit_test.go`, `runner_test.go`).
+
+Every run pin that says "before the purge" (A4, A5, A6) uses a fixture with a prior ledger row, as
+`TestRunnerPurgesAPriorRunOnlyAfterAdmission` does: the run purges only with a prior ledger or a purge-open
+row (`runner.go:370-383`), so without one the "after the purge" mutations would not bite (review r1 F5).
 
 | Pin | Input | Expected | Mutation that must fail it |
 |---|---|---|---|
 | A1 | verdict `false` | the image resolver is never called; request has `null`, `false` | resolve whenever the default is set |
 | A2 | verdict `true`, resolved, stub mode | slot with the stub URL and `mode: "stub"` | skip `ChatEndpoint` |
 | A3 | verdict `true`, unresolvable | admitted; request has `null`, `true`; step message carries the note | treat unresolvable as a refusal |
-| A4 | verdict `true`, refused by name | run: error, purger not called. Admit: a refusal reason for that document | call `admitModels` after the purge |
+| A4 | verdict `true`, refused by name; a prior ledger row exists | run: error, purger not called. Admit: a refusal reason for that document | call `admitModels` after the purge |
 | A5 | verdict `true`, default name empty | error before the purge | drop the check |
 | A6 | verdict `true`, resolved, cloud mode, no image key file | the run fails before its own purge (the API-side gap of D8 is not pinned; it is recorded) | move the key check after the run's purge; or read the chat key file |
 | A7 | same provider: chat and image are one row; TOC and figures both needed | two slots from one row, each with its own `ref`; cloud mode needs both key files | reuse the chat slot for the image |
@@ -645,7 +751,9 @@ All unit, `internal/ingestion/forkrun` (`figure_test.go`, `admit_test.go`, `runn
 | A9 | the admission releases and rebuilds the request (`build` closure) | the rebuilt request carries the same slot | set the slot outside `build` |
 | A10 | `PrepareEnrich`, `VisualGraphInput` | no image resolution, results unchanged | pass `figures: true` |
 | G1 | `go_parse_request_image.json` | byte-equal; each passes `ValidateRequest` | rename a key |
+| A11 | verdict `true`; the image resolver's store read fails | run: an error that is not `ErrNotAdmitted`, purger not called. Admission (`admitResources`): that document's refusal reason carries the read error's text, as for the other lanes today (D2, recorded deviation); never an admitted document with the unresolvable flag | map a read error to unresolvable |
 | G2 | request with a config and `image_model_unresolvable: true`; `model_type` `"image2text"`; a missing key | `ErrRequest` | drop the check |
+| G3 | raw request bytes with `image_model_unresolvable: null`; with an unknown key inside the config; with a required config key missing (review r1 F7) | `ErrRequest` for each | check only the decoded struct |
 
 ### 9.4 Sidecar slot and guard (U3)
 
@@ -664,11 +772,15 @@ Host, `vision_sidecar/test_canonical.py`.
 | S9 | cloud mode without the key file, and with an empty file | `image_model_key` before any work | defer the read |
 | S10 | stub mode with a key file present | the placeholder is used; the file is not opened | read the file in stub mode |
 | S11 | each key file | the image key is read only from its own path, the chat key only from its own | point `image_model_key` at the chat file |
+| S12 | a task with a truthy `tenant_img2txt_id` (review r1 F9) | `task_tenant_img2txt_id` | drop the refusal |
+| S13 | `image_model_unresolvable: true`, no config, on an EPUB task and on a task without a default (review r1 F11) | `figure_inputs` | test only the config against the predicate |
 
 ### 9.5 Adapters and layers (U3, U4, U6)
 
-Lab, new module `vision_sidecar/test_canonical_figure.py`, except where noted. The provider is a fake model
-object or a local HTTP server; everything else is the vendored code and the lab adapters.
+Lab, new module `vision_sidecar/test_canonical_figure.py`, except where noted. The E pins call the adapters
+directly. The F and L pins run the launcher of section 7.3: the real `main` on a real request, with the two
+stand-ins named there (the layout parser's output and the provider), a normal child exit and a hard kill by
+the parent at 120 s.
 
 | Pin | Input | Expected | Mutation that must fail it |
 |---|---|---|---|
@@ -677,14 +789,15 @@ object or a local HTTP server; everything else is the vendored code and the lab 
 | E3 | a resolved slot and a local server | the real `LLMBundle` builds (no ORM, no Langfuse call) and one `describe_with_prompt` returns the server's text | skip `install_model_construction` |
 | F0 | DeepDOC range without tables or figures, slot resolved | no lookup and no model call (`figure_parser.py:125-126`); chunks as without a slot | resolve the model before the fork asks |
 | F1 | two figures, slot resolved, local server that answers by the prompt's context text | each description prepended to its own figure's text | make `image_lookup` raise `LookupError` for a resolved slot (the figures then keep no description) |
-| L1a | no default | figures unchanged, no model call, no failure | raise from the lookup |
+| L1a | no default | figures unchanged, no model call, no failure, exit 0. The fork raises "No default" before any lookup (`tenant_model_service.py:458-459`), so the lab code on this path is `TenantRow` and `tenant_lookup` only | drop `img2txt_id` from `TenantRow.FIELDS` (the read then ends in `tenant_field`) |
 | L1b | unresolvable | the same; the adapter raised `LookupError` | raise `SideEffectDenied` from the adapter |
 | L1c | resolved, `llm_factory` without a CV class | `image_model_construction` | remove the `LLMBundle` wrapper |
-| L2-hang | provider raises on a figure (section 7.3) | exit within 60 s, `parser_failure`, the fork's message in the failure document | remove the wrapper's `BaseException` branch (the child then hangs and is killed) |
-| L3 | a figure whose description list holds a non-string, so the join after a successful call raises `TypeError` | figures unchanged, no failure recorded | convert `Exception` in the wrapper as well |
-| L4-hang | `SideEffectDenied` inside a figure job (section 7.3) | exit within 60 s, `side_effect_denied` | the same mutation |
+| L2-hang | the provider answers 500 on a figure (section 7.3) | the child exits by itself within the bound, status 1, `canonical: parser_failure`, the provider error's text in the failure document | remove the wrapper's `BaseException` branch (the wait loop then spins and the child is killed) |
+| L3 | a figure whose description list holds a non-string; the provider answers 200. The `TypeError` is raised in the chunk thread's join (`figure_parser.py:322-324`), outside the wrapper, and the fork answers it with `callback(0.8, "Visual model error: …")` | exit 0, chunks returned, the figure keeps its text without a description | widen the failure test of `progress` from a negative progress to any progress below 1 (the 0.8 call then fails the parse) |
+| L4-hang | `SideEffectDenied` inside a figure job (section 7.3) | the child exits by itself within the bound, status 1, `canonical: side_effect_denied` | the same mutation as L2-hang |
+| L-cancel | 30 figures; one job fails after another has completed, 20 are still queued (section 7.3) | exit within the bound, `parser_failure`, at most 18 requests at the server | put the first design back: the wrapper returns `""` after recording, and `progress` raises on a recorded failure |
 | L5 | a recorded failure whose carrier is swallowed; `build` returns chunks | `compute` raises the recorded code (host, `test_canonical.py`, with the fake build) | remove the check after `build` |
-| L6 | a failure recorded, then any `progress` call | raises the recorded code (host, `test_canonical.py`) | remove the check at the top of `progress` |
+| L6 | a failure is recorded, then `progress` is called with a non-negative progress through the fork's binding `partial(progress, task_id, from_page, to_page)` | no raise: `progress` does not read the latch (host, `test_canonical.py`) | add a latch check to `progress` |
 | DF1 | a Docling parse whose converter raises "Input document is not valid." | `docling_fallback` | remove the replacement (the result becomes `side_effect_denied`) |
 
 ### 9.6 Full pipeline
@@ -707,8 +820,9 @@ object or a local HTTP server; everything else is the vendored code and the lab 
 | DeepDOC with figures | F1, O1, O2, O3 |
 | image and chat provider the same | A7, O1 |
 | image and chat provider different | A8, S11, O2 |
-| error layers 1 to 4 | L1a, L1b, L1c; L2-hang, O4; L3; L4-hang |
-| guards | S2, S3, S4, A5, G2 |
+| error layers 1 to 4 | L1a, L1b, L1c; L2-hang, L-cancel, O4; L3; L4-hang |
+| guards | S2, S3, S4, S12, S13, A5, G2, G3 |
+| tenant default an id held in `img2txt_id` | R11 |
 
 ## 10. Oracle plan (U8)
 
@@ -724,7 +838,7 @@ two exports.
 |---|---|
 | `source.pdf` | A text PDF with at least two figures on different pages, each with distinct text next to it. DeepDOC must detect them as figures. Fitness check: the fork run must show at least two stub requests; a fixture with none is unfit and is replaced, not accepted |
 | `seed.json` | `parser_id` `naive`, `doc_parser_config` with `layout_recognize: "DeepDOC"` and `image_context_size` above 0; `tenant.img2txt_id` (and `tenant.tenant_img2txt_id` for O1); `chat_stub` with the script below; `chat_base_url` the stub's URL |
-| `models.json` | The embedding rows as today, plus the image model's provider, instance and model rows. O1 uses the existing `chat` block with the model's type bits including 8 and names that row as both `llm_id` and `img2txt_id` (tenant `18ae692a`'s shape, provider `OpenRouter`): no harness change. O2 needs a second block: `oracle_run.seed` (`:151-162`) gains an `image` block read the same way (provider `OpenAI-API-Compatible`, its own instance, `base_url` the stub; tenant `3d85f46a`'s shape) |
+| `models.json` | The embedding rows as today, plus the image model's provider, instance and model rows. O1 uses the existing `chat` block with the model's type bits including 8 and names that row as both `llm_id` and `img2txt_id` (tenant `18ae692a`'s shape, provider `OpenRouter`): no harness change. O2 needs a second block: `oracle_run.seed` (`:151-162`) gains an `image` block: an instance (`base_url` the stub) and a model. `tenant_model_provider` is unique on `(tenant_id, provider_name)` (`db_models.py:1879`), and the chat block already creates a provider row (`oracle_run.py:155`). So when the image block's provider name equals the chat block's, it reuses that provider row and adds only its instance and model, which is tenant `3d85f46a`'s real shape (one `OpenAI-API-Compatible` provider, instances `def` and `LLM`); it creates a provider row only for a different name (review r1 F12; whether the lab's chat rows use that provider name was not checked) |
 | stub script | `{"mode": "script", "replies": [{"contains": "<text beside figure A>", "text": "DESC-A"}, {"contains": "<text beside figure B>", "text": "DESC-B"}], "default": null}` |
 
 **The lab side.** The image default is a tenant setting, so the lab ingest needs a tenant whose default is the
@@ -782,6 +896,8 @@ directory is kept either way.
     the four layers with their codes (`image_model_construction`, `parser_failure`, the denial's code); the
     failure latch; `docling_fallback`.
   - The "Failure document" paragraph notes that a figure job's negative progress is recorded the same way.
+- **`vision_sidecar/CANONICAL.md`, plan-mode section:** the Result key list (`:281-306`, where `toc` is at
+  `:289`) gains `figure_description` with its predicate (review r1 F13).
 - **`vision_sidecar/ADMIT.md`:** the key in the verdict (4.1).
 - **The stale comment.** `canonical_plan.py:445-448` cites production's `rag/app/naive.py:174` and
   `naive.py:1432-1450`. The block is removed with the refusal. Its content moves to the docstring of
@@ -828,6 +944,11 @@ directory is kept either way.
    is the gap accepted?
 9. **The oracle's lab tenant (section 10).** Whether a throwaway lab tenant with its own image default exists
    or has to be created was not checked.
+10. **Store read errors as refusals on the API admission path (D2, review r1 F4).** `admitResources` does this
+    for every lane today. Is it a defect for the register (a transient read error shown as a refusal), or
+    accepted because nothing is purged and a retry works?
+11. **Does the interpreter exit really join a blocked `shared_executor` worker (7.1)?** INFERRED yes. The
+    hang pins, run on the unadapted tree, show it; the design assumes the worse case.
 
 ## 14. Corrections to `ENUMERATION.md`
 
@@ -842,4 +963,24 @@ directory is kept either way.
 | Call-path table, `OpenRouterCV`: "default host when `api_base` is empty" (`:137`) | Incomplete | True for `18ae692a` only. `3d85f46a`'s class is `OpenAI_APICV`, which raises `ValueError` on an empty base (a layer-1 skip in the fork) | `cv_model.py:766-771`, `:808-811`; Q3 | That table cell |
 | RC-383 paragraph (`:157-170`) | Incomplete | It gives no reach. Reach: 869 active documents in one tenant, which has MinerU configured, so production would fall back and succeed; 0 traces in 106 parsed documents | Q2, Q4, Q5, Q8 to Q11 | The RC-383 paragraph and the register entry |
 | Error layer 4, "blocks until the wall-clock deadline" (`:152-155`) | Unverified end of the chain | The alarm may not end the process while the chunk thread is stuck; the parent's kill may be the only bound. INFERRED, not executed | `misc_utils.py:265-275`; `canonical_bootstrap.py:323-326`; `sidecar.go:43` | That sentence |
+
+## 15. Review r1 applied (`review_t1_r1.md`, sol, APPROVE WITH CHANGES)
+
+One line per finding. Each was checked against source before it was applied.
+
+| Finding | Resolution | Sections changed |
+|---|---|---|
+| F1 latch raise skips the fork's cancel | Applied, first option: the escape stays inside the fork's cancel path. `progress` no longer reads the latch; the carrier is the only exit from the wait loop; `compute` is the latch's only reader. New pin L-cancel for the interleaving; L6 now pins that `progress` does not raise | D6, 5 (U4), 7.2, 7.3, 9.5, 9.7 |
+| F2 hang pins cannot run as written | Applied: the pins run the real `main` through a launcher with a normal exit and the fork's callback binding; stand-ins only for the layout parser's output and the provider. The exit join is named as a second hang point | 7.1, 7.3, 9.5 |
+| F3 key payload checked before `extra`; `ErrCatalogMaxTokens` | Applied: a Go limit applies only where the fork returns a config, so the lane decodes `extra` first; the golden's two existing fields carry the mapping; pins R8c and R12. `ErrCatalogMaxTokens` was wrongly listed: only `visionmodel.go:121` raises it, so it is removed from this lane | D2, 4.3, 9.2 |
+| F4 store read error becomes a refusal in `admitResources` | Recorded as a deviation shared with the existing lanes, not changed; pin A11; open question 10 | D2, 9.3, 13 |
+| F5 A4 does not bite without a prior ledger | Applied: the "before the purge" run pins use a fixture with a prior ledger row | 9.3 |
+| F6 unreachable mutations for L3 and L1a | Applied: L3 mutates `progress`'s failure test; L1a mutates `TenantRow.FIELDS`. The wrapper's `Exception` branch is removed from the design: the wrapper has one branch | 7.2, 9.5 |
+| F7 Go slot check decodes into a struct | Applied: raw-JSON checks before the decode (literal boolean, required and allowed config keys); pin G3 | 4.2, 9.3 |
+| F8 inventories | Applied: the hand-written verdict and result fixtures, the `EPUB_PARSE` script and its importer, `canonical_main`, the input-cap test, and the two further admission entries. `chunk.go:846-849` and the two Go integration tests are taken from the review, not re-opened | 4.1, 6, D8 |
+| F9 truthy `tenant_img2txt_id` on the task | Applied: refused as `task_tenant_img2txt_id`; pin S12 | D3, 4.2, 6, 9.4 |
+| F10 `ChatEndpoint` looser than `_model_endpoint` | Recorded as a T3 item; no design change | D8 |
+| F11 missing cells | Applied: pins S13 and R11 | 9.2, 9.4, 9.7 |
+| F12 O2 provider row collision | Applied: the image block reuses the chat block's provider row when the names are equal and adds its own instance | 10 |
+| F13 `CANONICAL.md` plan Result list | Applied | 11 |
 
