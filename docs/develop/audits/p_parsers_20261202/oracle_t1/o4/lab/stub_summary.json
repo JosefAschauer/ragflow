@@ -1,0 +1,1 @@
+{"run": "t1-o4-lab", "mode": "script", "fail": [{"kind": "batch", "action": "http500"}], "fixtures": null, "bodies": "t1-o4-lab.bodies.jsonl", "requests": 6, "hits": 6, "misses": 0, "statuses": {"500": 6}, "kinds": {"batch": 6}, "distinct_hashes": 2, "multiset_sha256": "3a19d30c14aba7ebd03ac481251d8c0ecef7a34878ebc08c7f1bbbc39eaa4107", "seconds": 71.1}

@@ -1,0 +1,138 @@
+lab ingestion tasks RUNNING: 0 (2026-12-02T22:08:36Z)
+chat stub running (2026-12-02T22:08:36Z)
+ Network ragflow-go-oracle_net Creating 
+ Network ragflow-go-oracle_net Created 
+ Container ragflow-go-oracle-oracle-redis-1 Creating 
+ Container ragflow-go-oracle-oracle-minio-1 Creating 
+ Container ragflow-go-oracle-oracle-qdrant-1 Creating 
+ Container ragflow-go-oracle-oracle-mysql-1 Creating 
+ Container ragflow-go-oracle-oracle-mysql-1 Created 
+ Container ragflow-go-oracle-oracle-minio-1 Created 
+ Container ragflow-go-oracle-oracle-qdrant-1 Created 
+ Container ragflow-go-oracle-oracle-redis-1 Created 
+ Container ragflow-go-oracle-oracle-redis-1 Starting 
+ Container ragflow-go-oracle-oracle-qdrant-1 Starting 
+ Container ragflow-go-oracle-oracle-minio-1 Starting 
+ Container ragflow-go-oracle-oracle-mysql-1 Starting 
+ Container ragflow-go-oracle-oracle-minio-1 Started 
+ Container ragflow-go-oracle-oracle-qdrant-1 Started 
+ Container ragflow-go-oracle-oracle-mysql-1 Started 
+ Container ragflow-go-oracle-oracle-redis-1 Started 
+== network
+internal=true driver=bridge
+== containers (published ports must be empty)
+ragflow-go-oracle-oracle-mysql-1 mysql ports=[3306/tcp, 33060/tcp]
+ragflow-go-oracle-oracle-minio-1 pgsty/minio ports=[9000/tcp]
+ragflow-go-oracle-oracle-qdrant-1 qdrant/qdrant ports=[6333-6334/tcp]
+ragflow-go-oracle-oracle-redis-1 redis ports=[6379/tcp]
+== qdrant version
+qdrant 1.19.0
+ Container ragflow-go-oracle-oracle-mysql-1 Running 
+ Container ragflow-go-oracle-oracle-redis-1 Running 
+ Container ragflow-go-oracle-oracle-minio-1 Running 
+ Container ragflow-go-oracle-oracle-qdrant-1 Running 
+ Container ragflow-go-oracle-runner-run-29f9dae2957e Creating 
+ Container ragflow-go-oracle-runner-run-29f9dae2957e Created 
+2026-12-02 22:08:50,626 INFO root Using default dictionary: /lab-python/lib/python3.13/site-packages/infinity/huqie.txt
+2026-12-02 22:08:54,601 INFO httpx HTTP Request: GET http://oracle-qdrant:6333/collections "HTTP/1.1 200 OK"
+2026-12-02 22:08:54,602 INFO ragflow.qdrant_conn Use Qdrant http://oracle-qdrant:6333 as the doc engine.
+2026-12-02 22:08:54,610 INFO httpx HTTP Request: GET http://oracle-qdrant:6333 "HTTP/1.1 200 OK"
+2026-12-02 22:08:56,899 INFO root found 0 gpus
+2026-12-02 22:08:56,991 INFO root init database on cluster mode successfully
+2026-12-02 22:08:59,989 INFO root UNIQUE index on user.email already exists, skipping migration
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+/lab-python/lib/python3.13/site-packages/scholarly/_scholarly.py:312: SyntaxWarning: invalid escape sequence '\d'
+  m = re.search("cites=[\d+,]*", object["citedby_url"])
+/lab-python/lib/python3.13/site-packages/graspologic/align/seedless_procrustes.py:125: SyntaxWarning: invalid escape sequence '\i'
+  are represented with matrices :math:`X \in M_{n, d}` and
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:90: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:129: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(x, Y)}{\partial x_i \partial y_i}
+/lab-python/lib/python3.13/site-packages/hyppo/kgof/kernel.py:264: SyntaxWarning: invalid escape sequence '\s'
+  Compute \sum_{i=1}^d \frac{\partial^2 k(X, Y)}{\partial x_i \partial y_i}
+2026-12-02 22:09:13,886 INFO matplotlib.font_manager generated new fontManager
+/lab-python/lib/python3.13/site-packages/graspologic/match/wrappers.py:227: SyntaxWarning: invalid escape sequence '\s'
+  .. math:: f(P) = - \sum_{k=1}^K \|A^{(k)} - PB^{(k)}P^T\|_F^2 - \sum_{k=1}^K \|(AB)^{(k)}P^T - P(BA)^{(k)}\|_F^2 + trace(SP^T)
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/adjacency_spectral_embedding.py:123: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+/lab-python/lib/python3.13/site-packages/graspologic/pipeline/embed/laplacian_spectral_embedding.py:127: SyntaxWarning: invalid escape sequence '\S'
+  .. math:: A = U \Sigma V^T
+CHAT STUB begin {"run": "t1-o3-oracle", "mode": "script", "fixtures": 0}
+2026-12-02 22:09:21,843 INFO root LLMBundle.encode used_tokens: 1
+2026-12-02 22:09:22,304 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.1, progress_msg: 22:09:22 Page(1~2): Start to parse.
+2026-12-02 22:09:22,339 INFO root load_model /lab-assets/rag/res/deepdoc/det.onnx uses CPU
+2026-12-02 22:09:22,388 INFO root load_model /lab-assets/rag/res/deepdoc/rec.onnx uses CPU
+2026-12-02 22:09:22,517 INFO root load_model /lab-assets/rag/res/deepdoc/layout.onnx uses CPU
+2026-12-02 22:09:22,536 INFO root load_model /lab-assets/rag/res/deepdoc/tsr.onnx uses CPU
+2026-12-02 22:09:22,537 INFO root updown_cnt_mdl initialized on CPU
+2026-12-02 22:09:22,544 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: None, progress_msg: 22:09:22 Page(1~2): OCR started
+2026-12-02 22:09:22,802 INFO root Page 1 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-02 22:09:22,803 INFO root Page 2 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-02 22:09:22,803 INFO root __images__ dedupe_chars cost 0.25942612905055285s
+2026-12-02 22:09:24,499 INFO root __images__ 2 pages cost 1.6951435301452875s
+2026-12-02 22:09:24,503 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: None, progress_msg: 22:09:24 Page(1~2): OCR finished (1.96s)
+2026-12-02 22:09:24,503 INFO root OCR(0~2): 1.96s
+2026-12-02 22:09:25,858 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.63, progress_msg: 22:09:25 Page(1~2): Layout analysis (1.35s)
+2026-12-02 22:09:25,862 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.65, progress_msg: 22:09:25 Page(1~2): Table analysis (0.00s)
+/lab-python/lib/python3.13/site-packages/sklearn/base.py:1336: ConvergenceWarning: Number of distinct clusters (2) found smaller than n_clusters (3). Possibly due to duplicate points in X.
+  return fit_method(estimator, *args, **kwargs)
+/lab-python/lib/python3.13/site-packages/sklearn/base.py:1336: ConvergenceWarning: Number of distinct clusters (2) found smaller than n_clusters (4). Possibly due to duplicate points in X.
+  return fit_method(estimator, *args, **kwargs)
+2026-12-02 22:09:25,876 INFO root [Page 1] best_score=0.91, best_k=2
+2026-12-02 22:09:25,877 INFO root [Page 0] best_score=0.00, best_k=1
+/lab-python/lib/python3.13/site-packages/sklearn/base.py:1336: ConvergenceWarning: Number of distinct clusters (2) found smaller than n_clusters (3). Possibly due to duplicate points in X.
+  return fit_method(estimator, *args, **kwargs)
+/lab-python/lib/python3.13/site-packages/sklearn/base.py:1336: ConvergenceWarning: Number of distinct clusters (2) found smaller than n_clusters (4). Possibly due to duplicate points in X.
+  return fit_method(estimator, *args, **kwargs)
+2026-12-02 22:09:25,881 INFO root [Page 2] best_score=0.90, best_k=2
+2026-12-02 22:09:25,883 INFO root Global column_num decided by majority: 2
+2026-12-02 22:09:25,890 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.67, progress_msg: 22:09:25 Page(1~2): Text merged (0.02s)
+2026-12-02 22:09:25,891 WARNING root Missing layout match: 1,figure-0
+2026-12-02 22:09:25,891 WARNING root Missing layout match: 2,figure caption-0
+2026-12-02 22:09:25,892 INFO root layouts cost: 3.3518861159682274s
+2026-12-02 22:09:25,907 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.7, progress_msg: 22:09:25 Page(1~2): Visual model detected. Attempting to enhance figure extraction...
+2026-12-02 22:09:25,908 INFO root [VisionFigureParser] figure=0 context_size=0 context_len=0 prompt=default
+2026-12-02 22:09:25,909 INFO root [VisionFigureParser] figure=1 context_size=0 context_len=0 prompt=default
+2026-12-02 22:09:26,715 INFO root LLMBundle.describe_with_prompt used_tokens: 0
+2026-12-02 22:09:26,715 INFO root LLMBundle.describe_with_prompt used_tokens: 0
+2026-12-02 22:09:26,719 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.75, progress_msg: 
+2026-12-02 22:09:26,722 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.75, progress_msg: 
+2026-12-02 22:09:26,728 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.8, progress_msg: 22:09:26 Page(1~2): Finish parsing.
+2026-12-02 22:09:26,740 INFO root naive_merge(t1-figures.pdf): 0.011280719190835953
+2026-12-02 22:09:26,740 INFO root Close text detector.
+2026-12-02 22:09:27,173 INFO root Close text recognizer.
+2026-12-02 22:09:27,603 INFO root Close recognizer.
+2026-12-02 22:09:28,035 INFO root Close recognizer.
+2026-12-02 22:09:28,470 INFO root Chunking(6.187483205460012) t1-figures.pdf/t1-figures.pdf done
+2026-12-02 22:09:28,482 INFO root MINIO PUT(t1-figures.pdf) cost 0.012 s
+2026-12-02 22:09:28,482 INFO root Build document t1-figures.pdf: 6.20s
+2026-12-02 22:09:28,486 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: None, progress_msg: 22:09:28 Page(1~2): Generate 3 chunks
+2026-12-02 22:09:28,526 INFO root LLMBundle.encode used_tokens: 1
+2026-12-02 22:09:28,660 INFO root LLMBundle.encode used_tokens: 195
+2026-12-02 22:09:28,664 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.7666666666666666, progress_msg: 
+2026-12-02 22:09:28,670 INFO root Embedding chunks (0.18s)
+2026-12-02 22:09:28,674 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: None, progress_msg: 22:09:28 Page(1~2): Embedding chunks (0.18s)
+2026-12-02 22:09:28,836 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 0.8333333333333334, progress_msg: 
+2026-12-02 22:09:28,842 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: None, progress_msg: 22:09:28 Page(1~2): Indexing done (0.16s).
+2026-12-02 22:09:28,881 INFO ragflow.qdrant_conn Use Qdrant http://oracle-qdrant:6333 as the doc engine.
+2026-12-02 22:09:28,895 INFO root Successfully created new secret key in Redis
+2026-12-02 22:09:28,895 WARNING root SECURITY WARNING: Using auto-generated SECRET_KEY.
+2026-12-02 22:09:31,551 INFO root Backward compatibility routes registered successfully.
+2026-12-02 22:09:31,559 INFO root set_progress(f4aab20a402635edcaa59326fe65ad69), progress: 1.0, progress_msg: 22:09:31 Page(1~2): Task done (9.27s)
+2026-12-02 22:09:31,559 INFO root Chunk doc(t1-figures.pdf), page(0-2), chunks(3), token(196), elapsed:9.27
+TASK OK progress [1.0] seconds 9.9
+CHAT STUB {"bodies": "t1-o3-oracle.bodies.jsonl", "distinct_hashes": 2, "fail": [], "fixtures": null, "hits": 2, "kinds": {"batch": 2}, "misses": 0, "mode": "script", "multiset_sha256": "3d05f21953b675d9e37cb29377d072e06d7fa242c9376da58e6dfe8b6d59653f", "requests": 2, "run": "t1-o3-oracle", "seconds": 9.9, "statuses": {"200": 2}}
+{
+ "text_points": 3,
+ "vision_collections": {},
+ "objects": {
+  "canonical": 3,
+  "source": 1
+ },
+ "canonical_chunks": [
+  3
+ ]
+}
+oracle_run exit status: 0

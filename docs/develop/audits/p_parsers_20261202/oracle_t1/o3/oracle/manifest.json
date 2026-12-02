@@ -1,0 +1,160 @@
+{
+ "collections": {
+  "ragflow_108f079994f84930bcc669dcbeb3fd7d": {
+   "config": {
+    "hnsw_config": {
+     "ef_construct": 100,
+     "full_scan_threshold": 10000,
+     "inline_storage": null,
+     "m": 16,
+     "max_indexing_threads": 0,
+     "on_disk": false,
+     "payload_m": null
+    },
+    "metadata": null,
+    "optimizer_config": {
+     "default_segment_number": 0,
+     "deleted_threshold": 0.2,
+     "flush_interval_sec": 5,
+     "indexing_threshold": 10000,
+     "max_optimization_threads": null,
+     "max_segment_size": null,
+     "memmap_threshold": null,
+     "prevent_unoptimized": null,
+     "vacuum_min_vector_number": 1000
+    },
+    "params": {
+     "on_disk_payload": true,
+     "read_fan_out_delay_ms": null,
+     "read_fan_out_factor": null,
+     "replication_factor": 1,
+     "shard_number": 1,
+     "sharding_method": null,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      },
+      "text_lexical": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "dense": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": null,
+       "multivector_config": null,
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 2048
+      }
+     },
+     "write_consistency_factor": 1
+    },
+    "quantization_config": null,
+    "strict_mode_config": null,
+    "wal_config": {
+     "wal_capacity_mb": 32,
+     "wal_retain_closed": 1,
+     "wal_segments_ahead": 0
+    }
+   },
+   "points": 3
+  }
+ },
+ "counts": {
+  "canonical_chunks": [
+   3
+  ],
+  "objects": {
+   "canonical": 3,
+   "source": 1
+  },
+  "text_points": 3,
+  "vision_collections": {}
+ },
+ "files": {
+  "objects/1703dba1623240ee968eb5b1fe7b7b25/8d975f2918d789c7": {
+   "sha256": "e2578263613f0d00ef4730e8911c3296075ddafd3de4a1234262469f63f558d6",
+   "size": 214845
+  },
+  "objects/1703dba1623240ee968eb5b1fe7b7b25/d7db5ccf9d4bc608": {
+   "sha256": "6d26b40ab9958b90dbc7792c34df85122dc96bbd9f0eb047baf5ca393ea48610",
+   "size": 32775
+  },
+  "objects/1703dba1623240ee968eb5b1fe7b7b25/f6ac82935bbb950a": {
+   "sha256": "cc44015f352a6e36e8cbdb6aa362bba5f3a9a279a79660571144dc70f36200e6",
+   "size": 27297
+  },
+  "objects/1703dba1623240ee968eb5b1fe7b7b25/t1-figures.pdf": {
+   "sha256": "0f6d883a6f2c648b864ed0ac4118ba03f826be7bac0a1dcd1561c8c24269eca3",
+   "size": 81538
+  },
+  "recording.json": {
+   "sha256": "fd89b92cd3399324037276fc7d76631fbe71998c4eebbb6fd164d2c99681ade4",
+   "size": 20501
+  },
+  "text_points.json": {
+   "sha256": "c063263445cc3c37c311d173d6db7b87df00014a13b92d884858d3fe73573cc6",
+   "size": 7689
+  },
+  "vectors.npz": {
+   "sha256": "29ea9b5120c185444431758a81057d4851864d603ba5f96209377d25fd08c860",
+   "size": 29507
+  },
+  "vision_points.json": {
+   "sha256": "b7d02feabf41d3bc6a832134ea0f316cee105c159ecdd1a4d5bd7a260e8161b5",
+   "size": 1318
+  }
+ },
+ "objects": [
+  {
+   "bucket": "1703dba1623240ee968eb5b1fe7b7b25",
+   "file": "objects/1703dba1623240ee968eb5b1fe7b7b25/8d975f2918d789c7",
+   "key": "8d975f2918d789c7",
+   "phase": "canonical",
+   "sha256": "e2578263613f0d00ef4730e8911c3296075ddafd3de4a1234262469f63f558d6",
+   "size": 214845
+  },
+  {
+   "bucket": "1703dba1623240ee968eb5b1fe7b7b25",
+   "file": "objects/1703dba1623240ee968eb5b1fe7b7b25/d7db5ccf9d4bc608",
+   "key": "d7db5ccf9d4bc608",
+   "phase": "canonical",
+   "sha256": "6d26b40ab9958b90dbc7792c34df85122dc96bbd9f0eb047baf5ca393ea48610",
+   "size": 32775
+  },
+  {
+   "bucket": "1703dba1623240ee968eb5b1fe7b7b25",
+   "file": "objects/1703dba1623240ee968eb5b1fe7b7b25/f6ac82935bbb950a",
+   "key": "f6ac82935bbb950a",
+   "phase": "canonical",
+   "sha256": "cc44015f352a6e36e8cbdb6aa362bba5f3a9a279a79660571144dc70f36200e6",
+   "size": 27297
+  },
+  {
+   "bucket": "1703dba1623240ee968eb5b1fe7b7b25",
+   "file": "objects/1703dba1623240ee968eb5b1fe7b7b25/t1-figures.pdf",
+   "key": "t1-figures.pdf",
+   "phase": "source",
+   "sha256": "0f6d883a6f2c648b864ed0ac4118ba03f826be7bac0a1dcd1561c8c24269eca3",
+   "size": 81538
+  }
+ ],
+ "schema": "gate-v-oracle-recording/1",
+ "scope": {
+  "doc_id": "d7207ab6ebb74b3eb9e1f3a03ef7a764",
+  "kb_id": "1703dba1623240ee968eb5b1fe7b7b25",
+  "tenant_id": "108f079994f84930bcc669dcbeb3fd7d"
+ }
+}

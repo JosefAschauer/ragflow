@@ -1,0 +1,1 @@
+{"action": null, "bytes": 32043, "first_chunk": null, "hash": "4bd431fc4468fda956d077d853e5dabdd2f7c381c8b072bf32e15f04e1acba56", "hit": true, "kind": "batch", "model": "t1-vlm", "reply": 1, "seq": 1, "status": 200, "stream": false, "t": 57.116}

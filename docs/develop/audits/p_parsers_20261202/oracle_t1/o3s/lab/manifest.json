@@ -1,0 +1,108 @@
+{
+ "collections": {
+  "ragflow_108f079994f84930bcc669dcbeb3fd7d": {
+   "config": {
+    "hnsw_config": {
+     "ef_construct": 100,
+     "full_scan_threshold": 10000,
+     "inline_storage": null,
+     "m": 16,
+     "max_indexing_threads": 0,
+     "on_disk": false,
+     "payload_m": null
+    },
+    "metadata": null,
+    "optimizer_config": {
+     "default_segment_number": 0,
+     "deleted_threshold": 0.2,
+     "flush_interval_sec": 5,
+     "indexing_threshold": 10000,
+     "max_optimization_threads": null,
+     "max_segment_size": null,
+     "memmap_threshold": null,
+     "prevent_unoptimized": null,
+     "vacuum_min_vector_number": 1000
+    },
+    "params": {
+     "on_disk_payload": true,
+     "read_fan_out_delay_ms": null,
+     "read_fan_out_factor": null,
+     "replication_factor": 1,
+     "shard_number": 1,
+     "sharding_method": null,
+     "sparse_vectors": {
+      "sparse": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      },
+      "text_lexical": {
+       "index": {
+        "datatype": null,
+        "full_scan_threshold": null,
+        "on_disk": true
+       },
+       "modifier": "idf"
+      }
+     },
+     "vectors": {
+      "dense": {
+       "datatype": null,
+       "distance": "Cosine",
+       "hnsw_config": null,
+       "multivector_config": null,
+       "on_disk": null,
+       "quantization_config": null,
+       "size": 2048
+      }
+     },
+     "write_consistency_factor": 1
+    },
+    "quantization_config": null,
+    "strict_mode_config": null,
+    "wal_config": {
+     "wal_capacity_mb": 32,
+     "wal_retain_closed": 1,
+     "wal_segments_ahead": 0
+    }
+   },
+   "points": 3
+  }
+ },
+ "counts": {
+  "canonical_chunks": [
+   0
+  ],
+  "objects": {},
+  "text_points": 3,
+  "vision_collections": {}
+ },
+ "files": {
+  "recording.json": {
+   "sha256": "a896333ce7e44f44deca82598db28fd0d826b0d022ec3673fb40a02650afad67",
+   "size": 542
+  },
+  "text_points.json": {
+   "sha256": "0398946b33685be91c5ddc583526cc4bbe7600fcb834a873de53b8db36ee893e",
+   "size": 7681
+  },
+  "vectors.npz": {
+   "sha256": "084c1817a7358795e70ab3961652de72c760841b77accd5a8da35dff1d5041e1",
+   "size": 29482
+  },
+  "vision_points.json": {
+   "sha256": "b7d02feabf41d3bc6a832134ea0f316cee105c159ecdd1a4d5bd7a260e8161b5",
+   "size": 1318
+  }
+ },
+ "objects": [],
+ "schema": "gate-v-oracle-recording/1",
+ "scope": {
+  "doc_id": "6ec102d9a7da498f9d0fcd0f3a381f31",
+  "kb_id": "298019b657ec4be9ba1a30280ce77511",
+  "tenant_id": "108f079994f84930bcc669dcbeb3fd7d"
+ }
+}

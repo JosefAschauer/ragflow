@@ -1,0 +1,676 @@
+{
+ "chat_client_defaults": {
+  "base_delay": 2.0,
+  "env": {
+   "LLM_BASE_DELAY": null,
+   "LLM_MAX_RETRIES": null,
+   "LLM_TIMEOUT_SECONDS": null
+  },
+  "max_retries": 5,
+  "timeout_seconds": 600
+ },
+ "conf": {
+  "minio": {
+   "bucket": "ragflow-go",
+   "host": "oracle-minio:9000",
+   "password": "<throwaway>",
+   "prefix_path": "",
+   "secure": false,
+   "user": "<throwaway>",
+   "verify": true
+  },
+  "mysql": {
+   "host": "oracle-mysql",
+   "max_allowed_packet": 67108864,
+   "max_connections": 50,
+   "name": "oracle_rag",
+   "password": "<throwaway>",
+   "port": 3306,
+   "stale_timeout": 300,
+   "user": "<throwaway>"
+  },
+  "qdrant": {
+   "host": "oracle-qdrant",
+   "http_port": 6333,
+   "sparse_model": "token",
+   "sparse_vocab_size": 4294967296,
+   "text_index_tokenizer": "multilingual",
+   "timeout": 60
+  },
+  "ragflow": {
+   "host": "0.0.0.0",
+   "http_port": 9380
+  },
+  "redis": {
+   "db": 1,
+   "host": "oracle-redis:6379",
+   "password": "<throwaway>",
+   "username": ""
+  }
+ },
+ "env": {
+  "CUDA_VISIBLE_DEVICES": "",
+  "DB_TYPE": "mysql",
+  "DEVICE": "cpu",
+  "DOCLING_OUTPUT_DIR": "/tmp/docling",
+  "DOC_BULK_SIZE": "4",
+  "DOC_ENGINE": "qdrant",
+  "EMBEDDING_BATCH_SIZE": "16",
+  "HF_HOME": "/lab-hf",
+  "HF_HUB_DISABLE_TELEMETRY": "1",
+  "HF_HUB_OFFLINE": "1",
+  "HOME": "/tmp",
+  "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+  "MKL_NUM_THREADS": "2",
+  "NLTK_DATA": "/lab-assets/nltk_data:/lab-assets/ragflow_deps/nltk_data",
+  "OMP_NUM_THREADS": "2",
+  "OPENBLAS_NUM_THREADS": "2",
+  "PYTHONDONTWRITEBYTECODE": "1",
+  "STORAGE_IMPL": "MINIO",
+  "TESSERACT_CMD": "/usr/bin/tesseract",
+  "TE_RUN_MODE": "0",
+  "TMPDIR": "/tmp",
+  "TOKENIZERS_PARALLELISM": "false",
+  "TRANSFORMERS_OFFLINE": "1"
+ },
+ "minio_bucket_provisioned": "ragflow-go",
+ "redis_flush": {
+  "keys_after": 0,
+  "keys_before": 0
+ },
+ "seeded_rows": {
+  "document": [
+   {
+    "artifact_enrichment_version": null,
+    "chunk_num": 0,
+    "content_hash": "",
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617511,
+    "created_by": "108f079994f84930bcc669dcbeb3fd7d",
+    "id": "f366bdc4eda644e9a547d1b1ea8ead03",
+    "kb_id": "3cb43b6640084ca3997727fe716343b3",
+    "location": "t1-figures.pdf",
+    "name": "t1-figures.pdf",
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_vision_rag": false,
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_min_timeout_seconds": 600,
+      "build_subgraph_timeout_per_chunk_seconds": 300,
+      "community_timeout_seconds": 1800,
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "lock_acquire_timeout_seconds": 600,
+      "merge_timeout_seconds": 180,
+      "method": "light",
+      "resolution_timeout_seconds": 1800,
+      "retry_attempts": 2,
+      "retry_backoff_max_seconds": 60.0,
+      "retry_backoff_seconds": 2.0,
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "image_context_size": 32,
+     "layout_recognize": "DeepDOC",
+     "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+     "parent_child": {
+      "children_delimiter": "\n",
+      "use_parent_child": false
+     },
+     "raptor": {
+      "clustering_ratio": 0.5,
+      "clustering_threshold": 0.1,
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+      "random_seed": 0,
+      "use_raptor": true
+     },
+     "table_context_size": 0,
+     "tenant_vision_retrieval_id": null,
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_page_dpi": 144,
+     "vision_retrieval_id": null,
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20
+    },
+    "parser_id": "naive",
+    "pipeline_id": null,
+    "process_begin_at": null,
+    "process_duration": 0.0,
+    "progress": 0.0,
+    "progress_msg": "",
+    "run": "0",
+    "size": 81538,
+    "source_type": "local",
+    "status": "1",
+    "suffix": "pdf",
+    "thumbnail": null,
+    "token_num": 0,
+    "type": "pdf",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617511
+   }
+  ],
+  "file": [
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617515,
+    "created_by": "108f079994f84930bcc669dcbeb3fd7d",
+    "id": "ffffffffffffffffffffffffffff0002",
+    "location": "t1-figures.pdf",
+    "name": "t1-figures.pdf",
+    "parent_id": "ffffffffffffffffffffffffffff0004",
+    "size": 81538,
+    "source_type": "knowledgebase",
+    "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+    "type": "pdf",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617515
+   }
+  ],
+  "file2document": [
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617516,
+    "document_id": "f366bdc4eda644e9a547d1b1ea8ead03",
+    "file_id": "ffffffffffffffffffffffffffff0002",
+    "id": "ffffffffffffffffffffffffffff0003",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617516
+   }
+  ],
+  "knowledgebase": [
+   {
+    "avatar": null,
+    "chunk_num": 0,
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617509,
+    "created_by": "108f079994f84930bcc669dcbeb3fd7d",
+    "description": null,
+    "doc_num": 1,
+    "embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+    "graphrag_task_finish_at": null,
+    "graphrag_task_id": null,
+    "id": "3cb43b6640084ca3997727fe716343b3",
+    "language": "English",
+    "mindmap_task_finish_at": null,
+    "mindmap_task_id": null,
+    "name": "oracle",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_keywords": 0,
+     "auto_questions": 0,
+     "children_delimiter": "",
+     "chunk_token_num": 512,
+     "delimiter": "\n",
+     "enable_vision_rag": false,
+     "graphrag": {
+      "batch_chunk_token_size": 4096,
+      "build_subgraph_min_timeout_seconds": 600,
+      "build_subgraph_timeout_per_chunk_seconds": 300,
+      "community_timeout_seconds": 1800,
+      "entity_types": [
+       "organization",
+       "person",
+       "geo",
+       "event",
+       "category"
+      ],
+      "lock_acquire_timeout_seconds": 600,
+      "merge_timeout_seconds": 180,
+      "method": "light",
+      "resolution_timeout_seconds": 1800,
+      "retry_attempts": 2,
+      "retry_backoff_max_seconds": 60.0,
+      "retry_backoff_seconds": 2.0,
+      "use_graphrag": true
+     },
+     "html4excel": false,
+     "image_context_size": 32,
+     "layout_recognize": "DeepDOC",
+     "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+     "parent_child": {
+      "children_delimiter": "\n",
+      "use_parent_child": false
+     },
+     "raptor": {
+      "clustering_ratio": 0.5,
+      "clustering_threshold": 0.1,
+      "max_cluster": 64,
+      "max_token": 256,
+      "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+      "random_seed": 0,
+      "use_raptor": true
+     },
+     "table_context_size": 0,
+     "tenant_vision_retrieval_id": null,
+     "topn_tags": 3,
+     "vision_answer_expansion": false,
+     "vision_batch_size": 8,
+     "vision_candidate_k": 128,
+     "vision_page_dpi": 144,
+     "vision_retrieval_id": null,
+     "vision_rrf_k": 60,
+     "vision_rrf_weights": "0.25,0.10,0.65",
+     "vision_sparse_mode": "sentence_transformers",
+     "vision_sparse_model_id": "naver/splade-v3-distilbert",
+     "vision_sparse_topk": 24,
+     "vision_topk": 20
+    },
+    "parser_id": "naive",
+    "permission": "me",
+    "pipeline_id": null,
+    "raptor_task_finish_at": null,
+    "raptor_task_id": null,
+    "session_essence_task_finish_at": null,
+    "session_essence_task_id": null,
+    "session_graph_task_finish_at": null,
+    "session_graph_task_id": null,
+    "similarity_threshold": 0.2,
+    "skill_task_finish_at": null,
+    "skill_task_id": null,
+    "status": "1",
+    "structure_graph_task_finish_at": null,
+    "structure_graph_task_id": null,
+    "structure_mindmap_task_finish_at": null,
+    "structure_mindmap_task_id": null,
+    "structure_published": null,
+    "structure_task_finish_at": null,
+    "structure_task_id": null,
+    "tenant_embd_id": "1828e87b5b8a42178c50ef72c48c03f8",
+    "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+    "timeline_task_finish_at": null,
+    "timeline_task_id": null,
+    "token_num": 0,
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617509,
+    "vector_similarity_weight": 0.3,
+    "visual_graph_task_id": null,
+    "wiki_task_finish_at": null,
+    "wiki_task_id": null
+   }
+  ],
+  "tenant": [
+   {
+    "asr_id": "",
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617496,
+    "credit": 512,
+    "embd_id": "",
+    "id": "108f079994f84930bcc669dcbeb3fd7d",
+    "img2txt_id": "t1-vlm@vlm-o1@OpenRouter",
+    "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+    "name": "oracle",
+    "ocr_id": null,
+    "parser_ids": "naive:General",
+    "public_key": null,
+    "rerank_id": "",
+    "status": "1",
+    "tenant_asr_id": null,
+    "tenant_embd_id": null,
+    "tenant_img2txt_id": "73068b42c2ae44feac711ae7650f1032",
+    "tenant_llm_id": "73068b42c2ae44feac711ae7650f1032",
+    "tenant_ocr_id": null,
+    "tenant_rerank_id": null,
+    "tenant_tts_id": null,
+    "tenant_vision_rerank_id": null,
+    "tenant_vision_retrieval_id": null,
+    "tts_id": null,
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617496,
+    "vision_rerank_id": "",
+    "vision_retrieval_id": ""
+   }
+  ],
+  "tenant_model": [
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617502,
+    "extra": "{\"max_tokens\":32768}",
+    "id": "1828e87b5b8a42178c50ef72c48c03f8",
+    "instance_id": "a257aefad3ef4f55acf5f98a3fad538d",
+    "model_name": "jinaai/jina-embeddings-v4",
+    "model_type": 2,
+    "provider_id": "a0cfe008c6a946eb8f05303d367fc028",
+    "status": "active",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617502
+   },
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617507,
+    "extra": "{\"max_tokens\":8192}",
+    "id": "73068b42c2ae44feac711ae7650f1032",
+    "instance_id": "2d304c30f7ce4aceba3e37ceb12d9e8e",
+    "model_name": "t1-vlm",
+    "model_type": 9,
+    "provider_id": "3430e98e72d946828c636f538ef2d712",
+    "status": "active",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617507
+   }
+  ],
+  "tenant_model_instance": [
+   {
+    "api_key": "(empty: no /run/secrets/model-api-key)",
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617501,
+    "extra": "{\"base_url\": \"http://model-egress:18080\", \"region\": \"\"}",
+    "id": "a257aefad3ef4f55acf5f98a3fad538d",
+    "instance_name": "jina-runtime",
+    "provider_id": "a0cfe008c6a946eb8f05303d367fc028",
+    "status": "active",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617501
+   },
+   {
+    "api_key": "REDACTED(stub placeholder lab-chat-stub-no-key)",
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617505,
+    "extra": "{\"base_url\": \"http://chat-stub:18090/v1\", \"region\": \"\"}",
+    "id": "2d304c30f7ce4aceba3e37ceb12d9e8e",
+    "instance_name": "vlm-o1",
+    "provider_id": "3430e98e72d946828c636f538ef2d712",
+    "status": "active",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617505
+   }
+  ],
+  "tenant_model_provider": [
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617499,
+    "id": "a0cfe008c6a946eb8f05303d367fc028",
+    "provider_name": "HuggingFace",
+    "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617499
+   },
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617504,
+    "id": "3430e98e72d946828c636f538ef2d712",
+    "provider_name": "OpenRouter",
+    "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617504
+   }
+  ],
+  "user": [
+   {
+    "access_token": null,
+    "avatar": null,
+    "color_schema": "Bright",
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617492,
+    "email": "108f079994f84930bcc669dcbeb3fd7d@oracle.invalid",
+    "id": "108f079994f84930bcc669dcbeb3fd7d",
+    "is_active": "1",
+    "is_anonymous": "0",
+    "is_authenticated": "1",
+    "is_superuser": false,
+    "language": "English",
+    "last_login_time": null,
+    "login_channel": null,
+    "nickname": "oracle",
+    "password": null,
+    "status": "1",
+    "timezone": "UTC+8\tAsia/Shanghai",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617492
+   }
+  ],
+  "user_tenant": [
+   {
+    "create_date": "2026-12-02T21:56:57",
+    "create_time": 1796248617497,
+    "id": "ffffffffffffffffffffffffffff0001",
+    "invited_by": "108f079994f84930bcc669dcbeb3fd7d",
+    "role": "owner",
+    "status": "1",
+    "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+    "update_date": "2026-12-02T21:56:57",
+    "update_time": 1796248617498,
+    "user_id": "108f079994f84930bcc669dcbeb3fd7d"
+   }
+  ]
+ },
+ "settings": {
+  "DOC_BULK_SIZE": 4,
+  "DOC_ENGINE": "qdrant",
+  "DOC_ENGINE_QDRANT": true,
+  "EMBEDDING_BATCH_SIZE": 16,
+  "MINIO": {
+   "bucket": "ragflow-go",
+   "host": "oracle-minio:9000",
+   "prefix_path": "",
+   "secure": false,
+   "verify": true
+  },
+  "PARALLEL_DEVICES": 0,
+  "QDRANT": {
+   "host": "oracle-qdrant",
+   "http_port": 6333,
+   "sparse_model": "token",
+   "sparse_vocab_size": 4294967296,
+   "text_index_tokenizer": "multilingual",
+   "timeout": 60
+  },
+  "STORAGE_IMPL_TYPE": "MINIO"
+ },
+ "spec": {
+  "chat_base_url": "http://chat-stub:18090/v1",
+  "chat_stub": {
+   "run": "t1-o1e-oracle",
+   "spec": {
+    "default": null,
+    "mode": "script",
+    "replies": [
+     {
+      "contains": "ALPHAMARK",
+      "text": "DESC-ALPHA"
+     },
+     {
+      "contains": "BETAMARK",
+      "text": "DESC-BETA"
+     }
+    ]
+   },
+   "url": "http://chat-stub:18090"
+  },
+  "doc_id": "f366bdc4eda644e9a547d1b1ea8ead03",
+  "doc_name": "t1-figures.pdf",
+  "doc_parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": false,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": true
+   },
+   "html4excel": false,
+   "image_context_size": 32,
+   "layout_recognize": "DeepDOC",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": true
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": null,
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "f2d_id": "ffffffffffffffffffffffffffff0003",
+  "file_id": "ffffffffffffffffffffffffffff0002",
+  "from_page": 0,
+  "generation": "0a5bf77d7055477d94b114d842ed16e8",
+  "ingestion_task_id": "51bc4cf8ceb347f1a5ed5bf794f00127",
+  "instance_name": "jina-runtime",
+  "kb_embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+  "kb_folder_id": "ffffffffffffffffffffffffffff0004",
+  "kb_id": "3cb43b6640084ca3997727fe716343b3",
+  "kb_name": "oracle",
+  "kb_parser_config": {
+   "auto_keywords": 0,
+   "auto_questions": 0,
+   "children_delimiter": "",
+   "chunk_token_num": 512,
+   "delimiter": "\n",
+   "enable_vision_rag": false,
+   "graphrag": {
+    "batch_chunk_token_size": 4096,
+    "build_subgraph_min_timeout_seconds": 600,
+    "build_subgraph_timeout_per_chunk_seconds": 300,
+    "community_timeout_seconds": 1800,
+    "entity_types": [
+     "organization",
+     "person",
+     "geo",
+     "event",
+     "category"
+    ],
+    "lock_acquire_timeout_seconds": 600,
+    "merge_timeout_seconds": 180,
+    "method": "light",
+    "resolution_timeout_seconds": 1800,
+    "retry_attempts": 2,
+    "retry_backoff_max_seconds": 60.0,
+    "retry_backoff_seconds": 2.0,
+    "use_graphrag": true
+   },
+   "html4excel": false,
+   "image_context_size": 32,
+   "layout_recognize": "DeepDOC",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "parent_child": {
+    "children_delimiter": "\n",
+    "use_parent_child": false
+   },
+   "raptor": {
+    "clustering_ratio": 0.5,
+    "clustering_threshold": 0.1,
+    "max_cluster": 64,
+    "max_token": 256,
+    "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+    "random_seed": 0,
+    "use_raptor": true
+   },
+   "table_context_size": 0,
+   "tenant_vision_retrieval_id": null,
+   "topn_tags": 3,
+   "vision_answer_expansion": false,
+   "vision_batch_size": 8,
+   "vision_candidate_k": 128,
+   "vision_page_dpi": 144,
+   "vision_retrieval_id": null,
+   "vision_rrf_k": 60,
+   "vision_rrf_weights": "0.25,0.10,0.65",
+   "vision_sparse_mode": "sentence_transformers",
+   "vision_sparse_model_id": "naver/splade-v3-distilbert",
+   "vision_sparse_topk": 24,
+   "vision_topk": 20
+  },
+  "language": "English",
+  "location": "t1-figures.pdf",
+  "model_base_url": "http://model-egress:18080",
+  "models_json": "/oracle-in/models.json",
+  "ordinal": 0,
+  "parser_id": "naive",
+  "pdf": "/oracle-in/source.pdf",
+  "task_id": "5e853a2465227d0058f3c74411ba9ae3",
+  "tenant": {
+   "asr_id": "",
+   "embd_id": "",
+   "img2txt_id": "t1-vlm@vlm-o1@OpenRouter",
+   "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+   "rerank_id": "",
+   "tenant_img2txt_id": "73068b42c2ae44feac711ae7650f1032",
+   "tenant_llm_id": "73068b42c2ae44feac711ae7650f1032",
+   "vision_rerank_id": "",
+   "vision_retrieval_id": ""
+  },
+  "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+  "to_page": 2,
+  "user_id": "108f079994f84930bcc669dcbeb3fd7d",
+  "user_tenant_id": "ffffffffffffffffffffffffffff0001"
+ },
+ "task_rows": [
+  {
+   "begin_at": "2026-12-02 21:56:57",
+   "digest": "cbb727292c78ee56",
+   "doc_id": "f366bdc4eda644e9a547d1b1ea8ead03",
+   "from_page": 0,
+   "id": "5e853a2465227d0058f3c74411ba9ae3",
+   "priority": 0,
+   "progress": 0.0,
+   "to_page": 2
+  }
+ ],
+ "threads": {
+  "MKL_NUM_THREADS": "2",
+  "OMP_NUM_THREADS": "2",
+  "OPENBLAS_NUM_THREADS": "2",
+  "torch": 2
+ },
+ "vendor_manifest": {
+  "verified": true
+ }
+}
