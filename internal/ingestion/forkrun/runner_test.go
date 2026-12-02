@@ -297,6 +297,28 @@ type fakeModels struct {
 	embedAsked   int
 	vlmErr       error
 	vlmAsked     []string
+	imageErr     error
+	image        *visioncanonical.ChatModelConfig
+	imageAsked   []string
+}
+
+// ImageDefaultConfig records each ask as tenant|id|name and answers imageErr, image, or
+// an OpenRouter model whose ref is the name.
+func (m *fakeModels) ImageDefaultConfig(_ context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error) {
+	id := ""
+	if tenantModelID != nil {
+		id = *tenantModelID
+	}
+	m.imageAsked = append(m.imageAsked, tenantID+"|"+id+"|"+name)
+	if m.imageErr != nil {
+		return visioncanonical.ChatModelConfig{}, m.imageErr
+	}
+	if m.image != nil {
+		return *m.image, nil
+	}
+	runtime := "image-model"
+	return visioncanonical.ChatModelConfig{Ref: name, LLMFactory: "OpenRouter", LLMName: "image-model", ModelType: visioncanonical.ImageModelType,
+		APIBase: "https://image.cloud.example/v1", MaxTokens: 8192, RuntimeModelName: &runtime}, nil
 }
 
 func (m *fakeModels) Image2TextConfig(_ context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {

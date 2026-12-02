@@ -163,6 +163,12 @@ type Models interface {
 	// get_model_config_by_id(tenant, IMAGE2TEXT, id)) without a credential;
 	// the chat mode is applied by the caller.
 	Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error)
+	// ImageDefaultConfig resolves the tenant's image default (tenant_img2txt_id,
+	// img2txt_id) the way the fork's figure description asks for its VISION model
+	// (ChatModelResolver.ImageDefaultConfig), without a credential; the chat mode is
+	// applied by the caller. ErrImageModelUnresolvable marks a default the fork
+	// raises on.
+	ImageDefaultConfig(ctx context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error)
 }
 
 // Progress receives run progress; nil drops it.

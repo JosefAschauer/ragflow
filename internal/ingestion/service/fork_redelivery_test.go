@@ -135,6 +135,10 @@ func (redeliveryModels) Image2TextConfig(_ context.Context, _, id string) (visio
 		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil
 }
 
+func (redeliveryModels) ImageDefaultConfig(context.Context, string, *string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the redelivery fixture has no image model")
+}
+
 func (redeliveryModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, LLMFactory: "OpenAI-API-Compatible", LLMName: "chat-model", ModelType: visioncanonical.ChatModelType,
 		APIBase: "https://api.cloud.example/v1", MaxTokens: 16384}, nil
