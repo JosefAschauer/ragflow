@@ -21,9 +21,24 @@ both APPROVE WITH CHANGES, and both were applied; review cap reached. Implemente
     TaskHandler (points, vectors and the stub request multiset).
   - O4 (provider 500): fails in 70 s, with no hang.
   - Reply-swap bite checks fail as they should.
+- **Rerun after the deploy, on the deployed tree:**
+  - lab-image sidecar suite 43/44 modules OK (`test_q1e_window` needs docker);
+  - `TestAdmitPoolThroughTheRealWorker` PASS against the live sidecar;
+  - every tagged test in the four T1 packages compiles;
+  - A1 checked (lab `tenant_llm` has 0 rows).
 - **Not verified:**
   - MinIO object bytes: the lab MinIO credential read was refused by the permission classifier.
   - `OpenRouterCV` cloud behaviour: only stub mode was exercised.
+  - That each description is keyed to the right figure: the oracle compares as multisets.
+  - `c596fb10c` had no reviewer after it (cap reached). It moved the endpoint rule into `visioncanonical`, now used
+    by route, and raised `enrichmentRulesVersion` 2→3.
+  - The expected one-off re-run of the 31 failed `artifact_enrichment` rows has not been observed (last update
+    2026-11-18).
+  - One API 500 is unattributed: the oracle's `chunks` call at 21:41:23, "no handler error attached", on a
+    throwaway dataset that is now deleted. See `deploy_t1/README.md`.
+- **Known, pre-existing:**
+  - `TestALargeRunsChildrenAreAdmittedPerChild` is flaky, about 1 in 20.
+  - Joined-tenant image defaults are unresolvable in the lab (`T1_DESIGN.md` 194-196).
 - **Operator decisions** (ENUMERATION.md): D4 fails by name; Q10 became RC-388; Phase 8 re-describes the figures
   (confirm the cost before the run); T3 is its own unit after T2.
 - **Register:**

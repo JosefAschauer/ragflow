@@ -6160,14 +6160,19 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Observed (fixture `oracle_t1/t1-figures.pdf`, a figure on page 1 and one on page 2): the page-2 figure's point
     has `position_int` `[[1, 104, 522, 1768, 2004], [2, 72, 379, 458, 469]]`. Its first box carries page index 1
     with page 2's cumulative y. Its description prompt therefore takes page 1's text as context, and the beta chart
-    is described with the alpha section's text. The fork oracle and the lab produce byte-equal points
-    (`oracle_t1/o1e/{oracle,lab}/text_points.json`, compared with `oracle_compare.py`).
-  - Second observation, same runs: one page with two charts kept only one figure, twice. A tall page kept both figures
-    but gave them no context.
-  - Effect: in production, figure descriptions on multi-page PDFs can be grounded on the wrong page's text, and
-    figures can be dropped or duplicated. Across the 7,771 active `figure_description` documents, the reach is not
-    counted.
-  - Production status: open, candidate (prod session informed). Lab: class C, at parity with the fork (T1 lifted
+    is described with the alpha section's text. The fork oracle and the lab produce the same `position_int` and
+    payloads (`oracle_t1/o1e/{oracle,lab}/text_points.json`, compared with `oracle_compare.py`; the lead printed
+    both sides).
+  - Second observation, lab runs only and not compared with the fork (`oracle_t1/README.md` finding 2):
+    - On a letter page with both charts (`fitness/o1b`, `o1d`), DeepDOC's layout step returned only the second
+      chart, with the first chart's caption attached.
+    - On a tall page (`o1c`), both charts were detected but their prompts carried no context.
+    - The fork runs the same vendored code, but this is INFERRED, not observed on the fork.
+  - Effect: on multi-page PDFs, figure descriptions can be grounded on the wrong page's text. That applies to
+    production too, because the fork oracle shows it. The dropped chart is lab-observed only. Across the 7,771
+    active `figure_description` documents, the reach is not counted.
+  - Production status: open, candidate. Received by the prod session on 2026-12-02; the decision to fix is pending
+    with the operator. Lab: class C, at parity with the fork (T1 lifted
     `figure_description` on exactly this behaviour). Trigger: the Phase 8 re-ingest is scheduled (it re-describes the
     figures, a paid run, so fix first if the fix is cheap), or the prod session fixes it.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;

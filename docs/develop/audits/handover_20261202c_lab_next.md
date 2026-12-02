@@ -36,6 +36,13 @@ Supersedes `handover_20261202b_lab_next.md`.
   - All new entries are class C.
 - **Worktree:** `/home/jo/rf/ragflow_go-p-parsers` (branch `p-parsers/t1`, fully merged) stays for T2.
 
+- **Open from T1** (`deploy_t1/README.md`):
+  - The API 500 at 21:41:23 is unattributed. It came from the oracle's `chunks` call, "no handler error attached".
+    Replay it on a fresh throwaway document; register it if it reproduces.
+  - The one-off re-run of the 31 failed `artifact_enrichment` rows is not observed. Check what triggers it.
+  - Per-figure keying is not verified: the oracle compares as multisets.
+  - `TestALargeRunsChildrenAreAdmittedPerChild` is flaky, about 1 in 20 (pre-existing).
+
 ## Next (lab)
 1. **T2:** a chat model in parse mode for keywords, questions and metadata, narrowing `llm_extras`.
    - Scope: ENUMERATION.md "Proposed units" T2.
@@ -58,6 +65,10 @@ Supersedes `handover_20261202b_lab_next.md`.
   Qdrant collection). Deleting it needs the admin login.
 - **Phase 8 cost confirmation**, before the paid re-describe run.
 - **RC-389:** the prod session decides whether to fix it before Phase 8.
+- **`c596fb10c` had no reviewer after it** (the review cap was reached). It moved the endpoint rule into
+  `visioncanonical`, now used by route, and raised `enrichmentRulesVersion` 2→3. Accept it as recorded, or authorise
+  one more sol pass.
+- **"Phase 8: I assume yes"** was read as "re-describe the figures". Correct this if you meant something else.
 
 ## Waiting on others
 - The prod session: the RC-369 design (D-A), with RC-384 folded in.

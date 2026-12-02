@@ -40,7 +40,46 @@ Unit: T1, the image-model slot in canonical parse mode. It lifts `figure_descrip
 ## Expected one-off effects
 - Failed artifact-enrichment rows re-run once: the enrichment code identity changed, and `enrichmentRulesVersion`
   moved from 2 to 3.
+  - **Not observed** as of about 22:15Z. The 31 `artifact_enrichment` rows at progress -1 were last updated on
+    2026-11-18, and 32 rows sit at 1. Whether the re-run waits for a trigger, such as a document event or the
+    sweep, was not checked.
 
-## Not yet verified
-- **The figure path at runtime** (U8 oracle O1-O4): this needs a throwaway lab tenant with an image default and the
-  chat stub. It is the next step. The smoke above shows only that existing retrieval is unaffected.
+## After the deploy, on the deployed tree (`dfcc35d0d`; same `internal/` and `vision_sidecar/` as the merge)
+- **U8 oracle:** done, see `../oracle_t1/`. O1-O3 are EQUAL with the fork, and O4 fails in 70 s with no hang.
+- **Lab-image sidecar suite** (the README loop, one module per process, main checkout): 43/44 modules OK, 1,630
+  tests.
+  - `test_q1e_window` fails 19 tests because the image has no `docker` binary ("timeout: failed to run command
+    'docker': Permission denied"). This is the known exception.
+- **Integration test `TestAdmitPoolThroughTheRealWorker`:** compiled from the main checkout with tags
+  `cgo,static,integration` and run in `ragflow-go-lab-app:local` against the live `/sidecar`. PASS in 63.9 s.
+  - The implementer's earlier PASS (`T1_PINS.md` 9.6) predates the review fix rounds.
+  - In the same binary, `TestFigureVerdictCasesAdmit` and `TestRequestAdmitsFolderSegmentName` fail there only
+    because they open `../../vision_sidecar/testdata/*.json` by relative path. They pass in the unit tier.
+- **Tagged compiles:** every `integration`, `manual` and `e2e` test in `visioncanonical`, `forkrun`,
+  `ingestion/service` and `forkquery/route` compiles (`-run XXX_none`, all four ok).
+- **Assumption A1** (`T1_DESIGN.md` 198): checked. Lab `tenant_llm` has 0 rows.
+- **Log rescan, 21:29Z to about 22:15Z:**
+  - Ingestor: 2 errors, both deliberate oracle failures. One is O4's injected provider 500 (22:13:52). The other is
+    the stub's "fixture miss" on the tall-page fitness run (21:45:39).
+  - Admin: 0 errors.
+  - API: 1 error that is **not attributed**. At 21:41:23 a
+    `GET /api/v1/datasets/e2404b5a…/documents/412f485b…/chunks` returned 500, 156 bytes in 2 ms, with "no
+    handler error attached". It is the oracle's `t1_lab.py chunks` call on a throwaway fitness dataset
+    (`oracle_t1/fitness/o1-escaped-delimiter-compare.json`), made right after its login. That dataset is
+    deleted, so it cannot be reproduced from the log. A 500 without a handler error is itself an observability gap.
+    Next step: replay `chunks` on a fresh throwaway document.
+
+## Not verified
+- MinIO object bytes (the crops): the lab MinIO credential read was refused.
+- That each description lands on the right figure. The oracle compares the fork and the lab as multisets, so a
+  description on the wrong figure that matches the fork's own mismatch passes (see RC-389).
+- `OpenRouterCV` cloud behaviour: only stub mode was exercised.
+- `c596fb10c`, the last fix round, had no reviewer after it because the cap was reached. It moved the endpoint rule
+  into `visioncanonical`, so route now uses it too, and raised `enrichmentRulesVersion` from 2 to 3. It is covered by
+  the tests above and the oracle.
+
+## Known, pre-existing
+- `TestALargeRunsChildrenAreAdmittedPerChild` is flaky, about 1 run in 20. This was seen before T1 and is not
+  attributed to it.
+- Joined-tenant gap (`T1_DESIGN.md` 194-196): the fork also accepts an image default from a joined tenant's provider.
+  The lab does not, and treats that default as unresolvable.
