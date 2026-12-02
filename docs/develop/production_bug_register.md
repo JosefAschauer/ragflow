@@ -46,7 +46,7 @@ does not change any production status.
 
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
-(C, 2026-12-02). RC-103
+and RC-382 (both C, 2026-12-02). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6188,6 +6188,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     the request body.
   - Production status: n/a (the fork strips the suffix). Lab: open, candidate. Class **C**: trigger a lab or go-live
     chat that a Go path serves with a `___`-suffixed model.
+- **RC-382 (lab Go, pre-existing, Low, candidate: some Go readers lose an instance's `base_url` when its `extra` holds a
+  non-string value; found 2026-12-02 by the P-XLANG U3 amendment sol r2 review):**
+  - Where: readers decode `tenant_model_instance.extra` into `map[string]string`:
+    - `internal/agent/component/llm_credentials.go:160`, which ignores the error;
+    - `internal/ingestion/component/dispatch_model.go:288`, which discards the error;
+    - `internal/service/model_service.go:373`.
+  - Bug: `json.Unmarshal` into `map[string]string` fails as a whole when any value is a number, bool or object, so
+    `base_url` and `region` read empty and the call goes to the driver's default URL or fails. Other readers decode
+    into `map[string]any` and read `base_url` correctly, so the same instance resolves differently by path.
+  - Reach: lab none known. The rows U3-D copies hold string values only (`p_xlang_20261201/queries/xl_q8.out`).
+  - Fix direction: one shared decoder into `map[string]any` with a string read of `base_url` and `region`, with a pin
+    on an `extra` that mixes types.
+  - Production status: n/a (Go only). Lab: open, candidate. Class **C**: trigger an instance whose `extra` holds a
+    non-string value.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

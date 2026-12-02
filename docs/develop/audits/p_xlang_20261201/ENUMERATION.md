@@ -326,6 +326,12 @@ Its prod instances behind the four destinations are:
   has no `extra_hosts` mapping raises a resolver error, so no answer worker starts and every fork chat is down.
   - The conf entries and the api's `extra_hosts` lines ship in the same api recreate.
   - Every rollback removes a destination's conf entry and its `extra_hosts` line together, in one api recreate.
+  - **Readiness check after every U3 api recreate (amendment r2):** the probes are TCP and TLS only and would not show a
+    mismatch between mapping and conf. After the recreate:
+    - the api log shows `canonical-answer: ready` for the answer workers (`canonical_answer.py:1052`);
+    - one P4 stub turn on the throwaway chat `p-xlang-e2e-stub-throwaway` succeeds (`e2e/e2e_xlang.py`; stub model,
+      no paid call).
+    - Either check failing is the U3-N failure state.
 - **Reach note:**
   - `extra_hosts` and the networks cover the whole api container, and admin through the shared namespace. Once the
     keys exist, upstream Go paths can also call these hosts.
@@ -335,12 +341,13 @@ Its prod instances behind the four destinations are:
   (`go_lab_rebase_prompt.md:668-669`) gets one stated exception: the three LiteLLM instances take
   `http://litellm-gateway:4000/v1`, because production's `base_url` is an IP literal that `extra_hosts` cannot remap.
 - **Probes** (the extended `l14_probes.sh`, place 6). Every probe runs inside a named container:
-  `ragflow-go-app-api-1` (the api, and admin through the shared namespace) or the ingestor container, never on the host
-  (amendment r1 R5).
-  - **Named port set (amendment r1 R3).** "Every other port" cannot be probed: one argv entry per target would be about
-    262k arguments. `golabegress` listens on one port only (`tools/golabegress/main.go:25-40`). On each forwarder IP the
-    script blocks the set 22, 80, 443, 3306, 4000, 6333, 6379, 8000, 8080, 9000, 9380 and 18080, minus the forwarder's
-    own listen port. That set is the union of the ports the probe script and the lab topology already use.
+  `ragflow-go-app-api-1` (the api, and admin through the shared namespace) or `ragflow-go-app-ingestor-1`, never on
+  the host (amendment r1 R5, r2).
+  - **Named port set (amendment r1 R3, r2).** "Every other port" cannot be probed: one argv entry per target would be
+    about 262k arguments. `golabegress` listens on one port only (`tools/golabegress/main.go:25-40`). On each forwarder
+    IP the script blocks the set 22, 53, 80, 443, 3306, 4000, 6333, 6379, 8000, 8001, 8080, 9000, 9380 and 18080, minus
+    the forwarder's own listen port. That set is the union of the ports the probe script and the lab topology already
+    use.
   - **From the api:**
     - expect `api.x.ai:443`, `router.huggingface.co:443`, `dashscope-intl.aliyuncs.com:443` and `litellm-gateway:4000`;
     - block the three https hosts on `:80`;
@@ -360,13 +367,26 @@ Its prod instances behind the four destinations are:
       sending no request body;
     - LiteLLM: an HTTP `GET /health/liveliness` to `litellm-gateway:4000` that answers 200. It sends no key and makes no
       model call.
-  - All of these run before the change (the expect lines and the gating checks fail) and after it (all pass).
+  - **Two discovery modes (amendment r2).** The uplink networks and the forwarders do not exist before the change.
+    - `--before`: uplink discovery is skipped, and the script logs that it skipped it. The `getent` and gateway
+      discovery still run. Only the expect lines and the gating checks must fail; every block line must pass.
+    - The default mode, after the change: the four uplink-side addresses, a non-empty `getent ahostsv4` result for each
+      https host, and the LAN gateway are all required. Any of them empty or failing ends the run with
+      `result=FAIL (discovery)`, as the existing discovery steps do (`l14_probes.sh:12-20`). A block line is never
+      dropped because its address is missing.
+  - The `--before` run comes before the change (the expect lines and the gating checks fail). The default run comes
+    after it (all pass).
 - **Failure state and rollback:** as for U3 above, per forwarder. A failed LiteLLM probe rolls back only the LiteLLM
   forwarder, its mapping and its allow-list entry, together (R2).
-  - **Data with a network rollback (amendment r1 R7).** If a destination's network part is rolled back after U3-D, its
-    copied instance rows and their model rows are deleted in the same step: one lab transaction that deletes by the
-    copied ids. A row left active would point at an unreachable destination, and the answer path would fail closed on
-    it (`canonical_answer.py:221`). The lab returns to its state before U3 for that destination.
+  - **Data with a network rollback (amendment r1 R7, r2).** If a destination's network part is rolled back after U3-D,
+    its data goes in the same step. A row left active would point at an unreachable destination, and the answer path
+    would fail closed on it (`canonical_answer.py:221`).
+    - First, the rollback lists every lab dialog, KB and canvas that refers to that destination's models, and reports
+      them. An operator may have repointed a chat at them since the copy.
+    - Then one lab transaction deletes the `tenant_model` rows by the copied instances' `instance_id`, which also
+      catches models added later through the Go model service, and then the copied instance rows by id. The copied ids
+      are recorded in `queries/xl_q8.out`.
+    - The lab returns to its state before U3 for that destination, except for the dialogs the report lists.
 
 #### U3-D: the data part (place 5)
 
@@ -386,14 +406,18 @@ Its prod instances behind the four destinations are:
   - the JSON file is deleted afterwards.
   - Key material is never printed, logged or committed. The audit records key lengths only.
 - **Failure state:** an insert error or a count mismatch rolls the transaction back. The backup restores both tables.
-- **Writers reached:** none. U3-D is the only writer of these rows, and the lab tenant has no `tenant_llm` rows.
+- **Writers reached (amendment r2):** there is no automatic writer, and the lab tenant has no `tenant_llm` rows. Once the
+  rows exist, the Go model service API writes them: `AddModel` (`model_service.go:3099`), and the instance update,
+  which adds models and updates them (`model_service.go:2488-2495`).
 - **Readers reached (amendment r1 R8).** Each reads the instance's `extra.base_url`, so the LiteLLM rewrite holds for all
   of them:
   - Go agent credentials: `internal/agent/component/llm_credentials.go:155-163` and `:316-329`;
   - Go fork query models: `internal/forkquery/route/models.go:154`;
   - Go ingestion fork run: `internal/ingestion/forkrun/chatmodel.go:280` and `visionmodel.go:110`;
   - Go ingestion dispatch: `internal/ingestion/component/dispatch_model.go:290` and `:355`;
-  - Go model service: `internal/service/model_service.go:393`, `:1213` and `:1804`;
+  - Go model service: `internal/service/model_service.go:393`, `:1213`, `:1311` (`CheckConnection` on a saved
+    instance) and `:1804`;
+  - Go `ModelFactory`: `internal/service/model_factory.go:891`, reached from KB-less chat (`chat_pipeline.go:1564`);
   - the sidecar `TenantLLMService` and the answer workers.
 - No lab dialog, KB, `user_tenant` or canvas row refers to the copied ids or names (sol r1, verified). No lab dialog is
   changed:
