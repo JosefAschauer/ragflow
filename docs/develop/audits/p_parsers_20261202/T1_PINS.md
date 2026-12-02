@@ -61,70 +61,120 @@ compiling mutants; the results above are from the reruns.
 
 | Pin | Green | Mutant failed | Evidence |
 |---|---|---|---|
-| A1 | TODO | TODO | |
-| A2 | TODO | TODO | |
-| A3 | TODO | TODO | |
-| A4 | TODO | TODO | |
-| A5 | TODO | TODO | |
-| A6 | TODO | TODO | |
-| A7 | TODO | TODO | |
-| A8 | TODO | TODO | |
-| A9 | TODO | TODO | |
-| A10 | TODO | TODO | |
-| G1 | TODO | TODO | |
-| A11 | TODO | TODO | |
-| G2 | TODO | TODO | |
-| G3 | TODO | TODO | |
+Pins in `figure_test.go` (A1 to A11, G1) and `internal/visioncanonical/validate_test.go` (G2, G3). The "before the
+purge" pins use `priorStore()` (a prior ledger row) and `orderedPurger`.
+
+| Pin | Green | Mutant failed | Evidence |
+|---|---|---|---|
+| A1 | yes | yes | `TestFigureVerdictFalseSendsNoModel`. Mutant (resolve whenever the default is set): `image resolver asked [trial-tenant\|\|vlm-x@default@OpenRouter]` |
+| A2 | yes | yes | `TestFigureResolvedStubSlot`. Mutant (skip `ChatEndpoint`): the request fails `ValidateRequest` (no mode), run error |
+| A3 | yes | yes | `TestFigureUnresolvableDefaultParsesWithoutDescriptions` (null/true on both ranges, the step note). Mutant (unresolvable is a refusal): run error |
+| A4 | yes | yes | `TestFigureRefusalsComeBeforeThePurge/A4` (run, then `AdmitDocuments` gets the same reason). Mutant (`admitModels` after the purge): `order = [purge]` |
+| A5 | yes | yes | same test, `/A5`. Mutant (drop the empty-name check): the run reaches the sidecar, `order = [purge ledger]` |
+| A6 | yes | yes | `TestFigureCloudModeNeedsTheImageKeyBeforeThePurge` (missing, empty). Mutant a6a (key check after the purge): fails on `order`; mutant a6b (read the chat key file): `err = <nil>` |
+| A7 | yes | yes | `TestFigureSameProviderTwoSlots` (two slots, own refs; either key missing stops the run). Mutant (reuse the chat slot): the image slot has model_type chat, the request is refused |
+| A8 | yes | yes | `TestFigureOtherProviderNeedsOnlyTheImageKey`. Mutant (require the chat key too): `chat key file ... not readable` |
+| A9 | yes | yes | `TestFigureRebuiltRequestCarriesTheSlot` (resolved, unresolvable). Mutant (slot set outside `build`): the rebuilt request has `Config:<nil>` |
+| A10 | yes | yes | `TestFigureOtherAdmitModelsCallersNeverResolveTheImage`. Mutants (`figures: true` in `PrepareEnrich`, in `VisualGraphInput`): both fail |
+| G1 | yes | yes | `TestGoParseRequestImageGolden` (byte-equal, each passes `ValidateRequest`). Mutant (json key renamed in `Request`): fails |
+| A11 | yes | yes | `TestFigureRefusalsComeBeforeThePurge/A11` (run error before the purge; the admission's refusal reason carries the read error's text). Mutant (read error mapped to unresolvable): `err = <nil>, order = [purge ledger]`. The first A11 run bit through a nil canonical result (panic); the fixture now has a result and the rerun fails on the assertion |
+| G2 | yes | yes | `TestRequestImageSlot`. Mutant g2a (exclusivity dropped): `config beside unresolvable: err = <nil>`; g2b (model_type check dropped): `model_type chat/image2text: err = <nil>` |
+| G3 | yes | yes | same test. Mutant g3a (flag literal check dropped): `flag null: err = <nil>`; g3b (raw key and integer checks dropped): `required key missing` (max_tokens) and `max_tokens null` pass |
 
 ## 9.4 Sidecar slot and guard (U3), test_canonical.py
 
 | Pin | Green | Mutant failed | Evidence |
 |---|---|---|---|
-| S1 | TODO | TODO | |
-| S2 | TODO | TODO | |
-| S3 | TODO | TODO | |
-| S4 | TODO | TODO | |
-| S5 | TODO | TODO | |
-| S6 | TODO | TODO | |
-| S7 | TODO | TODO | |
-| S8 | TODO | TODO | |
-| S9 | TODO | TODO | |
-| S10 | TODO | TODO | |
-| S11 | TODO | TODO | |
-| S12 | TODO | TODO | |
-| S13 | TODO | TODO | |
+Class `ImageSlotTests` (host and lab). Mutants run in the lab with the mutated `canonical_index.py` overlaid.
+
+| Pin | Green | Mutant failed | Evidence |
+|---|---|---|---|
+| S1 | yes | yes | `test_go_requests` over `go_parse_request_image.json` (resolved, unresolvable, none). Mutant (key renamed in `read_request`): error |
+| S2 | yes | yes | `test_a_figure_document_carries_a_decision`. Mutant (drop the guard): S2, S3, S13 fail |
+| S3 | yes | yes | `test_no_other_document_carries_a_model` (EPUB, Docling, no default). Mutant (predicate from the slot): S2, S3, S13 fail |
+| S4 | yes | yes | `test_config_and_flag_exclude_each_other`. Mutant (drop exclusivity): fails |
+| S5 | yes | yes | `test_ref_is_the_tasks_default`. Mutant (drop the comparison): fails |
+| S6 | yes | yes | `test_model_type_is_vision` (image2text, chat). Mutant (accept chat types): both fail |
+| S7 | yes | yes | `test_no_credential_payload_or_id`. Mutant (drop `id` from the refused names): `key='id'` fails |
+| S8 | yes | yes | `test_endpoint` (empty base; ftp, file, no scheme). Mutant (accept an empty base): fails |
+| S9 | yes | yes | `test_cloud_mode_needs_its_key_before_any_work` (missing, blank file). Mutant (no key read in the reader): both fail |
+| S10 | yes | yes | `test_stub_mode_never_opens_the_key`. Mutant (read the file in stub mode): fails |
+| S11 | yes | yes | `test_each_key_from_its_own_file` (paths, `CANONICAL_READS`, two files). Mutant (image key read from the chat file): fails |
+| S12 | yes | yes | `test_a_task_with_a_tenant_img2txt_id_is_refused`. Mutant (drop the refusal): fails |
+| S13 | yes | yes | `test_the_flag_only_on_a_figure_document` (EPUB, no default). Mutant (test only the config against the predicate): fails |
 
 ## 9.5 Adapters and layers (U3, U4, U6), lab, test_canonical_figure.py unless noted
 
 | Pin | Green | Mutant failed | Evidence |
 |---|---|---|---|
-| E1 | TODO | TODO | |
-| E2 | TODO | TODO | |
-| E3 | TODO | TODO | |
-| F0 | TODO | TODO | |
-| F1 | TODO | TODO | |
-| L1a | TODO | TODO | |
-| L1b | TODO | TODO | |
-| L1c | TODO | TODO | |
-| L2-hang (before the wrapper: must hang) | TODO | n/a | |
-| L2-hang | TODO | TODO | |
-| L3 | TODO | none by design | |
-| L4-hang (before the wrapper: must hang) | TODO | n/a | |
-| L4-hang | TODO | TODO | |
-| L-cancel | TODO | TODO | |
-| L5 (host, test_canonical.py) | TODO | TODO | |
-| L6 (host, test_canonical.py) | TODO | TODO | |
-| L7 (host, test_canonical.py) | TODO | TODO | |
-| DF1 | TODO | TODO | |
+| E1 | yes | yes | `AdapterTests.test_lookups`: the exact triple and its legacy type name are answered (key placeholder, model_type vision, no ref or mode); another tenant, type, name and a layout label equal the original's outcome (`unsupported_model_lookup`, `side_effect_denied`, ...). Mutant (answer any reference): "another name" and "a layout label" fail. A first mutant that removed the whole guard also removed the closure's `original`, so the harness failed before the assertion; it was replaced by this one |
+| E2 | yes | yes | `test_endpoint`: the slot's port connects, another port is `SideEffectDenied:side_effect_denied`. Mutant (`image_endpoint` returns None, nothing admitted): `'no endpoint' != 'connected'`. The deny side is the pre-existing audit hook; T1's own code is the admission of the slot's endpoint |
+| E3 | yes | yes | `test_model_construction_and_one_call`: `OpenAI_APICV` built, one call returns the server's text. Mutant (skip `install_model_construction`): construction fails (ORM denied) |
+| F0 | yes | yes | `FigureParseTests.test_f0_no_figures_no_lookup`: no request, no call of the adapter, chunks equal to a parse without a slot. Mutant (resolve eagerly at install): one lookup recorded |
+| F1 | yes | yes | `test_f1_each_description_on_its_own_figure`: 2 requests, DESC-ALPHA only on figure alpha, DESC-BETA only on beta. Mutant (`image_lookup` raises `LookupError` for a resolved slot): `0 != 2` requests |
+| L1a | yes | yes | `test_l1a_no_default`: exit 0, no call, figures unchanged. Mutant (`img2txt_id` dropped from `TenantRow.FIELDS`): `canonical: tenant_field` |
+| L1b | yes | yes | `test_l1b_unresolvable`: exit 0, figures unchanged. Mutant (adapter raises `SideEffectDenied`): `canonical: image_model_lookup` |
+| L1c | yes | yes | `test_l1c_no_cv_class`: `canonical: image_model_construction`. Mutant (no `LLMBundle` wrapper): exit 0 with a result (the fork's silent skip) |
+| L2-hang (before the wrapper: must hang) | hung as required | n/a | killed at the 120 s bound on the U3 tree |
+| L2-hang | yes | yes | `FigureFailureTests.test_l2_...`: exit 1 after 43.3 s, `canonical: parser_failure`, the 500's text in the failure document, 6 requests (2 figures x 3 SDK attempts). Mutant (wrapper's `BaseException` branch removed): killed at the bound |
+| L3 | yes | none by design | `test_l3_other_exception_keeps_the_figures`: exit 0, "Visual model error: rows unreadable once" seen, caption kept without a description |
+| L4-hang (before the wrapper: must hang) | hung as required | n/a | killed at the 120 s bound on the U3 tree |
+| L4-hang | yes | yes | `test_l4_...`: exit 1 after 36.7 s, `canonical: side_effect_denied`. Same mutant: killed at the bound |
+| L-cancel | yes | yes | `test_l_cancel_...`: exit 1 after 40.6 s, 12 requests. Mutant (the first design, two files overlaid): 30 requests |
+| L5 (host, test_canonical.py) | yes | yes | `FailureDocumentTests.test_a_swallowed_carrier_still_fails_the_parse` (real `main`, fake build records then returns chunks): exit 1, `parser_failure`, the document. Mutant (check after `build` removed): exit 0 with a result |
+| L6 (host, test_canonical.py) | yes | yes | `test_progress_does_not_read_the_record` (through `functools.partial(progress, task, 0, 100)`). Mutant (latch check in `progress`): `SideEffectDenied` raised on `callback(0.75, "")` |
+| L7 (host, test_canonical.py) | yes | yes | `test_the_first_failure_keeps_its_code_and_message`. Mutant (a later record of the same code overwrites): `('parser_failure', 'B') != ('parser_failure', 'A')` |
+| DF1 | yes | yes | `DoclingFallbackTests`: the converter stand-in raises "Input document unit.pdf is not valid." → exit 1, `canonical: docling_fallback`. Mutant (replacement removed): `canonical: side_effect_denied` |
 
 ## 9.6 Full pipeline
 
 | Pin | Status |
 |---|---|
-| O1 to O4 | TODO |
+| O1 to O4 | NOT RUN. U8 needs U5 deployed in the lab and a throwaway lab tenant with an image default (T1 design section 10); the T1 implementation brief forbids deploying and touching lab data. The oracle is the first step after the deploy window. |
+
+Additional run (not a design pin): the admit pool's integration test (`TestAdmitPoolThroughTheRealWorker`, tag
+`integration`), compiled from the worktree and run in the lab app image: PASS (67.7 s) with the worktree's sidecar as
+`/sidecar`; FAIL with the main checkout's sidecar (`verdict 0: verdict keys`), which is the loud failure of a partial
+deploy that section 12 requires.
+
+## Implementation notes against the design
+
+- **Failure latch scope (design defect, U4).** Section 7.2 replaces `FAILURE_MESSAGE` with the latch, but index mode
+  writes `FAILURE_MESSAGE` too (`canonical_index.ProgressRecorder`, last message wins, pinned by
+  `test_canonical_index_vision.py` P7/P8, including a message beside a `runtime_failure` code). A first-wins,
+  code-gated document for every mode would drop index mode's messages. Built: the latch (`FAILURE`,
+  `record_failure`, `raise_recorded_failure`) is parse mode's; index mode keeps `FAILURE_MESSAGE`;
+  `failure_document(code)` uses the latch when it holds a record and index mode's holder otherwise. No index-mode
+  assertion changed.
+- **L3** runs with `image_context_size` 0 (see Q12 below).
+- **E2's mutant** is "nothing admitted" (the audit hook's denial is pre-existing, not T1 code).
+- **Shared `byID` and the provider-instance step** now decode the extras before the stored key (D2 check order);
+  the chat and image2text goldens stay unchanged. A read error other than a missing row in the provider-instance
+  step is now a `storeReadError` (same text), as the by-id step's already was.
+- **`enrichmentRulesDigest`** (`enrichment_recovery_test.go`) re-recorded without raising
+  `enrichmentRulesVersion`: `enrich.go` changed only by the zero-value `imageDefault{}` argument to `admitModels`,
+  which cannot change an enrichment outcome.
+- **G3 "required key missing"** removes `max_tokens`: a missing `mode` is already refused by the decoded check, so
+  only a key whose zero value passes shows that the raw check bites.
 
 ## Q12 observations
 
-- L-cancel timing and request count: TODO
-- Clean child exit in every launcher pin: TODO
-- L3 trigger: TODO
+- **The hang, executed (T0 residual).** On the tree without the figure-job wrapper (U3 state, before U4), L2-hang
+  and L4-hang were both killed by the parent at the 120 s bound ("figure job hung: the child was killed at the
+  120 s bound"; `Ran 1 test in 120.3 s` and `120.1 s`). With the wrapper they exit by themselves in 43.3 s and
+  36.7 s (most of it the fork's import).
+- **L-cancel timing and request count.** With the wrapper: exit 1 after 40.6 s, `parser_failure` with the 400's
+  text, **12 requests** at the server (bound 14, of 30 figures). The 3 s gate was enough; it was not widened. Under
+  the mutation (the first design: the wrapper records and returns `""`, `progress` raises on a recorded failure)
+  the server saw **all 30 requests** and the pin failed (`30 not less than or equal to 14`).
+- **Clean child exit.** Every launcher pin's child exited by itself through `raise SystemExit(main())` within the
+  bound: F0, F1, L1a, L1b, L1c (exit 0 or 1 with the expected code), L2 (1, `parser_failure`), L3 (0), L4 (1,
+  `side_effect_denied`), L-cancel (1), DF1 (1, `docling_fallback`). No child was killed except under the hang
+  mutation and on the unadapted tree.
+- **L3 trigger.** The `list` subclass whose first iteration raises reached the fork's join after the model call:
+  the pass-through recorder saw `Visual model error: rows unreadable once. Skipping figure parsing enhancement.`,
+  the parse exited 0 and the figure kept its caption without a description. `image_context_size` is 0 in this pin:
+  with a context size above 0 the fork's `append_context2table_image4pdf` joins the rows first
+  (`rag/nlp/__init__.py`, `tb = "\n".join(image_rows)`), outside the figure wrapper's `try`, which would end the
+  parse as `parser_failure` instead (the design's INFERRED "nothing iterates the rows earlier" holds only at 0).
+- **Exit join** (open question 11): still not shown by a pin, as the design says; not relied on.
