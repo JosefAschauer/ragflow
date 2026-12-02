@@ -1,5 +1,42 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-02: P-PARSERS T1 deployed (image-model slot in parse mode; `figure_description` lifted); oracle EQUAL
+
+Design `audits/p_parsers_20261202/T1_DESIGN.md`, written by a Fable design agent. It went through two sol rounds,
+both APPROVE WITH CHANGES, and both were applied; review cap reached. Implemented on `p-parsers/t1` in the
+`/home/jo/rf/ragflow_go-p-parsers` worktree.
+- **Code review:** one astra pass, APPROVE WITH CHANGES. F1 (endpoint grammar checked before the purge) and F2 (keep
+  the recorded failure code) were fixed. Then one sol pass on the fix round: N1 (abstain lane over-refused) and N2
+  (host lowercase) were fixed. Code-review cap reached.
+- **Endpoint rule:** there is now one Go endpoint rule, `visioncanonical.ModelEndpoint`, a faithful `urlsplit` port.
+  It is shared by the chat/TOC, image, enrich, abstain and route lanes.
+- **Pins:** `T1_PINS.md`. Every pin green, and every mutant failed.
+- **Deployed 21:27-21:31Z:** merge `28ea0b41b`; binary `340d86369ac71faf` in api, ingestor and admin; sidecar
+  live-mounted. Record: `deploy_t1/README.md`.
+  - Retrieval smoke on Psychology, music and TCM: http 200 with 30 chunks each.
+  - Log scan clean.
+  - Backup: `backups/ragflow_server.pre-p-parsers-t1-20261202T212942Z`.
+- **U8 oracle** (`oracle_t1/`, merge `1128acf86`), stub only:
+  - O1 (`OpenRouterCV` by id), O2 (`OpenAI_APICV` by composite name) and O3 (no context): EQUAL with the fork's own
+    TaskHandler (points, vectors and the stub request multiset).
+  - O4 (provider 500): fails in 70 s, with no hang.
+  - Reply-swap bite checks fail as they should.
+- **Not verified:**
+  - MinIO object bytes: the lab MinIO credential read was refused by the permission classifier.
+  - `OpenRouterCV` cloud behaviour: only stub mode was exercised.
+- **Operator decisions** (ENUMERATION.md): D4 fails by name; Q10 became RC-388; Phase 8 re-describes the figures
+  (confirm the cost before the run); T3 is its own unit after T2.
+- **Register:**
+  - RC-384 rides with prod RC-369.
+  - New: RC-387 (`decodeExtra`), RC-388 (admission store error becomes a refusal) and RC-389 (DeepDOC figure
+    positions on later pages use page 1's index; fork defect at parity). All class C.
+  - RC-139 is live in prod.
+  - RC-383 is refused by name as `docling_fallback`; the fix is the named follow-on T-OCR.
+- **Leftovers:**
+  - Throwaway lab user `t1-oracle@lab.invalid` (tenant `108f0799…`), now without data, and its empty Qdrant
+    collection. Deleting the user needs the admin login.
+  - The deleted throwaway datasets' MinIO objects were not checked.
+
 ## 2026-12-02: P-PARSERS T0 enumeration approved (parse-time model transport); RC-383 registered
 
 Record `audits/p_parsers_20261202/ENUMERATION.md`. Sol r1 REVISE (12 findings) and r2 APPROVE WITH CHANGES (10
