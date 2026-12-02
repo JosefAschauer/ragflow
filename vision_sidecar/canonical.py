@@ -141,7 +141,8 @@ def read_request(stream):
     except (ValueError, UnicodeError, RecursionError) as error:
         raise BoundaryError("invalid_json") from error
     finite_tree(request)
-    fields(request, ("schema", "request_id", "scope", "profile", "source", "task"))
+    fields(request, ("schema", "request_id", "scope", "profile", "source", "task", "image_model_config",
+                     "image_model_unresolvable"))
     if request["schema"] != SCHEMA or request["profile"] != PROFILE:
         raise BoundaryError("schema_profile")
     identifier(request["request_id"])
@@ -182,6 +183,9 @@ def read_request(stream):
         raise BoundaryError("unsupported_parser_model")
     if requests_model_capability(config, task["kb_parser_config"]):
         raise BoundaryError("unsupported_model_capability")
+    # The tenant's image model for figure description: Go's decision, checked against the task (figure_inputs).
+    from canonical_index import read_image_slot
+    read_image_slot(request)
     return request, binary
 
 
@@ -321,41 +325,78 @@ FAILURE_SCHEMA = "fork-failure.v1"
 # The failure document's message bound, in code points: a longer message keeps
 # its start and is marked cut with "…" at the source.
 MAX_FAILURE_MESSAGE = 2000
-# The fork's last negative-progress text of a canonical or index run, for the
-# failure document main writes; one holder through sys.modules["canonical"].
+# Index mode's failure message: the fork's last negative-progress text of the run, for the failure document main
+# writes; one holder through sys.modules["canonical"] (canonical_index.ProgressRecorder). Parse mode records into
+# FAILURE instead.
 FAILURE_MESSAGE: str | None = None
+# Parse mode's failure latch (P-PARSERS T1 design 7.2): the first failure of the parse as one record of its boundary
+# code and its message (None without one). A failure inside a figure job is recorded here and carried out of the
+# fork's wait loop by the fork's own exception; compute reads the record, nothing else decides on it.
+FAILURE: tuple[str, str | None] | None = None
+_FAILURE_LOCK = threading.Lock()
+
+
+def _failure_text(msg):
+    """The fork's message as the failure document carries it: str(msg), cut to MAX_FAILURE_MESSAGE; None for no
+    text. Never raises: recording cannot change a failure code."""
+    try:
+        if msg is None:
+            return None
+        text = msg if isinstance(msg, str) else str(msg)
+        if not text:
+            return None
+        if len(text) > MAX_FAILURE_MESSAGE:
+            text = text[:MAX_FAILURE_MESSAGE - 1] + "…"
+        return text
+    except Exception:
+        return None
 
 
 def record_failure_message(msg):
-    """Record the fork's negative-progress text verbatim (str(msg), cut to
-    MAX_FAILURE_MESSAGE). Never raises: recording cannot change a failure code."""
+    """Index mode: record the fork's negative-progress text verbatim (the last one wins)."""
     global FAILURE_MESSAGE
-    try:
-        if msg is None:
-            return
-        text = msg if isinstance(msg, str) else str(msg)
-        if not text:
-            return
-        if len(text) > MAX_FAILURE_MESSAGE:
-            text = text[:MAX_FAILURE_MESSAGE - 1] + "…"
+    text = _failure_text(msg)
+    if text is not None:
         FAILURE_MESSAGE = text
-    except Exception:
-        return
 
 
-def failure_document():
-    """The fork-failure.v1 document for the recorded message (ASCII JSON), or None."""
-    if FAILURE_MESSAGE is None:
+def record_failure(code, message=None):
+    """Parse mode: record a failure. Thread-safe; the first record wins and keeps its code and its message together;
+    a later call changes neither."""
+    global FAILURE
+    text = _failure_text(message)
+    with _FAILURE_LOCK:
+        if FAILURE is None:
+            FAILURE = (code, text)
+
+
+def raise_recorded_failure():
+    """End the parse with the recorded failure's code, if one is recorded."""
+    if FAILURE is not None:
+        raise SideEffectDenied(FAILURE[0])
+
+
+def failure_document(code=None):
+    """The fork-failure.v1 document (ASCII JSON) main writes beside `code`, or None. Parse mode: the recorded
+    failure's message, only when `code` is the recorded code, so the code and the message come from one failure.
+    Index mode (no record): its last negative-progress text."""
+    record = FAILURE
+    if record is not None:
+        message = record[1] if record[0] == code else None
+    else:
+        message = FAILURE_MESSAGE
+    if message is None:
         return None
-    return (json.dumps({"schema": FAILURE_SCHEMA, "progress_msg": FAILURE_MESSAGE},
+    return (json.dumps({"schema": FAILURE_SCHEMA, "progress_msg": message},
                        separators=(",", ":")) + "\n").encode("ascii")
 
 
 def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
-    """The fork's set_progress signature; parser failure ends the job, nothing is
-    written. The failure's message is recorded for the failure document."""
+    """The fork's set_progress signature; parser failure ends the job, nothing is written. The failure is recorded
+    (code and message) for the failure document. The record is never read here: what progress raises does not
+    depend on an earlier failure, so the fork's wait loop keeps its own cancel path (figure_parser.py:326-329)."""
     if prog is not None and prog < 0:
-        record_failure_message(msg)
+        record_failure("parser_failure", msg)
         raise SideEffectDenied("parser_failure")
 
 
@@ -415,8 +456,15 @@ async def compute(request, binary):
     capture = ObjectCapture(request, binary)
     metadata = MetadataCapture(request)
     build, provenance = load_chunk_service(request, capture, metadata, progress)
-    with build_recording_context():
-        chunks = await build(binary)
+    try:
+        with build_recording_context():
+            chunks = await build(binary)
+    except Exception:
+        # The fork's carrier of a recorded failure (a figure job's TaskCanceledException), or anything else after one.
+        raise_recorded_failure()
+        raise
+    # A recorded failure whose carrier a handler swallowed still ends the parse.
+    raise_recorded_failure()
     return serialize_result(request, chunks, capture, provenance, metadata.delta, executed())
 
 
@@ -536,6 +584,12 @@ def main():
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))
+            # Parse mode's one endpoint: the image model's, only when the slot carries a config.
+            from canonical_bootstrap import allow_endpoint
+            from canonical_index import image_endpoint
+            endpoint = image_endpoint(request)
+            if endpoint is not None:
+                allow_endpoint(*endpoint)
             result = asyncio.run(compute(request, binary))
         with os.fdopen(output_fd, "wb", closefd=False) as stream:
             result_started = True
@@ -549,7 +603,7 @@ def main():
         # reached; a failing document write never costs the code.
         if not result_started:
             try:
-                document = failure_document()
+                document = failure_document(code)
                 if document is not None:
                     with os.fdopen(output_fd, "wb", closefd=False) as stream:
                         stream.write(document)

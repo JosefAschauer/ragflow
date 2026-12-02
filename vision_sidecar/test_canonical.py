@@ -30,7 +30,8 @@ def fixture() -> dict[str, Any]:
                 source=dict(name="unit.pdf", sha256=c.sha256(binary), bytes_b64=base64.b64encode(binary).decode()),
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", name="unit.pdf",
                           size=len(binary), parser_id="naive", parser_config={"layout_recognize": "DeepDOC"},
-                          kb_parser_config={}, from_page=0, to_page=100, language="English", location="unit", pagerank=0))
+                          kb_parser_config={}, from_page=0, to_page=100, language="English", location="unit", pagerank=0),
+                image_model_config=None, image_model_unresolvable=False)
 
 
 def png_bytes(width=64, height=48, rgb=(200, 30, 30)):
@@ -672,6 +673,10 @@ def load(request, capture, metadata, progress):
         if mode == "callback":
             progress("task", 0, 100, -1, message)
             return []
+        if mode == "swallowed":
+            # A recorded failure whose carrier a handler swallowed: build returns chunks (L5).
+            canonical.record_failure("parser_failure", message)
+            return [dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="unit")]
         progress("task", 0, 100, 0.5, "working")
         if mode == "partial":
             canonical.record_failure_message(message)
@@ -756,7 +761,9 @@ class FailureDocumentTests(unittest.TestCase):
 
     def setUp(self):
         c.FAILURE_MESSAGE = None
+        c.FAILURE = None
         self.addCleanup(setattr, c, "FAILURE_MESSAGE", None)
+        self.addCleanup(setattr, c, "FAILURE", None)
 
     @staticmethod
     def golden():
@@ -820,12 +827,12 @@ class FailureDocumentTests(unittest.TestCase):
             for name, record in (("canonical", lambda m: c.progress("task", 0, 100, -1, m)),
                                  ("index", lambda m: ci_recorder().progress("task", 0, 100, -1, m))):
                 with self.subTest(case=case["name"], path=name):
-                    c.FAILURE_MESSAGE = None
+                    c.FAILURE_MESSAGE, c.FAILURE = None, None
                     try:
                         record(message)
                     except c.SideEffectDenied as denied:
                         self.assertEqual(str(denied), "parser_failure")
-                    document = c.failure_document()
+                    document = c.failure_document("parser_failure")
                     self.assertEqual(document, case["document_bytes"].encode("ascii"))
                     decoded = json.loads(document or b"null")
                     self.assertEqual(set(decoded), {"schema", "progress_msg"})
@@ -865,10 +872,12 @@ class FailureDocumentTests(unittest.TestCase):
         unprintable: Any = Unprintable()
         with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
             c.progress("task", 0, 100, -1, unprintable)
-        self.assertIsNone(c.failure_document())
+        self.assertEqual(c.FAILURE, ("parser_failure", None))
+        self.assertIsNone(c.failure_document("parser_failure"))
+        c.FAILURE = None
         recorder = ci_recorder()
         recorder.progress("task", 0, 100, -1, unprintable)
-        self.assertIsNone(c.failure_document())
+        self.assertIsNone(c.failure_document("parser_failure"))
         with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
             recorder.check()
         for empty in (None, ""):
@@ -876,6 +885,38 @@ class FailureDocumentTests(unittest.TestCase):
             self.assertIsNone(c.FAILURE_MESSAGE)
         c.record_failure_message(404)
         self.assertEqual(c.FAILURE_MESSAGE, "404")
+
+    def test_a_swallowed_carrier_still_fails_the_parse(self):
+        # L5: build returns chunks after a failure was recorded; compute ends the parse with the recorded code.
+        code, stdout, stderr = self.canonical_main("swallowed", "figure job failed")
+        self.assertEqual((code, stdout, stderr), (1, self.document("figure job failed"), b"canonical: parser_failure\n"))
+
+    def test_progress_does_not_read_the_record(self):
+        # L6: through the fork's binding partial(progress, task_id, from_page, to_page), a non-negative progress after
+        # a recorded failure returns; only a negative one raises, with its own code.
+        import functools
+        callback = functools.partial(c.progress, "task", 0, 100)
+        c.record_failure("side_effect_denied")
+        self.assertIsNone(callback(0.75, ""))
+        self.assertIsNone(callback(prog=0.8, msg="Visual model error: x"))
+        with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
+            callback(-1, "provider error")
+
+    def test_the_first_failure_keeps_its_code_and_message(self):
+        # L7: code and message come from one failure; a later one changes neither.
+        c.record_failure("side_effect_denied")
+        with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
+            c.progress("task", 0, 100, -1, "B")
+        self.assertEqual(c.FAILURE, ("side_effect_denied", None))
+        self.assertIsNone(c.failure_document("parser_failure"))
+        self.assertIsNone(c.failure_document("side_effect_denied"))
+        c.FAILURE = None
+        for msg in ("A", "B"):
+            with self.assertRaisesRegex(c.SideEffectDenied, "^parser_failure$"):
+                c.progress("task", 0, 100, -1, msg)
+        self.assertEqual(c.FAILURE, ("parser_failure", "A"))
+        self.assertEqual(c.failure_document("parser_failure"), self.document("A"))
+        self.assertIsNone(c.failure_document("side_effect_denied"))
 
     def test_a_failing_document_write_keeps_the_code(self):
         # P14: building the document fails, and writing the built document fails.
@@ -886,6 +927,162 @@ class FailureDocumentTests(unittest.TestCase):
 def ci_recorder():
     import canonical_index
     return canonical_index.ProgressRecorder()
+
+
+# The tenant's image default of a figure-describing task and Go's resolved slot for it (T1 design 4.2).
+IMAGE_REF = "vlm-x@default@OpenRouter"
+
+
+def image_config(**overrides):
+    return dict(dict(ref=IMAGE_REF, llm_factory="OpenRouter", llm_name="vlm-x", model_type="vision",
+                     api_base="http://chat-stub:8080/v1", max_tokens=8192, mode="stub"), **overrides)
+
+
+def described(config=None, unresolvable=False, request=None, img2txt_id=IMAGE_REF):
+    """A parse request whose task has the tenant default img2txt_id, with the given slot."""
+    request = fixture() if request is None else request
+    request["task"]["img2txt_id"] = img2txt_id
+    request["image_model_config"], request["image_model_unresolvable"] = config, unresolvable
+    return request
+
+
+class ImageSlotTests(unittest.TestCase):
+    """The parse request's image slot and its guard (T1 design 4.2 and 6, pins S2 to S13)."""
+
+    def refused(self, request, code):
+        with self.assertRaisesRegex(c.BoundaryError, "^" + code + "$"):
+            read(request)
+
+    def test_accepted_states(self):
+        # resolved, unresolvable, and no default (the fixture's task has no img2txt_id)
+        read(described(image_config()))
+        read(described(None, True))
+        read(fixture())
+        # The optional keys of the chat slot's shape.
+        read(described(image_config(profile=None, runtime_model_name="rt", is_tools=False)))
+
+    def test_envelope_keys_are_required(self):
+        for key in ("image_model_config", "image_model_unresolvable"):
+            with self.subTest(key=key):
+                request = fixture()
+                del request[key]
+                self.refused(request, "envelope_fields")
+        not_bools: tuple[Any, ...] = (None, 0, "false")
+        for value in not_bools:
+            with self.subTest(value=value):
+                self.refused(described(None, value, img2txt_id=""), "image_model_unresolvable")
+
+    def test_a_figure_document_carries_a_decision(self):
+        # S2
+        self.refused(described(None, False), "figure_inputs")
+
+    def test_no_other_document_carries_a_model(self):
+        # S3: an EPUB, a Docling PDF, and a task without a default.
+        self.refused(described(image_config(), request=epub_fixture()), "figure_inputs")
+        docling = described(image_config())
+        docling["task"]["parser_config"]["layout_recognize"] = "Docling"
+        self.refused(docling, "figure_inputs")
+        self.refused(described(image_config(), img2txt_id=""), "figure_inputs")
+
+    def test_config_and_flag_exclude_each_other(self):
+        # S4
+        self.refused(described(image_config(), True), "figure_inputs")
+
+    def test_ref_is_the_tasks_default(self):
+        # S5
+        self.refused(described(image_config(ref="other@default@OpenRouter")), "image_model_ref")
+
+    def test_model_type_is_vision(self):
+        # S6
+        for model_type in ("image2text", "chat"):
+            with self.subTest(model_type=model_type):
+                self.refused(described(image_config(model_type=model_type)), "image_model_type")
+
+    def test_no_credential_payload_or_id(self):
+        # S7
+        for key, code in (("api_key", "image_model_credential"), ("api_key_payload", "image_model_payload"),
+                          ("id", "image_model_id")):
+            with self.subTest(key=key):
+                self.refused(described(image_config(**{key: "x"})), code)
+
+    def test_endpoint(self):
+        # S8
+        self.refused(described(image_config(api_base="")), "image_model_config")
+        for base in ("ftp://host/v1", "file:///etc/passwd", "host:80"):
+            with self.subTest(base=base):
+                self.refused(described(image_config(api_base=base)), "model_endpoint")
+        import canonical_index as ci
+        self.assertEqual(ci.image_endpoint(c.read_request(io.BytesIO(json.dumps(described(
+            image_config(api_base="https://openrouter.ai/api/v1", mode="stub"))).encode()))[0]), ("openrouter.ai", 443))
+
+    def test_other_shapes(self):
+        for name, config in {"mode": image_config(mode="paid"), "unknown key": image_config(extra=1),
+                             "missing key": {k: v for k, v in image_config().items() if k != "llm_name"},
+                             "max_tokens null": image_config(max_tokens=None), "max_tokens negative": image_config(max_tokens=-1),
+                             "empty factory": image_config(llm_factory=""), "is_tools not a bool": image_config(is_tools=1),
+                             "not an object": [], "long profile": image_config(profile="p" * 513)}.items():
+            with self.subTest(name):
+                with self.assertRaises(c.BoundaryError) as caught:
+                    read(described(config))
+                self.assertIn(str(caught.exception), ("image_model_config", "image_model_mode"))
+
+    def test_cloud_mode_needs_its_key_before_any_work(self):
+        # S9: no file, an empty file.
+        import canonical_index as ci
+        with tempfile.TemporaryDirectory() as tmp:
+            missing, empty = os.path.join(tmp, "missing"), os.path.join(tmp, "empty")
+            Path(empty).write_text("  \n")
+            for path in (missing, empty):
+                with self.subTest(path=os.path.basename(path)), patch.object(ci, "IMAGE_KEY_FILE", path):
+                    self.refused(described(image_config(mode="cloud", api_base="https://openrouter.ai/api/v1")),
+                                 "image_model_key")
+
+    def test_stub_mode_never_opens_the_key(self):
+        # S10
+        import canonical_index as ci
+        with tempfile.TemporaryDirectory() as tmp:
+            key = os.path.join(tmp, "key")
+            Path(key).write_text("real-key")
+            with patch.object(ci, "IMAGE_KEY_FILE", key), patch.object(ci, "_secret", side_effect=AssertionError("opened")):
+                read(described(image_config(mode="stub")))
+                self.assertEqual(ci.image_model_key("stub"), ci.CHAT_KEY_PLACEHOLDER)
+
+    def test_each_key_from_its_own_file(self):
+        # S11: the image key and the chat key are separate secrets; parse mode may read only the image key's path.
+        import canonical_index as ci
+        self.assertEqual(ci.IMAGE_KEY_FILE, "/run/secrets/image-model-api-key")
+        self.assertEqual(bootstrap.CANONICAL_READS, frozenset({Path("/run/secrets/image-model-api-key")}))
+        with tempfile.TemporaryDirectory() as tmp:
+            image, chat = os.path.join(tmp, "image"), os.path.join(tmp, "chat")
+            Path(image).write_text("image-key\n")
+            Path(chat).write_text("chat-key\n")
+            with patch.object(ci, "IMAGE_KEY_FILE", image), patch.object(ci, "CHAT_KEY_FILE", chat):
+                self.assertEqual((ci.image_model_key("cloud"), ci.chat_model_key("cloud")), ("image-key", "chat-key"))
+
+    def test_a_task_with_a_tenant_img2txt_id_is_refused(self):
+        # S12
+        request = described(image_config())
+        request["task"]["tenant_img2txt_id"] = "7a3c2e10b00c11f1b27127838a5dd4f4"
+        self.refused(request, "task_tenant_img2txt_id")
+        request = fixture()
+        request["task"]["tenant_img2txt_id"] = ""
+        read(request)
+
+    def test_go_requests(self):
+        # S1: the three requests Go's canonicalRange built (internal/ingestion/forkrun/figure_test.go writes the file).
+        entries = json.loads((Path(__file__).resolve().parent / "testdata" / "go_parse_request_image.json").read_bytes())
+        states = {}
+        for entry in entries:
+            request, _ = read(entry["request"])
+            states[entry["name"]] = (request["image_model_config"] is not None, request["image_model_unresolvable"],
+                                     bool(request["task"].get("img2txt_id")))
+        self.assertEqual(states, {"resolved": (True, False, True), "unresolvable": (False, True, True),
+                                  "none": (False, False, False)})
+
+    def test_the_flag_only_on_a_figure_document(self):
+        # S13: the unresolvable flag on an EPUB and on a task without a default.
+        self.refused(described(None, True, request=epub_fixture()), "figure_inputs")
+        self.refused(described(None, True, img2txt_id=""), "figure_inputs")
 
 
 class TenantLookupTests(unittest.TestCase):

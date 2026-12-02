@@ -457,3 +457,63 @@ func TestBoundaryOwnershipFields(t *testing.T) {
 		})
 	}
 }
+
+// imageRequest is testRequest with a resolved image slot (T1 design 4.2).
+func imageRequest(t *testing.T) []byte {
+	t.Helper()
+	runtime := "vlm-x"
+	return mutateRequest(t, func(r *Request) {
+		r.ImageModelConfig = &ChatModelConfig{Ref: "vlm-x@default@OpenRouter", LLMFactory: "OpenRouter", LLMName: "vlm-x",
+			ModelType: ImageModelType, APIBase: "http://chat-stub:8080", MaxTokens: 8192, RuntimeModelName: &runtime, Mode: ChatModeStub}
+	})
+}
+
+// TestRequestImageSlot pins G2 and G3: the parse request's image keys are
+// required; a config is the chat slot's shape with model_type vision and never
+// beside image_model_unresolvable true; the raw JSON is checked before the
+// decode (a null flag, an unknown or missing config key, a null max_tokens).
+func TestRequestImageSlot(t *testing.T) {
+	e, l := testExpected(), testLimits()
+	if !bytes.Contains(testRequest(), []byte(`"image_model_config":null,"image_model_unresolvable":false`)) {
+		t.Fatalf("the request struct does not send both keys: %s", testRequest())
+	}
+	unresolvable := mutateRequest(t, func(r *Request) { r.ImageModelUnresolvable = true })
+	for name, good := range map[string][]byte{"none": testRequest(), "resolved": imageRequest(t), "unresolvable": unresolvable,
+		"optional keys": bytes.Replace(imageRequest(t), []byte(`"mode":"stub"`), []byte(`"mode":"stub","profile":null,"is_tools":true`), 1)} {
+		if r, err := ValidateRequest(good, e, l); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		} else if name == "resolved" && (r.ImageModelConfig == nil || r.ImageModelConfig.Ref != "vlm-x@default@OpenRouter") {
+			t.Fatalf("resolved slot = %+v", r.ImageModelConfig)
+		}
+	}
+	replace := func(data []byte, old, new string) []byte {
+		if !bytes.Contains(data, []byte(old)) {
+			t.Fatalf("no %q in %s", old, data)
+		}
+		return bytes.Replace(data, []byte(old), []byte(new), 1)
+	}
+	for name, bad := range map[string][]byte{
+		// G2
+		"config beside unresolvable": replace(imageRequest(t), `"image_model_unresolvable":false`, `"image_model_unresolvable":true`),
+		"model_type image2text":      replace(imageRequest(t), `"model_type":"vision"`, `"model_type":"image2text"`),
+		"model_type chat":            replace(imageRequest(t), `"model_type":"vision"`, `"model_type":"chat"`),
+		"config key missing":         replace(testRequest(), `"image_model_config":null,`, ``),
+		"flag key missing":           replace(testRequest(), `,"image_model_unresolvable":false`, ``),
+		"unknown mode":               replace(imageRequest(t), `"mode":"stub"`, `"mode":"paid"`),
+		"empty ref":                  replace(imageRequest(t), `"ref":"vlm-x@default@OpenRouter"`, `"ref":""`),
+		"negative max_tokens":        replace(imageRequest(t), `"max_tokens":8192`, `"max_tokens":-1`),
+		// G3
+		"flag null":            replace(testRequest(), `"image_model_unresolvable":false`, `"image_model_unresolvable":null`),
+		"flag string":          replace(testRequest(), `"image_model_unresolvable":false`, `"image_model_unresolvable":"false"`),
+		"unknown config key":   replace(imageRequest(t), `"mode":"stub"`, `"mode":"stub","api_key":"k"`),
+		"config id":            replace(imageRequest(t), `"mode":"stub"`, `"mode":"stub","id":"m1"`),
+		"required key missing": replace(imageRequest(t), `,"max_tokens":8192`, ``),
+		"max_tokens null":      replace(imageRequest(t), `"max_tokens":8192`, `"max_tokens":null`),
+		"max_tokens fraction":  replace(imageRequest(t), `"max_tokens":8192`, `"max_tokens":8192.5`),
+		"config not an object": replace(testRequest(), `"image_model_config":null`, `"image_model_config":[]`),
+	} {
+		if _, err := ValidateRequest(bad, e, l); err != ErrRequest {
+			t.Errorf("%s: err = %v, want ErrRequest", name, err)
+		}
+	}
+}

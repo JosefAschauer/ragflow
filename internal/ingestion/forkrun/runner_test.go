@@ -54,9 +54,11 @@ type fakeSidecar struct {
 	planned   int
 	planCalls []visioncanonical.PlanRequest
 	canonCall []map[string]any
-	indexed   []IndexAttempt
-	requests  []visioncanonical.IndexRequest
-	indexErr  error
+	// canonRequests are the canonical requests' bytes, in call order.
+	canonRequests [][]byte
+	indexed       []IndexAttempt
+	requests      []visioncanonical.IndexRequest
+	indexErr      error
 	// canonicalErr fails every canonical call after its request check.
 	canonicalErr error
 	// cacheErrors and cacheRefusals are what a range with a chat model reports.
@@ -99,6 +101,7 @@ func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visi
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.canonCall = append(f.canonCall, r.Task)
+	f.canonRequests = append(f.canonRequests, append([]byte(nil), request...))
 	if f.canonicalErr != nil {
 		return nil, f.canonicalErr
 	}

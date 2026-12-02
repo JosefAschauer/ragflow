@@ -35,13 +35,20 @@ type Source struct {
 	BytesB64 string `json:"bytes_b64"`
 }
 
+// Request is the parse request. ImageModelConfig is the tenant's image model
+// for figure description as Go resolved it (model_type vision, no credential;
+// nil when the document describes no figure or the default is unresolvable), and
+// ImageModelUnresolvable marks a default the fork's resolver raises on: the
+// sidecar then skips the descriptions as the fork does. Both keys are always sent.
 type Request struct {
-	Schema    string          `json:"schema"`
-	RequestID string          `json:"request_id"`
-	Scope     Scope           `json:"scope"`
-	Profile   string          `json:"profile"`
-	Source    Source          `json:"source"`
-	Task      json.RawMessage `json:"task"`
+	Schema                 string           `json:"schema"`
+	RequestID              string           `json:"request_id"`
+	Scope                  Scope            `json:"scope"`
+	Profile                string           `json:"profile"`
+	Source                 Source           `json:"source"`
+	Task                   json.RawMessage  `json:"task"`
+	ImageModelConfig       *ChatModelConfig `json:"image_model_config"`
+	ImageModelUnresolvable bool             `json:"image_model_unresolvable"`
 }
 
 type Provenance struct {

@@ -299,7 +299,7 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	parts := strings.Split(ref, "@")
 	n := len(parts)
 	if n == 1 {
-		return none, notFound(ref, "provider", gorm.ErrRecordNotFound)
+		return none, notFound(ref, "provider", lane, gorm.ErrRecordNotFound)
 	}
 	modelName, instanceName, providerName := parts[0], "default", parts[n-1]
 	if n >= 3 {
@@ -307,11 +307,11 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	}
 	provider, err := dao.TenantProviderByName(ctx, c.DB, tenantID, providerName)
 	if err != nil {
-		return none, notFound(ref, "provider "+providerName, err)
+		return none, notFound(ref, "provider "+providerName, lane, err)
 	}
 	instance, err := resolveInstance(ctx, c.DB, provider.ID, instanceName)
 	if err != nil {
-		return none, notFound(ref, "instance "+instanceName, err)
+		return none, notFound(ref, "instance "+instanceName, lane, err)
 	}
 	models := dao.NewTenantModelDAO()
 	model, err := models.GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, c.DB, provider.ID, instance.ID, lane.bit, modelName)
@@ -321,7 +321,7 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 		model, err = models.GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, c.DB, provider.ID, instance.ID, imageToTextBit, modelName)
 	}
 	if err != nil {
-		return none, notFound(ref, "model "+modelName, err)
+		return none, notFound(ref, "model "+modelName, lane, err)
 	}
 	instanceExtra, err := decodeExtra(instance.Extra)
 	if err != nil {
@@ -367,11 +367,11 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 
 // notFound wraps a missing provider, instance or model: the fork then falls
 // through to the legacy tenant_llm resolver, which Go does not run.
-func notFound(ref, what string, err error) error {
+func notFound(ref, what string, lane modelLane, err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return forkLookup{fmt.Errorf("%w: %q has no %s", ErrChatLegacyModel, ref, what)}
 	}
-	return fmt.Errorf("model %q: %s: %w", ref, what, storeReadError{err})
+	return fmt.Errorf("%s %q: %s: %w", lane.noun, ref, what, storeReadError{err})
 }
 
 func chatConfig(ref, modelType, provider, modelName string, instanceExtra, modelExtra map[string]any, maxTokens int, tools *bool) (visioncanonical.ChatModelConfig, error) {

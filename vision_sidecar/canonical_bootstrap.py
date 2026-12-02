@@ -15,7 +15,9 @@ import threading
 from types import SimpleNamespace
 from typing import Any
 
-from canonical import BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_SOURCE, SideEffectDenied, deny, fields
+from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_SOURCE, SideEffectDenied, deny, failure_code,
+                       fields, record_failure)
+from canonical_index import IMAGE_KEY_FILE
 
 # The pinned image's venv uses this interpreter. This is image-owned stdlib,
 # not a mounted home directory; neither its parent nor other versions are allowed.
@@ -76,6 +78,8 @@ QUERY_READS = frozenset({Path("/run/secrets/rerank-model-api-key")})
 # them, the operator symbol maps (d13_bootstrap_design.md); no model key file.
 ANSWER_DB_PASSWORD = Path("/run/secrets/answer-db-password")
 ANSWER_READS = frozenset({ANSWER_DB_PASSWORD})
+# Canonical (parse) mode reads the image model's own key, in cloud mode only (figure description, P-PARSERS T1).
+CANONICAL_READS = frozenset({Path(IMAGE_KEY_FILE)})
 # Production's own path for the operator maps (RAGFLOW_SYMBOL_MAP_PATHS, rag/utils/symbol_lexicon.py:1069).
 SYMBOL_MAPS = Path("/config/symbol_maps")
 SYMBOL_MAP_ENV = "RAGFLOW_SYMBOL_MAP_PATHS"
@@ -357,6 +361,8 @@ def isolate(mode="canonical"):
         _MODE_READS = ANSWER_READS | symbol_reads
     elif mode == PROBE_MODE:
         _MODE_READS = QUERY_READS | symbol_reads
+    elif mode == "canonical":
+        _MODE_READS = CANONICAL_READS
     else:
         _MODE_READS = frozenset()
     _MODE = mode
@@ -407,6 +413,81 @@ class TenantLookup(Closed):
 
     def __init__(self, lookup):
         object.__setattr__(self, "get_by_id", lookup)
+
+
+def image_construction(llm_bundle):
+    """figure_parser.LLMBundle for a resolved image slot: the fork's own bundle, whose construction failure (the
+    provider has no CV class, `assert self.mdl` in LLM4Tenant) ends the parse as image_model_construction.
+
+    T1 design D4 (open operator question): the fork skips figure descriptions silently here (its
+    `except Exception` at figure_parser.py:134-135); the lab fails the document by name, because Go resolved a row
+    that claims the image capability. This wrapper is the one place that decides it: following the fork means not
+    installing it (install_figure_adapters)."""
+    @functools.wraps(llm_bundle)
+    def build(*args, **kwargs):
+        try:
+            return llm_bundle(*args, **kwargs)
+        except Exception as error:
+            raise SideEffectDenied("image_model_construction") from error
+    return build
+
+
+def figure_job(describe, carrier):
+    """figure_parser.picture_vision_llm_chunk for a resolved image slot (T1 design 7.2): the fork's function, called
+    with the arguments it was given. A BaseException that is not an Exception out of it (layer 2: the
+    SideEffectDenied("parser_failure") the lab's progress raised from callback(-1, ...), its message already
+    recorded; layer 4: any other denial inside the job) would end the @timeout thread with nothing queued and leave
+    the fork's wait loop spinning. It is recorded with its boundary code and leaves as the fork's own
+    TaskCanceledException (`carrier`), which the @timeout target queues, the wait loop's `except Exception`
+    answers by cancelling the queued jobs, and the fork's handlers pass on unchanged; compute then ends the parse
+    with the recorded code. Everything else is the fork's."""
+    @functools.wraps(describe)
+    def job(*args, **kwargs):
+        try:
+            return describe(*args, **kwargs)
+        except BaseException as error:
+            if isinstance(error, Exception):
+                raise
+            code = failure_code(error)
+            record_failure(code)
+            raise carrier("figure job failed: " + code) from error
+    return job
+
+
+def install_figure_adapters(request):
+    """The image slot of a parse request at the fork's figure-description boundary (figure_parser.py:123-166), by
+    name: the tenant default's resolve_model_config step answers from the slot, and for a resolved model its
+    construction runs without its ORM and Langfuse side effects (install_model_construction) and fails by name
+    (image_construction), and a failure inside a figure job cannot hang the parse (figure_job). The CV class is the
+    fork's own, chosen by llm_factory. Without a config and without the unresolvable flag nothing is replaced."""
+    config, unresolvable = request["image_model_config"], request["image_model_unresolvable"]
+    if config is None and not unresolvable:
+        return
+    from api.db.joint_services import tenant_model_service
+    from canonical_index import image_model_lookup, install_model_construction
+    tenant_model_service.resolve_model_config = image_model_lookup(request, tenant_model_service.resolve_model_config)
+    if config is None:
+        return
+    from api.db.services.tenant_llm_service import TenantLangfuseService, TenantLLMService
+    from common.exceptions import TaskCanceledException
+    from deepdoc.parser import figure_parser
+    install_model_construction(TenantLLMService, TenantLangfuseService)
+    figure_parser.LLMBundle = image_construction(figure_parser.LLMBundle)
+    figure_parser.picture_vision_llm_chunk = figure_job(figure_parser.picture_vision_llm_chunk, TaskCanceledException)
+
+
+def docling_fallback(*args, **kwargs):
+    """The fork's OCR fallback for a PDF Docling rejects as invalid (naive.by_docling's loop over by_mineru and
+    by_paddleocr) needs OCR provider discovery and a MinerU route the lab does not have yet: the document fails by
+    this name (register RC-383; the fix is the follow-on unit T-OCR)."""
+    raise SideEffectDenied("docling_fallback")
+
+
+def refuse_docling_fallback(naive):
+    """Replace the two fallback parsers the loop reads from rag.app.naive's globals at call time. The module's
+    PARSERS table keeps the originals (it serves the MinerU and PaddleOCR layouts, which read_request refuses)."""
+    naive.by_mineru = docling_fallback
+    naive.by_paddleocr = docling_fallback
 
 
 def build_recording_context():
@@ -465,7 +546,9 @@ def load_chunk_service(request, capture, metadata, progress):
     # get_tenant_default_model_by_type reads the tenant row (DeepDOC figure
     # description, figure_parser.py:131). The task carries the tenant's model
     # columns; answering from them lets the fork's own "No default ... model is
-    # set." path run. Plan admission refuses a tenant with a VISION default.
+    # set." path run. A default goes on to resolve_model_config, which the image
+    # slot answers (install_figure_adapters): Go's resolved model, or the fork's
+    # LookupError for a default Go found unresolvable.
     from api.db.joint_services import tenant_model_service
     tenant_row = TenantRow(request["task"])
     def tenant_lookup(tenant_id):
@@ -473,6 +556,9 @@ def load_chunk_service(request, capture, metadata, progress):
             raise SideEffectDenied("tenant_scope")
         return True, tenant_row
     tenant_model_service.TenantService = TenantLookup(tenant_lookup)
+    install_figure_adapters(request)
+    from rag.app import naive
+    refuse_docling_fallback(naive)
     # The fork's Docling parser never checks ConversionResult.status; a PARTIAL
     # conversion would complete the task with pages silently missing. Wrapping
     # the class attribute covers every converter instance the parser builds. The
