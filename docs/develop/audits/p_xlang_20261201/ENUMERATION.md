@@ -272,6 +272,94 @@ outcome. **Mutation check:** revert the one line and the pin fails.
 
 **Review:** astra, one narrow pass on the compose and allow-list diff (readiness plan WP4 review column).
 
+### U3 amendment: operator answers 2026-12-02
+
+- **Q1:** "yes". The keys are copied into the lab instance rows.
+- **Q2:** "make my LiteLLM gateway reachable". The LAN LiteLLM `192.168.178.70:4000` becomes a fourth U3 destination.
+  - The answer does not cover production `vllm:8000` (History and astro). It stays a P-DEPLOY gap, recorded in the
+    handover. It is not built here.
+
+Facts, verified 2026-12-02:
+- `queries/xl_q8.py` is a read-only prod query; its output is `xl_q8.out`, with key lengths only.
+- The LiteLLM gateway is a separate LAN machine (this host is `.30`/`.122`). The host reaches `:4000`, and
+  `GET /health/liveliness` and `/health/readiness` answer 200 with no key.
+- The subnets `172.31.250.24/29`, `.32/29`, `.40/29` and `.48/29` are unused by every Docker network.
+- The lab `tenant_model_instance` and `tenant_model` tables match production column for column. Each has only a
+  primary key as its unique index, and no prod model id below exists in the lab.
+
+The lab tenant is `18ae692a` (the TCM copy; its OpenAI-API-Compatible provider is `290ba289` in both prod and lab).
+Its prod instances behind the four destinations are:
+
+| destination | prod instance (name) | models (`model_type`) |
+|---|---|---|
+| api.x.ai | `0e8dbf42` (`api-x-ai`) | grok-2-vision-1212 (8), grok-3-beta (1), and their `___OpenAI-API` twins |
+| router.huggingface.co | `0e890ac4` (`router-huggingface-co`) | Qwen/Qwen2.5-VL-72B-Instruct:ovhcloud (8), and its `___OpenAI-API` twin |
+| dashscope-intl.aliyuncs.com | `23c67032` (`default-e7ce1b2f`) | qwen-plus___OpenAI-API (8) |
+| LAN LiteLLM | `9fd4bfca` (`LLM`), `34c02f7c` (`LLM-graph`), `e687ed42` (`LLM-graphrag`) | 18, 1 and 5 models, among them deepseek-V4-Pro (9) |
+
+#### U3-N: the network part (places 1-4 and 6 above, one more destination)
+
+- **Forwarders** (static addresses, one /29 each):
+
+  | forwarder | static IP | /29 | listens on | target |
+  |---|---|---|---|---|
+  | answer-xai-egress | 172.31.250.26 | `.24/29` | `:443` | `api.x.ai:443` |
+  | answer-hf-egress | 172.31.250.34 | `.32/29` | `:443` | `router.huggingface.co:443` |
+  | answer-dashscope-egress | 172.31.250.42 | `.40/29` | `:443` | `dashscope-intl.aliyuncs.com:443` |
+  | answer-litellm-egress | 172.31.250.50 | `.48/29` | `:4000` | `192.168.178.70:4000` |
+
+  - Each forwarder has its own uplink bridge.
+  - The LiteLLM uplink reaches the LAN through the host's NAT, as every Docker bridge does.
+- **LiteLLM naming:**
+  - The prod `base_url` is the IP literal `http://192.168.178.70:4000/v1`. `extra_hosts` cannot remap an IP literal,
+    and putting the api on a route to the LAN would break L14's rule of one destination per network.
+  - So the lab rows of the three LAN instances take `base_url` `http://litellm-gateway:4000/v1`. The api gets
+    `extra_hosts` `litellm-gateway:172.31.250.50`.
+  - This is a lab-only data difference. A fresh go-live deployment sets its own `base_url` (P-DEPLOY).
+  - The traffic is plain http, as in production. `model_endpoint` admits http for every model type.
+- **The allow list `fork_sidecar.answer.endpoints`** gains four entries: `api.x.ai:443`, `router.huggingface.co:443`,
+  `dashscope-intl.aliyuncs.com:443` and `litellm-gateway:4000`.
+- **Reach note:**
+  - `extra_hosts` and the networks cover the whole api container, and admin through the shared namespace. Once the
+    keys exist, upstream Go paths can also call these hosts.
+  - LiteLLM forwards to paid upstreams (deepseek, gemini and others). The L14 amendment states this, alongside the x.ai,
+    HF and DashScope hosts.
+- **Probes** (the extended `l14_probes.sh`, place 6), plus for LiteLLM:
+  - **expect** `litellm-gateway:4000` from the api;
+  - **block** every other port of `.50`;
+  - **block** `192.168.178.70:4000` directly from the api and the ingestor;
+  - **block** `.50:4000` from the ingestor;
+  - **gating check:** an HTTP `GET /health/liveliness` through the forwarder answers 200. It sends no key and makes no
+    model call.
+  - All of these run before the change (the expect lines fail) and after it (all pass).
+- **Failure state and rollback:** as for U3 above, per forwarder. A failed LiteLLM probe rolls back only the LiteLLM
+  forwarder, its mapping and its allow-list entry.
+
+#### U3-D: the data part (place 5)
+
+- **Job:** copy the six prod instances above and their `tenant_model` rows into the lab, keeping the ids:
+  - instance fields: `instance_name`, `provider_id` `290ba289`, `api_key`, `status` and `extra`, with the LAN
+    `base_url` rewritten as above;
+  - model fields: `model_name`, `provider_id`, `instance_id`, `model_type`, `status` and `extra`.
+- **Input:** a read-only prod SELECT, run inside `ragflow_test`. It writes one JSON file into the scratchpad, with
+  mode 600, and prints nothing.
+- **Output:**
+  - one lab transaction that inserts the 6 instance rows and their model rows;
+  - a `mysqldump` backup of both lab tables taken first;
+  - a count check (inserted rows equal the prod rows read; no other lab row changed, compared by a checksum of the
+    non-inserted rows);
+  - the JSON file is deleted afterwards.
+  - Key material is never printed, logged or committed. The audit records key lengths only.
+- **Failure state:** an insert error or a count mismatch rolls the transaction back. The backup restores both tables.
+- **Writers reached:** the lab Go model service, the sidecar `TenantLLMService` and the answer workers read these rows.
+  No lab dialog is changed:
+  - The lab chats keep `lab-chat-stub` and the OpenRouter model, so no turn calls a paid host until someone points a
+    chat at these models.
+  - Pointing music, Tarot or History at them is operator data work, outside this unit.
+- **Order:** U3-N first, then U3-D, so no key row exists while its destination is unprobed.
+- **Verification:** the network probes above, plus one lab Go read that lists the tenant's models and shows the new
+  models (no model call). No completion is run; a paid call needs a separate operator OK.
+
 ## Order, worktree and deploy
 
 1. **Worktree:** `/home/jo/rf/ragflow_go-xlang`, branch `lab/p-xlang` from `9e8bffacc`, then `codegraph init`.
