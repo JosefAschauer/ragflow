@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"ragflow/internal/dao"
@@ -50,7 +49,27 @@ var (
 	// ErrCatalogMaxTokens is a negative factory catalog max_tokens,
 	// which the fork would take literally as the model's limit (chat and vision).
 	ErrCatalogMaxTokens = errors.New("fork profile: the factory catalog lists max_tokens 0 for the model")
+	// ErrImageModelUnresolvable marks a tenant image default the fork's
+	// get_tenant_default_model_by_type(tenant, VISION) raises on for the same rows:
+	// the fork then parses without figure descriptions (figure_parser.py:130-135).
+	ErrImageModelUnresolvable = errors.New("fork profile: the tenant's image model is not resolvable")
 )
+
+// forkLookup marks a refusal the fork's resolver raises as LookupError: its
+// resolve_model_config then tries the next step (by id, provider instance, the
+// legacy table). The text is the refusal's own.
+type forkLookup struct{ err error }
+
+func (e forkLookup) Error() string { return e.err.Error() }
+func (e forkLookup) Unwrap() error { return e.err }
+
+// forkRaises marks a refusal the fork raises as another exception (a stored
+// extra that is no JSON object: JSONDecodeError, AttributeError), which ends its
+// resolution without trying a further step.
+type forkRaises struct{ err error }
+
+func (e forkRaises) Error() string { return e.err.Error() }
+func (e forkRaises) Unwrap() error { return e.err }
 
 // ChatModelResolver resolves the tenant's llm_id the way the fork's
 // resolve_model_config(tenant, CHAT, llm_id) does for a TOC build
@@ -84,7 +103,66 @@ func (c ChatModelResolver) ChatConfig(ctx context.Context, tenantID, ref string)
 		}
 		return c.byID(ctx, tenantID, ref, chatLane, model)
 	}
-	return c.fromProviderInstance(ctx, tenantID, ref)
+	return c.fromProviderInstance(ctx, tenantID, ref, chatLane)
+}
+
+// ImageDefaultConfig resolves the tenant's image default the way the fork's
+// get_tenant_default_model_by_type(tenant, VISION) does for figure description
+// (joint_services/tenant_model_service.py:422-466): name is Tenant.img2txt_id,
+// tenantModelID Tenant.tenant_img2txt_id. An empty name is the fork's "No default"
+// (never trimmed). A non-empty id resolves by id with the vision bit; a LookupError
+// there goes on to the name, any other exception ends the resolution. The name
+// resolves through resolve_model_config: by id, then the provider-instance tables
+// with the vision bit only (the fork's chat fallback is for a CHAT request), then
+// the legacy tenant_llm table, which Go does not run (no legacy rows in the lab).
+// The config's ref is the name, its model_type "vision"; the chat mode is applied
+// by the caller. Outcomes: a config; ErrImageModelUnresolvable where the fork
+// raises; a storeReadError for a failed read; any other error is a Go limit on a
+// row the fork would resolve (ErrChatKeyPayload, a row shape Go does not take).
+func (c ChatModelResolver) ImageDefaultConfig(ctx context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error) {
+	var none visioncanonical.ChatModelConfig
+	if name == "" {
+		return none, fmt.Errorf("%w: the tenant has no image default (img2txt_id is empty)", ErrImageModelUnresolvable)
+	}
+	if tenantModelID != nil && *tenantModelID != "" {
+		config, err := c.imageByID(ctx, tenantID, *tenantModelID, name)
+		var lookup forkLookup
+		if !errors.As(err, &lookup) {
+			return imageOutcome(config, err)
+		}
+	}
+	config, err := c.imageByID(ctx, tenantID, name, name)
+	var lookup forkLookup
+	if errors.As(err, &lookup) {
+		config, err = c.fromProviderInstance(ctx, tenantID, name, visionLane)
+	}
+	return imageOutcome(config, err)
+}
+
+// imageByID is get_model_config_by_id(tenant, VISION, id) with ref as the
+// config's ref; a missing row is the fork's legacy lookup, a LookupError.
+func (c ChatModelResolver) imageByID(ctx context.Context, tenantID, id, ref string) (visioncanonical.ChatModelConfig, error) {
+	var none visioncanonical.ChatModelConfig
+	model, err := dao.NewTenantModelDAO().GetByID(ctx, c.DB, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return none, forkLookup{fmt.Errorf("image model %q: no tenant_model row %q (legacy tenant_llm reference)", ref, id)}
+	}
+	if err != nil {
+		return none, fmt.Errorf("image model %q: %w", ref, readFailure(err))
+	}
+	return c.byID(ctx, tenantID, ref, visionLane, model)
+}
+
+// imageOutcome maps a step's error to ImageDefaultConfig's outcomes: a refusal
+// the fork raises is ErrImageModelUnresolvable (with its reason); a store read
+// error and a Go limit stay as they are.
+func imageOutcome(config visioncanonical.ChatModelConfig, err error) (visioncanonical.ChatModelConfig, error) {
+	var lookup forkLookup
+	var raises forkRaises
+	if errors.As(err, &lookup) || errors.As(err, &raises) {
+		return visioncanonical.ChatModelConfig{}, fmt.Errorf("%w: %w", ErrImageModelUnresolvable, err)
+	}
+	return config, err
 }
 
 // Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model the way
@@ -142,41 +220,56 @@ var (
 	chatLane = modelLane{bit: chatBit, modelType: visioncanonical.ChatModelType, noun: "chat model"}
 	// image2TextLane is calculate_model_type("image2text"): the vision bit.
 	image2TextLane = modelLane{bit: imageToTextBit, modelType: visioncanonical.VLMModelType, noun: "image2text model"}
+	// visionLane is the fork's VISION request of figure description: the same
+	// bit, the logical model_type "vision".
+	visionLane = modelLane{bit: imageToTextBit, modelType: visioncanonical.ImageModelType, noun: "image model"}
 )
+
+// lookupOrRead marks a missing row as the fork's LookupError and any other read
+// failure as a storeReadError.
+func lookupOrRead(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return forkLookup{err}
+	}
+	return storeReadError{err}
+}
 
 // byID is get_model_config_by_id for a tenant_model row: the capability bit must
 // include the lane's (chat accepts no image2text model here), max_tokens falls
-// back to 8192 with no catalog, and is_tools has no instance-extra level.
+// back to 8192 with no catalog, and is_tools has no instance-extra level. The
+// checks run in the fork's order: the ones it raises LookupError on, then both
+// extras it decodes (another exception there), and only then the stored key,
+// which the fork never raises on (a payload key is Go's limit).
 func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane modelLane, model *entity.TenantModel) (visioncanonical.ChatModelConfig, error) {
 	var none visioncanonical.ChatModelConfig
 	if model.Status == "inactive" {
-		return none, fmt.Errorf("%s %q is disabled", lane.noun, ref)
+		return none, forkLookup{fmt.Errorf("%s %q is disabled", lane.noun, ref)}
 	}
 	if model.Status == "unsupported" || model.ModelType&lane.bit == 0 {
-		return none, fmt.Errorf("%s %q cannot be used as a %s", lane.noun, ref, lane.noun)
+		return none, forkLookup{fmt.Errorf("%s %q cannot be used as a %s", lane.noun, ref, lane.noun)}
 	}
 	provider, err := dao.NewTenantModelProviderDAO().GetByID(ctx, c.DB, model.ProviderID)
 	if err != nil {
-		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, readFailure(err))
+		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, lookupOrRead(err))
 	}
 	if provider.TenantID != tenantID {
-		return none, fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)
+		return none, forkLookup{fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)}
 	}
 	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, model.InstanceID)
 	if err != nil {
-		return none, fmt.Errorf("%s %q: instance %q: %w", lane.noun, ref, model.InstanceID, readFailure(err))
+		return none, fmt.Errorf("%s %q: instance %q: %w", lane.noun, ref, model.InstanceID, lookupOrRead(err))
+	}
+	instanceExtra, err := decodeExtra(instance.Extra)
+	if err != nil {
+		return none, forkRaises{fmt.Errorf("%s %q: instance extra: %w", lane.noun, ref, err)}
+	}
+	modelExtra, err := decodeExtra(model.Extra)
+	if err != nil {
+		return none, forkRaises{fmt.Errorf("%s %q: model extra: %w", lane.noun, ref, err)}
 	}
 	decodedTools, err := decodeChatKey(instance.APIKey)
 	if err != nil {
 		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
-	}
-	instanceExtra, err := decodeExtra(instance.Extra)
-	if err != nil {
-		return none, fmt.Errorf("%s %q: instance extra: %w", lane.noun, ref, err)
-	}
-	modelExtra, err := decodeExtra(model.Extra)
-	if err != nil {
-		return none, fmt.Errorf("%s %q: model extra: %w", lane.noun, ref, err)
 	}
 	maxTokens, err := chatMaxTokens(modelExtra)
 	if err != nil {
@@ -193,60 +286,66 @@ func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane 
 	return chatConfig(ref, lane.modelType, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
 }
 
-// fromProviderInstance is get_model_config_from_provider_instance for chat:
+// fromProviderInstance is get_model_config_from_provider_instance for the lane:
 // right-anchored split model[@instance]@provider (a missing instance is
-// "default"), the model row by capability bit (chat, then the image2text
-// fallback of tenant_model_service.py), and the factory catalog for max_tokens.
-func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error) {
+// "default"; a name without "@" names no provider), the model row by the lane's
+// capability bit (for chat, then the image2text fallback of
+// tenant_model_service.py), and the factory catalog for max_tokens. The fork
+// decodes the instance extra before it looks at the model row's status and never
+// raises on the stored key, so the key is checked last.
+func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, ref string, lane modelLane) (visioncanonical.ChatModelConfig, error) {
 	var none visioncanonical.ChatModelConfig
 	parts := strings.Split(ref, "@")
 	n := len(parts)
+	if n == 1 {
+		return none, notFound(ref, "provider", lane, gorm.ErrRecordNotFound)
+	}
 	modelName, instanceName, providerName := parts[0], "default", parts[n-1]
 	if n >= 3 {
 		modelName, instanceName = strings.Join(parts[:n-2], "@"), parts[n-2]
 	}
 	provider, err := dao.TenantProviderByName(ctx, c.DB, tenantID, providerName)
 	if err != nil {
-		return none, notFound(ref, "provider "+providerName, err)
+		return none, notFound(ref, "provider "+providerName, lane, err)
 	}
 	instance, err := resolveInstance(ctx, c.DB, provider.ID, instanceName)
 	if err != nil {
-		return none, notFound(ref, "instance "+instanceName, err)
+		return none, notFound(ref, "instance "+instanceName, lane, err)
 	}
 	models := dao.NewTenantModelDAO()
-	model, err := models.GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, c.DB, provider.ID, instance.ID, chatBit, modelName)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	model, err := models.GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, c.DB, provider.ID, instance.ID, lane.bit, modelName)
+	if errors.Is(err, gorm.ErrRecordNotFound) && lane == chatLane {
 		// VLMs are chat-capable supersets: factories that register multimodal
 		// models under image2text only are accepted as chat models.
 		model, err = models.GetByProviderIDAndInstanceIDAndModelTypeAndModelName(ctx, c.DB, provider.ID, instance.ID, imageToTextBit, modelName)
 	}
 	if err != nil {
-		return none, notFound(ref, "model "+modelName, err)
-	}
-	if model.Status == "inactive" {
-		return none, fmt.Errorf("chat model %q is disabled", ref)
-	}
-	if model.Status == "unsupported" {
-		return none, fmt.Errorf("chat model %q cannot be used as a chat model", ref)
-	}
-	decodedTools, err := decodeChatKey(instance.APIKey)
-	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, notFound(ref, "model "+modelName, lane, err)
 	}
 	instanceExtra, err := decodeExtra(instance.Extra)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: instance extra: %w", ref, err)
+		return none, forkRaises{fmt.Errorf("%s %q: instance extra: %w", lane.noun, ref, err)}
+	}
+	if model.Status == "inactive" {
+		return none, forkLookup{fmt.Errorf("%s %q is disabled", lane.noun, ref)}
+	}
+	if model.Status == "unsupported" {
+		return none, forkLookup{fmt.Errorf("%s %q cannot be used as a %s", lane.noun, ref, lane.noun)}
 	}
 	// An undecodable model extra is the fork's empty one on this path only.
 	modelExtra := map[string]any{}
 	if json.Valid([]byte(model.Extra)) {
 		if modelExtra, err = decodeExtra(model.Extra); err != nil {
-			return none, fmt.Errorf("chat model %q: model extra: %w", ref, err)
+			return none, forkRaises{fmt.Errorf("%s %q: model extra: %w", lane.noun, ref, err)}
 		}
+	}
+	decodedTools, err := decodeChatKey(instance.APIKey)
+	if err != nil {
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
 	maxTokens, err := chatMaxTokens(modelExtra)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
 	if maxTokens == 0 {
 		if c.CatalogMaxTokens != nil {
@@ -260,18 +359,18 @@ func (c ChatModelResolver) fromProviderInstance(ctx context.Context, tenantID, r
 	}
 	tools, err := chatIsTools(modelExtra, instanceExtra, decodedTools)
 	if err != nil {
-		return none, fmt.Errorf("chat model %q: %w", ref, err)
+		return none, fmt.Errorf("%s %q: %w", lane.noun, ref, err)
 	}
-	return chatConfig(ref, visioncanonical.ChatModelType, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
+	return chatConfig(ref, lane.modelType, provider.ProviderName, model.ModelName, instanceExtra, modelExtra, maxTokens, tools)
 }
 
 // notFound wraps a missing provider, instance or model: the fork then falls
 // through to the legacy tenant_llm resolver, which Go does not run.
-func notFound(ref, what string, err error) error {
+func notFound(ref, what string, lane modelLane, err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("%w: %q has no %s", ErrChatLegacyModel, ref, what)
+		return forkLookup{fmt.Errorf("%w: %q has no %s", ErrChatLegacyModel, ref, what)}
 	}
-	return fmt.Errorf("chat model %q: %s: %w", ref, what, err)
+	return fmt.Errorf("%s %q: %s: %w", lane.noun, ref, what, storeReadError{err})
 }
 
 func chatConfig(ref, modelType, provider, modelName string, instanceExtra, modelExtra map[string]any, maxTokens int, tools *bool) (visioncanonical.ChatModelConfig, error) {
@@ -370,23 +469,40 @@ func chatMaxTokens(modelExtra map[string]any) (int, error) {
 	return 0, errors.New("model max_tokens is not a positive integer")
 }
 
+// maxModelBaseBytes is the Go request readers' bound on api_base (identifier,
+// MaxIdentifierBytes) for the index chat slot, the parse image slot and the
+// enrichment lane (validChatField).
+const maxModelBaseBytes = 255
+
+// slotBase is the Go request readers' identifier check of a chat-shaped slot's
+// api_base on the lanes that apply it (chat/TOC, image, enrichment lane; not
+// abstain, whose reader applies none): non-empty, at most 255 bytes, no
+// surrounding space, no NUL or line break. A base failing it would be refused by
+// ValidateRequest after the purge, so admission refuses it first.
+func slotBase(base string) error {
+	if base == "" || len(base) > maxModelBaseBytes || strings.TrimSpace(base) != base || strings.ContainsAny(base, "\x00\r\n") {
+		return fmt.Errorf("fork profile: model base_url %q is empty, over %d bytes, or padded", base, maxModelBaseBytes)
+	}
+	return nil
+}
+
 // ChatEndpoint applies the lab's chat mode to a resolved config. In stub mode the
-// api_base becomes the configured local stub (the model name stays the tenant's,
-// so request bodies and cache keys match the real model); in cloud mode the
-// resolved api_base is kept and must be an http or https endpoint. Only the chat
-// model may be https.
+// api_base becomes the configured local stub (an http URL; the model name stays
+// the tenant's, so request bodies and cache keys match the real model); in cloud
+// mode the resolved api_base is kept. Either endpoint must pass the sidecar's
+// rule (visioncanonical.ModelEndpoint, _model_endpoint with http and https), the
+// one every chat-shaped slot reader applies; the Go readers' identifier bound is
+// the callers' (slotBase), since the abstain lane's reader has none.
 func ChatEndpoint(config visioncanonical.ChatModelConfig, mode, stubURL string) (visioncanonical.ChatModelConfig, error) {
 	switch mode {
 	case "stub":
-		parsed, err := url.Parse(stubURL)
-		if err != nil || parsed.Scheme != "http" || parsed.Hostname() == "" {
-			return config, fmt.Errorf("fork profile: fork_sidecar.chat_stub_url %q is not an http URL", stubURL)
+		if _, _, ok := visioncanonical.ModelEndpoint(stubURL, "http"); !ok {
+			return config, fmt.Errorf("fork profile: fork_sidecar.chat_stub_url %q is not an http URL with a host the sidecar admits", stubURL)
 		}
 		config.APIBase, config.Mode = stubURL, visioncanonical.ChatModeStub
 	case "cloud":
-		parsed, err := url.Parse(config.APIBase)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
-			return config, fmt.Errorf("fork profile: chat model %q base_url %q is not an http(s) endpoint", config.Ref, config.APIBase)
+		if _, _, ok := visioncanonical.ModelEndpoint(config.APIBase, "http", "https"); !ok {
+			return config, fmt.Errorf("fork profile: model %q base_url %q is not an http(s) endpoint the sidecar admits", config.Ref, config.APIBase)
 		}
 		config.Mode = visioncanonical.ChatModeCloud
 	default:

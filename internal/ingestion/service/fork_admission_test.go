@@ -217,6 +217,10 @@ func (batchModels) Image2TextConfig(context.Context, string, string) (visioncano
 	return visioncanonical.ChatModelConfig{}, fmt.Errorf("the admission fixture has no VLM model")
 }
 
+func (batchModels) ImageDefaultConfig(context.Context, string, *string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, fmt.Errorf("the admission fixture has no image model")
+}
+
 func (batchModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, ModelType: visioncanonical.ChatModelType}, nil
 }

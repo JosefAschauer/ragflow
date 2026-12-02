@@ -190,7 +190,7 @@ Each decision names what was chosen, why, and what was rejected.
   request with the read error's text; nothing is purged and a retry works. It is never turned into
   "unresolvable" and never sends a skip. On the run path it stays an error. Changing `admitResources` would
   change the vision, chat and embedding lanes too, so T1 does not; the behaviour is pinned (A11) and listed
-  as open question 10.
+  as open question 10, now register entry RC-388 (class C).
 - A provider that belongs to another tenant (`ErrChatForeignProvider`, `:42`) counts as a `LookupError`, as in
   the fork (`tenant_model_service.py:648-653`; the existing image2text golden has the case "provider of
   another tenant" with `LookupError`). Named gap: the fork also admits a provider of a joined tenant, which the
@@ -220,7 +220,7 @@ Each decision names what was chosen, why, and what was rejected.
   the resolution golden; the dict the fork's function returns is the same.
 
 **D4. Layer 1: follow the fork for what the fork decides from the rows; fail by name for what only the lab
-can break.**
+can break.** Decided by the operator 2026-12-02: fail by name (`image_model_construction`), as built; pin L1c.
 - No default: unchanged. The slot is absent and the fork's own "No default" path skips the descriptions.
 - Unresolvable (D2): follow the fork's silent skip. Go sends `image_model_unresolvable: true` and no config;
   the adapter raises `LookupError`, which the fork's `except Exception` (`figure_parser.py:134-135`) turns
@@ -966,7 +966,8 @@ directory is kept either way.
 ## 13. Open questions (evidence could not settle these)
 
 1. **Layer 1, resolved but not buildable (D4).** The design fails the document by name where the fork skips
-   silently. Is that the wanted trade, or should the lab follow the fork here too and only log?
+   silently. Is that the wanted trade, or should the lab follow the fork here too and only log? **Decided by the
+   operator 2026-12-02: fail by name.**
 2. **One process-wide image key (D5).** Tenants `18ae692a` and `3d85f46a` both use `openrouter.ai`. Whether
    they share a key is unknown (no key was read). If they do not, cloud mode needs a key per endpoint or per
    tenant; that is a T3 decision, and the chat key has the same limit.
@@ -987,8 +988,8 @@ directory is kept either way.
    is the gap accepted?
 9. **The oracle's lab tenant (section 10).** Whether a throwaway lab tenant with its own image default exists
    or has to be created was not checked.
-10. **Store read errors as refusals on the API admission path (D2, review r1 F4).** `admitResources` does this
-    for every lane today. Is it a defect for the register (a transient read error shown as a refusal), or
+10. **Store read errors as refusals on the API admission path (D2, review r1 F4).** Now register entry RC-388
+    (class C). `admitResources` does this for every lane today. Is it a defect for the register (a transient read error shown as a refusal), or
     accepted because nothing is purged and a retry works?
 11. **Does the interpreter exit really join a blocked `shared_executor` worker (7.1)?** INFERRED yes, and no pin
     of this design shows it: under the hang pins' mutation the loop spins and `main` never returns
@@ -999,7 +1000,7 @@ directory is kept either way.
       implementer executes every pin and its mutation and records the result; a pin whose mutation does not
       bite is reworked, not kept.
     - Pre-existing, for the register or a later unit: `admitResources` turning a store read error into a
-      refusal on every lane (question 10), and the mismatch between Go's and the sidecar's endpoint rule
+      refusal on every lane (question 10, RC-388), and the mismatch between Go's and the sidecar's endpoint rule
       (T3, D8).
 13. **Which `openai` version the sidecar runs. SETTLED (lead, 2026-12-02).** The sidecar interpreter is
     `/lab-python/bin/python` (`fork_sidecar` `python:` in `/home/jo/rf/config_go/service_conf.go-lab.yaml:72`); in

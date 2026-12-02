@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,8 @@ func planRequest() PlanRequest {
 
 const goodPlan = `{"schema":"fork-plan.v1","request_id":"req-1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
 	`"profile":"fork-python-v1","ranges":[{"from_page":0,"to_page":12,"digest":"0123456789abcdef"},{"from_page":12,"to_page":20,"digest":"fedcba9876543210"}],` +
-	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null,"toc":false,` + enrichmentOff + `}`
+	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null,"toc":false,` + enrichmentOff +
+	`,"figure_description":false}`
 
 // enrichmentOff is the verdict of a document nobody enabled enrichment for;
 // enrichmentTCM the lab TCM dataset's (enabled, VLM lane, vision on).
@@ -72,6 +74,10 @@ func TestValidatePlanResult(t *testing.T) {
 	toc := strings.Replace(goodPlan, `"toc":false`, `"toc":true`, 1)
 	if got, err := validatePlanResult([]byte(toc), planRequest(), limits); err != nil || !got.TOC {
 		t.Fatalf("toc plan = %+v, %v", got, err)
+	}
+	figures := strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":true`, 1)
+	if got, err := validatePlanResult([]byte(figures), planRequest(), limits); err != nil || !got.FigureDescription {
+		t.Fatalf("figure plan = %+v, %v", got, err)
 	}
 	tcm := strings.Replace(goodPlan, enrichmentOff, enrichmentTCM, 1)
 	got, err = validatePlanResult([]byte(tcm), planRequest(), limits)
@@ -136,29 +142,34 @@ func TestValidatePlanResult(t *testing.T) {
 		}
 	}
 	for name, bad := range map[string]string{
-		"toc not a bool":               strings.Replace(goodPlan, `"toc":false`, `"toc":0`, 1),
-		"toc null":                     strings.Replace(goodPlan, `"toc":false`, `"toc":null`, 1),
-		"toc missing":                  strings.Replace(goodPlan, `,"toc":false`, ``, 1),
-		"toc string":                   strings.Replace(goodPlan, `"toc":false`, `"toc":"true"`, 1),
-		"vision flag without settings": strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
-		"settings without flag":        strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
-		"vision not a bool":            strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),
-		"vision null":                  strings.Replace(goodPlan, `"vision":false`, `"vision":null`, 1),
-		"vision missing":               strings.Replace(goodPlan, `"vision":false,`, ``, 1),
-		"settings missing":             strings.Replace(goodPlan, `,"vision_settings":null`, ``, 1),
-		"settings extra key":           strings.Replace(vision, `"vision_retrieval_id"`, `"extra":"x","vision_retrieval_id"`, 1),
-		"settings missing key":         strings.Replace(vision, `"vision_quantization":"int8",`, ``, 1),
-		"settings null value":          strings.Replace(vision, `"vision_quantization":"int8"`, `"vision_quantization":null`, 1),
-		"unknown quantization":         strings.Replace(vision, `"int8"`, `"pq"`, 1),
-		"empty quantization":           strings.Replace(vision, `"int8"`, `""`, 1),
-		"bm25 sparse":                  strings.Replace(vision, `"sentence_transformers"`, `"bm25"`, 1),
-		"other sparse model":           strings.Replace(vision, `naver/splade-v3-distilbert`, `other/splade`, 1),
-		"sparse off with a model":      strings.Replace(vision, `"sentence_transformers"`, `"off"`, 1),
-		"sparse on without a model":    strings.Replace(vision, `"naver/splade-v3-distilbert"`, `""`, 1),
-		"legacy ref":                   strings.Replace(vision, `jina@default@HuggingFace`, `jina@HuggingFace`, 1),
-		"bare ref":                     strings.Replace(vision, `jina@default@HuggingFace`, `jina`, 1),
-		"empty ref":                    strings.Replace(vision, `jina@default@HuggingFace`, ``, 1),
-		"case variant setting":         strings.Replace(vision, `"vision_quantization"`, `"Vision_quantization"`, 1),
+		"toc not a bool": strings.Replace(goodPlan, `"toc":false`, `"toc":0`, 1),
+		"toc null":       strings.Replace(goodPlan, `"toc":false`, `"toc":null`, 1),
+		"toc missing":    strings.Replace(goodPlan, `,"toc":false`, ``, 1),
+		"toc string":     strings.Replace(goodPlan, `"toc":false`, `"toc":"true"`, 1),
+		// V7: the figure flag is a required boolean.
+		"figure_description missing":    strings.Replace(goodPlan, `,"figure_description":false`, ``, 1),
+		"figure_description null":       strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":null`, 1),
+		"figure_description not a bool": strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":0`, 1),
+		"figure_description string":     strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":"false"`, 1),
+		"vision flag without settings":  strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
+		"settings without flag":         strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
+		"vision not a bool":             strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),
+		"vision null":                   strings.Replace(goodPlan, `"vision":false`, `"vision":null`, 1),
+		"vision missing":                strings.Replace(goodPlan, `"vision":false,`, ``, 1),
+		"settings missing":              strings.Replace(goodPlan, `,"vision_settings":null`, ``, 1),
+		"settings extra key":            strings.Replace(vision, `"vision_retrieval_id"`, `"extra":"x","vision_retrieval_id"`, 1),
+		"settings missing key":          strings.Replace(vision, `"vision_quantization":"int8",`, ``, 1),
+		"settings null value":           strings.Replace(vision, `"vision_quantization":"int8"`, `"vision_quantization":null`, 1),
+		"unknown quantization":          strings.Replace(vision, `"int8"`, `"pq"`, 1),
+		"empty quantization":            strings.Replace(vision, `"int8"`, `""`, 1),
+		"bm25 sparse":                   strings.Replace(vision, `"sentence_transformers"`, `"bm25"`, 1),
+		"other sparse model":            strings.Replace(vision, `naver/splade-v3-distilbert`, `other/splade`, 1),
+		"sparse off with a model":       strings.Replace(vision, `"sentence_transformers"`, `"off"`, 1),
+		"sparse on without a model":     strings.Replace(vision, `"naver/splade-v3-distilbert"`, `""`, 1),
+		"legacy ref":                    strings.Replace(vision, `jina@default@HuggingFace`, `jina@HuggingFace`, 1),
+		"bare ref":                      strings.Replace(vision, `jina@default@HuggingFace`, `jina`, 1),
+		"empty ref":                     strings.Replace(vision, `jina@default@HuggingFace`, ``, 1),
+		"case variant setting":          strings.Replace(vision, `"vision_quantization"`, `"Vision_quantization"`, 1),
 	} {
 		if _, err := validatePlanResult([]byte(bad), planRequest(), limits); !errors.Is(err, ErrResult) {
 			t.Errorf("%s: err = %v, want ErrResult", name, err)
@@ -196,9 +207,10 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 	}
 	var golden struct {
 		Cases []struct {
-			Name       string          `json:"name"`
-			Enrichment json.RawMessage `json:"enrichment"`
-			Refused    []string        `json:"refused"`
+			Name              string          `json:"name"`
+			Enrichment        json.RawMessage `json:"enrichment"`
+			Refused           []string        `json:"refused"`
+			FigureDescription *bool           `json:"figure_description"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &golden); err != nil || len(golden.Cases) < 10 {
@@ -214,13 +226,18 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 		}
 		plan := strings.Replace(goodPlan, enrichmentOff, `"enrichment":`+string(c.Enrichment), 1)
 		plan = strings.Replace(plan, `"refused":[]`, `"refused":`+string(refused), 1)
+		if c.FigureDescription == nil {
+			t.Fatalf("%s: no figure_description", c.Name)
+		}
+		plan = strings.Replace(plan, `"figure_description":false`, `"figure_description":`+strconv.FormatBool(*c.FigureDescription), 1)
 		got, err := validatePlanResult([]byte(plan), planRequest(), limits)
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
 		}
 		var want PlanEnrichment
-		if err := json.Unmarshal(c.Enrichment, &want); err != nil || got.Enrichment != want || !slices.Equal(got.Refused, c.Refused) {
+		if err := json.Unmarshal(c.Enrichment, &want); err != nil || got.Enrichment != want || !slices.Equal(got.Refused, c.Refused) ||
+			got.FigureDescription != *c.FigureDescription {
 			t.Errorf("%s: decoded %+v %v, golden %s %v (%v)", c.Name, got.Enrichment, got.Refused, c.Enrichment, c.Refused, err)
 		}
 		seen[want.ExpectedVersion] = true
@@ -239,5 +256,25 @@ func TestPlanEnrichmentGolden(t *testing.T) {
 		if !seen[version] {
 			t.Errorf("golden has no case with expected_version %q", version)
 		}
+	}
+}
+
+// TestFigureVerdictCasesPlan pins V8 on the plan wire: every result the sidecar's plan() produced for a document
+// row of T1 design 9.1 passes validatePlanResult against its own request and decodes to the case's flag.
+func TestFigureVerdictCasesPlan(t *testing.T) {
+	seen := map[bool]bool{}
+	for _, c := range loadFigureVerdictCases(t) {
+		var req PlanRequest
+		if err := json.Unmarshal(c.PlanRequest, &req); err != nil {
+			t.Fatalf("%s: plan request: %v", c.Name, err)
+		}
+		got, err := validatePlanResult(c.PlanResult, req, testLimits())
+		if err != nil || got.FigureDescription != c.FigureDescription || len(got.Refused) != 0 {
+			t.Errorf("%s: %+v, %v; want figure_description %v", c.Name, got, err, c.FigureDescription)
+		}
+		seen[c.FigureDescription] = true
+	}
+	if !seen[true] || !seen[false] {
+		t.Errorf("the cases cover figure_description %v", seen)
 	}
 }

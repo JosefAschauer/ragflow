@@ -131,7 +131,7 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 	// A model that cannot be resolved is the dataset's configuration (unit 4
 	// design §4.3 validation): the row fails; a failed store read on the way
 	// waits on the store (code review r1 F2).
-	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, defaults.LLMID, needs)
+	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, defaults.LLMID, imageDefault{}, needs)
 	if err != nil {
 		return nil, modelError(err)
 	}
@@ -154,6 +154,9 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 				model.Ref, model.ModelType, v.VLMModel))
 		default:
 			if model, err = ChatEndpoint(model, r.ChatMode, r.ChatStubURL); err != nil {
+				return nil, setupError(CodeModel, err)
+			}
+			if err := slotBase(model.APIBase); err != nil {
 				return nil, setupError(CodeModel, err)
 			}
 			if r.ChatMode == visioncanonical.ChatModeCloud {

@@ -7,12 +7,15 @@ resolves (or that it fails). Go's ChatModelResolver is pinned against that file.
 With the argument `image2text` it runs the vendored `get_model_config_by_id(tenant,
 IMAGE2TEXT, id)` (the enrichment lane's resolver, artifact_enrichment.py:1039) over the
 IMAGE2TEXT_CASES instead and prints testdata/image2text_resolution_cases.json, which pins
-ChatModelResolver.Image2TextConfig.
+ChatModelResolver.Image2TextConfig. With the argument `image_default` it runs the vendored
+`get_tenant_default_model_by_type(tenant, VISION)` (figure description, figure_parser.py:131) over the
+IMAGE_DEFAULT_CASES, each with the tenant's tenant_img2txt_id (`tenant_model_id`) and img2txt_id (`ref`), and
+prints testdata/image_default_resolution_cases.json, which pins ChatModelResolver.ImageDefaultConfig.
 
 Run in the lab image (the audit hook is not installed, only the ORM guard):
     docker run --rm --network none --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
       --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar \
-      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_chat_resolution.py [image2text]
+      --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B harness/gen_chat_resolution.py [image2text|image_default]
 """
 import copy
 import json
@@ -21,8 +24,8 @@ from types import SimpleNamespace
 
 # Read before the bootstrap, which replaces sys.argv.
 LANE = sys.argv[1] if len(sys.argv) > 1 else "chat"
-if LANE not in ("chat", "image2text"):
-    raise SystemExit("usage: gen_chat_resolution.py [image2text]")
+if LANE not in ("chat", "image2text", "image_default"):
+    raise SystemExit("usage: gen_chat_resolution.py [image2text|image_default]")
 sys.path.insert(0, "/sidecar")
 import canonical_bootstrap as b  # noqa: E402
 
@@ -164,6 +167,88 @@ IMAGE2TEXT_CASES = [
     vlm_case("instance extra that is not json", instance_extra="{"),
 ]
 
+# The tenant's image default (figure description): tenant_img2txt_id (`tenant_model_id`) and img2txt_id (`ref`), as
+# get_tenant_default_model_by_type(tenant, VISION) reads them; the T1 design's pins R1 to R12 name the cases.
+IMG_ID = "7a3c2e10b00c11f1b27127838a5dd4f4"
+OLD_ID = "0b1d2e10b00c11f1b27127838a5dd4f4"
+FOREIGN_ID = "9f8e2e10b00c11f1b27127838a5dd4f4"
+IMG_NAME = "vlm-x@default@OpenAI-API-Compatible"
+PAYLOAD = json.dumps(dict(region="x"))
+
+
+def img_case(name, ref=IMG_NAME, tenant_model_id=None, model=None, **kwargs):
+    item = case(name, ref=ref, model=dict(dict(id=IMG_ID, model_name="vlm-x", model_type=VISION), **(model or {})), **kwargs)
+    item["tenant_model_id"] = tenant_model_id
+    return item
+
+
+def img_row(**fields):
+    return dict(dict(id=IMG_ID, model_name="vlm-x", provider_id="prov1", instance_id="inst1", model_type=VISION,
+                     status="active", extra="{}"), **fields)
+
+
+IMAGE_DEFAULT_CASES = [
+    img_case("R1 default unset", ref=""),
+    img_case("R1 default unset, id set", ref="", tenant_model_id=IMG_ID),
+    img_case("R2 by id: vision bit", tenant_model_id=IMG_ID),
+    img_case("R2 by id: chat and vision bits", tenant_model_id=IMG_ID, model=dict(model_type=CHAT | VISION)),
+    img_case("R2 by id: bits 13", tenant_model_id=IMG_ID, model=dict(model_type=13)),
+    img_case("R2 by id wins over a name that names nothing", ref="other@default@Other", tenant_model_id=IMG_ID),
+    img_case("R2 by id: model extra", tenant_model_id=IMG_ID,
+             model_extra=dict(max_tokens=2048, runtime_model_name="rt", profile="p", is_tools=True)),
+    img_case("R2 by id: catalog ignored", tenant_model_id=IMG_ID, catalog={"OpenAI-API-Compatible": {"vlm-x": 32000}}),
+    img_case("R3 composite name, defaults"),
+    img_case("R3 composite name, catalog max_tokens", catalog={"OpenAI-API-Compatible": {"vlm-x": 32000}}),
+    img_case("R3 composite name, model extra beats the catalog", model_extra=dict(max_tokens=100),
+             catalog={"OpenAI-API-Compatible": {"vlm-x": 32000}}),
+    img_case("R3 composite name, instance extra", instance_extra=dict(base_url=BASE, runtime_model_name="inst-rt",
+                                                                       profile="inst-p", is_tools=True)),
+    img_case("R3 two-part name uses the default instance", ref="vlm-x@OpenAI-API-Compatible"),
+    img_case("R3 composite name, plain stored key", instance=dict(api_key="sk-secret")),
+    img_case("R3 composite name, is_tools from the stored key", instance=dict(api_key=json.dumps(dict(api_key="k", is_tools=True)))),
+    img_case("R4 stale id: no row, the name resolves", tenant_model_id=OLD_ID),
+    img_case("R4 stale id: disabled row, the name resolves", tenant_model_id=OLD_ID,
+             models=[img_row(id=OLD_ID, model_name="old-vlm", status="inactive"), img_row()]),
+    img_case("R4 stale id: chat-only row, the name resolves", tenant_model_id=OLD_ID,
+             models=[img_row(id=OLD_ID, model_name="old-chat", model_type=CHAT), img_row()]),
+    img_case("R4 stale id: unsupported row, the name resolves", tenant_model_id=OLD_ID,
+             models=[img_row(id=OLD_ID, model_name="old-vlm", status="unsupported"), img_row()]),
+    img_case("R5 id row with a model extra that is not json; the name is not tried", tenant_model_id=IMG_ID, model_extra="{"),
+    img_case("R5 id row with an instance extra that is not json", tenant_model_id=IMG_ID, instance_extra="{"),
+    img_case("R5 name step: model extra that is not json is empty there", model_extra="{"),
+    img_case("R6 name of a chat-only model", model=dict(model_type=CHAT)),
+    img_case("R6 by id and by name, chat-only", tenant_model_id=IMG_ID, model=dict(model_type=CHAT)),
+    img_case("R7 unknown provider", ref="vlm-x@default@Other"),
+    img_case("R7 unknown instance", ref="vlm-x@other@OpenAI-API-Compatible"),
+    img_case("R7 unknown model", ref="other@default@OpenAI-API-Compatible"),
+    img_case("R7 a name without @", ref="vlm-x"),
+    img_case("R7 a name of spaces only", ref="   "),
+    img_case("R7 disabled model by name", model=dict(status="inactive")),
+    img_case("R7 unsupported model by name", model=dict(status="unsupported")),
+    img_case("R7 embedding-only model", model=dict(model_type=EMBEDDING)),
+    img_case("R7 instance extra that is not json, by name", instance_extra="{"),
+    img_case("R8 id step: payload key", tenant_model_id=IMG_ID, instance=dict(api_key=PAYLOAD)),
+    img_case("R8 provider-instance step: payload key", instance=dict(api_key=PAYLOAD)),
+    img_case("R8c id step: payload key and an instance extra that is not json", tenant_model_id=IMG_ID,
+             instance=dict(api_key=PAYLOAD), instance_extra="{"),
+    img_case("R8d id step: payload key and a model extra that is not json", tenant_model_id=IMG_ID,
+             instance=dict(api_key=PAYLOAD), model_extra="{"),
+    img_case("R8e provider-instance step: payload key and an instance extra that is not json",
+             instance=dict(api_key=PAYLOAD), instance_extra="{"),
+    img_case("R8f provider-instance step: payload key and a model extra that is not json",
+             instance=dict(api_key=PAYLOAD), model_extra="{"),
+    img_case("R8b id row of another tenant's provider, the name resolves", tenant_model_id=FOREIGN_ID,
+             instances=[dict(id="inst1", instance_name="default", provider_id="prov1", api_key="", status="active",
+                             extra=json.dumps({"base_url": BASE})),
+                        dict(id="inst2", instance_name="default", provider_id="prov2", api_key="", status="active",
+                             extra=json.dumps({"base_url": "https://foreign.example/v1"}))],
+             models=[img_row(id=FOREIGN_ID, provider_id="prov2", instance_id="inst2"), img_row()]),
+    img_case("R10 default instance falls back to the only active one", ref="vlm-x@OpenAI-API-Compatible",
+             instance=dict(instance_name="main")),
+    img_case("R11 img2txt_id holds a tenant_model id", ref=IMG_ID),
+    img_case("R12 catalog max_tokens 0 on the provider-instance step", catalog={"OpenAI-API-Compatible": {"vlm-x": 0}}),
+]
+
 
 class Table:
     def __init__(self, items):
@@ -176,7 +261,7 @@ class Table:
         return None
 
 
-def install(case_rows, catalog, tenant):
+def install(case_rows, catalog, tenant, defaults=None):
     providers, instances, models = Table(case_rows["providers"]), Table(case_rows["instances"]), Table(case_rows["models"])
 
     class ProviderService:
@@ -223,6 +308,13 @@ def install(case_rows, catalog, tenant):
         def get_joined_tenants_by_user_id(user_id):
             return []
 
+        @staticmethod
+        def get_by_id(tenant_id):
+            # The tenant row's default image columns (image_default lane only).
+            if defaults is None or tenant_id != tenant:
+                return False, None
+            return True, SimpleNamespace(**defaults)
+
     class TenantLLMService:
         _decode_api_key_config = staticmethod(RealTenantLLMService._decode_api_key_config)
         split_model_name_and_factory = staticmethod(RealTenantLLMService.split_model_name_and_factory)
@@ -245,12 +337,15 @@ FIELDS = ("llm_factory", "llm_name", "api_base", "model_type", "is_tools", "max_
 from common.constants import LLMType  # noqa: E402
 
 output = []
-for item in (IMAGE2TEXT_CASES if LANE == "image2text" else CASES):
-    install(item["rows"], item["catalog"], item["tenant"])
+for item in {"image2text": IMAGE2TEXT_CASES, "image_default": IMAGE_DEFAULT_CASES}.get(LANE, CASES):
+    defaults = dict(tenant_img2txt_id=item["tenant_model_id"], img2txt_id=item["ref"]) if LANE == "image_default" else None
+    install(item["rows"], item["catalog"], item["tenant"], defaults)
     result = dict(item)
     try:
         if LANE == "image2text":
             config = svc.get_model_config_by_id(item["tenant"], LLMType.IMAGE2TEXT, item["ref"])
+        elif LANE == "image_default":
+            config = svc.get_tenant_default_model_by_type(item["tenant"], LLMType.VISION)
         else:
             config = svc.resolve_model_config(item["tenant"], "chat", item["ref"])
         result["fork"] = {key: config.get(key) for key in FIELDS}

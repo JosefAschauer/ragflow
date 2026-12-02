@@ -1,0 +1,2179 @@
+[
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "Exception",
+  "name": "R1 default unset",
+  "ref": "",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "Exception",
+  "name": "R1 default unset, id set",
+  "ref": "",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R2 by id: vision bit",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R2 by id: chat and vision bits",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 9,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R2 by id: bits 13",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 13,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R2 by id wins over a name that names nothing",
+  "ref": "other@default@Other",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": true,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 2048,
+   "model_type": "vision",
+   "profile": "p",
+   "runtime_model_name": "rt"
+  },
+  "fork_payload": false,
+  "name": "R2 by id: model extra",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"max_tokens\": 2048, \"runtime_model_name\": \"rt\", \"profile\": \"p\", \"is_tools\": true}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {
+   "OpenAI-API-Compatible": {
+    "vlm-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R2 by id: catalog ignored",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, defaults",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {
+   "OpenAI-API-Compatible": {
+    "vlm-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 32000,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, catalog max_tokens",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {
+   "OpenAI-API-Compatible": {
+    "vlm-x": 32000
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 100,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, model extra beats the catalog",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{\"max_tokens\": 100}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": true,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": "inst-p",
+   "runtime_model_name": "inst-rt"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, instance extra",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\", \"runtime_model_name\": \"inst-rt\", \"profile\": \"inst-p\", \"is_tools\": true}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 two-part name uses the default instance",
+  "ref": "vlm-x@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, plain stored key",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "sk-secret",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": true,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R3 composite name, is_tools from the stored key",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"api_key\": \"k\", \"is_tools\": true}",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R4 stale id: no row, the name resolves",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R4 stale id: disabled row, the name resolves",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "0b1d2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "old-vlm",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "inactive"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R4 stale id: chat-only row, the name resolves",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "0b1d2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "old-chat",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R4 stale id: unsupported row, the name resolves",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "0b1d2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "old-vlm",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "unsupported"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R5 id row with a model extra that is not json; the name is not tried",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R5 id row with an instance extra that is not json",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R5 name step: model extra that is not json is empty there",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R6 name of a chat-only model",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R6 by id and by name, chat-only",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 1,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 unknown provider",
+  "ref": "vlm-x@default@Other",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 unknown instance",
+  "ref": "vlm-x@other@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 unknown model",
+  "ref": "other@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 a name without @",
+  "ref": "vlm-x",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 a name of spaces only",
+  "ref": "   ",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 disabled model by name",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "inactive"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 unsupported model by name",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "unsupported"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "LookupError",
+  "name": "R7 embedding-only model",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 2,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R7 instance extra that is not json, by name",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": true,
+  "name": "R8 id step: payload key",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": true,
+  "name": "R8 provider-instance step: payload key",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R8c id step: payload key and an instance extra that is not json",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R8d id step: payload key and a model extra that is not json",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": null,
+  "fork_error": "JSONDecodeError",
+  "name": "R8e provider-instance step: payload key and an instance extra that is not json",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": true,
+  "name": "R8f provider-instance step: payload key and a model extra that is not json",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "{\"region\": \"x\"}",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b id row of another tenant's provider, the name resolves",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R10 default instance falls back to the only active one",
+  "ref": "vlm-x@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "main",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R11 img2txt_id holds a tenant_model id",
+  "ref": "7a3c2e10b00c11f1b27127838a5dd4f4",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ },
+ {
+  "catalog": {
+   "OpenAI-API-Compatible": {
+    "vlm-x": 0
+   }
+  },
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 0,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R12 catalog max_tokens 0 on the provider-instance step",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": null
+ }
+]

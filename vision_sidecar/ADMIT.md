@@ -3,7 +3,7 @@
 The fork's admission predicates for a re-parse with delete, decided before anything is purged (plan-before-purge,
 `docs/develop/audits/go_query_seam_20261008/plan_before_purge_plan_v2.md` §2.2, amended by `…_v2_1.md` A2/A5 and
 `…_v2_2.md` #8). Per document the worker answers the functions plan mode calls (`canonical_plan.py` `admission()` and
-`canonical_index.py` `toc_requested()`), on the same `doc`, `kb_parser_config` and `chunking_config` records Go builds
+`figure_verdict()`, `canonical_index.py` `toc_requested()`), on the same `doc`, `kb_parser_config` and `chunking_config` records Go builds
 for plan mode, checked by the same functions as plan mode's reader. It reads no source and no store, does not call
 `queue_tasks`, and writes nothing. Go adds its own checks (custom pipeline, models, the source object's size) and
 decides; the run's own plan stays authoritative for the run.
@@ -98,22 +98,27 @@ exception the fork's predicates raise for one document is answered `invalid: "ad
  "verdicts": [{"doc_id": "…", "invalid": null, "refused": ["raptor"], "vision": true,
                "vision_settings": {"vision_quantization": "none", "vision_sparse_mode": "off",
                                    "vision_sparse_model_id": "", "vision_retrieval_id": "m@i@p"},
-               "toc": false}]}
+               "toc": false, "figure_description": true}]}
 ```
 
 - One verdict per requested document, in request order, each with exactly `doc_id`, `invalid`, `refused`, `vision`,
-  `vision_settings`, `toc`.
+  `vision_settings`, `toc`, `figure_description`.
 - `invalid` null: the document was judged. `refused` is `admission()`'s list (unique labels, in its fixed order);
   `vision_settings` is null or exactly the four `VISION_SETTING_KEYS` with string values, and `vision` is true exactly
   when it is non-null, as in plan mode (`serialize_plan_result`). `refused` may be non-empty beside non-null settings:
   `admission()` keeps the vision stage's settings when another stage refuses. `toc` is `toc_requested(doc)`.
-- `invalid` a code: the document was not judged: `refused` `[]`, `vision` false, `vision_settings` null, `toc` false.
+  `figure_description` is `figure_verdict()` (`canonical.describes_figures` on the records: not an EPUB, layout
+  `DeepDOC` by default, a truthy `chunking_config.img2txt_id`, never stripped): the fork asks for the tenant's VISION
+  default on this document, and Go resolves the tenant's image model for it before any purge (P-PARSERS T1). It is
+  meaningful only for an admitted document.
+- `invalid` a code: the document was not judged: `refused` `[]`, `vision` false, `vision_settings` null, `toc` false,
+  `figure_description` false.
 - The worker checks each verdict's shape before it answers (`admit_result`, fatal: a worker defect).
 
 Go (`visioncanonical.CheckAdmitAnswer`, run by the pool on every result frame) checks the frame's exact keys and each
 verdict's exact keys and types: `doc_id` an identifier; `invalid` null or `[a-z_]{1,64}`, with the not-judged shape;
 `refused` unique labels; `vision` ⇔ non-null `vision_settings`, which are exactly the four keys and pass plan mode's
-`validVisionSettings`; `toc` a boolean. A frame it rejects ends the worker. `CheckAdmitResult` then checks the answer
+`validVisionSettings`; `toc` and `figure_description` booleans, neither true beside an `invalid` code. A frame it rejects ends the worker. `CheckAdmitResult` then checks the answer
 against the request: one verdict per requested `doc_id`, the same ids in the same order. Go reads `vision_settings`
 only for an admitted document (`invalid` null and `refused` empty).
 
@@ -127,7 +132,8 @@ emit it (each verdict's `doc_id` is its entry's own, in order).
 `read_plan_request` (same codes), per-document `invalid` answers, the verdict self-check anywhere; in the lab runtime
 a worker process: the ready frame, verdicts equal to `plan()`'s over the predicate corpus in one frame (refusals,
 vision admitted and refused, `raptor` beside vision settings, `visual_graph_enabled` admitted, TOC, figure
-description), invalid names answered
+description) and the cases of `testdata/figure_verdict_cases.json` (written by `harness/gen_figure_verdict.py`, read by
+Go's `admit_test.go` too), invalid names answered
 with the worker serving on, a fork exception as `admission_error`, a store read as `fatal`, a protocol error, and the
 isolation of admit mode. Go: `internal/visioncanonical` (`admit_test.go`; `admit_integration_test.go` against the
 real worker in the lab runtime).

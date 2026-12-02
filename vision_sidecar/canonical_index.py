@@ -19,8 +19,8 @@ from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
 from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
-                       SideEffectDenied, _constant, _pairs, check_task_pages, fields, finite_tree, identifier, is_epub,
-                       read_source, record_failure_message)
+                       SideEffectDenied, _constant, _pairs, check_task_pages, describes_figures, fields, finite_tree,
+                       identifier, is_epub, read_source, record_failure_message)
 
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
@@ -56,6 +56,14 @@ CHAT_MODEL_OPTIONAL = {"profile", "runtime_model_name", "is_tools"}
 CHAT_MODEL_TYPE = "chat"
 CHAT_MODEL_REFUSED = (("api_key", "chat_model_credential"), ("api_key_payload", "chat_model_payload"),
                       ("id", "chat_model_id"))
+# The tenant's image model of a parse request (figure description, P-PARSERS T1): the chat slot's shape with the
+# fork's VISION type; ref is the task's img2txt_id Go resolved. Its key is a separate secret, read only for the image
+# model and only in cloud mode (canonical mode's read set, canonical_bootstrap.CANONICAL_READS); stub mode sends the
+# chat placeholder.
+IMAGE_KEY_FILE = "/run/secrets/image-model-api-key"
+IMAGE_MODEL_TYPE = "vision"
+IMAGE_MODEL_REFUSED = (("api_key", "image_model_credential"), ("api_key_payload", "image_model_payload"),
+                       ("id", "image_model_id"))
 # The only learned-sparse model whose weights the lab provisions.
 SPLADE_MODEL = "naver/splade-v3-distilbert"
 OBJECT_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,255}")
@@ -651,6 +659,95 @@ def chat_model_lookup(request):
     return resolve
 
 
+def read_image_slot(request):
+    """Validate a parse request's image slot (image_model_config, image_model_unresolvable) and its agreement with
+    the task (the guard `figure_inputs`): exactly the documents the fork describes figures for (describes_figures on
+    the task) carry Go's decision, a config or the unresolvable flag, never both; any other document carries
+    neither. A task with a tenant_img2txt_id is refused: the fork would take its id step into the denied lookup.
+    A config is the chat slot's shape with model_type vision and the task's img2txt_id as ref; cloud mode needs its
+    key before any work."""
+    config, unresolvable, task = request["image_model_config"], request["image_model_unresolvable"], request["task"]
+    if type(unresolvable) is not bool:
+        raise BoundaryError("image_model_unresolvable")
+    if task.get("tenant_img2txt_id"):
+        raise BoundaryError("task_tenant_img2txt_id")
+    figures = describes_figures(task.get("parser_id"), task.get("type"), task.get("name"), task.get("parser_config"),
+                                task.get("img2txt_id"))
+    if (config is not None and unresolvable) or figures != (config is not None or unresolvable):
+        raise BoundaryError("figure_inputs")
+    if config is None:
+        return
+    if not isinstance(config, dict):
+        raise BoundaryError("image_model_config")
+    for named, code in IMAGE_MODEL_REFUSED:
+        if named in config:
+            raise BoundaryError(code)
+    if not CHAT_MODEL_FIELDS <= set(config) or set(config) - CHAT_MODEL_FIELDS - CHAT_MODEL_OPTIONAL:
+        raise BoundaryError("image_model_config")
+    if config["model_type"] != IMAGE_MODEL_TYPE:
+        raise BoundaryError("image_model_type")
+    if config["mode"] not in CHAT_MODES:
+        raise BoundaryError("image_model_mode")
+    ref = config["ref"]
+    if not isinstance(ref, str) or not ref or len(ref) > 512:
+        raise BoundaryError("image_model_config")
+    if task.get("img2txt_id") != ref:
+        raise BoundaryError("image_model_ref")
+    for key in ("llm_factory", "llm_name", "api_base"):
+        if not isinstance(config[key], str) or not config[key]:
+            raise BoundaryError("image_model_config")
+    for key in ("profile", "runtime_model_name"):
+        if config.get(key) is not None and (not isinstance(config[key], str) or len(config[key]) > 512):
+            raise BoundaryError("image_model_config")
+    if config.get("is_tools") is not None and type(config["is_tools"]) is not bool:
+        raise BoundaryError("image_model_config")
+    if type(config["max_tokens"]) is not int or config["max_tokens"] < 0:
+        raise BoundaryError("image_model_config")
+    _model_endpoint(config, ("http", "https"))
+    # Cloud mode needs its key before any work: no placeholder ever stands in for a real endpoint's key.
+    image_model_key(config["mode"])
+
+
+def image_model_key(mode):
+    """The image model API key, from its own secret and only for the image model: stub mode never reads it (the
+    placeholder stands in, as for the chat model); cloud mode requires a non-empty file."""
+    if mode == "stub":
+        return CHAT_KEY_PLACEHOLDER
+    if mode != "cloud":
+        raise BoundaryError("image_model_mode")
+    key = _secret(IMAGE_KEY_FILE, "image_model_key")
+    if not key:
+        raise BoundaryError("image_model_key")
+    return key
+
+
+def image_endpoint(request):
+    """The image model's host:port a parse request admits, or None without a config."""
+    config = request["image_model_config"]
+    return None if config is None else _model_endpoint(config, ("http", "https"))
+
+
+def image_model_lookup(request, original):
+    """resolve_model_config for figure description (tenant_model_service.get_tenant_default_model_by_type's last
+    step, read from that module's globals at call time), answered from the request for exactly this tenant, the
+    VISION type (or its legacy name image2text) and the task's img2txt_id: the slot's config with the image key and
+    model_type vision, or the fork's LookupError for a default Go found unresolvable. Every other call goes to the
+    original function unchanged."""
+    scope, task = request["scope"], request["task"]
+    config, unresolvable = request["image_model_config"], request["image_model_unresolvable"]
+
+    def resolve(tenant_id, model_type, model_ref):
+        if (tenant_id != scope["tenant_id"] or getattr(model_type, "value", model_type) not in (IMAGE_MODEL_TYPE, "image2text")
+                or model_ref != task.get("img2txt_id")):
+            return original(tenant_id, model_type, model_ref)
+        if unresolvable:
+            raise LookupError("the tenant's image model is not resolvable (Go's resolution)")
+        resolved = {key: value for key, value in config.items() if key not in ("ref", "mode")}
+        return dict(resolved, api_key=image_model_key(config["mode"]), model_type=IMAGE_MODEL_TYPE)
+
+    return resolve
+
+
 class LLMCacheAdapters:
     """The fork's get_llm_cache / set_llm_cache (rag/graphrag/utils.py:201-232) over the gateway's
     scoped cache route, with the same signatures. The inputs are encoded strictly as UTF-8 first
@@ -920,5 +1017,6 @@ def endpoints(request):
 __all__ = ["SCHEMA", "INDEX_MAX_INPUT", "read_index_request", "index", "serialize_index_result", "endpoints",
            "install_model_construction", "set_task_language",
            "install_adapters", "install_vision_adapters", "install_chat_adapters", "install_chat_resolver", "chat_model_lookup",
-           "chat_model_key", "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "set_engine_settings", "qdrant_connection",
+           "chat_model_key", "read_image_slot", "image_model_key", "image_endpoint", "image_model_lookup",
+           "toc_requested", "LLMCacheAdapters", "cache_frame", "vision_decision", "set_engine_settings", "qdrant_connection",
            "EmbeddingEvents", "Gateway", "Storage", "ProgressRecorder", "sys"]

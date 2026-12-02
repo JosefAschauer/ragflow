@@ -768,3 +768,53 @@ func TestABMalformedResultKeepsS5(t *testing.T) {
 		}
 	}
 }
+
+// TestABStubBaseHasNoIdentifierBound pins review_t1_fix_sol N1: the abstain
+// lane's readers (validAbstainSlot, _read_vlm_slot) apply no length or
+// whitespace rule to api_base, so resolveModel admits the shared golden's long
+// stub base ("ab long api_base", 322 bytes) and its trailing-space base, and the
+// request carries them unchanged.
+func TestABStubBaseHasNoIdentifierBound(t *testing.T) {
+	raw, err := os.ReadFile("../../../vision_sidecar/testdata/abstain_frames.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames struct {
+		Accepted []struct {
+			Name    string `json:"name"`
+			Request string `json:"request"`
+		} `json:"accepted"`
+	}
+	if err := json.Unmarshal(raw, &frames); err != nil {
+		t.Fatal(err)
+	}
+	bases := map[string]string{}
+	for _, c := range frames.Accepted {
+		if c.Name != "ab long api_base" && c.Name != "ab api_base trailing space" {
+			continue
+		}
+		var request struct {
+			VLM struct {
+				APIBase string `json:"api_base"`
+			} `json:"vlm_model_config"`
+		}
+		if err := json.Unmarshal([]byte(c.Request), &request); err != nil {
+			t.Fatal(err)
+		}
+		bases[c.Name] = request.VLM.APIBase
+	}
+	if len(bases) != 2 || len(bases["ab long api_base"]) <= 255 {
+		t.Fatalf("golden bases %v", bases)
+	}
+	for name, base := range bases {
+		h := newHarness(t)
+		h.c.ChatStubURL = base
+		h.writeS4(t, labelledS4(labelled(`"k1"`, `"merge"`)))
+		if code := h.c.AB(context.Background(), "kb1", "m", "English"); code != 0 {
+			t.Fatalf("%s: exit %d: %s", name, code, h.stderr.String())
+		}
+		if r := h.sidecar.abs[0]; r.VLMModelConfig == nil || r.VLMModelConfig.APIBase != base {
+			t.Fatalf("%s: request slot %+v", name, r.VLMModelConfig)
+		}
+	}
+}

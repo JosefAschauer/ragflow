@@ -1,10 +1,12 @@
 package visioncanonical
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -124,7 +126,7 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 		}
 		return nil, ErrRequest
 	}
-	if !exactObject(data, "schema", "request_id", "scope", "profile", "source", "task") ||
+	if !requestEnvelope(data) ||
 		!exactObject(rawField(data, "scope"), "tenant_id", "kb_id", "doc_id", "generation") ||
 		!exactObject(rawField(data, "source"), "name", "sha256", "bytes_b64") {
 		return nil, ErrRequest
@@ -135,6 +137,9 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 		return nil, ErrRequest
 	}
 	if !sourceName(r.Source.Name) {
+		return nil, ErrRequest
+	}
+	if r.ImageModelConfig != nil && (r.ImageModelUnresolvable || !validImageField(rawField(data, "image_model_config"), limits)) {
 		return nil, ErrRequest
 	}
 	sourceBytes, err := binary(r.Source.BytesB64, r.Source.SHA256, limits.MaxSourceBytes)
@@ -160,6 +165,67 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 		}
 	}
 	return &r, nil
+}
+
+// requestFields are the parse request's keys: all required, only
+// image_model_config may be null.
+var requestFields = []string{"schema", "request_id", "scope", "profile", "source", "task", "image_model_config",
+	"image_model_unresolvable"}
+
+// requestEnvelope checks the request's keys on the raw JSON, as the sidecar's
+// read_request does: exactly requestFields, none null but the image config, and
+// image_model_unresolvable the literal true or false (a struct decode would
+// turn null into false).
+func requestEnvelope(data []byte) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(data, &m) != nil || !hasExactly(m, requestFields...) {
+		return false
+	}
+	for _, field := range requestFields[:6] {
+		if isNull(m[field]) {
+			return false
+		}
+	}
+	flag := string(bytes.TrimSpace(m["image_model_unresolvable"]))
+	return flag == "true" || flag == "false"
+}
+
+var (
+	imageModelRequired = []string{"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
+	imageModelOptional = []string{"profile", "runtime_model_name", "is_tools"}
+)
+
+// validImageField is the sidecar's read_image_slot shape check of a non-null
+// image_model_config, on the raw JSON first (a struct decode drops unknown keys
+// and reads a null max_tokens as 0): every required key, no key outside the
+// required and optional sets, max_tokens a JSON integer; then the decoded config
+// passes the chat slot's field check with model_type vision.
+func validImageField(raw json.RawMessage, l Limits) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return false
+	}
+	for _, key := range imageModelRequired {
+		if _, ok := m[key]; !ok {
+			return false
+		}
+	}
+	for key := range m {
+		if !slices.Contains(imageModelRequired, key) && !slices.Contains(imageModelOptional, key) {
+			return false
+		}
+	}
+	if _, err := strconv.ParseInt(string(bytes.TrimSpace(m["max_tokens"])), 10, 64); err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var config ChatModelConfig
+	if decoder.Decode(&config) != nil || config.ModelType != ImageModelType {
+		return false
+	}
+	config.ModelType = ChatModelType
+	return validChatField(&config, l)
 }
 
 // ValidateResult validates the entire batch before returning it. Chunks retain

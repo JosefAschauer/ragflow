@@ -112,7 +112,7 @@ func (r *Runner) VisualGraphInput(ctx context.Context, kb *entity.Knowledgebase)
 		needs.vision = true
 		needs.settings = &visioncanonical.VisionSettings{RetrievalID: effectiveVisionRef(kbParserConfig, kbParserConfig)}
 	}
-	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, kb.TenantID, kb, "", needs)
+	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, kb.TenantID, kb, "", imageDefault{}, needs)
 	if err != nil {
 		return VisualGraphInput{}, err
 	}

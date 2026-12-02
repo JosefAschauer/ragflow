@@ -23,6 +23,9 @@ HERE = Path(__file__).resolve().parent
 # The cross-boundary golden of the plan's enrichment verdict (design r2 Q5, P1): read here and by
 # internal/visioncanonical/plan_test.go.
 ENRICHMENT_GOLDEN = HERE / "testdata" / "plan_enrichment_golden.json"
+# The figure_description verdict per document row (T1 design 9.1, V8): written by harness/gen_figure_verdict.py,
+# read here, by test_canonical_admit and by internal/visioncanonical/plan_test.go and admit_test.go.
+FIGURE_CASES = HERE / "testdata" / "figure_verdict_cases.json"
 ENRICHMENT_OFF = {"enabled": False, "expected_version": "7", "vlm_model": "", "vision_for_doc": False}
 TCM_VLM_MODEL = "62812a38b00c11f1b27127838a5dd4f4"
 
@@ -144,11 +147,11 @@ class PlanBoundaryTests(unittest.TestCase):
     def test_result_shape(self):
         req = request()
         base = {"ranges": [], "refused": ["raptor"], "queue_suffix": "common", "vision": False, "vision_settings": None,
-                "toc": True, "enrichment": dict(ENRICHMENT_OFF)}
+                "toc": True, "enrichment": dict(ENRICHMENT_OFF), "figure_description": True}
         out = json.loads(cp.serialize_plan_result(req, base))
         self.assertEqual(out, dict(schema=cp.SCHEMA, request_id="plan-1", scope=req["scope"], profile=cp.PROFILE,
                                    ranges=[], refused=["raptor"], queue_suffix="common", vision=False, vision_settings=None,
-                                   toc=True, enrichment=ENRICHMENT_OFF))
+                                   toc=True, enrichment=ENRICHMENT_OFF, figure_description=True))
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
         admitted = json.loads(cp.serialize_plan_result(req, dict(base, refused=[], vision=True, vision_settings=settings)))
@@ -161,6 +164,10 @@ class PlanBoundaryTests(unittest.TestCase):
                 "flag not a bool": dict(base, vision=1, vision_settings=settings),
                 "toc not a bool": dict(base, toc=1),
                 "toc missing": {k: v for k, v in base.items() if k != "toc"},
+                # V7 (the sidecar's half): the figure flag is a bool, never absent or null.
+                "figure_description not a bool": dict(base, figure_description=1),
+                "figure_description null": dict(base, figure_description=None),
+                "figure_description missing": {k: v for k, v in base.items() if k != "figure_description"},
                 "missing key": dict(base, vision=True, vision_settings={k: v for k, v in settings.items() if k != "vision_quantization"}),
                 "extra key": dict(base, vision=True, vision_settings=dict(settings, extra="x")),
                 "non-string value": dict(base, vision=True, vision_settings=dict(settings, vision_sparse_model_id=None))}.items():
@@ -172,7 +179,7 @@ class PlanBoundaryTests(unittest.TestCase):
         32-char column and the VLM model is a tenant_model id or empty (visioncanonical.PlanEnrichment)."""
         req = request()
         base = {"ranges": [], "refused": [], "queue_suffix": "common", "vision": False, "vision_settings": None,
-                "toc": False}
+                "toc": False, "figure_description": False}
         tcm = {"enabled": True, "expected_version": "7.vlm1.928686bbc4", "vlm_model": TCM_VLM_MODEL, "vision_for_doc": True}
         ref = "vlm-model@inst@Provider"
         for name, verdict in {"off": ENRICHMENT_OFF, "tcm": tcm, "heading prefix": dict(ENRICHMENT_OFF, expected_version="7.hp1"),
@@ -220,7 +227,8 @@ class PlanBoundaryTests(unittest.TestCase):
         changes either fails here until the golden is regenerated and the Go contract re-checked."""
         golden = enrichment_golden()
         self.assertEqual(golden["header"]["case_fields"],
-                         ["name", "document", "doc_parser_config", "kb_parser_config", "enrichment", "refused", "vision"])
+                         ["name", "document", "doc_parser_config", "kb_parser_config", "enrichment", "refused", "vision",
+                          "figure_description"])
         for name, digest in golden["header"]["sources"].items():
             with self.subTest(name):
                 self.assertEqual(hashlib.sha256((HERE / "vendor" / name).read_bytes()).hexdigest(), digest)
@@ -530,13 +538,14 @@ class ForkPlanTests(unittest.TestCase):
         # Artifact enrichment is no refusal (S5): Go runs the settle-time follow-up; the verdict carries it.
         enriched = self.plan(request(pdf_bytes(3), kb_parser_config={"artifact_enrichment_enabled": True}))
         self.assertEqual((enriched["refused"], enriched["enrichment"]["enabled"]), ([], True))
-        # A tenant VISION default makes a DeepDOC parse describe figures; Docling never does.
+        # A tenant VISION default makes a DeepDOC parse describe figures (admitted since T1, carried as the
+        # figure_description flag); Docling never does. test_figure_description_verdict pins the cells.
         described = request(pdf_bytes(3))
         described["chunking_config"]["img2txt_id"] = "vlm@Factory"
-        self.assertEqual(self.plan(described)["refused"], ["figure_description"])
+        self.assertEqual((self.plan(described)["refused"], self.plan(described)["figure_description"]), ([], True))
         docling = request(pdf_bytes(3), parser_config={"layout_recognize": "Docling"})
         docling["chunking_config"]["img2txt_id"] = "vlm@Factory"
-        self.assertEqual(self.plan(docling)["refused"], [])
+        self.assertEqual((self.plan(docling)["refused"], self.plan(docling)["figure_description"]), ([], False))
         # Vision with a canonical ref and the default sparse mode is admitted.
         admitted = self.plan(request(pdf_bytes(3), kb_parser_config=VISION_KB))
         self.assertEqual((admitted["refused"], admitted["vision"]), ([], True))
@@ -702,11 +711,12 @@ class ForkPlanTests(unittest.TestCase):
         for layout in ("MinerU", "model@mineru", "Docling"):
             with self.subTest(layout=layout):
                 self.assertEqual(self.epub(vision=False, parser_config={"layout_recognize": layout})["refused"], [])
-        # P6: nor calls VisionFigureParser, so a tenant img2txt_id with DeepDOC is no refusal (P7, the PDF, is
-        # test_refusal_predicates' figure_description case).
+        # P6: nor calls VisionFigureParser, so a tenant img2txt_id with DeepDOC describes no figure (V2; the PDF
+        # cells are test_figure_description_verdict's).
         described = request(epub_bytes(), name="unit.epub", doc_type="doc")
         described["chunking_config"]["img2txt_id"] = "vlm@Factory"
-        self.assertEqual(self.plan(described)["refused"], [])
+        outcome = self.plan(described)
+        self.assertEqual((outcome["refused"], outcome["figure_description"]), ([], False))
 
     def test_epub_other_stages_still_refuse(self):
         # P9
@@ -756,9 +766,27 @@ class ForkPlanTests(unittest.TestCase):
         # TOC is admitted beside vision: both flags are set and nothing is refused.
         beside = self.vision(parser_config={"toc_extraction": True})
         self.assertEqual((beside["refused"], beside["vision"], beside["toc"]), ([], True, True))
+        # Figure description beside vision: both flags, nothing refused.
         described = request(pdf_bytes(3), kb_parser_config=VISION_KB)
         described["chunking_config"]["img2txt_id"] = "vlm@Factory"
-        self.assertEqual(self.plan(described)["refused"], ["figure_description"])
+        outcome = self.plan(described)
+        self.assertEqual((outcome["refused"], outcome["vision"], outcome["figure_description"]), ([], True, True))
+
+    def test_figure_description_verdict(self):
+        """V1-V5 and V8 (T1 design 9.1): figure_verdict_cases.json, one case per document row, recomputed. plan()
+        emits exactly the stored result (the flag beside an empty refusal list), and the flag is the case's."""
+        cases = json.loads(FIGURE_CASES.read_bytes())
+        self.assertEqual({case["name"].split(" ", 1)[0] for case in cases}, {"V1", "V2", "V3", "V4", "V4b", "V5"})
+        for case in cases:
+            with self.subTest(case["name"]):
+                parsed, binary = cp.read_plan_request(encode(case["plan_request"]))
+                result = json.loads(cp.serialize_plan_result(parsed, cp.plan(parsed, binary)))
+                self.assertEqual(result, case["plan_result"])
+                self.assertIs(result["figure_description"], case["figure_description"])
+                self.assertEqual(result["refused"], [])
+                doc = parsed["doc"]
+                self.assertIs(c.describes_figures(doc["parser_id"], doc["type"], doc["name"], doc["parser_config"],
+                                                  parsed["chunking_config"]["img2txt_id"]), case["figure_description"])
 
     def test_plan_ranges_stay_inside_the_pages(self):
         # The gateway takes the range as the fork's task carries it; queue_tasks clamps to the page count.
@@ -946,6 +974,7 @@ class ForkPlanTests(unittest.TestCase):
                 self.assertEqual(outcome["enrichment"], case["enrichment"])
                 self.assertIs(outcome["vision"], case["vision"])
                 self.assertEqual(outcome["refused"], case["refused"])
+                self.assertIs(outcome["figure_description"], case["figure_description"])
                 # The serializer passes every verdict the fork produces.
                 self.assertEqual(json.loads(cp.serialize_plan_result(golden_request(case), outcome))["enrichment"],
                                  case["enrichment"])

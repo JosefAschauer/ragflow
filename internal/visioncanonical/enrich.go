@@ -19,6 +19,11 @@ const EnrichSchema = "fork-enrich.v1"
 // VLMModelType is the model_type of the residual-VLM lane's model config.
 const VLMModelType = "image2text"
 
+// ImageModelType is the model_type of the tenant's image model in a parse
+// request: the fork's figure path asks for LLMType.VISION, whose value is
+// "vision" (figure_parser.py:131); the same capability bit as image2text.
+const ImageModelType = "vision"
+
 // EnrichRequest is enrichment mode's request: exactly canonical_enrich.py
 // REQUEST_FIELDS. Task is the fork task dict of the enrichment row (sentinel
 // pages); ObjectKeys every inventoried object of the document (the member crops

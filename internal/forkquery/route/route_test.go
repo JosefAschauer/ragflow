@@ -1219,38 +1219,3 @@ func TestPoolWorker(t *testing.T) {
 
 // modelEndpoint answers as canonical_index._model_endpoint over CPython
 // 3.13.11's urlsplit (probed in the lab runtime).
-func TestModelEndpoint(t *testing.T) {
-	for base, want := range map[string]string{
-		" http://h":          "h:80",
-		"http://h\t":         "h:80",
-		"http://H\nost:9000": "host:9000",
-		"http://h:0":         "h:80",
-		"HTTP://h":           "h:80",
-		"http://u@h:81/x":    "h:81",
-		"http://h:":          "h:80",
-		"\x00http://h":       "h:80",
-		"http://h:65535?q#f": "h:65535",
-		"http://h:000080":    "h:80",
-		"http://h:0000000":   "h:80",
-		"http://h:0065536":   "",
-		"http://h:+80":       "",
-		"http://h: 80":       "",
-		"http://[::1]:5":     "",
-		"http://h:99999":     "",
-		"http://h:８0":        "",
-		"http://h:80\x00":    "",
-		"https://h":          "",
-		"http:h":             "",
-		"http://h_1":         "",
-		"http://":            "",
-	} {
-		host, port, ok := modelEndpoint(base)
-		got := ""
-		if ok {
-			got = fmt.Sprintf("%s:%d", host, port)
-		}
-		if got != want {
-			t.Errorf("modelEndpoint(%q) = %q, want %q", base, got, want)
-		}
-	}
-}

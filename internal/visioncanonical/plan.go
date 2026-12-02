@@ -82,19 +82,22 @@ type PlanEnrichment struct {
 // ranges, with VisionSettings as its effective settings (nil otherwise). TOC is
 // the fork's per-document predicate for building a table-of-contents chunk in
 // each range (task_handler.py:1003). Enrichment is the artifact-enrichment
-// verdict the parse run records for the follow-up.
+// verdict the parse run records for the follow-up. FigureDescription is the
+// fork's per-document predicate for asking the tenant's VISION default
+// (canonical.describes_figures): the parse then needs the tenant's image model.
 type PlanResult struct {
-	Schema         string          `json:"schema"`
-	RequestID      string          `json:"request_id"`
-	Scope          Scope           `json:"scope"`
-	Profile        string          `json:"profile"`
-	Ranges         []PlanRange     `json:"ranges"`
-	Refused        []string        `json:"refused"`
-	QueueSuffix    string          `json:"queue_suffix"`
-	Vision         bool            `json:"vision"`
-	VisionSettings *VisionSettings `json:"vision_settings"`
-	TOC            bool            `json:"toc"`
-	Enrichment     PlanEnrichment  `json:"enrichment"`
+	Schema            string          `json:"schema"`
+	RequestID         string          `json:"request_id"`
+	Scope             Scope           `json:"scope"`
+	Profile           string          `json:"profile"`
+	Ranges            []PlanRange     `json:"ranges"`
+	Refused           []string        `json:"refused"`
+	QueueSuffix       string          `json:"queue_suffix"`
+	Vision            bool            `json:"vision"`
+	VisionSettings    *VisionSettings `json:"vision_settings"`
+	TOC               bool            `json:"toc"`
+	Enrichment        PlanEnrichment  `json:"enrichment"`
+	FigureDescription bool            `json:"figure_description"`
 }
 
 // RefusalEnrichmentVLMModel is the plan refusal of an enrichment-enabled
@@ -227,10 +230,11 @@ func validEnrichment(e PlanEnrichment, refused []string, l Limits) bool {
 // may be null.
 func planEnvelope(data []byte) bool {
 	var m map[string]json.RawMessage
-	if json.Unmarshal(data, &m) != nil || len(m) != 11 {
+	if json.Unmarshal(data, &m) != nil || len(m) != 12 {
 		return false
 	}
-	for _, field := range []string{"schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix", "vision", "toc", "enrichment"} {
+	for _, field := range []string{"schema", "request_id", "scope", "profile", "ranges", "refused", "queue_suffix", "vision", "toc",
+		"enrichment", "figure_description"} {
 		if v, ok := m[field]; !ok || isNull(v) {
 			return false
 		}

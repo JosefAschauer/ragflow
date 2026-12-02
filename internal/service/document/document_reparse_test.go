@@ -193,6 +193,10 @@ func (reparseModels) Image2TextConfig(context.Context, string, string) (visionca
 	return visioncanonical.ChatModelConfig{}, errors.New("the reparse fixture has no VLM model")
 }
 
+func (reparseModels) ImageDefaultConfig(context.Context, string, *string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the reparse fixture has no image model")
+}
+
 func (reparseModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, ModelType: visioncanonical.ChatModelType}, nil
 }

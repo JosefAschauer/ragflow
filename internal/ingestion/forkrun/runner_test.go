@@ -54,9 +54,11 @@ type fakeSidecar struct {
 	planned   int
 	planCalls []visioncanonical.PlanRequest
 	canonCall []map[string]any
-	indexed   []IndexAttempt
-	requests  []visioncanonical.IndexRequest
-	indexErr  error
+	// canonRequests are the canonical requests' bytes, in call order.
+	canonRequests [][]byte
+	indexed       []IndexAttempt
+	requests      []visioncanonical.IndexRequest
+	indexErr      error
 	// canonicalErr fails every canonical call after its request check.
 	canonicalErr error
 	// cacheErrors and cacheRefusals are what a range with a chat model reports.
@@ -99,6 +101,7 @@ func (f *fakeSidecar) Canonical(_ context.Context, request []byte, expected visi
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.canonCall = append(f.canonCall, r.Task)
+	f.canonRequests = append(f.canonRequests, append([]byte(nil), request...))
 	if f.canonicalErr != nil {
 		return nil, f.canonicalErr
 	}
@@ -297,6 +300,28 @@ type fakeModels struct {
 	embedAsked   int
 	vlmErr       error
 	vlmAsked     []string
+	imageErr     error
+	image        *visioncanonical.ChatModelConfig
+	imageAsked   []string
+}
+
+// ImageDefaultConfig records each ask as tenant|id|name and answers imageErr, image, or
+// an OpenRouter model whose ref is the name.
+func (m *fakeModels) ImageDefaultConfig(_ context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error) {
+	id := ""
+	if tenantModelID != nil {
+		id = *tenantModelID
+	}
+	m.imageAsked = append(m.imageAsked, tenantID+"|"+id+"|"+name)
+	if m.imageErr != nil {
+		return visioncanonical.ChatModelConfig{}, m.imageErr
+	}
+	if m.image != nil {
+		return *m.image, nil
+	}
+	runtime := "image-model"
+	return visioncanonical.ChatModelConfig{Ref: name, LLMFactory: "OpenRouter", LLMName: "image-model", ModelType: visioncanonical.ImageModelType,
+		APIBase: "https://image.cloud.example/v1", MaxTokens: 8192, RuntimeModelName: &runtime}, nil
 }
 
 func (m *fakeModels) Image2TextConfig(_ context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error) {

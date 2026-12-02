@@ -188,8 +188,8 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
 done
 ```
 
-The modules (43): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
-test_canonical_answer test_canonical_enrich test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
+The modules (44): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
+test_canonical_answer test_canonical_enrich test_canonical_figure test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_probe test_canonical_query test_canonical_validate
 test_canonical_vg test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_hf_runtime_embed_golden test_pdf_text_layer test_prodbug_evidence_text test_prodbug_index_writers
@@ -206,6 +206,9 @@ beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go gol
 `test_text_layer_space` (RC-285) checks the Go class table `internal/deepdoc/parser/pdf/layout/text_layer_space_classes.json`
 against `gen_text_layer_space_classes.py` and runs the shared cells `testdata/text_layer_space_cells.json` there against
 the vendored `_keeps_text_layer_space`, hence the layout mount.
+`test_canonical_figure` (figure description in parse mode, P-PARSERS T1) runs the real `main()` in children with a
+stand-in layout parser and a local provider on loopback; each child is bounded by a 120 s hard kill, so a module run
+takes about eight minutes.
 `test_canonical_abstain` (abstain mode, `ABSTAIN.md`) reads the shared frame file `testdata/abstain_frames.json`
 under `/sidecar` (no extra mount) and also runs its host tier on the host (`python3 -B -m unittest test_canonical_abstain`).
 

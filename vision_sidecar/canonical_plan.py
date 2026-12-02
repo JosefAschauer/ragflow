@@ -12,7 +12,7 @@ import re
 from types import SimpleNamespace
 
 from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
-                       _constant, _pairs, fields, finite_tree, identifier, is_epub, read_source,
+                       _constant, _pairs, describes_figures, fields, finite_tree, identifier, is_epub, read_source,
                        requests_model_capability)
 from canonical_index import SPLADE_MODEL, toc_requested
 
@@ -442,12 +442,8 @@ def admission(request, fork):
     if requests_model_capability(pc, kb):
         refused.append("llm_extras")
 
-    # rag/app/naive.py:174 (by_deepdoc) -> deepdoc/parser/figure_parser.py:131: a DeepDOC parse
-    # describes figures with the tenant's default VISION model when one is set
-    # (get_tenant_default_model_by_type raises "No default ... model is set." when it is empty).
-    # The EPUB branch (naive.py:1432-1450) never calls VisionFigureParser.
-    if not epub and layout == "DeepDOC" and str(request["chunking_config"].get("img2txt_id") or "").strip():
-        refused.append("figure_description")
+    # Figure description (a DeepDOC parse with a tenant VISION default) is admitted: parse mode carries the
+    # tenant's image model as Go resolved it; the result carries the per-document flag (figure_verdict).
 
     # The effective chunker config (chunk_builder.py:91-99): table merge, OCR merge, then
     # dataset Element grouping, which clears the child delimiter for PDFs. A non-empty
@@ -476,6 +472,14 @@ def enrichment_verdict(request, fork):
             "vision_for_doc": vision_rag.is_vision_enabled_for_doc(pc, kb)}
 
 
+def figure_verdict(request):
+    """describes_figures on the plan records: the document row and the tenant's img2txt_id the chunking config
+    carries (the fork's task takes the same Tenant.img2txt_id)."""
+    doc = request["doc"]
+    return describes_figures(doc["parser_id"], doc["type"], doc["name"], doc["parser_config"],
+                             request["chunking_config"].get("img2txt_id"))
+
+
 def plan(request, binary):
     """Run the fork's queue_tasks once and return its split and the admission verdict."""
     from canonical_bootstrap import load_plan_modules
@@ -486,7 +490,8 @@ def plan(request, binary):
     refused, vision_settings = admission(request, fork)
     return {"ranges": recorder.ranges(), "refused": refused, "queue_suffix": recorder.queue_suffix(),
             "vision": vision_settings is not None, "vision_settings": vision_settings,
-            "toc": toc_requested(request["doc"]), "enrichment": enrichment_verdict(request, fork)}
+            "toc": toc_requested(request["doc"]), "enrichment": enrichment_verdict(request, fork),
+            "figure_description": figure_verdict(request)}
 
 
 def _enrichment_shape(verdict, refused):
@@ -504,11 +509,11 @@ def serialize_plan_result(request, outcome):
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"],
                   vision=outcome["vision"], vision_settings=outcome["vision_settings"], toc=outcome.get("toc"),
-                  enrichment=outcome.get("enrichment"))
+                  enrichment=outcome.get("enrichment"), figure_description=outcome.get("figure_description"))
     settings = result["vision_settings"]
     if (result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"])
             or type(result["vision"]) is not bool or result["vision"] != (settings is not None)
-            or type(result["toc"]) is not bool
+            or type(result["toc"]) is not bool or type(result["figure_description"]) is not bool
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))
             or not _enrichment_shape(result["enrichment"], result["refused"])):

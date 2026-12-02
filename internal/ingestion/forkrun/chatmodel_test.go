@@ -27,6 +27,12 @@ const chatCases = "../../../vision_sidecar/testdata/chat_resolution_cases.json"
 // generator with the argument image2text).
 const image2TextCases = "../../../vision_sidecar/testdata/image2text_resolution_cases.json"
 
+// imageDefaultCases is the oracle for the tenant's image default: what the vendored
+// get_tenant_default_model_by_type(tenant, VISION) returned for the tenant's
+// tenant_img2txt_id (tenant_model_id) and img2txt_id (ref) (the same generator with
+// the argument image_default; T1 design 4.3).
+const imageDefaultCases = "../../../vision_sidecar/testdata/image_default_resolution_cases.json"
+
 type chatCase struct {
 	Name      string `json:"name"`
 	Tenant    string `json:"tenant"`
@@ -35,6 +41,10 @@ type chatCase struct {
 	Rows      chatRowSet     `json:"rows"`
 	Fork      map[string]any `json:"fork"`
 	ForkError string         `json:"fork_error"`
+	// ForkPayload marks a config the fork resolved with an api_key_payload.
+	ForkPayload bool `json:"fork_payload"`
+	// TenantModelID is the tenant's tenant_img2txt_id (image_default cases only).
+	TenantModelID *string `json:"tenant_model_id"`
 }
 
 type chatRowSet struct {
@@ -184,32 +194,100 @@ func matchTheFork(t *testing.T, cases []chatCase, modelType string,
 			t.Errorf("%s: Go refused (%v) where the fork resolved %v", c.Name, err, c.Fork)
 			continue
 		}
-		wire, _ := json.Marshal(got)
-		var gotFields map[string]any
-		_ = json.Unmarshal(wire, &gotFields)
-		for key, want := range c.Fork {
-			have, present := gotFields[key]
-			if want == nil {
-				// null and absent are the same to the fork's .get().
-				if present && have != nil {
-					t.Errorf("%s: %s = %v, fork has null", c.Name, key, have)
-				}
+		compareForkFields(t, c, got, modelType)
+	}
+	return resolved, refused
+}
+
+// compareForkFields compares a config Go resolved with the fork's fields: every
+// field the fork set, ref, model type, no mode, and no credential or id.
+func compareForkFields(t *testing.T, c chatCase, got visioncanonical.ChatModelConfig, modelType string) {
+	t.Helper()
+	wire, _ := json.Marshal(got)
+	var gotFields map[string]any
+	_ = json.Unmarshal(wire, &gotFields)
+	for key, want := range c.Fork {
+		have, present := gotFields[key]
+		if want == nil {
+			// null and absent are the same to the fork's .get().
+			if present && have != nil {
+				t.Errorf("%s: %s = %v, fork has null", c.Name, key, have)
+			}
+			continue
+		}
+		if !reflect.DeepEqual(have, want) {
+			t.Errorf("%s: %s = %v, fork has %v", c.Name, key, have, want)
+		}
+	}
+	if got.Ref != c.Ref || got.ModelType != modelType || got.Mode != "" {
+		t.Errorf("%s: ref %q type %q mode %q", c.Name, got.Ref, got.ModelType, got.Mode)
+	}
+	for _, banned := range []string{"id", "api_key", "api_key_payload"} {
+		if _, present := gotFields[banned]; present {
+			t.Errorf("%s: the config carries %s", c.Name, banned)
+		}
+	}
+}
+
+// TestImageDefaultConfigMatchesTheFork pins D2 of the T1 design against the fork
+// (pins R1 to R8f, R8b, R10 to R12): where the fork resolves the tenant's VISION
+// default Go's config has the same fields with model_type vision and the name as
+// ref; where the fork raises, Go answers ErrImageModelUnresolvable; where the fork
+// resolves a key payload, Go refuses by name (ErrChatKeyPayload) and never answers
+// unresolvable.
+func TestImageDefaultConfigMatchesTheFork(t *testing.T) {
+	cases := loadResolutionCases(t, imageDefaultCases, 40)
+	resolved, unresolvable, refused := 0, 0, 0
+	for _, c := range cases {
+		got, err := seedChat(t, c).ImageDefaultConfig(context.Background(), c.Tenant, c.TenantModelID, c.Ref)
+		switch {
+		case c.Fork == nil:
+			unresolvable++
+			if !errors.Is(err, ErrImageModelUnresolvable) || isStoreFailure(err) {
+				t.Errorf("%s: %+v, err = %v; the fork raised %s, want ErrImageModelUnresolvable", c.Name, got, err, c.ForkError)
+			}
+		case c.ForkPayload:
+			refused++
+			if !errors.Is(err, ErrChatKeyPayload) || errors.Is(err, ErrImageModelUnresolvable) {
+				t.Errorf("%s: %+v, err = %v; want the refusal by name ErrChatKeyPayload", c.Name, got, err)
+			}
+		default:
+			resolved++
+			if err != nil {
+				t.Errorf("%s: Go answered %v where the fork resolved %v", c.Name, err, c.Fork)
 				continue
 			}
-			if !reflect.DeepEqual(have, want) {
-				t.Errorf("%s: %s = %v, fork has %v", c.Name, key, have, want)
-			}
+			compareForkFields(t, c, got, visioncanonical.ImageModelType)
 		}
-		if got.Ref != c.Ref || got.ModelType != modelType || got.Mode != "" {
-			t.Errorf("%s: ref %q type %q mode %q", c.Name, got.Ref, got.ModelType, got.Mode)
+	}
+	if resolved < 20 || unresolvable < 15 || refused < 3 {
+		t.Fatalf("the fixture covers %d resolutions, %d unresolvable defaults and %d refusals", resolved, unresolvable, refused)
+	}
+}
+
+// TestImageDefaultConfigStoreErrorsAreNotUnresolvable pins R9: a failed read of
+// the tenant_model, provider or instance table (the table is gone), on the id
+// step and on the name step, is a store error, never ErrImageModelUnresolvable
+// and never a refusal by name.
+func TestImageDefaultConfigStoreErrorsAreNotUnresolvable(t *testing.T) {
+	byName := map[string]chatCase{}
+	for _, c := range loadResolutionCases(t, imageDefaultCases, 40) {
+		byName[c.Name] = c
+	}
+	for _, name := range []string{"R2 by id: vision bit", "R3 composite name, defaults"} {
+		base, ok := byName[name]
+		if !ok {
+			t.Fatalf("no case %q", name)
 		}
-		for _, banned := range []string{"id", "api_key", "api_key_payload"} {
-			if _, present := gotFields[banned]; present {
-				t.Errorf("%s: the config carries %s", c.Name, banned)
+		for _, table := range []string{"tenant_model", "tenant_model_provider", "tenant_model_instance"} {
+			resolver := seedChat(t, base)
+			must(t, resolver.DB.Exec("DROP TABLE "+table).Error)
+			_, err := resolver.ImageDefaultConfig(context.Background(), base.Tenant, base.TenantModelID, base.Ref)
+			if err == nil || errors.Is(err, ErrImageModelUnresolvable) || errors.Is(err, ErrChatKeyPayload) || !isStoreFailure(err) {
+				t.Errorf("%s, %s dropped: err = %v, want a store error", name, table, err)
 			}
 		}
 	}
-	return resolved, refused
 }
 
 // TestImage2TextConfigStoreErrorsAreNotRefusals pins review r1 F2: a failed

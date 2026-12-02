@@ -163,6 +163,12 @@ type Models interface {
 	// get_model_config_by_id(tenant, IMAGE2TEXT, id)) without a credential;
 	// the chat mode is applied by the caller.
 	Image2TextConfig(ctx context.Context, tenantID, id string) (visioncanonical.ChatModelConfig, error)
+	// ImageDefaultConfig resolves the tenant's image default (tenant_img2txt_id,
+	// img2txt_id) the way the fork's figure description asks for its VISION model
+	// (ChatModelResolver.ImageDefaultConfig), without a credential; the chat mode is
+	// applied by the caller. ErrImageModelUnresolvable marks a default the fork
+	// raises on.
+	ImageDefaultConfig(ctx context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error)
 }
 
 // Progress receives run progress; nil drops it.
@@ -194,6 +200,11 @@ type Runner struct {
 	// refuses a document with TOC before any work unless it holds a non-empty key;
 	// stub mode never reads it.
 	ChatKeyFile string
+	// ImageKeyFile is the image model's key secret (default ImageKeyPath). Cloud
+	// mode refuses a document that describes figures before any work unless it
+	// holds a non-empty key; stub mode never reads it. The chat key is not read
+	// for it (the image model may sit at another endpoint).
+	ImageKeyFile string
 	// Enricher runs a document's artifact enrichment (enrich.go), Enrichment
 	// holds the enrichment rows and the document state its gateway reads, and
 	// VLMCallCap is fork_sidecar.enrichment_vlm_call_cap, sent with every lane.
@@ -227,6 +238,10 @@ type Runner struct {
 // ChatKeyPath is the chat model key's secret mount, in the ingestor's own
 // container (the sidecar is its child, L22) and the path the sidecar reads.
 const ChatKeyPath = "/run/secrets/chat-model-api-key"
+
+// ImageKeyPath is the image model key's secret mount, read the same way
+// (canonical_index.IMAGE_KEY_FILE).
+const ImageKeyPath = "/run/secrets/image-model-api-key"
 
 // Input is one ingestion task's loaded context.
 type Input struct {
@@ -357,8 +372,20 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			return nil, err
 		}
 		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
-			modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC}); err != nil {
+			tenantImageDefault(in.Defaults), modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC,
+				figures: plan.FigureDescription}); err != nil {
 			return nil, err
+		}
+		// The image key is a run-only check, as the chat key's: the API never
+		// mounts it (T1 design D8). It comes before the run's purge.
+		if models.image != nil && models.image.Mode == visioncanonical.ChatModeCloud {
+			if err := RequireImageKey(r.ImageKeyFile); err != nil {
+				return nil, err
+			}
+		}
+		if models.imageUnresolvable != "" {
+			common.Warn("fork figure descriptions skipped: image model not resolvable", zap.String("doc_id", doc.ID),
+				zap.String("reason", models.imageUnresolvable))
 		}
 	}
 
@@ -410,7 +437,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
 	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
-		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig)
+		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot())
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
 	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
@@ -437,7 +464,8 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			return nil, err
 		}
 		if progress != nil {
-			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks", rng.FromPage+1, rng.ToPage, len(chunks.Chunks)))
+			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks%s",
+				rng.FromPage+1, rng.ToPage, len(chunks.Chunks), figureReport(models)))
 		}
 		if ahead != nil {
 			// An origin recorded since take admits no further index.
@@ -516,7 +544,7 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
-	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any) (*visioncanonical.Result, map[string]any, error) {
+	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot) (*visioncanonical.Result, map[string]any, error) {
 	requestID := "canonical-" + taskID
 	build := func(src visioncanonical.Source) ([]byte, error) {
 		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
@@ -524,7 +552,8 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 			return nil, err
 		}
 		return json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
-			Profile: visioncanonical.Profile, Source: src, Task: taskJSON})
+			Profile: visioncanonical.Profile, Source: src, Task: taskJSON, ImageModelConfig: image.config,
+			ImageModelUnresolvable: image.unresolvable})
 	}
 	var src visioncanonical.Source
 	if tryOnceOf(ctx) {
@@ -630,28 +659,68 @@ func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string)
 
 // modelNeeds is what a verdict (the plan's, or the admission worker's) asks of
 // the models: the vision model named by the vision settings, the tenant's chat
-// model for a TOC.
+// model for a TOC, the tenant's image default for figure description.
 type modelNeeds struct {
 	vision   bool
 	settings *visioncanonical.VisionSettings
 	toc      bool
+	figures  bool
 }
 
-// admittedModels are the resolved model configs a run uses.
+// imageDefault is the tenant's image default as the fork reads it for figure
+// description: tenant_img2txt_id and img2txt_id. The zero value is "none", for
+// the callers that never describe figures.
+type imageDefault struct {
+	tenantModelID *string
+	name          string
+}
+
+// tenantImageDefault is the tenant row's image default.
+func tenantImageDefault(defaults *entity.UserTenant) imageDefault {
+	return imageDefault{tenantModelID: defaults.TenantImg2TxtID, name: defaults.Img2TxtID}
+}
+
+// admittedModels are the resolved model configs a run uses. image is the
+// tenant's image model with the lab's endpoint, for a document that describes
+// figures; imageUnresolvable is the reason a default the fork raises on is
+// skipped instead (T1 design D4), "" otherwise.
 type admittedModels struct {
-	vision    *visionRun
-	chat      *visioncanonical.ChatModelConfig
-	embedding visioncanonical.IndexModelConfig
+	vision            *visionRun
+	chat              *visioncanonical.ChatModelConfig
+	image             *visioncanonical.ChatModelConfig
+	imageUnresolvable string
+	embedding         visioncanonical.IndexModelConfig
+}
+
+// imageSlot is a parse request's image slot: Go's decision for figure
+// description (a config, the unresolvable flag, or neither).
+type imageSlot struct {
+	config       *visioncanonical.ChatModelConfig
+	unresolvable bool
+}
+
+func (m admittedModels) imageSlot() imageSlot {
+	return imageSlot{config: m.image, unresolvable: m.imageUnresolvable != ""}
+}
+
+// figureReport is the canonical step's note for a skipped figure description.
+func figureReport(m admittedModels) string {
+	if m.imageUnresolvable == "" {
+		return ""
+	}
+	return "; figure descriptions skipped: image model not resolvable"
 }
 
 // admitModels resolves the models a document needs, the same way for the run
 // (after its plan, when it has ranges) and for a re-parse request (after the
 // admission worker's verdict, AdmitDocuments): the vision model of the vision
 // settings, the tenant's chat model (llm_id) with the lab's chat endpoint for a
-// TOC, and the dataset's embedding model. A failure is the document's: nothing
-// is purged or written before it.
+// TOC, the tenant's image default with the same endpoint rule for figure
+// description, and the dataset's embedding model. A failure is the document's:
+// nothing is purged or written before it. An image default the fork raises on
+// is no failure: the document parses without descriptions, as in the fork.
 func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase, llmID string,
-	needs modelNeeds) (admittedModels, error) {
+	image imageDefault, needs modelNeeds) (admittedModels, error) {
 	var out admittedModels
 	if needs.vision {
 		if needs.settings == nil {
@@ -678,7 +747,34 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 			return out, err
 		}
+		if err := slotBase(model.APIBase); err != nil {
+			return out, err
+		}
 		out.chat = &model
+	}
+	if needs.figures {
+		// The verdict and this name come from the same tenant row; an empty name
+		// means it changed between the two reads.
+		if image.name == "" {
+			return out, errors.New("fork profile: the document describes figures but the tenant has no image default")
+		}
+		model, err := models.ImageDefaultConfig(ctx, tenantID, image.tenantModelID, image.name)
+		switch {
+		case errors.Is(err, ErrImageModelUnresolvable):
+			out.imageUnresolvable = err.Error()
+		case err != nil:
+			return out, fmt.Errorf("fork profile: image model: %w", err)
+		case model.Ref != image.name || model.ModelType != visioncanonical.ImageModelType:
+			return out, fmt.Errorf("fork profile: image model resolved to %q (%s), not %q", model.Ref, model.ModelType, image.name)
+		default:
+			if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+				return out, err
+			}
+			if err := slotBase(model.APIBase); err != nil {
+				return out, err
+			}
+			out.image = &model
+		}
 	}
 	embedding, err := models.EmbeddingConfig(ctx, tenantID, embeddingID(kb))
 	if err != nil {
@@ -694,6 +790,23 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 // into an error text.
 func (r *Runner) requireChatKey() error {
 	return RequireChatKey(r.ChatKeyFile)
+}
+
+// RequireImageKey is the cloud-mode key check of the image model's secret at
+// path ("" means ImageKeyPath): readable and not blank. The key is never read
+// into an error text.
+func RequireImageKey(path string) error {
+	if path == "" {
+		path = ImageKeyPath
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the image key file %s is not readable (%s)", path, errors.Unwrap(err))
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the image key file %s is empty", path)
+	}
+	return nil
 }
 
 // RequireChatKey is the cloud-mode key check over the secret at path (""

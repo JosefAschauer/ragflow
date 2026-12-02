@@ -55,6 +55,10 @@ func (parseModels) Image2TextConfig(context.Context, string, string) (visioncano
 	return visioncanonical.ChatModelConfig{}, errors.New("the parse fixture has no VLM model")
 }
 
+func (parseModels) ImageDefaultConfig(context.Context, string, *string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the parse fixture has no image model")
+}
+
 func (parseModels) ChatConfig(_ context.Context, _, ref string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{Ref: ref, ModelType: visioncanonical.ChatModelType}, nil
 }

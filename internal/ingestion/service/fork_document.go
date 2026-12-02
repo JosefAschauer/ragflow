@@ -189,6 +189,13 @@ func (m forkModels) Image2TextConfig(ctx context.Context, tenantID, id string) (
 	return m.chat.Image2TextConfig(ctx, tenantID, id)
 }
 
+// ImageDefaultConfig resolves the tenant's image default as the fork's figure
+// description does (get_tenant_default_model_by_type(tenant, VISION)); it never
+// carries a credential.
+func (m forkModels) ImageDefaultConfig(ctx context.Context, tenantID string, tenantModelID *string, name string) (visioncanonical.ChatModelConfig, error) {
+	return m.chat.ImageDefaultConfig(ctx, tenantID, tenantModelID, name)
+}
+
 // kvrocksLLMCache is the fork's shared LLM answer cache on Kvrocks (the lab's
 // store; keys are namespaced by chat mode by the gateway).
 type kvrocksLLMCache struct{}

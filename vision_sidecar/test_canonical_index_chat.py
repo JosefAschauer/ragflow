@@ -768,6 +768,15 @@ for args in (("tenant", LLMType.EMBEDDING, req["task"]["llm_id"]), ("other", LLM
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
         self.assertEqual(json.loads(process.stdout), json.loads((Path(HERE) / "testdata" / "chat_resolution_cases.json").read_bytes()))
 
+    def test_image_default_resolution_oracle_fixture_is_current(self):
+        # T1 design 4.3: the cases Go's ImageDefaultConfig is pinned against are what the vendored
+        # get_tenant_default_model_by_type(tenant, VISION) returns now.
+        process = subprocess.run([sys.executable, "-B", str(Path(HERE) / "harness" / "gen_chat_resolution.py"), "image_default"],
+                                 capture_output=True, timeout=600)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        self.assertEqual(json.loads(process.stdout),
+                         json.loads((Path(HERE) / "testdata" / "image_default_resolution_cases.json").read_bytes()))
+
     def test_without_a_chat_model_the_vendored_cache_functions_stay_and_cannot_reach_redis(self):
         script = """
 from rag.graphrag import utils

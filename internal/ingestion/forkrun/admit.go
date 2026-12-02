@@ -329,8 +329,8 @@ func admitRequestID(kbID string, start int) string {
 // the document's (a deadline, a storage error).
 func (a *Admissions) admitResources(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, defaults *entity.UserTenant,
 	doc *entity.Document, verdict visioncanonical.AdmitVerdict) (string, error) {
-	if _, err := admitModels(ctx, a.Models, a.ChatMode, a.ChatStubURL, tenant.ID, kb, defaults.LLMID,
-		modelNeeds{vision: verdict.Vision, settings: verdict.VisionSettings, toc: verdict.TOC}); err != nil {
+	if _, err := admitModels(ctx, a.Models, a.ChatMode, a.ChatStubURL, tenant.ID, kb, defaults.LLMID, tenantImageDefault(defaults),
+		modelNeeds{vision: verdict.Vision, settings: verdict.VisionSettings, toc: verdict.TOC, figures: verdict.FigureDescription}); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return "", err
 		}

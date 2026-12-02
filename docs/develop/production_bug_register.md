@@ -6315,6 +6315,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: n/a (production runs the fallback). Lab: open, candidate. Class **B**, P-PARSERS, on the
     condition that T1 or a named follow-on carries the fix. Otherwise class C, with the trigger "a lab Docling parse
     fails with a Docling invalid-input error".
+  - Reach (P-PARSERS T1 design section 8, production read-only, 2026-12-02): 869 active naive Docling PDFs, all in
+    tenant `18ae692a`, which has MinerU configured (instance `mineru-from-env`), so production would fall back and
+    succeed where the lab fails. Rejection evidence: 0 traces in the 106 documents parsed so far (3,579 task rows); the
+    766 never-parsed documents leave the rate unmeasured. The 1,094 book documents of the same tenant are refused by
+    `parser:` and are not on the admitted path.
+  - T1 outcome (`audits/p_parsers_20261202/T1_DESIGN.md` D7): refused by name `docling_fallback` since T1.
+    `canonical_bootstrap.refuse_docling_fallback` replaces `naive.by_mineru` and `naive.by_paddleocr` (read from the
+    module's globals by the fallback loop) with a function that raises `SideEffectDenied("docling_fallback")`; pin
+    DF1 (`test_canonical_figure.py`) shows a Docling-rejected PDF failing with that code (without the replacement it
+    fails with `side_effect_denied`). Fix in the named follow-on T-OCR (an OCR model slot in parse mode, together
+    with the MinerU layout). The class stays **B**.
 - **RC-351 (fork + lab Go + lab vendored, pre-existing, Low, candidate: a geometry-only word gap between Hangul
   glyphs never becomes a space; found 2026-11-29 by the RC-344 sol r1 review, F5):**
   - Where: Korean is written with word spaces, but the geometric word-space guard treats Hangul as unspaced: fork and

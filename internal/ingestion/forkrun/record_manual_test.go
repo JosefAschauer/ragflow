@@ -164,6 +164,10 @@ func (recordModels) Image2TextConfig(context.Context, string, string) (visioncan
 	return visioncanonical.ChatModelConfig{}, errors.New("the recording has no VLM model")
 }
 
+func (recordModels) ImageDefaultConfig(context.Context, string, *string, string) (visioncanonical.ChatModelConfig, error) {
+	return visioncanonical.ChatModelConfig{}, errors.New("the recording has no image model")
+}
+
 func (recordModels) ChatConfig(context.Context, string, string) (visioncanonical.ChatModelConfig, error) {
 	return visioncanonical.ChatModelConfig{}, errors.New("the recording runs no chat model")
 }
