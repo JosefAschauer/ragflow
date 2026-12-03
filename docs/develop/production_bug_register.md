@@ -51,7 +51,8 @@ relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSE
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
 T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
-r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit). RC-103
+r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
+relayed by the prod session from the RC-344 enumeration). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -5768,8 +5769,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     pictograph (e.g. U+2615) or a fullwidth form is no longer a space either, and a script/Latin boundary is guarded on
     both sides (as Han already was); invariant 286 drops an encoded space after the same runes. **For the fork fix:**
     make the same choice (`_UNSPACED_SCRIPT_CHAR` or `_CJK_PATTERN` on either glyph) so the two parsers agree. Pins
-    `TestLineToTextBoxGapGuardByScript` (25 cells), mutants S1-S4 killed. Vendored `pdf_parser.py:867/:875` unchanged
-    (vendor update after the fork fix).
+    `TestLineToTextBoxGapGuardByScript` (23 cells; corrected 2026-12-03, the entry said 25), mutants S1-S4 killed.
+    Vendored `pdf_parser.py:867/:875` unchanged (vendor update after the fork fix).
+    - **Prod step 1 (enumeration) relayed 2026-12-03:** ragflow_p1 `4a3ba55e2`,
+      `rc344_enumeration_20261203.md` (sol r1 REVISE, all 9 applied).
+      - Prod reach: of 693,047 text points, 0 chunks hold an SA script and 0 hold Hangul. 10 documents hold non-CJK
+        ID runes, about 1,027 occurrences. Wide punctuation (`＆ － ／`) makes up 764 of them.
+      - Open design question D1: the lab guard drops a geometric gap on either glyph of the whole unspaced class,
+        wide punctuation included. Invariant 286 judges only the left glyph and skips wide punctuation for encoded
+        spaces. The lab's view (sent to prod): keep the asymmetry, option (a), and pin fullwidth punctuation on both
+        sides. The prod advisor decides.
+      - RC-351 is not folded in; see its entry.
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
@@ -6393,7 +6403,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `_StubPdfParser` has no `extract_positions`. Reproduced at HEAD.
   - Production status: open, candidate; tests only, no runtime effect. Lab: class D, closed for the lab. Both files are vendored
     (`vision_sidecar/vendor/test/unit_test/deepdoc/parser/`), but no lab suite runs them: the lab sidecar suite is
-    `vision_sidecar/test_*.py`, one module per process. Trigger: the prod test suite is next run as one collection.
+    `vision_sidecar/test_*.py`, one module per process.
+- **RC-408 (fork + lab vendored + lab Go, pre-existing, Low, candidate: wrapped lines are joined with a space in every
+  script, so two wrapped Thai boxes become `กข คง`; found 2026-12-03 by the prod RC-344 enumeration, relayed):**
+  - Fork: `_naive_vertical_merge` (`pdf_parser.py:1131`) joins with `" "`. It is live through
+    `_parse_loaded_window_into_bboxes` (`:1896-1898`) and rag/app naive, laws and book. This is the defect class of
+    RC-344, on a separate code path, and the RC-344 fix does not cover it.
+  - Lab Go twin (read 2026-12-03): `NaiveVerticalMerge` → `mergeColumnBoxes` → `mergeTwoBoxes` joins with `" "` too
+    (`internal/deepdoc/parser/pdf/layout/layout.go:701`). It is used on the Go-native DeepDOC path.
+  - Also noted by prod, out of scope: `_text_merge` (`:1055`) joins with no separator;
+    `table_structure_recognizer.py:373` and `:413` use `" ".join`; `_concat_downward`'s separator code (`:1257`) is
+    dead, because the function returns at `:1167`.
+  - Production status: open, candidate. No prod reach today (0 SA-script chunks).
+  - Lab: class C, with no census use. Trigger: the RC-344 fork fix's re-vendor, which brings the fork's decision on
+    this path, or a Thai, Lao, Khmer or Myanmar PDF is ingested. Fix both sides alike. Trigger: the prod test suite is next run as one collection.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
@@ -6631,6 +6654,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Fix direction: drop Hangul from the geometric guard on both sides (Go: the class table alone; fork: the
     unspaced-script pattern), with a Korean gap pin; check Korean tracking in a real Korean PDF first. Production
     status: open, candidate. Lab: open, candidate.
+  - **2026-12-03 (prod RC-344 enumeration, relayed):** not folded into RC-344. Prod has 0 Hangul chunks to validate
+    against, so RC-351 is recorded as unvalidated on both sides. It reopens when a real Korean PDF exists.
+    - Added edge: Go `pdf.IsCJK` tests Unicode scripts, while the fork tests fixed ranges. Hangul Jamo Extended-A
+      and Extended-B (U+A960, U+D7B0) next to Latin get a geometric space in the fork and none in Go.
 - **RC-347 (fork web + lab web, pre-existing, Low, candidate: the speech player's AudioContext fallback is unreachable
   without `MediaSource`; found 2026-11-29 by the lab RC-292 design's sol r1 review, finding 5):**
   - Where: `useSpeech` evaluates `MediaSource.isTypeSupported(...)` for the `mimeType` option before
