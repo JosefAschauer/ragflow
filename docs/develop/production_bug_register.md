@@ -6241,6 +6241,19 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       (`rag/nlp/__init__.py:1630`, then `:1633-1637`).
   - Not observed on a PDF. Production status: open, candidate. Lab: class C, at parity (T1 runs this path).
     Trigger: the RC-389 fix unit (same figure-context code), or a lab parse with an undecodable figure image.
+  - **Update 2026-12-03 (prod, relayed):** the second source is confirmed by code trace and folded into the RC-389
+    unit; the first source stays open.
+    - Confirmed: `append_context2table_image4pdf` (`rag/nlp/__init__.py:1617`, `:1630`, then `:1633-1637`) appends two
+      contexts for one media item when its upper and lower contexts are both empty, because `_tb == tb` still holds.
+      `VisionFigureParser` indexes contexts by ordinal (`figure_parser.py:295-296`), so every later figure gets the
+      previous figure's context.
+    - Fix, in the RC-389 unit: a `found` flag, so the fallback runs only when the loop appended nothing.
+    - Why it is folded in: RC-394's manual context view would add a new trigger, manual × ODL with an uncaptioned
+      figure alone on its page.
+    - Still open in RC-393: the first source. A figure that `ensure_pil_image` skips in `_extract_figures_info`
+      shifts the index.
+    - Design record (prod): `docs/develop/audits/prodbug_round4_20261025/rc389_design_plan_20261203.md` (`e0bf0e824`;
+      sol r1 REVISE applied, sol r2 running).
 - **RC-394 (fork + lab vendored, pre-existing, Medium, candidate: figure context is taken from the wrong page when
   `from_page > 0`; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros, relayed):**
   - Where:
