@@ -6225,6 +6225,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - Prod recommends folding W3 into RC-389; the operator decides.
     - **Fix direction D-A:** `pn + 1` on the placeholder copy at both writers, and `page_index + 1` at `:747`/`:709`
       if W3 is folded in. Not fixed yet; the design is next.
+    - **Operator decision 2026-12-03:** W3 is folded into RC-389 (relayed to the prod session).
     - **Lab:** class C unchanged. The lab follows the prod fix with a vendored `deepdoc` re-vendor. The T1 oracle
       fixture is the shared reproducer.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of

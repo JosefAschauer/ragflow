@@ -305,6 +305,22 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
   scope: r1 F10, D8's cloud-key gap, the live config's template source, and the shared Go/sidecar endpoint rule (T1
   astra F1 covers the Go side). Its compose diff gets one narrow astra pass.
 
+## Operator decisions (2026-12-03, "all yes" to the lead's list)
+
+- **T2 scope:** U9 is built with T2, so the TOC uses the document's effective chat id. U12 is added: the step message
+  counts the chunks whose extras call failed. U12 is a lab addition, not parity.
+- **T2 D6:** no LLM cache in parse mode is accepted for cloud mode too.
+- **T2 oracle:** the stub oracle against the fork's own code is sufficient for the five census documents, which
+  production never parsed.
+- **Not settled:** which chat endpoints the lab serves at go-live (T2 §13 Q4). This stays with T3.
+- **Lab MinIO credential read** for `harness/lab_export.py`: allowed. The T2 oracle compares object bytes too.
+- **Phase 8 re-describe:** confirmed. The lead still shows a cost estimate before starting the paid run.
+- **`c596fb10c`:** it had no reviewer, and is now superseded. T2 U10 replaces its endpoint rule with the reviewed
+  port; its bracket and NFKC gaps were found by the T2 reviews.
+- **Throwaway oracle user `t1-oracle@lab.invalid`:** delete it after the T2 oracle, which reuses it. Deleting it
+  needs the admin login.
+- **RC-389 W3:** folded into RC-389 (register; relayed to the prod session).
+
 ## Operator questions (not blocking T1 and T2 in the lab; answered above)
 
 1. **Phase 8 re-ingest cost.** A fresh re-ingest re-describes the figures of up to about 7,800 active documents with
