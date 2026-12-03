@@ -49,7 +49,7 @@ Registered after the pass, classified in their own entries: RC-378, RC-379, RC-3
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
-T2 sol r1), RC-397 (C, 2026-12-03, P-PARSERS T2 sol r2). RC-103
+T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6270,6 +6270,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Related: the stored record comes back as `float64`/`int64` (`normalizeNumbers`, Qdrant `docengine.go:494-504`).
   - Production status: n/a (Go only). Lab: class C, next to RC-395. Trigger: as RC-395, or a big integer in a
     metadata list is observed.
+- **RC-398 (lab Go, pre-existing, Low, candidate: stored metadata floats lose their Python spelling in the dedupe
+  key; found 2026-12-03 by the P-PARSERS T2 design r2, X7):**
+  - Where: the Qdrant store read returns `float64` for every small number (`normalizeNumbers`, `docengine.go:494-504`),
+    so a stored `1.0` renders as `1` in the `PythonStr` dedupe key, where the fork's `str()` gives `1.0`. Values `1`
+    and `1.0` in one metadata list therefore collapse in Go and stay apart in the fork.
+  - Production status: n/a (Go only). Lab: class C, with RC-395 and RC-397 (T2 `T2_DESIGN.md` §8 X7). Trigger: as
+    RC-395.
 - **RC-396 (lab Go + sidecar, pre-existing deviation, Low, candidate: the parse-time LiteLLM chat call omits the
   fork's `user` field; found 2026-12-03 by the P-PARSERS T2 sol r1, F9):**
   - Where: the fork's LiteLLM chat path sends `user` from the task's Redis-only `user_id` (`current_llm_user`;
