@@ -768,6 +768,15 @@ for args in (("tenant", LLMType.EMBEDDING, req["task"]["llm_id"]), ("other", LLM
         self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
         self.assertEqual(json.loads(process.stdout), json.loads((Path(HERE) / "testdata" / "chat_resolution_cases.json").read_bytes()))
 
+    def test_image2text_resolution_oracle_fixture_is_current(self):
+        # The enrichment lane's cases (get_model_config_by_id(tenant, IMAGE2TEXT, id)), with P-PARSERS T2 U11's
+        # joined-tenant cases, are what the vendored resolver returns now.
+        process = subprocess.run([sys.executable, "-B", str(Path(HERE) / "harness" / "gen_chat_resolution.py"), "image2text"],
+                                 capture_output=True, timeout=600)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        self.assertEqual(json.loads(process.stdout),
+                         json.loads((Path(HERE) / "testdata" / "image2text_resolution_cases.json").read_bytes()))
+
     def test_image_default_resolution_oracle_fixture_is_current(self):
         # T1 design 4.3: the cases Go's ImageDefaultConfig is pinned against are what the vendored
         # get_tenant_default_model_by_type(tenant, VISION) returns now.

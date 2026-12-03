@@ -99,4 +99,39 @@ TODO: W1 to W9.
 
 ## 9.8 Joined-tenant rule (U11)
 
-TODO: R1 to R6.
+Impact: `codegraph callers` of `ChatModelResolver.byID`: `ChatConfig`, `imageByID`, `Image2TextConfig`; `impact
+--depth 2`: 17 symbols (`ImageDefaultConfig`, the resolver tests, `service/fork_document.go` `ChatConfig` /
+`Image2TextConfig`, abstain `Image2TextConfig`). `IsJoinedTenant` callers: `KbDAO.AccessibleE`,
+`route.DBStore.JoinedTenant`, `TestUserTenantDAO_IsJoinedTenant`; not changed. `enrichmentRulesVersion` stays 4 (D1);
+the digest is re-recorded because `chatmodel.go` is in the set.
+
+Goldens: `gen_chat_resolution.py`'s rows gain `user_tenants` and `tenants`; its stand-in for
+`get_joined_tenants_by_user_id` applies the fork query's four conditions. Each of the three files gains five cases
+(R2 joined; R4 status 0, role owner, tenant disabled, the row the other way round); the 116 old cases are unchanged
+apart from the two empty row lists (checked by script). `image2text_resolution_cases.json` had no Python
+regeneration test; one was added beside the other two (`test_image2text_resolution_oracle_fixture_is_current`).
+The Go test database migrates `entity.Tenant`; `seedChat` creates the membership rows.
+
+| Pin | Cell | Mutant | Killed | Command / evidence |
+|---|---|---|---|---|
+| R1 | own provider (`by id`, `R2 by id: vision bit`, the lane's defaults) | require a membership row always | yes | `R1-membership-always`: `TestChatModelResolverMatchesTheFork`, `TestImage2TextConfigMatchesTheFork`, `TestImageDefaultConfigMatchesTheFork` |
+| R2 | joined tenant's provider, each lane (image default: the id step wins with the foreign base) | keep today's refusal of every foreign provider | yes | `R2-refuse-every-foreign`: the three tests and `TestJoinedTenantReadErrorIsAStoreError` |
+| R3 | foreign provider, no membership (existing cases) | accept every foreign provider | yes | `R3-accept-every-foreign`: the three tests |
+| R4 | status 0 | drop the status test (in `dao.IsJoinedTenant`) | yes | `R4-drop-status`: the three tests |
+| R4 | role owner | drop the role test | yes | `R4-drop-role` |
+| R4 | tenant disabled | drop the tenant-status test (= a query without the `tenant` join's condition) | yes | `R4-drop-tenant-status` |
+| R4 | the row the other way round | swap the two arguments (R6) | yes | `R6-swap-args`: the three tests and `TestJoinedTenantReadErrorIsAStoreError` |
+| R5 | the `tenant` table dropped after seeding, each of the three lanes | wrap the read error as the fork's "foreign" `LookupError` | yes | `R5-read-error-as-foreign`: `TestJoinedTenantReadErrorIsAStoreError` |
+| R6 | argument order | swap | yes | see R4 last row |
+| (Python) | the three regeneration tests | the stand-in without its role condition | yes | lab `-k resolution_oracle_fixture_is_current test_canonical_index_chat` with the mutated generator mounted: 3 failures; green on the real one (3 OK) |
+
+Commands: `gt.sh -run 'TestChatModelResolverMatchesTheFork|TestImage2TextConfigMatchesTheFork|TestImageDefaultConfigMatchesTheFork|TestJoinedTenantReadErrorIsAStoreError' ./internal/ingestion/forkrun/`
+per mutant (narrow, so the digest test cannot count as a kill); full runs: `gt.sh ./internal/ingestion/forkrun/...
+./internal/ingestion/service/... ./internal/forkeval/abstain/... ./internal/dao/...` all ok; lab
+`test_canonical_index_chat` 57 tests OK (before the added test), the three regeneration tests OK after.
+
+Design section 14, risk 18 (checked here): the longest reference a model row can resolve is
+`model_name@instance@provider`, at most 128 + 1 + 128 + 1 + 128 = 386 characters (`tenant_model.model_name`,
+`tenant_model_instance.instance_name`, `tenant_model_provider.provider_name`, all `max_length=128` in the vendored
+`db_models.py` and `size:128` in Go); a legacy `llm_name@llm_factory` at most 257; an id 32. So no row can be named
+by an id over 512 characters, and V6c's refusal never refuses a resolvable model.

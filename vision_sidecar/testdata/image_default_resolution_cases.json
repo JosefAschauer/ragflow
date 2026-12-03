@@ -38,7 +38,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -82,7 +84,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -135,7 +139,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -188,7 +194,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -241,7 +249,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -294,7 +304,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -347,7 +359,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -404,7 +418,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -457,7 +473,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -514,7 +532,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -571,7 +591,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -624,7 +646,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -677,7 +701,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -730,7 +756,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -783,7 +811,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -836,7 +866,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
@@ -898,7 +930,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
@@ -960,7 +994,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
@@ -1022,7 +1058,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "0b1d2e10b00c11f1b27127838a5dd4f4"
@@ -1066,7 +1104,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1110,7 +1150,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1163,7 +1205,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1207,7 +1251,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1251,7 +1297,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1295,7 +1343,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1339,7 +1389,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1383,7 +1435,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1427,7 +1481,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1471,7 +1527,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1515,7 +1573,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1559,7 +1619,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1603,7 +1665,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1647,7 +1711,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1700,7 +1766,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1753,7 +1821,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1797,7 +1867,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1841,7 +1913,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": "7a3c2e10b00c11f1b27127838a5dd4f4"
@@ -1885,7 +1959,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -1938,7 +2014,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -2008,6 +2086,468 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
+   ],
+   "tenants": [],
+   "user_tenants": []
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://foreign.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b-U11 id row of a provider of another tenant: R2 joined tenant's provider",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ],
+   "tenants": [
+    {
+     "id": "t1",
+     "parser_ids": "",
+     "status": "1"
+    },
+    {
+     "id": "t2",
+     "parser_ids": "",
+     "status": "1"
+    }
+   ],
+   "user_tenants": [
+    {
+     "id": "ut1",
+     "invited_by": "t2",
+     "role": "normal",
+     "status": "1",
+     "tenant_id": "t2",
+     "user_id": "t1"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b-U11 id row of a provider of another tenant: R4 membership status 0",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ],
+   "tenants": [
+    {
+     "id": "t1",
+     "parser_ids": "",
+     "status": "1"
+    },
+    {
+     "id": "t2",
+     "parser_ids": "",
+     "status": "1"
+    }
+   ],
+   "user_tenants": [
+    {
+     "id": "ut1",
+     "invited_by": "t2",
+     "role": "normal",
+     "status": "0",
+     "tenant_id": "t2",
+     "user_id": "t1"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b-U11 id row of a provider of another tenant: R4 membership role owner",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ],
+   "tenants": [
+    {
+     "id": "t1",
+     "parser_ids": "",
+     "status": "1"
+    },
+    {
+     "id": "t2",
+     "parser_ids": "",
+     "status": "1"
+    }
+   ],
+   "user_tenants": [
+    {
+     "id": "ut1",
+     "invited_by": "t2",
+     "role": "owner",
+     "status": "1",
+     "tenant_id": "t2",
+     "user_id": "t1"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b-U11 id row of a provider of another tenant: R4 joined tenant disabled",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ],
+   "tenants": [
+    {
+     "id": "t1",
+     "parser_ids": "",
+     "status": "1"
+    },
+    {
+     "id": "t2",
+     "parser_ids": "",
+     "status": "0"
+    }
+   ],
+   "user_tenants": [
+    {
+     "id": "ut1",
+     "invited_by": "t2",
+     "role": "normal",
+     "status": "1",
+     "tenant_id": "t2",
+     "user_id": "t1"
+    }
+   ]
+  },
+  "tenant": "t1",
+  "tenant_model_id": "9f8e2e10b00c11f1b27127838a5dd4f4"
+ },
+ {
+  "catalog": {},
+  "fork": {
+   "api_base": "https://api.cloud.example/v1",
+   "is_tools": null,
+   "llm_factory": "OpenAI-API-Compatible",
+   "llm_name": "vlm-x",
+   "max_tokens": 8192,
+   "model_type": "vision",
+   "profile": null,
+   "runtime_model_name": "vlm-x"
+  },
+  "fork_payload": false,
+  "name": "R8b-U11 id row of a provider of another tenant: R4 membership the other way round",
+  "ref": "vlm-x@default@OpenAI-API-Compatible",
+  "rows": {
+   "instances": [
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://api.cloud.example/v1\"}",
+     "id": "inst1",
+     "instance_name": "default",
+     "provider_id": "prov1",
+     "status": "active"
+    },
+    {
+     "api_key": "",
+     "extra": "{\"base_url\": \"https://foreign.example/v1\"}",
+     "id": "inst2",
+     "instance_name": "default",
+     "provider_id": "prov2",
+     "status": "active"
+    }
+   ],
+   "models": [
+    {
+     "extra": "{}",
+     "id": "9f8e2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst2",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov2",
+     "status": "active"
+    },
+    {
+     "extra": "{}",
+     "id": "7a3c2e10b00c11f1b27127838a5dd4f4",
+     "instance_id": "inst1",
+     "model_name": "vlm-x",
+     "model_type": 8,
+     "provider_id": "prov1",
+     "status": "active"
+    }
+   ],
+   "providers": [
+    {
+     "id": "prov1",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t1"
+    },
+    {
+     "id": "prov2",
+     "provider_name": "OpenAI-API-Compatible",
+     "tenant_id": "t2"
+    }
+   ],
+   "tenants": [
+    {
+     "id": "t1",
+     "parser_ids": "",
+     "status": "1"
+    },
+    {
+     "id": "t2",
+     "parser_ids": "",
+     "status": "1"
+    }
+   ],
+   "user_tenants": [
+    {
+     "id": "ut1",
+     "invited_by": "t2",
+     "role": "normal",
+     "status": "1",
+     "tenant_id": "t1",
+     "user_id": "t2"
+    }
    ]
   },
   "tenant": "t1",
@@ -2061,7 +2601,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -2114,7 +2656,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null
@@ -2171,7 +2715,9 @@
      "provider_name": "OpenAI-API-Compatible",
      "tenant_id": "t2"
     }
-   ]
+   ],
+   "tenants": [],
+   "user_tenants": []
   },
   "tenant": "t1",
   "tenant_model_id": null

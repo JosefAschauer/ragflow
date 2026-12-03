@@ -38,7 +38,8 @@ var (
 	// the credential-free config cannot carry.
 	ErrChatKeyPayload = errors.New("fork profile: chat model instance stores its key as api_key_payload")
 	// ErrChatForeignProvider is a tenant_model whose provider belongs to another
-	// tenant (the fork also admits joined tenants; the lab does not).
+	// tenant that the caller's tenant has not joined (no valid "normal"
+	// membership of a valid tenant; dao.UserTenantDAO.IsJoinedTenant).
 	ErrChatForeignProvider = errors.New("fork profile: chat model provider belongs to another tenant")
 	// ErrVLMLegacyModel is a lane model id with no tenant_model row: the fork then
 	// resolves it as a legacy tenant_llm id, which Go does not run.
@@ -254,7 +255,16 @@ func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane 
 		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, lookupOrRead(err))
 	}
 	if provider.TenantID != tenantID {
-		return none, forkLookup{fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)}
+		// The fork admits a provider of a tenant the caller's tenant has joined
+		// (get_joined_tenants_by_user_id(tenant_id), tenant_model_service.py:646-651);
+		// the query side's resolver asks the same DAO method (route.DBStore.JoinedTenant).
+		joined, err := dao.NewUserTenantDAO().IsJoinedTenant(ctx, c.DB, tenantID, provider.TenantID)
+		if err != nil {
+			return none, fmt.Errorf("%s %q: tenant membership: %w", lane.noun, ref, storeReadError{err})
+		}
+		if !joined {
+			return none, forkLookup{fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)}
+		}
 	}
 	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, model.InstanceID)
 	if err != nil {
