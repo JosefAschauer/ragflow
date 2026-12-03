@@ -448,7 +448,8 @@ class TocFlowTests(unittest.TestCase):
         log, _, outcome, error, parsed = run_toc(req=req, toc_chunk=TOC_CHUNK)
         self.assertIsNone(error)
         self.assertEqual(log.seen["toc_resolved"]["llm_name"], "gpt-x")
-        self.assertEqual(parsed["task"]["llm_id"], req["task"]["llm_id"])
+        # The fork's raw task holds the effective id from then on (task_handler.py:996, in place).
+        self.assertEqual(parsed["task"]["llm_id"], "doc-chat@default@VLLM")
 
     def test_the_toc_builders_exception_fails_the_range_after_insert_and_vision(self):
         original = RuntimeError("no chat model")

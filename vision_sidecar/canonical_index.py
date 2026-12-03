@@ -102,15 +102,14 @@ def _read_chat_config(request):
         raise BoundaryError("toc_inputs")
     if chat is None:
         return
-    check_chat_config(chat, index_task(request)["llm_id"])
+    check_chat_config(chat, effective_llm_id(task))
 
 
-def index_task(request):
-    """The task as the fork's TaskHandler holds it when it builds the TOC: its llm_id is the document's effective
-    chat id (canonical.chat_llm_id; task_handler.py:995-996), the rest unchanged."""
+def effective_llm_id(task):
+    """The chat id the fork's TOC step reads from the task: the document's effective chat id (canonical.chat_llm_id;
+    task_handler.py:995-996)."""
     from canonical import chat_llm_id
-    task = request["task"]
-    return dict(task, llm_id=chat_llm_id(task.get("parser_config"), task.get("llm_id")))
+    return chat_llm_id(task.get("parser_config"), task.get("llm_id"))
 
 
 def check_chat_config(chat, ref):
@@ -898,8 +897,11 @@ async def index(request, binary=None):
     recorder = ProgressRecorder()
     with build_recording_context():
         recording = modules["recording_context"].get_recording_context()
+        # task_handler.py:995-996: the fork overwrites its raw task's llm_id with the effective id, in place, before the
+        # TOC step reads it (P-PARSERS T2 U9); the fork's later steps get the same task object.
+        request["task"]["llm_id"] = effective_llm_id(request["task"])
         ctx = task_context.TaskContext(
-            task=index_task(request),
+            task=request["task"],
             limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
                                                chunk=executor.chunk_limiter, embed=executor.embed_limiter,
                                                kg=executor.kg_limiter),

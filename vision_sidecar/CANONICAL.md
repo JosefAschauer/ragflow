@@ -121,7 +121,8 @@ process's English.
   (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
   the document's effective chat id, `canonical.chat_llm_id` of the task: its `parser_config.llm_id`, else its
-  `llm_id`, since P-PARSERS T2 U9; index mode's context holds that id, `index_task`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
+  `llm_id`, since P-PARSERS T2 U9; index mode sets that id on the task in place before the fork's steps, as
+  `task_handler.py:996` does, `effective_llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
   `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
   chat model may be `https`), `max_tokens` and `mode` (`"stub"` or `"cloud"`, the lab's chat mode;
   anything else is `chat_model_mode`); optional `profile`, `runtime_model_name`, `is_tools`.

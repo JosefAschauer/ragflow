@@ -632,11 +632,10 @@ class TocEffectiveIdTests(unittest.TestCase):
             with self.subTest(doc=doc, ref=ref), self.assertRaisesRegex(c.BoundaryError, "^chat_model_ref$"):
                 ci._read_chat_config(self.request(doc, ref))
 
-    def test_index_context_task_holds_the_effective_id(self):
-        request = self.request("doc@d@P", "doc@d@P")
-        self.assertEqual(ci.index_task(request)["llm_id"], "doc@d@P")
-        self.assertEqual(request["task"]["llm_id"], "tenant@d@P")
-        self.assertEqual(ci.index_task(self.request(None, "tenant@d@P"))["llm_id"], "tenant@d@P")
+    def test_the_effective_id_of_a_task(self):
+        self.assertEqual(ci.effective_llm_id(self.request("doc@d@P", "doc@d@P")["task"]), "doc@d@P")
+        self.assertEqual(ci.effective_llm_id(self.request(None, "tenant@d@P")["task"]), "tenant@d@P")
+        self.assertEqual(ci.effective_llm_id(self.request("", "tenant@d@P")["task"]), "tenant@d@P")
 
 
 class ModelEndpointGoldenTests(unittest.TestCase):

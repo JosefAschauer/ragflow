@@ -142,8 +142,8 @@ Lab mutants: `pymut.py` on the frozen snapshot `snap_u2`.
 | S1 | each request of `go_parse_request_extras.json` | (Go side spelling) | yes | `test_go_extras_requests`; Go: `S2-drop-key` |
 | S2 | the same file, byte-equal and `ValidateRequest` | drop the key from `requestFields` | yes | `S2-drop-key`: `TestGoParseRequestExtrasGolden` and five extras tests |
 | S3 | key missing, unknown nested key, id, type, required key, `max_tokens` null, mode, not an object | (reader) | — | `TestRequestChatSlot` green; the mutant "decode without the raw-key check" is covered by `validSlotField`'s image cells (T1) |
-| S4 | the index chat tests | the index reader calls the extras guard | pending | lab batch (`S4-index-uses-extras-guard`) |
-| S5 | stub mode, a key file at the chat key path | read the key in stub mode | pending | lab batch |
+| S4 | the index chat tests | the index reader calls the extras guard | yes | lab `test_canonical_index_chat` (58 tests, errors in the cache-adapter tests). Green on `snap_u2`: 58 OK |
+| S5 | stub mode, a key file at the chat key path | read the key in stub mode | yes | `S5-key-in-stub` on `snap_final`: `test_a3_c1_e1_s5...` (the first run did not apply: its text occurs twice) |
 | S6 | cloud mode, no key file / empty file | fall back to the placeholder | yes | `test_cloud_slot_needs_its_key_before_any_work` |
 
 ## 9.3 Adapters and the effective id (U2)
@@ -152,14 +152,14 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 
 | Pin | Cell | Mutant | Killed | Evidence |
 |---|---|---|---|---|
-| A1 | the exact triple; another tenant, type, ref | answer every ref | pending | lab batch |
-| A2 | factory without a chat class | remove the construction wrapper | pending | lab batch |
-| A3 | keywords against the local stub; endpoint not admitted | admit no chat endpoint in `main` | pending | lab batch. The not-admitted cell ends `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (deviation, see below) |
-| A4 | figures and extras: both slots | install model construction from both installers | pending | lab batch |
-| A5 | `chunk_post_processor` from outside the vendor tree | leave it out of the origin list | pending | lab batch |
-| B1 | document `llm_id` set | drop the overwrite in `build` | pending | lab batch |
-| C1 | keywords with no Redis | leave `cpp.get_llm_cache` unpatched | pending | lab batch; A1 also asserts the installed functions by identity (`cache_replaced`), since an unpatched read may only miss |
-| C2 | two identical chunks | memoise in the adapter | pending | lab batch |
+| A1 | the exact triple; another tenant, type, ref | answer every ref | yes | `test_a1_lookup_answers_exactly_the_slot` |
+| A2 | factory without a chat class | remove the construction wrapper | yes | `test_a2_l1b_no_chat_class` |
+| A3 | keywords against the local stub; endpoint not admitted | admit no chat endpoint in `main` | yes | `test_a3_c1_e1_s5...`. The mutant "admit any endpoint" was not run. The not-admitted cell ends `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (deviation, see below) |
+| A4 | figures and extras: both slots | install model construction from both installers | yes | `test_a4_both_slots_build` (the second install raises, as section 5.1 read) |
+| A5 | `chunk_post_processor` from outside the vendor tree | leave it out of the origin list | yes | `test_a5_chunk_post_processor_origin` |
+| B1 | document `llm_id` set | drop the overwrite in `build` | yes | `test_b1_document_llm_id` |
+| C1 | keywords with no Redis | leave `cpp.get_llm_cache` unpatched | yes, by A1 only | killed by A1's identity assertion (`cache_replaced`). The keywords parse itself completed with the cache unpatched: section 2.5's "read, not executed: the first cache read ends the parse with side_effect_denied" did not reproduce (the unpatched read misses). D6 stands; reported |
+| C2 | two identical chunks | memoise in the adapter | no: equivalent | the memoising adapter survives: every chunk task reads the cache before any task awaits, so both identical chunks miss and both ask. This executes D6's INFERRED claim ("within one range the fork's cache cannot remove a request"). Reported |
 | E1 | four chunks, replies per chunk and extra | (script) | — | `test_a3_c1_e1_s5_keywords_and_questions_per_chunk`: each chunk its own keywords and questions |
 
 ## 9.4 Metadata (U3, U4)
@@ -168,7 +168,7 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 |---|---|---|---|---|
 | M1 | the outline writer | record through the extras view | yes | host `test_metadata_capture_records_each_writer` |
 | M2 | `merge_extracted_metadata` | leave it out (deny) | yes | same |
-| M3 | all three writers, the fork's real `build_chunks` | bind `cpp.DocMetadataService` to the real service | pending | lab batch (`snap_u3`) |
+| M3 | all three writers, the fork's real `build_chunks` | bind `cpp.DocMetadataService` to the real service | yes | `test_m3_three_writers_in_fork_order` |
 | M4 | the same writer twice | append without the check | yes | host, the three `metadata_conflict` cells |
 | M5 | foreign document; non-dict meta / schema; another method | drop the scope check; drop the shape check | yes, yes | host |
 | M6 | not an array, empty, 4, repeated, out of order, schema on outline, none on extracted, unknown key, old key | accept any array; keep reading `document_metadata` | yes, yes | `TestResultRejections` |
@@ -186,15 +186,15 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 | Pin | Cell | Mutant | Killed | Evidence |
 |---|---|---|---|---|
 | L1a | no row, disabled, no capability | send null and go on | yes | `L1a-null-and-go-on`: `TestExtrasModelRefusalsComeBeforeThePurge` (run before the purge; re-parse refusal text) |
-| L1b | = A2 | | pending | |
+| L1b | = A2 | | yes | see A2 |
 | L2a | 500 on one chunk's keywords, one retry | (script) | — | green: the chunk has no field, the stub saw 2 requests for it |
-| L2b | closed schema, 500 everywhere, built-in configured | record an empty extracted write | pending | lab batch |
-| L2c | open schema, 500 everywhere | drop the `error` key in the capture | pending | lab batch. The write equals what the vendored `enforce_metadata_schema` permits of the client's actual text, recorded in the child |
-| L2d | open schema, the connection closed | record an empty extracted write | pending | lab batch |
-| L3a | empty keywords / questions replies | store an empty list (vendored copy in the snapshot only) | pending | lab batch |
-| L3b | `not json`, `{}`, undeclared key and enum violation | fixed cache answer; drop a permitted key | pending | lab batch |
-| L4 | a redirect to a host not admitted while a sibling is held open | catch the denial in `compute` | pending | green: exit 1 after 36 s, the held connection closed; code `runtime_failure:BaseExceptionGroup:...` (see deviations) |
-| L5 | an ordinary exception in a chunk task | swallow it in `compute` | pending | green: `runtime_failure:RuntimeError:...` |
+| L2b | closed schema, 500 everywhere, built-in configured | record an empty extracted write | yes | `test_l2b...` |
+| L2c | open schema, 500 everywhere | drop the `error` key in the capture | yes | `test_l2c...`. The write equals what the vendored `enforce_metadata_schema` permits of the client's actual text, recorded in the child |
+| L2d | open schema, the connection closed | record an empty extracted write | yes | `test_l2d...` |
+| L3a | empty keywords / questions replies | a lab adapter that fills an empty answer | yes | `L3a-adapter-fills-empty` on `snap_final`: `test_l3a...`. The first mutant (a vendored copy) was refused by the vendor integrity check (`runtime_failure:ValueError:vendor_tool`), so it is no kill; L3a pins fork behaviour, and the lab-side mutant runs on `snap_final` |
+| L3b | `not json`, `{}`, undeclared key and enum violation | fixed cache answer; drop a permitted key | yes, yes | `test_l3b...` |
+| L4 | a redirect to a host not admitted while a sibling is held open | catch the denial in `compute` | yes | green: exit 1 after 36 s, the held connection closed; code `runtime_failure:BaseExceptionGroup:...` (see deviations) |
+| L5 | an ordinary exception in a chunk task | swallow it in `compute` | yes | green: `runtime_failure:RuntimeError:...` |
 
 ## 9.6 Go wiring (U5)
 
@@ -236,7 +236,13 @@ after formatting `save-body.test.tsx`.
 |---|---|---|---|---|
 | U9-a | document id differs from the tenant's: the TOC and the extras resolve the same model | the TOC resolves the tenant's id | yes | `U9-toc-tenant-id`: `TestExtrasAndTOCResolveTheEffectiveID` (W8 as U9 changed it) |
 | U9-b | the index slot's ref is the effective id; a mismatch is `chat_model_ref` before any work | compare with the task's `llm_id` | yes | host `TocEffectiveIdTests.test_the_slot_is_the_effective_id` |
-| U9-c | index mode's context holds the effective id, the request's task the tenant's | drop the overwrite (`index_task` returns the task) | yes | host `test_index_context_task_holds_the_effective_id` and U9-b |
+| U9-c | index mode overwrites the task's `llm_id` with the effective id in place before the fork's steps (as `task_handler.py:996`), so the TOC step's lookup answers | drop the overwrite | yes | host `TocFlowTests.test_the_toc_resolves_the_documents_effective_id` (`U9-index-no-overwrite`) |
+
+A first form gave index mode's context a copy of the task (`index_task`); the final-state lab run caught it: two
+`test_canonical_index_vision` tests pin that the fork's vision step receives the request's own task object
+(`IndexFlowTests.test_vision_step_runs_after_the_text_insert_with_the_same_objects`,
+`test_epub_vision_follows_the_adaptive_scope_flag`). The fix overwrites in place, as the fork does; the reader uses
+the pure `effective_llm_id`. Both U9 mutants were rerun on the fixed form and killed.
 
 `admitModels` lost its `llmID` parameter (the TOC reads the verdict's id); four hand-built TOC plans and one admit
 verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enrichment digest was re-recorded for the
@@ -246,9 +252,9 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 
 | Pin | Cell | Mutant | Killed | Evidence |
 |---|---|---|---|---|
-| U12-0 | no call failed | count every call | pending | lab `test_a3_c1_e1_s5...` asserts `{0, 0, 0}`; final batch |
-| U12-some | one chunk's keywords fail | never count | pending | lab `test_l2a...` asserts `keywords 1`; final batch |
-| U12-all | every keywords call fails; every metadata call fails (L2b) | never count | pending | lab `test_u12_every_call_failed...` (`keywords 4`, no chunk has keywords, exit 0); `test_l2b...` (`metadata 4`) |
+| U12-0 | no call failed | count every call | yes | lab `test_a3_c1_e1_s5...` asserts `{0, 0, 0}`; final batch |
+| U12-some | one chunk's keywords fail | never count | yes | lab `test_l2a...` asserts `keywords 1`; final batch |
+| U12-all | every keywords call fails; every metadata call fails (L2b) | never count | yes | lab `test_u12_every_call_failed...` (`keywords 4`, no chunk has keywords, exit 0); `test_l2b...` (`metadata 4`) |
 | U12-wire | `go_parse_result_extras.json` (none, some, all failed) | Python key spelling; no shape check; Go range check off | yes x3 | host `test_result_carries_the_extras_failure_count`; `TestResultExtrasFailures` |
 | U12-note | the step note: none (no note), some, all; a run's two ranges | no note; name the zero counts | yes, yes | `TestGoParseResultExtrasGolden`, `TestExtrasFailureNoteReachesTheStep` |
 
@@ -259,6 +265,38 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 | F-O3b | `meta_fields.update_time` ignored: equal; not ignored: differ; `meta_fields.author` differs either way | a dotted path drops the whole top-level key | yes | host `OracleCompareTests.test_nested_ignore` |
 | F-O3a | the lab export holds `ragflow_doc_meta_<tenant>` with the document's point | — | not built | the export filter (payload `id`) is in `oracle_export.write_export`; the fitness check itself is not written |
 | F-FIX | the delimiter fixture, two windows, one marker per chunk | — | not built | open |
+
+## Verification at the final state
+
+- Go, `gt.sh ./internal/visioncanonical/... ./internal/ingestion/forkrun/... ./internal/ingestion/service/...
+  ./internal/forkquery/route/... ./internal/forkeval/abstain/... ./internal/ingestion/forkindex/... ./internal/dao/...`:
+  all ok.
+- Go, compile-only over every tag (`-tags cgo,static,integration,manual,e2e,linux -run XXX_none`) of
+  `visioncanonical`, `ingestion`, `forkquery`, `forkeval`, `dao`, `service`: 51 packages ok; one failure,
+  `internal/ingestion/task/pipeline_e2e_test.go:75,99` (`NewEngine` arguments), pre-existing: neither
+  `internal/ingestion/task` nor `internal/engine` changed in T2.
+- `TestAdmitPoolThroughTheRealWorker` (integration; the real admission worker against plan mode), test binary
+  built with `-tags cgo,static,integration -c`, run in a throwaway lab app container with the worktree's
+  `vision_sidecar` at `/sidecar` (read-only) and the 30-page fixture: PASS (66.75 s).
+- `bash build.sh --go` offline into `build-u2adm/bin-p-parsers-t2`: ok; linker `Ubuntu LLD 20.1.8`
+  (`readelf -p .comment`); `ragflow_server` sha256 `9699ff441fed02c4...`. Help: `--ingestor`, `--api`, `--admin`
+  print their usage (exit 1, the intended help exit); `--fork-abstain --help` answers its argument error
+  (`must be export or ab`).
+- Host: `pytest vision_sidecar/test_canonical.py vision_sidecar/test_vendor.py`: 130 passed, 8 skipped;
+  `test_chat_stub`: 36 OK; the U9 and F-O3b host tests pass. `vendor_tool.py verify`: verified (1386 files); no
+  bytecode in the worktree. `pyright --project vision_sidecar/pyrightconfig.lab.json`: 6 errors, all pre-existing
+  unresolved imports in untouched files (`tools/golabinfra/probe.py`, docling in `canonical_bootstrap.py`,
+  `w2a_step0.py`, pypdf in `test_canonical_plan.py`).
+- Web: Jest over both `fork-profile` directories: 19 suites, 197 tests passed.
+- Lab modules on `snap_u2` (after U2): `test_canonical` 78 OK, `test_canonical_figure` 13 OK,
+  `test_canonical_index_language` 13 OK, `test_canonical_index_chat` 58 OK, `test_canonical_index_toc` 35 OK,
+  `test_canonical_index` 31 OK, `test_canonical_index_vision` 72 OK.
+- Lab modules on the final state (`snap_final`, before the U9 in-place fix): `test_canonical_extras` 20 OK,
+  `test_canonical_index_toc` 36 OK, `test_canonical_index_chat` 58 OK, `test_canonical_index` 33 OK,
+  `test_canonical_plan` 51 OK, `test_canonical_admit` 16 OK, `test_canonical` 80 OK (1 skipped), `test_chat_stub`
+  36 OK, `test_canonical_figure` 13 OK, `test_canonical_index_language` 13 OK, `test_canonical_index_vision` 2
+  failures (the U9 copy, fixed above). After the fix, on the worktree: `test_canonical_index_vision` 72 OK,
+  `test_canonical_index_toc` 36 OK.
 
 ## Deviations and open items (running list)
 
