@@ -1,4 +1,4 @@
-# P-PARSERS T2 design: a chat model in canonical parse mode for keywords, questions and metadata (2026-12-03; design only; sol r1 REVISE applied, round 2 pending)
+# P-PARSERS T2 design: a chat model in canonical parse mode for keywords, questions and metadata (2026-12-03; design only; sol r1 REVISE and r2 APPROVE WITH CHANGES, both applied; review cap reached)
 
 Narrows the `llm_extras` refusal to `tag_kb`. No source, test or config was edited for this document.
 
@@ -28,6 +28,24 @@ Each finding was checked against source before it was applied. "Lab probe" is a 
 (`internal/common/python_str.go:70-80`). That is the pre-existing difference the lead registers. Pin M13 therefore
 holds on the replay's output, not on the stored record, until that entry is fixed. A stored value also reaches Go
 as a Go map (`GetDocumentMetadataByID`), which has no key order; D4 states what the replay does with it.
+
+## Round 2 disposition (`review_t2_r2.md`, `b6b76a9e8`)
+
+Each finding was checked against source, and F-R2-1 against CPython's own source and seven more lab probes
+(section 12). The review cap is reached: no review follows, and the implementer builds from this text.
+
+| # | Disposition | Where |
+|---|---|---|
+| F-R2-1 | Applied. U10 ports CPython 3.13's netloc checks: the NFKC rule, the bracket rule with IPvFuture, the control-character handling and the port parse with its 4300-digit limit. Go is stricter in no case by design; the golden has a marker for one if the build finds it | D8, 4.5, U10, EP1 to EP7 |
+| F-R2-2 | Applied. `AbstainModelEndpoint` is rebuilt on `ModelEndpoint`: one implementation | D8, guard 5, U10, EP4, EP5 |
+| F-R2-3 | Applied. The ordered object's way to the setter, the `float64` and `int64` forms, M10's stored cells and the composed pin M14. The stored-record limit stays with RC-395 and RC-397 and is named in section 8 (X7) | D4, 4.4, section 8, M10, M13, M14 |
+| F-R2-4 | Applied. U11 calls `dao.NewUserTenantDAO().IsJoinedTenant`. Sections 1 and 6 corrected: the route `byID` already applies the same rule through the same DAO. The test database migrates `Tenant`. R5 is a Go-only pin. The abstain CLI's reach added | D1, section 1, 4.6, guard 6, U11, R1 to R5 |
+| F-R2-5 | Applied. U10 raises `enrichmentRulesVersion` from 3 to 4. U11 raises nothing; its rows that already ended `unresolvable_model` need a re-parse, counted at deploy. The digest test's file set gains the two files | D1, U10, U11, section 11 |
+| F-R2-6 | Applied. The doc-meta export filters on payload `id` | 10.6 |
+| F-R2-7 | Applied. The lab's chunks per range come from the lab's own text points; the delimiter is named | 10.3 |
+| F-R2-8 | Applied. V6d, G5b, L3b, L2b, W4, EP5, EP6, R5 | section 9 |
+
+Remaining risk after the cap: section 14.
 
 - Scope: `ENUMERATION.md`, "Proposed units", bullet T2, and "Operator decisions".
 - Tree: worktree `/home/jo/rf/ragflow_go-p-parsers`, branch `p-parsers/t2` at `0ea9c920a` (T1 merged). Lab runtime Go
@@ -80,9 +98,13 @@ a Python path answers "the path is ignored"). `grep` closed the gaps named in th
 | `canonicalRange` (`forkrun/runner.go:546`) | callers: 3 (`run` `:440`, `figure_test.go:317`, `admission_entries_test.go:1352`, `:1356`) | Signature gains the chat slot |
 | `visioncanonical.Request` (`transport.go:43`), `ValidateRequest` (`validate.go:116`) | `ValidateRequest`: 10 callers (`Call` `caller.go:57`, `figure_test.go:404`, `runner_test.go:95`, seven in `validate_test.go` / `source_name_test.go`) | One new request key |
 | `Result.DocumentMetadata` (`transport.go:86`), result reader (`validate.go:245-249`) | `grep`: `runner.go:608-609`, `validate_test.go:195-243`. The recorded outline result `forkrun/testdata/fork_canonical_docling_outline.json` is also read through `ValidateResult` by `recordedDocling` (`forkrun/runner_test.go:28-42`) and `recordedForkResult` (`service/fork_redelivery_test.go:163-178`) (review F12) | Key replaced by the writes; both readers take the re-recorded golden |
-| `ModelEndpoint` (`visioncanonical/endpoint.go:21`) | callers: 4 (`ChatEndpoint` `chatmodel.go:499`, `:504`; `buildConfig` `forkquery/route/models.go:159`; `EndpointAllowed` `forkquery/route/route.go:910`; `endpoint_test.go:39`, `:59`) | U10: refuses a bracket in the netloc. Shared by every lane |
+| `ModelEndpoint` (`visioncanonical/endpoint.go:21`) | callers: 4 (`ChatEndpoint` `chatmodel.go:499`, `:504`; `buildConfig` `forkquery/route/models.go:159`; `EndpointAllowed` `forkquery/route/route.go:910`; `endpoint_test.go:39`, `:59`) | U10: ports CPython 3.13's netloc checks (D8). Shared by every lane |
+| `AbstainModelEndpoint` (`visioncanonical/abstain.go:141`) | `codegraph callers` (review r2): `validAbstainSlot` (`abstain.go:297`), abstain `resolveModel` (`forkeval/abstain/command.go:413`), one test. A second endpoint parser, on `net/url.Parse` (`abstain.go:142-162`) | U10: rebuilt on `ModelEndpoint`; both callers keep calling it (F-R2-2) |
+| `dao.UserTenantDAO.IsJoinedTenant` (`internal/dao/user_tenant.go:86-94`) | `codegraph callers` (review r2): `route.DBStore.JoinedTenant` (`forkquery/route/store.go:234-235`), `KbDAO.AccessibleE` (`dao/kb.go:400`), one test | **Not changed.** U11 calls it (F-R2-4) |
+| `enrichmentRulesVersion` (`forkrun/enrich_failure.go:144`) | readers (review r2): `CodeIdentity` (`:174-187`), `identityOwned` (`:190-198`); the digest test `enrichment_recovery_test.go:84-86` | U10 raises it to 4 and re-records the digest (F-R2-5) |
+| `SetDocumentMetadata` (`service/document/document_metadata.go:40`), `SplitCombinedMetadataValues` (`common/metadata_utils.go:571`) | `codegraph callers` (review r2): the setter's ingestion callers are `mergeDocMetadata` (`doc_state.go:101`) and `applyBuiltInMetadata` (`:139`); the split's only production caller is the setter (`document_metadata.go:64`) | **Not changed.** The replay becomes a third caller of the setter; D4 states the handoff |
 | `ChatEndpoint` (`chatmodel.go:496`), `slotBase` (`:482`) | `ChatEndpoint`: 5 callers (`admitModels` `runner.go:747`, `:770`; `PrepareEnrich` `enrich.go:156`; abstain `resolveModel` `forkeval/abstain/command.go:405`; `toc_test.go:436-459`, `figure_test.go:436-441`). `slotBase`: 3 (`admitModels` `runner.go:750`, `:773`; `PrepareEnrich` `enrich.go:159`; `figure_test.go:447`) | U10: the slot check also bounds `profile` and `runtime_model_name`, on the three callers that apply `slotBase` and on the new extras branch |
-| `ChatModelResolver.byID` (`chatmodel.go:243`) | callers: 3 (`ChatConfig` `:104`, `imageByID` `:153`, `Image2TextConfig` `:187`). A method of the same name in `forkquery/route/models.go:195` is unrelated | U11: accepts a provider of a joined tenant. Reaches the chat/TOC lane, the image default's id step and the enrichment lane |
+| `ChatModelResolver.byID` (`chatmodel.go:243`) | callers: 3 (`ChatConfig` `:104`, `imageByID` `:153`, `Image2TextConfig` `:187`). `Image2TextConfig` also serves the abstain CLI, whose `Models` is this resolver (`forkeval/abstain/wire.go:141`). The query side has its own `byID` (`forkquery/route/models.go:195`), which already applies the joined-tenant rule through `IsJoinedTenant` (`models.go:216-224`, `store.go:234-235`) | U11: accepts a provider of a joined tenant, through the same DAO method. Reaches the chat/TOC lane, the image default's id step, the enrichment lane and the abstain CLI |
 | `foldMetadata` (`forkrun/metadata.go:22`) | callers: 2 (`run` `runner.go:504`, `runner_test.go:543`); impact: 4 symbols | Deleted; replaced by the replay (D4) |
 | `canonicalFunc` (`forkrun/lookahead.go:26`) | `grep`: the look-ahead carries each range's metadata as `map[string]any` (`lookahead.go:71`, `take` `:115`; the closure at `runner.go:438-441`, read at `:474`) | The type becomes the range's ordered writes; the look-ahead's field and both returns change with it |
 | `Output.Metadata` | Serena: `run` (`runner.go:504`), `forkPipelineResult` (`service/fork_document.go:298`), `runner_test.go:440-442`, `fork_document_test.go:54` | Field replaced by the ordered writes |
@@ -337,17 +359,28 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
     the caller's tenant id as the user id. The query (`vendor/api/db/services/user_service.py:210-240`) returns
     the tenants `T` with a `user_tenant` row where `tenant_id = T`, `user_id = <caller's tenant id>`, `status = "1"`
     and `role = "normal"`, and with `tenant.status = "1"` (`common/constants.py:65`, `api/db/__init__.py:26`).
-  - Go's `byID` refuses every foreign provider (`chatmodel.go:255-257`, `ErrChatForeignProvider`). It gains
-    exactly that query: a foreign provider is accepted when such a row exists, and stays the fork's `LookupError`
-    otherwise.
+  - Go's `byID` refuses every foreign provider (`chatmodel.go:255-257`, `ErrChatForeignProvider`). It calls
+    `dao.NewUserTenantDAO().IsJoinedTenant(ctx, c.DB, tenantID, provider.TenantID)`
+    (`internal/dao/user_tenant.go:86-94`): a foreign provider is accepted when it answers true, and stays the
+    fork's `LookupError` otherwise. No new query is written (review F-R2-4). That method already is the fork's
+    query (the join on `tenant`, the two statuses, the role), and the query side's own resolver uses it for the
+    same check (`forkquery/route/models.go:216-224` through `store.go:234-235`). So both resolvers hold one rule
+    in one place.
   - Only the id step has the rule. The provider-instance step looks the provider up by the caller's own tenant
     (`chatmodel.go:308`), as the fork does.
   - Reach: `byID` serves `ChatConfig` (TOC and extras), `imageByID` (T1's image default) and `Image2TextConfig`
     (the enrichment lane) (`chatmodel.go:104`, `:153`, `:187`). All three follow the fork after the change. T1 D2
     named this as a gap; U11 closes it. In production data: 18 documents name a `tenant_model` id (Q2); whether its
     provider is a joined tenant's was not queried.
-  - The enrichment lane's outcomes are part of `enrichmentRulesVersion` (`forkrun/enrich_failure.go:130-144`). The
-    implementer checks whether this change raises it, as `c596fb10c` did for the endpoint rule.
+    `Image2TextConfig` also serves the abstain CLI (`forkeval/abstain/wire.go:141`), so that lane follows too.
+  - **U11 does not raise `enrichmentRulesVersion`, and raising it would not help (review F-R2-5).** On the
+    enrichment lane a foreign provider ends as `ErrVLMModelRefused`, which the lane records as `unresolvable`
+    (`chatmodel.go:191-193`, `enrich.go:145-149`). That row is `EnrichmentLaneFailed` with the code `""`
+    (`enrich_failure.go:409-414`). No identity re-arms a row without a code: `CodeIdentity` returns `""` for it
+    (`enrich_failure.go:176-187`), and besides an identity the sweep re-arms only a capped row
+    (`forkrun/enrichment.go:670`, `cappedBelow` `:683-685`). So a document whose lane model belongs to a joined tenant
+    and whose row already ended `unresolvable_model` keeps that row after U11. It needs a re-parse. The deploy
+    steps count such rows (section 11).
 - **Slot: a new key on the parse request, `chat_model_config`.** It has the index request's chat-slot name and
   shape. The existing TOC slot cannot be reused: it lives on the index request, a different process, and it
   carries the tenant default today.
@@ -356,7 +389,7 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
   for the TOC. Open question 1 proposes the fix as its own small unit (U9). T2 without U9 is correct for the extras.
 - Rejected: writing the effective id into `forkTask` (it would also change the index and enrich requests and
   `TenantRow.llm_id`); reading `parser_config.llm_id` in Go (a second truthiness rule).
-- Pins: V1 to V6d, G1 to G4, B1, R1 to R4.
+- Pins: V1 to V6d, G1 to G4, B1, R1 to R6.
 
 **D2. Guard split: one function returns the fork's four gates; only `tag_kb` is refused.**
 - `requests_model_capability` is removed. `llm_extras(parser_config, kb_parser_config)` in `canonical.py` returns
@@ -430,22 +463,40 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
 - `EnforceDeclaredKeys` is new in Go: the port of `mu.py:665-691` and of the dict path of
   `enforce_metadata_schema` (`mu.py:572-616`): declared keys, `enum` or `items.enum`, list items filtered, scalars
   kept when in the enum. `UpdateMetadataTo` (`internal/utility/metadata.go:34`) exists.
-- **The replay's value model (review F3).** Values keep the form Go's decoders give them: `json.Number` for a
-  number (so the stored spelling survives, rebase invariant L2), `string`, `bool`, `nil`, `[]any`, and an ordered
-  object for a dict inside a write (below). Two functions give Python's semantics over that form. Neither converts
-  the stored value.
+- **The replay's value model (reviews F3, F-R2-3).** The replay meets values in two forms, and keeps each as it
+  arrives. Two functions give Python's semantics over both. Neither converts the value it reads.
+  - **From a write** (`meta`, `schema`; decoded by the replay from the result's raw JSON): `json.Number` for a
+    number (so the spelling survives, rebase invariant L2), `string`, `bool`, `nil`, `[]any`, and an ordered
+    object for a dict (below).
+  - **From the store** (`GetDocumentMetadataByID`): a number is a `float64`, or an `int64` when it is an integer
+    beyond 2^53 (`normalizeNumbers`, `internal/engine/qdrant/docengine.go:494-504`); a dict is a
+    `map[string]any`; a list is `[]any` or `[]string`. A stored `json.Number` does not occur.
   - **`pyEqual(a, b)`, for enum membership** (Python's `item in allowed` and `value in allowed`, `mu.py:601-614`). It maps each side
     on the fly to the model `pyvalue.Equal` takes (`internal/pyvalue/equal.go:8-18`, `:60-66`) and calls it:
     - a `json.Number` whose text is an integer literal becomes a `*big.Int`; any other becomes a `float64`;
+    - an `int64` becomes a `*big.Int` (`pyvalue.Equal` has no `int64` case, `equal.go:60-66`, `:89-100`; without
+      this a stored big integer equals nothing and is dropped from under an enum key, where Python keeps it);
+    - a `float64` stays a `float64`. `pyvalue.Equal` compares a float with an int exactly (`equal.go:75-87`), so a
+      stored `1` (read as `float64(1)`) equals an enum's `1` and its `1.0`, as Python's `1` does;
     - `bool`, `string` and `nil` stay; `[]string` becomes `[]any`; a list maps element by element;
-    - an object becomes a `*pyvalue.Dict` (dict equality does not depend on key order).
+    - an ordered object and a `map[string]any` both become a `*pyvalue.Dict` (dict equality does not depend on
+      key order).
 
     So `1`, `1.0` and `true` are equal to each other and none equals `"1"`, as in Python. Calling `pyvalue.Equal`
-    on a raw `json.Number` or `map[string]any` returns `false` for everything (`equal.go:20-58`); pin M10 fails
-    that.
+    on a raw `json.Number`, `int64` or `map[string]any` returns `false` for everything (`equal.go:20-58`); pin
+    M10 fails that.
   - **`pyStr(item)`, the dedupe key** (`dedupe_list`, `mu.py:343-352`: `str(item)`, first occurrence kept, order
-    kept). A string is itself. Anything else is Python's `repr`: `None`, `True`, `False`; an integer's digits; a
-    float's `repr` (`pyvalue.FloatRepr`); a list as `[a, b]`; a dict as `{'k': v}` **in the dict's own key order**.
+    kept). A string is itself. Anything else is Python's `repr`:
+    - `None`, `True`, `False`;
+    - a `json.Number` with an integer literal, and an `int64`: the digits, exactly, at any size;
+    - any other `json.Number`: Python's float `repr` of the parsed value (`pyvalue.FloatRepr`);
+    - a `float64` from the store: an integral value renders as an integer, any other as the float `repr`. This is
+      the rule of `pythonNumber` (`internal/common/python_str.go:88-93`). It is right for a stored integer, which
+      is the common case. A stored `1.0` renders as `1` where Python renders `1.0`: the store read has already
+      lost the difference (`docengine.go:494-504`), so no rule in the replay can restore it. Recorded in X7;
+    - a list as `[a, b]`; a dict as `{'k': v}` **in the dict's own key order** for an ordered object, and with
+      sorted keys for a `map[string]any`, which has no order (limit 1 below).
+
     Lab probe: `str({"a":1,"b":2})` and `str({"b":2,"a":1})` differ, so Python keeps both items of
     `[{"a":1,"b":2},{"b":2,"a":1}]`.
   - **Key order needs an ordered decode.** A write's `meta` is decoded from the parse result's raw JSON with an
@@ -456,15 +507,32 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
     its key sorts dict keys (`internal/common/python_str.go:70-80`), so it collapses the pair above to one item.
     That difference exists today for every Go metadata write; the lead registers it, and T2 does not change that
     function.
-  - **Two limits, both from code T2 does not own:**
-    1. The stored record reaches Go through `GetDocumentMetadataByID` as Go maps, so a dict that was already
-       stored has no key order. The replay renders such a dict with sorted keys, which is today's behaviour.
-    2. The final write goes through `SetDocumentMetadata`, which calls `SplitCombinedMetadataValues`
-       (`internal/service/document/document_metadata.go:64`). The pair survives the replay and is collapsed at
-       that write until the registered difference is fixed. Pin M13 is therefore on the replay's output.
-  - Reach of both limits: a list of dicts under one metadata key. The outline is the only such value the fork
-    writes itself (`chunk_builder.py:154`); two outline entries that differ only in key order do not occur
-    (INFERRED: one function builds them all).
+  - **How the record reaches the setter (review F-R2-3).** `SetDocumentMetadata` takes a `map[string]any`, splits
+    it with `SplitCombinedMetadataValues` and hands it to the engine, which marshals it with `encoding/json`
+    (`document_metadata.go:40-67`; `qdrant/docengine.go:747`, the review's line). The setter's dedupe key,
+    `PythonStr`, knows no ordered-object type and would fall back to `fmt.Sprintf("%v")` for one
+    (`python_str.go:83-84`). So the replay's last step converts: every ordered object in the record becomes a
+    `map[string]any`, recursively, and nothing else changes (`json.Number` stays; `PythonStr` has a case for it,
+    `python_str.go:41-47`). The setter then receives only types it handles today. The ordered type never leaves
+    the replay, needs no `MarshalJSON`, and `PythonStr` is not changed.
+  - **Three limits, all from code T2 does not own, all at or behind the setter.** The lead registered the first as
+    RC-395 and the second as RC-397; section 8 names them as X7.
+    1. **Dict key order (RC-395).** After the conversion a dict has no key order, and the setter's dedupe key
+       sorts keys (`python_str.go:70-80`). The pair `[{"a":1,"b":2},{"b":2,"a":1}]` survives the replay and is
+       collapsed to one item at the setter's split (`document_metadata.go:64`). A dict that was already stored
+       arrives without order too, so the replay itself renders it with sorted keys.
+    2. **Big integers (RC-397).** `PythonStr` renders a `json.Number` beyond int64 through a float
+       (`python_str.go:41-47`), so `9223372036854775808` and `9223372036854775809` get one key and the setter
+       keeps one. The replay's `pyStr` keeps both.
+    3. **Stored floats with an integral value** render as integers (above).
+  - **What is new with T2.** The setter and its split are old. Until T2 the canonical path wrote only the outline
+    through them, because extraction was refused. T2 sends model-extracted values through them: lists of dicts,
+    big integers, and values pruned by an enum. So limits 1 and 2 are pre-existing defects with a new reach.
+  - Pin M13 holds the replay's output. Pin M14 composes the replay with the real setter's split and holds exactly
+    which differences from the fork remain: the three above and no other.
+  - Reach of limit 1 in the fork's own writes: the outline is the only list of dicts the fork writes itself
+    (`chunk_builder.py:154`); two outline entries that differ only in key order do not occur (INFERRED: one
+    function builds them all). A model's answer can hold any shape under an open schema.
 - `foldMetadata` and `Output.Metadata` are removed. `forkPipelineResult` passes no `Metadata`; the fork run calls
   the replay itself, before `docState.apply` (`service/fork_document.go:281-282`). Upstream's `mergeDocMetadata`
   is untouched and no longer reached by a fork run.
@@ -560,12 +628,13 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
   bounds the base; both came with commit `c596fb10c`. T2 depends on one property: every slot Go admits is one the
   sidecar's reader admits. If Go admits more, a document passes admission and fails in the child after the purge.
   The review found two cases where the property does not hold, and T2 adds a lane that relies on it:
-  1. **Brackets in the netloc.** Go checks only the host after the last `@` (`endpoint.go:41-52`). Python 3.13's
-     `urlsplit` raises `ValueError: Invalid IPv6 URL` for `http://a[@h:80/v1` and `http://u]@h/` (lab probe). The
-     sidecar does not catch it (`canonical_index.py:76-82`), so the child ends with `runtime_failure`, not a
-     boundary code. Fix: `ModelEndpoint` refuses a `[` or a `]` anywhere in the netloc. A well-formed bracketed
-     host is refused by both sides already: `urlsplit("http://[::1]:80/v1").hostname` is `::1` (lab probe), which
-     fails the host pattern on both sides (`canonical_index.py:80`, `endpoint.go:12`, `:47-50`).
+  1. **The netloc checks of `urlsplit`.** Go checks only the host after the last `@` (`endpoint.go:41-52`).
+     CPython 3.13's `urlsplit` checks the whole netloc and raises `ValueError` on several shapes Go accepts: a
+     lone bracket (`http://a[@h:80/v1`, `http://u]@h/`), and a non-ASCII character whose NFKC form holds a
+     delimiter (`http://u／x@h/v1`, the review's probe). The sidecar does not catch the error
+     (`canonical_index.py:76-82`), so the child ends with `runtime_failure`, not a boundary code. Fix: the exact
+     port below (review F-R2-1). The first version of this fix, "refuse any bracket", was wrong in the other
+     direction: Python accepts `http://u[]@v1.foo/`.
   2. **`profile` and `runtime_model_name`.** Both readers bound them at 512 characters
      (`canonical_index.py:124-126`; `validChatField`, `visioncanonical/index.go:247-262`, `maxChatOptionalRunes` `:79`). Admission
      does not. Fix: the slot check that runs after `ChatEndpoint` bounds both, beside the base.
@@ -573,6 +642,58 @@ Each decision names what was chosen, why, what was rejected, and its pins (secti
   - In stub mode the base is the operator's stub URL, so tenant data reaches case 1 only in cloud mode (T3).
     Case 2 is tenant data in both modes.
   - Golden: section 4.5.
+- **U10's rule: `ModelEndpoint` is `_model_endpoint` over CPython 3.13.11's `urlsplit`, step for step.** The
+  source was read in the lab runtime (`inspect.getsource` of `urllib.parse.urlsplit`, `_splitnetloc`,
+  `_checknetloc`, `_check_bracketed_netloc`, `_check_bracketed_host`, and the `hostname` and `port` properties).
+  `ok` is false wherever Python raises or `_model_endpoint` refuses.
+  1. **Strip and remove.** Leading characters from U+0000 to U+0020 are stripped. Every tab, CR and LF is
+     removed, anywhere. `endpoint.go:22-23` does this today. Any other control character stays in the text and
+     fails the host pattern if it is in the host (lab probe: `http://h\x01/` has the hostname `h\x01`).
+  2. **Scheme.** As today (`endpoint.go:24-37`): the text before the first `:` when it starts with an ASCII
+     letter and holds only scheme characters, lowercased. It must be in the caller's set.
+  3. **Netloc.** The text after `//` up to the first `/`, `?` or `#`.
+  4. **Brackets**, on the whole netloc, userinfo included:
+     - `[` without `]`, or `]` without `[`: refused.
+     - both present: let `h` be the text after the last `@`.
+       - If `h` holds a `[`: nothing may stand before it; the host is the text up to the next `]`; what follows
+         the `]` must be empty or start with `:`.
+       - Otherwise the host is `h` up to its first `:`.
+       - That host must then be an IPvFuture literal or an IPv6 address. It is IPvFuture when it starts with a
+         lower-case `v` and matches `v[a-fA-F0-9]+\..+` in full.
+       - Go does not parse an IP address here, and that is exact: an IPv6 address holds a `:`, which the host
+         pattern refuses in step 6, and anything else makes Python raise. So a host that does not start with `v`
+         is refused at this step whenever the netloc holds both brackets.
+     - Consequences, all lab-probed: `http://[v1.foo]:80/` is accepted with the host `v1.foo` and the port 80
+       (Go refuses it today); `http://u[]@v1.foo/` is accepted; `http://u[]@example.com/` is refused;
+       `http://[V1.foo]/` is refused; `http://[::1]:80/v1` is refused (its hostname `::1` fails the pattern).
+  5. **NFKC** (`_checknetloc`), only when the netloc is not pure ASCII: remove every `@`, `:`, `#` and `?` from
+     the netloc, normalise the rest to NFKC, and refuse when the result differs from its input and holds any of
+     `/ ? # @ :`. Go uses `golang.org/x/text/unicode/norm` (already a dependency, `go.mod:90`). A non-ASCII
+     netloc that passes this step is accepted only if the non-ASCII characters are in the userinfo: the host
+     pattern is ASCII (lab probe: `http://üser@h/` is accepted with the host `h`).
+  6. **Host.** After the last `@`: the bracketed text when a `[` is present, else the text before the first `:`.
+     Lowercased as Python's `str.lower` does (`pyvalue.Lower`, today's `endpoint.go:46`). Empty is refused. It
+     must match `[A-Za-z0-9.-]{1,253}` in full (`canonical_index.py:80`, `endpoint.go:12`).
+  7. **Port.** The text after the host's `:` (after `]:` for a bracketed host). Empty means no port. Otherwise
+     it must be ASCII digits only; at most 4300 of them, which is the interpreter's limit for `int()` of a string
+     (lab probe: `sys.get_int_max_str_digits()` is 4300; a port of 4300 digits with the value 80 is accepted, one
+     of 4301 raises); and its value must be at most 65535. Leading zeros count as digits and are allowed. A value
+     of 0, like no port, gives the scheme's default (`model.port or ...`, `canonical_index.py:82`). The digit cap
+     is in `ModelEndpoint`, so every lane has it.
+- **Where Go may stay stricter.** Nowhere in `ModelEndpoint` by this design. One known risk can force a case:
+  step 5 depends on Unicode tables, and Python 3.13.11 has Unicode 15.1.0 (lab probe) while `x/text` v0.43.0 has
+  its own version. Pin EP7 compares the two over every code point. If they differ for some code point, Go refuses
+  that code point in a netloc; the golden marks such a case `go_refuses` with the reason, and EP1 accepts
+  "Go refuses" for a marked case only. A case where Go accepts and Python refuses is never marked.
+- **`slotBase` is a different check and stays.** It is the Go request readers' identifier bound on the base (255
+  bytes, no padding, `chatmodel.go:477-487`). It refuses bases the sidecar would take, on purpose, because Go's own
+  reader refuses them after the purge. It is not part of the endpoint golden.
+- **One implementation (review F-R2-2).** `visioncanonical.AbstainModelEndpoint` (`abstain.go:141-163`) is a
+  second parser, on `net/url.Parse`, which refuses bases the shared rule and the sidecar accept (an embedded tab,
+  for one). It is rebuilt on `ModelEndpoint(base, "http", "https")` and only formats `host:port`. Its two callers,
+  `validAbstainSlot` (`abstain.go:297`) and abstain's `resolveModel` (`forkeval/abstain/command.go:413`), keep
+  calling it: both need the `host:port` string, the second to compare it with the configured endpoints
+  (`command.go:417-419`). The `net/url` import goes if nothing else in the file uses it.
 - **T3 hand-off:**
   1. `chat_model: cloud` for the ingestor and the chat key mount in the parse child's container.
   2. One process-wide chat key cannot serve one tenant's documents any more: tenant `18ae692a`'s documents name
@@ -681,26 +802,62 @@ and is dropped, `1.0` and `True` are kept: the keys are `1`, `1`, `1.0`, `True`)
 against `[1.0]`, `true` against `[1]` and `"1"` against `[1]`. The generator computes every expected value with
 the vendored functions; none is written by hand.
 
+Stored records in the file are JSON. The Go test turns each into the forms the store returns before it runs the
+replay (review F-R2-3): it passes the record through the engine's `normalizeNumbers` rule (`float64`, or `int64`
+beyond 2^53) and plain Go maps. A test that fed the replay `json.Number` for a stored value would pin a shape the
+store never gives. The cases therefore include a stored big integer (`9007199254740993`) under an enum key that
+lists it, and a stored `1` under an enum of `[1.0]`.
+
+For pin M14 the file holds, per case, a second expected record: the fork's record with the three registered limits
+applied (D4). The generator computes it from the fork's record by three named transformations, one per limit, so
+each difference the Go side may show is tied to one limit and to its register entry. A case that needs none of the
+three has two equal records.
+
 ### 4.5 Endpoint golden (not a wire; the cross-boundary pin of U10)
 
 | File | Written by | Read by |
 |---|---|---|
 | `vision_sidecar/testdata/model_endpoint_cases.json` (new): per case a base, the scheme set, and the sidecar's outcome: `host` and `port`, or `refused` | `vision_sidecar/harness/gen_model_endpoint.py` (new), which calls `canonical_index._model_endpoint` in the lab runtime. It must run on the lab's Python (3.13.11): `urlsplit`'s bracket check differs between versions, and the host has 3.10. `refused` covers both a `BoundaryError("model_endpoint")` and the `ValueError` `urlsplit` raises | Go: `internal/visioncanonical/endpoint_test.go` runs `ModelEndpoint` over every case and compares host, port and `ok`. Python: a lab-runtime regeneration test compares the generator's output with the file |
 
-Cases, at least: a plain http and https base with and without a port; the two bracket cases of the review; a
-well-formed bracketed IPv6 host; userinfo with `@`; port `0`, an empty port, a port over 65535; a Kelvin-sign host
-(`c596fb10c`'s case); a leading space and an embedded tab; a scheme outside the set; and the cases
-`endpoint_test.go:39-59` holds today, which move into the file. The direction that matters is "Go accepts,
-Python refuses": the Go test fails on it for any case.
+Each case may carry `go_refuses` with a reason. It is allowed only where D8 names the case as one where Go stays
+stricter; today that list is empty, so the file holds no such mark unless EP7 forces one. For an unmarked case the
+Go test compares exactly. For a marked case it requires `ok == false`.
+
+Cases, at least:
+- a plain http and https base with and without a port; userinfo with `@`; a scheme outside the set; a Kelvin-sign
+  host (`c596fb10c`'s case); a leading space; and the cases `endpoint_test.go:39-59` holds today, which move into
+  the file;
+- **brackets:** `http://a[@h:80/v1`, `http://u]@h/`, `http://[h/`, `http://h]/` (refused); `http://[::1]:80/v1`
+  (refused: the pattern); `http://[v1.foo]:80/` (accepted, `v1.foo`, 80); `http://u[]@v1.foo/` (accepted,
+  `v1.foo`); `http://u[]@example.com/`, `http://[V1.foo]/`, `http://x[v1.foo]/`, `http://[v1.foo]x:80/` (refused);
+- **NFKC:** `http://u／x@h/v1`, `http://u＃x@h:80/v1`, `http://u＠x@h/` (refused, the review's probes); `http://üser@h/`
+  (accepted, `h`); a non-ASCII host (refused: the pattern);
+- **control characters:** `http://h\r:80/` and an embedded tab and LF (removed; accepted, `h`, 80);
+  `http://h\x01/` (refused: the pattern); leading `\x00` to `\x1f` (stripped);
+- **port:** `0`, empty, `65535`, `65536`, `08080`, a non-digit, a non-ASCII digit; 4300 digits with the value 80
+  (accepted); 4301 digits with the value 80 (refused).
+
+The outcomes above are lab probes (section 12, and the review's) where one was run, and otherwise read from
+CPython's source; `http://x[v1.foo]/`, `http://[v1.foo]x:80/`, `http://[h/`, `http://h]/` and the non-ASCII digit
+were not probed. The generator, not this list, is the source of the file. The direction that matters is "Go accepts, Python refuses": the Go test fails on it for
+any case, marked or not.
+
+A second file pins step 5 of D8 over the whole table, not over samples:
+`vision_sidecar/testdata/model_endpoint_nfkc.json` holds the set of code points `c` for which
+`urlsplit("http://u" + c + "x@h/")` raises, written by the same generator in the lab runtime as a list of ranges.
+The Go test runs `ModelEndpoint` over every code point (surrogates excluded) and requires the same set (pin EP7).
 
 ### 4.6 Resolution golden (the cross-boundary pin of U11)
 
 | File | Written by | Read by |
 |---|---|---|
-| `testdata/chat_resolution_cases.json`, `image2text_resolution_cases.json`, `image_default_resolution_cases.json` (existing) | `vision_sidecar/harness/gen_chat_resolution.py`, which runs the vendored resolver over in-memory tables and already stands in for `TenantService.get_joined_tenants_by_user_id` (`gen_chat_resolution.py:306-308`). Each file gains the cases of pins R1 to R4; the stand-in gains the `user_tenant` rows they need and applies the fork query's four conditions | Go: `TestImage2TextConfigMatchesTheFork`, `TestImageDefaultConfigMatchesTheFork` and the chat lane's test in `forkrun/chatmodel_test.go`, whose in-memory tables gain `user_tenant`. Python: the existing regeneration tests (`test_canonical_index_chat.py:769` for the chat file) |
+| `testdata/chat_resolution_cases.json`, `image2text_resolution_cases.json`, `image_default_resolution_cases.json` (existing) | `vision_sidecar/harness/gen_chat_resolution.py`, which runs the vendored resolver over in-memory tables and already stands in for `TenantService.get_joined_tenants_by_user_id` (`gen_chat_resolution.py:306-308`). Each file gains the cases of pins R1 to R4; the stand-in gains the `user_tenant` and `tenant` rows they need and applies the fork query's conditions (`user_service.py:229-236`) | Go: `TestImage2TextConfigMatchesTheFork`, `TestImageDefaultConfigMatchesTheFork` and the chat lane's test in `forkrun/chatmodel_test.go`. Their test database already migrates `UserTenant` but not `Tenant` (`forkrun/vision_test.go:302`); `IsJoinedTenant` joins `tenant`, so the migration gains `entity.Tenant` and the cases' tenant rows (review F-R2-4). Python: the existing regeneration tests (`test_canonical_index_chat.py:769` for the chat file) |
 
 The existing cases "by id, provider of another tenant" (`gen_chat_resolution.py:132`, `:163`, `:240`) stay as they
 are: no membership row, so the fork's `LookupError`.
+
+R5 (a failed membership read) is not in these files: the fork's in-memory tables cannot fail a read. It is a
+Go-only pin (9.8).
 
 ## 5. Units
 
@@ -738,10 +895,19 @@ U11 joined-tenant rule in the shared resolver (independent; U5 calls the resolve
 | **U6 stub matching** | Let one scripted reply require several substrings. | `harness/chat_stub.py` script mode. | `contains` may be a list of non-empty strings, all of which must occur (10.2). | An invalid script is refused at `PUT /_run` (400), as today. A request no reply matches is a miss, as today. |
 | **U7 documents** | Record the contract. | U1 to U5 as built. | `CANONICAL.md`, `ADMIT.md`, the rebase prompt's L21, the stale comments (section 11). | none (prose) |
 | **U7w web** | Show the refusal that is left under its new code. | U1's refusal name `tag_kb`. | Every site of section 6, guard 2: the code type, the message map, the predicate narrowed to tag sets, the tag note, the locale texts; the auto-extras note and its 11 uses removed; the metadata control's note removed; three tests rewritten. | A missed site is a TypeScript error (the code is a union type, `run-refusals.ts:13`, and the removed component and helper are imports); the web tier's own Jest and `tsc` runs gate it. |
-| **U10 endpoint rule** | Make admission refuse every slot the sidecar's reader refuses. | A resolved slot after `ChatEndpoint`. | `ModelEndpoint` refuses a bracket in the netloc; the slot check bounds `profile` and `runtime_model_name` at 512 characters; `model_endpoint_cases.json` (4.5). | A slot that fails either check ends the admission or the run before the purge, with the lane's existing error text. A case where Go accepts and the sidecar refuses fails the golden test; no such case is waived. |
-| **U11 joined tenant** | Accept a model whose provider belongs to a tenant the caller has joined, as the fork does. | The model, provider and `user_tenant` rows. | The membership query in `byID`; the new golden cases (4.6). | A read error on the membership query is a store read error (not "foreign"), as every other read in `byID` (`chatmodel.go:251-254`). No membership row keeps today's `LookupError`. |
+| **U10 endpoint rule** | Make admission refuse every slot the sidecar's reader refuses. | A resolved slot after `ChatEndpoint`. | `ModelEndpoint` as the step-for-step port of D8 (brackets with IPvFuture, NFKC, control characters, the port with its 4300-digit cap); `AbstainModelEndpoint` rebuilt on it; the slot check bounds `profile` and `runtime_model_name` at 512 characters; `model_endpoint_cases.json` and `model_endpoint_nfkc.json` (4.5). **`enrichmentRulesVersion` is raised from 3 to 4 and the digest re-recorded** (`enrich_failure.go:136-144`): the enrichment setup gains a new producer of `CodeModel` (`enrich.go:156-160`) for a base, a profile or a runtime name that today fails later, in the child or at the request check; that is the kind of change the constant's own comment names for the step from 2 to 3. Rows that failed with a Go code re-run once under the new version (`enrich_failure.go:174-198`). The digest test's file set (`enrichment_recovery_test.go:84-86`) gains `chatmodel.go` and `../../visioncanonical/endpoint.go` (below). | A slot that fails a check ends the admission or the run before the purge, with the lane's existing error text; on the enrichment lane it is a setup `CodeModel`. A case where Go accepts and the sidecar refuses fails the golden test; no such case is waived or marked. |
+| **U11 joined tenant** | Accept a model whose provider belongs to a tenant the caller has joined, as the fork does. | The model, provider, `user_tenant` and `tenant` rows. | One call of `dao.NewUserTenantDAO().IsJoinedTenant` in `byID`, no new query; the new golden cases (4.6); `entity.Tenant` in the resolution tests' database. `enrichmentRulesVersion` is **not** raised for U11 (D1). | A read error from the DAO call is a store read error (not "foreign"), as every other read in `byID` (`chatmodel.go:251-254`). `false` keeps today's `LookupError`. Enrichment rows that already ended `unresolvable_model` are not re-armed and need a re-parse (D1; counted at deploy, section 11). |
 | **U8 oracle** | Compare a lab parse with the fork's on the same scripted replies (section 10). | U1 to U6 deployed in the lab; the fork-side oracle. | An evidence directory under `docs/develop/audits/p_parsers_20261202/oracle_t2/`. | A stub miss, a differing chunk, a differing metadata record or a differing request multiset fails the comparison. A partial run is kept as evidence and reported as failed. |
 | **U9 TOC id** (optional) | Make the TOC use the effective id too. | U1's `chat_llm_id`. | `admitModels` resolves the TOC model by `chat_llm_id`; `_read_chat_config` compares `ref` with the effective id; index mode's context gets the overwrite. | As the TOC slot today: a mismatch is `chat_model_ref` before any work. |
+
+**The digest test as a tripwire (U10, review F-R2-5).** `TestEnrichmentRulesDigest` hashes the files that hold
+Go's enrichment rules and fails until the version is raised after a change (`enrichment_recovery_test.go:84-86`,
+`enrich_failure.go:136-143`). Today the set is `enrich_failure.go`, `enrich.go`, `forkindex/enrichment.go` and
+`forkindex/resource.go`. The endpoint rule and the lane's resolver decide setup outcomes of the lane too
+(`enrich.go:145-160`), and they are outside the set, so neither U10 nor U11 would trip the test by itself. The
+purpose fits, so both files join the set. Cost, stated: `chatmodel.go` also holds the chat and image lanes, so an
+edit there that does not touch the enrichment lane still fails the test until the author re-records the digest,
+and has to decide whether to raise the version. That is the tripwire working as meant; it is not free.
 
 ### 5.1 U2 in detail: where each adapter goes
 
@@ -835,24 +1001,29 @@ bindings (section 5.1).
 producers are the two callers that set `extras` (`run`, `admitResources`). Both take the id from the verdict of the
 same request.
 
-**Guard 5, the endpoint rule (U10).** `ModelEndpoint` refuses a base with `[` or `]` in its netloc. The slot check
-refuses a `profile` or `runtime_model_name` over 512 characters. Both can fail an admission that passes today, so
-every caller is listed (`codegraph callers`, section 1):
+**Guard 5, the endpoint rule (U10).** `ModelEndpoint` becomes the exact port of D8. Against today it newly
+refuses: a lone bracket; both brackets around or before a host that is no IPvFuture literal; a non-ASCII netloc
+whose NFKC form holds a delimiter; a port of more than 4300 digits. It newly accepts a bracketed IPvFuture host.
+The slot check refuses a `profile` or `runtime_model_name` over 512 characters. The refusals can fail an admission
+that passes today, so every caller is listed (`codegraph callers`, section 1). "Endpoint rule" in the table means
+all of that:
 
 | Caller | Lane | What reaches it | In scope? |
 |---|---|---|---|
 | `ChatEndpoint` from `admitModels` (`runner.go:747`), then `slotBase` (`:750`) | TOC chat slot | cloud: the tenant's `base_url`; stub: the operator's stub URL. `profile` and the runtime name: tenant data in both modes | **In scope.** Bracket rule and both bounds |
 | `ChatEndpoint` from `admitModels` (`runner.go:770`), then `slotBase` (`:773`) | T1's image slot | the same | **In scope.** The same |
 | the new extras branch of `admitModels` | extras chat slot | the same | **In scope (U5 calls U10's check)** |
-| `ChatEndpoint` from `PrepareEnrich` (`enrich.go:156`), then `slotBase` (`:159`) | enrichment lane | the same | **In scope.** The same. A base or name that now fails is a setup failure of the lane; the implementer checks `enrichmentRulesVersion` (`enrich_failure.go:130-144`) |
-| `ChatEndpoint` from abstain `resolveModel` (`forkeval/abstain/command.go:405`) | abstain lane | the same base rule; it applies no `slotBase`, because its reader has no identifier bound (`chatmodel.go:477-481`) | **In scope for the bracket rule** (its sidecar reader calls the same `_model_endpoint`, `canonical_abstain.py:85`). The 512 bounds are added only if its reader has them; the implementer reads `visioncanonical/abstain.go:280-297` and says so |
-| `buildConfig` (`forkquery/route/models.go:159`), `EndpointAllowed` (`forkquery/route/route.go:910`) | the query worker's embedding, vision and rerank endpoints (`http` only) | the model rows' `base_url` | **In scope for the bracket rule**: the query worker's sidecar reader is the same function (`canonical_query.py:204`) |
+| `ChatEndpoint` from `PrepareEnrich` (`enrich.go:156`), then `slotBase` (`:159`) | enrichment lane | the same | **In scope.** The same. A base or name that now fails is a setup `CodeModel` of the lane (`enrich.go:156-160`); U10 raises `enrichmentRulesVersion` to 4 for it (section 5) |
+| `ChatEndpoint` from abstain `resolveModel` (`forkeval/abstain/command.go:405`) | abstain lane | the same base rule; it applies no `slotBase`, because its reader has no identifier bound (`chatmodel.go:477-481`) | **In scope for the endpoint rule** (its sidecar reader calls the same `_model_endpoint`, `canonical_abstain.py:85`). The 512 bounds: its Go reader `validAbstainSlot` already has them (`abstain.go:286-296`), so admission applies them here too, without the identifier bound on the base |
+| `AbstainModelEndpoint` (`abstain.go:141`) from `validAbstainSlot` (`abstain.go:297`) and from abstain `resolveModel` (`command.go:413`) (review F-R2-2) | abstain lane: the frame reader's shape check, and the endpoint the CLI compares with `fork_sidecar.abstain.endpoints` | the same base | **In scope.** Rebuilt on `ModelEndpoint`. Against today it newly accepts what `net/url.Parse` refused and the sidecar takes (an embedded tab, removed as Python removes it), and it follows the endpoint rule's refusals. The `host:port` string is unchanged for every base both rules accept; pin EP5 holds that over the abstain golden's frames. Its own host pattern `abstainHost` (`abstain.go:35`) is the same expression as the shared one (`endpoint.go:12`) and goes with the old parser |
+| `buildConfig` (`forkquery/route/models.go:159`), `EndpointAllowed` (`forkquery/route/route.go:910`) | the query worker's embedding, vision and rerank endpoints (`http` only) | the model rows' `base_url`. These lanes have no identifier cap, so a very long port reaches only them and abstain | **In scope for the endpoint rule**: the query worker's sidecar reader is the same function (`canonical_query.py:204`) |
 | `visualgraph.go:115` (`admitModels` without `toc`, `figures` or `extras`) | none | never reaches `ChatEndpoint` | Excluded, with that reach evidence |
 
 The sidecar's `_model_endpoint` is not changed. Its callers (`grep`): `canonical_index.py:129`, `:159`, `:706`,
 `:727`, `:1005-1011`; `canonical_enrich.py:249`, `:1058`; `canonical_abstain.py:85`, `:402`;
 `canonical_answer.py:218`; `canonical_query.py:204`; `canonical_vg.py:101`, `:493`. Every one already refuses or
-raises on the inputs Go newly refuses, so no request Go sends today changes its outcome in the sidecar.
+raises on the inputs Go newly refuses, and already accepts the ones Go newly accepts, so no request changes its
+outcome in the sidecar.
 
 Not followed up: `urlsplit`'s `ValueError` leaves the sidecar as `runtime_failure`, not as `model_endpoint`. After
 U10 no Go-built request can carry such a base, so the code is unreachable from Go. Turning it into the boundary
@@ -865,10 +1036,13 @@ fail a write, but it changes which model three lanes resolve:
 |---|---|---|
 | `ChatConfig` (`chatmodel.go:104`) | TOC, and the extras | a bare `tenant_model` id whose provider is a joined tenant's now resolves; before, `ErrChatForeignProvider` refused the document |
 | `imageByID` (`chatmodel.go:153`) | T1's image default, id step and name-as-id step | such an id now resolves by id; before, the fork's `LookupError` sent it on to the name step or to "unresolvable" (figure descriptions skipped) |
-| `Image2TextConfig` (`chatmodel.go:187`) | enrichment lane | such an id now resolves; before, the lane was refused |
+| `Image2TextConfig` (`chatmodel.go:187`) | enrichment lane | such an id now resolves; before, the lane ended `unresolvable`. Rows that already ended so stay until a re-parse (D1) |
+| `Image2TextConfig` through the abstain CLI, whose `Models` is this resolver (`forkeval/abstain/wire.go:141`; called in `resolveModel`, before `command.go:405`) (review F-R2-4) | abstain lane | such an id now resolves for an abstain run; before, the run failed at its model step |
 
-`forkquery/route/models.go:195` has its own `byID`; it is a different resolver and is not changed. Whether it has
-the same gap was not examined.
+The query side's `byID` (`forkquery/route/models.go:195`) is a different resolver and is not changed. It has no
+such gap: it already asks `r.store.JoinedTenant` for a foreign provider (`models.go:216-224`), which is the same
+`IsJoinedTenant` (`store.go:234-235`). The first round's statement that this was "not examined" is corrected
+here. After U11 the two resolvers apply one rule through one DAO method.
 
 ## 7. The four error layers
 
@@ -930,6 +1104,10 @@ Notes per layer:
 | X4 | `tag_kb` refused | D2 | 0 datasets | a dataset sets `tag_kb_ids` |
 | X5 | The request's `user` field is never sent (review F9). The fork's LiteLLM chat path adds `user` from `current_llm_user()` when the caller set none (`chat_model.py:3305-3313`); the executor fills it from the task's Redis-only `user_id` (`task_executor.py:428-431`, `:3566`; `task_service.py:841-849`, the review's reading, not re-opened). The lab's task carries no such value | none in T2: the TOC lane has the same deviation today | every chat call through a LiteLLM-served provider, which includes the OpenRouter default of four of the five census documents. The stub cannot observe it: the oracle's fork side reads the task without a `user_id` too, so equal digests hide it | T3 decides (cloud mode): carry the value on the wire with a golden, or accept. The lead registers it |
 | X6 | A range whose extras calls together pass 80 minutes fails with `deadline`; the fork has no effective bound in production (review F11) | section 7, layer 2 | an extras document on a slow or failing endpoint. In stub mode: none | T3's first cloud run of a large extras document (`16384fe6` is 170 MB), or a decision to set the fork's variable in production |
+| X7 | The stored metadata record can differ from the fork's in three registered ways (review F-R2-3): a list of dicts whose items differ only in key order is collapsed (RC-395); two integers beyond int64 that round to one float are collapsed (RC-397); a stored float with an integral value is treated as an integer. All three are at or behind `SetDocumentMetadata` and the store read (`document_metadata.go:64`, `python_str.go:41-47`, `:70-80`, `docengine.go:494-504`) | D4: the replay itself is exact on what it is given; T2 does not change the setter, the split or the store read | pre-existing code, new reach: until T2 the canonical path wrote only the outline through it; with T2 a model's extracted values go through it. In production data: 0 documents extract metadata with fields today | RC-395 or RC-397 is fixed (pin M14's second expected record then loses that transformation), or a dataset extracts metadata under an open schema |
+
+X5 is register entry RC-396. RC-395, RC-396 and RC-397 are the lead's entries; this document cites them and did
+not read the register.
 
 Not a deviation of T2, but reported: the TOC model id (open question 1).
 
@@ -962,7 +1140,7 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | V6 | document `llm_id` a non-empty list, a non-empty dict, the number `7`, `true`; each with and without extras | `admission`, verdict | with extras: `refused` holds `chat_llm_id`, the key is `""`; without: not refused, the key is `""` | lab, same | `str()` the value (the key becomes `"7"`); refuse always |
 | V6b | a document `llm_id` of exactly 512 characters, with extras | same | the key is the 512 characters; not refused | lab, same | bound at `>= 512` |
 | V6c | 513 characters, with extras | same | the key is `""`; `refused` holds `chat_llm_id`; `check_verdict` and `serialize_plan_result` pass | lab, same | emit the long string (the strict check then raises `admit_result` or `plan_result`) |
-| V6d | 513 characters, no extras; and an admit frame of three documents whose second has it | verdict; `Worker.handle` | the key is `""`, nothing refused; the frame returns three verdicts, the first and third unchanged | lab, `test_canonical_admit.py` | raise in `chat_llm_id` or in `check_verdict` for the long id (the frame then ends) |
+| V6d | 513 characters, no extras; and an admit frame of three documents whose second has it | verdict; `Worker.handle` | the key is `""`, nothing refused; the frame returns three verdicts, the first and third unchanged, **and the second has `invalid: null`** with its own `refused`, `vision` and `toc` values. Without that assertion the pin is blind: `judge` catches any `Exception` of the predicates and answers `not_judged` (`canonical_admit.py:96-102`), so a raise would still give three verdicts | lab, `test_canonical_admit.py` | raise in `chat_llm_id` for the long id (the second verdict turns `invalid: "admission_error"`); emit the long string (`check_verdict` raises outside `judge` and the frame ends) |
 | V7 | `tag_kb_ids` set, alone and beside `auto_keywords` | `admission`, verdict | `refused == ["tag_kb"]` in both; `llm_extras` `false` alone, `true` beside keywords | lab, same | keep the name `llm_extras`; count tags in `needs_chat` |
 | V8 | a record outside the boundary | `not_judged`, `check_verdict` | `invalid` set, `false` and `""`; `true` or a non-empty id beside `invalid` is `admit_result` | lab, `test_canonical_admit.py` | drop either key from the invalid rule |
 | V9 | plan result and verdict JSON without a key, with `null`, with a wrong type; a `chat_llm_id` of 513 characters | `planEnvelope`, `validatePlanResult`, `checkVerdict` | `ErrResult` / "verdict keys" / "verdict types" | unit, `plan_test.go`, `admit_test.go` | drop a key from `verdictKeys` or from the non-null list; drop the length check |
@@ -977,8 +1155,8 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | G2 | extras task, `null` | `extras_inputs` | host, same | drop the guard |
 | G3 | task without extras, a config | `extras_inputs` | host, same | make the guard one-sided |
 | G4 | document `llm_id` set, config `ref` the tenant's id | `chat_model_ref` | host, same | compare `ref` with `task.llm_id` |
-| G5 | `tag_kb_ids` on the task, with and without a config | `unsupported_model_capability` | host, same | remove the tag check |
-| G5b | `tag_kb_ids` and `auto_keywords` on the task, with a valid slot whose `ref` is the effective id | `unsupported_model_capability` (the slot guard alone would accept this request) | host, same | remove the tag check; check tags after the slot guard returns |
+| G5 | `tag_kb_ids` on the task and no other extra, with and without a config | `unsupported_model_capability` in both | host, same | remove the tag check (both cells change code or pass); check tags after the slot guard (the "with a config" cell turns `extras_inputs`) |
+| G5b | `tag_kb_ids` and `auto_keywords` on the task, with a valid slot whose `ref` is the effective id | `unsupported_model_capability` (the slot guard alone would accept this request) | host, same | remove the tag check (the request is then admitted, which only this cell shows: in G5 the slot guard or the missing slot refuses it under another code). The order of the two checks is G5's to pin, not this cell's: with tags, no other extra and a config, "tags first" gives `unsupported_model_capability` and "slot guard first" gives `extras_inputs` |
 | G6 | a config with `api_key`, `api_key_payload`, `id`; `model_type` not `chat`; a bad `mode`; `max_tokens` `null` | the chat slot's codes (`chat_model_credential`, `chat_model_payload`, `chat_model_id`, `chat_model_type`, `chat_model_mode`, `chat_model_config`) | host, same | skip the shared field check in `read_chat_slot` |
 | S1 | each request of `go_parse_request_extras.json` | `read_request` admits it and yields the stored slot state | host, same | change a key's spelling in Go |
 | S2 | the same file | Go: byte-equal regeneration; `ValidateRequest` admits each | unit, `extras_test.go` | drop the key from `requestEnvelope` |
@@ -1014,8 +1192,10 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | M7 | `metadata_writes_cases.json`: the ten cases of section 2.4 | Go's replay equals the fork's record: the same keys, the same values, the same order inside every list. Key order is not compared (a Go map has none) | unit, `forkrun` (or `service`) test | apply `extracted` with the outline rule; drop the split between writes; skip the enum check; replay ranges in reverse |
 | M8 | no writes; a store read error | no `SetDocumentMetadata` call in both; the read error is logged | unit, `service` test with the existing stub (`doc_state_test.go:41-65`) | write on a read error; write an unchanged record |
 | M9 | a fork run with `built_in_metadata` configured | the stored `update_time` is the write's value; `applyBuiltInMetadata` is not called | unit, `fork_document_test.go` | set `AutoMetadataEnabled` in `forkPipelineResult` |
-| M10 | enum membership over the decoded forms: a stored `json.Number` `1` against enum `[1.0]`; stored `true` against `[1]`; stored `"1"` against `[1]`; a stored list `[1, "x", 2.0]` against `[1.0, 2]`; a stored object against an enum holding an equal object with the other key order | kept; kept; dropped; `[1, 2.0]` kept with its spellings; kept (Python's `==`) | unit, with cases in the merge golden (4.4) | compare with Go's `==`; pass `json.Number` or `map[string]any` to `pyvalue.Equal` unconverted (everything is then dropped); convert the stored value itself (the spelling `2.0` is lost) |
+| M10 | enum membership, with the stored side in the forms the store returns (`docengine.go:494-504`) and the enum side as the write's schema decodes (`json.Number`): stored `float64(1)` against enum `[1.0]` and against `[1]`; stored `int64(9007199254740993)` against an enum holding that integer, and against one holding `9007199254740992`; stored `true` against `[1]`; stored `"1"` against `[1]`; a stored list `[float64(1), "x", float64(2.5)]` against `[1.0, 2.5]`; a stored `map[string]any` against an enum holding an equal object with the other key order | kept, kept; kept, dropped (exact integer comparison); kept; dropped; `[1, 2.5]` kept, the values unchanged; kept (Python's `==`) | unit, with cases in the merge golden (4.4) | compare with Go's `==`; pass `int64`, `json.Number` or `map[string]any` to `pyvalue.Equal` unconverted (the value is dropped; for `int64` this is the review's regression case); map `int64` through `float64` (the two big integers then compare equal); convert the stored value itself |
+| M10b | the fresh side: a write whose `meta` holds `json.Number` `1`, `1.0` and a 30-digit integer, merged under no enum | the record keeps the three spellings as written (L2) | unit, same | parse the numbers to `float64` in the replay |
 | M13 | the dedupe key, on the replay's output: a write whose `meta` holds `[{"a":1,"b":2},{"b":2,"a":1}]`; one holding `[{"a":1,"b":2},{"a":1,"b":2}]`; one holding `[1, "1", 1.0, true]` | both items kept, in order; one item; `[1, 1.0, true]` (the keys are `1`, `1`, `1.0`, `True`) | unit, with cases in the merge golden (4.4) | render dicts with sorted keys, or call `SplitCombinedMetadataValues` in the replay (the first case collapses to one item); decode `meta` into `map[string]any` (the same); dedupe with Go equality (`1` and `"1"` both stay) |
+| M14 | **composed: the replay, then the real setter's split** (review F-R2-3). The replay's record goes into the real `DocumentService.SetDocumentMetadata` path up to the engine call, with an engine that captures what it is given (or, if the service cannot be built in a unit test, into `common.SplitCombinedMetadataValues` and `json.Marshal`, the two steps of `document_metadata.go:64-68` and `docengine.go:747`). Cases of the merge golden, among them: the dict pair of M13; the two big integers `9223372036854775808` and `...809` in one list; a stored `1.0`; an ordinary two-range extraction | the captured record equals the case's second expected record (4.4): the fork's record with exactly the three registered limits applied. So the pair is one item (RC-395), the two big integers are one (RC-397), and the ordinary case equals the fork's record with no difference. The captured value holds no ordered-object type: every dict is a `map[string]any` and marshals as a JSON object | unit, `service` or `forkrun` test | skip the conversion at the end of the replay (the engine is handed the ordered type: the type assertion fails, or the marshalled JSON is not an object); let the replay's split be the setter's (the ordinary case still passes, M13 fails: the two pins together hold where each limit bites); change the generator's limit transformations (the Python regeneration test fails) |
 | M11 | a write whose `meta` holds `1.0` and a large integer | the stored record keeps both spellings | unit, same | decode without `UseNumber` |
 | M12 | `go_parse_result_metadata.json`; the re-recorded outline result golden | Python writes them byte-equal; Go reads each and decodes the stored writes. The outline golden passes `ValidateResult` in both of its readers, `recordedDocling` (`forkrun/runner_test.go:28-42`) and `recordedForkResult` (`service/fork_redelivery_test.go:163-178`), and the tests built on them still pass | lab + unit | change the key's spelling on one side; leave the golden with the old key (both readers then fail `ErrResult`) |
 
@@ -1026,11 +1206,11 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | L1a | 1 | verdict `llm_extras: true`; the id has no row; is disabled; lacks the chat capability | `admitModels` returns the error; the run has purged nothing; the admission reports it as the refusal reason | unit, `extras_test.go` | resolve after the purge; send `null` and go on |
 | L1b | 1 | as A2 | `chat_model_construction` | lab | as A2 |
 | L2a | 2 | keywords; the stub answers 500 for one chunk, always (`LLM_MAX_RETRIES=1`, `LLM_BASE_DELAY=0.01` set in the test process, as `test_canonical_index_toc.py:171-208` does) | that chunk has no `important_kwd`; the others have theirs; the parse succeeds; the stub saw 2 requests for it | lab, `test_canonical_extras.py` | (script mutation) fail a different chunk |
-| L2b | 2 | metadata, **closed schema** (a metadata list); the stub answers 500 with its JSON body (`chat_stub.py:477`) for every chunk | no `extracted` write (the body's key `error` is undeclared and refused); the `built_in` write is present; the parse succeeds | lab, same | record an `extracted` write with an empty `meta`; open the schema in an adapter |
+| L2b | 2 | metadata, **closed schema** (a metadata list) with `built_in_metadata` holding `file_name` configured too; the stub answers 500 with its JSON body (`chat_stub.py:477`) for every chunk | no `extracted` write (the body's key `error` is undeclared and refused); the `built_in` write is present; the parse succeeds | lab, same | record an `extracted` write with an empty `meta`; open the schema in an adapter |
 | L2c | 2 | metadata, **open schema** (a JSON schema object without `additionalProperties: false`); the same 500 for every chunk | one `extracted` write whose `meta` equals what the vendored `enforce_metadata_schema` returns for the client's actual error text, computed in the test; it is asserted non-empty and to hold the key `error`. The parse succeeds | lab, same | drop an `**ERROR**` answer in a lab adapter or in the capture (the write disappears); drop structured values from `meta` |
 | L2d | 2 | metadata, open schema; the provider error has no JSON body (the test's own server closes the connection) | no `extracted` write; the parse succeeds | lab, same | record an `extracted` write with an empty `meta` |
 | L3a | 3 | keywords reply `""`; questions reply `""` | no field on that chunk | lab, same | store an empty list |
-| L3b | 3 | metadata reply `not json`; reply `{}`; reply with an undeclared key and an enum violation | no contribution from the first two; the third keeps only permitted values | lab, same | make the replacement of `cpp.get_llm_cache` return a fixed JSON object (every chunk then contributes it, and the first two cells fail); make the capture record `fresh` after a filter of its own (the third cell's `meta` changes) |
+| L3b | 3 | metadata reply `not json`; reply `{}`; reply with an undeclared key and an enum violation | no contribution from the first two; the third keeps only permitted values | lab, same | make the replacement of `cpp.get_llm_cache` return a fixed JSON object (every chunk then contributes it, and the first two cells fail); make the capture's extras view drop a permitted value from `fresh` before it records it, for example keep only the first key (the third cell's `meta` loses a value the fork kept). A capture that re-applies the same schema is no mutant here: the fork has already filtered `fresh` when it calls the writer (`cpp.py:255-264`), so that filter changes nothing |
 | L4 | 4 | one chunk task meets a denial while a sibling is pending: a small HTTP server the test itself starts (`chat_stub.py` has no such action) answers one request with a redirect to a host that is not admitted and holds a second request open without answering | the child exits non-zero within 60 s, run as a subprocess under a hard kill. The server saw the second request arrive before the redirect was sent (a sibling was pending) and sees its connection closed. The expected code is `side_effect_denied` (INFERRED: if the async client's connect wraps the denial in an exception group, `failure_code` names the group instead; the pin then records that code and the unit decides whether `failure_code` unwraps it). The review's direct probe of the keyword coroutine saw the denial propagate and the sibling cancelled | lab, same | catch `SideEffectDenied` in `compute` and return the chunks (the child exits zero); turn the denial into an `Exception` in a lab adapter (the fork's handler then re-raises it as a `runtime_failure`); answer the redirect before the sibling arrives (the "pending" assertion fails, which shows the pin checks it) |
 | L5 | — | a chunk task raises an ordinary `Exception` (a stand-in `rag_tokenizer.tokenize`) | `runtime_failure:<class>:<module>`; no stub request arrives after the failure is reported | lab, same | swallow the exception in an adapter |
 
@@ -1041,7 +1221,7 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | W1 | verdict `true`, `chat_llm_id` different from the tenant's `llm_id` | `ChatConfig` is called with the verdict's id; the slot's `ref` is that id | unit, `extras_test.go` | pass `in.Defaults.LLMID` |
 | W2 | verdict `false` | no extras resolution; the request carries `null` | unit, same | resolve always |
 | W3 | the resolver returns another `ref` or a non-chat type | an error before the purge | unit, same | drop the check |
-| W4 | stub mode; cloud mode; a padded or over-long base; cloud mode with the base `http://a[@h:80/v1`; a `profile` of 513 characters; a `runtime_model_name` of 513 | the stub URL; the resolved base; the slot check's error for each of the last four, before the purge | unit, same | skip `ChatEndpoint` or the slot check on this branch |
+| W4 | stub mode; cloud mode; a padded or over-long base; cloud mode with the base `http://a[@h:80/v1`; a `profile` of 513 characters; a `runtime_model_name` of 513 | the stub URL; the resolved base; then, each before the purge: the slot check's error for the padded and the over-long base, `ChatEndpoint`'s error for the bracket base (cloud mode; in stub mode the base is the stub URL and the bracket never reaches it), the slot check's error for the two 513-character names | unit, same | skip `ChatEndpoint` on this branch (the bracket case passes); skip the slot check on this branch (the other four pass) |
 | W5 | a parse request rebuilt after an admission release | it carries the slot (as `TestFigureRebuiltRequestCarriesTheSlot`, `figure_test.go:317`) | unit, same | set the slot outside `build` |
 | W6 | cloud mode with and without the key file; stub mode | the run fails before the purge without it; stub mode never checks | unit, same | check only `plan.TOC` |
 | W7 | `PrepareEnrich`, `VisualGraphInput` | they never resolve the extras model (as `figure_test.go:335` pins for the image) | unit, same | set `extras` from a stale verdict |
@@ -1055,13 +1235,16 @@ the mutant that must fail it; a pin that survives its mutant is not done.
 | EP1 | every case of `model_endpoint_cases.json` | Go's `ModelEndpoint` returns the stored host and port, or `ok == false` where the file says `refused` | unit, `visioncanonical/endpoint_test.go` | remove the bracket check (the two bracket cases then return a host) |
 | EP2 | the same file | the generator's output equals the file: the sidecar's `_model_endpoint` on the lab's Python | lab, a regeneration test | change one stored outcome by hand |
 | EP3 | `http://a[@h:80/v1`, `http://u]@h/`, `http://[h/`, `http://h]/`: a bracket in the userinfo, in the host, opening only, closing only | refused, each | unit, same as EP1 (cases of the file) | test only the host after the last `@` (today's code: the first two pass) |
-| EP4 | TOC lane, image lane, enrichment lane, extras lane: a resolved slot with a `profile` of 512 and of 513 characters; the same for `runtime_model_name` | 512 admitted; 513 refused before the purge, on each lane | unit, `forkrun` tests (`toc_test.go`, `figure_test.go`, `enrich_test.go`, `extras_test.go`) | bound only the base (today's `slotBase`); bound at 511; leave one lane on the old check |
-| EP5 | abstain lane and query worker: a bracket base | refused by `ChatEndpoint` and by `buildConfig` / `EndpointAllowed` | unit, `forkeval/abstain/command_test.go`, `forkquery/route` tests | give those callers a copy of the old rule |
-| EP6 | each lane with a base, a profile and a runtime name that are valid today (the existing lane goldens: `go_toc_index_request.json`, `go_parse_request_image.json`, the enrichment request golden, `abstain_frames.json`) | unchanged bytes and outcomes | unit + lab, existing tests | refuse a valid shape (for example every base with a `@`) |
+| EP4 | TOC lane, image lane, enrichment lane, extras lane, **abstain lane**: a resolved slot with a `profile` of 512 and of 513 characters; the same for `runtime_model_name` | 512 admitted; 513 refused before the purge on the four ingestion lanes (on the enrichment lane as a setup `CodeModel`), and before the request is built on the abstain lane (`resolveModel`), where the Go reader `validAbstainSlot` would refuse it later (`abstain.go:291-295`) | unit, `forkrun` tests (`toc_test.go`, `figure_test.go`, `enrich_test.go`, `extras_test.go`) and `forkeval/abstain/command_test.go` | bound only the base (today's `slotBase`); bound at 511; leave one lane on the old check; apply the base's identifier bound to the abstain lane (its long-base golden frame then fails, `abstain_frames.json:132`) |
+| EP5 | abstain lane **in cloud mode** (in stub mode the base is the stub URL, so the resolved base is never checked) and the query worker: the base `http://a[@h:80/v1`, and one with an embedded tab | the bracket base is refused by `ChatEndpoint`, by `AbstainModelEndpoint` and by `buildConfig` / `EndpointAllowed`. The tab base is accepted by all of them with the same `host:port` as without the tab. Every frame of `abstain_frames.json` gives the same `host:port` from the rebuilt `AbstainModelEndpoint` as from today's | unit, `forkeval/abstain/command_test.go`, `visioncanonical/abstain_test.go`, `forkquery/route` tests | give those callers a copy of the old rule; keep `net/url.Parse` in `AbstainModelEndpoint` (the tab base is refused) |
+| EP6 | each lane with a base, a profile and a runtime name that are valid today (the existing lane goldens: `go_toc_index_request.json`, `go_parse_request_image.json`, the enrichment request golden, `abstain_frames.json`) | unchanged bytes and outcomes | unit + lab, existing tests | refuse a `profile` or runtime name of a length the goldens hold, or apply `slotBase` to a lane that has none (a golden's slot then fails). Wrong refusals of a base are EP1's to catch, not this pin's: "refuse every base with `@`" is killed by EP1's userinfo case |
+| EP7 | every code point `c` except the surrogates, in `http://u` + `c` + `x@h/` | `ModelEndpoint` refuses exactly the code points of `model_endpoint_nfkc.json` (4.5) | unit, `visioncanonical/endpoint_test.go`; lab, the regeneration test | skip step 5; normalise with NFKD or NFC; test only `/` |
+| EP8 | the digest test | `enrichmentRulesVersion` is 4; the recorded digest covers the six files; `CodeIdentity` of a Go code is `rules:4` | unit, `forkrun/enrichment_recovery_test.go` | leave the version at 3 after the rule change (the digest differs); drop `chatmodel.go` or `endpoint.go` from the set (a later edit there no longer fails the test, shown by editing a comment in each) |
 
 ### 9.8 Joined-tenant rule (U11): provider owner × membership row × lane
 
-All in `forkrun/chatmodel_test.go`, driven by the three resolution goldens (4.6). Each row is a case in each file,
+All in `forkrun/chatmodel_test.go`. R1 to R4 are driven by the three resolution goldens (4.6); R5 is a Go-only
+test, because the fork's in-memory tables cannot fail a read. Each of R1 to R4 is a case in each file,
 so each of the three lanes gets it.
 
 | Pin | Input | Expected | Mutant that must fail it |
@@ -1070,7 +1253,8 @@ so each of the three lanes gets it.
 | R2 | joined: the provider belongs to tenant `T`; a `user_tenant` row has `tenant_id = T`, `user_id = <caller's tenant id>`, `status "1"`, `role "normal"`; `T`'s status is `"1"` | resolved, with the config the fork returns | keep today's refusal of every foreign provider |
 | R3 | foreign: the provider belongs to `T`; no such row | the fork's `LookupError` (chat lane: `ErrChatForeignProvider`; image default: on to the name step; enrichment: refused) | accept every foreign provider |
 | R4 | near misses, one condition broken each: the row's `status` is `"0"`; its `role` is `owner`; `T`'s status is `"0"`; the row is the other way round (`tenant_id = <caller>`, `user_id = T`) | the fork's `LookupError` in all four | drop the status test; drop the role test; drop the tenant-status test; swap the two columns |
-| R5 | the membership read fails | a store read error, neither "foreign" nor resolved | wrap the read error as "no row" |
+| R5 | Go only: `IsJoinedTenant` returns an error (a database without the `tenant` table, or a cancelled context), for each of the three lanes | a store read error, neither "foreign" nor resolved; on the API admission path it is the request's refusal reason (RC-388, unchanged) | wrap the read error as "no row" (the outcome turns into the fork's `LookupError`) |
+| R6 | Go only: the call itself | `byID` calls `dao.NewUserTenantDAO().IsJoinedTenant` with (caller's tenant id, provider's tenant id) in that order; a membership the other way round (R4's fourth cell) is refused | swap the two arguments; inline a query without the `tenant` join (R4's "tenant status" cell then resolves) |
 
 ### 9.9 Coverage of the brief's cells and of the review's findings
 
@@ -1079,7 +1263,7 @@ so each of the three lanes gets it.
 | chat model id | D1 | V4, V5, V6 to V6d, G4, B1, W1 |
 | guard split | D2 | V1 to V3c, V7, G1 to G5b |
 | verdict | D3 | V8 to V10, W2, W3 |
-| metadata writers | D4 | M1 to M13 |
+| metadata writers | D4 | M1 to M14 |
 | range concurrency | D5 | M7 (two-range cases), O3 |
 | cache | D6 | C1, C2 |
 | determinism | D7 | E1, O1 |
@@ -1090,9 +1274,12 @@ so each of the three lanes gets it.
 | layer 4 | D9 | L4, L5 |
 | F1 id length | D1 | V6b, V6c, V6d, V9 |
 | F2 metadata provider error | section 7 | L2b, L2c, L2d, O4b |
-| F3 replay values | D4 | M10, M13 |
-| F4 endpoint and slot bounds | D8, U10 | EP1 to EP6, W4 |
-| F5 joined tenant | D1, U11 | R1 to R5 |
+| F3, F-R2-3 replay values and the setter | D4 | M10, M10b, M13, M14 |
+| F4, F-R2-1, F-R2-2 endpoint and slot bounds | D8, U10 | EP1 to EP7, W4 |
+| F5, F-R2-4 joined tenant | D1, U11 | R1 to R6 |
+| F-R2-5 rules version | U10 | EP8; the deploy count (section 11) |
+| F-R2-6, F-R2-7 oracle export and lab fitness | 10.3, 10.6 | F-O3a, F-FIX |
+| F-R2-8 pin corrections | section 9 | V6d, G5, G5b, L2b, L3b, W4, EP4, EP5, EP6, R5 |
 | F6 web sites | section 6 | the web tier's `tsc` and Jest (U7w) |
 | F7 O3 path | 10.4, 10.6 | F-O3a, F-O3b |
 | F8 fixture | 10.3 | F-FIX |
@@ -1137,8 +1324,8 @@ so each of the three lanes gets it.
 
 | Input | Content |
 |---|---|
-| `source.pdf` | A text PDF of at least 14 pages, so that it spans two ranges. **Each page holds one block of text longer than the run's `chunk_token_num`, and exactly one marker sentence** (review F8). A short sentence per page does not work: `naive_merge` groups paragraphs up to the token budget (`vendor/rag/nlp/__init__.py:2134-2137`), so a 12-page range would become one or two chunks with several markers each. The alternative, if long pages prove unstable under DeepDOC: a custom `delimiter` in the parser config that ends every page's block, set identically on both sides (a delimiter is always a chunk boundary, `__init__.py:2118-2132`). The seed records `chunk_token_num` and the delimiter |
-| fitness check **F-FIX** | Run on the fork side's export before any comparison, and again on the lab's. It asserts: two task windows; at least 2 chunks in each range; every chunk's `content_with_weight` holds exactly one marker; no marker occurs in two chunks. It fails the run with the offending chunk ids. Shown to bite once: a fixture with two markers on one page must fail it. An unfit fixture is replaced, not accepted |
+| `source.pdf` | A text PDF of at least 14 pages, so that it spans two ranges. **Each page holds one block of text longer than the run's `chunk_token_num`, and exactly one marker sentence** (review F8). A short sentence per page does not work: `naive_merge` groups paragraphs up to the token budget (`vendor/rag/nlp/__init__.py:2134-2137`), so a 12-page range would become one or two chunks with several markers each. The alternative, if long pages prove unstable under DeepDOC, is a **backtick-wrapped custom delimiter** (review F-R2-7): the parser config's `delimiter` is the 8-character string `` `@@T2@@` `` (a backtick, `@@T2@@`, a backtick), set identically on both sides, and every page's block ends with the literal `@@T2@@`. A wrapped token switches `naive_merge` to its custom mode, in which the token budget is ignored and every segment is its own chunk (`__init__.py:2088-2112`, `has_wrapped_delimiter`). A plain, unwrapped delimiter does not do that: it only splits, and the pieces are merged again up to the budget (`:2118-2137`). Read, not executed; F-FIX decides. The seed records `chunk_token_num` and the delimiter |
+| fitness check **F-FIX** | Run on each side before any comparison. It asserts: two task windows; at least 2 chunks in each range; every chunk's `content_with_weight` holds exactly one marker; no marker occurs in two chunks. It fails the run with the offending chunk ids. **Each side's chunks per range come from that side's own data** (review F-R2-7). The fork side has them in its recording (`ranges[*].chunks`, `oracle_export.py:145`). The lab export copies the fork's windows and leaves every `chunks` list empty (`lab_export.py:45-47`), so it cannot be used: the lab check takes the lab's own text points and assigns each to the window that holds its first `page_num_int` (`from_page < page <= to_page`, pages counted from 1). The same assignment is first run over the fork's points and must reproduce the fork recording's lists; if it does not, the assignment rule is wrong and the check stops there (INFERRED until then: that a text point carries `page_num_int` in this form). Shown to bite once: a fixture with two markers on one page must fail it. An unfit fixture is replaced, not accepted |
 | `seed.json` | `parser_id` `naive`; `layout_recognize` `DeepDOC`; no image default on the tenant (figures are T1's); `ranges` with both windows; `chat_stub` with the script; the config of the run |
 | `models.json` | The embedding rows as today; the `chat` block (`oracle_run.py:151-162`) for the tenant's model; for O2 a second chat model row with a different `llm_name` under the same provider, named by the document's `parser_config.llm_id` |
 | lab tenant | A throwaway lab tenant with the same model rows and `llm_id`, created and removed as T1's oracle did (`oracle_t1/`). In stub mode the stored `base_url` is not dialled |
@@ -1178,7 +1365,13 @@ runs the windows in list order (`:316-323`); the evidence records it.
      throwaway Qdrant, the doc-meta one included (`oracle_export.py:85-90`, no filter without `doc_filter`). The
      lab export passes `doc_filter=True` (`lab_export.py:43-44`), which keeps only `ragflow_<tenant>` and names
      that start with `ragflow_<tenant>_` (`oracle_export.py:87-88`); `ragflow_doc_meta_<tenant>` matches neither.
-     The filter gains that one name, and its points are filtered to the document's id as the others are. Today
+     The filter gains that one name. **Its points are filtered on the payload key `id`, not on `doc_id`** (review
+     F-R2-6). `dump_points` filters every collection on `doc_id` (`oracle_export.py:36`), and a metadata point has
+     no such key: its payload holds `id` (the document's id), `kb_id` and `meta_fields`
+     (`internal/engine/qdrant/docengine.go:698-717`). With the `doc_id` filter the export would hold no point. So
+     `dump_points` takes the filter key as a parameter, `doc_id` by default and `id` for the doc-meta collection.
+     The fork side dumps its collections unfiltered and needs no change; its doc-meta collection holds the one
+     document of the throwaway store. Today
      the comparison would fail on `collections.only_a` (`oracle_compare.py:112-117`), or pass only with
      `--ignore-collections`, which then compares no metadata at all.
      - Fitness check **F-O3a**, before O3 is compared: both exports hold `ragflow_doc_meta_<tenant>` with exactly
@@ -1233,6 +1426,20 @@ keys, so the sidecar files and the Go binary change in one window (no ingestion 
 stopped, files and binary replaced, containers recreated). No schema migration. No vendor manifest change: no
 vendored file is edited. The chat stub is restarted for U6.
 
+Deploy steps that U10 and U11 add (review F-R2-5), in this order:
+1. **Before the new binary starts: count the enrichment rows U11 cannot re-arm.** These are the lab's enrichment
+   rows in the lane-failed state `unresolvable_model` with an empty code (`enrich_failure.go:409-414`). The count
+   and the document ids go into the deploy evidence. This design did not read the row's table or column names;
+   the implementer takes them from `enrich_failure.go` and the enrichment store and writes the exact statement
+   into the deploy notes.
+2. For each such row, decide from its lane model whether U11 changes its outcome: the model's provider belongs
+   to a tenant the document's tenant has joined. Only those documents need a re-parse; the others stay
+   unresolvable under the new rule too. A count of zero ends the step.
+3. After the binary starts: rows that failed with a Go code re-run once, because the version is now 4
+   (`enrich_failure.go:174-198`). That is expected load, not a fault; the evidence records how many re-ran.
+4. The usual checks of the project file: the binary's help for each changed mode, one retrieval per test
+   dataset, and the log scan.
+
 **T3 hand-off** (from D8, D6 and section 7): the chat key per endpoint; egress to each chat endpoint the extras
 documents name; the call rate against a cloud endpoint; the cost of repeated extras calls without a cache; the
 admission gap for a missing cloud key.
@@ -1260,6 +1467,23 @@ admission gap for a missing cloud key.
   prints; both return the same dict. The client's real text is what pin L2c reads.
 - Round 1 greps and `codegraph callers` (for `ModelEndpoint`, `ChatEndpoint`, `slotBase`, `byID`): section 1 and
   section 6.
+- Round 2 probes (2026-12-03), the same container and interpreter, read-only:
+  - `inspect.getsource` of `urllib.parse.urlsplit`, `_splitnetloc`, `_checknetloc`, `_check_bracketed_netloc`,
+    `_check_bracketed_host` and of the `hostname`, `port` and `_hostinfo` properties: the source D8's seven steps
+    are written from. `_WHATWG_C0_CONTROL_OR_SPACE` is U+0000 to U+0020; `_UNSAFE_URL_BYTES_TO_REMOVE` is tab,
+    CR, LF.
+  - `unicodedata.unidata_version` is `15.1.0`; `sys.get_int_max_str_digits()` is 4300.
+  - `urlsplit` of: a port of 4300 digits with the value 80 (host `h`, port 80); one of 4301 (`ValueError`,
+    "Exceeds the limit (4300 digits)"); `http://u[]@v1.foo/` (host `v1.foo`); `http://u[]@example.com/`
+    (`ValueError`); `http://[v1.foo]:80/` (host `v1.foo`, port 80); `http://[V1.foo]/` (`ValueError`);
+    `http://h\r:80/` (host `h`, port 80); `http://üser@h/` (host `h`); `http://h\x01/` (hostname `h\x01`).
+  - The three NFKC cases are the review's probes, not re-run here.
+- Read in round 2 to confirm the review's citations: `python_str.go:40-47` (a `json.Number` beyond int64 goes
+  through a float) and `:82-83` (the `%v` fallback); `docengine.go:748` (`json.Marshal` of the record);
+  `chatmodel.go:189-192` (`ErrVLMModelRefused`); `enrich_failure.go:176-198` (`CodeIdentity`, `identityOwned`) and
+  `:409-414` (the lane row with the code `""`); `forkrun/enrichment.go:670`, `:683-685` (the capped re-arm; the
+  review names this file as `forkindex/enrichment.go`); `abstain.go:35` (`abstainHost`, the same pattern as the
+  shared one).
 - No test was run and no file other than this one was written in the worktree.
 
 ## 13. Open questions (evidence could not settle these)
@@ -1281,6 +1505,34 @@ admission gap for a missing cloud key.
 5. **The five census documents are unparsed in production.** There is no production output to compare a lab parse
    with; the stub oracle against the fork's own code is the only comparison. Is that sufficient for these five, or
    does the operator want them parsed in production first?
+
+## 14. Remaining risk after the review cap
+
+Round 2 was the last review round. This list is the review's remaining-risk list (`review_t2_r2.md`), adjusted to
+the lead's rulings on it. Each item says whether it is a regression (new with T2's own design or code) or
+pre-existing (in the tree before T2), and what holds it. These gaps are binding on the build: the implementer
+does not close one by a design change of their own, and reports any pin named here that cannot be built.
+
+| # | Risk | Class | State after the rulings | What holds it |
+|---|---|---|---|---|
+| 1 | `ModelEndpoint` accepts a base whose netloc CPython's `urlsplit` rejects (a lone bracket, an NFKC delimiter in the userinfo); the child then fails after the purge | **Pre-existing** (since `c596fb10c`); T2 adds the extras lane's reach, in cloud mode only | Closed by design: U10 ports the netloc checks step for step (D8). Not yet built | EP1, EP3, EP7 |
+| 2 | The NFKC step depends on Unicode tables: Python 3.13.11 has 15.1.0, `golang.org/x/text` v0.43.0 has its own. A code point whose normalisation differs gives a wrong answer in one direction or the other | **Regression risk** of U10's port (new code) | Open until EP7 runs. If the tables differ, Go refuses the differing code points and the golden marks them `go_refuses` (D8, 4.5) | EP7, over every code point |
+| 3 | U10's first form refused every bracket, and so refused the Python-valid `http://u[]@v1.foo/` | **Regression**, in the design as it stood after round 1 | Closed by design: the bracket rule is ported with IPvFuture. A wrong refusal is before the purge, the safe direction | EP1's IPvFuture cases |
+| 4 | U10's port now accepts a bracketed IPvFuture host (`http://[v1.foo]:80/`) that Go refuses today | **Regression risk** (a wider acceptance, new) | Accepted on purpose: the sidecar accepts it too (lab probe), and the lead ruled an exact port. No census row has such a base (not queried) | EP1; guard 5 lists every lane it reaches |
+| 5 | A second endpoint parser on the abstain lane (`AbstainModelEndpoint`) that disagrees with the shared rule | **Pre-existing** | Closed by design: rebuilt on `ModelEndpoint`. The change can move an abstain endpoint string if the two parsers ever disagreed on a base both accept | EP5, over every frame of `abstain_frames.json` |
+| 6 | The setter's dedupe collapses a list of dicts that differ only in key order (RC-395) and two integers beyond int64 (RC-397); a stored float with an integral value reads as an integer | **Pre-existing** in the setter, the split and the store read. **New reach with T2**: model-extracted values go through them | Open, by ruling: T2 does not change that code. Recorded as X7 | M14 holds that these three, and no other, separate the stored record from the fork's |
+| 7 | The replay's ordered object reaching the setter in a form it does not know | **Regression risk** in T2's own design | Closed by design: the replay converts every ordered object to a Go map as its last step (D4) | M14 asserts the type the engine is given |
+| 8 | A stored big integer under an enum key dropped by the new `EnforceDeclaredKeys`, because `pyvalue.Equal` has no `int64` case | **Regression** (new code) | Closed by design: `pyEqual` maps `int64` to `*big.Int` (D4) | M10's `int64` cells |
+| 9 | Enrichment rows of a joined-tenant model that already ended `unresolvable_model` stay so after U11; no version raise re-arms a row without a code | **Pre-existing** re-arm rule, now reached by U11 | Open, by ruling: such documents need a re-parse. The lab's rows are counted at deploy (section 11) | The deploy count; no pin can hold it |
+| 10 | U10 changes an enrichment setup outcome without the version being raised, so rows that failed under the old rule never re-run | **Regression** if missed | Closed by ruling: U10 raises `enrichmentRulesVersion` to 4, and the digest set gains the two files | EP8 |
+| 11 | The digest set now holds `chatmodel.go`, which also serves the chat and image lanes: an unrelated edit there fails the digest test | **Regression** (a cost T2 adds on purpose) | Accepted (section 5): it is the tripwire's price | EP8's second mutant shows the tripwire works |
+| 12 | O3 and O4b: the doc-meta export filter and the lab's per-range fitness data | **Regression** in the new harness design; both failed loudly, never falsely | Closed by design: filter on payload `id` (10.6); the lab's chunks per range from its own text points (10.3). The `page_num_int` assignment is INFERRED until it reproduces the fork's lists | F-O3a, F-FIX and its self-check on the fork side |
+| 13 | The lab's doc-meta collection may differ from the fork's in name, point id or payload layout | Not classed: **not examined** (section 10.6) | Open. If it differs by design, the comparator needs a mapping, reported before O3 runs | F-O3a fails loudly on a missing or empty collection |
+| 14 | The request's `user` field is never sent (X5, RC-396) | **Pre-existing** (the TOC lane has it); new reach on the extras | Open, by ruling: T3 decides. The stub cannot observe it | none in T2 |
+| 15 | A range whose extras calls pass 80 minutes fails with `deadline`, where production has no effective bound (X6) | **Pre-existing** budget (T1); new producer of long parses | Open, recorded | none in T2; T3's first cloud run of a large extras document |
+| 16 | The lab's TOC uses the tenant default where the fork uses the document's effective id (section 2.2) | **Pre-existing**, before T2 | Open: operator question 1 (U9) | W8 pins today's behaviour so that U9 changes it knowingly |
+| 17 | Three claims the design read and did not execute: no hang when a chunk task meets a denial; the unpatched cache read ending the parse; the second `install_model_construction` call failing | **Regression risk** if a reading is wrong | Open until the pins run. The review's direct probe supports the first | L4, C1, A4. A timeout in L4 stops the unit (section 7) |
+| 18 | An over-long chat id is refused where the fork might resolve it, if a model row can hold an id or name over 512 characters (D1, INFERRED) | **Regression risk** (a new refusal) | Open: the column sizes were not checked. Before the purge, the safe direction | V6c pins the refusal; the implementer checks the column sizes and reports |
 
 ## Appendix A. The metadata probe (source of section 2.4)
 
