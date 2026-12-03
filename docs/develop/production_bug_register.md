@@ -5773,13 +5773,30 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     Vendored `pdf_parser.py:867/:875` unchanged (vendor update after the fork fix).
     - **Prod step 1 (enumeration) relayed 2026-12-03:** ragflow_p1 `4a3ba55e2`,
       `rc344_enumeration_20261203.md` (sol r1 REVISE, all 9 applied).
-      - Prod reach: of 693,047 text points, 0 chunks hold an SA script and 0 hold Hangul. 10 documents hold non-CJK
-        ID runes, about 1,027 occurrences. Wide punctuation (`＆ － ／`) makes up 764 of them.
-      - Open design question D1: the lab guard drops a geometric gap on either glyph of the whole unspaced class,
-        wide punctuation included. Invariant 286 judges only the left glyph and skips wide punctuation for encoded
-        spaces. The lab's view (sent to prod): keep the asymmetry, option (a), and pin fullwidth punctuation on both
-        sides. The prod advisor decides.
-      - RC-351 is not folded in; see its entry.
+      - Prod reach, **corrected by prod 2026-12-03** (ragflow_p1 `72c5c9c5d`; the first figures were wrong):
+        - Of 693,047 text points, 0 chunks hold an SA script and 0 hold Hangul.
+        - The non-CJK ID runes sit in 4 DeepDOC PDFs with 19 chunks in all (naive, DeepDOC layout: three German books
+          and one English). The other 6 documents first counted are Docling PDF, DOCX and EPUB files, which never
+          reach the writer.
+        - None of the 739 `＆` is in a DeepDOC PDF, and 737 of them have a space on both sides.
+        - The DeepDOC hits are `－` used as a dash between Latin words (`jetzt － wie`, 18) and `ＴHE·EARＬY` (2).
+        - Deciding probe: pdfplumber on the 4 stored PDFs finds 0 non-CJK unspaced runes in their text layers. The
+          runes come from OCR, which never passes through `_insert_word_spaces`. So no current prod document changes
+          under any D1 option.
+      - **D1 decided 2026-12-03 (prod advisor): option (a), no lab change.**
+        - The lab guard drops a geometric gap on either glyph of the whole unspaced class, wide punctuation
+          included. Invariant 286 judges only the left glyph and skips wide punctuation for encoded spaces.
+        - Rationale: an encoded space is evidence from the PDF, while a geometric gap is only an inference, so the
+          gap rule may be stricter. Invariant 296 states this asymmetry explicitly.
+        - Not part of the rationale: the lab's "fullwidth side bearing" argument, because pdfplumber's x0/x1 may be
+          advance boxes. Prod's synthetic PDF D5 will measure real gaps in a fullwidth run.
+        - Accepted cost: a geometric gap around `－` used as a dash between Latin words fuses it (`jetzt－wie`).
+        - Decision pins to mirror in Go at the re-vendor:
+          - no space for A+＆, ＆+A, Ａ+＆, A+－ and －+A;
+          - a space for ，+A (U+FF0C is LB=CL, the class boundary; Go gives a space today: neither `IsCJK` nor the
+            unspaced class).
+          - A mutant implementing (b), a wide-punctuation skip or a left-only check, must fail them.
+      - RC-351 is not folded in; see its entry. RC-408 is queued directly after this unit on the prod side.
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
