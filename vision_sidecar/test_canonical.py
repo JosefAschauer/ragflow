@@ -105,6 +105,25 @@ def epub_fixture(binary=None, name="unit.epub") -> dict[str, Any]:
     return request
 
 
+# The three parse results of go_parse_result_metadata.json (P-PARSERS T2 4.3, M12): numbers with their spelling, a list of
+# dicts whose items differ only in key order, an enum schema.
+METADATA_RESULTS = {
+    "outline only": [{"writer": "outline", "meta": {"outline": [{"ord": 0, "title": "Intro", "depth": 0, "page": 1},
+                                                               {"ord": 1, "title": "Part", "depth": 1, "page": 12}]}}],
+    "all three writers": [
+        {"writer": "outline", "meta": {"outline": [{"ord": 0, "title": "Intro", "depth": 0, "page": 1}]}},
+        {"writer": "extracted", "meta": {"author": "Ann", "score": 1.50, "big": 123456789012345678901234567890,
+                                         "pairs": [{"a": 1, "b": 2}, {"b": 2, "a": 1}], "domain": ["TCM"]},
+         "schema": {"type": "object", "properties": {"author": {"type": "string"}, "score": {"type": "number"},
+                                                      "big": {"type": "integer"}, "pairs": {"type": "array"},
+                                                      "domain": {"type": "array", "items": {"enum": ["TCM", "Law"]}}},
+                    "additionalProperties": False}},
+        {"writer": "built_in", "meta": {"update_time": "2026-12-03 10:00:00", "file_name": "unit.pdf"}}],
+    "extracted only": [{"writer": "extracted", "meta": {"topic": ["a,b", "c"]},
+                        "schema": {"type": "object", "properties": {"topic": {"type": "array"}}}}],
+}
+
+
 def read(request):
     return c.read_request(io.BytesIO(json.dumps(request).encode()))
 
@@ -376,26 +395,42 @@ class BoundaryTests(unittest.TestCase):
             self.assertEqual(result["chunks"], [original])
             self.assertEqual(set(result["chunks"][0]), set(original))
 
-    def test_metadata_capture_records_one_scoped_delta(self):
+    def test_metadata_capture_records_each_writer(self):
+        """M1, M2, M4, M5 (P-PARSERS T2 9.4): each view records its writer's fresh input in call order on one capture;
+        merge_extracted_metadata returns True with its schema; a second write by one writer is metadata_conflict; a
+        foreign document, a non-dict meta or schema, and any other method are denied."""
         request, _ = read(fixture())
         metadata = c.MetadataCapture(request)
+        outline_view, extras_view = c.MetadataView(metadata, "outline"), c.MetadataView(metadata, "built_in", extracted=True)
         outline = [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]
         # The fork's outline write: lock, read, update_metadata_to, update.
-        with metadata.document_metadata_lock("doc") as handle:
+        with outline_view.document_metadata_lock("doc") as handle:
             self.assertTrue(handle)
-            self.assertEqual(metadata.get_document_metadata("doc"), {})
-            self.assertTrue(metadata.update_document_metadata("doc", {"outline": outline}))
+            self.assertEqual(outline_view.get_document_metadata("doc"), {})
+            self.assertTrue(outline_view.update_document_metadata("doc", {"outline": outline}))
         outline.append({"title": "mutated"})
-        self.assertEqual(metadata.delta, {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]})
-        for call in (lambda: metadata.update_document_metadata("doc", {"outline": []}),
-                     lambda: metadata.get_document_metadata("foreign"),
-                     lambda: metadata.document_metadata_lock("foreign").__enter__(),
-                     lambda: metadata.merge_extracted_metadata("doc", {}, {}),
-                     lambda: metadata.delete_document_metadata("doc", "kb")):
-            with self.assertRaises(c.SideEffectDenied):
+        schema = {"type": "object", "properties": {"author": {"type": "string"}}}
+        self.assertIs(extras_view.merge_extracted_metadata("doc", {"author": "Ann"}, schema), True)
+        with extras_view.document_metadata_lock("doc"):
+            self.assertTrue(extras_view.update_document_metadata("doc", {"file_name": "unit.pdf"}))
+        self.assertEqual(metadata.writes, [
+            {"writer": "outline", "meta": {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]}},
+            {"writer": "extracted", "meta": {"author": "Ann"}, "schema": schema},
+            {"writer": "built_in", "meta": {"file_name": "unit.pdf"}}])
+        for code, call in (("metadata_conflict", lambda: outline_view.update_document_metadata("doc", {"outline": []})),
+                           ("metadata_conflict", lambda: extras_view.merge_extracted_metadata("doc", {}, {})),
+                           ("metadata_conflict", lambda: extras_view.update_document_metadata("doc", {})),
+                           ("metadata_scope", lambda: outline_view.get_document_metadata("foreign")),
+                           ("metadata_scope", lambda: extras_view.document_metadata_lock("foreign").__enter__()),
+                           ("side_effect_denied", lambda: outline_view.merge_extracted_metadata("doc", {}, {})),
+                           ("side_effect_denied", lambda: extras_view.delete_document_metadata("doc", "kb"))):
+            with self.subTest(code), self.assertRaisesRegex(c.SideEffectDenied, "^" + code + "$"):
                 call()
-        with self.assertRaises(c.SideEffectDenied):
-            c.MetadataCapture(request).update_document_metadata("doc", "outline")
+        for call in (lambda m: c.MetadataView(m, "outline").update_document_metadata("doc", "outline"),
+                     lambda m: c.MetadataView(m, "built_in", extracted=True).merge_extracted_metadata("doc", ["a"], {}),
+                     lambda m: c.MetadataView(m, "built_in", extracted=True).merge_extracted_metadata("doc", {}, "schema")):
+            with self.assertRaisesRegex(c.SideEffectDenied, "^metadata_shape$"):
+                call(c.MetadataCapture(request))
 
     def test_progress_accepts_fork_task_context_binding(self):
         # TaskContext binds partial(progress, task_id, from_page, to_page).
@@ -404,16 +439,31 @@ class BoundaryTests(unittest.TestCase):
         with self.assertRaises(c.SideEffectDenied):
             c.progress("task", 0, 100, -1, "failed")
 
-    def test_result_carries_metadata_delta_and_rejects_delimiter_children(self):
+    def test_result_carries_metadata_writes_and_rejects_delimiter_children(self):
+        """M12's Python half and the result's shape (P-PARSERS T2 4.3): document_metadata_writes is the capture's
+        list as written, absent without writes; a wrong shape is refused. go_parse_result_metadata.json holds the
+        three results Go's reader decodes (T2_UPDATE_GOLDEN=1 rewrites it)."""
         request, binary = read(fixture())
         capture = c.ObjectCapture(request, binary)
         chunk = dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="text")
-        delta = {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]}
-        result = json.loads(c.serialize_result(request, [chunk], capture, {}, delta))
-        self.assertEqual(result["document_metadata"], delta)
-        self.assertNotIn("document_metadata", json.loads(c.serialize_result(request, [chunk], capture, {})))
-        with self.assertRaisesRegex(c.BoundaryError, "document_metadata"):
-            c.serialize_result(request, [chunk], capture, {}, ["outline"])
+        provenance = dict(fork_commit="a" * 40, manifest_sha256="b" * 64)
+        golden = {name: json.loads(c.serialize_result(request, [chunk], capture, provenance, writes))
+                  for name, writes in METADATA_RESULTS.items()}
+        for name, writes in METADATA_RESULTS.items():
+            self.assertEqual(golden[name]["document_metadata_writes"], writes)
+        path = Path(__file__).resolve().parent / "testdata" / "go_parse_result_metadata.json"
+        text = json.dumps(golden, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+        if os.environ.get("T2_UPDATE_GOLDEN") == "1":
+            path.write_text(text, "utf-8")
+        self.assertEqual(path.read_text("utf-8"), text)
+        self.assertNotIn("document_metadata_writes", json.loads(c.serialize_result(request, [chunk], capture, {})))
+        self.assertNotIn("document_metadata_writes", json.loads(c.serialize_result(request, [chunk], capture, {}, [])))
+        outline, extracted, built_in = METADATA_RESULTS["all three writers"]
+        for bad in ({"writer": "outline"}, [outline, outline], [built_in, outline], [outline, extracted, built_in, built_in],
+                    [dict(outline, schema={})], [{"writer": "extracted", "meta": {}}], [dict(outline, meta=[])],
+                    [dict(extracted, schema="s")], [{"writer": "tags", "meta": {}}], [dict(outline, extra=1)], ["outline"]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "^document_metadata_writes$"):
+                c.serialize_result(request, [chunk], capture, {}, bad)
         for key in ("mom", "mom_with_weight"):
             with self.subTest(key=key), self.assertRaisesRegex(c.BoundaryError, "delimiter_child"):
                 c.serialize_result(request, [chunk | {key: "parent"}], capture, {})

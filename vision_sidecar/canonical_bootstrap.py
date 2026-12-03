@@ -486,11 +486,12 @@ def no_llm_cache(*args, **kwargs):
 
 def install_extras_adapters(request, metadata):
     """The LLM extras' side effects at chunk_post_processor's own import-time bindings (P-PARSERS T2 section 5.1). The
-    metadata writers there write to the capture's view, always. With a chat slot, the model lookup answers exactly the
+    metadata writers there write to the capture's extras view (extracted, built_in), always. With a chat slot, the model lookup answers exactly the
     slot (chat_model_lookup), construction fails by name, and the LLM cache is off. Without one nothing else is
     replaced: the guard (extras_inputs) has refused every task that would call them."""
+    from canonical import MetadataView
     from rag.svr.task_executor_refactor import chunk_post_processor
-    chunk_post_processor.DocMetadataService = metadata
+    chunk_post_processor.DocMetadataService = MetadataView(metadata, "built_in", extracted=True)
     if request["chat_model_config"] is None:
         return
     from canonical_index import chat_model_lookup
@@ -624,8 +625,9 @@ def load_chunk_service(request, capture, metadata, progress):
     for module in (chunk_builder, chunk_post_processor, chunk_service, recording_context, task_context):
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):
             raise BoundaryError("executor_origin")
-    # The refactored outline write imports its own service binding.
-    chunk_builder.DocMetadataService = metadata
+    # The refactored outline write imports its own service binding: the capture's outline view.
+    from canonical import MetadataView
+    chunk_builder.DocMetadataService = MetadataView(metadata, "outline")
     install_extras_adapters(request, metadata)
     from canonical import chat_llm_id
     # task_handler.py:995-996 before build_chunks: the task's llm_id becomes the document's effective chat id. The

@@ -327,38 +327,68 @@ class ObjectCapture(Closed):
                 for (bucket, key), blob in sorted(self.objects.items())]
 
 
-class MetadataCapture(Closed):
-    """The fork's document-metadata write, captured as one delta for the Go applier.
+# The fork's document-metadata writers of a range, in the order it calls them (P-PARSERS T2 design D4): the PDF
+# outline (chunk_builder), the model-extracted metadata (chunk_post_processor.generate_metadata) and the built-in fields
+# (chunk_post_processor.apply_built_in_metadata).
+METADATA_WRITERS = ("outline", "extracted", "built_in")
 
-    The fork's outline write is lock + read + update_metadata_to + update. Here
-    the read returns an empty base, so the fork's own merge yields exactly the
-    delta; Go merges it against the stored metadata under its Kvrocks lock.
-    """
+
+class MetadataCapture(Closed):
+    """The fork's document-metadata writes of one parse, recorded in call order for Go's replay (P-PARSERS T2 D4):
+    each {writer, meta}, and the schema of an extracted write. The two import-time bindings of DocMetadataService
+    (chunk_builder's and chunk_post_processor's) write here through their views (MetadataView), under one lock.
+
+    Each writer's read returns an empty base, so the fork's own merge yields exactly the writer's fresh input; Go
+    applies each writer's rule against the stored record under its Kvrocks lock. Each writer writes at most once per
+    parse (metadata_conflict); meta and schema are dicts (metadata_shape)."""
     def __init__(self, request):
         self.doc_id = request["scope"]["doc_id"]
-        self.delta = None
+        self.writes = []
+        self.lock = threading.Lock()
 
-    def _scope(self, doc_id):
+    def scope(self, doc_id):
         if doc_id != self.doc_id:
             raise SideEffectDenied("metadata_scope")
 
+    def record(self, doc_id, writer, meta, schema=None):
+        self.scope(doc_id)
+        if not isinstance(meta, dict) or (writer == "extracted" and not isinstance(schema, dict)):
+            raise SideEffectDenied("metadata_shape")
+        with self.lock:
+            if any(write["writer"] == writer for write in self.writes):
+                raise SideEffectDenied("metadata_conflict")
+            write = {"writer": writer, "meta": copy.deepcopy(meta)}
+            if writer == "extracted":
+                write["schema"] = copy.deepcopy(schema)
+            self.writes.append(write)
+        return True
+
+
+class MetadataView(Closed):
+    """One import-time binding of DocMetadataService onto the capture: chunk_builder's records its update as the
+    outline; chunk_post_processor's records merge_extracted_metadata as the extracted write (returning True, which
+    the fork checks with `is False`) and its update as the built-in write. Any other method is denied."""
+    def __init__(self, capture, update_writer, extracted=False):
+        self._capture = capture
+        self._update_writer = update_writer
+        self._extracted = extracted
+
     @contextlib.contextmanager
     def document_metadata_lock(self, doc_id):
-        self._scope(doc_id)
+        self._capture.scope(doc_id)
         yield True
 
     def get_document_metadata(self, doc_id):
-        self._scope(doc_id)
+        self._capture.scope(doc_id)
         return {}
 
     def update_document_metadata(self, doc_id, meta_fields):
-        self._scope(doc_id)
-        if self.delta is not None:
-            raise SideEffectDenied("metadata_conflict")
-        if not isinstance(meta_fields, dict):
-            raise SideEffectDenied("metadata_shape")
-        self.delta = copy.deepcopy(meta_fields)
-        return True
+        return self._capture.record(doc_id, self._update_writer, meta_fields)
+
+    def merge_extracted_metadata(self, doc_id, fresh, schema):
+        if not self._extracted:
+            return deny()
+        return self._capture.record(doc_id, "extracted", fresh, schema)
 
 
 FAILURE_SCHEMA = "fork-failure.v1"
@@ -440,7 +470,20 @@ def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
         raise SideEffectDenied("parser_failure")
 
 
-def serialize_result(request, chunks, capture, provenance, document_metadata=None, executed=None):
+def check_metadata_writes(writes):
+    """document_metadata_writes' shape (design 4.3): 1 to 3 writes of known writers in METADATA_WRITERS order,
+    each writer once, each exactly {writer, meta} plus schema exactly for extracted, meta and schema dicts."""
+    order = [write.get("writer") if isinstance(write, dict) else None for write in writes] if isinstance(writes, list) else None
+    if (order is None or not 1 <= len(order) <= len(METADATA_WRITERS) or any(writer not in METADATA_WRITERS for writer in order)
+            or order != sorted(set(order), key=METADATA_WRITERS.index)):
+        raise BoundaryError("document_metadata_writes")
+    for write in writes:
+        keys = {"writer", "meta", "schema"} if write["writer"] == "extracted" else {"writer", "meta"}
+        if set(write) != keys or any(not isinstance(write[key], dict) for key in keys - {"writer"}):
+            raise BoundaryError("document_metadata_writes")
+
+
+def serialize_result(request, chunks, capture, provenance, document_metadata_writes=None, executed=None):
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
     seen = set()
@@ -470,10 +513,9 @@ def serialize_result(request, chunks, capture, provenance, document_metadata=Non
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(source_sha256=request["source"]["sha256"], provenance=provenance,
                   chunks=chunks, objects=capture.result())
-    if document_metadata is not None:
-        if not isinstance(document_metadata, dict):
-            raise BoundaryError("document_metadata")
-        result["document_metadata"] = document_metadata
+    if document_metadata_writes:
+        check_metadata_writes(document_metadata_writes)
+        result["document_metadata_writes"] = document_metadata_writes
     if executed:
         if not isinstance(executed, list) or not all(
                 isinstance(e, dict) and set(e) == {"program", "count"} and isinstance(e["program"], str)
@@ -505,7 +547,7 @@ async def compute(request, binary):
         raise
     # A recorded failure whose carrier a handler swallowed still ends the parse.
     raise_recorded_failure()
-    return serialize_result(request, chunks, capture, provenance, metadata.delta, executed())
+    return serialize_result(request, chunks, capture, provenance, metadata.writes, executed())
 
 
 def failure_code(error):

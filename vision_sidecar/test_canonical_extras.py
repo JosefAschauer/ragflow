@@ -66,6 +66,11 @@ class Provider:
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
+                if status == "close":
+                    # L2d: the connection ends without a response (no JSON body in the client's error).
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
                 if status is None:
                     # Hold the request open until the peer closes it (L4's pending sibling).
                     try:
@@ -190,7 +195,20 @@ def with_stand_ins(request, capture, metadata, progress):
             import re
             return re.sub(r"@@[\t0-9.-]+?##", "", txt)
 
+    if SPEC.get("outlines"):
+        # M3: the PDF outline naive.chunk reads from the parser (rag/app/naive.py:1686-1687).
+        StandInPdf.outlines = [tuple(o) for o in SPEC["outlines"]]
     naive.Pdf = StandInPdf
+    if SPEC.get("record_metadata_answers"):
+        # L2c: each raw metadata answer and what the vendored enforce_metadata_schema permits of it.
+        from rag.svr.task_executor_refactor import chunk_post_processor as cpp
+        from common.metadata_utils import enforce_metadata_schema
+        real_gen = cpp.gen_metadata
+        async def recorded_gen(chat_mdl, schema, content):
+            answer = await real_gen(chat_mdl, schema, content)
+            note({"metadata_answer": answer, "permitted": enforce_metadata_schema(answer, schema)[0]})
+            return answer
+        cpp.gen_metadata = recorded_gen
     if SPEC.get("tokenize_raises"):
         # L5: an ordinary Exception inside a chunk task (the keywords path tokenizes the reply).
         from rag.svr.task_executor_refactor import chunk_post_processor as cpp
@@ -469,6 +487,100 @@ class ExtrasFailureTests(unittest.TestCase):
         time.sleep(2)
         self.assertEqual(len(provider.requests), count)
         self.assertLessEqual(count, len(SECTIONS))
+
+
+METADATA = "Metadata extraction expert"
+FIELDS = [{"key": "author", "description": "the author"}]
+BUILT_IN = [{"key": "file_name", "description": ""}, {"key": "update_time", "description": ""}]
+
+
+def writes_of(stdout):
+    return json.loads(stdout).get("document_metadata_writes")
+
+
+@unittest.skipUnless(LAB_RUNTIME, "the vendored fork imports only in the lab runtime")
+class MetadataWriteTests(unittest.TestCase):
+    """M3 and the metadata error layers L2b, L2c, L2d, L3b (P-PARSERS T2 9.4, 9.5) through the real main."""
+
+    def provider(self, answer):
+        provider = Provider(answer)
+        self.addCleanup(provider.close)
+        return provider
+
+    def metadata_answer(self, per_chunk):
+        def answer(index, text):
+            markers = [i for i in range(len(SECTIONS)) if "MARKER%d " % i in text]
+            if METADATA not in text or len(markers) != 1:
+                return 400, "not a metadata request for one chunk"
+            return per_chunk(markers[0])
+        return answer
+
+    def test_m3_three_writers_in_fork_order(self):
+        # M3: the fork's real build_chunks with a stub model calls the outline, extracted and built-in writers once
+        # each, in that order, on one capture.
+        provider = self.provider(self.metadata_answer(lambda i: ok(json.dumps({"author": "A%d" % i}))))
+        request = extras_request(provider.base, {"enable_metadata": True, "metadata": FIELDS, "built_in_metadata": BUILT_IN})
+        code, stdout, stderr, _, _ = launch(request, {"outlines": [["Intro", 0, 1], ["Part", 1, 2]]})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        writes = writes_of(stdout)
+        self.assertEqual([w["writer"] for w in writes], ["outline", "extracted", "built_in"])
+        self.assertEqual(writes[0]["meta"], {"outline": [{"ord": 0, "title": "Intro", "depth": 0, "page": 1},
+                                                         {"ord": 1, "title": "Part", "depth": 1, "page": 2}]})
+        self.assertIn(writes[1]["meta"]["author"], {"A%d" % i for i in range(len(SECTIONS))})
+        self.assertEqual(set(writes[1]["schema"]["properties"]), {"author", "file_name", "update_time"})
+        self.assertEqual(writes[2]["meta"]["file_name"], "unit.pdf")
+        self.assertRegex(writes[2]["meta"]["update_time"], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
+        self.assertEqual(len(provider.requests), len(SECTIONS))
+
+    def test_l2b_closed_schema_provider_error(self):
+        # L2b: a closed schema (a metadata list) and the stub's 500 with a JSON body on every chunk: the body's key
+        # `error` is undeclared and refused, so there is no extracted write; the built-in write is there.
+        provider = self.provider(self.metadata_answer(lambda i: (500, "stub exploded")))
+        request = extras_request(provider.base, {"enable_metadata": True, "metadata": FIELDS,
+                                                 "built_in_metadata": [{"key": "file_name", "description": ""}]})
+        code, stdout, stderr, _, _ = launch(request, {"env": {"LLM_MAX_RETRIES": "1", "LLM_BASE_DELAY": "0.01"}})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        self.assertEqual(writes_of(stdout), [{"writer": "built_in", "meta": {"file_name": "unit.pdf"}}])
+
+    def test_l2c_open_schema_provider_error_is_metadata(self):
+        # L2c: an open schema (a JSON schema object without additionalProperties false) and the same 500: the error
+        # text's JSON body is what the vendored enforce_metadata_schema permits, and it is the extracted write.
+        provider = self.provider(self.metadata_answer(lambda i: (500, "stub exploded")))
+        schema = {"type": "object", "properties": {"author": {"type": "string", "description": "the author"}}}
+        request = extras_request(provider.base, {"enable_metadata": True, "metadata": schema})
+        code, stdout, stderr, _, records = launch(request, {"env": {"LLM_MAX_RETRIES": "1", "LLM_BASE_DELAY": "0.01"},
+                                                            "record_metadata_answers": True})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        permitted = [r["permitted"] for r in records if "permitted" in r]
+        self.assertEqual(len(permitted), len(SECTIONS))
+        self.assertTrue(all("**ERROR**" in r["metadata_answer"] for r in records if "metadata_answer" in r))
+        writes = writes_of(stdout)
+        self.assertEqual([w["writer"] for w in writes], ["extracted"])
+        self.assertTrue(permitted[0])
+        self.assertIn("error", permitted[0])
+        self.assertEqual(writes[0]["meta"], permitted[0])
+
+    def test_l2d_open_schema_error_without_json(self):
+        # L2d: the provider closes the connection: the error text holds no JSON body, so nothing is extracted.
+        provider = self.provider(self.metadata_answer(lambda i: ("close", "")))
+        schema = {"type": "object", "properties": {"author": {"type": "string", "description": "the author"}}}
+        request = extras_request(provider.base, {"enable_metadata": True, "metadata": schema})
+        code, stdout, stderr, _, _ = launch(request, {"env": {"LLM_MAX_RETRIES": "1", "LLM_BASE_DELAY": "0.01"}})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        self.assertIsNone(writes_of(stdout))
+
+    def test_l3b_unreadable_empty_and_refused_answers(self):
+        # L3b: "not json" and {} contribute nothing; an undeclared key and an enum violation are refused; the
+        # permitted value is the extracted write.
+        replies = {0: "not json", 1: "{}", 2: json.dumps({"domain": "TCM", "junk": "x"}), 3: json.dumps({"domain": "Bad"})}
+        provider = self.provider(self.metadata_answer(lambda i: ok(replies[i])))
+        fields = [{"key": "domain", "description": "the domain", "enum": ["TCM", "Law"]}]
+        request = extras_request(provider.base, {"enable_metadata": True, "metadata": fields})
+        code, stdout, stderr, _, _ = launch(request, {})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        writes = writes_of(stdout)
+        self.assertEqual([w["writer"] for w in writes], ["extracted"])
+        self.assertEqual(writes[0]["meta"], {"domain": "TCM"})
 
 
 if __name__ == "__main__":
