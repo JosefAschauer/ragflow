@@ -6248,6 +6248,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Stored chunks are not repaired. A re-parse needs the operator's authorization.
     - **Lab trigger FIRED:** re-vendor the fixed `deepdoc`, `rag/nlp` and `rag/app` files from `43ec98994` (vendor
       manifest change, recreate). Do this before the Phase 8 re-describe. Then re-run the T1 oracle fixture.
+  - **LIVE in prod 2026-12-03** (relayed): `ragflow_test` restarted at 15:19:09Z with the operator's OK. This covers
+    RC-389, W3, RC-394 and RC-393's second source.
+    - Preflight: 0 running parses, only the 10 known stale task rows.
+    - After the restart:
+      - healthz returns 200 and the typed visual_graph executor was started again.
+      - The live md5 of all 9 unit files equals HEAD.
+      - The server, common and visual_graph logs have 0 ERROR or Traceback lines.
+    - Prod audit entry "RC-389 + W3 + RC-394 + RC-393b LIVE", commit `314883c44`.
+    - Chunks stored before the restart keep the old page bases until a re-parse, which needs the operator's OK.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
   step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
   relayed):**
@@ -6273,7 +6282,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       shifts the index.
     - Design record (prod): `docs/develop/audits/prodbug_round4_20261025/rc389_design_plan_20261203.md` (`e0bf0e824`;
       sol r1 REVISE applied, sol r2 running).
-  - **Second source FIXED in prod source 2026-12-03** (`43ec98994`, one context per media item; see RC-389). The first
+  - **Second source FIXED and LIVE in prod 2026-12-03** (`43ec98994`, restart 15:19:09Z; one context per media item;
+    see RC-389). The first
     source stays open. Lab: the second source rides with the RC-389 re-vendor.
 - **RC-394 (fork + lab vendored, pre-existing, Medium, candidate: figure context is taken from the wrong page when
   `from_page > 0`; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros, relayed):**
@@ -6294,7 +6304,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The scope is wider than the figure wrapper: `manual.py:249` converts to local pages, and `naive.py:1307`
       offsets only MinerU.
     - The design follows the enumeration.
-  - **FIXED in prod source 2026-12-03** (`43ec98994`, with RC-389; not live until the `ragflow_test` restart).
+  - **FIXED and LIVE in prod 2026-12-03** (`43ec98994`, with RC-389; restart 15:19:09Z).
     - The context page offset now comes from the parser object, through `context_section_page_offset(pdf_parser,
       from_page)` with opt-in methods, never from `name`.
     - manual passes a separate page view to the figure wrapper.
