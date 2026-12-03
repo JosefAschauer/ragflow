@@ -47,8 +47,8 @@ does not change any production status.
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
-relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392
-(all C, 2026-12-03, relayed by the prod session). RC-103
+relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
+RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6197,6 +6197,60 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Prod update (relayed 2026-12-03): the operator approved fixing RC-389 in production. Prod step 1 is an
     enumeration of the figure position writers and readers, plus a fork check of the dropped-chart case, reviewed
     before any code.
+  - **Prod step 1 done (relayed 2026-12-03).** Prod commit `0f2335521`; record
+    `audits/prodbug_round4_20261025/rc389_enumeration_20261203.md`.
+    - **Root cause** (fork-observed):
+      - DeepDOC placeholder boxes for figures and equations without text keep the layout's 0-based
+        `page_number`.
+      - The writers are `deepdoc/vision/layout_recognizer.py:94` → `:144-154` (`LayoutRecognizer.__call__`,
+        inherited by prod's default `LayoutRecognizer4YOLOv10`) and the Ascend recognizer `:403` → `:466-476`.
+      - OCR boxes are 1-based (`pdf_parser.py:828`, `:1748`). The cumulation at `pdf_parser.py:927` therefore puts
+        a figure on page N onto page N-1, and a figure on page 1 past the last page (`page_cum_height[-1]`).
+    - **Observed in `ragflow_test`** with a read-only probe (ONNX OCR and layout only, no LLM) on `t1-figures.pdf`
+      (sha `0f6d883a…`). The lab's `position_int` is reproduced.
+      - Caption 2 attaches to the page-1 placeholder, and that crop holds no chart (mean grey 9.1).
+      - The page-2 chart is never cropped: its placeholder snaps to page 1's alpha chart.
+      - Both contexts come from page 1.
+      - So the crops are wrong too, not only the context.
+    - **Correction:** the dropped chart is now FORK-OBSERVED, on a generated page with two charts. Both placeholders
+      get the key `0-figure-*`, all captions attach to one of them, and the one without text is dropped at
+      `pdf_parser.py:1498-1500`.
+    - **Extra mechanism** (prod sol r1, code-verified): placeholders share the `{ty}-{i}` `layoutno` namespace with
+      OCR-tagged figures. A text-less `figure-i` on page N therefore merges with page N-1's text-bearing `figure-i`.
+    - **Sibling W3** (prod sol r1, code-verified, not observed):
+      - The rotated-table re-OCR at `pdf_parser.py:747` writes `page_number = page_index + page_from` with a
+        0-based `page_index`, and the selector at `:709` compares against the same value.
+      - `TABLE_AUTO_ROTATE` defaults to true.
+      - Prod recommends folding W3 into RC-389; the operator decides.
+    - **Fix direction D-A:** `pn + 1` on the placeholder copy at both writers, and `page_index + 1` at `:747`/`:709`
+      if W3 is folded in. Not fixed yet; the design is next.
+    - **Lab:** class C unchanged. The lab follows the prod fix with a vendored `deepdoc` re-vendor. The T1 oracle
+      fixture is the shared reproducer.
+- **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
+  step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
+  relayed):**
+  - Where:
+    - `_extract_figures_info` skips a figure when `ensure_pil_image` returns `None`
+      (`deepdoc/parser/figure_parser.py:257-258`, `:264-266`).
+    - `figure_contexts` is still indexed by position in the unfiltered `figures_data` (`:295-296`), so every later
+      figure gets the wrong context.
+    - SUSPECTED second source: `append_context2table_image4pdf` may append two contexts for one item
+      (`rag/nlp/__init__.py:1630`, then `:1633-1637`).
+  - Not observed on a PDF. Production status: open, candidate. Lab: class C, at parity (T1 runs this path).
+    Trigger: the RC-389 fix unit (same figure-context code), or a lab parse with an undecodable figure image.
+- **RC-394 (fork + lab vendored, pre-existing, Medium, candidate: figure context is taken from the wrong page when
+  `from_page > 0`; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros, relayed):**
+  - Where:
+    - Crop positions are global (`pdf_parser.py:1471`, `pn + page_from`).
+    - The DeepDOC section tags are local and 1-based, and naive returns them unshifted (`naive.py:917`, `:924`).
+    - `section_page_offset` is applied only on the MinerU path (`naive.py:1307`); `figure_parser.py:144` never
+      passes it.
+    - So for a window starting after page 1, the context comes from the wrong page, or is empty, or is the window's
+      tail.
+  - Lab reach (INFERRED, not traced): parse mode runs per page range, so every range after the first should have
+    `from_page > 0`. Not observed on a
+    PDF. Production status: open, candidate. Lab: class C, at parity. Trigger: the RC-389 fix unit, or a lab
+    multi-range figure document is checked for context.
 - **RC-390 (fork + lab vendored, pre-existing, Low, candidate: the non-stream `GptV4.async_chat` reads
   `response.usage.total_tokens` without a guard; found 2026-12-03 by the prod session in code, relayed):**
   - Where: prod `rag/llm/cv_model.py` around `:304`. This is the non-stream sibling of RC-384. With `usage=None`, the
