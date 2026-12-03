@@ -50,7 +50,8 @@ and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-3
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
 T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
-prod session from the RC-394 enumeration). RC-103
+prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
+r2). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6329,6 +6330,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Also INFERRED: MonkeyOCRv2's normalized name is not in `PARSERS`, so it falls through to `by_plaintext`.
   - Production status: open, candidate. Lab: class C. Not in reach (non-local layouts). Trigger: one of these layouts
     is lifted.
+- **RC-405 (fork + lab vendored, pre-existing, Low, candidate: manual × Docling→MinerU fallback crashes on a text
+  section with more than one tag; found 2026-12-03 by the prod RC-389 design review sol r2, relayed):**
+  - Where: `rag/app/manual.py` `_normalize_section` (`:195-202`) unwraps only the `[pn]` of `poss[0]`. Later entries
+    keep the list pages that MinerU's `extract_positions` produces (`mineru_parser.py:564-569`). `tag()` (`:251`,
+    called at `:265`) then computes `pn + left` with `pn` still a list and raises `TypeError`, before the vision
+    wrapper at `:285` runs.
+  - MinerU writes several tags per line (`mineru_parser.py:424-425`). Codex reproduced the crash with the real
+    extractor, `_normalize_section` and `tag()` on a section with two tags. The prod session verified the code path.
+  - Fix shape: unwrap every entry in `_normalize_section`.
+  - Production status: open, candidate. It needs manual × Docling with a rejected PDF that falls back to MinerU. Prod
+    has about one manual or paper document today, so reach is likely near 0 (not counted). It is not part of RC-389.
+  - Lab: class C. Not in reach until the manual branch is lifted, together with a MinerU fallback. Trigger: that lift.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
