@@ -638,6 +638,8 @@ class TocEffectiveIdTests(unittest.TestCase):
         self.assertEqual(ci.effective_llm_id(self.request("", "tenant@d@P")["task"]), "tenant@d@P")
 
 
+@unittest.skipUnless(Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir(),
+                     "the goldens are the lab interpreter's (CPython 3.13.11); the host's urlsplit differs")
 class ModelEndpointGoldenTests(unittest.TestCase):
     """P-PARSERS T2 U10 (pins EP2, EP7): the endpoint goldens Go's ModelEndpoint is pinned against are what
     _model_endpoint and urlsplit answer on this interpreter now. Lab runtime only (the host's Python differs)."""
