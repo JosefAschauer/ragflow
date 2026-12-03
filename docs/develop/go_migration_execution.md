@@ -1,5 +1,26 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-03: P-PARSERS T2 deployed to the lab (binary `2da35f01`, merge `ae6482b4a`); oracle pending on its fixture
+
+Record: `audits/p_parsers_20261202/deploy_t2/README.md`.
+- **Reviews:** one astra code pass, APPROVE WITH CHANGES; F1 (Python `in` for every enum type) fixed in `6715c8d1f`.
+  One sol pass on the fix, APPROVE WITH CHANGES; F1-F3 fixed in `614393feb`. Pin gaps S3, A3 and W9 closed in
+  `ccafcd3a6`. The cap was reached.
+- **Lead verification on `6e07737a9`:**
+  - Go `forkrun`, `forkindex` and `visioncanonical` ok.
+  - The F1 str-enum mutant is killed.
+  - Lab `test_canonical_extras` 25 OK.
+  - A rebuild gives the identical sha `2da35f01`, LLD 20.1.8; help works per mode.
+- **Window 22:00-22:02Z:**
+  - Preflight: nothing queued or running; 0 rows matching the step-1 count.
+  - Binary swapped; backup `pre-p-parsers-t2-20261203T220045Z`.
+  - Chat stub recreated. Web `current` → `dist-6e07737a9`, with rollback to `dist-da41bb363`.
+  - After the deploy: 3/3 retrievals http 200 with 30 chunks; 0 log hits. Step 2 re-ran 0 rows, as expected.
+- **Open:**
+  - U8 oracle (O1-O4b): the fixture is not fit, because DeepDOC detaches lone punctuation glyphs (`T2_PINS.md`, U8).
+  - Oracle user deletion after the run.
+  - Cloud mode not exercised.
+
 ## 2026-12-03: P-PARSERS T2 implemented on `p-parsers/t2` (LLM extras in parse mode; `llm_extras` narrowed to `tag_kb`); not deployed
 
 Design `audits/p_parsers_20261202/T2_DESIGN.md` (final after sol r1 and r2; cap reached). Pins and mutants:
