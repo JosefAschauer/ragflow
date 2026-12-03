@@ -328,6 +328,23 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
   failures (the U9 copy, fixed above). After the fix, on the worktree: `test_canonical_index_vision` 72 OK,
   `test_canonical_index_toc` 36 OK.
 
+## Design 14 #13: the lab's doc-meta collection against the fork's (2026-12-03, read only)
+
+One read of the lab's `qdrant-go` by its container IP (`172.20.0.2:6333`, from `docker inspect`; not localhost):
+`GET /collections`, `GET /collections/ragflow_doc_meta_18ae692a25c011f0b40b0242ac140007`, and two
+`POST .../points/scroll` reads (limit 2 with vectors; limit 35 with `id`, `kb_id`). Nothing was written.
+
+| Property | Lab (`internal/engine/qdrant/docengine.go:690-728`, observed) | Fork (`vendor/rag/utils/qdrant_conn.py`, `doc_metadata_service.py:444-456`) |
+|---|---|---|
+| Collection | `ragflow_doc_meta_<tenant>` | `METADATA_INDEX_PREFIX = "ragflow_doc_meta_"` + tenant |
+| Point id | the document id read as a UUID (all 35 points: `str(UUID(payload.id)) == point id`) | `UUID(external_id)` kept when it parses (a 32-hex document id does), else `uuid5("ragflow:" + id)` (`:205-216`) |
+| Vector | named `dense`, size 1, cosine, zero vector | `_named_vectors_config(METADATA_VECTOR_SIZE = 1)`, `_metadata_vector()` zeros |
+| Payload | `id`, `kb_id`, `meta_fields` | `id`, `kb_id`, `meta_fields` (split values) |
+
+Finding: the layouts are the same by design. `oracle_compare` matches points by id and needs no mapping; the only
+expected difference is `meta_fields.update_time`'s value, which the nested ignore (F-O3b) covers. The lab export
+filters this collection on payload `id` (`c3a3214e6`).
+
 ## Deviations and open items (running list)
 
 - U2 (A3, L4): a denial of the async chat client's connect leaves the parse as
