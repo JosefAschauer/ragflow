@@ -217,6 +217,49 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 | U6-a | list `contains`: all must occur; a string unchanged | any-of | yes | host `test_chat_stub` `test_script_all_of_match` (36 tests OK) |
 | U6-b | `[]`, `["a", ""]`, `["a", 1]`, `[["a"]]` refused at begin | accept an empty list | yes | `test_a_malformed_script_is_refused_at_begin` |
 
+## U7w web (section 6, guard 2)
+
+Tooling: `web/node_modules` linked to `ragflow-go-lab/web/deps-dd5208c0/node_modules` (lockfile md5 `dd5208c0`, the
+link is git-ignored). Jest on the three changed tests: 3 suites, 31 tests passed. `npx tsc --noEmit`: 61 errors, none in
+a touched file (baseline 61 on 2026-11-19, 66 per the brief). `npx oxfmt --check` on the 20 changed files: clean
+after formatting `save-body.test.tsx`.
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| U7w-a | `refusesTagKb`: a tag list refused; empty, undefined, null not | `refusesTagKb` returns false | yes | `run-refusals.test.ts` (1 failed of 7). A first form of the mutant (`false && ...` inside the ternary) was a no-op by operator precedence and is not counted |
+| U7w-b | the chunk-method dialog with `auto_keywords: 3` shows no refusal note | (the removed note) | — | `document-dialogs.test.tsx` |
+| U7w-c | a missed site | (the code union, the removed component) | — | `tsc`: no error in the touched files |
+
+## U9 TOC uses the effective id (operator 2026-12-03)
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| U9-a | document id differs from the tenant's: the TOC and the extras resolve the same model | the TOC resolves the tenant's id | yes | `U9-toc-tenant-id`: `TestExtrasAndTOCResolveTheEffectiveID` (W8 as U9 changed it) |
+| U9-b | the index slot's ref is the effective id; a mismatch is `chat_model_ref` before any work | compare with the task's `llm_id` | yes | host `TocEffectiveIdTests.test_the_slot_is_the_effective_id` |
+| U9-c | index mode's context holds the effective id, the request's task the tenant's | drop the overwrite (`index_task` returns the task) | yes | host `test_index_context_task_holds_the_effective_id` and U9-b |
+
+`admitModels` lost its `llmID` parameter (the TOC reads the verdict's id); four hand-built TOC plans and one admit
+verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enrichment digest was re-recorded for the
+`enrich.go` call site (no outcome change; version stays 4). Lab TOC modules on the final state: final batch (below).
+
+## U12 extras failure count (operator 2026-12-03; deviation X8)
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| U12-0 | no call failed | count every call | pending | lab `test_a3_c1_e1_s5...` asserts `{0, 0, 0}`; final batch |
+| U12-some | one chunk's keywords fail | never count | pending | lab `test_l2a...` asserts `keywords 1`; final batch |
+| U12-all | every keywords call fails; every metadata call fails (L2b) | never count | pending | lab `test_u12_every_call_failed...` (`keywords 4`, no chunk has keywords, exit 0); `test_l2b...` (`metadata 4`) |
+| U12-wire | `go_parse_result_extras.json` (none, some, all failed) | Python key spelling; no shape check; Go range check off | yes x3 | host `test_result_carries_the_extras_failure_count`; `TestResultExtrasFailures` |
+| U12-note | the step note: none (no note), some, all; a run's two ranges | no note; name the zero counts | yes, yes | `TestGoParseResultExtrasGolden`, `TestExtrasFailureNoteReachesTheStep` |
+
+## U8 preparation (harness only; nothing run against the lab stack)
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| F-O3b | `meta_fields.update_time` ignored: equal; not ignored: differ; `meta_fields.author` differs either way | a dotted path drops the whole top-level key | yes | host `OracleCompareTests.test_nested_ignore` |
+| F-O3a | the lab export holds `ragflow_doc_meta_<tenant>` with the document's point | — | not built | the export filter (payload `id`) is in `oracle_export.write_export`; the fitness check itself is not written |
+| F-FIX | the delimiter fixture, two windows, one marker per chunk | — | not built | open |
+
 ## Deviations and open items (running list)
 
 - U2 (A3, L4): a denial of the async chat client's connect leaves the parse as
