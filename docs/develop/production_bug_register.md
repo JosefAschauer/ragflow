@@ -49,7 +49,8 @@ Registered after the pass, classified in their own entries: RC-378, RC-379, RC-3
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
-T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2). RC-103
+T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
+prod session from the RC-394 enumeration). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6259,6 +6260,62 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The scope is wider than the figure wrapper: `manual.py:249` converts to local pages, and `naive.py:1307`
       offsets only MinerU.
     - The design follows the enumeration.
+  - **Prod enumeration done (relayed 2026-12-03).** Prod commit `665630c78`; record
+    `audits/prodbug_round4_20261025/rc394_enumeration_20261203.md`, sol r1 applied.
+    - DeepDOC sections are task-local and 1-based (`_line_tag`); media are global and 0-based (`cropout`,
+      `pn + page_from`). No caller passes an offset.
+    - Affected: `naive.py:1303` and `figure_parser.py:144`, through naive, book and paper. Only MinerU's offset
+      (`naive.py:1307`) is right.
+    - manual × DeepDOC uses `get_position` (L1 list). It is one page early even at `from_page` 0, and right only when
+      `from_page == 1`.
+    - Rows synthesized at `manual.py:249` (`G0 + 1 − from_page`) add a second page base inside one sections list. So
+      the fix normalizes each section to G0 rather than applying one offset per list.
+    - Prod reach is small: 13 of 9,430 PDFs have `image_context_size > 0` (2 of them naive × DeepDOC), and there is
+      1 manual/paper PDF.
+    - Lab reach: the lab parse admits only naive/general PDF with DeepDOC or Docling (`canonical.py:30`), so the
+      naive × DeepDOC cell is in reach and manual/paper are not yet. Parser branches lifted later (census order)
+      inherit the rest.
+- **RC-399 (fork + lab vendored, pre-existing, Medium, candidate: with a tenant vision model, Docling pictures under
+  manual and paper are silently dropped; found 2026-12-03 by the prod RC-394 enumeration, code-verified, stubbed
+  probe):**
+  - Where:
+    - Docling pictures are 3-tuples `((img, [captions]), positions, meta)` (`deepdoc/parser/docling_parser.py:1099`),
+      and `is_figure_item` accepts them.
+    - `VisionFigureParser._extract_figures_info` handles only 2-tuples. `ensure_pil_image((img, captions))` returns
+      `None`, so the item is skipped (`figure_parser.py:264-266`).
+    - The wrapper then drops all figure items (`:159-161`).
+  - Production status: open, candidate; prod reach is 0 today. The operator decides whether it joins the RC-389 unit;
+    prod recommends registering it, not folding it in.
+  - Lab: class C. Not in reach until the manual or paper parser branch is lifted. Trigger: that lift, or the RC-389
+    unit takes it.
+- **RC-400 (fork + lab vendored, pre-existing, Low, candidate: `source_blocks_json` page base depends on the
+  writer; found 2026-12-03 by the prod RC-394 enumeration):**
+  - Where: DeepDOC tag-derived blocks are local; Docling and ODL blocks are global (`rag/nlp/__init__.py:490-507`,
+    `:987`). The consumers were not checked.
+  - Production status: open, candidate. Lab: class C. Lab reach: naive PDF with DeepDOC and with Docling are both
+    admitted, so mixed bases are reachable across documents. Trigger: the RC-389/RC-394 unit, or a
+    `source_blocks_json` consumer is traced.
+- **RC-401 (fork + lab vendored, pre-existing, Low, candidate: manual `tag()` writes 0-based pages into a 1-based
+  tag for Docling, ODL and the Docling→MinerU fallback; found 2026-12-03 by the prod RC-394 enumeration):**
+  - Where: `rag/app/manual.py:251-258`.
+  - Production status: open, candidate. Lab: class C. Not in reach until the manual branch is lifted. Trigger: that
+    lift.
+- **RC-402 (fork + lab vendored, pre-existing, Low, candidate: VisionParser tags are global while `crop()` indexes
+  the local slice; found 2026-12-03 by the prod RC-394 enumeration):**
+  - Where: `deepdoc/parser/pdf_parser.py:2218`.
+  - Production status: open, candidate. Lab: class C. Not in reach until the VLM layout is lifted (non-local
+    layouts, census item 6). Trigger: that lift.
+- **RC-403 (fork + lab vendored, pre-existing, Low, candidate: TCADP PDF tables are bare HTML strings, so
+  `unpack_table_artifact` raises; found 2026-12-03 by the prod RC-394 enumeration):**
+  - Where: `deepdoc/parser/tcadp_parser.py:376`; `rag/nlp/__init__.py:1103`.
+  - Production status: open, candidate. Lab: class C. Not in reach (TCADP is not a local layout). Trigger: a TCADP
+    layout is lifted or used.
+- **RC-404 (fork + lab vendored, pre-existing, Low, candidate: OpenDataLoader, PaddleOCR, SoMark and TCADP re-parse
+  the whole document for every task window; found 2026-12-03 by the prod RC-394 enumeration):**
+  - Where: `rag/app/naive.py:406-412`, `:459-465`.
+  - Also INFERRED: MonkeyOCRv2's normalized name is not in `PARSERS`, so it falls through to `by_plaintext`.
+  - Production status: open, candidate. Lab: class C. Not in reach (non-local layouts). Trigger: one of these layouts
+    is lifted.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
