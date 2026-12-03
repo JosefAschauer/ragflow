@@ -203,8 +203,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-335: P-SYNC lands (the syncer inserts into datasets), or an operator reports a refused dataset delete that lost
     data.
   - RC-336: prod confirms RC-336, or a lab dataset has a None vision_sparse key and a document-level value.
-  - RC-344: the next re-vendor of deepdoc/parser/pdf_parser.py after prod's fork fix (class-table guard), or an
-    SA-script PDF in a fork dataset; P-PARSERS may carry it.
+  - RC-344: fork fixed in source (`a05090c0f`); the lab port of the guard into the sidecar's own `_chars_text`
+    (a re-vendor does not reach it), carried by P-PARSERS, or an SA-script PDF in a fork dataset.
   - RC-345: a lab PDF with U+2010/U+2011/U+2043 line-break hyphens is found, or the next change to
     layout/dehyphen.go.
   - RC-346: concurrent parser_config saves on one dataset, or the RC-183 F1 locked read-modify-write is unparked.
@@ -5797,6 +5797,29 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
             unspaced class).
           - A mutant implementing (b), a wide-punctuation skip or a left-only check, must fail them.
       - RC-351 is not folded in; see its entry. RC-408 is queued directly after this unit on the prod side.
+    - **Fork FIXED in source 2026-12-03 (relayed), not live:** ragflow_p1 `a05090c0f` on `feat/artifact-enrichment-p1`,
+      invariant 296; the executor restart awaits the operator's OK.
+      - `_insert_word_spaces` now guards both glyphs with `_has_unspaced_script` = `_CJK_PATTERN` or
+        `_UNSPACED_SCRIPT_CHAR`, which is D1 (a) and the Go `hasUnspacedScript` shape. Hangul stays guarded.
+      - Pins: `test_rc344_geometric_word_space.py`, with the 23 Go cells under the same names, fork cells, the D1
+        decision cells and an AST call-site pin. 16/16 mutants killed. Record:
+        `rc344_design_plan_20261203.md` (prod audits, `prodbug_round4_20261025/`).
+      - Class identity, probed by prod: the fork's `_UNSPACED_SCRIPT_CHAR` equals the lab's
+        `text_layer_space_classes.json` `unspaced` table, code point for code point (173,378 each).
+      - Residual Go-vs-fork gap (invariant 296), only beside a spaced glyph. Go `IsCJK` covers these and the fork
+        does not: U+3005, U+302E-302F, U+303B, Hangul Jamo Ext-A U+A960-A97C, Ext-B U+D7B0-D7C6 and U+D7CB-D7FB,
+        U+16FE2-16FE3, U+16FF0-16FF3, U+1AFF0-1AFF3, U+1AFF5-1AFFB, U+1AFFD-1AFFE. The fork covers these and Go does
+        not: U+3099-309C, U+30A0, U+30FB. `_CJK_PATTERN` changes only together with the lab (RC-351 re-open).
+    - **Lab sidecar twin, reached (2026-12-03): a re-vendor does NOT fix it.** The vendored `pdf_parser.py` has no
+      `_insert_word_spaces`. The lab's own geometric writer `_chars_text` (`:839`, lab changes RC-128/285/329,
+      `manifest.json:2318`) still guards the gap with `_CJK_PATTERN` only, at `:867`.
+      - Reach by call path: canonical mode admits a naive or general PDF (`canonical.py:181-182`); DeepDOC layout
+        then runs `__images__` → `__ocr` (`:1917`) → `_chars_text` (`:961`) on every page. So fork-profile datasets
+        do not get the Go fix, which covers only Go-native parsing.
+      - Fix: the lab ports the predicate into `_chars_text` `:867` (`_UNSPACED_SCRIPT_CHAR` is already in the vendored
+        file at `:235`), with the 23 Go cells and the D1 decision cells as sidecar pins. The CJK-only line join at
+        `:875` is a separate writer; assess it with RC-408.
+      - Class B, carried by P-PARSERS. Trigger corrected: a lab edit of `_chars_text`, not the next re-vendor.
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
