@@ -3,8 +3,10 @@
 Unit: T2, the chat model in canonical parse mode. It covers keywords, questions, metadata and TOC (design
 `T2_DESIGN.md`, U1-U12). Merge `ae6482b4a` (branch `p-parsers/t2` at `6e07737a9`) into `spike/go-qdrant-rc1`.
 
-AUTH: the user said "all yes" to the T2 route (design, reviews, implementer, astra, deploy, oracle) and
-"I follow the recommendations".
+AUTH: the user said "Start at /home/jo/rf/ragflow_go/docs/develop/audits/handover_20261202c_lab_next.md" (its
+"Next" item 1 names the route: design, sol review, implementer, astra pass, "then deploy and oracle"), and "I follow
+the recommendations" (the lead's recommendation was to deploy on that route). "all yes" answered the lead's decision
+list, not the route.
 
 ## Reviews
 - Design: sol r1 and r2 (`review_t2_r1.md`, `review_t2_r2.md`). The review cap was reached.
@@ -41,7 +43,8 @@ AUTH: the user said "all yes" to the T2 route (design, reviews, implementer, ast
 - Chat stub (U6, all-of matching): `compose.chat-stub.yml` was force-recreated, because `chat_stub.py` is a single-file
   bind mount. Its md5 `cd9ea189` matches the repo.
 - Web: `current` now points to `dist-6e07737a9` (rollback `dist-da41bb363`), and `ragflow-go-web-web-1` was recreated.
-  `GET /` returns 200.
+  `GET /` returns 200 and serves `entry/js/index-imMgFkJl.js`, the new bundle's entry (`dist-da41bb363` has
+  `index-DJ2q0dRU.js`).
 
 ## After the deploy
 - All three app containers run `2da35f01aa34ffd2` (`/ragflow-go/bin/ragflow_server`), with 0 restarts.
@@ -49,6 +52,19 @@ AUTH: the user said "all yes" to the T2 route (design, reviews, implementer, ast
 - Retrieval smoke (`smoke_retrieval.txt`): Psychology, music and TCM each returned http 200 with 30 chunks.
 - Log scan (`logs_*.txt`, from 22:00:45Z): 0 hits for `byte drift|traceback|panic|stack overflow` or a tab-separated
   `error` level.
+- **Post-deploy parse (22:05:28 to 22:07:21Z):** the T1 figure fixture on a throwaway fork-profile dataset
+  (`t2post`), under the T1 oracle user. Tenant chat and image defaults were set by SQL to a stub-backed OpenRouter row
+  (as in T1's O1). The dataset profile had `image_context_size` 0 and `auto_keywords` 3. The stub default reply was
+  `DESC-DEFAULT`.
+  - COMPLETED, 3 chunks, in 110 s; the plan, canonical and index children were each admitted and reaped.
+  - The stub got 5 requests: 2 image requests and 3 keyword requests, all answered with 200.
+  - All 3 points carry `important_kwd` `["DESC-DEFAULT"]` (lab Qdrant scroll). Their `doc_type_kwd` shape (one text,
+    two `table`) matches T1's `o1e/lab/text_points.json`.
+  - This exercises plan, admit, parse and index on the deployed pair, with T2's chat slot live. It is not a fork
+    comparison.
+  - Cleanup: the dataset was deleted, the instances and providers were torn down, and the defaults were reset. The
+    oracle user has 0 datasets.
+- Log rescan up to 22:08Z (`logs_*.txt`, covering the parse): 0 hits.
 - Open `task` rows after the deploy are unchanged (31 + 3). No re-run was expected (`enrichmentRulesVersion` 3→4
   re-arms only `failed` or `refused` causes, and all 31 rows are `lane`).
 
@@ -60,6 +76,8 @@ AUTH: the user said "all yes" to the T2 route (design, reviews, implementer, ast
   admission; this is pre-existing T1 behaviour (astra N2).
 
 ## Not verified yet
+- The full lab-image module loop on the deployed checkout was not run. Only `test_canonical_extras` (the T2 module)
+  ran, on the worktree before the merge. The sidecar tree is identical.
 - **U8 oracle (O1-O4b): not run.** The harness is committed (`6e07737a9`), but the fixture `oracle_t2/make_t2_pdf.py`
   is not fit. DeepDOC detaches a lone punctuation glyph into its own box, so F-FIX fails on all four probed layouts
   (`T2_PINS.md`, U8). Next: one probe of a block with no punctuation at all, then the run. The oracle user

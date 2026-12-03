@@ -52,7 +52,8 @@ RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 
 T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
-relayed by the prod session from the RC-344 enumeration). RC-103
+relayed by the prod session from the RC-344 enumeration). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
+tally below includes that move). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -60,8 +61,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 |---|---|
 | DONE in the lab | 169 |
 | A | 0 |
-| B | 8 |
-| C | 123 |
+| B | 9 |
+| C | 122 |
 | D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -73,7 +74,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   the entry).
 - **B:**
   - P-SYNC: RC-68.
-  - P-PARSERS: RC-383 (registered after the pass, not in the tally).
+  - P-PARSERS: RC-383 (registered after the pass, not in the tally); RC-344 (moved C → B on 2026-12-03: the lab
+    sidecar's own `_chars_text` is reached in canonical mode and a re-vendor does not fix it; see the entry).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -203,8 +205,6 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-335: P-SYNC lands (the syncer inserts into datasets), or an operator reports a refused dataset delete that lost
     data.
   - RC-336: prod confirms RC-336, or a lab dataset has a None vision_sparse key and a document-level value.
-  - RC-344: fork fixed in source (`a05090c0f`); the lab port of the guard into the sidecar's own `_chars_text`
-    (a re-vendor does not reach it), carried by P-PARSERS, or an SA-script PDF in a fork dataset.
   - RC-345: a lab PDF with U+2010/U+2011/U+2043 line-break hyphens is found, or the next change to
     layout/dehyphen.go.
   - RC-346: concurrent parser_config saves on one dataset, or the RC-183 F1 locked read-modify-write is unparked.
