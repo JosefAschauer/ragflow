@@ -611,6 +611,19 @@ class GatewayCheckpointReadTests(unittest.TestCase):
             self.gateway.chunk_ids("task")
 
 
+class ExtrasChunkKeysTests(unittest.TestCase):
+    """P-PARSERS T2 W9 (the index reader's half): a chunk carrying the LLM extras' keys reaches index mode as it is;
+    read_index_request holds no chunk key allow-list."""
+
+    def test_the_extras_keys_pass_the_index_reader(self):
+        req = request()
+        extras = {"important_kwd": ["kw-a", "kw-b"], "important_tks": "kw a kw b", "question_kwd": ["Q-1?"],
+                  "question_tks": "q 1"}
+        req["chunks"][0].update(extras)
+        parsed, _ = ci.read_index_request(encode(req))
+        self.assertEqual({k: parsed["chunks"][0][k] for k in extras}, extras)
+
+
 class TocEffectiveIdTests(unittest.TestCase):
     """P-PARSERS T2 U9: the TOC's chat slot is the document's effective chat id, as the fork's TOC step reads the task's
     llm_id after task_handler.py:995-996 overwrote it; a slot for another id is chat_model_ref before any work, and

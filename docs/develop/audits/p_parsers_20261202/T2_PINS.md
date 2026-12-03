@@ -141,7 +141,7 @@ Lab mutants: `pymut.py` on the frozen snapshot `snap_u2`.
 | G6 | `api_key`, `api_key_payload`, `id`, type, mode, `max_tokens` null | skip the field check | yes | `test_chat_slot_fields` |
 | S1 | each request of `go_parse_request_extras.json` | (Go side spelling) | yes | `test_go_extras_requests`; Go: `S2-drop-key` |
 | S2 | the same file, byte-equal and `ValidateRequest` | drop the key from `requestFields` | yes | `S2-drop-key`: `TestGoParseRequestExtrasGolden` and five extras tests |
-| S3 | key missing, unknown nested key, id, type, required key, `max_tokens` null, mode, not an object | (reader) | — | `TestRequestChatSlot` green; the mutant "decode without the raw-key check" is covered by `validSlotField`'s image cells (T1) |
+| S3 | key missing, unknown nested key, id, type, required key missing, `max_tokens` null, mode, not an object | decode without the raw-key check (`validSlotField`'s required/unknown/`max_tokens` checks removed) | yes | `S3-no-raw-key-check`: `TestRequestChatSlot` (`required key missing`, `max_tokens null`; the unknown nested key is also refused by the struct decode's `DisallowUnknownFields`) |
 | S4 | the index chat tests | the index reader calls the extras guard | yes | lab `test_canonical_index_chat` (58 tests, errors in the cache-adapter tests). Green on `snap_u2`: 58 OK |
 | S5 | stub mode, a key file at the chat key path | read the key in stub mode | yes | `S5-key-in-stub` on `snap_final`: `test_a3_c1_e1_s5...` (the first run did not apply: its text occurs twice) |
 | S6 | cloud mode, no key file / empty file | fall back to the placeholder | yes | `test_cloud_slot_needs_its_key_before_any_work` |
@@ -154,7 +154,7 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 |---|---|---|---|---|
 | A1 | the exact triple; another tenant, type, ref | answer every ref | yes | `test_a1_lookup_answers_exactly_the_slot` |
 | A2 | factory without a chat class | remove the construction wrapper | yes | `test_a2_l1b_no_chat_class` |
-| A3 | keywords against the local stub; endpoint not admitted | admit no chat endpoint in `main` | yes | `test_a3_c1_e1_s5...`. The mutant "admit any endpoint" was not run. The not-admitted cell ends `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (deviation, see below) |
+| A3 | keywords against the local stub; endpoint not admitted | admit no chat endpoint in `main` | yes, yes | `test_a3_c1_e1_s5...`; "admit any endpoint" (the audit hook admits every resolve and connect; overlay on a snapshot): `test_a3_endpoint_not_admitted` fails (the parse completes, exit 0). The not-admitted cell ends `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (deviation, see below) |
 | A4 | figures and extras: both slots | install model construction from both installers | yes | `test_a4_both_slots_build` (the second install raises, as section 5.1 read) |
 | A5 | `chunk_post_processor` from outside the vendor tree | leave it out of the origin list | yes | `test_a5_chunk_post_processor_origin` |
 | B1 | document `llm_id` set | drop the overwrite in `build` | yes | `test_b1_document_llm_id` |
@@ -232,7 +232,7 @@ Binary rebuilt into `build-u2adm/bin-p-parsers-t2`: Ubuntu LLD 20.1.8, sha256
 | W6 | cloud with and without the key; stub | check only `plan.TOC` | yes | `TestExtrasCloudModeNeedsTheChatKeyBeforeThePurge` |
 | W7 | `PrepareEnrich`, `VisualGraphInput` | extras from a stale verdict | yes | `TestExtrasOtherAdmitModelsCallersNeverResolveIt` |
 | W8 | a TOC and extras with different ids | share one config | yes | `TestExtrasAndTOCResolveTheirOwnIDs` |
-| W9 | the four chunk keys | (allow-list) | partial | Go result reader: `TestResultAdmitsTheExtrasChunkKeys`. Not built: the `forkindex` gateway's `checkUpsert` cell and the host `read_index_request` cell (open item) |
+| W9 | the four chunk keys | a payload or chunk key allow-list in each reader | yes x3 | Go result reader: `TestResultAdmitsTheExtrasChunkKeys`; gateway `checkUpsert`: `TestGatewayAdmitsTheExtrasPayloadKeys` (`W9-gateway-allowlist`); host `read_index_request`: `ExtrasChunkKeysTests` (`W9-index-allowlist`) |
 
 ## U6 chat stub (10.2)
 

@@ -788,3 +788,19 @@ func TestGatewayLogsVectorlessTextPointsOncePerAttempt(t *testing.T) {
 		t.Fatalf("log fields %v, want %v", fields, want)
 	}
 }
+
+// TestGatewayAdmitsTheExtrasPayloadKeys pins P-PARSERS T2 W9 (the gateway's
+// half): a canonical point whose payload carries the LLM extras' keys
+// (important_kwd, important_tks, question_kwd, question_tks) is admitted and
+// forwarded; checkUpsert holds no payload key allow-list.
+func TestGatewayAdmitsTheExtrasPayloadKeys(t *testing.T) {
+	h := newHarness(t, true)
+	body := strings.Replace(upsertFor(t, "89ec5e71634ee480", "kb1", "doc1", "1"), `"n":1.50`,
+		`"n":1.50,"important_kwd":["kw-a","kw-b"],"important_tks":"kw a kw b","question_kwd":["Q-1?"],"question_tks":"q 1"`, 1)
+	if !strings.Contains(body, "question_kwd") {
+		t.Fatal("the extras keys were not added")
+	}
+	if code := h.do(t, http.MethodPut, "/qdrant/collections/"+testCollection+"/points?wait=true", body); code != 200 {
+		t.Fatalf("upsert = %d", code)
+	}
+}
