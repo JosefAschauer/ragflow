@@ -1322,6 +1322,344 @@
   "limits": []
  },
  {
+  "name": "F1 str enum, a substring value",
+  "stored": {
+   "d": "CM"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "CM",
+   "other": "x"
+  },
+  "go": {
+   "d": "CM",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a value that is no substring",
+  "stored": {
+   "d": "XY"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a list value",
+  "stored": {
+   "d": [
+    "CM",
+    "XY"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": [
+    "CM"
+   ],
+   "other": "x"
+  },
+  "go": {
+   "d": [
+    "CM"
+   ],
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a number value",
+  "stored": {
+   "d": 5
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F1 dict enum, a key value",
+  "stored": {
+   "d": "a"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "a",
+   "other": "x"
+  },
+  "go": {
+   "d": "a",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a value that is no key",
+  "stored": {
+   "d": "b"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a number value",
+  "stored": {
+   "d": 1
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a list of keys",
+  "stored": {
+   "d": [
+    "a",
+    "b"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": [
+    "a"
+   ],
+   "other": "x"
+  },
+  "go": {
+   "d": [
+    "a"
+   ],
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a list holding a list",
+  "stored": {
+   "d": [
+    "a",
+    [
+     "x"
+    ]
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F1 number enum",
+  "stored": {
+   "d": "x"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": 5
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
   "name": "M14 two integers past int64 in one list",
   "stored": {},
   "ranges": [

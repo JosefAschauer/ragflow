@@ -121,6 +121,11 @@ def enum_schema(key, enum):
     return {"type": "object", "properties": {key: {"type": "array", "items": {"enum": enum}}}}
 
 
+def scalar_enum(key, enum):
+    """A property whose enum is the given value itself (a str, a dict, a number): Python's `in` decides."""
+    return {"type": "object", "properties": {key: {"enum": enum}}}
+
+
 CASES = [
     # The probe of design section 2.4 (C1 to C10).
     ("C1 empty store, two ranges, scalar and built-in", {}, [
@@ -156,6 +161,17 @@ CASES = [
      [[ext({"other": "x"}, enum_schema("n", [{"b": 2, "a": 1}]))]], ()),
     ("M10b fresh numbers keep their spelling", {}, [[ext({"one": 1, "float": 1.0, "big": 123456789012345678901234567890},
                                                           {"type": "object", "properties": {}})]], ()),
+    # Review F1: an enum that is no list; Python's `value in allowed` on the stored value under the key.
+    ("F1 str enum, a substring value", {"d": "CM"}, [[ext({"other": "x"}, scalar_enum("d", "TCM"))]], ()),
+    ("F1 str enum, a value that is no substring", {"d": "XY"}, [[ext({"other": "x"}, scalar_enum("d", "TCM"))]], ()),
+    ("F1 str enum, a list value", {"d": ["CM", "XY"]}, [[ext({"other": "x"}, scalar_enum("d", "TCM"))]], ()),
+    ("F1 str enum, a number value", {"d": 5}, [[ext({"other": "x"}, scalar_enum("d", "TCM"))]], ()),
+    ("F1 dict enum, a key value", {"d": "a"}, [[ext({"other": "x"}, scalar_enum("d", {"a": 1}))]], ()),
+    ("F1 dict enum, a value that is no key", {"d": "b"}, [[ext({"other": "x"}, scalar_enum("d", {"a": 1}))]], ()),
+    ("F1 dict enum, a number value", {"d": 1}, [[ext({"other": "x"}, scalar_enum("d", {"a": 1}))]], ()),
+    ("F1 dict enum, a list of keys", {"d": ["a", "b"]}, [[ext({"other": "x"}, scalar_enum("d", {"a": 1}))]], ()),
+    ("F1 dict enum, a list holding a list", {"d": ["a", ["x"]]}, [[ext({"other": "x"}, scalar_enum("d", {"a": 1}))]], ()),
+    ("F1 number enum", {"d": "x"}, [[ext({"other": "x"}, scalar_enum("d", 5))]], ()),
     ("M14 two integers past int64 in one list", {}, [[ext({"big": [9223372036854775808, 9223372036854775809]},
                                                           {"type": "object", "properties": {}})]], ("RC-397",)),
     ("M14 a stored 1.0", {"ratio": 1.0, "note": "keep"}, [[bi({"file_name": "f.pdf"})]], ("stored-float",)),
@@ -168,7 +184,13 @@ CASES = [
 def main():
     output = []
     for name, stored, ranges, limits in CASES:
-        record = fork(stored, ranges)
+        try:
+            record = fork(stored, ranges)
+        except TypeError:
+            # The fork's write raises (no handler around it: the range's task fails); Go's replay must refuse it.
+            output.append({"name": name, "stored": stored, "ranges": ranges, "fork": None, "go": None, "limits": [],
+                           "fork_error": "TypeError"})
+            continue
         go = copy.deepcopy(record)
         for limit in limits:
             go = LIMITS[limit](go)

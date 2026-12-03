@@ -269,14 +269,14 @@ func enforceMetadataSchema(meta, schema map[string]any) (map[string]any, error) 
 			kept[key] = value
 			continue
 		}
-		enum, ok := allowed.([]any)
-		if !ok {
-			return nil, fmt.Errorf("metadata schema enum of %q is not a list", key)
-		}
 		if items, isList := listOf(value); isList {
 			permitted := []any{}
 			for _, item := range items {
-				if pyIn(item, enum) {
+				in, err := pyIn(item, allowed)
+				if err != nil {
+					return nil, fmt.Errorf("metadata schema enum of %q: %w", key, err)
+				}
+				if in {
 					permitted = append(permitted, item)
 				}
 			}
@@ -285,7 +285,11 @@ func enforceMetadataSchema(meta, schema map[string]any) (map[string]any, error) 
 			}
 			continue
 		}
-		if pyIn(value, enum) {
+		in, err := pyIn(value, allowed)
+		if err != nil {
+			return nil, fmt.Errorf("metadata schema enum of %q: %w", key, err)
+		}
+		if in {
 			kept[key] = value
 		}
 	}
@@ -317,13 +321,40 @@ func pyTruthy(v any) bool {
 	return pyvalue.Truthy(pyValue(v, false))
 }
 
-func pyIn(item any, enum []any) bool {
-	for _, allowed := range enum {
-		if pyEqual(item, allowed) {
-			return true
+// errNotIn is Python's TypeError of `item in allowed` (review F1): a non-str
+// item tested against a str, an unhashable item (a list or a dict) against a
+// dict, or any item against a number or a bool. The fork's write raises there.
+var errNotIn = errors.New("`in` raises TypeError for this enum and value")
+
+// pyIn is Python's `item in allowed` for an enum of any truthy JSON type: a
+// list by ==, a str by substring (a str item only), a dict by key (JSON keys
+// are str, so only an equal str item is in; a list or dict item is
+// unhashable); any other enum raises.
+func pyIn(item any, allowed any) (bool, error) {
+	switch enum := allowed.(type) {
+	case []any:
+		for _, candidate := range enum {
+			if pyEqual(item, candidate) {
+				return true, nil
+			}
 		}
+		return false, nil
+	case string:
+		text, ok := item.(string)
+		if !ok {
+			return false, errNotIn
+		}
+		return strings.Contains(enum, text), nil
+	case *pyvalue.Dict:
+		switch key := item.(type) {
+		case string:
+			return enum.Has(key), nil
+		case []any, []string, *pyvalue.Dict, map[string]any:
+			return false, errNotIn
+		}
+		return false, nil
 	}
-	return false
+	return false, errNotIn
 }
 
 // pyEqual is Python's == over the replay's two value forms (a write's

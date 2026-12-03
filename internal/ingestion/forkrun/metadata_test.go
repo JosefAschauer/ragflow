@@ -28,6 +28,9 @@ type metadataWritesCase struct {
 	Fork   json.RawMessage     `json:"fork"`
 	Go     json.RawMessage     `json:"go"`
 	Limits []string            `json:"limits"`
+	// ForkError is the exception the fork's write raised (review F1); the
+	// replay must refuse the case.
+	ForkError string `json:"fork_error"`
 }
 
 func loadMetadataWritesCases(t *testing.T) []metadataWritesCase {
@@ -147,8 +150,16 @@ func loads(t *testing.T, raw json.RawMessage) any {
 // record (in the forms the store returns) equals the fork's record: the same
 // keys, the same values, the same order inside every list.
 func TestReplayMetadataMatchesTheFork(t *testing.T) {
+	refusals := 0
 	for _, c := range loadMetadataWritesCases(t) {
 		got, err := ReplayMetadata(storeForm(t, c.Stored), caseWrites(t, c))
+		if c.ForkError != "" {
+			refusals++
+			if err == nil {
+				t.Errorf("%s: the fork raises %s, the replay wrote %v", c.Name, c.ForkError, got)
+			}
+			continue
+		}
 		if err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 			continue
@@ -157,6 +168,9 @@ func TestReplayMetadataMatchesTheFork(t *testing.T) {
 			wire, _ := json.Marshal(got)
 			t.Errorf("%s: replay %s, fork %s", c.Name, wire, c.Fork)
 		}
+	}
+	if refusals != 3 {
+		t.Errorf("%d cases where the fork raises, want 3", refusals)
 	}
 }
 
@@ -190,6 +204,9 @@ func TestReplayKeepsNumberSpelling(t *testing.T) {
 func TestReplayThenTheSettersSplit(t *testing.T) {
 	limits := map[string]bool{}
 	for _, c := range loadMetadataWritesCases(t) {
+		if c.ForkError != "" {
+			continue
+		}
 		got, err := ReplayMetadata(storeForm(t, c.Stored), caseWrites(t, c))
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)

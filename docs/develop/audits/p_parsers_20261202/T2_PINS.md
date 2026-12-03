@@ -181,6 +181,30 @@ All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
 | M13 | key-order dict pair; identical dicts; `[1, "1", 1.0, true]` | sorted dict keys; Go-type dedupe | yes, yes | `TestReplayMetadataMatchesTheFork` |
 | M14 | replay then the setter's split | skip the final conversion; the setter's split inside the replay; the generator's limit transformation | yes x3 | `TestReplayThenTheSettersSplit`; the second is killed by the RC-397 cell, not by M13's dict pair: inside the replay the dict items are ordered `*pyvalue.Dict`, which `PythonStr` renders with `%v`, so the pair is not collapsed there; lab `MergeGoldenTests` fails with the RC-395 transformation removed |
 
+### Review F1 (astra, round 1): enums that are no list
+
+Golden: ten `F1 ...` cases in `metadata_writes_cases.json` (`gen_metadata_writes.py`, lab runtime; the old 28 cases
+unchanged), each a stored value under a property whose `enum` is a str, a dict or a number. The fork's record, or
+`fork_error: TypeError` where its write raises: str enum with a substring (kept), a non-substring (dropped), a list
+(`["CM"]`), a number (TypeError); dict enum with a key (kept), a non-key (dropped), a number (dropped), a list of keys
+(`["a"]`), a list holding a list (TypeError); a number enum (TypeError). `TestReplayMetadataMatchesTheFork` requires
+the replay's error exactly for the three `fork_error` cases.
+
+| Branch of `pyIn` | Mutant | Killed | Failing cell |
+|---|---|---|---|
+| str: substring | equality | yes | `F1 str enum, a substring value`, `... a list value` |
+| str: non-str item raises | not in | yes | `F1 str enum, a number value` |
+| dict: str key | never in | yes | `F1 dict enum, a key value`, `... a list of keys` |
+| dict: unhashable item raises | not in | yes | `F1 dict enum, a list holding a list` |
+| dict: other item not in | raises | yes | `F1 dict enum, a number value` |
+| any other enum raises | not in | yes | `F1 number enum` |
+| (the old rule: refuse every non-list enum) | | yes | the seven non-raising F1 cells |
+
+Commands: `gt.sh -run TestReplayMetadataMatchesTheFork ./internal/ingestion/forkrun/` per mutant; `gt.sh
+./internal/ingestion/forkrun/...` ok; lab `test_canonical_extras` (with the golden's regeneration test): 20 OK.
+Binary rebuilt into `build-u2adm/bin-p-parsers-t2`: Ubuntu LLD 20.1.8, sha256
+`2da35f01aa34ffd29ef4430041c8f27d6e5fa0ec4f537fd522a1cbdec4320bc0`; `--ingestor`, `--api`, `--admin` print usage.
+
 ## 9.5 Error layers (U2, U3, U5)
 
 | Pin | Cell | Mutant | Killed | Evidence |
@@ -313,8 +337,19 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 - §14 risk 17: L4 executed (no hang, 36 s), A4 executed (one construction install), C1: an unpatched cache read
   was not observed to end the parse; A1 pins the installed functions by identity instead.
 - §14 risk 18: settled under U11 above.
-- U4: the replay refuses (returns an error, nothing written) a schema property or enum that is not an object or a
-  list, where the fork's functions would raise; the run logs it.
+- U4 (narrowed after review F1, `review_t2_code_astra.md`): the replay follows Python's `value in allowed` for an enum
+  of any type: a list by `==`, a str by substring (a str item), a dict by key (a str item; a list or dict item is
+  unhashable). It returns an error, and nothing is written, exactly where the fork's `enforce_declared_keys` raises
+  TypeError: a non-str value against a str enum, a list or dict item against a dict enum, any value against a
+  number or bool enum; also a property that is no dict. **What the fork does then** (read in source):
+  `merge_extracted_metadata` (`doc_metadata_service.py:552-566`) calls `enforce_declared_keys` with no handler, and
+  `generate_metadata` calls it at `chunk_post_processor.py:279` with none either, so the exception leaves
+  `build_chunks` and the range's task fails (`task_handler.py:966-976` re-raises): the document fails. **The lab
+  differs:** the parse records the write and succeeds; the replay runs after the run, so its error writes nothing,
+  is logged (`replayForkMetadata`'s warning), and the document ends DONE without the metadata. The cases need a
+  stored value of the raising type under such an enum (a fresh answer of that type already fails the parse in the
+  sidecar, in the fork's own `enforce_metadata_schema` at `chunk_post_processor.py:262`, which matches the fork).
+  Recorded, not fixed (outside the review's scope).
 
 ## 9.8 Joined-tenant rule (U11)
 
