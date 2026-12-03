@@ -188,7 +188,13 @@ unchanged), each a stored value under a property whose `enum` is a str, a dict o
 `fork_error: TypeError` where its write raises: str enum with a substring (kept), a non-substring (dropped), a list
 (`["CM"]`), a number (TypeError); dict enum with a key (kept), a non-key (dropped), a number (dropped), a list of keys
 (`["a"]`), a list holding a list (TypeError); a number enum (TypeError). `TestReplayMetadataMatchesTheFork` requires
-the replay's error exactly for the three `fork_error` cases.
+the replay's error exactly for the `fork_error` cases.
+
+Sol review of the fix (`review_t2_fix_sol.md`), F3: eight more `F3 ...` cases from the fork: `""` against a str
+enum (kept); null and bool against a str enum (TypeError); null and bool against a dict enum (dropped); a dict
+against a dict enum (TypeError); a truthy bool enum (TypeError); an empty list under a number enum (dropped, no
+error). The replay matched all of them without a code change; the refusal count is now 7. `gt.sh
+./internal/ingestion/forkrun/...` ok.
 
 | Branch of `pyIn` | Mutant | Killed | Failing cell |
 |---|---|---|---|
@@ -339,16 +345,18 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 - §14 risk 18: settled under U11 above.
 - U4 (narrowed after review F1, `review_t2_code_astra.md`): the replay follows Python's `value in allowed` for an enum
   of any type: a list by `==`, a str by substring (a str item), a dict by key (a str item; a list or dict item is
-  unhashable). It returns an error, and nothing is written, exactly where the fork's `enforce_declared_keys` raises
-  TypeError: a non-str value against a str enum, a list or dict item against a dict enum, any value against a
-  number or bool enum; also a property that is no dict. **What the fork does then** (read in source):
+  unhashable). It returns an error, and nothing is written, exactly where the fork's `enforce_declared_keys` raises:
+  TypeError for a non-str value (null and bool included) against a str enum, for a list or dict item against a
+  dict enum, and against a truthy number or bool enum (only when the value is checked: an empty list value checks
+  no item and raises nothing); AttributeError for a truthy property that is no dict (such as `5`, at
+  `prop.get("items")`). A `null` property is no error: it takes the undeclared-key branch. **What the fork does then** (read in source):
   `merge_extracted_metadata` (`doc_metadata_service.py:552-566`) calls `enforce_declared_keys` with no handler, and
   `generate_metadata` calls it at `chunk_post_processor.py:279` with none either, so the exception leaves
   `build_chunks` and the range's task fails (`task_handler.py:966-976` re-raises): the document fails. **The lab
   differs:** the parse records the write and succeeds; the replay runs after the run, so its error writes nothing,
   is logged (`replayForkMetadata`'s warning), and the document ends DONE without the metadata. The cases need a
   stored value of the raising type under such an enum (a fresh answer of that type already fails the parse in the
-  sidecar, in the fork's own `enforce_metadata_schema` at `chunk_post_processor.py:262`, which matches the fork).
+  sidecar, in the fork's own `enforce_metadata_schema` at `chunk_post_processor.py:261`, which matches the fork).
   Recorded, not fixed (outside the review's scope).
 
 ## 9.8 Joined-tenant rule (U11)

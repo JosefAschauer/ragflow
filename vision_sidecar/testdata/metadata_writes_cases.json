@@ -1660,6 +1660,252 @@
   "fork_error": "TypeError"
  },
  {
+  "name": "F3 str enum, an empty str value",
+  "stored": {
+   "d": ""
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "",
+   "other": "x"
+  },
+  "go": {
+   "d": "",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 str enum, a null value",
+  "stored": {
+   "d": null
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 str enum, a bool value",
+  "stored": {
+   "d": true
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 dict enum, a null value",
+  "stored": {
+   "d": null
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 dict enum, a bool value",
+  "stored": {
+   "d": true
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 dict enum, a dict value",
+  "stored": {
+   "d": {
+    "a": 1
+   }
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 a truthy bool enum",
+  "stored": {
+   "d": "x"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": true
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 an empty list value under a number enum",
+  "stored": {
+   "d": []
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": 5
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
   "name": "M14 two integers past int64 in one list",
   "stored": {},
   "ranges": [

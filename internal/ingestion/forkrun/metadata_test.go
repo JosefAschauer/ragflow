@@ -169,8 +169,8 @@ func TestReplayMetadataMatchesTheFork(t *testing.T) {
 			t.Errorf("%s: replay %s, fork %s", c.Name, wire, c.Fork)
 		}
 	}
-	if refusals != 3 {
-		t.Errorf("%d cases where the fork raises, want 3", refusals)
+	if refusals != 7 {
+		t.Errorf("%d cases where the fork raises, want 7", refusals)
 	}
 }
 
