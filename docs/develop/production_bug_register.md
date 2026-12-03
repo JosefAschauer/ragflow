@@ -48,7 +48,8 @@ Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
-RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session). RC-103
+RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
+T2 sol r1). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6251,6 +6252,24 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `from_page > 0`. Not observed on a
     PDF. Production status: open, candidate. Lab: class C, at parity. Trigger: the RC-389 fix unit, or a lab
     multi-range figure document is checked for context.
+- **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
+  2026-12-03 by the P-PARSERS T2 sol r1, F3):**
+  - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
+    `dedupePythonStr`). The key is `PythonStr`, which sorts map keys (`internal/common/python_str.go:70-80`, per the
+    review). The fork's `dedupe_list` keys on `str(item)` in insertion order (`common/metadata_utils.py:343-352`).
+  - Effect: `[{"a":1,"b":2},{"b":2,"a":1}]` keeps two items in the fork and one in Go. This applies only to metadata
+    list values that hold dicts.
+  - Production status: n/a (Go only). Lab: class C. Trigger: P-PARSERS T2's metadata replay (it specifies a
+    Python-faithful dedupe; fix this helper in the same unit if it shares the code), or a dict-valued metadata list is
+    observed.
+- **RC-396 (lab Go + sidecar, pre-existing deviation, Low, candidate: the parse-time LiteLLM chat call omits the
+  fork's `user` field; found 2026-12-03 by the P-PARSERS T2 sol r1, F9):**
+  - Where: the fork's LiteLLM chat path sends `user` from the task's Redis-only `user_id` (`current_llm_user`;
+    `rag/llm/chat_model.py:3305-3313`, `rag/svr/task_executor.py:428-431`). The lab's task never carries it. This
+    already applies to the TOC lane, and T2 extends it to the chunk extras.
+  - Effect: provider-side per-user attribution and rate limiting differ. The stub cannot observe this.
+  - Production status: n/a (lab deviation). Lab: class C. Trigger: T3 (cloud egress for parse) decides whether to
+    carry it across with a golden or record the deviation.
 - **RC-390 (fork + lab vendored, pre-existing, Low, candidate: the non-stream `GptV4.async_chat` reads
   `response.usage.total_tokens` without a guard; found 2026-12-03 by the prod session in code, relayed):**
   - Where: prod `rag/llm/cv_model.py` around `:304`. This is the non-stream sibling of RC-384. With `usage=None`, the
