@@ -26,6 +26,9 @@ ENRICHMENT_GOLDEN = HERE / "testdata" / "plan_enrichment_golden.json"
 # The figure_description verdict per document row (T1 design 9.1, V8): written by harness/gen_figure_verdict.py,
 # read here, by test_canonical_admit and by internal/visioncanonical/plan_test.go and admit_test.go.
 FIGURE_CASES = HERE / "testdata" / "figure_verdict_cases.json"
+# The llm_extras and chat_llm_id verdict per document shape (T2 design 9.1, V10): written by
+# harness/gen_extras_verdict.py, read here, by test_canonical_admit and by internal/visioncanonical.
+EXTRAS_CASES = HERE / "testdata" / "extras_verdict_cases.json"
 ENRICHMENT_OFF = {"enabled": False, "expected_version": "7", "vlm_model": "", "vision_for_doc": False}
 TCM_VLM_MODEL = "62812a38b00c11f1b27127838a5dd4f4"
 
@@ -147,11 +150,13 @@ class PlanBoundaryTests(unittest.TestCase):
     def test_result_shape(self):
         req = request()
         base = {"ranges": [], "refused": ["raptor"], "queue_suffix": "common", "vision": False, "vision_settings": None,
-                "toc": True, "enrichment": dict(ENRICHMENT_OFF), "figure_description": True}
+                "toc": True, "enrichment": dict(ENRICHMENT_OFF), "figure_description": True, "llm_extras": True,
+                "chat_llm_id": "m@i@p"}
         out = json.loads(cp.serialize_plan_result(req, base))
         self.assertEqual(out, dict(schema=cp.SCHEMA, request_id="plan-1", scope=req["scope"], profile=cp.PROFILE,
                                    ranges=[], refused=["raptor"], queue_suffix="common", vision=False, vision_settings=None,
-                                   toc=True, enrichment=ENRICHMENT_OFF, figure_description=True))
+                                   toc=True, enrichment=ENRICHMENT_OFF, figure_description=True, llm_extras=True,
+                                   chat_llm_id="m@i@p"))
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
         admitted = json.loads(cp.serialize_plan_result(req, dict(base, refused=[], vision=True, vision_settings=settings)))
@@ -179,7 +184,7 @@ class PlanBoundaryTests(unittest.TestCase):
         32-char column and the VLM model is a tenant_model id or empty (visioncanonical.PlanEnrichment)."""
         req = request()
         base = {"ranges": [], "refused": [], "queue_suffix": "common", "vision": False, "vision_settings": None,
-                "toc": False, "figure_description": False}
+                "toc": False, "figure_description": False, "llm_extras": False, "chat_llm_id": ""}
         tcm = {"enabled": True, "expected_version": "7.vlm1.928686bbc4", "vlm_model": TCM_VLM_MODEL, "vision_for_doc": True}
         ref = "vlm-model@inst@Provider"
         for name, verdict in {"off": ENRICHMENT_OFF, "tcm": tcm, "heading prefix": dict(ENRICHMENT_OFF, expected_version="7.hp1"),
@@ -525,7 +530,7 @@ class ForkPlanTests(unittest.TestCase):
             "vision:model_ref": dict(kb_parser_config={"enable_vision_rag": True}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
-            "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
+            "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
             "parser:picture/DeepDOC": dict(parser_id="picture"),
@@ -553,23 +558,18 @@ class ForkPlanTests(unittest.TestCase):
         optout = request(pdf_bytes(3), parser_config=pc | {"enable_vision_rag": False},
                          kb_parser_config={"enable_vision_rag": True})
         self.assertEqual(self.plan(optout)["refused"], [])
-        # A metadata schema alone extracts nothing (chunk_service.py:209): the fork UI's default
-        # empty schema is admitted; extraction runs, and is refused, only when the toggle is on.
+        # P-PARSERS T2: keywords, questions and metadata extraction are admitted (the verdict carries llm_extras and
+        # chat_llm_id; test_extras_verdict pins the cells); only tag sets are refused, read from the dataset's config.
         schema = {"metadata": {"type": "object", "properties": {}, "additionalProperties": False}}
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema))["refused"], [])
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema | {"enable_metadata": True}))["refused"],
-                         ["llm_extras"])
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | schema | {"enable_metadata": True},
-                                           kb_parser_config={"enable_metadata": False}))["refused"], [])
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"enable_metadata": True,
-                                           "built_in_metadata": [{"key": "author"}]}))["refused"], ["llm_extras"])
+        for extras in ({"auto_keywords": 3}, {"auto_questions": 2}, schema | {"enable_metadata": True},
+                       {"enable_metadata": True, "built_in_metadata": [{"key": "author"}]}):
+            outcome = self.plan(request(pdf_bytes(3), parser_config=pc | extras))
+            self.assertEqual((outcome["refused"], outcome["llm_extras"]), ([], True))
         # Keywords, questions and metadata are read from the task's own config; tags from the dataset's.
         for kb_only in ({"auto_keywords": 3}, {"auto_questions": 2}, schema | {"enable_metadata": True}):
-            self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc, kb_parser_config=kb_only))["refused"], [])
+            outcome = self.plan(request(pdf_bytes(3), parser_config=pc, kb_parser_config=kb_only))
+            self.assertEqual((outcome["refused"], outcome["llm_extras"]), ([], False))
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"tag_kb_ids": ["tags"]}))["refused"], [])
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"auto_questions": 2}))["refused"], ["llm_extras"])
-        self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc,
-                                           kb_parser_config={"tag_kb_ids": ["tags"]}))["refused"], ["llm_extras"])
         # use_raptor is not the fork's inline RAPTOR gate.
         self.assertEqual(self.plan(request(pdf_bytes(3), parser_config=pc | {"raptor": {"use_raptor": True}}))["refused"], [])
         # Dataset Element grouping clears the child delimiter for PDFs.
@@ -724,7 +724,7 @@ class ForkPlanTests(unittest.TestCase):
         cases = {
             "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
             "raptor": dict(parser_config=pc | {"raptor": {"do_raptor": True}}),
-            "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
+            "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
             "structure_compile": dict(parser_config=pc | {"compilation_template_group_id": "group-1"}),
         }
         for stage, overrides in cases.items():
@@ -744,7 +744,7 @@ class ForkPlanTests(unittest.TestCase):
     def test_other_stages_still_refuse_beside_vision(self):
         # The vision stage never absorbs or hides another stage.
         cases = {
-            "llm_extras": dict(parser_config={"auto_keywords": 3}),
+            "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
             "parent_chunks": dict(parser_config={"children_delimiter": "\\n"}),
             "structure_compile": dict(parser_config={"compilation_template_group_id": "group-1"}),
             "raptor": dict(parser_config={"raptor": {"do_raptor": True}}),
@@ -787,6 +787,32 @@ class ForkPlanTests(unittest.TestCase):
                 doc = parsed["doc"]
                 self.assertIs(c.describes_figures(doc["parser_id"], doc["type"], doc["name"], doc["parser_config"],
                                                   parsed["chunking_config"]["img2txt_id"]), case["figure_description"])
+
+    def test_extras_verdict(self):
+        """V1-V7, V10 (T2 design 9.1): extras_verdict_cases.json, one case per document shape, recomputed. plan()
+        emits exactly the stored result: llm_extras, chat_llm_id and the refusals are the case's."""
+        cases = json.loads(EXTRAS_CASES.read_bytes())
+        self.assertEqual({case["name"].split(" ", 1)[0] for case in cases},
+                         {"V1", "V2", "V3", "V3b", "V3c", "V4", "V5", "V6", "V6b", "V6c", "V6d", "V7"})
+        for case in cases:
+            with self.subTest(case["name"]):
+                parsed, binary = cp.read_plan_request(encode(case["plan_request"]))
+                result = json.loads(cp.serialize_plan_result(parsed, cp.plan(parsed, binary)))
+                self.assertEqual(result, case["plan_result"])
+                self.assertEqual((result["llm_extras"], result["chat_llm_id"], result["refused"]),
+                                 (case["llm_extras"], case["chat_llm_id"], case["refused"]))
+
+    def test_extras_verdict_keys_are_checked(self):
+        """V6c, V9 (the sidecar's half): serialize_plan_result refuses a missing, mistyped or over-long key."""
+        parsed, binary = cp.read_plan_request(encode(request(pdf_bytes(3))))
+        outcome = cp.plan(parsed, binary)
+        cp.serialize_plan_result(parsed, outcome)
+        for name, bad in {"llm_extras missing": dict(outcome, llm_extras=None), "llm_extras not a bool": dict(outcome, llm_extras=1),
+                          "chat_llm_id missing": dict(outcome, chat_llm_id=None), "chat_llm_id not a string": dict(outcome, chat_llm_id=7),
+                          "chat_llm_id 513": dict(outcome, chat_llm_id="x" * 513)}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "plan_result"):
+                cp.serialize_plan_result(parsed, bad)
+        self.assertIn(b'"chat_llm_id":"' + b"x" * 512 + b'"', cp.serialize_plan_result(parsed, dict(outcome, chat_llm_id="x" * 512)))
 
     def test_plan_ranges_stay_inside_the_pages(self):
         # The gateway takes the range as the fork's task carries it; queue_tasks clamps to the page count.

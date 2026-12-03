@@ -75,7 +75,48 @@ Consequence: the endpoint rule reaches every lane of guard 5 (section 6); the 51
 
 ## 9.1 Verdict (U1)
 
-TODO: V1, V2, V3, V3b, V3c, V4, V5, V6, V6b, V6c, V6d, V7, V8, V9, V9b, V10.
+Impact: `codegraph callers` `requests_model_capability`: `read_request`, `admission`; `admission`: `plan`, `judge`;
+`serialize_plan_result`: `run_plan_mode` and 9 test sites; `check_verdict`: `Worker.handle`, `test_verdict_self_check`;
+`not_judged`: `judge` and 6 test sites; Go `planEnvelope`: `validatePlanResult` (callers `CallPlan` and the plan
+tests); `checkVerdict`: `CheckAdmitAnswer`. No Go file names `llm_extras`. Hand-written results and verdicts updated:
+`goodPlan`, the three admit verdict constants, the fake admit worker (`forkrun/admit_test.go`), the outcome bases of
+`test_result_shape` and `test_result_enrichment_shape`, the admit corpus and the `d3` literal. `parse mode` keeps the
+blanket refusal (now `any(llm_extras(...))`) until U2.
+
+Golden: `extras_verdict_cases.json` (29 cases, `harness/gen_extras_verdict.py`, lab runtime; the generator fails
+unless plan and admit both give the case's expected values); `figure_verdict_cases.json` regenerated (each stored
+result and verdict gains the two keys; every other value unchanged, checked by script). `plan_enrichment_golden.json`
+stores no whole result and needs no change.
+
+Python mutants run against a frozen snapshot of `vision_sidecar` (so the worktree could change meanwhile) with
+`pymut.py`: the mutated file mounted over `/sidecar/<file>` in a throwaway lab container. "plan" =
+`test_canonical_plan -k test_extras_verdict -k test_refusal_predicates`; "admit" = `test_canonical_admit -k
+test_extras_verdict_cases -k test_an_unusable_id -k test_verdict_self_check`.
+
+| Pin | Cell | Mutant | Killed | Command / evidence |
+|---|---|---|---|---|
+| V1 | `auto_keywords: 3`, no document id | re-append the old refusal in `admission` | yes | plan: `test_extras_verdict` V1-V3 cells |
+| V1 | same | `needs_chat` returns `False` | yes | plan: V1, V2, V3 cells |
+| V2 | `auto_questions: 2` only | drop the questions gate | yes | plan: V2 cell, `test_refusal_predicates` |
+| V3 | fields; `built_in_metadata` only | test only `metadata` | yes | plan: `V3 built_in_metadata only` |
+| V3b | toggle on, no fields; fields, toggle off | drop the fields clause; drop the toggle | yes, yes | plan: `V3b toggle on, no fields`; `V3b fields, toggle off` and two V3c cells |
+| V3c | document on / dataset off; document on / dataset silent; document off / dataset on | read only the document's toggle; let the dataset's `true` override a document `false` | yes, yes | plan: `V3c document on, dataset off`; `V3c document off, dataset on` |
+| V4 | document `llm_id` set | always the tenant's id | yes | plan: V4, V5 spaces, V6 cells |
+| V5 | `""`, `null`, `0`, `[]`, `{}`; spaces | `is not None`; only `None`/`""` fall through (the design's "isinstance" mutant: `0`, `[]`, `{}` kept); strip | yes, yes, yes | plan: the four falsy cells; `0`, `[]`, `{}`; `spaces`. A first version of the second mutant was written equivalent to the original (`value or llm_id`) and survived; it is not counted |
+| V6 | a list, a dict, `7`, `true`, with and without extras | `str()` the value; refuse regardless of extras | yes, yes | plan: the eight V6 cells |
+| V6b | 512 characters, extras | bound at `>= 512` | yes | plan: V6b |
+| V6c | 513 characters, extras | emit the long string | yes | plan: V6c, V6d raise `plan_result` |
+| V6d | 513 characters, no extras; an admit frame of three documents | raise in the id step for a long id; emit the long string | yes, yes | admit: `test_an_unusable_id_without_extras_is_judged_in_its_frame` (second verdict `invalid`), `test_extras_verdict_cases`; emit: the frame test errors (the worker's frame ends) |
+| V7 | tags alone; tags beside keywords | keep the name `llm_extras`; count tags in `needs_chat` | yes, yes | plan: both V7 cells, `test_refusal_predicates`; `V7 tag_kb_ids alone` |
+| V8 | invalid beside `llm_extras: true` / a non-empty id (Python) | drop either key from the invalid rule | yes, yes | admit: `test_verdict_self_check` cells |
+| V8 | the same (Go `checkVerdict`) | drop either key | yes, yes | `V8g-invalid-llm_extras`, `V8g-invalid-chat_llm_id`: `TestCheckAdmitResult` |
+| V9 | missing, null, wrong type, 513 characters (Go plan and admit) | drop the key from the non-null list; drop the plan length check; drop a key from `verdictKeys`; drop the admit length check | yes x4 | `V9-nonnull-llm_extras`, `V9-plan-no-length`: `TestValidatePlanResult`; `V9-verdictkeys`: `TestCheckAdmitResult`, `TestFigureVerdictCasesAdmit`, `TestExtrasVerdictCasesAdmit`; `V9-admit-no-length`: `TestCheckAdmitResult` |
+| V9 | Python `serialize_plan_result` | drop the bool check | yes | `test_extras_verdict_keys_are_checked` |
+| V9b | the valid 14-key result and 9-key verdict; today's 12-key result and 7-key verdict | keep `len(m) != 12` | yes | `V9b-len12`: `TestValidatePlanResult` and the three golden plan tests |
+| V10 | `extras_verdict_cases.json` both sides | Go json tag `chat_llm_ref`; Python key `chat_llm_ref` | yes, yes | `V10-go-spelling`: the plan tests; `V10-py-spelling`: plan `test_extras_verdict` errors |
+
+Green runs: `gt.sh ./internal/visioncanonical/... ./internal/ingestion/forkrun/... ./internal/ingestion/service/...`
+ok; lab `test_canonical_plan` (51 tests OK), `test_canonical_admit` (16 OK), `test_canonical` (74 OK, 1 skipped).
 
 ## 9.2 Parse guard and slot (U2)
 

@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import threading
+from collections import namedtuple
 
 SCHEMA = "fork-canonical.v2"
 PROFILE = "fork-python-v1"
@@ -186,7 +187,7 @@ def read_request(stream):
     # branch never reads the layout.
     if not epub and config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
-    if requests_model_capability(config, task["kb_parser_config"]):
+    if any(llm_extras(config, task["kb_parser_config"])):
         raise BoundaryError("unsupported_model_capability")
     # The tenant's image model for figure description: Go's decision, checked against the task (figure_inputs).
     from canonical_index import read_image_slot
@@ -235,16 +236,49 @@ def metadata_extraction_enabled(parser_config, kb_parser_config):
     return bool(document_value)
 
 
-def requests_model_capability(parser_config, kb_parser_config):
-    """LLM chunk extras this boundary does not run: exactly the fork's run gates
-    (chunk_service.py:199-215). A metadata schema alone extracts nothing."""
+class LLMExtras(namedtuple("LLMExtras", ("keywords", "questions", "metadata", "tags"))):
+    """The fork's four LLM chunk extras gates in its order. needs_chat: the extras that call the tenant's chat model
+    (tag sets also search other datasets and stay refused, `tag_kb`)."""
+    __slots__ = ()
+
+    @property
+    def needs_chat(self):
+        return self.keywords or self.questions or self.metadata
+
+
+def llm_extras(parser_config, kb_parser_config):
+    """The fork's run gates of the LLM chunk extras, each its exact expression (chunk_service.py:200-217). A metadata
+    schema alone extracts nothing; with the toggle on and only built_in_metadata, the model is still built
+    (chunk_post_processor.py:224-226)."""
     parser_config = parser_config or {}
     kb_parser_config = kb_parser_config or {}
-    return bool(parser_config.get("auto_keywords", 0)
-                or parser_config.get("auto_questions", 0)
-                or (metadata_extraction_enabled(parser_config, kb_parser_config)
-                    and (parser_config.get("metadata") or parser_config.get("built_in_metadata")))
-                or kb_parser_config.get("tag_kb_ids", []))
+    return LLMExtras(keywords=bool(parser_config.get("auto_keywords", 0)),
+                     questions=bool(parser_config.get("auto_questions", 0)),
+                     metadata=bool(metadata_extraction_enabled(parser_config, kb_parser_config)
+                                   and (parser_config.get("metadata") or parser_config.get("built_in_metadata"))),
+                     tags=bool(kb_parser_config.get("tag_kb_ids", [])))
+
+
+# The longest chat model reference a verdict or a chat slot carries (the slot's ref bound).
+MAX_CHAT_REF = 512
+
+
+def chat_llm_id(parser_config, llm_id):
+    """The chat model the fork's extras resolve: the document's parser_config.llm_id, else the task's (the tenant's)
+    llm_id, by Python's `or` with no trimming (task_handler.py:995-996 overwrites the task's llm_id with it before
+    build_chunks). Any type: the caller decides what it can carry."""
+    return (parser_config or {}).get("llm_id") or llm_id
+
+
+def verdict_chat_llm_id(value):
+    """The effective id as a verdict carries it: a string of at most 512 characters, else "" (a non-string id or a
+    longer one, which no model row can name; the plan then refuses `chat_llm_id` for an extras document)."""
+    return value if isinstance(value, str) and len(value) <= MAX_CHAT_REF else ""
+
+
+def unusable_chat_llm_id(value):
+    """An effective id the verdict cannot carry: neither absent (None) nor a string of at most 512 characters."""
+    return value is not None and verdict_chat_llm_id(value) == "" and value != ""
 
 
 class ObjectCapture(Closed):

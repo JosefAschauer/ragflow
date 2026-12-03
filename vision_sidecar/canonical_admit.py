@@ -18,7 +18,9 @@ import time
 
 from canonical import BoundaryError, check_source_name, fields, identifier
 from canonical_index import toc_requested
-from canonical_plan import PROFILE, VISION_SETTING_KEYS, admission, check_chunking, check_doc, figure_verdict
+from canonical import MAX_CHAT_REF
+from canonical_plan import (PROFILE, VISION_SETTING_KEYS, admission, check_chunking, check_doc, extras_verdict,
+                            figure_verdict)
 from canonical_query import _rss_bytes, boundary_code, encode_frame, read_frame, write_frame
 
 PROTOCOL = "fork-admit.v1"
@@ -28,7 +30,8 @@ MAX_ADMIT_DOCUMENTS = 256
 FRAME_FIELDS = ("type", "request_id", "profile", "documents")
 DOCUMENT_FIELDS = ("scope", "doc", "kb_parser_config", "chunking_config")
 SCOPE_FIELDS = ("tenant_id", "kb_id", "doc_id")
-VERDICT_FIELDS = ("doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description")
+VERDICT_FIELDS = ("doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description", "llm_extras",
+                  "chat_llm_id")
 # The fixed code of an exception the fork's predicates raise on one document (never its text).
 ADMISSION_ERROR = "admission_error"
 
@@ -80,7 +83,7 @@ def check_document(entry):
 
 def not_judged(doc_id, code):
     return {"doc_id": doc_id, "invalid": code, "refused": [], "vision": False, "vision_settings": None, "toc": False,
-            "figure_description": False}
+            "figure_description": False, "llm_extras": False, "chat_llm_id": ""}
 
 
 def judge(entry, fork):
@@ -97,12 +100,14 @@ def judge(entry, fork):
         refused, settings = admission(request, fork)
         toc = toc_requested(request["doc"])
         figures = figure_verdict(request)
+        extras, chat_id = extras_verdict(request)
     except BoundaryError as error:
         return not_judged(doc_id, boundary_code(error))
     except Exception:
         return not_judged(doc_id, ADMISSION_ERROR)
     return {"doc_id": doc_id, "invalid": None, "refused": refused, "vision": settings is not None,
-            "vision_settings": settings, "toc": toc, "figure_description": figures}
+            "vision_settings": settings, "toc": toc, "figure_description": figures, "llm_extras": extras,
+            "chat_llm_id": chat_id}
 
 
 def check_verdict(verdict):
@@ -113,11 +118,14 @@ def check_verdict(verdict):
             or any(not isinstance(stage, str) for stage in refused) or len(set(refused)) != len(refused)
             or type(verdict["vision"]) is not bool or verdict["vision"] != (settings is not None)
             or type(verdict["toc"]) is not bool or type(verdict["figure_description"]) is not bool
+            or type(verdict["llm_extras"]) is not bool or not isinstance(verdict["chat_llm_id"], str)
+            or len(verdict["chat_llm_id"]) > MAX_CHAT_REF
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))):
         raise BoundaryError("admit_result")
     if verdict["invalid"] is not None and (refused or verdict["vision"] or verdict["toc"]
-                                           or verdict["figure_description"]):
+                                           or verdict["figure_description"] or verdict["llm_extras"]
+                                           or verdict["chat_llm_id"] != ""):
         raise BoundaryError("admit_result")
 
 

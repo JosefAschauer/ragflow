@@ -242,7 +242,8 @@ func (p *poolAnswers) Call(_ context.Context, request []byte) ([]byte, error) {
 	verdicts := make([]map[string]any, 0, len(frame.Documents))
 	for _, d := range frame.Documents {
 		verdicts = append(verdicts, map[string]any{"doc_id": d.Scope.DocID, "invalid": nil, "refused": []string{},
-			"vision": false, "vision_settings": nil, "toc": false, "figure_description": false})
+			"vision": false, "vision_settings": nil, "toc": false, "figure_description": false,
+			"llm_extras": false, "chat_llm_id": ""})
 	}
 	return json.Marshal(map[string]any{"type": "result", "request_id": frame.RequestID, "verdicts": verdicts})
 }
