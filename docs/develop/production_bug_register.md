@@ -47,7 +47,8 @@ does not change any production status.
 Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
 Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
-relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1). RC-103
+relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392
+(all C, 2026-12-03, relayed by the prod session). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -220,7 +221,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-368: a go-live Ask or Go-profile chat dataset holds chunk text with malformed numeric entities and shows a
     citation misattribution, or the next change to the helper.
   - RC-369: prod fixes RC-369/RC-213 (next re-vendor of dialog_service.py; apply the Go mirror in think_tag.go in the
-    same unit), or a lost-first-token answer is observed.
+    same unit), or a lost-first-token answer is observed. FIRED 2026-12-03 (prod D-A live); RC-384 rides with it.
   - RC-370: a search app or searchbot Ask is enabled in go-live, or the operator rules on follow-fork vs
     keep-upstream.
   - RC-371: a Go route binds a ToolCallSession, or the OpenAI-compatible route is enabled for go-live clients.
@@ -6098,6 +6099,21 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: class C unchanged; its trigger ("prod fixes RC-369") is now firing. When the prod fix lands, the lab re-vendors
     `dialog_service.py` and the CV producers and mirrors D-A in Go `NextThinkDelta` (`internal/service/think_tag.go`)
     in the same unit. Go `NextThinkDelta` is the lab's side.
+  - **Fixed in production 2026-12-03 (relayed by the prod session).**
+    - D-A is live in `ragflow_test` since the restart at 07:04:14Z. Prod commits: `59b000647` and `2cdc84e35`;
+      LIVE note `56a5c5a6d`. Prod contract: invariant 294, pinned by `test/unit_test/rag/llm/test_rc369_stream_deltas.py`
+      (21 cases).
+    - Post-restart checks (prod): healthz 200; the typed `visual_graph` executor started again; the executor set is
+      unchanged; live md5 equals the repo for `dialog_service.py`, `cv_model.py` and `verify_vision_rebase.sh`; no
+      ERROR or Traceback in the logs.
+  - **The lab trigger has fired.** Lab actions, in one unit:
+    1. Mirror D-A in Go `NextThinkDelta`: every chunk is a delta. Drop the cumulative-prefix (`startswith`) check and
+       its `last_model_full` state.
+    2. Re-vendor `rag/llm/cv_model.py`. In cv `Base`, `Zhipu4V` and `OllamaCV`, `ans` resets to `""` after each
+       yield, so the error tail is the unsent text plus `"\n**ERROR**: …"`. In `GeminiCV` the tail is the error alone.
+    3. Re-vendor `dialog_service.py`.
+
+    Not yet scheduled in the lab work order.
 - **RC-384 (fork + lab vendored, pre-existing, Low-Medium, candidate: cv `Base.async_chat_streamly` turns a finished
   answer into an error when the stop chunk has content and `usage=None`; found 2026-12-02 by the prod RC-369 sol r1,
   checked locally by the prod session, relayed):**
@@ -6112,6 +6128,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     gets a None-safe usage read, like `Zhipu4V`'s `total_token_count_from_response`, in the same method as RC-369's
     error-tail change. That closes RC-369's C9 gap at its cause; the C9 pin stays. Lab: follows RC-369's re-vendor
     (the trigger above).
+  - **Closed in production 2026-12-03** with RC-369 (relayed). cv `Base` reads the stop-chunk usage None-safe:
+    `tk_count += resp.usage.total_tokens if resp.usage is not None else 0`. Lab: the trigger has fired; it lands with
+    RC-369's `cv_model.py` re-vendor.
 - **RC-385 (fork + lab vendored, pre-existing, Medium, candidate: `AnthropicCV` streaming is broken; found 2026-12-02
   by the prod RC-369 sol r1, checked locally by the prod session, relayed):**
   - Where: prod `cv_model.py:1297`; lab vendored `:1312`. `self.async_client.messages.create(...)` is not awaited.
@@ -6175,6 +6194,29 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     with the operator. Lab: class C, at parity with the fork (T1 lifted
     `figure_description` on exactly this behaviour). Trigger: the Phase 8 re-ingest is scheduled (it re-describes the
     figures, a paid run, so fix first if the fix is cheap), or the prod session fixes it.
+  - Prod update (relayed 2026-12-03): the operator approved fixing RC-389 in production. Prod step 1 is an
+    enumeration of the figure position writers and readers, plus a fork check of the dropped-chart case, reviewed
+    before any code.
+- **RC-390 (fork + lab vendored, pre-existing, Low, candidate: the non-stream `GptV4.async_chat` reads
+  `response.usage.total_tokens` without a guard; found 2026-12-03 by the prod session in code, relayed):**
+  - Where: prod `rag/llm/cv_model.py` around `:304`. This is the non-stream sibling of RC-384. With `usage=None`, the
+    call raises `AttributeError` after a complete answer.
+  - Production status: open, candidate (code reading, not observed). Lab: class C. Trigger: a lab non-stream
+    `GptV4`-family image call returns no usage, or RC-369's `cv_model.py` re-vendor (fix it in that unit if prod has
+    fixed it by then).
+- **RC-391 (fork + lab vendored, pre-existing, Low, candidate: `OllamaCV` yields its token count before the done
+  chunk's content, so content on the done chunk is lost; found 2026-12-03 by the prod session, relayed):**
+  - Where: `OllamaCV` streaming in `rag/llm/cv_model.py`. The bundle wrappers stop at the first `int` (prod
+    `llm_service.py` around `:711` and `:777`).
+  - Prod verified the code path with a stub. Whether Ollama sends content on the done chunk is unverified.
+  - Production status: open, candidate. Lab: class C. Trigger: a lab or go-live tenant uses an Ollama image model,
+    or Ollama is shown to send content on done.
+- **RC-392 (fork + lab vendored, pre-existing, Low, candidate: the sync `chat_streamly` twins repeat their last delta
+  in the error tail; found 2026-12-03 by the prod session, relayed):**
+  - Where: `BaiChuan`, `LocalLLM`, `Mistral` and `GoogleChat` sync `chat_streamly` in `rag/llm/chat_model.py`. This is
+    the same defect as RC-369's C6, on paths that no caller reaches (prod reach check).
+  - Production status: open, candidate, unreached. Lab: class C. Trigger: a caller of a sync `chat_streamly` twin
+    appears, or the next re-vendor of `chat_model.py`.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
   found 2026-11-30 by the RC-352 acceptance):**
   - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`

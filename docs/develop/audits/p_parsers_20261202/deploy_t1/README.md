@@ -43,6 +43,14 @@ Unit: T1, the image-model slot in canonical parse mode. It lifts `figure_descrip
   - **Not observed** as of about 22:15Z. The 31 `artifact_enrichment` rows at progress -1 were last updated on
     2026-11-18, and 32 rows sit at 1. Whether the re-run waits for a trigger, such as a document event or the
     sweep, was not checked.
+  - **Settled 2026-12-03: no re-run was due.**
+    - The re-arm is automatic. The fork sweep runs at ingestor startup and then every 30 s
+      (`internal/ingestion/service/fork_document.go:343-361`). It re-queues a row at progress -1 only when the
+      row's verdict cause is `failed` or `refused` and the row has not yet tried the new code identity (`rules:3`)
+      (`rearmedByCode`, `internal/ingestion/forkrun/enrichment.go:591-598`, `:729-740`).
+    - All 31 rows have cause `lane` (message `lane: capped …, cap 0`) and no `code` (read-only SELECT on the lab
+      `task` table, 2026-12-03).
+    - A lane-capped row is outside the rules-version re-arm, so this expectation was wrong.
 
 ## After the deploy, on the deployed tree (`dfcc35d0d`; same `internal/` and `vision_sidecar/` as the merge)
 - **U8 oracle:** done, see `../oracle_t1/`. O1-O3 are EQUAL with the fork, and O4 fails in 70 s with no hang.
@@ -68,6 +76,19 @@ Unit: T1, the image-model slot in canonical parse mode. It lifts `figure_descrip
     (`oracle_t1/fitness/o1-escaped-delimiter-compare.json`), made right after its login. That dataset is
     deleted, so it cannot be reproduced from the log. A 500 without a handler error is itself an observability gap.
     Next step: replay `chunks` on a fresh throwaway document.
+    - **Attributed 2026-12-03 (replay):** the 500 is the known refusal of chunk listing on fork-profile datasets.
+      - Setup: a fresh throwaway fork-profile dataset under the oracle user, holding the T1 figure PDF parsed to
+        COMPLETED with 3 chunks.
+      - Result: `GET …/documents/<doc>/chunks?page_size=100` returned HTTP 500 on all 3 calls, with body
+        `{"code":500,"message":"search failed: qdrant contract operation unsupported: retrieval search (fork datasets
+        are retrieved through POST /api/v1/retrieval)"}`. That is the 156-byte shape of the original.
+      - This is the gap already recorded as REFUSED in readiness `status_A4.md` row 2d-5 (chunk add, update and list
+        on fork-profile datasets). It is not a T1 regression and not a production defect, so there is no new
+        register entry.
+      - What remains is that `ListChunks` (`internal/handler/chunk.go:160-166`) maps the refusal and a deleted
+        document ("document not found", reproduced on the deleted o1 document) to HTTP 500 instead of a typed
+        4xx. That rides with 2d-5.
+      - Cleanup: the dataset was deleted and the image instances were torn down; the oracle user has 0 datasets.
 
 ## Not verified
 - MinIO object bytes (the crops): the lab MinIO credential read was refused.
