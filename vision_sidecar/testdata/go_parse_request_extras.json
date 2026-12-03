@@ -1,0 +1,249 @@
+[
+ {
+  "name": "keywords, the tenant's id",
+  "request": {
+   "schema": "fork-canonical.v2",
+   "request_id": "canonical-1b07c4a052ab18220907feaf5844238a",
+   "scope": {
+    "tenant_id": "trial-tenant",
+    "kb_id": "trial-kb",
+    "doc_id": "docling_outline",
+    "generation": "log-1"
+   },
+   "profile": "fork-python-v1",
+   "source": {
+    "name": "outline-fixture.pdf",
+    "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",
+    "bytes_b64": "JVBERi1maXh0dXJl"
+   },
+   "task": {
+    "asr_id": "",
+    "doc_id": "docling_outline",
+    "embd_id": "embd",
+    "from_page": 0,
+    "generation": "log-1",
+    "id": "1b07c4a052ab18220907feaf5844238a",
+    "img2txt_id": "",
+    "kb_id": "trial-kb",
+    "kb_parser_config": {
+     "auto_keywords": 3,
+     "layout_recognize": "DeepDOC"
+    },
+    "language": "English",
+    "llm_id": "chat-model@default@OpenAI-API-Compatible",
+    "location": "",
+    "name": "outline-fixture.pdf",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_keywords": 3,
+     "layout_recognize": "DeepDOC"
+    },
+    "parser_id": "naive",
+    "size": 12,
+    "tenant_embd_id": "",
+    "tenant_id": "trial-tenant",
+    "tenant_llm_id": "",
+    "to_page": 12,
+    "type": "pdf"
+   },
+   "image_model_config": null,
+   "image_model_unresolvable": false,
+   "chat_model_config": {
+    "ref": "chat-model@default@OpenAI-API-Compatible",
+    "llm_factory": "OpenAI-API-Compatible",
+    "llm_name": "chat-model",
+    "model_type": "chat",
+    "api_base": "http://chat-stub:8080",
+    "max_tokens": 16384,
+    "runtime_model_name": "chat-model",
+    "mode": "stub"
+   }
+  }
+ },
+ {
+  "name": "questions, a document-level id",
+  "request": {
+   "schema": "fork-canonical.v2",
+   "request_id": "canonical-1b07c4a052ab18220907feaf5844238a",
+   "scope": {
+    "tenant_id": "trial-tenant",
+    "kb_id": "trial-kb",
+    "doc_id": "docling_outline",
+    "generation": "log-1"
+   },
+   "profile": "fork-python-v1",
+   "source": {
+    "name": "outline-fixture.pdf",
+    "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",
+    "bytes_b64": "JVBERi1maXh0dXJl"
+   },
+   "task": {
+    "asr_id": "",
+    "doc_id": "docling_outline",
+    "embd_id": "embd",
+    "from_page": 0,
+    "generation": "log-1",
+    "id": "1b07c4a052ab18220907feaf5844238a",
+    "img2txt_id": "",
+    "kb_id": "trial-kb",
+    "kb_parser_config": {
+     "auto_questions": 2,
+     "layout_recognize": "DeepDOC",
+     "llm_id": "doc-chat@default@VLLM"
+    },
+    "language": "English",
+    "llm_id": "chat-model@default@OpenAI-API-Compatible",
+    "location": "",
+    "name": "outline-fixture.pdf",
+    "pagerank": 0,
+    "parser_config": {
+     "auto_questions": 2,
+     "layout_recognize": "DeepDOC",
+     "llm_id": "doc-chat@default@VLLM"
+    },
+    "parser_id": "naive",
+    "size": 12,
+    "tenant_embd_id": "",
+    "tenant_id": "trial-tenant",
+    "tenant_llm_id": "",
+    "to_page": 12,
+    "type": "pdf"
+   },
+   "image_model_config": null,
+   "image_model_unresolvable": false,
+   "chat_model_config": {
+    "ref": "doc-chat@default@VLLM",
+    "llm_factory": "OpenAI-API-Compatible",
+    "llm_name": "chat-model",
+    "model_type": "chat",
+    "api_base": "http://chat-stub:8080",
+    "max_tokens": 16384,
+    "runtime_model_name": "chat-model",
+    "mode": "stub"
+   }
+  }
+ },
+ {
+  "name": "metadata only",
+  "request": {
+   "schema": "fork-canonical.v2",
+   "request_id": "canonical-1b07c4a052ab18220907feaf5844238a",
+   "scope": {
+    "tenant_id": "trial-tenant",
+    "kb_id": "trial-kb",
+    "doc_id": "docling_outline",
+    "generation": "log-1"
+   },
+   "profile": "fork-python-v1",
+   "source": {
+    "name": "outline-fixture.pdf",
+    "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",
+    "bytes_b64": "JVBERi1maXh0dXJl"
+   },
+   "task": {
+    "asr_id": "",
+    "doc_id": "docling_outline",
+    "embd_id": "embd",
+    "from_page": 0,
+    "generation": "log-1",
+    "id": "1b07c4a052ab18220907feaf5844238a",
+    "img2txt_id": "",
+    "kb_id": "trial-kb",
+    "kb_parser_config": {
+     "enable_metadata": true,
+     "layout_recognize": "DeepDOC",
+     "metadata": [
+      {
+       "description": "the author",
+       "key": "author"
+      }
+     ]
+    },
+    "language": "English",
+    "llm_id": "chat-model@default@OpenAI-API-Compatible",
+    "location": "",
+    "name": "outline-fixture.pdf",
+    "pagerank": 0,
+    "parser_config": {
+     "enable_metadata": true,
+     "layout_recognize": "DeepDOC",
+     "metadata": [
+      {
+       "description": "the author",
+       "key": "author"
+      }
+     ]
+    },
+    "parser_id": "naive",
+    "size": 12,
+    "tenant_embd_id": "",
+    "tenant_id": "trial-tenant",
+    "tenant_llm_id": "",
+    "to_page": 12,
+    "type": "pdf"
+   },
+   "image_model_config": null,
+   "image_model_unresolvable": false,
+   "chat_model_config": {
+    "ref": "chat-model@default@OpenAI-API-Compatible",
+    "llm_factory": "OpenAI-API-Compatible",
+    "llm_name": "chat-model",
+    "model_type": "chat",
+    "api_base": "http://chat-stub:8080",
+    "max_tokens": 16384,
+    "runtime_model_name": "chat-model",
+    "mode": "stub"
+   }
+  }
+ },
+ {
+  "name": "no extras",
+  "request": {
+   "schema": "fork-canonical.v2",
+   "request_id": "canonical-1b07c4a052ab18220907feaf5844238a",
+   "scope": {
+    "tenant_id": "trial-tenant",
+    "kb_id": "trial-kb",
+    "doc_id": "docling_outline",
+    "generation": "log-1"
+   },
+   "profile": "fork-python-v1",
+   "source": {
+    "name": "outline-fixture.pdf",
+    "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",
+    "bytes_b64": "JVBERi1maXh0dXJl"
+   },
+   "task": {
+    "asr_id": "",
+    "doc_id": "docling_outline",
+    "embd_id": "embd",
+    "from_page": 0,
+    "generation": "log-1",
+    "id": "1b07c4a052ab18220907feaf5844238a",
+    "img2txt_id": "",
+    "kb_id": "trial-kb",
+    "kb_parser_config": {
+     "layout_recognize": "DeepDOC"
+    },
+    "language": "English",
+    "llm_id": "chat-model@default@OpenAI-API-Compatible",
+    "location": "",
+    "name": "outline-fixture.pdf",
+    "pagerank": 0,
+    "parser_config": {
+     "layout_recognize": "DeepDOC"
+    },
+    "parser_id": "naive",
+    "size": 12,
+    "tenant_embd_id": "",
+    "tenant_id": "trial-tenant",
+    "tenant_llm_id": "",
+    "to_page": 12,
+    "type": "pdf"
+   },
+   "image_model_config": null,
+   "image_model_unresolvable": false,
+   "chat_model_config": null
+  }
+ }
+]

@@ -315,7 +315,7 @@ func TestFigureRebuiltRequestCarriesTheSlot(t *testing.T) {
 			runner.Sidecar = sidecar
 			scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: "log-1"}
 			if _, _, err := runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef",
-				twoRanges().Ranges[0], map[string]any{}, map[string]any{}, slot); err != nil {
+				twoRanges().Ranges[0], map[string]any{}, map[string]any{}, slot, nil); err != nil {
 				t.Fatal(err)
 			}
 			var built, rebuilt slotWire

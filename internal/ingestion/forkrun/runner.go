@@ -155,8 +155,10 @@ type Models interface {
 	EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error)
 	// VisionConfig resolves a vision_retrieval_id (model@instance@provider).
 	VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error)
-	// ChatConfig resolves the tenant's llm_id the way the fork's TOC build does,
-	// without a credential and with the resolved (cloud) endpoint.
+	// ChatConfig resolves a chat model reference (the tenant's llm_id for a TOC,
+	// the document's effective id for the LLM extras) as the fork's
+	// resolve_model_config(tenant, CHAT, ref) does, without a credential and with
+	// the resolved (cloud) endpoint.
 	ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error)
 	// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model (a
 	// tenant_model id with the image2text capability, the fork's
@@ -374,7 +376,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		}
 		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
 			tenantImageDefault(in.Defaults), modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC,
-				figures: plan.FigureDescription}); err != nil {
+				figures: plan.FigureDescription, extras: plan.LLMExtras, chatLLMID: plan.ChatLLMID}); err != nil {
 			return nil, err
 		}
 		// The image key is a run-only check, as the chat key's: the API never
@@ -438,7 +440,8 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
 	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
-		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot())
+		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot(),
+			models.extrasChat)
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
 	// order under ctx, and so do the Steps, the ledger, the counts and the metadata writes.
@@ -543,7 +546,8 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
-	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot) (*visioncanonical.Result, []MetadataWrite, error) {
+	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot,
+	chat *visioncanonical.ChatModelConfig) (*visioncanonical.Result, []MetadataWrite, error) {
 	requestID := "canonical-" + taskID
 	build := func(src visioncanonical.Source) ([]byte, error) {
 		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
@@ -552,7 +556,7 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 		}
 		return json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
 			Profile: visioncanonical.Profile, Source: src, Task: taskJSON, ImageModelConfig: image.config,
-			ImageModelUnresolvable: image.unresolvable})
+			ImageModelUnresolvable: image.unresolvable, ChatModelConfig: chat})
 	}
 	var src visioncanonical.Source
 	if tryOnceOf(ctx) {
@@ -641,14 +645,14 @@ func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string)
 			}
 		}
 	}
-	if plan.TOC {
-		if r.LLMCache == nil {
-			return errors.New("fork profile: a TOC document needs the LLM cache")
-		}
-		if r.ChatMode == visioncanonical.ChatModeCloud {
-			if err := r.requireChatKey(); err != nil {
-				return err
-			}
+	if plan.TOC && r.LLMCache == nil {
+		return errors.New("fork profile: a TOC document needs the LLM cache")
+	}
+	// The LLM extras use no cache in parse mode (P-PARSERS T2 D6); in cloud mode
+	// they need the chat key as the TOC does.
+	if (plan.TOC || plan.LLMExtras) && r.ChatMode == visioncanonical.ChatModeCloud {
+		if err := r.requireChatKey(); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -656,12 +660,17 @@ func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string)
 
 // modelNeeds is what a verdict (the plan's, or the admission worker's) asks of
 // the models: the vision model named by the vision settings, the tenant's chat
-// model for a TOC, the tenant's image default for figure description.
+// model for a TOC, the tenant's image default for figure description, and for
+// the LLM chunk extras (keywords, questions, metadata) the chat model of the
+// document's effective id (chatLLMID, the verdict's chat_llm_id: the
+// document's parser_config.llm_id, else the tenant's; P-PARSERS T2 D1).
 type modelNeeds struct {
-	vision   bool
-	settings *visioncanonical.VisionSettings
-	toc      bool
-	figures  bool
+	vision    bool
+	settings  *visioncanonical.VisionSettings
+	toc       bool
+	figures   bool
+	extras    bool
+	chatLLMID string
 }
 
 // imageDefault is the tenant's image default as the fork reads it for figure
@@ -684,6 +693,7 @@ func tenantImageDefault(defaults *entity.UserTenant) imageDefault {
 type admittedModels struct {
 	vision            *visionRun
 	chat              *visioncanonical.ChatModelConfig
+	extrasChat        *visioncanonical.ChatModelConfig
 	image             *visioncanonical.ChatModelConfig
 	imageUnresolvable string
 	embedding         visioncanonical.IndexModelConfig
@@ -712,7 +722,8 @@ func figureReport(m admittedModels) string {
 // (after its plan, when it has ranges) and for a re-parse request (after the
 // admission worker's verdict, AdmitDocuments): the vision model of the vision
 // settings, the tenant's chat model (llm_id) with the lab's chat endpoint for a
-// TOC, the tenant's image default with the same endpoint rule for figure
+// TOC, the chat model of the document's effective id with the same endpoint
+// rule for the LLM chunk extras, the tenant's image default with it for figure
 // description, and the dataset's embedding model. A failure is the document's:
 // nothing is purged or written before it. An image default the fork raises on
 // is no failure: the document parses without descriptions, as in the fork.
@@ -748,6 +759,24 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 			return out, err
 		}
 		out.chat = &model
+	}
+	if needs.extras {
+		// The extras resolve the document's effective id (P-PARSERS T2 D1), not the
+		// tenant's: an id the verdict could not carry was refused by name already.
+		model, err := models.ChatConfig(ctx, tenantID, needs.chatLLMID)
+		if err != nil {
+			return out, fmt.Errorf("fork profile: extras chat model: %w", err)
+		}
+		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
+			return out, fmt.Errorf("fork profile: extras chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
+		}
+		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+			return out, err
+		}
+		if err := slotCheck(model); err != nil {
+			return out, err
+		}
+		out.extrasChat = &model
 	}
 	if needs.figures {
 		// The verdict and this name come from the same tenant row; an empty name

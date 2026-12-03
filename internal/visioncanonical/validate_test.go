@@ -587,3 +587,19 @@ func TestRequestChatSlot(t *testing.T) {
 		}
 	}
 }
+
+// TestResultAdmitsTheExtrasChunkKeys pins P-PARSERS T2 W9 (the result
+// reader's half): a chunk carrying the extras' keys (important_kwd,
+// important_tks, question_kwd, question_tks) is admitted and kept as written;
+// the reader holds no payload key allow-list.
+func TestResultAdmitsTheExtrasChunkKeys(t *testing.T) {
+	extras := `"important_kwd":["kw-a","kw-b"],"important_tks":"kw a kw b","question_kwd":["Q-1?","Q-2?"],"question_tks":"q 1 q 2",`
+	data := bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(extras+`"content_with_weight"`), 1)
+	r, err := ValidateResult(data, testExpected(), testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(r.Chunks[0], []byte(extras)) {
+		t.Fatalf("chunk changed: %s", r.Chunks[0])
+	}
+}

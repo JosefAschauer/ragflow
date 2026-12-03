@@ -1349,11 +1349,11 @@ func TestALookaheadMissesInsteadOfReadingAReleasedSourceBack(t *testing.T) {
 	fake := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
 	runner := testRunner(fake, pipeStore(), &fakePurger{})
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: "log-1"}
-	_, _, err := runner.canonicalRange(withTryOnce(context.Background()), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{})
+	_, _, err := runner.canonicalRange(withTryOnce(context.Background()), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{}, nil)
 	if !errors.Is(err, errNoHeadroom) || len(reg.snapshot()) != 0 {
 		t.Fatalf("look-ahead: %v, store events %v; want a miss with no read back", err, reg.snapshot())
 	}
-	_, _, err = runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{})
+	_, _, err = runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef", twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{}, nil)
 	if err != nil || !reflect.DeepEqual(reg.snapshot(), []string{"source"}) {
 		t.Fatalf("head: %v, store events %v; want the source read back once", err, reg.snapshot())
 	}

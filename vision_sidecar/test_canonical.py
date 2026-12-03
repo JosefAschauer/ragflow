@@ -1228,6 +1228,22 @@ class ImageSlotTests(unittest.TestCase):
         self.assertEqual(states, {"resolved": (True, False, True), "unresolvable": (False, True, True),
                                   "none": (False, False, False)})
 
+    def test_go_extras_requests(self):
+        # P-PARSERS T2 S1: the four requests Go's canonicalRange built (internal/ingestion/forkrun/extras_test.go writes the
+        # file): read_request admits each, and the slot it yields is the stored one, for the task's effective id.
+        entries = json.loads((Path(__file__).resolve().parent / "testdata" / "go_parse_request_extras.json").read_bytes())
+        states = {}
+        for entry in entries:
+            request, _ = read(entry["request"])
+            slot, task = request["chat_model_config"], request["task"]
+            self.assertEqual(slot, entry["request"]["chat_model_config"])
+            states[entry["name"]] = (slot["ref"] if slot else None, c.chat_llm_id(task["parser_config"], task.get("llm_id")),
+                                     c.llm_extras(task["parser_config"], task["kb_parser_config"]).needs_chat)
+        self.assertEqual(states, {"keywords, the tenant's id": ("chat-model@default@OpenAI-API-Compatible",) * 2 + (True,),
+                                  "questions, a document-level id": ("doc-chat@default@VLLM",) * 2 + (True,),
+                                  "metadata only": ("chat-model@default@OpenAI-API-Compatible",) * 2 + (True,),
+                                  "no extras": (None, "chat-model@default@OpenAI-API-Compatible", False)})
+
     def test_the_flag_only_on_a_figure_document(self):
         # S13: the unresolvable flag on an EPUB and on a task without a default.
         self.refused(described(None, True, request=epub_fixture()), "figure_inputs")
