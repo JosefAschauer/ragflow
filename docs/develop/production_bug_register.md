@@ -51,7 +51,7 @@ relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSE
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
 T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
-r2). RC-103
+r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6230,6 +6230,24 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - **Operator decision 2026-12-03:** W3 is folded into RC-389 (relayed to the prod session).
     - **Lab:** class C unchanged. The lab follows the prod fix with a vendored `deepdoc` re-vendor. The T1 oracle
       fixture is the shared reproducer.
+  - **FIXED in prod source 2026-12-03 (relayed): prod commit `43ec98994`, invariant 295. Not live: the
+    `ragflow_test` restart waits for the operator's OK.** The same commit fixes W3 and RC-394, and RC-393's second
+    source.
+    - RC-389: the placeholder figure and equation boxes take `page_number = pn + 1`, in both the YOLOv10 and the
+      Ascend layout recognizer.
+    - W3: the selector and the writer use `page_index + 1`. The original boxes are restored at their own indices,
+      also when no re-OCR result passes the confidence floor.
+    - Evidence:
+      - 55 pins, each mutation-tested against its own line. Sol code review: APPROVE.
+      - Read-only probe in `ragflow_test`:
+        - C1: each chart gets its own caption, page and crop, and the page-2 chart is no longer lost.
+        - C2: both charts are kept.
+        - Rotated tables at `from_page` 0: before the fix, 22 original boxes stayed next to 40 re-OCR'd copies with
+          pages off by one. After it, no original stays and the copies carry the correct pages.
+    - Records (prod): `rc389_design_plan_20261203.md` and the audit entry "RC-389 + W3 + RC-394 …".
+    - Stored chunks are not repaired. A re-parse needs the operator's authorization.
+    - **Lab trigger FIRED:** re-vendor the fixed `deepdoc`, `rag/nlp` and `rag/app` files from `43ec98994` (vendor
+      manifest change, recreate). Do this before the Phase 8 re-describe. Then re-run the T1 oracle fixture.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
   step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
   relayed):**
@@ -6255,6 +6273,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       shifts the index.
     - Design record (prod): `docs/develop/audits/prodbug_round4_20261025/rc389_design_plan_20261203.md` (`e0bf0e824`;
       sol r1 REVISE applied, sol r2 running).
+  - **Second source FIXED in prod source 2026-12-03** (`43ec98994`, one context per media item; see RC-389). The first
+    source stays open. Lab: the second source rides with the RC-389 re-vendor.
 - **RC-394 (fork + lab vendored, pre-existing, Medium, candidate: figure context is taken from the wrong page when
   `from_page > 0`; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros, relayed):**
   - Where:
@@ -6274,6 +6294,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The scope is wider than the figure wrapper: `manual.py:249` converts to local pages, and `naive.py:1307`
       offsets only MinerU.
     - The design follows the enumeration.
+  - **FIXED in prod source 2026-12-03** (`43ec98994`, with RC-389; not live until the `ragflow_test` restart).
+    - The context page offset now comes from the parser object, through `context_section_page_offset(pdf_parser,
+      from_page)` with opt-in methods, never from `name`.
+    - manual passes a separate page view to the figure wrapper.
+    - Lab: rides with the RC-389 re-vendor.
   - **Prod enumeration done (relayed 2026-12-03).** Prod commit `665630c78`; record
     `audits/prodbug_round4_20261025/rc394_enumeration_20261203.md`, sol r1 applied.
     - DeepDOC sections are task-local and 1-based (`_line_tag`); media are global and 0-based (`cropout`,
@@ -6342,6 +6367,23 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate. It needs manual × Docling with a rejected PDF that falls back to MinerU. Prod
     has about one manual or paper document today, so reach is likely near 0 (not counted). It is not part of RC-389.
   - Lab: class C. Not in reach until the manual branch is lifted, together with a MinerU fallback. Trigger: that lift.
+- **RC-406 (fork + lab vendored, pre-existing, Low-Medium, candidate: a table rotated 90° is evaluated as 180°, so
+  its cells come out in reverse order; found 2026-12-03 by the prod RC-389 rotated-table probe, relayed):**
+  - Where: `deepdoc/parser/pdf_parser.py` `_evaluate_table_orientation`. Seen both at HEAD and at the RC-389 fix, on
+    one synthetic PDF only (probe `rc389_rot_probe.py`).
+  - Production status: open, candidate; reach unknown (`TABLE_AUTO_ROTATE` defaults to true).
+  - Lab: class C, at parity (the vendored DeepDOC path runs it). Trigger: a real rotated table is checked, or the
+    table-rotation code is touched.
+- **RC-407 (fork, pre-existing, Low, test infrastructure, candidate: unit tests leak module mocks; found 2026-12-03
+  by the prod RC-389 unit, relayed):**
+  - `test/unit_test/deepdoc/parser/test_html_parser.py:51-58` leaves MagicMock modules (`rag`, `rag.nlp`,
+    `deepdoc.vision`) in `sys.modules`. When that file is collected first, 9 tests in `test_mineru_parser.py` and
+    the new RC-389 pins error.
+  - Separately, running `test_mineru_parser.py` and `test_naive_dispatch.py` together fails 1 test, because
+    `_StubPdfParser` has no `extract_positions`. Reproduced at HEAD.
+  - Production status: open, candidate; tests only, no runtime effect. Lab: class D, closed for the lab. Both files are vendored
+    (`vision_sidecar/vendor/test/unit_test/deepdoc/parser/`), but no lab suite runs them: the lab sidecar suite is
+    `vision_sidecar/test_*.py`, one module per process. Trigger: the prod test suite is next run as one collection.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
