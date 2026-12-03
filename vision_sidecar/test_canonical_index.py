@@ -611,5 +611,25 @@ class GatewayCheckpointReadTests(unittest.TestCase):
             self.gateway.chunk_ids("task")
 
 
+class ModelEndpointGoldenTests(unittest.TestCase):
+    """P-PARSERS T2 U10 (pins EP2, EP7): the endpoint goldens Go's ModelEndpoint is pinned against are what
+    _model_endpoint and urlsplit answer on this interpreter now. Lab runtime only (the host's Python differs)."""
+
+    def regenerate(self, which):
+        here = Path(__file__).resolve().parent
+        process = subprocess.run([sys.executable, "-B", str(here / "harness" / "gen_model_endpoint.py"), which],
+                                 capture_output=True, timeout=600)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        return json.loads(process.stdout)
+
+    def test_endpoint_cases_are_current(self):
+        stored = json.loads((Path(__file__).resolve().parent / "testdata" / "model_endpoint_cases.json").read_bytes())
+        self.assertEqual(self.regenerate("cases"), stored)
+
+    def test_nfkc_code_points_are_current(self):
+        stored = json.loads((Path(__file__).resolve().parent / "testdata" / "model_endpoint_nfkc.json").read_bytes())
+        self.assertEqual(self.regenerate("nfkc"), stored)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -818,3 +818,43 @@ func TestABStubBaseHasNoIdentifierBound(t *testing.T) {
 		}
 	}
 }
+
+// TestABSlotRule pins the abstain lane's share of P-PARSERS T2 U10 (pins EP4,
+// EP5) in cloud mode, where the resolved base is checked: a profile or runtime
+// name over 512 characters fails the model step before any request is built;
+// a base the sidecar's endpoint rule refuses (a bracket in the userinfo) fails
+// it too; a base with an embedded tab is the same endpoint as without it, and a
+// base over the ingestion readers' 255-byte bound is admitted (the abstain
+// reader has no identifier bound).
+func TestABSlotRule(t *testing.T) {
+	long := func(n int) *string { s := strings.Repeat("é", n); return &s }
+	for name, c := range map[string]struct {
+		edit func(*visioncanonical.ChatModelConfig)
+		ok   bool
+	}{
+		"profile 512":      {func(m *visioncanonical.ChatModelConfig) { m.Profile = long(512) }, true},
+		"profile 513":      {func(m *visioncanonical.ChatModelConfig) { m.Profile = long(513) }, false},
+		"runtime name 512": {func(m *visioncanonical.ChatModelConfig) { m.RuntimeModelName = long(512) }, true},
+		"runtime name 513": {func(m *visioncanonical.ChatModelConfig) { m.RuntimeModelName = long(513) }, false},
+		"bracket base":     {func(m *visioncanonical.ChatModelConfig) { m.APIBase = "https://a[@api.example.com:443/v1" }, false},
+		"tab in base":      {func(m *visioncanonical.ChatModelConfig) { m.APIBase = "https://api.exa\tmple.com/v1" }, true},
+		"long base": {func(m *visioncanonical.ChatModelConfig) {
+			m.APIBase = "https://api.example.com/" + strings.Repeat("v", 300)
+		}, true},
+	} {
+		h := newHarness(t)
+		h.c.ChatMode, h.c.Endpoints = "cloud", []string{"api.example.com:443"}
+		c.edit(&h.models.slot)
+		h.writeS4(t, labelledS4(labelled(`"k1"`, `"merge"`)))
+		code := h.c.AB(context.Background(), "kb1", "m", "English")
+		if c.ok {
+			if code != 0 || len(h.sidecar.abs) != 1 {
+				t.Errorf("%s: exit %d: %s", name, code, h.stderr.String())
+			}
+			continue
+		}
+		if code != 1 || !strings.HasPrefix(h.stderr.String(), "fork-abstain: model: ") || len(h.sidecar.abs) != 0 {
+			t.Errorf("%s: exit %d %q; want the model step's refusal, no spawn", name, code, h.stderr.String())
+		}
+	}
+}

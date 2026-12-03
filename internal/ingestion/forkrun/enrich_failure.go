@@ -140,8 +140,11 @@ var goCodes = map[string]bool{CodeNoSidecar: true, CodeNoForkProfile: true, Code
 // files it hashes. 2: model-resolution store reads wait instead of failing
 // (code review r1 F2). 3: the lane model's api_base must pass the sidecar's
 // endpoint rule and the readers' identifier bound at setup (CodeModel), not
-// at the request check (P-PARSERS T1 review F1/N1).
-const enrichmentRulesVersion = 3
+// at the request check (P-PARSERS T1 review F1/N1). 4: the endpoint rule is
+// urlsplit's full netloc check (brackets, NFKC, the port's digit limit) and the
+// setup bounds the lane model's profile and runtime_model_name (CodeModel;
+// P-PARSERS T2 U10).
+const enrichmentRulesVersion = 4
 
 // Code families (design §7.1): which identity re-arms a failed code.
 const (

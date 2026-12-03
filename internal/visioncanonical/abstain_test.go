@@ -281,3 +281,24 @@ func TestCallAbstainRefusesBeforeTheProcess(t *testing.T) {
 		t.Fatalf("relative executable: %v, want ErrConfig", err)
 	}
 }
+
+// TestAbstainModelEndpointIsTheSharedRule pins P-PARSERS T2 pin EP5 on the
+// abstain reader: AbstainModelEndpoint is ModelEndpoint(base, http, https)
+// formatted as host:port, so a bracket in the userinfo is refused and an
+// embedded tab is removed (net/url.Parse refused it), giving the same
+// host:port as without it.
+func TestAbstainModelEndpointIsTheSharedRule(t *testing.T) {
+	for base, want := range map[string]string{
+		"http://chat-stub:8080/v1":     "chat-stub:8080",
+		"http://chat-\tstub:8080/v1":   "chat-stub:8080",
+		"https://API.Example.com/v1":   "api.example.com:443",
+		"http://a[@chat-stub:8080/v1":  "",
+		"http://[v1.foo]:8080/v1":      "v1.foo:8080",
+		"http://u／x@chat-stub:8080/v1": "",
+	} {
+		got, ok := AbstainModelEndpoint(ChatModelConfig{APIBase: base})
+		if ok != (want != "") || got != want {
+			t.Errorf("AbstainModelEndpoint(%q) = %q %v, want %q", base, got, ok, want)
+		}
+	}
+}

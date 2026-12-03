@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"ragflow/internal/forkquery/worker"
@@ -30,9 +29,6 @@ const (
 // abstainIdentifier is the sidecar's identifier() (canonical.py): the request
 // id, the scope ids, the parse generation and the object keys.
 var abstainIdentifier = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
-
-// abstainHost is the host the sidecar's _model_endpoint admits.
-var abstainHost = regexp.MustCompile(`^[A-Za-z0-9.-]{1,253}$`)
 
 // AbstainExportScope is an export call's scope: one DONE document.
 type AbstainExportScope struct {
@@ -133,31 +129,13 @@ func CallAbstain(ctx context.Context, command Command, request AbstainRequest, l
 }
 
 // AbstainModelEndpoint is the slot's host:port as the sidecar's
-// _model_endpoint(config, ("http", "https")) derives it: an http or https
-// api_base with a plain host name, lowercased as urlsplit's hostname is; the
-// URL's port as an int (`08080` is 8080), else, when absent or 0
-// (`port or default`), 443 for https and 80 for http. The A/B's endpoint guard
-// compares it with fork_sidecar.abstain.endpoints (pin A1, AB-1b).
+// _model_endpoint(config, ("http", "https")) derives it: the shared endpoint
+// rule (ModelEndpoint), formatted. The A/B's endpoint guard compares it with
+// fork_sidecar.abstain.endpoints (pin A1, AB-1b).
 func AbstainModelEndpoint(m ChatModelConfig) (string, bool) {
-	u, err := url.Parse(m.APIBase)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	host, port, ok := ModelEndpoint(m.APIBase, "http", "https")
+	if !ok {
 		return "", false
-	}
-	host := strings.ToLower(u.Hostname())
-	if !abstainHost.MatchString(host) {
-		return "", false
-	}
-	port := 0
-	if text := u.Port(); text != "" {
-		if port, err = strconv.Atoi(text); err != nil || port < 0 || port > 65535 {
-			return "", false
-		}
-	}
-	if port == 0 {
-		port = 80
-		if u.Scheme == "https" {
-			port = 443
-		}
 	}
 	return host + ":" + strconv.Itoa(port), true
 }

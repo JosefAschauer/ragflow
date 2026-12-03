@@ -408,25 +408,49 @@ func TestGoParseRequestImageGolden(t *testing.T) {
 }
 
 // endpointCases are the api_base shapes of review F1 and its fix review (N1,
-// N2). endpoint is the sidecar's _model_endpoint(config, ("http", "https"))
-// verdict (ChatEndpoint, every lane); slot adds the Go readers' identifier
-// bound (chat, image and enrichment lanes): over 255 bytes or padded is refused
-// there although the sidecar's urlsplit would take it.
+// N2), and the slot shapes of P-PARSERS T2 U10 (pins W4, EP4). endpoint is the
+// sidecar's _model_endpoint(config, ("http", "https")) verdict (ChatEndpoint,
+// every lane); slot adds the Go readers' bounds (slotCheck: chat, image, extras
+// and enrichment lanes): a base over 255 bytes or padded is refused there
+// although the sidecar's urlsplit would take it, and a profile or runtime name
+// over 512 characters (counted as characters: the names are multibyte here) is
+// refused by every reader. profile and runtime are the names' lengths in
+// characters, 0 for the default.
 var endpointCases = map[string]struct {
-	base           string
-	endpoint, slot bool
+	base             string
+	endpoint, slot   bool
+	profile, runtime int
 }{
-	"valid host":        {"https://openrouter.ai/api/v1", true, true},
-	"valid host port":   {"http://llm.local:11434/v1", true, true},
-	"port 0":            {"http://llm.local:0/v1", true, true},
-	"empty port":        {"http://llm.local:/v1", true, true},
-	"kelvin sign host":  {"http://\u212Aey.com/", true, true},
-	"underscore host":   {"https://my_model.example/v1", false, false},
-	"ipv6 literal":      {"http://[::1]:8000/v1", false, false},
-	"port out of range": {"http://llm.local:70000/v1", false, false},
-	"over-length":       {"https://api.example/" + strings.Repeat("a", 250), true, false},
-	"padded":            {" https://openrouter.ai/api/v1", true, false},
-	"trailing space":    {"https://openrouter.ai/api/v1 ", true, false},
+	"valid host":          {"https://openrouter.ai/api/v1", true, true, 0, 0},
+	"valid host port":     {"http://llm.local:11434/v1", true, true, 0, 0},
+	"port 0":              {"http://llm.local:0/v1", true, true, 0, 0},
+	"empty port":          {"http://llm.local:/v1", true, true, 0, 0},
+	"kelvin sign host":    {"http://\u212Aey.com/", true, true, 0, 0},
+	"underscore host":     {"https://my_model.example/v1", false, false, 0, 0},
+	"ipv6 literal":        {"http://[::1]:8000/v1", false, false, 0, 0},
+	"port out of range":   {"http://llm.local:70000/v1", false, false, 0, 0},
+	"over-length":         {"https://api.example/" + strings.Repeat("a", 250), true, false, 0, 0},
+	"padded":              {" https://openrouter.ai/api/v1", true, false, 0, 0},
+	"trailing space":      {"https://openrouter.ai/api/v1 ", true, false, 0, 0},
+	"bracket in userinfo": {"http://a[@h:80/v1", false, false, 0, 0},
+	"ipvfuture host":      {"http://[v1.foo]:80/v1", true, true, 0, 0},
+	"profile 512":         {"https://openrouter.ai/api/v1", true, true, 512, 0},
+	"profile 513":         {"https://openrouter.ai/api/v1", true, false, 513, 0},
+	"runtime name 512":    {"https://openrouter.ai/api/v1", true, true, 0, 512},
+	"runtime name 513":    {"https://openrouter.ai/api/v1", true, false, 0, 513},
+}
+
+// slotNames sets a case's profile and runtime name on config (multibyte
+// characters, so a byte count would differ).
+func slotNames(config *visioncanonical.ChatModelConfig, profile, runtime int) {
+	if profile > 0 {
+		p := strings.Repeat("\u00e9", profile)
+		config.Profile = &p
+	}
+	if runtime > 0 {
+		r := strings.Repeat("\u00e9", runtime)
+		config.RuntimeModelName = &r
+	}
 }
 
 // TestModelEndpointRule pins ChatEndpoint to the sidecar's endpoint rule in
@@ -444,8 +468,10 @@ func TestModelEndpointRule(t *testing.T) {
 			}
 		}
 		if c.endpoint {
-			if err := slotBase(c.base); (err == nil) != c.slot {
-				t.Errorf("slotBase %s: err = %v, want ok %v", name, err, c.slot)
+			config := visioncanonical.ChatModelConfig{Ref: "r", APIBase: c.base}
+			slotNames(&config, c.profile, c.runtime)
+			if err := slotCheck(config); (err == nil) != c.slot {
+				t.Errorf("slotCheck %s: err = %v, want ok %v", name, err, c.slot)
 			}
 		}
 	}
@@ -462,6 +488,7 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 				plan := twoRanges()
 				runtime := "m"
 				config := visioncanonical.ChatModelConfig{LLMFactory: "OpenRouter", LLMName: "m", APIBase: c.base, MaxTokens: 8192, RuntimeModelName: &runtime}
+				slotNames(&config, c.profile, c.runtime)
 				models := &fakeModels{}
 				if lane == "image" {
 					plan.FigureDescription = true

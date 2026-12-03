@@ -12,6 +12,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/visioncanonical"
 )
 
 // TestPrepareEnrichTypesModelFailures pins code review r1 F2: a failed store
@@ -275,6 +276,33 @@ func TestEnrichmentRearmSurvivesAWaitingEnd(t *testing.T) {
 			}
 			if _, _, got, err := rows.Claim(context.Background(), "row", BaseEnrichmentKeys().Declared(), "old"); err != nil || got != EnrichmentForeign {
 				t.Fatalf("the other build's claim: %q, %v; want foreign", got, err)
+			}
+		})
+	}
+}
+
+// TestPrepareEnrichAppliesTheSlotCheck pins the enrichment lane's share of
+// P-PARSERS T2 U10 (pin EP4): in cloud mode a lane model whose base the
+// sidecar's endpoint rule refuses, whose base fails the readers' identifier
+// bound, or whose profile or runtime name is over 512 characters fails setup
+// with CodeModel, before any call; every case the readers admit passes the
+// model step.
+func TestPrepareEnrichAppliesTheSlotCheck(t *testing.T) {
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, docConfig: &entity.ForkDocumentConfig{}}
+	lane := EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789", VLMModel: "62812a38b00c11f1b27127838a5dd4f4"}
+	for name, c := range endpointCases {
+		t.Run(name, func(t *testing.T) {
+			r, models := enrichRunner(t, &enrichSidecar{call: doneCall("7.vlm1.0123456789")}, store)
+			r.ChatMode, r.ChatKeyFile = visioncanonical.ChatModeCloud, keyFile(t, "k\n", true)
+			config := visioncanonical.ChatModelConfig{Ref: lane.VLMModel, LLMFactory: "OpenRouter", LLMName: "vlm-model",
+				ModelType: visioncanonical.VLMModelType, APIBase: c.base, MaxTokens: 8192}
+			slotNames(&config, c.profile, c.runtime)
+			models.vlm = &config
+			_, err := r.PrepareEnrich(context.Background(), enrichInput(lane))
+			refused := err != nil && fmt.Sprint(classifiedOf(ClassifyEnrichment(ClassifyInput{SetupErr: err, Keys: BaseEnrichmentKeys()}))) ==
+				fmt.Sprint(failedWith(EnrichmentFailed, CodeModel))
+			if refused != !(c.endpoint && c.slot) {
+				t.Fatalf("err = %v; want a CodeModel setup failure %v", err, !(c.endpoint && c.slot))
 			}
 		})
 	}

@@ -299,6 +299,7 @@ type fakeModels struct {
 	embeddingErr error
 	embedAsked   int
 	vlmErr       error
+	vlm          *visioncanonical.ChatModelConfig
 	vlmAsked     []string
 	imageErr     error
 	image        *visioncanonical.ChatModelConfig
@@ -328,6 +329,9 @@ func (m *fakeModels) Image2TextConfig(_ context.Context, tenantID, id string) (v
 	m.vlmAsked = append(m.vlmAsked, tenantID+"|"+id)
 	if m.vlmErr != nil {
 		return visioncanonical.ChatModelConfig{}, m.vlmErr
+	}
+	if m.vlm != nil {
+		return *m.vlm, nil
 	}
 	return visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenRouter", LLMName: "vlm-model", ModelType: visioncanonical.VLMModelType,
 		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil

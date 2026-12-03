@@ -747,7 +747,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 			return out, err
 		}
-		if err := slotBase(model.APIBase); err != nil {
+		if err := slotCheck(model); err != nil {
 			return out, err
 		}
 		out.chat = &model
@@ -770,7 +770,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 			if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 				return out, err
 			}
-			if err := slotBase(model.APIBase); err != nil {
+			if err := slotCheck(model); err != nil {
 				return out, err
 			}
 			out.image = &model
