@@ -148,7 +148,7 @@ def read_request(stream):
         raise BoundaryError("invalid_json") from error
     finite_tree(request)
     fields(request, ("schema", "request_id", "scope", "profile", "source", "task", "image_model_config",
-                     "image_model_unresolvable"))
+                     "image_model_unresolvable", "chat_model_config"))
     if request["schema"] != SCHEMA or request["profile"] != PROFILE:
         raise BoundaryError("schema_profile")
     identifier(request["request_id"])
@@ -187,10 +187,11 @@ def read_request(stream):
     # branch never reads the layout.
     if not epub and config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
-    if any(llm_extras(config, task["kb_parser_config"])):
-        raise BoundaryError("unsupported_model_capability")
-    # The tenant's image model for figure description: Go's decision, checked against the task (figure_inputs).
-    from canonical_index import read_image_slot
+    # The chat model of the LLM extras: Go's model of the effective id, checked against the task (extras_inputs);
+    # tag sets stay refused (unsupported_model_capability). The tenant's image model for figure description: Go's
+    # decision, checked against the task (figure_inputs).
+    from canonical_index import read_chat_slot, read_image_slot
+    read_chat_slot(request)
     read_image_slot(request)
     return request, binary
 
@@ -626,12 +627,12 @@ def main():
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))
-            # Parse mode's one endpoint: the image model's, only when the slot carries a config.
+            # Parse mode's endpoints: the image model's and the chat model's, each only when its slot carries a config.
             from canonical_bootstrap import allow_endpoint
-            from canonical_index import image_endpoint
-            endpoint = image_endpoint(request)
-            if endpoint is not None:
-                allow_endpoint(*endpoint)
+            from canonical_index import chat_endpoint, image_endpoint
+            for endpoint in (image_endpoint(request), chat_endpoint(request)):
+                if endpoint is not None:
+                    allow_endpoint(*endpoint)
             result = asyncio.run(compute(request, binary))
         with os.fdopen(output_fd, "wb", closefd=False) as stream:
             result_started = True

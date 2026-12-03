@@ -100,6 +100,14 @@ def _read_chat_config(request):
         raise BoundaryError("toc_inputs")
     if chat is None:
         return
+    check_chat_config(chat, task.get("llm_id"))
+
+
+def check_chat_config(chat, ref):
+    """A chat slot's fields (exactly the credential-free fields, of the chat type and a known mode), its agreement
+    with the model the caller's task resolves (`ref`: the index request's task llm_id, the parse request's effective
+    id) and its endpoint; cloud mode needs its key. Shared by the index request's TOC slot and the parse request's
+    extras slot (P-PARSERS T2 U2)."""
     if not isinstance(chat, dict):
         raise BoundaryError("chat_model_config")
     for named, code in CHAT_MODEL_REFUSED:
@@ -111,10 +119,9 @@ def _read_chat_config(request):
         raise BoundaryError("chat_model_type")
     if chat["mode"] not in CHAT_MODES:
         raise BoundaryError("chat_model_mode")
-    ref = chat["ref"]
-    if not isinstance(ref, str) or not ref or len(ref) > 512:
+    if not isinstance(chat["ref"], str) or not chat["ref"] or len(chat["ref"]) > 512:
         raise BoundaryError("chat_model_config")
-    if task.get("llm_id") != ref:
+    if ref != chat["ref"]:
         raise BoundaryError("chat_model_ref")
     for key in ("llm_factory", "llm_name", "api_base"):
         if not isinstance(chat[key], str) or not chat[key]:
@@ -719,6 +726,28 @@ def image_model_key(mode):
     if not key:
         raise BoundaryError("image_model_key")
     return key
+
+
+def read_chat_slot(request):
+    """Validate a parse request's chat slot (chat_model_config) and its agreement with the task (the guard
+    `extras_inputs`, P-PARSERS T2 design section 6): tag sets are refused first; exactly the tasks that run a chat
+    extra (keywords, questions, metadata: the fork's gates) carry Go's model, and its ref is the fork's effective id
+    (the document's parser_config.llm_id, else the task's)."""
+    from canonical import chat_llm_id, llm_extras
+    chat, task = request["chat_model_config"], request["task"]
+    extras = llm_extras(task["parser_config"], task["kb_parser_config"])
+    if extras.tags:
+        raise BoundaryError("unsupported_model_capability")
+    if extras.needs_chat != (chat is not None):
+        raise BoundaryError("extras_inputs")
+    if chat is not None:
+        check_chat_config(chat, chat_llm_id(task["parser_config"], task.get("llm_id")))
+
+
+def chat_endpoint(request):
+    """The chat model's host:port a parse request admits, or None without a config."""
+    config = request["chat_model_config"]
+    return None if config is None else _model_endpoint(config, ("http", "https"))
 
 
 def image_endpoint(request):

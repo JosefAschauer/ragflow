@@ -454,24 +454,68 @@ def figure_job(describe, carrier):
     return job
 
 
+def install_model_construction_once(request):
+    """Model construction without its ORM and Langfuse side effects (install_model_construction), installed once per
+    parse process when either model slot carries a config: the installer unwraps the class attribute it reads, so a
+    second call would raise (P-PARSERS T2 section 5.1)."""
+    if request["image_model_config"] is None and request["chat_model_config"] is None:
+        return
+    from api.db.services.tenant_llm_service import TenantLangfuseService, TenantLLMService
+    from canonical_index import install_model_construction
+    install_model_construction(TenantLLMService, TenantLangfuseService)
+
+
+def chat_construction(llm_bundle):
+    """chunk_post_processor.LLMBundle for the extras' chat slot: the fork's own bundle, whose construction failure (the
+    provider has no chat class, `assert self.mdl`) ends the parse as chat_model_construction. The fork fails the task
+    there too (no handler around the construction, chunk_post_processor.py:103, :145, :225); the lab names it."""
+    @functools.wraps(llm_bundle)
+    def build(*args, **kwargs):
+        try:
+            return llm_bundle(*args, **kwargs)
+        except Exception as error:
+            raise SideEffectDenied("chat_model_construction") from error
+    return build
+
+
+def no_llm_cache(*args, **kwargs):
+    """chunk_post_processor's get_llm_cache and set_llm_cache in parse mode: no cache (P-PARSERS T2 D6, deviation X1),
+    as the fork's own functions answer while Redis is down: a miss, and a write that does nothing."""
+    return None
+
+
+def install_extras_adapters(request, metadata):
+    """The LLM extras' side effects at chunk_post_processor's own import-time bindings (P-PARSERS T2 section 5.1). The
+    metadata writers there write to the capture's view, always. With a chat slot, the model lookup answers exactly the
+    slot (chat_model_lookup), construction fails by name, and the LLM cache is off. Without one nothing else is
+    replaced: the guard (extras_inputs) has refused every task that would call them."""
+    from rag.svr.task_executor_refactor import chunk_post_processor
+    chunk_post_processor.DocMetadataService = metadata
+    if request["chat_model_config"] is None:
+        return
+    from canonical_index import chat_model_lookup
+    chunk_post_processor.resolve_model_config = chat_model_lookup(request)
+    chunk_post_processor.LLMBundle = chat_construction(chunk_post_processor.LLMBundle)
+    chunk_post_processor.get_llm_cache = no_llm_cache
+    chunk_post_processor.set_llm_cache = no_llm_cache
+
+
 def install_figure_adapters(request):
     """The image slot of a parse request at the fork's figure-description boundary (figure_parser.py:123-166), by
     name: the tenant default's resolve_model_config step answers from the slot, and for a resolved model its
-    construction runs without its ORM and Langfuse side effects (install_model_construction) and fails by name
+    construction runs without its ORM and Langfuse side effects (install_model_construction_once) and fails by name
     (image_construction), and a failure inside a figure job cannot hang the parse (figure_job). The CV class is the
     fork's own, chosen by llm_factory. Without a config and without the unresolvable flag nothing is replaced."""
     config, unresolvable = request["image_model_config"], request["image_model_unresolvable"]
     if config is None and not unresolvable:
         return
     from api.db.joint_services import tenant_model_service
-    from canonical_index import image_model_lookup, install_model_construction
+    from canonical_index import image_model_lookup
     tenant_model_service.resolve_model_config = image_model_lookup(request, tenant_model_service.resolve_model_config)
     if config is None:
         return
-    from api.db.services.tenant_llm_service import TenantLangfuseService, TenantLLMService
     from common.exceptions import TaskCanceledException
     from deepdoc.parser import figure_parser
-    install_model_construction(TenantLLMService, TenantLangfuseService)
     figure_parser.LLMBundle = image_construction(figure_parser.LLMBundle)
     figure_parser.picture_vision_llm_chunk = figure_job(figure_parser.picture_vision_llm_chunk, TaskCanceledException)
 
@@ -556,6 +600,7 @@ def load_chunk_service(request, capture, metadata, progress):
             raise SideEffectDenied("tenant_scope")
         return True, tenant_row
     tenant_model_service.TenantService = TenantLookup(tenant_lookup)
+    install_model_construction_once(request)
     install_figure_adapters(request)
     from rag.app import naive
     refuse_docling_fallback(naive)
@@ -574,18 +619,24 @@ def load_chunk_service(request, capture, metadata, progress):
             raise SideEffectDenied("docling_partial")
         return result
     DocumentConverter.convert = checked_convert
-    from rag.svr.task_executor_refactor import chunk_builder, chunk_service, recording_context, task_context
-    for module in (chunk_builder, chunk_service, recording_context, task_context):
+    from rag.svr.task_executor_refactor import (chunk_builder, chunk_post_processor, chunk_service, recording_context,
+                                                task_context)
+    for module in (chunk_builder, chunk_post_processor, chunk_service, recording_context, task_context):
         if not module.__file__ or not Path(module.__file__).resolve().is_relative_to(VENDOR / "rag/svr/task_executor_refactor"):
             raise BoundaryError("executor_origin")
     # The refactored outline write imports its own service binding.
     chunk_builder.DocMetadataService = metadata
+    install_extras_adapters(request, metadata)
+    from canonical import chat_llm_id
+    # task_handler.py:995-996 before build_chunks: the task's llm_id becomes the document's effective chat id. The
+    # tenant row (TenantRow, above) keeps the request's own task.
+    task: Any = dict(request["task"], llm_id=chat_llm_id(request["task"]["parser_config"], request["task"].get("llm_id")))
     from rag.nlp import rag_tokenizer
     async def build(binary):
         # Same construction as TaskManager.run_refactored_task, stopping at the
         # chunk set: no TaskHandler, embedding, insert or progress persistence.
         context = task_context.TaskContext(
-            task=request["task"],
+            task=task,
             limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
                                                chunk=executor.chunk_limiter, embed=executor.embed_limiter,
                                                kg=executor.kg_limiter),

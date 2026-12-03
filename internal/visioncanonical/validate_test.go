@@ -517,3 +517,42 @@ func TestRequestImageSlot(t *testing.T) {
 		}
 	}
 }
+
+// TestRequestChatSlot pins P-PARSERS T2 S3: the parse request's
+// chat_model_config key is required (null or a config); a config is the chat
+// slot's shape with model_type chat, checked on the raw JSON before the decode
+// (an unknown nested key, a missing key, a null max_tokens).
+func TestRequestChatSlot(t *testing.T) {
+	e, l := testExpected(), testLimits()
+	if !bytes.Contains(testRequest(), []byte(`"chat_model_config":null`)) {
+		t.Fatalf("the request struct does not send the key: %s", testRequest())
+	}
+	runtime := "chat-x"
+	chat := mutateRequest(t, func(r *Request) {
+		r.ChatModelConfig = &ChatModelConfig{Ref: "chat-x@default@OpenRouter", LLMFactory: "OpenRouter", LLMName: "chat-x",
+			ModelType: ChatModelType, APIBase: "http://chat-stub:8080", MaxTokens: 8192, RuntimeModelName: &runtime, Mode: ChatModeStub}
+	})
+	if r, err := ValidateRequest(chat, e, l); err != nil || r.ChatModelConfig == nil || r.ChatModelConfig.Ref != "chat-x@default@OpenRouter" {
+		t.Fatalf("chat slot: %+v, %v", r, err)
+	}
+	replace := func(data []byte, old, new string) []byte {
+		if !bytes.Contains(data, []byte(old)) {
+			t.Fatalf("no %q in %s", old, data)
+		}
+		return bytes.Replace(data, []byte(old), []byte(new), 1)
+	}
+	for name, bad := range map[string][]byte{
+		"key missing":          replace(testRequest(), `,"chat_model_config":null`, ``),
+		"unknown nested key":   replace(chat, `"mode":"stub"`, `"mode":"stub","api_key":"k"`),
+		"config id":            replace(chat, `"mode":"stub"`, `"mode":"stub","id":"m1"`),
+		"model_type vision":    replace(chat, `"model_type":"chat"`, `"model_type":"vision"`),
+		"required key missing": replace(chat, `,"max_tokens":8192`, ``),
+		"max_tokens null":      replace(chat, `"max_tokens":8192`, `"max_tokens":null`),
+		"unknown mode":         replace(chat, `"mode":"stub"`, `"mode":"paid"`),
+		"config not an object": replace(testRequest(), `"chat_model_config":null`, `"chat_model_config":[]`),
+	} {
+		if _, err := ValidateRequest(bad, e, l); err != ErrRequest {
+			t.Errorf("%s: err = %v, want ErrRequest", name, err)
+		}
+	}
+}

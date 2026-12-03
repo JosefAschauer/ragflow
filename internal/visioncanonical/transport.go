@@ -39,7 +39,10 @@ type Source struct {
 // for figure description as Go resolved it (model_type vision, no credential;
 // nil when the document describes no figure or the default is unresolvable), and
 // ImageModelUnresolvable marks a default the fork's resolver raises on: the
-// sidecar then skips the descriptions as the fork does. Both keys are always sent.
+// sidecar then skips the descriptions as the fork does. ChatModelConfig is the
+// chat model of the LLM chunk extras (keywords, questions, metadata) as Go
+// resolved the document's effective id (model_type chat, no credential; nil when
+// the document runs none). Every key is always sent.
 type Request struct {
 	Schema                 string           `json:"schema"`
 	RequestID              string           `json:"request_id"`
@@ -49,6 +52,7 @@ type Request struct {
 	Task                   json.RawMessage  `json:"task"`
 	ImageModelConfig       *ChatModelConfig `json:"image_model_config"`
 	ImageModelUnresolvable bool             `json:"image_model_unresolvable"`
+	ChatModelConfig        *ChatModelConfig `json:"chat_model_config"`
 }
 
 type Provenance struct {
