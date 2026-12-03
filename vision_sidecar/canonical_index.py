@@ -93,14 +93,23 @@ def toc_requested(doc):
 
 def _read_chat_config(request):
     """Validate chat_model_config (null, or exactly the credential-free fields) and its agreement
-    with the task: the model is the tenant's llm_id, and exactly the ranges the fork builds a TOC
-    for carry it (the fork's own predicate, decided again here)."""
+    with the task: the model is the document's effective chat id (task_handler.py:995-996 overwrites the
+    task's llm_id before the TOC step reads it, P-PARSERS T2 U9), and exactly the ranges the fork builds a
+    TOC for carry it (the fork's own predicate, decided again here)."""
     chat, task = request["chat_model_config"], request["task"]
     if (chat is not None) != toc_requested(task):
         raise BoundaryError("toc_inputs")
     if chat is None:
         return
-    check_chat_config(chat, task.get("llm_id"))
+    check_chat_config(chat, index_task(request)["llm_id"])
+
+
+def index_task(request):
+    """The task as the fork's TaskHandler holds it when it builds the TOC: its llm_id is the document's effective
+    chat id (canonical.chat_llm_id; task_handler.py:995-996), the rest unchanged."""
+    from canonical import chat_llm_id
+    task = request["task"]
+    return dict(task, llm_id=chat_llm_id(task.get("parser_config"), task.get("llm_id")))
 
 
 def check_chat_config(chat, ref):
@@ -889,7 +898,7 @@ async def index(request, binary=None):
     with build_recording_context():
         recording = modules["recording_context"].get_recording_context()
         ctx = task_context.TaskContext(
-            task=request["task"],
+            task=index_task(request),
             limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,
                                                chunk=executor.chunk_limiter, embed=executor.embed_limiter,
                                                kg=executor.kg_limiter),

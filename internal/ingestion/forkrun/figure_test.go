@@ -211,8 +211,8 @@ func TestFigureCloudModeNeedsTheImageKeyBeforeThePurge(t *testing.T) {
 // and cloud mode needs both key files.
 func TestFigureSameProviderTwoSlots(t *testing.T) {
 	plan := figurePlan()
-	plan.TOC = true
 	row := "shared-model@default@OpenRouter"
+	plan.TOC, plan.ChatLLMID = true, row
 	run := func(chatKey, imageKey bool) (*fakeSidecar, *fakeModels, error) {
 		store := figureStore()
 		store.defaults.LLMID, store.defaults.Img2TxtID = row, row
@@ -495,7 +495,7 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 					config.Ref, config.ModelType = imageRef, visioncanonical.ImageModelType
 					models.image = &config
 				} else {
-					plan.TOC = true
+					plan.TOC, plan.ChatLLMID = true, tocChatRef
 					store.defaults.LLMID = tocChatRef
 					store.profile.ParserConfig = entity.JSONMap{"toc_extraction": true}
 					config.Ref, config.ModelType = tocChatRef, visioncanonical.ChatModelType
@@ -519,7 +519,11 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 				adm, admitter := admissionsFor(t, store, models, in.Doc)
 				adm.ChatMode = visioncanonical.ChatModeCloud
 				admitter.verdict = func(visioncanonical.AdmitDocument) visioncanonical.AdmitVerdict {
-					return visioncanonical.AdmitVerdict{Refused: []string{}, FigureDescription: lane == "image", TOC: lane == "chat"}
+					verdict := visioncanonical.AdmitVerdict{Refused: []string{}, FigureDescription: lane == "image", TOC: lane == "chat"}
+					if lane == "chat" {
+						verdict.ChatLLMID = tocChatRef
+					}
+					return verdict
 				}
 				useAdmissions(t, adm)
 				if _, err := AdmitDocuments(context.Background(), in.KB, in.Tenant, []*entity.Document{in.Doc}); !errors.Is(err, ErrNotAdmitted) {

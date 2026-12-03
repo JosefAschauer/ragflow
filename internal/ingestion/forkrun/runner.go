@@ -374,7 +374,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig); err != nil {
 			return nil, err
 		}
-		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
+		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb,
 			tenantImageDefault(in.Defaults), modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC,
 				figures: plan.FigureDescription, extras: plan.LLMExtras, chatLLMID: plan.ChatLLMID}); err != nil {
 			return nil, err
@@ -721,13 +721,16 @@ func figureReport(m admittedModels) string {
 // admitModels resolves the models a document needs, the same way for the run
 // (after its plan, when it has ranges) and for a re-parse request (after the
 // admission worker's verdict, AdmitDocuments): the vision model of the vision
-// settings, the tenant's chat model (llm_id) with the lab's chat endpoint for a
-// TOC, the chat model of the document's effective id with the same endpoint
-// rule for the LLM chunk extras, the tenant's image default with it for figure
+// settings, the chat model of the document's effective id (the verdict's
+// chat_llm_id: parser_config.llm_id, else the tenant's llm_id) with the lab's
+// chat endpoint for a TOC and, resolved again, for the LLM chunk extras (the
+// fork's TOC step and extras read the same overwritten task llm_id,
+// task_handler.py:995-996, P-PARSERS T2 U9), the tenant's image default with it
+// for figure
 // description, and the dataset's embedding model. A failure is the document's:
 // nothing is purged or written before it. An image default the fork raises on
 // is no failure: the document parses without descriptions, as in the fork.
-func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase, llmID string,
+func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase,
 	image imageDefault, needs modelNeeds) (admittedModels, error) {
 	var out admittedModels
 	if needs.vision {
@@ -745,12 +748,12 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		out.vision = &visionRun{settings: needs.settings.Map(), model: model}
 	}
 	if needs.toc {
-		model, err := models.ChatConfig(ctx, tenantID, llmID)
+		model, err := models.ChatConfig(ctx, tenantID, needs.chatLLMID)
 		if err != nil {
 			return out, fmt.Errorf("fork profile: chat model: %w", err)
 		}
-		if model.Ref != llmID || model.ModelType != visioncanonical.ChatModelType {
-			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, llmID)
+		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
+			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
 		}
 		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 			return out, err

@@ -247,18 +247,22 @@ func TestExtrasOtherAdmitModelsCallersNeverResolveIt(t *testing.T) {
 	}
 }
 
-// TestExtrasAndTOCResolveTheirOwnIDs pins W8: a document with a TOC and the
-// extras under different ids resolves the TOC's slot with the tenant's id and
-// the extras' slot with the effective id (U9 changes the first).
-func TestExtrasAndTOCResolveTheirOwnIDs(t *testing.T) {
+// TestExtrasAndTOCResolveTheEffectiveID pins W8 as U9 changed it (P-PARSERS
+// T2 U9): a document with a TOC and the extras under a document-level id that
+// differs from the tenant's resolves both slots with that id, as the fork's
+// TOC step and extras read the same overwritten task llm_id.
+func TestExtrasAndTOCResolveTheEffectiveID(t *testing.T) {
 	models := &fakeModels{}
-	out, err := admitModels(context.Background(), models, "stub", stubURL, "trial-tenant", &entity.Knowledgebase{ID: "trial-kb"}, tocChatRef,
+	out, err := admitModels(context.Background(), models, "stub", stubURL, "trial-tenant", &entity.Knowledgebase{ID: "trial-kb"},
 		imageDefault{}, modelNeeds{toc: true, extras: true, chatLLMID: docChatRef})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.chat == nil || out.extrasChat == nil || out.chat.Ref != tocChatRef || out.extrasChat.Ref != docChatRef {
+	if out.chat == nil || out.extrasChat == nil || out.chat.Ref != docChatRef || out.extrasChat.Ref != docChatRef {
 		t.Fatalf("toc slot %+v, extras slot %+v", out.chat, out.extrasChat)
+	}
+	if !reflect.DeepEqual(models.chatAsked, []string{"trial-tenant|" + docChatRef, "trial-tenant|" + docChatRef}) {
+		t.Fatalf("chat resolver asked %v", models.chatAsked)
 	}
 }
 

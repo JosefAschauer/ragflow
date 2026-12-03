@@ -60,7 +60,9 @@ func (m *memLLMCache) Set(_ context.Context, key, value string, ttl time.Duratio
 
 func tocPlan() *visioncanonical.PlanResult {
 	plan := twoRanges()
-	plan.TOC = true
+	// The plan's chat_llm_id: the documents here set no parser_config.llm_id, so
+	// it is the tenant's (P-PARSERS T2 U9: the TOC resolves it).
+	plan.TOC, plan.ChatLLMID = true, tocChatRef
 	return plan
 }
 

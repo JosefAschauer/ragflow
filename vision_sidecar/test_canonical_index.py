@@ -611,6 +611,34 @@ class GatewayCheckpointReadTests(unittest.TestCase):
             self.gateway.chunk_ids("task")
 
 
+class TocEffectiveIdTests(unittest.TestCase):
+    """P-PARSERS T2 U9: the TOC's chat slot is the document's effective chat id, as the fork's TOC step reads the task's
+    llm_id after task_handler.py:995-996 overwrote it; a slot for another id is chat_model_ref before any work, and
+    index mode's context holds the effective id while the request's task keeps the tenant's."""
+
+    def request(self, doc_llm_id, ref):
+        parser_config = {"toc_extraction": True, "layout_recognize": "DeepDOC"}
+        if doc_llm_id is not None:
+            parser_config["llm_id"] = doc_llm_id
+        chat = dict(ref=ref, llm_factory="OpenAI-API-Compatible", llm_name="m", model_type="chat",
+                    api_base="http://127.0.0.1:9/v1", max_tokens=8192, mode="stub")
+        return {"chat_model_config": chat, "task": {"parser_id": "naive", "parser_config": parser_config, "llm_id": "tenant@d@P"}}
+
+    def test_the_slot_is_the_effective_id(self):
+        ci._read_chat_config(self.request("doc@d@P", "doc@d@P"))
+        ci._read_chat_config(self.request(None, "tenant@d@P"))
+        ci._read_chat_config(self.request("", "tenant@d@P"))
+        for doc, ref in (("doc@d@P", "tenant@d@P"), (None, "doc@d@P")):
+            with self.subTest(doc=doc, ref=ref), self.assertRaisesRegex(c.BoundaryError, "^chat_model_ref$"):
+                ci._read_chat_config(self.request(doc, ref))
+
+    def test_index_context_task_holds_the_effective_id(self):
+        request = self.request("doc@d@P", "doc@d@P")
+        self.assertEqual(ci.index_task(request)["llm_id"], "doc@d@P")
+        self.assertEqual(request["task"]["llm_id"], "tenant@d@P")
+        self.assertEqual(ci.index_task(self.request(None, "tenant@d@P"))["llm_id"], "tenant@d@P")
+
+
 class ModelEndpointGoldenTests(unittest.TestCase):
     """P-PARSERS T2 U10 (pins EP2, EP7): the endpoint goldens Go's ModelEndpoint is pinned against are what
     _model_endpoint and urlsplit answer on this interpreter now. Lab runtime only (the host's Python differs)."""
