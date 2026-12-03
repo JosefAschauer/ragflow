@@ -33,6 +33,8 @@ Request required fields:
 - `image_model_config` (2026-12-02, P-PARSERS T1): `null`, or the tenant's image model for figure description as Go resolved it in the fork's order (`get_tenant_default_model_by_type(tenant, VISION)`): the chat slot's shape, `ref` (the task's `img2txt_id`, 1-512 characters; `image_model_ref` otherwise), `llm_factory`, `llm_name` (non-empty strings), `model_type` exactly `vision` (`image_model_type`), `api_base` (non-empty, http or https, a host the endpoint pattern admits; the stub URL in stub mode), `max_tokens` (an integer, at least 0), `mode` (`stub` or `cloud`, `image_model_mode`), and optionally `profile`, `runtime_model_name` (at most 512 characters or null) and `is_tools` (boolean or null). Never `api_key`, `api_key_payload` or `id` (`image_model_credential`, `image_model_payload`, `image_model_id`); any other key or shape is `image_model_config`.
 - `image_model_unresolvable` (2026-12-02): the literal `true` or `false`; `true` when the tenant has a default the fork's resolver raises on (the fork then parses without figure descriptions).
 - The guard `figure_inputs`: exactly the tasks the fork describes figures for (`canonical.describes_figures` on the task: not an EPUB, layout `DeepDOC` by default, a truthy `img2txt_id`, never stripped) carry Go's decision, a config or `image_model_unresolvable: true`, never both; every other task carries `null` and `false`. A task with a truthy `tenant_img2txt_id` is refused (`task_tenant_img2txt_id`): Go resolves the id step and sends none. Go's `ValidateRequest` checks the same keys and shapes on the raw JSON before it decodes them.
+- `chat_model_config` (2026-12-03, P-PARSERS T2 U2): `null`, or the chat model of the LLM chunk extras (keywords, questions, metadata extraction) as Go resolved the document's effective id: exactly the index request's chat-slot fields (`ref`, `llm_factory`, `llm_name`, `model_type` `chat`, `api_base`, `max_tokens`, `mode`; optional `profile`, `runtime_model_name`, `is_tools`; never a key or an id; `canonical_index.check_chat_config`, shared with the TOC slot). Its endpoint is admitted like the image model's; cloud mode needs the chat key file before any work (`chat_model_key`).
+- The guard `extras_inputs`: tag sets (`kb_parser_config.tag_kb_ids`) are refused first (`unsupported_model_capability`); exactly the tasks that run a chat extra (the fork's gates, `canonical.llm_extras`) carry a config, and its `ref` is the fork's effective id (`canonical.chat_llm_id`: the document's `parser_config.llm_id`, else the task's `llm_id`, by Python's `or`; `chat_model_ref` otherwise). `build` gives the fork's context that id as the task's `llm_id` (`task_handler.py:995-996`); the tenant row keeps the request's own. The extras run the fork's code unchanged: the lookup answers exactly the slot, a model the child cannot build is `chat_model_construction`, and the LLM cache is off in parse mode (both cache functions answer a miss and store nothing; deviation X1). A provider error is the fork's: keywords and questions skip the chunk, metadata parses the error text like an answer (an open schema can keep its JSON body). A denial of the async client's connect leaves the parse as `runtime_failure:BaseExceptionGroup:...`.
 
 Result required fields:
 
@@ -44,8 +46,9 @@ Result required fields:
 
 Optional result field:
 
+- `extras_failures` (2026-12-03, P-PARSERS T2 U12, a lab addition): present exactly when the request carries a `chat_model_config`: `{"keywords": n, "questions": n, "metadata": n}`, per chat extra the chunks whose model call ended in the chat client's error text (each 0 to the chunk count). The fork skips those chunks silently and the lab keeps the chunks as the fork produced them; Go names the counts in the range's canonical step message.
 - `executed`: present when the processor ran external programs; an array of `{program, count}` with distinct nonempty programs and positive counts. Audit data, never an instruction to Go.
-- `document_metadata`: present only when the fork wrote document metadata during chunking (the PDF outline write in `chunk_builder.extract_outline`). A JSON object holding the fork's delta (`update_metadata_to({"outline": [...]}, {})`). Go keeps its raw JSON and applies it through the upstream metadata merge under the Kvrocks lock; it is never interpreted at this boundary. `null` and non-object values reject.
+- `document_metadata_writes` (2026-12-03, P-PARSERS T2 U3): present only when the fork wrote document metadata during chunking. An array of 1 to 3 writes in the order the fork calls its writers, each writer at most once: `{"writer": "outline", "meta": ...}` (the PDF outline, `chunk_builder.extract_outline`), `{"writer": "extracted", "meta": ..., "schema": ...}` (the model-extracted metadata, `chunk_post_processor.generate_metadata` through `merge_extracted_metadata`, with the JSON schema the fork passed) and `{"writer": "built_in", "meta": ...}` (`apply_built_in_metadata`: `update_time`, `file_name`). Each `meta` is the writer's fresh input (the capture answers each read with an empty record). Go replays the writes of all ranges, in range order, onto the stored record under the Kvrocks lock with each writer's own rule (`forkrun.ReplayMetadata`); they are not interpreted at this boundary. Any other shape is `document_metadata_writes`; a second write by one writer is `metadata_conflict`.
 
 Computation path: the fork worker's default `TE_RUN_MODE` "0" refactored `ChunkService(TaskContext).build_chunks`, which applies the dataset Element-grouping config before parsing. Chunks carrying `mom` or `mom_with_weight` (a non-empty effective `children_delimiter`) reject on both sides; their parent rows are not ported.
 
@@ -117,7 +120,9 @@ process's English.
 - `chat_model_config` (Gate T): `null`, or exactly for the ranges the fork builds a TOC chunk for
   (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
-  the task's `llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
+  the document's effective chat id, `canonical.chat_llm_id` of the task: its `parser_config.llm_id`, else its
+  `llm_id`, since P-PARSERS T2 U9; index mode sets that id on the task in place before the fork's steps, as
+  `task_handler.py:996` does, `effective_llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
   `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
   chat model may be `https`), `max_tokens` and `mode` (`"stub"` or `"cloud"`, the lab's chat mode;
   anything else is `chat_model_mode`); optional `profile`, `runtime_model_name`, `is_tools`.
@@ -305,6 +310,12 @@ denied. There is no network: the audit hook admits no endpoint.
   maximises the task page size, `queue_tasks` still queues one task per `parser_config.pages`
   entry, and each range builds its own TOC chunk; `general` with `toc_extraction` gets the page size
   and `toc: false`.
+- `llm_extras` and `chat_llm_id` (2026-12-03, P-PARSERS T2): whether the document runs a chunk extra that calls the
+  chat model (keywords, questions, metadata extraction: `canonical.llm_extras`), and the chat model those extras
+  resolve (`canonical.chat_llm_id`: the document's `parser_config.llm_id`, else `chunking_config.llm_id`), a string
+  of at most 512 characters, else `""` (refused as `chat_llm_id` for an extras document). Both always present, never
+  null; beside `invalid` (admit mode) `false` and `""`. Golden: `testdata/extras_verdict_cases.json`
+  (`harness/gen_extras_verdict.py`), read by both sides.
 - `figure_description` (2026-12-02, P-PARSERS T1): whether the fork asks for the tenant's VISION default on this
   document (`canonical.describes_figures`: not an EPUB, `layout_recognize` `DeepDOC` by default, a truthy
   `chunking_config.img2txt_id`, never stripped). A boolean, never null; no refusal: parse mode carries the tenant's
@@ -344,7 +355,8 @@ Each check is the fork's own predicate or its exact inline expression:
 | `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
 | `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:865-867`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:1806`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
-| `llm_extras` | Canonical mode's check, exactly the fork's run gates `chunk_service.py:199-215` (task `auto_keywords`/`auto_questions`, `metadata_extraction_enabled` and a metadata schema or built-in fields, dataset `tag_kb_ids`); a metadata schema alone is admitted. |
+| `tag_kb` | The dataset's `tag_kb_ids` (`chunk_service.py:217`): tagging searches other datasets (`settings.retriever`) and draws its prompt with `random.choices`. Keywords, questions and metadata extraction are admitted since 2026-12-03 (P-PARSERS T2): the result carries `llm_extras` and `chat_llm_id`. |
+| `chat_llm_id` | A document that runs a chat extra and whose effective chat id (`canonical.chat_llm_id`) is no string of at most 512 characters (a list, a dict, a number; no model row can be named by a longer one). |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
 
 KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:430-431`). In the fork it gates no

@@ -268,10 +268,27 @@ class StubTests(unittest.TestCase):
         self.end(run)
         self.assertEqual([(system[0], self.content(system[1])), (earlier[0], self.content(earlier[1]))], [(200, "grounded"), (200, "history")])
 
+    def test_script_all_of_match(self):
+        # P-PARSERS T2 U6: a list `contains` answers only when every text occurs; a string keeps its meaning.
+        run = self.script("s1b", [{"contains": ["KEYWORDS", "chunk one"], "text": "kw-1"},
+                                  {"contains": ["QUESTIONS", "chunk one"], "text": "q-1"},
+                                  {"contains": "chunk two", "text": "two"}])
+        keywords = self.chat(body("KEYWORDS prompt", "chunk one text"))
+        questions = self.chat(body("QUESTIONS prompt", "chunk one text"))
+        neither = self.chat(body("SUMMARY prompt", "chunk one text"))
+        plain = self.chat(body("KEYWORDS prompt", "chunk two text"))
+        summary = self.end(run)
+        self.assertEqual([(keywords[0], self.content(keywords[1])), (questions[0], self.content(questions[1])), neither[0],
+                          (plain[0], self.content(plain[1]))], [(200, "kw-1"), (200, "q-1"), 500, (200, "two")])
+        self.assertEqual([l["reply"] for l in self.lines("s1b")], [0, 1, None, 2])
+        self.assertEqual((summary["hits"], summary["misses"]), (3, 1))
+
     def test_a_malformed_script_is_refused_at_begin(self):
-        # S6
+        # S6; U6: a list `contains` must be non-empty and hold only non-empty texts.
         for spec in ({"replies": {"contains": "a", "text": "b"}}, {"replies": [{"contains": "", "text": "b"}]},
-                     {"replies": [{"contains": "a", "text": 1}]}, {"replies": [], "default": 1}):
+                     {"replies": [{"contains": "a", "text": 1}]}, {"replies": [], "default": 1},
+                     {"replies": [{"contains": [], "text": "b"}]}, {"replies": [{"contains": ["a", ""], "text": "b"}]},
+                     {"replies": [{"contains": ["a", 1], "text": "b"}]}, {"replies": [{"contains": [["a"]], "text": "b"}]}):
             with self.subTest(spec=spec):
                 status, reply = self.call("PUT", "/_run/bad", dict(spec, mode="script"))
                 self.assertEqual((status, reply), (400, {"error": "replies"}))

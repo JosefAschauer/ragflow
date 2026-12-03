@@ -18,7 +18,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
-	"ragflow/internal/utility"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -299,6 +298,7 @@ type fakeModels struct {
 	embeddingErr error
 	embedAsked   int
 	vlmErr       error
+	vlm          *visioncanonical.ChatModelConfig
 	vlmAsked     []string
 	imageErr     error
 	image        *visioncanonical.ChatModelConfig
@@ -328,6 +328,9 @@ func (m *fakeModels) Image2TextConfig(_ context.Context, tenantID, id string) (v
 	m.vlmAsked = append(m.vlmAsked, tenantID+"|"+id)
 	if m.vlmErr != nil {
 		return visioncanonical.ChatModelConfig{}, m.vlmErr
+	}
+	if m.vlm != nil {
+		return *m.vlm, nil
 	}
 	return visioncanonical.ChatModelConfig{Ref: id, LLMFactory: "OpenRouter", LLMName: "vlm-model", ModelType: visioncanonical.VLMModelType,
 		APIBase: "https://api.cloud.example/v1", MaxTokens: 8192}, nil
@@ -438,9 +441,15 @@ func TestRunnerIndexesEachRangeAndFoldsMetadata(t *testing.T) {
 	if out.ChunkCount != 12 || out.TokenCount != 48 {
 		t.Fatalf("accounting = %+v, want 12 chunks and 48 tokens over two ranges", out)
 	}
-	outline, ok := out.Metadata["outline"].([]any)
-	if !ok || len(outline) != 3 {
-		t.Fatalf("folded outline = %#v", out.Metadata["outline"])
+	// Each range's outline write, in range order (P-PARSERS T2 D4).
+	if len(out.MetadataWrites) != 2 {
+		t.Fatalf("metadata writes = %#v", out.MetadataWrites)
+	}
+	for _, write := range out.MetadataWrites {
+		outline, ok := write.Meta["outline"].([]any)
+		if write.Writer != WriterOutline || !ok || len(outline) != 3 || write.Schema != nil {
+			t.Fatalf("outline write = %#v", write)
+		}
 	}
 }
 
@@ -519,32 +528,6 @@ func TestEmbeddingIDPrefersTheBoundModel(t *testing.T) {
 	empty := " "
 	if got := embeddingID(&entity.Knowledgebase{EmbdID: "m@i@p", TenantEmbdID: &empty}); got != "m@i@p" {
 		t.Fatalf("embedding id = %q, want embd_id when unbound", got)
-	}
-}
-
-// TestFoldEqualsApplyingEachRangeInTurn pins L21 with deltas that differ: the
-// fold applied once to the stored record equals the fork's per-range writes.
-func TestFoldEqualsApplyingEachRangeInTurn(t *testing.T) {
-	deltas := []map[string]any{
-		{"title": "first", "outline": []any{map[string]any{"title": "A"}}, "tags": []any{"x"}},
-		{"title": "second", "outline": []any{map[string]any{"title": "B"}}, "tags": []any{"y"}, "extra": "z"},
-	}
-	stored := func() map[string]any { return map[string]any{"author": "stored", "tags": []any{"s"}} }
-	sequential := stored()
-	for _, d := range deltas {
-		target := map[string]any{}
-		for k, v := range d {
-			target[k] = v
-		}
-		sequential = utility.UpdateMetadataTo(target, sequential)
-	}
-	var fold map[string]any
-	for _, d := range deltas {
-		fold = foldMetadata(fold, d)
-	}
-	folded := utility.UpdateMetadataTo(fold, stored())
-	if !reflect.DeepEqual(folded, sequential) {
-		t.Fatalf("fold applied once = %#v\nper-range writes = %#v", folded, sequential)
 	}
 }
 

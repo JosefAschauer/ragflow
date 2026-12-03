@@ -1,0 +1,2130 @@
+[
+ {
+  "name": "C1 empty store, two ranges, scalar and built-in",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "outline",
+     "meta": {
+      "outline": [
+       {
+        "ord": 0,
+        "title": "A",
+        "depth": 1,
+        "page": 1
+       }
+      ]
+     }
+    },
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Ann"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "update_time": "T1",
+      "file_name": "f.pdf"
+     }
+    }
+   ],
+   [
+    {
+     "writer": "outline",
+     "meta": {
+      "outline": [
+       {
+        "ord": 0,
+        "title": "A",
+        "depth": 1,
+        "page": 1
+       }
+      ]
+     }
+    },
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Bob"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "update_time": "T2",
+      "file_name": "f.pdf"
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "author": "Bob",
+   "update_time": "T2",
+   "file_name": "f.pdf"
+  },
+  "go": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "author": "Bob",
+   "update_time": "T2",
+   "file_name": "f.pdf"
+  },
+  "limits": []
+ },
+ {
+  "name": "C2 empty store, two ranges, string lists",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "topic": [
+       "x",
+       "y"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "topic": [
+       "z",
+       "x"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "topic": [
+    "x",
+    "y",
+    "z"
+   ]
+  },
+  "go": {
+   "topic": [
+    "x",
+    "y",
+    "z"
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "C3 stored scalar under a declared key",
+  "stored": {
+   "author": "Old",
+   "note": "keep"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Ann"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "note": "keep",
+   "author": "Ann"
+  },
+  "go": {
+   "note": "keep",
+   "author": "Ann"
+  },
+  "limits": []
+ },
+ {
+  "name": "C4 stored list with a value outside the enum",
+  "stored": {
+   "domain": [
+    "TCM",
+    "Junk"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "domain": [
+       "Law"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "domain": [
+    "TCM",
+    "Law"
+   ]
+  },
+  "go": {
+   "domain": [
+    "TCM",
+    "Law"
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "C5 stored enum violation, no fresh value",
+  "stored": {
+   "domain": "Junk"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Ann"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "author": "Ann"
+  },
+  "go": {
+   "author": "Ann"
+  },
+  "limits": []
+ },
+ {
+  "name": "C6 stored update_time, one range",
+  "stored": {
+   "update_time": "T0"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Ann"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "update_time": "T1"
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "update_time": "T1",
+   "author": "Ann"
+  },
+  "go": {
+   "update_time": "T1",
+   "author": "Ann"
+  },
+  "limits": []
+ },
+ {
+  "name": "C7 stored list, fresh scalar",
+  "stored": {
+   "topic": [
+    "a"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "topic": "b"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "topic": [
+    "a",
+    "b"
+   ]
+  },
+  "go": {
+   "topic": [
+    "a",
+    "b"
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "C8 outline only",
+  "stored": {
+   "note": "keep"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "outline",
+     "meta": {
+      "outline": [
+       {
+        "ord": 0,
+        "title": "A",
+        "depth": 1,
+        "page": 1
+       }
+      ]
+     }
+    }
+   ],
+   [
+    {
+     "writer": "outline",
+     "meta": {
+      "outline": [
+       {
+        "ord": 0,
+        "title": "A",
+        "depth": 1,
+        "page": 1
+       }
+      ]
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "note": "keep"
+  },
+  "go": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "note": "keep"
+  },
+  "limits": []
+ },
+ {
+  "name": "C9 the model answers file_name, built-in sets it",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "file_name": "guess.pdf"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "file_name": "f.pdf"
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "file_name": "f.pdf"
+  },
+  "go": {
+   "file_name": "f.pdf"
+  },
+  "limits": []
+ },
+ {
+  "name": "C10 a combined value split between two ranges",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "topic": [
+       "a,b"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "topic": "c"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "topic": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "go": {
+   "topic": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M13 dicts that differ only in key order",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "pairs": [
+       {
+        "a": 1,
+        "b": 2
+       },
+       {
+        "b": 2,
+        "a": 1
+       }
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "pairs": [
+    {
+     "a": 1,
+     "b": 2
+    },
+    {
+     "b": 2,
+     "a": 1
+    }
+   ]
+  },
+  "go": {
+   "pairs": [
+    {
+     "a": 1,
+     "b": 2
+    }
+   ]
+  },
+  "limits": [
+   "RC-395"
+  ]
+ },
+ {
+  "name": "M13 identical dicts",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "pairs": [
+       {
+        "a": 1,
+        "b": 2
+       },
+       {
+        "a": 1,
+        "b": 2
+       }
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "pairs": [
+    {
+     "a": 1,
+     "b": 2
+    }
+   ]
+  },
+  "go": {
+   "pairs": [
+    {
+     "a": 1,
+     "b": 2
+    }
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M13 1, '1', 1.0 and true",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "mixed": [
+       1,
+       "1",
+       1.0,
+       true
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "mixed": [
+    1,
+    1.0,
+    true
+   ]
+  },
+  "go": {
+   "mixed": [
+    1,
+    1.0,
+    true
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 enum: 1 against [1.0]",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "n": [
+       1
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1.0
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": [
+    1
+   ]
+  },
+  "go": {
+   "n": [
+    1
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 enum: true against [1]",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "n": [
+       true
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": [
+    true
+   ]
+  },
+  "go": {
+   "n": [
+    true
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 enum: '1' against [1]",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "n": [
+       "1"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": [
+    "1"
+   ]
+  },
+  "go": {
+   "n": [
+    "1"
+   ]
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored 1 under an enum of [1.0]",
+  "stored": {
+   "n": 1
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1.0
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": 1,
+   "other": "x"
+  },
+  "go": {
+   "n": 1,
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored 1 under an enum of [1]",
+  "stored": {
+   "n": 1
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": 1,
+   "other": "x"
+  },
+  "go": {
+   "n": 1,
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored big integer under an enum listing it",
+  "stored": {
+   "n": 9007199254740993
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          9007199254740993
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": 9007199254740993,
+   "other": "x"
+  },
+  "go": {
+   "n": 9007199254740993,
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored big integer under an enum of its neighbour",
+  "stored": {
+   "n": 9007199254740993
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          9007199254740992
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored true under an enum of [1]",
+  "stored": {
+   "n": true
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": true,
+   "other": "x"
+  },
+  "go": {
+   "n": true,
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored '1' under an enum of [1]",
+  "stored": {
+   "n": "1"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored list against [1.0, 2.5]",
+  "stored": {
+   "n": [
+    1,
+    "x",
+    2.5
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          1.0,
+          2.5
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": [
+    1,
+    2.5
+   ],
+   "other": "x"
+  },
+  "go": {
+   "n": [
+    1,
+    2.5
+   ],
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10 stored dict under an enum holding it in another key order",
+  "stored": {
+   "n": {
+    "a": 1,
+    "b": 2
+   }
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "array",
+        "items": {
+         "enum": [
+          {
+           "b": 2,
+           "a": 1
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "n": {
+    "a": 1,
+    "b": 2
+   },
+   "other": "x"
+  },
+  "go": {
+   "n": {
+    "a": 1,
+    "b": 2
+   },
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M10b fresh numbers keep their spelling",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "one": 1,
+      "float": 1.0,
+      "big": 123456789012345678901234567890
+     },
+     "schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "one": 1,
+   "float": 1.0,
+   "big": 123456789012345678901234567890
+  },
+  "go": {
+   "one": 1,
+   "float": 1.0,
+   "big": 123456789012345678901234567890
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a substring value",
+  "stored": {
+   "d": "CM"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "CM",
+   "other": "x"
+  },
+  "go": {
+   "d": "CM",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a value that is no substring",
+  "stored": {
+   "d": "XY"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a list value",
+  "stored": {
+   "d": [
+    "CM",
+    "XY"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": [
+    "CM"
+   ],
+   "other": "x"
+  },
+  "go": {
+   "d": [
+    "CM"
+   ],
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 str enum, a number value",
+  "stored": {
+   "d": 5
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F1 dict enum, a key value",
+  "stored": {
+   "d": "a"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "a",
+   "other": "x"
+  },
+  "go": {
+   "d": "a",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a value that is no key",
+  "stored": {
+   "d": "b"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a number value",
+  "stored": {
+   "d": 1
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a list of keys",
+  "stored": {
+   "d": [
+    "a",
+    "b"
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": [
+    "a"
+   ],
+   "other": "x"
+  },
+  "go": {
+   "d": [
+    "a"
+   ],
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F1 dict enum, a list holding a list",
+  "stored": {
+   "d": [
+    "a",
+    [
+     "x"
+    ]
+   ]
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F1 number enum",
+  "stored": {
+   "d": "x"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": 5
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 str enum, an empty str value",
+  "stored": {
+   "d": ""
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "d": "",
+   "other": "x"
+  },
+  "go": {
+   "d": "",
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 str enum, a null value",
+  "stored": {
+   "d": null
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 str enum, a bool value",
+  "stored": {
+   "d": true
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": "TCM"
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 dict enum, a null value",
+  "stored": {
+   "d": null
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 dict enum, a bool value",
+  "stored": {
+   "d": true
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "F3 dict enum, a dict value",
+  "stored": {
+   "d": {
+    "a": 1
+   }
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": {
+         "a": 1
+        }
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 a truthy bool enum",
+  "stored": {
+   "d": "x"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": true
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": null,
+  "go": null,
+  "limits": [],
+  "fork_error": "TypeError"
+ },
+ {
+  "name": "F3 an empty list value under a number enum",
+  "stored": {
+   "d": []
+  },
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "other": "x"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "d": {
+        "enum": 5
+       }
+      }
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "other": "x"
+  },
+  "go": {
+   "other": "x"
+  },
+  "limits": []
+ },
+ {
+  "name": "M14 two integers past int64 in one list",
+  "stored": {},
+  "ranges": [
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "big": [
+       9223372036854775808,
+       9223372036854775809
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "big": [
+    9223372036854775808,
+    9223372036854775809
+   ]
+  },
+  "go": {
+   "big": [
+    9223372036854775808
+   ]
+  },
+  "limits": [
+   "RC-397"
+  ]
+ },
+ {
+  "name": "M14 a stored 1.0",
+  "stored": {
+   "ratio": 1.0,
+   "note": "keep"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "built_in",
+     "meta": {
+      "file_name": "f.pdf"
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "ratio": 1.0,
+   "note": "keep",
+   "file_name": "f.pdf"
+  },
+  "go": {
+   "ratio": 1,
+   "note": "keep",
+   "file_name": "f.pdf"
+  },
+  "limits": [
+   "stored-float"
+  ]
+ },
+ {
+  "name": "M14 an ordinary two-range extraction",
+  "stored": {
+   "note": "keep"
+  },
+  "ranges": [
+   [
+    {
+     "writer": "outline",
+     "meta": {
+      "outline": [
+       {
+        "ord": 0,
+        "title": "A",
+        "depth": 1,
+        "page": 1
+       }
+      ]
+     }
+    },
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Ann",
+      "topic": [
+       "a; b"
+      ],
+      "domain": [
+       "TCM",
+       "Junk"
+      ]
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "file_name": "f.pdf"
+     }
+    }
+   ],
+   [
+    {
+     "writer": "extracted",
+     "meta": {
+      "author": "Bob",
+      "topic": [
+       "c"
+      ],
+      "domain": "Law"
+     },
+     "schema": {
+      "type": "object",
+      "properties": {
+       "author": {
+        "description": "a"
+       },
+       "topic": {
+        "description": "t"
+       },
+       "domain": {
+        "description": "d",
+        "enum": [
+         "TCM",
+         "Law"
+        ],
+        "type": "string"
+       },
+       "file_name": {
+        "description": ""
+       },
+       "update_time": {
+        "description": ""
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "writer": "built_in",
+     "meta": {
+      "file_name": "f.pdf"
+     }
+    }
+   ]
+  ],
+  "fork": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "note": "keep",
+   "author": "Bob",
+   "topic": [
+    "a",
+    "b",
+    "c"
+   ],
+   "domain": [
+    "TCM",
+    "Law"
+   ],
+   "file_name": "f.pdf"
+  },
+  "go": {
+   "outline": [
+    {
+     "ord": 0,
+     "title": "A",
+     "depth": 1,
+     "page": 1
+    }
+   ],
+   "note": "keep",
+   "author": "Bob",
+   "topic": [
+    "a",
+    "b",
+    "c"
+   ],
+   "domain": [
+    "TCM",
+    "Law"
+   ],
+   "file_name": "f.pdf"
+  },
+  "limits": []
+ }
+]

@@ -7,7 +7,6 @@ import { ConfigurationFormContainer } from '../configuration-form-container';
 import { useOwnerTenantId } from '../../../contexts/knowledge-base-context';
 import { AutoMetadata, GlobalIndexModelItem } from './common-item';
 import { FormLayout } from '@/constants/form';
-import { AutoExtrasNote } from '../components/auto-extras-note';
 
 export function OneConfiguration() {
   const ownerTenantId = useOwnerTenantId();
@@ -25,7 +24,6 @@ export function OneConfiguration() {
         <AutoQuestionsFormField
           layout={FormLayout.Horizontal}
         ></AutoQuestionsFormField>
-        <AutoExtrasNote />
       </>
 
       {/* <TagItems></TagItems> */}

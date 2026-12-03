@@ -18,7 +18,7 @@ func planRequest() PlanRequest {
 const goodPlan = `{"schema":"fork-plan.v1","request_id":"req-1","scope":{"tenant_id":"t1","kb_id":"kb1","doc_id":"doc1","generation":"g1"},` +
 	`"profile":"fork-python-v1","ranges":[{"from_page":0,"to_page":12,"digest":"0123456789abcdef"},{"from_page":12,"to_page":20,"digest":"fedcba9876543210"}],` +
 	`"refused":[],"queue_suffix":"common","vision":false,"vision_settings":null,"toc":false,` + enrichmentOff +
-	`,"figure_description":false}`
+	`,"figure_description":false,"llm_extras":false,"chat_llm_id":""}`
 
 // enrichmentOff is the verdict of a document nobody enabled enrichment for;
 // enrichmentTCM the lab TCM dataset's (enabled, VLM lane, vision on).
@@ -78,6 +78,13 @@ func TestValidatePlanResult(t *testing.T) {
 	figures := strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":true`, 1)
 	if got, err := validatePlanResult([]byte(figures), planRequest(), limits); err != nil || !got.FigureDescription {
 		t.Fatalf("figure plan = %+v, %v", got, err)
+	}
+	// P-PARSERS T2 V9b: the two extras keys decode; a 512-character id is carried.
+	for _, id := range []string{"gpt-x@default@OpenAI-API-Compatible", strings.Repeat("\u00e9", 512)} {
+		extras := strings.Replace(goodPlan, `"llm_extras":false,"chat_llm_id":""`, `"llm_extras":true,"chat_llm_id":"`+id+`"`, 1)
+		if got, err := validatePlanResult([]byte(extras), planRequest(), limits); err != nil || !got.LLMExtras || got.ChatLLMID != id {
+			t.Fatalf("extras plan (%d characters) = %+v, %v", len([]rune(id)), got, err)
+		}
 	}
 	tcm := strings.Replace(goodPlan, enrichmentOff, enrichmentTCM, 1)
 	got, err = validatePlanResult([]byte(tcm), planRequest(), limits)
@@ -151,25 +158,34 @@ func TestValidatePlanResult(t *testing.T) {
 		"figure_description null":       strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":null`, 1),
 		"figure_description not a bool": strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":0`, 1),
 		"figure_description string":     strings.Replace(goodPlan, `"figure_description":false`, `"figure_description":"false"`, 1),
-		"vision flag without settings":  strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
-		"settings without flag":         strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
-		"vision not a bool":             strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),
-		"vision null":                   strings.Replace(goodPlan, `"vision":false`, `"vision":null`, 1),
-		"vision missing":                strings.Replace(goodPlan, `"vision":false,`, ``, 1),
-		"settings missing":              strings.Replace(goodPlan, `,"vision_settings":null`, ``, 1),
-		"settings extra key":            strings.Replace(vision, `"vision_retrieval_id"`, `"extra":"x","vision_retrieval_id"`, 1),
-		"settings missing key":          strings.Replace(vision, `"vision_quantization":"int8",`, ``, 1),
-		"settings null value":           strings.Replace(vision, `"vision_quantization":"int8"`, `"vision_quantization":null`, 1),
-		"unknown quantization":          strings.Replace(vision, `"int8"`, `"pq"`, 1),
-		"empty quantization":            strings.Replace(vision, `"int8"`, `""`, 1),
-		"bm25 sparse":                   strings.Replace(vision, `"sentence_transformers"`, `"bm25"`, 1),
-		"other sparse model":            strings.Replace(vision, `naver/splade-v3-distilbert`, `other/splade`, 1),
-		"sparse off with a model":       strings.Replace(vision, `"sentence_transformers"`, `"off"`, 1),
-		"sparse on without a model":     strings.Replace(vision, `"naver/splade-v3-distilbert"`, `""`, 1),
-		"legacy ref":                    strings.Replace(vision, `jina@default@HuggingFace`, `jina@HuggingFace`, 1),
-		"bare ref":                      strings.Replace(vision, `jina@default@HuggingFace`, `jina`, 1),
-		"empty ref":                     strings.Replace(vision, `jina@default@HuggingFace`, ``, 1),
-		"case variant setting":          strings.Replace(vision, `"vision_quantization"`, `"Vision_quantization"`, 1),
+		// P-PARSERS T2 V9, V9b: both extras keys are required and typed; today's 12-key result is refused.
+		"llm_extras missing":           strings.Replace(goodPlan, `,"llm_extras":false`, ``, 1),
+		"llm_extras null":              strings.Replace(goodPlan, `"llm_extras":false`, `"llm_extras":null`, 1),
+		"llm_extras not a bool":        strings.Replace(goodPlan, `"llm_extras":false`, `"llm_extras":"false"`, 1),
+		"chat_llm_id missing":          strings.Replace(goodPlan, `,"chat_llm_id":""`, ``, 1),
+		"chat_llm_id null":             strings.Replace(goodPlan, `"chat_llm_id":""`, `"chat_llm_id":null`, 1),
+		"chat_llm_id not a string":     strings.Replace(goodPlan, `"chat_llm_id":""`, `"chat_llm_id":7`, 1),
+		"chat_llm_id 513":              strings.Replace(goodPlan, `"chat_llm_id":""`, `"chat_llm_id":"`+strings.Repeat("\u00e9", 513)+`"`, 1),
+		"the 12-key result":            strings.Replace(goodPlan, `,"llm_extras":false,"chat_llm_id":""`, ``, 1),
+		"vision flag without settings": strings.Replace(goodPlan, `"vision":false`, `"vision":true`, 1),
+		"settings without flag":        strings.Replace(vision, `"vision":true`, `"vision":false`, 1),
+		"vision not a bool":            strings.Replace(goodPlan, `"vision":false`, `"vision":0`, 1),
+		"vision null":                  strings.Replace(goodPlan, `"vision":false`, `"vision":null`, 1),
+		"vision missing":               strings.Replace(goodPlan, `"vision":false,`, ``, 1),
+		"settings missing":             strings.Replace(goodPlan, `,"vision_settings":null`, ``, 1),
+		"settings extra key":           strings.Replace(vision, `"vision_retrieval_id"`, `"extra":"x","vision_retrieval_id"`, 1),
+		"settings missing key":         strings.Replace(vision, `"vision_quantization":"int8",`, ``, 1),
+		"settings null value":          strings.Replace(vision, `"vision_quantization":"int8"`, `"vision_quantization":null`, 1),
+		"unknown quantization":         strings.Replace(vision, `"int8"`, `"pq"`, 1),
+		"empty quantization":           strings.Replace(vision, `"int8"`, `""`, 1),
+		"bm25 sparse":                  strings.Replace(vision, `"sentence_transformers"`, `"bm25"`, 1),
+		"other sparse model":           strings.Replace(vision, `naver/splade-v3-distilbert`, `other/splade`, 1),
+		"sparse off with a model":      strings.Replace(vision, `"sentence_transformers"`, `"off"`, 1),
+		"sparse on without a model":    strings.Replace(vision, `"naver/splade-v3-distilbert"`, `""`, 1),
+		"legacy ref":                   strings.Replace(vision, `jina@default@HuggingFace`, `jina@HuggingFace`, 1),
+		"bare ref":                     strings.Replace(vision, `jina@default@HuggingFace`, `jina`, 1),
+		"empty ref":                    strings.Replace(vision, `jina@default@HuggingFace`, ``, 1),
+		"case variant setting":         strings.Replace(vision, `"vision_quantization"`, `"Vision_quantization"`, 1),
 	} {
 		if _, err := validatePlanResult([]byte(bad), planRequest(), limits); !errors.Is(err, ErrResult) {
 			t.Errorf("%s: err = %v, want ErrResult", name, err)
@@ -276,5 +292,28 @@ func TestFigureVerdictCasesPlan(t *testing.T) {
 	}
 	if !seen[true] || !seen[false] {
 		t.Errorf("the cases cover figure_description %v", seen)
+	}
+}
+
+// TestExtrasVerdictCasesPlan pins V10 on the plan wire: every result the
+// sidecar's plan() produced passes validatePlanResult against its own request
+// and decodes to the case's llm_extras, chat_llm_id and refusals.
+func TestExtrasVerdictCasesPlan(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range loadExtrasVerdictCases(t) {
+		var req PlanRequest
+		if err := json.Unmarshal(c.PlanRequest, &req); err != nil {
+			t.Fatalf("%s: plan request: %v", c.Name, err)
+		}
+		got, err := validatePlanResult(c.PlanResult, req, testLimits())
+		if err != nil || got.LLMExtras != c.LLMExtras || got.ChatLLMID != c.ChatLLMID || !slices.Equal(got.Refused, c.Refused) {
+			t.Errorf("%s: %+v, %v; want %v %q %v", c.Name, got, err, c.LLMExtras, c.ChatLLMID, c.Refused)
+		}
+		for _, r := range c.Refused {
+			seen[r] = true
+		}
+	}
+	if !seen[RefusalChatLLMID] || !seen[RefusalTagKB] {
+		t.Errorf("the cases refuse %v; want both %s and %s", seen, RefusalChatLLMID, RefusalTagKB)
 	}
 }

@@ -277,6 +277,11 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 		return err
 	}
 	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out)
+	// The fork's metadata writes are replayed by the run itself, with the fork's
+	// rule per writer (P-PARSERS T2 D4); upstream's merge is not used for them.
+	if err := replayForkMetadata(ctx, e.docState.docSvc, docTaskCtx.Doc.ID, out.MetadataWrites); err != nil {
+		common.Warn(fmt.Sprintf("failed to replay fork document metadata: %v", err))
+	}
 	result := forkPipelineResult(docTaskCtx, out, start)
 	e.stagePendingCompileEvent(ingestionTask.ID, docTaskCtx.Tenant.ID, result)
 	e.docState.apply(ctx, result)
@@ -284,8 +289,9 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 }
 
 // forkPipelineResult is the run's contribution to upstream's document-state
-// finalizer: absolute counts, the duration from process_begin_at and the
-// folded document-metadata delta. There are no compile variants.
+// finalizer: absolute counts and the duration from process_begin_at. The
+// document metadata is the run's own (replayForkMetadata); there are no
+// compile variants.
 func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, start time.Time) *taskpkg.PipelineResult {
 	duration := time.Since(start).Seconds()
 	if begin := docTaskCtx.Doc.ProcessBeginAt; begin != nil {
@@ -295,7 +301,7 @@ func forkPipelineResult(docTaskCtx *taskpkg.TaskContext, out *forkrun.Output, st
 	if docTaskCtx.Doc.Name != nil {
 		docName = *docTaskCtx.Doc.Name
 	}
-	return &taskpkg.PipelineResult{DocID: docTaskCtx.Doc.ID, KbID: docTaskCtx.Doc.KbID, Metadata: out.Metadata,
+	return &taskpkg.PipelineResult{DocID: docTaskCtx.Doc.ID, KbID: docTaskCtx.Doc.KbID,
 		ChunkCount: out.ChunkCount, TokenConsumption: out.TokenCount, Duration: duration, DocName: docName}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,11 +24,13 @@ func admitRequest(ids ...string) AdmitRequest {
 }
 
 const (
-	admittedVerdict = `{"doc_id":"d1","invalid":null,"refused":[],"vision":false,"vision_settings":null,"toc":true,"figure_description":true}`
+	admittedVerdict = `{"doc_id":"d1","invalid":null,"refused":[],"vision":false,"vision_settings":null,"toc":true,"figure_description":true,` +
+		`"llm_extras":true,"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"}`
 	// The labdata §7.1 case: a refusal beside the vision stage's settings (plan v2.1 A2).
 	refusedVisionVerdict = `{"doc_id":"d2","invalid":null,"refused":["raptor"],"vision":true,"vision_settings":` +
-		visionSettingsJSON + `,"toc":false,"figure_description":false}`
-	invalidVerdict = `{"doc_id":"d3","invalid":"source_name","refused":[],"vision":false,"vision_settings":null,"toc":false,"figure_description":false}`
+		visionSettingsJSON + `,"toc":false,"figure_description":false,"llm_extras":false,"chat_llm_id":""}`
+	invalidVerdict = `{"doc_id":"d3","invalid":"source_name","refused":[],"vision":false,"vision_settings":null,"toc":false,"figure_description":false,` +
+		`"llm_extras":false,"chat_llm_id":""}`
 )
 
 func admitAnswer(verdicts ...string) string {
@@ -43,7 +46,8 @@ func TestCheckAdmitResult(t *testing.T) {
 	if err != nil || len(got.Verdicts) != 3 {
 		t.Fatalf("good answer: %+v %v", got, err)
 	}
-	if v := got.Verdicts[0]; !v.Admitted() || !v.TOC || v.Vision || v.VisionSettings != nil || !v.FigureDescription {
+	if v := got.Verdicts[0]; !v.Admitted() || !v.TOC || v.Vision || v.VisionSettings != nil || !v.FigureDescription || !v.LLMExtras ||
+		v.ChatLLMID != "gpt-x@default@OpenAI-API-Compatible" {
 		t.Errorf("admitted verdict = %+v", v)
 	}
 	if v := got.Verdicts[1]; v.Admitted() || !v.Vision || v.VisionSettings == nil || v.VisionSettings.Quantization != "int8" ||
@@ -52,6 +56,12 @@ func TestCheckAdmitResult(t *testing.T) {
 	}
 	if v := got.Verdicts[2]; v.Admitted() || v.Invalid == nil || *v.Invalid != "source_name" {
 		t.Errorf("invalid verdict = %+v", v)
+	}
+	// A 512-character chat_llm_id is carried (P-PARSERS T2 V9b).
+	id512 := strings.Repeat("\u00e9", 512)
+	if got, err := CheckAdmitResult(admitRequest("d1"), []byte(admitAnswer(strings.Replace(admittedVerdict,
+		"gpt-x@default@OpenAI-API-Compatible", id512, 1)))); err != nil || got.Verdicts[0].ChatLLMID != id512 {
+		t.Errorf("512-character chat_llm_id: %v", err)
 	}
 	// The longest parser label the worker can emit (64-byte parser id, 128 four-byte characters) is a label.
 	long := `"parser:` + strings.Repeat("p", 64) + "/" + strings.Repeat("\U0001F600", 128) + `"`
@@ -105,6 +115,20 @@ func TestCheckAdmitResult(t *testing.T) {
 		"figure_description null": {strings.Replace(admittedVerdict, `"figure_description":true`, `"figure_description":null`, 1),
 			refusedVisionVerdict, invalidVerdict},
 		"figure_description not a bool": {strings.Replace(admittedVerdict, `"figure_description":true`, `"figure_description":"true"`, 1),
+			refusedVisionVerdict, invalidVerdict},
+		// P-PARSERS T2 V8, V9, V9b: both extras keys are required and typed, no invalid document carries a
+		// judgement in them, and today's 7-key verdict is refused.
+		"invalid beside llm_extras":  {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"llm_extras":false`, `"llm_extras":true`, 1)},
+		"invalid beside chat_llm_id": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"chat_llm_id":""`, `"chat_llm_id":"m"`, 1)},
+		"llm_extras missing":         {strings.Replace(admittedVerdict, `"llm_extras":true,`, ``, 1), refusedVisionVerdict, invalidVerdict},
+		"llm_extras null":            {strings.Replace(admittedVerdict, `"llm_extras":true`, `"llm_extras":null`, 1), refusedVisionVerdict, invalidVerdict},
+		"llm_extras not a bool":      {strings.Replace(admittedVerdict, `"llm_extras":true`, `"llm_extras":1`, 1), refusedVisionVerdict, invalidVerdict},
+		"chat_llm_id missing":        {strings.Replace(admittedVerdict, `,"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"`, ``, 1), refusedVisionVerdict, invalidVerdict},
+		"chat_llm_id null":           {strings.Replace(admittedVerdict, `"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"`, `"chat_llm_id":null`, 1), refusedVisionVerdict, invalidVerdict},
+		"chat_llm_id not a string":   {strings.Replace(admittedVerdict, `"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"`, `"chat_llm_id":[]`, 1), refusedVisionVerdict, invalidVerdict},
+		"chat_llm_id 513": {strings.Replace(admittedVerdict, `"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"`,
+			`"chat_llm_id":"`+strings.Repeat("\u00e9", 513)+`"`, 1), refusedVisionVerdict, invalidVerdict},
+		"the 7-key verdict": {strings.Replace(admittedVerdict, `,"llm_extras":true,"chat_llm_id":"gpt-x@default@OpenAI-API-Compatible"`, ``, 1),
 			refusedVisionVerdict, invalidVerdict},
 		"invalid not a code":   {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"source_name"`, `"Source Name"`, 1)},
 		"invalid not a string": {admittedVerdict, refusedVisionVerdict, strings.Replace(invalidVerdict, `"source_name"`, `1`, 1)},
@@ -261,5 +285,57 @@ func TestFigureVerdictCasesAdmit(t *testing.T) {
 	}
 	if !seen[true] || !seen[false] {
 		t.Errorf("the cases cover figure_description %v", seen)
+	}
+}
+
+// extrasVerdictCases is the llm_extras and chat_llm_id verdict per document
+// shape (P-PARSERS T2 design 9.1, V10), written by
+// vision_sidecar/harness/gen_extras_verdict.py and read by the sidecar's plan
+// and admit tests too.
+const extrasVerdictCases = "../../vision_sidecar/testdata/extras_verdict_cases.json"
+
+type extrasVerdictCase struct {
+	Name         string          `json:"name"`
+	LLMExtras    bool            `json:"llm_extras"`
+	ChatLLMID    string          `json:"chat_llm_id"`
+	Refused      []string        `json:"refused"`
+	PlanRequest  json.RawMessage `json:"plan_request"`
+	PlanResult   json.RawMessage `json:"plan_result"`
+	AdmitVerdict json.RawMessage `json:"admit_verdict"`
+}
+
+func loadExtrasVerdictCases(t *testing.T) []extrasVerdictCase {
+	t.Helper()
+	data, err := os.ReadFile(extrasVerdictCases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []extrasVerdictCase
+	if err := json.Unmarshal(data, &cases); err != nil || len(cases) < 25 {
+		t.Fatalf("extras verdict cases: %v, %d cases", err, len(cases))
+	}
+	return cases
+}
+
+// TestExtrasVerdictCasesAdmit pins V10 on the admit wire: every verdict the
+// sidecar's judge() produced passes the pool's answer check and decodes to the
+// case's llm_extras, chat_llm_id and refusals.
+func TestExtrasVerdictCasesAdmit(t *testing.T) {
+	for _, c := range loadExtrasVerdictCases(t) {
+		answer := admitAnswer(string(c.AdmitVerdict))
+		if err := CheckAdmitAnswer([]byte(answer)); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+			continue
+		}
+		var frame struct {
+			Verdicts []AdmitVerdict `json:"verdicts"`
+		}
+		if err := json.Unmarshal([]byte(answer), &frame); err != nil || len(frame.Verdicts) != 1 {
+			t.Fatalf("%s: %v", c.Name, err)
+		}
+		v := frame.Verdicts[0]
+		if v.Invalid != nil || v.LLMExtras != c.LLMExtras || v.ChatLLMID != c.ChatLLMID || !slices.Equal(v.Refused, c.Refused) {
+			t.Errorf("%s: decoded %+v, want %v %q %v", c.Name, v, c.LLMExtras, c.ChatLLMID, c.Refused)
+		}
 	}
 }

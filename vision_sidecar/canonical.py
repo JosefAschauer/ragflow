@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import threading
+from collections import namedtuple
 
 SCHEMA = "fork-canonical.v2"
 PROFILE = "fork-python-v1"
@@ -147,7 +148,7 @@ def read_request(stream):
         raise BoundaryError("invalid_json") from error
     finite_tree(request)
     fields(request, ("schema", "request_id", "scope", "profile", "source", "task", "image_model_config",
-                     "image_model_unresolvable"))
+                     "image_model_unresolvable", "chat_model_config"))
     if request["schema"] != SCHEMA or request["profile"] != PROFILE:
         raise BoundaryError("schema_profile")
     identifier(request["request_id"])
@@ -186,10 +187,11 @@ def read_request(stream):
     # branch never reads the layout.
     if not epub and config.get("layout_recognize", "DeepDOC") not in LOCAL_LAYOUT_PARSERS:
         raise BoundaryError("unsupported_parser_model")
-    if requests_model_capability(config, task["kb_parser_config"]):
-        raise BoundaryError("unsupported_model_capability")
-    # The tenant's image model for figure description: Go's decision, checked against the task (figure_inputs).
-    from canonical_index import read_image_slot
+    # The chat model of the LLM extras: Go's model of the effective id, checked against the task (extras_inputs);
+    # tag sets stay refused (unsupported_model_capability). The tenant's image model for figure description: Go's
+    # decision, checked against the task (figure_inputs).
+    from canonical_index import read_chat_slot, read_image_slot
+    read_chat_slot(request)
     read_image_slot(request)
     return request, binary
 
@@ -235,16 +237,49 @@ def metadata_extraction_enabled(parser_config, kb_parser_config):
     return bool(document_value)
 
 
-def requests_model_capability(parser_config, kb_parser_config):
-    """LLM chunk extras this boundary does not run: exactly the fork's run gates
-    (chunk_service.py:199-215). A metadata schema alone extracts nothing."""
+class LLMExtras(namedtuple("LLMExtras", ("keywords", "questions", "metadata", "tags"))):
+    """The fork's four LLM chunk extras gates in its order. needs_chat: the extras that call the tenant's chat model
+    (tag sets also search other datasets and stay refused, `tag_kb`)."""
+    __slots__ = ()
+
+    @property
+    def needs_chat(self):
+        return self.keywords or self.questions or self.metadata
+
+
+def llm_extras(parser_config, kb_parser_config):
+    """The fork's run gates of the LLM chunk extras, each its exact expression (chunk_service.py:200-217). A metadata
+    schema alone extracts nothing; with the toggle on and only built_in_metadata, the model is still built
+    (chunk_post_processor.py:224-226)."""
     parser_config = parser_config or {}
     kb_parser_config = kb_parser_config or {}
-    return bool(parser_config.get("auto_keywords", 0)
-                or parser_config.get("auto_questions", 0)
-                or (metadata_extraction_enabled(parser_config, kb_parser_config)
-                    and (parser_config.get("metadata") or parser_config.get("built_in_metadata")))
-                or kb_parser_config.get("tag_kb_ids", []))
+    return LLMExtras(keywords=bool(parser_config.get("auto_keywords", 0)),
+                     questions=bool(parser_config.get("auto_questions", 0)),
+                     metadata=bool(metadata_extraction_enabled(parser_config, kb_parser_config)
+                                   and (parser_config.get("metadata") or parser_config.get("built_in_metadata"))),
+                     tags=bool(kb_parser_config.get("tag_kb_ids", [])))
+
+
+# The longest chat model reference a verdict or a chat slot carries (the slot's ref bound).
+MAX_CHAT_REF = 512
+
+
+def chat_llm_id(parser_config, llm_id):
+    """The chat model the fork's extras resolve: the document's parser_config.llm_id, else the task's (the tenant's)
+    llm_id, by Python's `or` with no trimming (task_handler.py:995-996 overwrites the task's llm_id with it before
+    build_chunks). Any type: the caller decides what it can carry."""
+    return (parser_config or {}).get("llm_id") or llm_id
+
+
+def verdict_chat_llm_id(value):
+    """The effective id as a verdict carries it: a string of at most 512 characters, else "" (a non-string id or a
+    longer one, which no model row can name; the plan then refuses `chat_llm_id` for an extras document)."""
+    return value if isinstance(value, str) and len(value) <= MAX_CHAT_REF else ""
+
+
+def unusable_chat_llm_id(value):
+    """An effective id the verdict cannot carry: neither absent (None) nor a string of at most 512 characters."""
+    return value is not None and verdict_chat_llm_id(value) == "" and value != ""
 
 
 class ObjectCapture(Closed):
@@ -292,38 +327,68 @@ class ObjectCapture(Closed):
                 for (bucket, key), blob in sorted(self.objects.items())]
 
 
-class MetadataCapture(Closed):
-    """The fork's document-metadata write, captured as one delta for the Go applier.
+# The fork's document-metadata writers of a range, in the order it calls them (P-PARSERS T2 design D4): the PDF
+# outline (chunk_builder), the model-extracted metadata (chunk_post_processor.generate_metadata) and the built-in fields
+# (chunk_post_processor.apply_built_in_metadata).
+METADATA_WRITERS = ("outline", "extracted", "built_in")
 
-    The fork's outline write is lock + read + update_metadata_to + update. Here
-    the read returns an empty base, so the fork's own merge yields exactly the
-    delta; Go merges it against the stored metadata under its Kvrocks lock.
-    """
+
+class MetadataCapture(Closed):
+    """The fork's document-metadata writes of one parse, recorded in call order for Go's replay (P-PARSERS T2 D4):
+    each {writer, meta}, and the schema of an extracted write. The two import-time bindings of DocMetadataService
+    (chunk_builder's and chunk_post_processor's) write here through their views (MetadataView), under one lock.
+
+    Each writer's read returns an empty base, so the fork's own merge yields exactly the writer's fresh input; Go
+    applies each writer's rule against the stored record under its Kvrocks lock. Each writer writes at most once per
+    parse (metadata_conflict); meta and schema are dicts (metadata_shape)."""
     def __init__(self, request):
         self.doc_id = request["scope"]["doc_id"]
-        self.delta = None
+        self.writes = []
+        self.lock = threading.Lock()
 
-    def _scope(self, doc_id):
+    def scope(self, doc_id):
         if doc_id != self.doc_id:
             raise SideEffectDenied("metadata_scope")
 
+    def record(self, doc_id, writer, meta, schema=None):
+        self.scope(doc_id)
+        if not isinstance(meta, dict) or (writer == "extracted" and not isinstance(schema, dict)):
+            raise SideEffectDenied("metadata_shape")
+        with self.lock:
+            if any(write["writer"] == writer for write in self.writes):
+                raise SideEffectDenied("metadata_conflict")
+            write = {"writer": writer, "meta": copy.deepcopy(meta)}
+            if writer == "extracted":
+                write["schema"] = copy.deepcopy(schema)
+            self.writes.append(write)
+        return True
+
+
+class MetadataView(Closed):
+    """One import-time binding of DocMetadataService onto the capture: chunk_builder's records its update as the
+    outline; chunk_post_processor's records merge_extracted_metadata as the extracted write (returning True, which
+    the fork checks with `is False`) and its update as the built-in write. Any other method is denied."""
+    def __init__(self, capture, update_writer, extracted=False):
+        self._capture = capture
+        self._update_writer = update_writer
+        self._extracted = extracted
+
     @contextlib.contextmanager
     def document_metadata_lock(self, doc_id):
-        self._scope(doc_id)
+        self._capture.scope(doc_id)
         yield True
 
     def get_document_metadata(self, doc_id):
-        self._scope(doc_id)
+        self._capture.scope(doc_id)
         return {}
 
     def update_document_metadata(self, doc_id, meta_fields):
-        self._scope(doc_id)
-        if self.delta is not None:
-            raise SideEffectDenied("metadata_conflict")
-        if not isinstance(meta_fields, dict):
-            raise SideEffectDenied("metadata_shape")
-        self.delta = copy.deepcopy(meta_fields)
-        return True
+        return self._capture.record(doc_id, self._update_writer, meta_fields)
+
+    def merge_extracted_metadata(self, doc_id, fresh, schema):
+        if not self._extracted:
+            return deny()
+        return self._capture.record(doc_id, "extracted", fresh, schema)
 
 
 FAILURE_SCHEMA = "fork-failure.v1"
@@ -339,6 +404,18 @@ FAILURE_MESSAGE: str | None = None
 # fork's wait loop by the fork's own exception; compute reads the record, nothing else decides on it.
 FAILURE: tuple[str, str | None] | None = None
 _FAILURE_LOCK = threading.Lock()
+# Parse mode's count, per chat extra, of the chunks whose model call ended in the chat client's error text
+# (P-PARSERS T2 U12, a lab addition, deviation X8): None until the extras' chat slot is installed. The fork's own code
+# still decides each chunk's fields; this only counts. One holder through sys.modules["canonical"].
+EXTRAS = ("keywords", "questions", "metadata")
+EXTRAS_FAILURES: dict[str, int] | None = None
+
+
+def count_extras_failure(extra):
+    """Count one chunk whose `extra` model call failed (thread-safe)."""
+    with _FAILURE_LOCK:
+        if EXTRAS_FAILURES is not None:
+            EXTRAS_FAILURES[extra] += 1
 
 
 def _failure_text(msg):
@@ -405,7 +482,21 @@ def progress(task_id, from_page=0, to_page=-1, prog=None, msg="Processing..."):
         raise SideEffectDenied("parser_failure")
 
 
-def serialize_result(request, chunks, capture, provenance, document_metadata=None, executed=None):
+def check_metadata_writes(writes):
+    """document_metadata_writes' shape (design 4.3): 1 to 3 writes of known writers in METADATA_WRITERS order,
+    each writer once, each exactly {writer, meta} plus schema exactly for extracted, meta and schema dicts."""
+    order = [write.get("writer") if isinstance(write, dict) else None for write in writes] if isinstance(writes, list) else None
+    if (order is None or not 1 <= len(order) <= len(METADATA_WRITERS) or any(writer not in METADATA_WRITERS for writer in order)
+            or order != sorted(set(order), key=METADATA_WRITERS.index)):
+        raise BoundaryError("document_metadata_writes")
+    for write in writes:
+        keys = {"writer", "meta", "schema"} if write["writer"] == "extracted" else {"writer", "meta"}
+        if set(write) != keys or any(not isinstance(write[key], dict) for key in keys - {"writer"}):
+            raise BoundaryError("document_metadata_writes")
+
+
+def serialize_result(request, chunks, capture, provenance, document_metadata_writes=None, executed=None,
+                     extras_failures=None):
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
     seen = set()
@@ -435,10 +526,15 @@ def serialize_result(request, chunks, capture, provenance, document_metadata=Non
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(source_sha256=request["source"]["sha256"], provenance=provenance,
                   chunks=chunks, objects=capture.result())
-    if document_metadata is not None:
-        if not isinstance(document_metadata, dict):
-            raise BoundaryError("document_metadata")
-        result["document_metadata"] = document_metadata
+    if document_metadata_writes:
+        check_metadata_writes(document_metadata_writes)
+        result["document_metadata_writes"] = document_metadata_writes
+    if extras_failures is not None:
+        # U12: one count per chat extra, each a chunk count (one call per chunk and extra).
+        if (not isinstance(extras_failures, dict) or set(extras_failures) != set(EXTRAS)
+                or any(type(v) is not int or not 0 <= v <= len(chunks) for v in extras_failures.values())):
+            raise BoundaryError("extras_failures")
+        result["extras_failures"] = dict(extras_failures)
     if executed:
         if not isinstance(executed, list) or not all(
                 isinstance(e, dict) and set(e) == {"program", "count"} and isinstance(e["program"], str)
@@ -470,7 +566,7 @@ async def compute(request, binary):
         raise
     # A recorded failure whose carrier a handler swallowed still ends the parse.
     raise_recorded_failure()
-    return serialize_result(request, chunks, capture, provenance, metadata.delta, executed())
+    return serialize_result(request, chunks, capture, provenance, metadata.writes, executed(), EXTRAS_FAILURES)
 
 
 def failure_code(error):
@@ -592,12 +688,12 @@ def main():
         else:
             isolate()
             request, binary = read_request(io.BytesIO(blob))
-            # Parse mode's one endpoint: the image model's, only when the slot carries a config.
+            # Parse mode's endpoints: the image model's and the chat model's, each only when its slot carries a config.
             from canonical_bootstrap import allow_endpoint
-            from canonical_index import image_endpoint
-            endpoint = image_endpoint(request)
-            if endpoint is not None:
-                allow_endpoint(*endpoint)
+            from canonical_index import chat_endpoint, image_endpoint
+            for endpoint in (image_endpoint(request), chat_endpoint(request)):
+                if endpoint is not None:
+                    allow_endpoint(*endpoint)
             result = asyncio.run(compute(request, binary))
         with os.fdopen(output_fd, "wb", closefd=False) as stream:
             result_started = True

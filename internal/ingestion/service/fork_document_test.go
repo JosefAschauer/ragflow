@@ -39,10 +39,11 @@ func (s *lockingDocStateSvc) SetDocumentMetadata(ctx context.Context, docID stri
 	return nil
 }
 
-// TestForkRunOutlineReachesDocumentMetadata pins L7/L19: a fork run's folded
-// outline delta reaches the document through upstream's document-state
-// finalizer, under the metadata lock, next to the stored system fields; the
-// counts are the run's absolute counts.
+// TestForkRunOutlineReachesDocumentMetadata pins L7/L19 and P-PARSERS T2 D4:
+// a fork run's outline writes reach the document through the run's own replay,
+// under the metadata lock, next to the stored system fields; the pipeline
+// result carries no metadata, so upstream's merge and built-in step never run
+// for it (M9); the counts are the run's absolute counts.
 func TestForkRunOutlineReachesDocumentMetadata(t *testing.T) {
 	outline := []any{
 		map[string]any{"title": "Introduction", "level": 1},
@@ -52,12 +53,18 @@ func TestForkRunOutlineReachesDocumentMetadata(t *testing.T) {
 	name := "outline-fixture.pdf"
 	begin := time.Now().Add(-3 * time.Second)
 	taskCtx := &taskpkg.TaskContext{Doc: entity.Document{ID: "docling_outline", KbID: "trial-kb", Name: &name, ProcessBeginAt: &begin}}
-	result := forkPipelineResult(taskCtx, &forkrun.Output{ChunkCount: 6, TokenCount: 24, Metadata: map[string]any{"outline": outline}}, time.Now())
-	if result.ChunkCount != 6 || result.TokenConsumption != 24 || result.Duration < 3 || result.DocName != name || result.CompiledVariants != nil {
+	writes := []forkrun.MetadataWrite{{Writer: forkrun.WriterOutline, Meta: map[string]any{"outline": outline}},
+		{Writer: forkrun.WriterOutline, Meta: map[string]any{"outline": outline}}}
+	result := forkPipelineResult(taskCtx, &forkrun.Output{ChunkCount: 6, TokenCount: 24, MetadataWrites: writes}, time.Now())
+	if result.ChunkCount != 6 || result.TokenConsumption != 24 || result.Duration < 3 || result.DocName != name || result.CompiledVariants != nil ||
+		result.Metadata != nil || result.AutoMetadataEnabled || result.BuiltInMetadataConfig != nil {
 		t.Fatalf("pipeline result = %+v", result)
 	}
 
 	svc := &lockingDocStateSvc{stubDocStateSvc: stubDocStateSvc{metaData: map[string]any{"_version": float64(3), "author": "stored"}}}
+	if err := replayForkMetadata(t.Context(), svc, "docling_outline", writes); err != nil {
+		t.Fatal(err)
+	}
 	(&docStateUpdater{docSvc: svc}).apply(t.Context(), result)
 	got, ok := svc.metaData["outline"].([]any)
 	if !ok || len(got) != 3 {
@@ -72,6 +79,33 @@ func TestForkRunOutlineReachesDocumentMetadata(t *testing.T) {
 	}
 	if svc.metaData["_version"] != float64(3) || svc.metaData["author"] != "stored" {
 		t.Fatalf("stored fields lost: %#v", svc.metaData)
+	}
+}
+
+// readFailingDocStateSvc fails the stored record's read.
+type readFailingDocStateSvc struct{ stubDocStateSvc }
+
+func (s *readFailingDocStateSvc) GetDocumentMetadataByID(context.Context, string) (map[string]any, error) {
+	return nil, errors.New("metadata store unavailable")
+}
+
+// TestReplayForkMetadataWritesOnlyWhatItRead pins P-PARSERS T2 M8 and M9: no
+// writes read and write nothing; a failed read writes nothing and is returned
+// (the run logs it); a built-in write's update_time is the stored value, as
+// the sidecar's fork code wrote it, and nothing else sets it.
+func TestReplayForkMetadataWritesOnlyWhatItRead(t *testing.T) {
+	svc := &stubDocStateSvc{}
+	if err := replayForkMetadata(t.Context(), svc, "doc", nil); err != nil || svc.setCalled || len(svc.lockedDocs) != 0 {
+		t.Fatalf("no writes: err %v, set %v, locked %v", err, svc.setCalled, svc.lockedDocs)
+	}
+	failing := &readFailingDocStateSvc{}
+	writes := []forkrun.MetadataWrite{{Writer: forkrun.WriterBuiltIn, Meta: map[string]any{"update_time": "2026-12-03 10:00:00"}}}
+	if err := replayForkMetadata(t.Context(), failing, "doc", writes); err == nil || failing.setCalled {
+		t.Fatalf("read error: err %v, set %v", err, failing.setCalled)
+	}
+	stored := &lockingDocStateSvc{stubDocStateSvc: stubDocStateSvc{metaData: map[string]any{"update_time": "2020-01-01 00:00:00"}}}
+	if err := replayForkMetadata(t.Context(), stored, "doc", writes); err != nil || stored.metaData["update_time"] != "2026-12-03 10:00:00" {
+		t.Fatalf("built-in write: err %v, record %#v", err, stored.metaData)
 	}
 }
 

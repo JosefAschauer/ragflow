@@ -54,7 +54,8 @@
     "runtime_model_name": "image-model",
     "mode": "stub"
    },
-   "image_model_unresolvable": false
+   "image_model_unresolvable": false,
+   "chat_model_config": null
   }
  },
  {
@@ -103,7 +104,8 @@
     "type": "pdf"
    },
    "image_model_config": null,
-   "image_model_unresolvable": true
+   "image_model_unresolvable": true,
+   "chat_model_config": null
   }
  },
  {
@@ -152,7 +154,8 @@
     "type": "pdf"
    },
    "image_model_config": null,
-   "image_model_unresolvable": false
+   "image_model_unresolvable": false,
+   "chat_model_config": null
   }
  }
 ]

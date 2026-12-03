@@ -5,7 +5,6 @@ import {
 import { ConfigurationFormContainer } from '../configuration-form-container';
 import { AutoMetadata, GlobalIndexModelItem } from './common-item';
 import { FormLayout } from '@/constants/form';
-import { AutoExtrasNote } from '../components/auto-extras-note';
 
 export function EmailConfiguration() {
   return (
@@ -19,7 +18,6 @@ export function EmailConfiguration() {
         <AutoQuestionsFormField
           layout={FormLayout.Horizontal}
         ></AutoQuestionsFormField>
-        <AutoExtrasNote />
       </>
       {/* <TagItems></TagItems> */}
     </ConfigurationFormContainer>

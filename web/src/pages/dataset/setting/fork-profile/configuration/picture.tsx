@@ -10,7 +10,6 @@ import {
   VisionRagSettings,
 } from './common-item';
 import { FormLayout } from '@/constants/form';
-import { AutoExtrasNote } from '../components/auto-extras-note';
 
 export function PictureConfiguration() {
   return (
@@ -26,7 +25,6 @@ export function PictureConfiguration() {
         <AutoQuestionsFormField
           layout={FormLayout.Horizontal}
         ></AutoQuestionsFormField>
-        <AutoExtrasNote />
       </>
       {/* <TagItems></TagItems> */}
     </ConfigurationFormContainer>

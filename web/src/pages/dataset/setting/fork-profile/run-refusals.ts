@@ -10,7 +10,7 @@ export type RunRefusalCode =
   | 'raptor'
   | 'artifact_heading_prefix'
   | 'visual_graph'
-  | 'llm_extras'
+  | 'tag_kb'
   | 'parent_chunks';
 
 /** Layout parsers the lab runs (canonical.py LOCAL_LAYOUT_PARSERS). */
@@ -50,31 +50,16 @@ export function refusesVisualGraph(enabled: unknown): boolean {
 }
 
 /**
- * llm_extras: auto keywords or questions, metadata extraction with a schema,
- * or tag sets (canonical.py requests_model_capability on the dataset config).
+ * tag_kb: tag sets on the dataset (canonical.py llm_extras' tags gate, the
+ * dataset's tag_kb_ids). Auto keywords, auto questions and metadata
+ * extraction run in the lab parse and are not refused.
  */
-export function refusesLlmExtras(config: {
-  auto_keywords?: unknown;
-  auto_questions?: unknown;
-  enable_metadata?: unknown;
-  metadata?: unknown;
-  built_in_metadata?: unknown;
-  tag_kb_ids?: unknown;
-}): boolean {
-  const nonEmpty = (value: unknown) =>
-    Array.isArray(value)
-      ? value.length > 0
-      : value !== null && typeof value === 'object'
-        ? Object.keys(value).length > 0
-        : !!value;
-  const metadataSchema =
-    nonEmpty(config.metadata) || nonEmpty(config.built_in_metadata);
-  return (
-    !!Number(config.auto_keywords ?? 0) ||
-    !!Number(config.auto_questions ?? 0) ||
-    (!!config.enable_metadata && metadataSchema) ||
-    nonEmpty(config.tag_kb_ids)
-  );
+export function refusesTagKb(tagKbIds: unknown): boolean {
+  return Array.isArray(tagKbIds)
+    ? tagKbIds.length > 0
+    : tagKbIds !== null && typeof tagKbIds === 'object'
+      ? Object.keys(tagKbIds).length > 0
+      : !!tagKbIds;
 }
 
 /**

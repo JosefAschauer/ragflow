@@ -10,7 +10,6 @@ import {
 import { useOwnerTenantId } from '../../../contexts/knowledge-base-context';
 import { AutoMetadata, GlobalIndexModelItem } from './common-item';
 import { FormLayout } from '@/constants/form';
-import { AutoExtrasNote } from '../components/auto-extras-note';
 
 export function PaperConfiguration() {
   const ownerTenantId = useOwnerTenantId();
@@ -31,7 +30,6 @@ export function PaperConfiguration() {
         <AutoQuestionsFormField
           layout={FormLayout.Horizontal}
         ></AutoQuestionsFormField>
-        <AutoExtrasNote />
       </ConfigurationFormContainer>
       {/* <ConfigurationFormContainer>
         <TagItems></TagItems>

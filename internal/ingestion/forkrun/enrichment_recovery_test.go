@@ -83,14 +83,18 @@ func candidateIDsOf(t *testing.T, rows EnrichmentRows, s EnrichmentSweep) []stri
 }
 
 // enrichmentRulesFiles are the sources of Go's enrichment rules: the
-// classifier and setup, and the gateway's enrichment admission.
-var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkindex/enrichment.go", "../forkindex/resource.go"}
+// classifier and setup, the gateway's enrichment admission, and the lane
+// model's resolver, slot check and endpoint rule (P-PARSERS T2 U10; chatmodel.go
+// also holds the chat and image lanes, so an edit there that leaves the
+// enrichment lane alone still re-records the digest).
+var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkindex/enrichment.go", "../forkindex/resource.go",
+	"chatmodel.go", "../../visioncanonical/endpoint.go"}
 
 // enrichmentRulesDigest is the sha256 of enrichmentRulesFiles at
 // enrichmentRulesVersion. A change of those files fails
 // TestEnrichmentRulesDigest until the version is raised (if the change can
 // change a Go code's outcome) and the digest re-recorded.
-const enrichmentRulesDigest = "77b69c0b78fd3ceb0716f2709f650976bd8e459aa4390db96d9ec9088f795462"
+const enrichmentRulesDigest = "85af0ac67d90f79ebfb9679aa497d51cb2078708d12c448e2328b52d296e3a9a"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {
@@ -105,6 +109,11 @@ func TestEnrichmentRulesDigest(t *testing.T) {
 	if got := hex.EncodeToString(h.Sum(nil)); got != enrichmentRulesDigest {
 		t.Fatalf("the enrichment rules changed (digest %s, recorded %s at version %d): raise enrichmentRulesVersion if the change can "+
 			"change a Go code's outcome, then record the new digest", got, enrichmentRulesDigest, enrichmentRulesVersion)
+	}
+	// P-PARSERS T2 U10 (pin EP8): the endpoint rule and the lane's slot check
+	// changed setup outcomes, so a Go code is produced under version 4.
+	if got := CodeIdentity(CodeModel, testChildIdentity); got != "rules:4" {
+		t.Fatalf("CodeIdentity(CodeModel) = %q, want rules:4", got)
 	}
 }
 

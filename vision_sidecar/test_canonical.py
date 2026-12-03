@@ -31,7 +31,29 @@ def fixture() -> dict[str, Any]:
                 task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", name="unit.pdf",
                           size=len(binary), parser_id="naive", parser_config={"layout_recognize": "DeepDOC"},
                           kb_parser_config={}, from_page=0, to_page=100, language="English", location="unit", pagerank=0),
-                image_model_config=None, image_model_unresolvable=False)
+                image_model_config=None, image_model_unresolvable=False, chat_model_config=None)
+
+
+CHAT_REF = "chat@default@OpenAI-API-Compatible"
+DOC_CHAT_REF = "doc-chat@default@VLLM"
+
+
+def chat_slot(ref=CHAT_REF, **overrides):
+    """The extras' chat slot of a parse request (canonical_index.check_chat_config's fields)."""
+    return dict(dict(ref=ref, llm_factory="OpenAI-API-Compatible", llm_name="chat-x", model_type="chat",
+                     api_base="http://127.0.0.1:9/v1", max_tokens=8192, mode="stub"), **overrides)
+
+
+def extras_fixture(parser_config=None, kb_parser_config=None, slot=True, llm_id=CHAT_REF):
+    """A parse request whose task runs the given extras, with the tenant's llm_id and Go's slot for the effective id."""
+    request = fixture()
+    task = request["task"]
+    task["parser_config"].update(parser_config or {})
+    task["kb_parser_config"].update(kb_parser_config or {})
+    task["llm_id"] = llm_id
+    if slot:
+        request["chat_model_config"] = chat_slot(c.chat_llm_id(task["parser_config"], llm_id))
+    return request
 
 
 def png_bytes(width=64, height=48, rgb=(200, 30, 30)):
@@ -83,6 +105,31 @@ def epub_fixture(binary=None, name="unit.epub") -> dict[str, Any]:
     return request
 
 
+# The three parse results of go_parse_result_metadata.json (P-PARSERS T2 4.3, M12): numbers with their spelling, a list of
+# dicts whose items differ only in key order, an enum schema.
+METADATA_RESULTS = {
+    "outline only": [{"writer": "outline", "meta": {"outline": [{"ord": 0, "title": "Intro", "depth": 0, "page": 1},
+                                                               {"ord": 1, "title": "Part", "depth": 1, "page": 12}]}}],
+    "all three writers": [
+        {"writer": "outline", "meta": {"outline": [{"ord": 0, "title": "Intro", "depth": 0, "page": 1}]}},
+        {"writer": "extracted", "meta": {"author": "Ann", "score": 1.50, "big": 123456789012345678901234567890,
+                                         "pairs": [{"a": 1, "b": 2}, {"b": 2, "a": 1}], "domain": ["TCM"]},
+         "schema": {"type": "object", "properties": {"author": {"type": "string"}, "score": {"type": "number"},
+                                                      "big": {"type": "integer"}, "pairs": {"type": "array"},
+                                                      "domain": {"type": "array", "items": {"enum": ["TCM", "Law"]}}},
+                    "additionalProperties": False}},
+        {"writer": "built_in", "meta": {"update_time": "2026-12-03 10:00:00", "file_name": "unit.pdf"}}],
+    "extracted only": [{"writer": "extracted", "meta": {"topic": ["a,b", "c"]},
+                        "schema": {"type": "object", "properties": {"topic": {"type": "array"}}}}],
+}
+
+
+# The three parse results of go_parse_result_extras.json (P-PARSERS T2 U12): two chunks, no call failed, some, all.
+EXTRAS_FAILURE_RESULTS = {"none failed": {"keywords": 0, "questions": 0, "metadata": 0},
+                          "some failed": {"keywords": 1, "questions": 0, "metadata": 2},
+                          "all failed": {"keywords": 2, "questions": 2, "metadata": 2}}
+
+
 def read(request):
     return c.read_request(io.BytesIO(json.dumps(request).encode()))
 
@@ -130,25 +177,84 @@ class BoundaryTests(unittest.TestCase):
                 read(request)
 
     def test_llm_extras_follow_the_forks_gates(self):
+        """G1 (P-PARSERS T2 9.2): a task that runs a chat extra, each gate in turn, is admitted with Go's slot of the
+        effective id; configs that run none are admitted without one."""
         schema = {"metadata": {"type": "object", "properties": {}}}
-        admitted = [lambda r: r["task"]["parser_config"].update(schema),
-                    lambda r: r["task"]["parser_config"].update(schema, enable_metadata=True) or
-                    r["task"]["kb_parser_config"].update(enable_metadata=False),
-                    lambda r: r["task"]["kb_parser_config"].update(auto_keywords=3, auto_questions=2,
-                                                                   enable_metadata=True, **schema),
-                    lambda r: r["task"]["parser_config"].update(tag_kb_ids=["other"])]
-        for mutate in admitted:
+        for name, pc in {"keywords": {"auto_keywords": 3}, "questions": {"auto_questions": 2},
+                         "metadata fields": dict(schema, enable_metadata=True),
+                         "built-in metadata only": {"enable_metadata": True, "built_in_metadata": [{"key": "file_name"}]},
+                         "document llm_id": {"auto_keywords": 3, "llm_id": DOC_CHAT_REF}}.items():
+            with self.subTest(name):
+                request = extras_fixture(pc)
+                self.assertEqual(read(request)[0]["chat_model_config"], request["chat_model_config"])
+        none = [lambda r: r["task"]["parser_config"].update(schema),
+                lambda r: r["task"]["parser_config"].update(schema, enable_metadata=True) or
+                r["task"]["kb_parser_config"].update(enable_metadata=False),
+                lambda r: r["task"]["kb_parser_config"].update(auto_keywords=3, auto_questions=2, enable_metadata=True,
+                                                               **schema),
+                lambda r: r["task"]["parser_config"].update(tag_kb_ids=["other"])]
+        for mutate in none:
             request = fixture()
             mutate(request)
             with self.subTest(request=request):
                 read(request)
-        refused = [lambda r: r["task"]["parser_config"].update(schema, enable_metadata=True),
-                   lambda r: r["task"]["parser_config"].update(auto_questions=2)]
-        for mutate in refused:
-            request = fixture()
-            mutate(request)
-            with self.subTest(request=request), self.assertRaisesRegex(c.BoundaryError, "unsupported_model_capability"):
+
+    def test_extras_inputs_guard(self):
+        """G2, G3, G4 (9.2): an extras task without the slot, a task without extras with one, and a slot whose ref is
+        not the effective id (the document's llm_id beats the tenant's) are refused before any parse work."""
+        cases = {
+            "extras_inputs": [extras_fixture({"auto_keywords": 3}, slot=False),
+                              extras_fixture({"enable_metadata": True, "metadata": [{"key": "a"}]}, slot=False),
+                              dict(fixture(), chat_model_config=chat_slot())],
+            "chat_model_ref": [dict(extras_fixture({"auto_keywords": 3, "llm_id": DOC_CHAT_REF}), chat_model_config=chat_slot()),
+                               dict(extras_fixture({"auto_keywords": 3}), chat_model_config=chat_slot("other@default@P"))],
+        }
+        # An unusable effective id (a list; over 512 characters) never matches a valid slot ref.
+        for llm_id in (["m"], "x" * 513):
+            request = extras_fixture({"auto_keywords": 3})
+            request["task"]["parser_config"]["llm_id"] = llm_id
+            cases["chat_model_ref"].append(request)
+        for code, requests in cases.items():
+            for request in requests:
+                with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, "^" + code + "$"):
+                    read(request)
+
+    def test_tag_sets_stay_refused(self):
+        """G5, G5b (9.2): tag sets are refused first, with or without a slot, and beside a valid extras slot."""
+        tags = {"tag_kb_ids": ["other"]}
+        for name, request in {"tags, no slot": extras_fixture(kb_parser_config=tags, slot=False),
+                              "tags, a slot": dict(extras_fixture(kb_parser_config=tags, slot=False), chat_model_config=chat_slot()),
+                              "tags beside keywords, a valid slot": extras_fixture({"auto_keywords": 3}, kb_parser_config=tags)}.items():
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "^unsupported_model_capability$"):
                 read(request)
+
+    def test_chat_slot_fields(self):
+        """G6 (9.2): the slot's own field checks are the TOC slot's (check_chat_config)."""
+        base = extras_fixture({"auto_keywords": 3})
+        for code, slot in {"chat_model_credential": dict(chat_slot(), api_key="k"),
+                           "chat_model_payload": dict(chat_slot(), api_key_payload={}),
+                           "chat_model_id": dict(chat_slot(), id="x"),
+                           "chat_model_type": chat_slot(model_type="vision"),
+                           "chat_model_mode": chat_slot(mode="local"),
+                           "chat_model_config": chat_slot(max_tokens=None)}.items():
+            with self.subTest(code), self.assertRaisesRegex(c.BoundaryError, "^" + code + "$"):
+                read(dict(base, chat_model_config=slot))
+
+    def test_cloud_slot_needs_its_key_before_any_work(self):
+        """S6 (9.2): cloud mode without the chat key file (or with an empty one) is chat_model_key while the request
+        is read, before load_chunk_service."""
+        import canonical_index as ci
+        request = extras_fixture({"auto_keywords": 3})
+        request["chat_model_config"]["mode"] = "cloud"
+        with tempfile.TemporaryDirectory() as folder:
+            for content in (None, ""):
+                path = os.path.join(folder, "key")
+                if content is not None:
+                    with open(path, "w") as stream:
+                        stream.write(content)
+                with self.subTest(content=content), patch.object(ci, "CHAT_KEY_FILE", path), \
+                        self.assertRaisesRegex(c.BoundaryError, "^chat_model_key$"):
+                    read(request)
 
     def test_local_layout_parsers_admitted(self):
         for layout in ("DeepDOC", "Docling"):
@@ -181,10 +287,10 @@ class BoundaryTests(unittest.TestCase):
         request = epub_fixture(name="UNIT.EPUB")
         request["task"]["parser_id"] = "general"
         read(request)
-        # LLM extras stay refused for an EPUB.
+        # LLM extras need Go's chat slot for an EPUB too.
         request = epub_fixture()
         request["task"]["parser_config"]["auto_keywords"] = 1
-        with self.assertRaisesRegex(c.BoundaryError, "^unsupported_model_capability$"):
+        with self.assertRaisesRegex(c.BoundaryError, "^extras_inputs$"):
             read(request)
 
     def test_epub_refusals(self):
@@ -295,26 +401,42 @@ class BoundaryTests(unittest.TestCase):
             self.assertEqual(result["chunks"], [original])
             self.assertEqual(set(result["chunks"][0]), set(original))
 
-    def test_metadata_capture_records_one_scoped_delta(self):
+    def test_metadata_capture_records_each_writer(self):
+        """M1, M2, M4, M5 (P-PARSERS T2 9.4): each view records its writer's fresh input in call order on one capture;
+        merge_extracted_metadata returns True with its schema; a second write by one writer is metadata_conflict; a
+        foreign document, a non-dict meta or schema, and any other method are denied."""
         request, _ = read(fixture())
         metadata = c.MetadataCapture(request)
+        outline_view, extras_view = c.MetadataView(metadata, "outline"), c.MetadataView(metadata, "built_in", extracted=True)
         outline = [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]
         # The fork's outline write: lock, read, update_metadata_to, update.
-        with metadata.document_metadata_lock("doc") as handle:
+        with outline_view.document_metadata_lock("doc") as handle:
             self.assertTrue(handle)
-            self.assertEqual(metadata.get_document_metadata("doc"), {})
-            self.assertTrue(metadata.update_document_metadata("doc", {"outline": outline}))
+            self.assertEqual(outline_view.get_document_metadata("doc"), {})
+            self.assertTrue(outline_view.update_document_metadata("doc", {"outline": outline}))
         outline.append({"title": "mutated"})
-        self.assertEqual(metadata.delta, {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]})
-        for call in (lambda: metadata.update_document_metadata("doc", {"outline": []}),
-                     lambda: metadata.get_document_metadata("foreign"),
-                     lambda: metadata.document_metadata_lock("foreign").__enter__(),
-                     lambda: metadata.merge_extracted_metadata("doc", {}, {}),
-                     lambda: metadata.delete_document_metadata("doc", "kb")):
-            with self.assertRaises(c.SideEffectDenied):
+        schema = {"type": "object", "properties": {"author": {"type": "string"}}}
+        self.assertIs(extras_view.merge_extracted_metadata("doc", {"author": "Ann"}, schema), True)
+        with extras_view.document_metadata_lock("doc"):
+            self.assertTrue(extras_view.update_document_metadata("doc", {"file_name": "unit.pdf"}))
+        self.assertEqual(metadata.writes, [
+            {"writer": "outline", "meta": {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]}},
+            {"writer": "extracted", "meta": {"author": "Ann"}, "schema": schema},
+            {"writer": "built_in", "meta": {"file_name": "unit.pdf"}}])
+        for code, call in (("metadata_conflict", lambda: outline_view.update_document_metadata("doc", {"outline": []})),
+                           ("metadata_conflict", lambda: extras_view.merge_extracted_metadata("doc", {}, {})),
+                           ("metadata_conflict", lambda: extras_view.update_document_metadata("doc", {})),
+                           ("metadata_scope", lambda: outline_view.get_document_metadata("foreign")),
+                           ("metadata_scope", lambda: extras_view.document_metadata_lock("foreign").__enter__()),
+                           ("side_effect_denied", lambda: outline_view.merge_extracted_metadata("doc", {}, {})),
+                           ("side_effect_denied", lambda: extras_view.delete_document_metadata("doc", "kb"))):
+            with self.subTest(code), self.assertRaisesRegex(c.SideEffectDenied, "^" + code + "$"):
                 call()
-        with self.assertRaises(c.SideEffectDenied):
-            c.MetadataCapture(request).update_document_metadata("doc", "outline")
+        for call in (lambda m: c.MetadataView(m, "outline").update_document_metadata("doc", "outline"),
+                     lambda m: c.MetadataView(m, "built_in", extracted=True).merge_extracted_metadata("doc", ["a"], {}),
+                     lambda m: c.MetadataView(m, "built_in", extracted=True).merge_extracted_metadata("doc", {}, "schema")):
+            with self.assertRaisesRegex(c.SideEffectDenied, "^metadata_shape$"):
+                call(c.MetadataCapture(request))
 
     def test_progress_accepts_fork_task_context_binding(self):
         # TaskContext binds partial(progress, task_id, from_page, to_page).
@@ -323,19 +445,58 @@ class BoundaryTests(unittest.TestCase):
         with self.assertRaises(c.SideEffectDenied):
             c.progress("task", 0, 100, -1, "failed")
 
-    def test_result_carries_metadata_delta_and_rejects_delimiter_children(self):
+    def test_result_carries_metadata_writes_and_rejects_delimiter_children(self):
+        """M12's Python half and the result's shape (P-PARSERS T2 4.3): document_metadata_writes is the capture's
+        list as written, absent without writes; a wrong shape is refused. go_parse_result_metadata.json holds the
+        three results Go's reader decodes (T2_UPDATE_GOLDEN=1 rewrites it)."""
         request, binary = read(fixture())
         capture = c.ObjectCapture(request, binary)
         chunk = dict(id="chunk", doc_id="doc", kb_id="kb", content_with_weight="text")
-        delta = {"outline": [{"title": "Intro", "depth": 0, "page": 1, "ord": 0}]}
-        result = json.loads(c.serialize_result(request, [chunk], capture, {}, delta))
-        self.assertEqual(result["document_metadata"], delta)
-        self.assertNotIn("document_metadata", json.loads(c.serialize_result(request, [chunk], capture, {})))
-        with self.assertRaisesRegex(c.BoundaryError, "document_metadata"):
-            c.serialize_result(request, [chunk], capture, {}, ["outline"])
+        provenance = dict(fork_commit="a" * 40, manifest_sha256="b" * 64)
+        golden = {name: json.loads(c.serialize_result(request, [chunk], capture, provenance, writes))
+                  for name, writes in METADATA_RESULTS.items()}
+        for name, writes in METADATA_RESULTS.items():
+            self.assertEqual(golden[name]["document_metadata_writes"], writes)
+        path = Path(__file__).resolve().parent / "testdata" / "go_parse_result_metadata.json"
+        text = json.dumps(golden, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+        if os.environ.get("T2_UPDATE_GOLDEN") == "1":
+            path.write_text(text, "utf-8")
+        self.assertEqual(path.read_text("utf-8"), text)
+        self.assertNotIn("document_metadata_writes", json.loads(c.serialize_result(request, [chunk], capture, {})))
+        self.assertNotIn("document_metadata_writes", json.loads(c.serialize_result(request, [chunk], capture, {}, [])))
+        outline, extracted, built_in = METADATA_RESULTS["all three writers"]
+        for bad in ({"writer": "outline"}, [outline, outline], [built_in, outline], [outline, extracted, built_in, built_in],
+                    [dict(outline, schema={})], [{"writer": "extracted", "meta": {}}], [dict(outline, meta=[])],
+                    [dict(extracted, schema="s")], [{"writer": "tags", "meta": {}}], [dict(outline, extra=1)], ["outline"]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "^document_metadata_writes$"):
+                c.serialize_result(request, [chunk], capture, {}, bad)
         for key in ("mom", "mom_with_weight"):
             with self.subTest(key=key), self.assertRaisesRegex(c.BoundaryError, "delimiter_child"):
                 c.serialize_result(request, [chunk | {key: "parent"}], capture, {})
+
+    def test_result_carries_the_extras_failure_count(self):
+        """U12 (P-PARSERS T2, a lab addition): extras_failures holds, per chat extra, the chunks whose model call failed;
+        absent without the chat slot; a wrong shape or a count over the chunks is refused.
+        go_parse_result_extras.json holds the three results Go's reader decodes (T2_UPDATE_GOLDEN=1 rewrites it)."""
+        request, binary = read(fixture())
+        capture = c.ObjectCapture(request, binary)
+        chunks = [dict(id="chunk-%d" % i, doc_id="doc", kb_id="kb", content_with_weight="text %d" % i) for i in range(2)]
+        provenance = dict(fork_commit="a" * 40, manifest_sha256="b" * 64)
+        golden = {name: json.loads(c.serialize_result(request, chunks, capture, provenance, None, None, counts))
+                  for name, counts in EXTRAS_FAILURE_RESULTS.items()}
+        for name, counts in EXTRAS_FAILURE_RESULTS.items():
+            self.assertEqual(golden[name]["extras_failures"], counts)
+        path = Path(__file__).resolve().parent / "testdata" / "go_parse_result_extras.json"
+        text = json.dumps(golden, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+        if os.environ.get("T2_UPDATE_GOLDEN") == "1":
+            path.write_text(text, "utf-8")
+        self.assertEqual(path.read_text("utf-8"), text)
+        self.assertNotIn("extras_failures", json.loads(c.serialize_result(request, chunks, capture, provenance)))
+        for bad in ({"keywords": 0, "questions": 0}, {"keywords": 0, "questions": 0, "metadata": 0, "tags": 0},
+                    {"keywords": -1, "questions": 0, "metadata": 0}, {"keywords": 3, "questions": 0, "metadata": 0},
+                    {"keywords": True, "questions": 0, "metadata": 0}, {"keywords": 1.0, "questions": 0, "metadata": 0}, []):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "^extras_failures$"):
+                c.serialize_result(request, chunks, capture, provenance, None, None, bad)
 
     def test_fake_build_only_unit_contract(self):
         request, binary = read(fixture())
@@ -1096,6 +1257,22 @@ class ImageSlotTests(unittest.TestCase):
                                      bool(request["task"].get("img2txt_id")))
         self.assertEqual(states, {"resolved": (True, False, True), "unresolvable": (False, True, True),
                                   "none": (False, False, False)})
+
+    def test_go_extras_requests(self):
+        # P-PARSERS T2 S1: the four requests Go's canonicalRange built (internal/ingestion/forkrun/extras_test.go writes the
+        # file): read_request admits each, and the slot it yields is the stored one, for the task's effective id.
+        entries = json.loads((Path(__file__).resolve().parent / "testdata" / "go_parse_request_extras.json").read_bytes())
+        states = {}
+        for entry in entries:
+            request, _ = read(entry["request"])
+            slot, task = request["chat_model_config"], request["task"]
+            self.assertEqual(slot, entry["request"]["chat_model_config"])
+            states[entry["name"]] = (slot["ref"] if slot else None, c.chat_llm_id(task["parser_config"], task.get("llm_id")),
+                                     c.llm_extras(task["parser_config"], task["kb_parser_config"]).needs_chat)
+        self.assertEqual(states, {"keywords, the tenant's id": ("chat-model@default@OpenAI-API-Compatible",) * 2 + (True,),
+                                  "questions, a document-level id": ("doc-chat@default@VLLM",) * 2 + (True,),
+                                  "metadata only": ("chat-model@default@OpenAI-API-Compatible",) * 2 + (True,),
+                                  "no extras": (None, "chat-model@default@OpenAI-API-Compatible", False)})
 
     def test_the_flag_only_on_a_figure_document(self):
         # S13: the unresolvable flag on an EPUB and on a task without a default.

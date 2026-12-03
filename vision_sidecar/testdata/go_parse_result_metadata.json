@@ -1,0 +1,187 @@
+{
+ "all three writers": {
+  "chunks": [
+   {
+    "content_with_weight": "text",
+    "doc_id": "doc",
+    "id": "chunk",
+    "kb_id": "kb"
+   }
+  ],
+  "document_metadata_writes": [
+   {
+    "meta": {
+     "outline": [
+      {
+       "depth": 0,
+       "ord": 0,
+       "page": 1,
+       "title": "Intro"
+      }
+     ]
+    },
+    "writer": "outline"
+   },
+   {
+    "meta": {
+     "author": "Ann",
+     "big": 123456789012345678901234567890,
+     "domain": [
+      "TCM"
+     ],
+     "pairs": [
+      {
+       "a": 1,
+       "b": 2
+      },
+      {
+       "a": 1,
+       "b": 2
+      }
+     ],
+     "score": 1.5
+    },
+    "schema": {
+     "additionalProperties": false,
+     "properties": {
+      "author": {
+       "type": "string"
+      },
+      "big": {
+       "type": "integer"
+      },
+      "domain": {
+       "items": {
+        "enum": [
+         "TCM",
+         "Law"
+        ]
+       },
+       "type": "array"
+      },
+      "pairs": {
+       "type": "array"
+      },
+      "score": {
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "writer": "extracted"
+   },
+   {
+    "meta": {
+     "file_name": "unit.pdf",
+     "update_time": "2026-12-03 10:00:00"
+    },
+    "writer": "built_in"
+   }
+  ],
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ },
+ "extracted only": {
+  "chunks": [
+   {
+    "content_with_weight": "text",
+    "doc_id": "doc",
+    "id": "chunk",
+    "kb_id": "kb"
+   }
+  ],
+  "document_metadata_writes": [
+   {
+    "meta": {
+     "topic": [
+      "a,b",
+      "c"
+     ]
+    },
+    "schema": {
+     "properties": {
+      "topic": {
+       "type": "array"
+      }
+     },
+     "type": "object"
+    },
+    "writer": "extracted"
+   }
+  ],
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ },
+ "outline only": {
+  "chunks": [
+   {
+    "content_with_weight": "text",
+    "doc_id": "doc",
+    "id": "chunk",
+    "kb_id": "kb"
+   }
+  ],
+  "document_metadata_writes": [
+   {
+    "meta": {
+     "outline": [
+      {
+       "depth": 0,
+       "ord": 0,
+       "page": 1,
+       "title": "Intro"
+      },
+      {
+       "depth": 1,
+       "ord": 1,
+       "page": 12,
+       "title": "Part"
+      }
+     ]
+    },
+    "writer": "outline"
+   }
+  ],
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ }
+}

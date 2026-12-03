@@ -439,6 +439,18 @@ class TocFlowTests(unittest.TestCase):
                          ("gpt-x", "http://chat-stub:8080", ci.CHAT_KEY_PLACEHOLDER, "chat"))
         self.assertNotIn("id", resolved)
 
+    def test_the_toc_resolves_the_documents_effective_id(self):
+        # P-PARSERS T2 U9: a document-level parser_config.llm_id is the TOC's model (task_handler.py:995-996); index()
+        # gives the fork's context that id, so the lookup of the slot's ref answers.
+        req = toc_request()
+        req["task"]["parser_config"]["llm_id"] = "doc-chat@default@VLLM"
+        req["chat_model_config"]["ref"] = "doc-chat@default@VLLM"
+        log, _, outcome, error, parsed = run_toc(req=req, toc_chunk=TOC_CHUNK)
+        self.assertIsNone(error)
+        self.assertEqual(log.seen["toc_resolved"]["llm_name"], "gpt-x")
+        # The fork's raw task holds the effective id from then on (task_handler.py:996, in place).
+        self.assertEqual(parsed["task"]["llm_id"], "doc-chat@default@VLLM")
+
     def test_the_toc_builders_exception_fails_the_range_after_insert_and_vision(self):
         original = RuntimeError("no chat model")
         req = toc_request()

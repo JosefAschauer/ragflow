@@ -11,9 +11,9 @@ import json
 import re
 from types import SimpleNamespace
 
-from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
-                       _constant, _pairs, describes_figures, fields, finite_tree, identifier, is_epub, read_source,
-                       requests_model_capability)
+from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_CHAT_REF, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
+                       _constant, _pairs, chat_llm_id, describes_figures, fields, finite_tree, identifier, is_epub,
+                       llm_extras, read_source, unusable_chat_llm_id, verdict_chat_llm_id)
 from canonical_index import SPLADE_MODEL, toc_requested
 
 SCHEMA = "fork-plan.v1"
@@ -438,9 +438,15 @@ def admission(request, fork):
     # The dataset's visual-graph build (DocumentService._maybe_queue_visual_graph) is not refused: Go's sweep runs
     # it per dataset in VG mode, so visual_graph_enabled never gates a document's parse.
 
-    # chunk_service.py:199-215, through the shared check (the fork's exact gates).
-    if requests_model_capability(pc, kb):
-        refused.append("llm_extras")
+    # chunk_service.py:200-217, through the shared gates (llm_extras). Keywords, questions and metadata are admitted:
+    # parse mode carries the chat model of the effective id (extras_verdict). Tag sets search other datasets and draw
+    # their prompt with random.choices: refused. An extras document whose effective id the verdict cannot carry is
+    # refused by name (the fork's resolver fails on it too).
+    extras = llm_extras(pc, kb)
+    if extras.tags:
+        refused.append("tag_kb")
+    if extras.needs_chat and unusable_chat_llm_id(chat_llm_id(pc, request["chunking_config"].get("llm_id"))):
+        refused.append("chat_llm_id")
 
     # Figure description (a DeepDOC parse with a tenant VISION default) is admitted: parse mode carries the
     # tenant's image model as Go resolved it; the result carries the per-document flag (figure_verdict).
@@ -480,6 +486,15 @@ def figure_verdict(request):
                              request["chunking_config"].get("img2txt_id"))
 
 
+def extras_verdict(request):
+    """llm_extras and chat_llm_id on the plan records: whether the document runs an extra that calls the chat model,
+    and the effective id as a verdict carries it (the tenant's llm_id is the chunking config's, which the fork's task
+    takes from the same Tenant.llm_id)."""
+    pc = request["doc"]["parser_config"]
+    return (llm_extras(pc, request["kb_parser_config"]).needs_chat,
+            verdict_chat_llm_id(chat_llm_id(pc, request["chunking_config"].get("llm_id"))))
+
+
 def plan(request, binary):
     """Run the fork's queue_tasks once and return its split and the admission verdict."""
     from canonical_bootstrap import load_plan_modules
@@ -488,10 +503,11 @@ def plan(request, binary):
     recorder.install()
     fork["task_service"].queue_tasks(copy.deepcopy(request["doc"]), SOURCE_BUCKET, request["source"]["name"], PRIORITY)
     refused, vision_settings = admission(request, fork)
+    extras, chat_id = extras_verdict(request)
     return {"ranges": recorder.ranges(), "refused": refused, "queue_suffix": recorder.queue_suffix(),
             "vision": vision_settings is not None, "vision_settings": vision_settings,
             "toc": toc_requested(request["doc"]), "enrichment": enrichment_verdict(request, fork),
-            "figure_description": figure_verdict(request)}
+            "figure_description": figure_verdict(request), "llm_extras": extras, "chat_llm_id": chat_id}
 
 
 def _enrichment_shape(verdict, refused):
@@ -509,11 +525,14 @@ def serialize_plan_result(request, outcome):
     result = {key: request[key] for key in ("schema", "request_id", "scope", "profile")}
     result.update(ranges=outcome["ranges"], refused=outcome["refused"], queue_suffix=outcome["queue_suffix"],
                   vision=outcome["vision"], vision_settings=outcome["vision_settings"], toc=outcome.get("toc"),
-                  enrichment=outcome.get("enrichment"), figure_description=outcome.get("figure_description"))
+                  enrichment=outcome.get("enrichment"), figure_description=outcome.get("figure_description"),
+                  llm_extras=outcome.get("llm_extras"), chat_llm_id=outcome.get("chat_llm_id"))
     settings = result["vision_settings"]
     if (result["queue_suffix"] not in ("common", "resume") or len(set(result["refused"])) != len(result["refused"])
             or type(result["vision"]) is not bool or result["vision"] != (settings is not None)
             or type(result["toc"]) is not bool or type(result["figure_description"]) is not bool
+            or type(result["llm_extras"]) is not bool or not isinstance(result["chat_llm_id"], str)
+            or len(result["chat_llm_id"]) > MAX_CHAT_REF
             or (settings is not None and (set(settings) != set(VISION_SETTING_KEYS)
                                           or any(not isinstance(v, str) for v in settings.values())))
             or not _enrichment_shape(result["enrichment"], result["refused"])):

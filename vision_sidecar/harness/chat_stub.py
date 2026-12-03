@@ -33,7 +33,9 @@ Recording (record mode, for harvesting only, never for an acceptance run)
 
 Scripted replies (script mode)
   The first reply whose `contains` occurs in the request's message text (every message's string content and the
-  text parts of list contents, joined with newlines, in message order) answers it; otherwise `default`; with
+  text parts of list contents, joined with newlines, in message order) answers it; `contains` may also be a list of
+  texts, all of which must occur (P-PARSERS T2 U6: one extra's template phrase and one chunk's sentence); otherwise
+  `default`; with
   neither, the request is a miss. Adjudication requests are still answered by `adjudications` first. A script
   request's kind is `kind_of(body)` (so "batch" for every non-levels request); a failure rule may name the reply
   that answered it: {"kind": "batch", "reply": 1, "action": "http500"} ({"reply": "default"} for the default).
@@ -55,7 +57,7 @@ Transcripts
 
 Control (same port, no published port; reachable from the networks the stub joins)
   PUT /_run/<run>   body {"mode": "strict"|"record"|"script", "fail": [rules], "fixtures": [names],
-                          "adjudications": [answers], "replies": [{"contains", "text"}],
+                          "adjudications": [answers], "replies": [{"contains" (a text or a list), "text"}],
                           "default": text|null, "reasoning_channel": bool}                  -> begins a run
   DELETE /_run/<run>                                                                         -> ends it, summary
   GET /_run                                                                                  -> state
@@ -131,10 +133,23 @@ def message_text(body):
     return "\n".join(texts)
 
 
+def valid_contains(contains):
+    """A reply's `contains`: a non-empty text, or a non-empty list of non-empty texts (all must occur)."""
+    if isinstance(contains, str):
+        return bool(contains)
+    return isinstance(contains, list) and bool(contains) and all(isinstance(c, str) and c for c in contains)
+
+
+def matches(contains, text):
+    """Whether a reply's `contains` occurs in the message text: the text, or every text of the list."""
+    return contains in text if isinstance(contains, str) else all(c in text for c in contains)
+
+
 def valid_replies(replies, default):
-    """The run spec's scripted replies: a list of {"contains": non-empty text, "text": text}; default text or null."""
+    """The run spec's scripted replies: a list of {"contains": a non-empty text or a non-empty list of them, "text":
+    text}; default text or null."""
     return isinstance(replies, list) and all(
-        isinstance(r, dict) and isinstance(r.get("contains"), str) and r["contains"] and isinstance(r.get("text"), str)
+        isinstance(r, dict) and valid_contains(r.get("contains")) and isinstance(r.get("text"), str)
         for r in replies) and (default is None or isinstance(default, str))
 
 
@@ -319,10 +334,10 @@ class Run:
         return None
 
     def script_entry(self, body):
-        """(reply, entry) of a script request: the first reply whose `contains` is in the message text (its index),
+        """(reply, entry) of a script request: the first reply whose `contains` occurs in the message text (its index),
         else the default ("default"), else (None, None) (a miss)."""
         text = message_text(body)
-        index = next((i for i, r in enumerate(self.replies) if r["contains"] in text), None)
+        index = next((i for i, r in enumerate(self.replies) if matches(r["contains"], text)), None)
         if index is not None:
             answer, reply = self.replies[index]["text"], index
         elif self.default is not None:

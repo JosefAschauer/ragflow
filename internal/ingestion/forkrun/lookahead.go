@@ -23,7 +23,7 @@ import (
 const CanonicalLookaheadLease = "fork_canonical_lookahead"
 
 // canonicalFunc runs range i's canonical call (canonicalRange) under ctx.
-type canonicalFunc func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error)
+type canonicalFunc func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error)
 
 // lookahead runs a document's canonical calls ahead of its in-order index.
 // The window is tied to the index position n, the range the index needs
@@ -68,7 +68,7 @@ type lookahead struct {
 type canonicalCall struct {
 	done     chan struct{}
 	result   *visioncanonical.Result
-	metadata map[string]any
+	metadata []MetadataWrite
 	err      error
 	// grant is a look-ahead call's place in the child budget (nil for the
 	// head); preempted is set before done when a run's entry cancelled it,
@@ -112,7 +112,7 @@ func overlapping(ranges []visioncanonical.PlanRange) bool {
 // before, or one the admission had no headroom for, reruns as the head (no
 // slot, no budget, a wait take). After an origin error, recorded before or
 // while it waited, it returns the origin.
-func (a *lookahead) take(i int) (*visioncanonical.Result, map[string]any, error) {
+func (a *lookahead) take(i int) (*visioncanonical.Result, []MetadataWrite, error) {
 	a.mu.Lock()
 	if a.origin != nil {
 		defer a.mu.Unlock()

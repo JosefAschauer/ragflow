@@ -46,9 +46,10 @@ VISION_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base
 VISION_MODEL_TYPE = "vision_retrieval"
 VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payload", "api_key_payload"),
                         ("id", "vision_legacy_model"))
-# The tenant chat model's credential-free config (what the fork's LLMBundle constructor reads from the
-# resolved dict): ref is the task's llm_id Go resolved; llm_name is the bare name the LLM cache key
-# binds. No id (legacy usage accounting), no key, no key payload. null when no TOC is built.
+# A chat model's credential-free config (what the fork's LLMBundle constructor reads from the resolved dict), for
+# the index request's TOC slot and the parse request's extras slot: ref is the document's effective chat id Go
+# resolved (canonical.chat_llm_id: parser_config.llm_id, else the task's llm_id); llm_name is the bare name the LLM
+# cache key binds. No id (legacy usage accounting), no key, no key payload. null when the slot's step does not run.
 # mode is the lab's chat mode: stub never reads the chat key (the placeholder stands in), cloud requires it.
 CHAT_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
 CHAT_MODES = ("stub", "cloud")
@@ -93,13 +94,29 @@ def toc_requested(doc):
 
 def _read_chat_config(request):
     """Validate chat_model_config (null, or exactly the credential-free fields) and its agreement
-    with the task: the model is the tenant's llm_id, and exactly the ranges the fork builds a TOC
-    for carry it (the fork's own predicate, decided again here)."""
+    with the task: the model is the document's effective chat id (task_handler.py:995-996 overwrites the
+    task's llm_id before the TOC step reads it, P-PARSERS T2 U9), and exactly the ranges the fork builds a
+    TOC for carry it (the fork's own predicate, decided again here)."""
     chat, task = request["chat_model_config"], request["task"]
     if (chat is not None) != toc_requested(task):
         raise BoundaryError("toc_inputs")
     if chat is None:
         return
+    check_chat_config(chat, effective_llm_id(task))
+
+
+def effective_llm_id(task):
+    """The chat id the fork's TOC step reads from the task: the document's effective chat id (canonical.chat_llm_id;
+    task_handler.py:995-996)."""
+    from canonical import chat_llm_id
+    return chat_llm_id(task.get("parser_config"), task.get("llm_id"))
+
+
+def check_chat_config(chat, ref):
+    """A chat slot's fields (exactly the credential-free fields, of the chat type and a known mode), its agreement
+    with the model the caller's task resolves (`ref`: the index request's task llm_id, the parse request's effective
+    id) and its endpoint; cloud mode needs its key. Shared by the index request's TOC slot and the parse request's
+    extras slot (P-PARSERS T2 U2)."""
     if not isinstance(chat, dict):
         raise BoundaryError("chat_model_config")
     for named, code in CHAT_MODEL_REFUSED:
@@ -111,10 +128,9 @@ def _read_chat_config(request):
         raise BoundaryError("chat_model_type")
     if chat["mode"] not in CHAT_MODES:
         raise BoundaryError("chat_model_mode")
-    ref = chat["ref"]
-    if not isinstance(ref, str) or not ref or len(ref) > 512:
+    if not isinstance(chat["ref"], str) or not chat["ref"] or len(chat["ref"]) > 512:
         raise BoundaryError("chat_model_config")
-    if task.get("llm_id") != ref:
+    if ref != chat["ref"]:
         raise BoundaryError("chat_model_ref")
     for key in ("llm_factory", "llm_name", "api_base"):
         if not isinstance(chat[key], str) or not chat[key]:
@@ -721,6 +737,28 @@ def image_model_key(mode):
     return key
 
 
+def read_chat_slot(request):
+    """Validate a parse request's chat slot (chat_model_config) and its agreement with the task (the guard
+    `extras_inputs`, P-PARSERS T2 design section 6): tag sets are refused first; exactly the tasks that run a chat
+    extra (keywords, questions, metadata: the fork's gates) carry Go's model, and its ref is the fork's effective id
+    (the document's parser_config.llm_id, else the task's)."""
+    from canonical import chat_llm_id, llm_extras
+    chat, task = request["chat_model_config"], request["task"]
+    extras = llm_extras(task["parser_config"], task["kb_parser_config"])
+    if extras.tags:
+        raise BoundaryError("unsupported_model_capability")
+    if extras.needs_chat != (chat is not None):
+        raise BoundaryError("extras_inputs")
+    if chat is not None:
+        check_chat_config(chat, chat_llm_id(task["parser_config"], task.get("llm_id")))
+
+
+def chat_endpoint(request):
+    """The chat model's host:port a parse request admits, or None without a config."""
+    config = request["chat_model_config"]
+    return None if config is None else _model_endpoint(config, ("http", "https"))
+
+
 def image_endpoint(request):
     """The image model's host:port a parse request admits, or None without a config."""
     config = request["image_model_config"]
@@ -859,6 +897,9 @@ async def index(request, binary=None):
     recorder = ProgressRecorder()
     with build_recording_context():
         recording = modules["recording_context"].get_recording_context()
+        # task_handler.py:995-996: the fork overwrites its raw task's llm_id with the effective id, in place, before the
+        # TOC step reads it (P-PARSERS T2 U9); the fork's later steps get the same task object.
+        request["task"]["llm_id"] = effective_llm_id(request["task"])
         ctx = task_context.TaskContext(
             task=request["task"],
             limiters=task_context.TaskLimiters(chat=executor.chat_limiter, minio=executor.minio_limiter,

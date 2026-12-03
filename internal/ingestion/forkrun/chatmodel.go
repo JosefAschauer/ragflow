@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
@@ -37,7 +38,8 @@ var (
 	// the credential-free config cannot carry.
 	ErrChatKeyPayload = errors.New("fork profile: chat model instance stores its key as api_key_payload")
 	// ErrChatForeignProvider is a tenant_model whose provider belongs to another
-	// tenant (the fork also admits joined tenants; the lab does not).
+	// tenant that the caller's tenant has not joined (no valid "normal"
+	// membership of a valid tenant; dao.UserTenantDAO.IsJoinedTenant).
 	ErrChatForeignProvider = errors.New("fork profile: chat model provider belongs to another tenant")
 	// ErrVLMLegacyModel is a lane model id with no tenant_model row: the fork then
 	// resolves it as a legacy tenant_llm id, which Go does not run.
@@ -253,7 +255,16 @@ func (c ChatModelResolver) byID(ctx context.Context, tenantID, ref string, lane 
 		return none, fmt.Errorf("%s %q: provider %q: %w", lane.noun, ref, model.ProviderID, lookupOrRead(err))
 	}
 	if provider.TenantID != tenantID {
-		return none, forkLookup{fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)}
+		// The fork admits a provider of a tenant the caller's tenant has joined
+		// (get_joined_tenants_by_user_id(tenant_id), tenant_model_service.py:646-651);
+		// the query side's resolver asks the same DAO method (route.DBStore.JoinedTenant).
+		joined, err := dao.NewUserTenantDAO().IsJoinedTenant(ctx, c.DB, tenantID, provider.TenantID)
+		if err != nil {
+			return none, fmt.Errorf("%s %q: tenant membership: %w", lane.noun, ref, storeReadError{err})
+		}
+		if !joined {
+			return none, forkLookup{fmt.Errorf("%w: %q", ErrChatForeignProvider, ref)}
+		}
 	}
 	instance, err := dao.NewTenantModelInstanceDAO().GetByID(ctx, c.DB, model.InstanceID)
 	if err != nil {
@@ -475,10 +486,12 @@ func chatMaxTokens(modelExtra map[string]any) (int, error) {
 const maxModelBaseBytes = 255
 
 // slotBase is the Go request readers' identifier check of a chat-shaped slot's
-// api_base on the lanes that apply it (chat/TOC, image, enrichment lane; not
-// abstain, whose reader applies none): non-empty, at most 255 bytes, no
-// surrounding space, no NUL or line break. A base failing it would be refused by
-// ValidateRequest after the purge, so admission refuses it first.
+// api_base on the lanes that apply it (chat/TOC, image, extras, enrichment
+// lane; not abstain, whose reader applies none): non-empty, at most 255 bytes,
+// no surrounding space, no NUL or line break. A base failing it would be
+// refused by ValidateRequest after the purge, so admission refuses it first.
+// It is a Go bound the sidecar does not apply, so it is no part of the
+// endpoint rule (ModelEndpoint).
 func slotBase(base string) error {
 	if base == "" || len(base) > maxModelBaseBytes || strings.TrimSpace(base) != base || strings.ContainsAny(base, "\x00\r\n") {
 		return fmt.Errorf("fork profile: model base_url %q is empty, over %d bytes, or padded", base, maxModelBaseBytes)
@@ -486,13 +499,45 @@ func slotBase(base string) error {
 	return nil
 }
 
+// maxSlotNameRunes is every chat-shaped slot reader's bound on profile and
+// runtime_model_name, in characters (the sidecar's len(), Go's
+// maxChatOptionalRunes).
+const maxSlotNameRunes = 512
+
+// SlotNames is every chat-shaped slot reader's bound on a resolved slot's
+// profile and runtime_model_name, the abstain lane's included: at most 512
+// characters each. A slot failing it would be refused by the reader after the
+// purge (P-PARSERS T2 U10), so admission refuses it first.
+func SlotNames(config visioncanonical.ChatModelConfig) error {
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{{"profile", config.Profile}, {"runtime_model_name", config.RuntimeModelName}} {
+		if field.value != nil && utf8.RuneCountInString(*field.value) > maxSlotNameRunes {
+			return fmt.Errorf("fork profile: model %q %s is over %d characters", config.Ref, field.name, maxSlotNameRunes)
+		}
+	}
+	return nil
+}
+
+// slotCheck is the check of a resolved chat-shaped slot after ChatEndpoint on
+// the lanes whose Go reader bounds the base (chat/TOC, image, extras,
+// enrichment lane): slotBase and SlotNames.
+func slotCheck(config visioncanonical.ChatModelConfig) error {
+	if err := slotBase(config.APIBase); err != nil {
+		return err
+	}
+	return SlotNames(config)
+}
+
 // ChatEndpoint applies the lab's chat mode to a resolved config. In stub mode the
 // api_base becomes the configured local stub (an http URL; the model name stays
 // the tenant's, so request bodies and cache keys match the real model); in cloud
 // mode the resolved api_base is kept. Either endpoint must pass the sidecar's
 // rule (visioncanonical.ModelEndpoint, _model_endpoint with http and https), the
-// one every chat-shaped slot reader applies; the Go readers' identifier bound is
-// the callers' (slotBase), since the abstain lane's reader has none.
+// one every chat-shaped slot reader applies; the readers' bounds on the base and
+// the names are the callers' (slotCheck, or SlotNames on the abstain lane, whose
+// reader bounds no base).
 func ChatEndpoint(config visioncanonical.ChatModelConfig, mode, stubURL string) (visioncanonical.ChatModelConfig, error) {
 	switch mode {
 	case "stub":

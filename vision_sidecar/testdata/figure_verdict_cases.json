@@ -39,9 +39,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": true,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -98,6 +100,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -105,6 +108,7 @@
     "vlm_model": ""
    },
    "figure_description": true,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -168,9 +172,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": true,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -227,6 +233,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -234,6 +241,7 @@
     "vlm_model": ""
    },
    "figure_description": true,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -297,9 +305,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": false,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -350,12 +360,13 @@
     "tenant_id": "tenant"
    },
    "source": {
-    "bytes_b64": "UEsDBBQAAAAAAAAAIQBvYassFAAAABQAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi9lcHViK3ppcFBLAwQUAAAAAABFmoJdHgvXyd0AAADdAAAAFgAAAE1FVEEtSU5GL2NvbnRhaW5lci54bWw8P3htbCB2ZXJzaW9uPSIxLjAiPz48Y29udGFpbmVyIHZlcnNpb249IjEuMCIgeG1sbnM9InVybjpvYXNpczpuYW1lczp0YzpvcGVuZG9jdW1lbnQ6eG1sbnM6Y29udGFpbmVyIj48cm9vdGZpbGVzPjxyb290ZmlsZSBmdWxsLXBhdGg9Ik9FQlBTL2NvbnRlbnQub3BmIiBtZWRpYS10eXBlPSJhcHBsaWNhdGlvbi9vZWJwcy1wYWNrYWdlK3htbCIvPjwvcm9vdGZpbGVzPjwvY29udGFpbmVyPlBLAwQUAAAAAABFmoJd/SysQMUBAADFAQAAEQAAAE9FQlBTL2NvbnRlbnQub3BmPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz48cGFja2FnZSB4bWxucz0iaHR0cDovL3d3dy5pZHBmLm9yZy8yMDA3L29wZiIgdmVyc2lvbj0iMy4wIiB1bmlxdWUtaWRlbnRpZmllcj0iaWQiPjxtZXRhZGF0YSB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iPjxkYzppZGVudGlmaWVyIGlkPSJpZCI+dW5pdDwvZGM6aWRlbnRpZmllcj48ZGM6dGl0bGU+VW5pdDwvZGM6dGl0bGU+PC9tZXRhZGF0YT48bWFuaWZlc3Q+PGl0ZW0gaWQ9ImNoMSIgaHJlZj0iY2gxLnhodG1sIiBtZWRpYS10eXBlPSJhcHBsaWNhdGlvbi94aHRtbCt4bWwiLz48aXRlbSBpZD0iZmlnMCIgaHJlZj0iaW1hZ2VzL2ZpZzAucG5nIiBtZWRpYS10eXBlPSJpbWFnZS9wbmciLz48L21hbmlmZXN0PjxzcGluZT48aXRlbXJlZiBpZHJlZj0iY2gxIi8+PC9zcGluZT48L3BhY2thZ2U+UEsDBBQAAAAAAEWagl0zwnvrUAEAAFABAAAPAAAAT0VCUFMvY2gxLnhodG1sPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz48aHRtbCB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94aHRtbCI+PGhlYWQ+PHRpdGxlPlVuaXQ8L3RpdGxlPjwvaGVhZD48Ym9keT48aDE+Q2hhcHRlciBvbmU8L2gxPjxwPlBhcmFncmFwaCAwIGV4cGxhaW5zIHRoZSBtZXJpZGlhbiBjaGFydCBpbiBwbGFpbiB3b3JkcywgcGFydCAwLjwvcD48aW1nIHNyYz0iaW1hZ2VzL2ZpZzAucG5nIiBhbHQ9ImZpZ3VyZSAwIi8+PHA+UGFyYWdyYXBoIDEgZXhwbGFpbnMgdGhlIG1lcmlkaWFuIGNoYXJ0IGluIHBsYWluIHdvcmRzLCBwYXJ0IDEuPC9wPjwvYm9keT48L2h0bWw+UEsDBBQAAAAAAEWagl0Vo28bmwAAAJsAAAAVAAAAT0VCUFMvaW1hZ2VzL2ZpZzAucG5niVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAYklEQVR4nO3PQQkAMAzAwOqcukmtiD2OQSACLjPn/p0XNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa8NYCUQK4pgLVT58AAAAASUVORK5CYIJQSwECFAMUAAAAAAAAACEAb2GrLBQAAAAUAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAABFmoJdHgvXyd0AAADdAAAAFgAAAAAAAAAAAAAAgAE6AAAATUVUQS1JTkYvY29udGFpbmVyLnhtbFBLAQIUAxQAAAAAAEWagl39LKxAxQEAAMUBAAARAAAAAAAAAAAAAACAAUsBAABPRUJQUy9jb250ZW50Lm9wZlBLAQIUAxQAAAAAAEWagl0zwnvrUAEAAFABAAAPAAAAAAAAAAAAAACAAT8DAABPRUJQUy9jaDEueGh0bWxQSwECFAMUAAAAAABFmoJdFaNvG5sAAACbAAAAFQAAAAAAAAAAAAAAgAG8BAAAT0VCUFMvaW1hZ2VzL2ZpZzAucG5nUEsFBgAAAAAFAAUAOQEAAIoFAAAAAA==",
+    "bytes_b64": "UEsDBBQAAAAAAAAAIQBvYassFAAAABQAAAAIAAAAbWltZXR5cGVhcHBsaWNhdGlvbi9lcHViK3ppcFBLAwQUAAAAAABSRoNdHgvXyd0AAADdAAAAFgAAAE1FVEEtSU5GL2NvbnRhaW5lci54bWw8P3htbCB2ZXJzaW9uPSIxLjAiPz48Y29udGFpbmVyIHZlcnNpb249IjEuMCIgeG1sbnM9InVybjpvYXNpczpuYW1lczp0YzpvcGVuZG9jdW1lbnQ6eG1sbnM6Y29udGFpbmVyIj48cm9vdGZpbGVzPjxyb290ZmlsZSBmdWxsLXBhdGg9Ik9FQlBTL2NvbnRlbnQub3BmIiBtZWRpYS10eXBlPSJhcHBsaWNhdGlvbi9vZWJwcy1wYWNrYWdlK3htbCIvPjwvcm9vdGZpbGVzPjwvY29udGFpbmVyPlBLAwQUAAAAAABSRoNd/SysQMUBAADFAQAAEQAAAE9FQlBTL2NvbnRlbnQub3BmPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz48cGFja2FnZSB4bWxucz0iaHR0cDovL3d3dy5pZHBmLm9yZy8yMDA3L29wZiIgdmVyc2lvbj0iMy4wIiB1bmlxdWUtaWRlbnRpZmllcj0iaWQiPjxtZXRhZGF0YSB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iPjxkYzppZGVudGlmaWVyIGlkPSJpZCI+dW5pdDwvZGM6aWRlbnRpZmllcj48ZGM6dGl0bGU+VW5pdDwvZGM6dGl0bGU+PC9tZXRhZGF0YT48bWFuaWZlc3Q+PGl0ZW0gaWQ9ImNoMSIgaHJlZj0iY2gxLnhodG1sIiBtZWRpYS10eXBlPSJhcHBsaWNhdGlvbi94aHRtbCt4bWwiLz48aXRlbSBpZD0iZmlnMCIgaHJlZj0iaW1hZ2VzL2ZpZzAucG5nIiBtZWRpYS10eXBlPSJpbWFnZS9wbmciLz48L21hbmlmZXN0PjxzcGluZT48aXRlbXJlZiBpZHJlZj0iY2gxIi8+PC9zcGluZT48L3BhY2thZ2U+UEsDBBQAAAAAAFJGg10zwnvrUAEAAFABAAAPAAAAT0VCUFMvY2gxLnhodG1sPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz48aHRtbCB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94aHRtbCI+PGhlYWQ+PHRpdGxlPlVuaXQ8L3RpdGxlPjwvaGVhZD48Ym9keT48aDE+Q2hhcHRlciBvbmU8L2gxPjxwPlBhcmFncmFwaCAwIGV4cGxhaW5zIHRoZSBtZXJpZGlhbiBjaGFydCBpbiBwbGFpbiB3b3JkcywgcGFydCAwLjwvcD48aW1nIHNyYz0iaW1hZ2VzL2ZpZzAucG5nIiBhbHQ9ImZpZ3VyZSAwIi8+PHA+UGFyYWdyYXBoIDEgZXhwbGFpbnMgdGhlIG1lcmlkaWFuIGNoYXJ0IGluIHBsYWluIHdvcmRzLCBwYXJ0IDEuPC9wPjwvYm9keT48L2h0bWw+UEsDBBQAAAAAAFJGg10Vo28bmwAAAJsAAAAVAAAAT0VCUFMvaW1hZ2VzL2ZpZzAucG5niVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAYklEQVR4nO3PQQkAMAzAwOqcukmtiD2OQSACLjPn/p0XNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa8NYCUQK4pgLVT58AAAAASUVORK5CYIJQSwECFAMUAAAAAAAAACEAb2GrLBQAAAAUAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAABSRoNdHgvXyd0AAADdAAAAFgAAAAAAAAAAAAAAgAE6AAAATUVUQS1JTkYvY29udGFpbmVyLnhtbFBLAQIUAxQAAAAAAFJGg139LKxAxQEAAMUBAAARAAAAAAAAAAAAAACAAUsBAABPRUJQUy9jb250ZW50Lm9wZlBLAQIUAxQAAAAAAFJGg10zwnvrUAEAAFABAAAPAAAAAAAAAAAAAACAAT8DAABPRUJQUy9jaDEueGh0bWxQSwECFAMUAAAAAABSRoNdFaNvG5sAAACbAAAAFQAAAAAAAAAAAAAAgAG8BAAAT0VCUFMvaW1hZ2VzL2ZpZzAucG5nUEsFBgAAAAAFAAUAOQEAAIoFAAAAAA==",
     "name": "unit.epub",
-    "sha256": "4e810ef2b9a3a29d2d6197ba81c2dc5b104e35962529f3c68742eb915c50a360"
+    "sha256": "1c47001e904606ac263cb9d6f14b2d92980290beb9b33214e574ecdf9f14c50a"
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -363,6 +374,7 @@
     "vlm_model": ""
    },
    "figure_description": false,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -424,9 +436,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": false,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -481,6 +495,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -488,6 +503,7 @@
     "vlm_model": ""
    },
    "figure_description": false,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -551,9 +567,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": false,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -610,6 +628,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -617,6 +636,7 @@
     "vlm_model": ""
    },
    "figure_description": false,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -680,9 +700,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": false,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -739,6 +761,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -746,6 +769,7 @@
     "vlm_model": ""
    },
    "figure_description": false,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -809,9 +833,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": true,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -868,6 +894,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -875,6 +902,7 @@
     "vlm_model": ""
    },
    "figure_description": true,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [
@@ -936,9 +964,11 @@
    }
   },
   "admit_verdict": {
+   "chat_llm_id": "chat@Factory",
    "doc_id": "doc",
    "figure_description": true,
    "invalid": null,
+   "llm_extras": false,
    "refused": [],
    "toc": false,
    "vision": false,
@@ -993,6 +1023,7 @@
    }
   },
   "plan_result": {
+   "chat_llm_id": "chat@Factory",
    "enrichment": {
     "enabled": false,
     "expected_version": "7",
@@ -1000,6 +1031,7 @@
     "vlm_model": ""
    },
    "figure_description": true,
+   "llm_extras": false,
    "profile": "fork-python-v1",
    "queue_suffix": "common",
    "ranges": [

@@ -155,8 +155,10 @@ type Models interface {
 	EmbeddingConfig(ctx context.Context, tenantID, embdID string) (visioncanonical.IndexModelConfig, error)
 	// VisionConfig resolves a vision_retrieval_id (model@instance@provider).
 	VisionConfig(ctx context.Context, tenantID, ref string) (visioncanonical.VisionModelConfig, error)
-	// ChatConfig resolves the tenant's llm_id the way the fork's TOC build does,
-	// without a credential and with the resolved (cloud) endpoint.
+	// ChatConfig resolves a chat model reference (the tenant's llm_id for a TOC,
+	// the document's effective id for the LLM extras) as the fork's
+	// resolve_model_config(tenant, CHAT, ref) does, without a credential and with
+	// the resolved (cloud) endpoint.
 	ChatConfig(ctx context.Context, tenantID, ref string) (visioncanonical.ChatModelConfig, error)
 	// Image2TextConfig resolves the dataset's artifact_enrichment_vlm_model (a
 	// tenant_model id with the image2text capability, the fork's
@@ -258,9 +260,10 @@ type Input struct {
 type Output struct {
 	ChunkCount int
 	TokenCount int
-	// Metadata is the fork's document-metadata delta of all ranges, folded in
-	// range order with the fork's merge rule; nil when no range wrote any.
-	Metadata map[string]any
+	// MetadataWrites are the fork's document-metadata writes of all ranges, in
+	// range order and within a range in call order; the fork run replays them
+	// onto the stored record (ReplayMetadata). Nil when no range wrote any.
+	MetadataWrites []MetadataWrite
 	// Enrichment is the plan's artifact-enrichment verdict and
 	// SettingsGeneration the profile's settings generation the run read: the
 	// enrichment row the run creates records both.
@@ -371,9 +374,9 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig); err != nil {
 			return nil, err
 		}
-		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb, in.Defaults.LLMID,
+		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb,
 			tenantImageDefault(in.Defaults), modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC,
-				figures: plan.FigureDescription}); err != nil {
+				figures: plan.FigureDescription, extras: plan.LLMExtras, chatLLMID: plan.ChatLLMID}); err != nil {
 			return nil, err
 		}
 		// The image key is a run-only check, as the chat key's: the API never
@@ -436,11 +439,12 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
-	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
-		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot())
+	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
+		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot(),
+			models.extrasChat)
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
-	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
+	// order under ctx, and so do the Steps, the ledger, the counts and the metadata writes.
 	// The run counts in the child budget until every look-ahead child is
 	// reaped: its leave is deferred before ahead.stop, so it runs after it.
 	leave := r.Children.enter()
@@ -455,7 +459,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 	for i, rng := range plan.Ranges {
 		var chunks *visioncanonical.Result
-		var metadata map[string]any
+		var metadata []MetadataWrite
 		if ahead == nil {
 			if chunks, metadata, err = canonical(ctx, i); err != nil {
 				return nil, rangeError(rng, err)
@@ -464,8 +468,8 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			return nil, err
 		}
 		if progress != nil {
-			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks%s",
-				rng.FromPage+1, rng.ToPage, len(chunks.Chunks), figureReport(models)))
+			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks%s%s",
+				rng.FromPage+1, rng.ToPage, len(chunks.Chunks), figureReport(models), extrasReport(chunks)))
 		}
 		if ahead != nil {
 			// An origin recorded since take admits no further index.
@@ -500,9 +504,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			out.ChunkCount += int(indexed.TOC.ChunkNum)
 			out.TokenCount += int(indexed.TOC.TokenNum)
 		}
-		if metadata != nil {
-			out.Metadata = foldMetadata(out.Metadata, metadata)
-		}
+		out.MetadataWrites = append(out.MetadataWrites, metadata...)
 	}
 	return out, nil
 }
@@ -544,7 +546,8 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
-	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot) (*visioncanonical.Result, map[string]any, error) {
+	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot,
+	chat *visioncanonical.ChatModelConfig) (*visioncanonical.Result, []MetadataWrite, error) {
 	requestID := "canonical-" + taskID
 	build := func(src visioncanonical.Source) ([]byte, error) {
 		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
@@ -553,7 +556,7 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 		}
 		return json.Marshal(visioncanonical.Request{Schema: visioncanonical.Schema, RequestID: requestID, Scope: scope,
 			Profile: visioncanonical.Profile, Source: src, Task: taskJSON, ImageModelConfig: image.config,
-			ImageModelUnresolvable: image.unresolvable})
+			ImageModelUnresolvable: image.unresolvable, ChatModelConfig: chat})
 	}
 	var src visioncanonical.Source
 	if tryOnceOf(ctx) {
@@ -604,11 +607,9 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 			return nil, nil, fmt.Errorf("store object %s/%s: %w", object.Bucket, object.Key, err)
 		}
 	}
-	var metadata map[string]any
-	if result.DocumentMetadata != nil {
-		if metadata, err = decodeNumberPreserving(result.DocumentMetadata); err != nil {
-			return nil, nil, fmt.Errorf("document metadata: %w", err)
-		}
+	metadata, err := decodeMetadataWrites(result.DocumentMetadataWrites)
+	if err != nil {
+		return nil, nil, fmt.Errorf("document metadata writes: %w", err)
 	}
 	return result, metadata, nil
 }
@@ -644,27 +645,32 @@ func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string)
 			}
 		}
 	}
-	if plan.TOC {
-		if r.LLMCache == nil {
-			return errors.New("fork profile: a TOC document needs the LLM cache")
-		}
-		if r.ChatMode == visioncanonical.ChatModeCloud {
-			if err := r.requireChatKey(); err != nil {
-				return err
-			}
+	if plan.TOC && r.LLMCache == nil {
+		return errors.New("fork profile: a TOC document needs the LLM cache")
+	}
+	// The LLM extras use no cache in parse mode (P-PARSERS T2 D6); in cloud mode
+	// they need the chat key as the TOC does.
+	if (plan.TOC || plan.LLMExtras) && r.ChatMode == visioncanonical.ChatModeCloud {
+		if err := r.requireChatKey(); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 // modelNeeds is what a verdict (the plan's, or the admission worker's) asks of
-// the models: the vision model named by the vision settings, the tenant's chat
-// model for a TOC, the tenant's image default for figure description.
+// the models: the vision model named by the vision settings, the tenant's image
+// default for figure description, and for a TOC and for the LLM chunk extras
+// (keywords, questions, metadata) the chat model of the document's effective
+// id (chatLLMID, the verdict's chat_llm_id: the document's
+// parser_config.llm_id, else the tenant's; P-PARSERS T2 D1, U9).
 type modelNeeds struct {
-	vision   bool
-	settings *visioncanonical.VisionSettings
-	toc      bool
-	figures  bool
+	vision    bool
+	settings  *visioncanonical.VisionSettings
+	toc       bool
+	figures   bool
+	extras    bool
+	chatLLMID string
 }
 
 // imageDefault is the tenant's image default as the fork reads it for figure
@@ -687,6 +693,7 @@ func tenantImageDefault(defaults *entity.UserTenant) imageDefault {
 type admittedModels struct {
 	vision            *visionRun
 	chat              *visioncanonical.ChatModelConfig
+	extrasChat        *visioncanonical.ChatModelConfig
 	image             *visioncanonical.ChatModelConfig
 	imageUnresolvable string
 	embedding         visioncanonical.IndexModelConfig
@@ -703,6 +710,30 @@ func (m admittedModels) imageSlot() imageSlot {
 	return imageSlot{config: m.image, unresolvable: m.imageUnresolvable != ""}
 }
 
+// extrasReport is the canonical step's note of the chunks a chat extra
+// skipped because its model call failed (P-PARSERS T2 U12, a lab addition: the
+// fork skips them silently and the document still ends DONE), "" when none
+// did; it names each extra with failures and the range's chunk count.
+func extrasReport(result *visioncanonical.Result) string {
+	f := result.ExtrasFailures
+	if f == nil {
+		return ""
+	}
+	var parts []string
+	for _, extra := range []struct {
+		name  string
+		count int
+	}{{"keywords", f.Keywords}, {"questions", f.Questions}, {"metadata", f.Metadata}} {
+		if extra.count > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", extra.name, extra.count))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; model call failed, chunks without the extra: %s of %d", strings.Join(parts, ", "), len(result.Chunks))
+}
+
 // figureReport is the canonical step's note for a skipped figure description.
 func figureReport(m admittedModels) string {
 	if m.imageUnresolvable == "" {
@@ -714,12 +745,16 @@ func figureReport(m admittedModels) string {
 // admitModels resolves the models a document needs, the same way for the run
 // (after its plan, when it has ranges) and for a re-parse request (after the
 // admission worker's verdict, AdmitDocuments): the vision model of the vision
-// settings, the tenant's chat model (llm_id) with the lab's chat endpoint for a
-// TOC, the tenant's image default with the same endpoint rule for figure
+// settings, the chat model of the document's effective id (the verdict's
+// chat_llm_id: parser_config.llm_id, else the tenant's llm_id) with the lab's
+// chat endpoint for a TOC and, resolved again, for the LLM chunk extras (the
+// fork's TOC step and extras read the same overwritten task llm_id,
+// task_handler.py:995-996, P-PARSERS T2 U9), the tenant's image default with it
+// for figure
 // description, and the dataset's embedding model. A failure is the document's:
 // nothing is purged or written before it. An image default the fork raises on
 // is no failure: the document parses without descriptions, as in the fork.
-func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase, llmID string,
+func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase,
 	image imageDefault, needs modelNeeds) (admittedModels, error) {
 	var out admittedModels
 	if needs.vision {
@@ -737,20 +772,38 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		out.vision = &visionRun{settings: needs.settings.Map(), model: model}
 	}
 	if needs.toc {
-		model, err := models.ChatConfig(ctx, tenantID, llmID)
+		model, err := models.ChatConfig(ctx, tenantID, needs.chatLLMID)
 		if err != nil {
 			return out, fmt.Errorf("fork profile: chat model: %w", err)
 		}
-		if model.Ref != llmID || model.ModelType != visioncanonical.ChatModelType {
-			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, llmID)
+		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
+			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
 		}
 		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 			return out, err
 		}
-		if err := slotBase(model.APIBase); err != nil {
+		if err := slotCheck(model); err != nil {
 			return out, err
 		}
 		out.chat = &model
+	}
+	if needs.extras {
+		// The extras resolve the document's effective id (P-PARSERS T2 D1), not the
+		// tenant's: an id the verdict could not carry was refused by name already.
+		model, err := models.ChatConfig(ctx, tenantID, needs.chatLLMID)
+		if err != nil {
+			return out, fmt.Errorf("fork profile: extras chat model: %w", err)
+		}
+		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
+			return out, fmt.Errorf("fork profile: extras chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
+		}
+		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+			return out, err
+		}
+		if err := slotCheck(model); err != nil {
+			return out, err
+		}
+		out.extrasChat = &model
 	}
 	if needs.figures {
 		// The verdict and this name come from the same tenant row; an empty name
@@ -770,7 +823,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 			if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
 				return out, err
 			}
-			if err := slotBase(model.APIBase); err != nil {
+			if err := slotCheck(model); err != nil {
 				return out, err
 			}
 			out.image = &model

@@ -192,28 +192,40 @@ func TestResultRejections(t *testing.T) {
 		"escaped duplicate key":       bytes.Replace(testResult(), []byte(`"unknown_field":true`), []byte(`"x":true,"\u0078":false`), 1),
 		"duplicate envelope":          append([]byte(`{"schema":"`+Schema+`",`), testResult()[1:]...),
 		"previous schema":             mutateResult(t, func(r *Result) { r.Schema = "fork-canonical.v1" }),
-		"null metadata":               append([]byte(`{"document_metadata":null,`), testResult()[1:]...),
-		"array metadata":              append([]byte(`{"document_metadata":[],`), testResult()[1:]...),
-		"string metadata":             append([]byte(`{"document_metadata":"outline",`), testResult()[1:]...),
-		"duplicate metadata key":      append([]byte(`{"document_metadata":{"outline":[],"outline":[]},`), testResult()[1:]...),
-		"empty executed":              append([]byte(`{"executed":[],`), testResult()[1:]...),
-		"null executed":               append([]byte(`{"executed":null,`), testResult()[1:]...),
-		"executed zero count":         append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":0}],`), testResult()[1:]...),
-		"executed fractional count":   append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
-		"executed empty program":      append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
-		"executed duplicate program":  append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
-		"executed extra field":        append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
-		"delimiter child":             bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
-		"delimiter child unweighted":  bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
-		"unknown envelope":            append([]byte(`{"extra":true,`), testResult()[1:]...),
-		"case envelope":               bytes.Replace(testResult(), []byte(`"schema"`), []byte(`"Schema"`), 1),
-		"object extra":                bytes.Replace(testResult(), []byte(`"size":20`), []byte(`"size":20,"extra":true`), 1),
-		"missing size":                bytes.Replace(testResult(), []byte(`,"size":20`), nil, 1),
-		"malformed":                   []byte(`{`),
-		"trailing":                    append(testResult(), []byte(`{}`)...),
-		"NaN":                         bytes.Replace(testResult(), []byte(`1.2300`), []byte(`NaN`), 1),
-		"Infinity":                    bytes.Replace(testResult(), []byte(`1.2300`), []byte(`Infinity`), 1),
-		"nonfinite exponent":          bytes.Replace(testResult(), []byte(`1.2300`), []byte(`1e999`), 1),
+		// P-PARSERS T2 M6: document_metadata_writes' shape; the old key is gone.
+		"old metadata key":           append([]byte(`{"document_metadata":{"outline":[]},`), testResult()[1:]...),
+		"writes null":                withWrites(`null`),
+		"writes not an array":        withWrites(`{"writer":"outline","meta":{}}`),
+		"writes empty":               withWrites(`[]`),
+		"four writes":                withWrites(`[` + outlineWrite + `,` + extractedWrite + `,` + builtInWrite + `,` + builtInWrite + `]`),
+		"repeated writer":            withWrites(`[` + outlineWrite + `,` + outlineWrite + `]`),
+		"built_in before outline":    withWrites(`[` + builtInWrite + `,` + outlineWrite + `]`),
+		"unknown writer":             withWrites(`[{"writer":"tags","meta":{}}]`),
+		"schema on outline":          withWrites(`[{"writer":"outline","meta":{},"schema":{}}]`),
+		"no schema on extracted":     withWrites(`[{"writer":"extracted","meta":{"a":1}}]`),
+		"unknown write key":          withWrites(`[{"writer":"outline","meta":{},"extra":1}]`),
+		"meta not an object":         withWrites(`[{"writer":"outline","meta":[]}]`),
+		"schema not an object":       withWrites(`[{"writer":"extracted","meta":{},"schema":"s"}]`),
+		"write not an object":        withWrites(`["outline"]`),
+		"duplicate key in a write":   withWrites(`[{"writer":"outline","meta":{"a":1,"a":2}}]`),
+		"empty executed":             append([]byte(`{"executed":[],`), testResult()[1:]...),
+		"null executed":              append([]byte(`{"executed":null,`), testResult()[1:]...),
+		"executed zero count":        append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":0}],`), testResult()[1:]...),
+		"executed fractional count":  append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
+		"executed empty program":     append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
+		"executed duplicate program": append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
+		"executed extra field":       append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
+		"delimiter child":            bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
+		"delimiter child unweighted": bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
+		"unknown envelope":           append([]byte(`{"extra":true,`), testResult()[1:]...),
+		"case envelope":              bytes.Replace(testResult(), []byte(`"schema"`), []byte(`"Schema"`), 1),
+		"object extra":               bytes.Replace(testResult(), []byte(`"size":20`), []byte(`"size":20,"extra":true`), 1),
+		"missing size":               bytes.Replace(testResult(), []byte(`,"size":20`), nil, 1),
+		"malformed":                  []byte(`{`),
+		"trailing":                   append(testResult(), []byte(`{}`)...),
+		"NaN":                        bytes.Replace(testResult(), []byte(`1.2300`), []byte(`NaN`), 1),
+		"Infinity":                   bytes.Replace(testResult(), []byte(`1.2300`), []byte(`Infinity`), 1),
+		"nonfinite exponent":         bytes.Replace(testResult(), []byte(`1.2300`), []byte(`1e999`), 1),
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -225,22 +237,41 @@ func TestResultRejections(t *testing.T) {
 	}
 }
 
-// The fork's outline write arrives as an opaque metadata delta: its raw JSON,
-// including number spelling and structured outline entries, is handed on
-// unchanged, and absence stays absence.
-func TestDocumentMetadataDeltaPreserved(t *testing.T) {
-	delta := `{"outline":[{"title":"Intro","depth":0,"page":1,"ord":0},{"title":"Part","depth":1,"page":12,"ord":1}],"n":1.50}`
-	data := append([]byte(`{"document_metadata":`+delta+`,`), testResult()[1:]...)
-	r, err := ValidateResult(data, testExpected(), testLimits())
-	if err != nil {
-		t.Fatal(err)
+// The metadata writes of a parse result (P-PARSERS T2 4.3): fragments for the
+// reader's cases.
+const (
+	outlineWrite   = `{"writer":"outline","meta":{"outline":[{"title":"Intro","depth":0,"page":1,"ord":0}]}}`
+	extractedWrite = `{"writer":"extracted","meta":{"author":"Ann","n":1.50},"schema":{"type":"object","properties":{"author":{"type":"string"}}}}`
+	builtInWrite   = `{"writer":"built_in","meta":{"file_name":"unit.pdf"}}`
+)
+
+func withWrites(writes string) []byte {
+	return append([]byte(`{"document_metadata_writes":`+writes+`,`), testResult()[1:]...)
+}
+
+// TestDocumentMetadataWritesPreserved pins the writes' reader (P-PARSERS T2
+// M6, M12): each valid shape (one writer, two, all three in order) is admitted
+// with every write's raw JSON unchanged (number spelling included), and absence
+// stays absence.
+func TestDocumentMetadataWritesPreserved(t *testing.T) {
+	for _, writes := range [][]string{{outlineWrite}, {extractedWrite}, {builtInWrite}, {outlineWrite, builtInWrite},
+		{outlineWrite, extractedWrite, builtInWrite}} {
+		r, err := ValidateResult(withWrites(`[`+strings.Join(writes, ",")+`]`), testExpected(), testLimits())
+		if err != nil {
+			t.Fatalf("%v: %v", writes, err)
+		}
+		if len(r.DocumentMetadataWrites) != len(writes) {
+			t.Fatalf("%v: %d writes", writes, len(r.DocumentMetadataWrites))
+		}
+		for i, write := range writes {
+			if string(r.DocumentMetadataWrites[i]) != write {
+				t.Fatalf("write %d changed: %s", i, r.DocumentMetadataWrites[i])
+			}
+		}
 	}
-	if string(r.DocumentMetadata) != delta {
-		t.Fatalf("metadata delta changed: %s", r.DocumentMetadata)
-	}
-	r, err = ValidateResult(testResult(), testExpected(), testLimits())
-	if err != nil || r.DocumentMetadata != nil {
-		t.Fatalf("absent metadata must stay absent: %v %s", err, r.DocumentMetadata)
+	r, err := ValidateResult(testResult(), testExpected(), testLimits())
+	if err != nil || r.DocumentMetadataWrites != nil {
+		t.Fatalf("absent writes must stay absent: %v %s", err, r.DocumentMetadataWrites)
 	}
 }
 
@@ -514,6 +545,84 @@ func TestRequestImageSlot(t *testing.T) {
 	} {
 		if _, err := ValidateRequest(bad, e, l); err != ErrRequest {
 			t.Errorf("%s: err = %v, want ErrRequest", name, err)
+		}
+	}
+}
+
+// TestRequestChatSlot pins P-PARSERS T2 S3: the parse request's
+// chat_model_config key is required (null or a config); a config is the chat
+// slot's shape with model_type chat, checked on the raw JSON before the decode
+// (an unknown nested key, a missing key, a null max_tokens).
+func TestRequestChatSlot(t *testing.T) {
+	e, l := testExpected(), testLimits()
+	if !bytes.Contains(testRequest(), []byte(`"chat_model_config":null`)) {
+		t.Fatalf("the request struct does not send the key: %s", testRequest())
+	}
+	runtime := "chat-x"
+	chat := mutateRequest(t, func(r *Request) {
+		r.ChatModelConfig = &ChatModelConfig{Ref: "chat-x@default@OpenRouter", LLMFactory: "OpenRouter", LLMName: "chat-x",
+			ModelType: ChatModelType, APIBase: "http://chat-stub:8080", MaxTokens: 8192, RuntimeModelName: &runtime, Mode: ChatModeStub}
+	})
+	if r, err := ValidateRequest(chat, e, l); err != nil || r.ChatModelConfig == nil || r.ChatModelConfig.Ref != "chat-x@default@OpenRouter" {
+		t.Fatalf("chat slot: %+v, %v", r, err)
+	}
+	replace := func(data []byte, old, new string) []byte {
+		if !bytes.Contains(data, []byte(old)) {
+			t.Fatalf("no %q in %s", old, data)
+		}
+		return bytes.Replace(data, []byte(old), []byte(new), 1)
+	}
+	for name, bad := range map[string][]byte{
+		"key missing":          replace(testRequest(), `,"chat_model_config":null`, ``),
+		"unknown nested key":   replace(chat, `"mode":"stub"`, `"mode":"stub","api_key":"k"`),
+		"config id":            replace(chat, `"mode":"stub"`, `"mode":"stub","id":"m1"`),
+		"model_type vision":    replace(chat, `"model_type":"chat"`, `"model_type":"vision"`),
+		"required key missing": replace(chat, `,"max_tokens":8192`, ``),
+		"max_tokens null":      replace(chat, `"max_tokens":8192`, `"max_tokens":null`),
+		"unknown mode":         replace(chat, `"mode":"stub"`, `"mode":"paid"`),
+		"config not an object": replace(testRequest(), `"chat_model_config":null`, `"chat_model_config":[]`),
+	} {
+		if _, err := ValidateRequest(bad, e, l); err != ErrRequest {
+			t.Errorf("%s: err = %v, want ErrRequest", name, err)
+		}
+	}
+}
+
+// TestResultAdmitsTheExtrasChunkKeys pins P-PARSERS T2 W9 (the result
+// reader's half): a chunk carrying the extras' keys (important_kwd,
+// important_tks, question_kwd, question_tks) is admitted and kept as written;
+// the reader holds no payload key allow-list.
+func TestResultAdmitsTheExtrasChunkKeys(t *testing.T) {
+	extras := `"important_kwd":["kw-a","kw-b"],"important_tks":"kw a kw b","question_kwd":["Q-1?","Q-2?"],"question_tks":"q 1 q 2",`
+	data := bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(extras+`"content_with_weight"`), 1)
+	r, err := ValidateResult(data, testExpected(), testLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(r.Chunks[0], []byte(extras)) {
+		t.Fatalf("chunk changed: %s", r.Chunks[0])
+	}
+}
+
+// TestResultExtrasFailures pins the reader of U12's extras_failures
+// (P-PARSERS T2, a lab addition): exactly the three counts, each an integer
+// from 0 to the result's chunk count; absent stays absent.
+func TestResultExtrasFailures(t *testing.T) {
+	with := func(failures string) []byte {
+		return append([]byte(`{"extras_failures":`+failures+`,`), testResult()[1:]...)
+	}
+	r, err := ValidateResult(with(`{"keywords":1,"questions":0,"metadata":1}`), testExpected(), testLimits())
+	if err != nil || r.ExtrasFailures == nil || *r.ExtrasFailures != (ExtrasFailures{Keywords: 1, Metadata: 1}) {
+		t.Fatalf("valid counts: %+v, %v", r, err)
+	}
+	for name, failures := range map[string]string{
+		"missing key": `{"keywords":0,"questions":0}`, "extra key": `{"keywords":0,"questions":0,"metadata":0,"tags":0}`,
+		"negative": `{"keywords":-1,"questions":0,"metadata":0}`, "over the chunks": `{"keywords":2,"questions":0,"metadata":0}`,
+		"fraction": `{"keywords":1.0,"questions":0,"metadata":0}`, "bool": `{"keywords":true,"questions":0,"metadata":0}`,
+		"null": `null`, "array": `[]`,
+	} {
+		if _, err := ValidateResult(with(failures), testExpected(), testLimits()); err == nil {
+			t.Errorf("%s: admitted", name)
 		}
 	}
 }

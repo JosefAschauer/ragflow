@@ -1006,7 +1006,7 @@ func TestOneFillTriesAtATimeAcrossAnUnwantedSlotsRelease(t *testing.T) {
 						}
 					}}
 			}
-			canon := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
+			canon := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
 				switch i {
 				case 1:
 					select {

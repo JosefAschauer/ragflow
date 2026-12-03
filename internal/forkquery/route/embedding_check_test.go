@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
+	"ragflow/internal/pyvalue"
 )
 
 const (
@@ -155,9 +157,33 @@ func TestEndpointAllowed(t *testing.T) {
 		"http://model-egress:18081":       false,
 		"https://model-egress:18080":      false,
 		"http://api.jina.ai/v1/embedding": false,
+		// P-PARSERS T2 U10 (pin EP5): the shared endpoint rule. A bracket in the
+		// userinfo is urlsplit's ValueError; an embedded tab is removed.
+		"http://a[@model-egress:18080/v1": false,
+		"http://model-\tegress:18080/v1":  true,
 	} {
 		if got := EndpointAllowed(base, endpoints); got != want {
 			t.Errorf("EndpointAllowed(%q) = %v", base, got)
+		}
+	}
+}
+
+// TestBuildConfigAppliesTheEndpointRule pins the query worker's model configs
+// to the shared endpoint rule (P-PARSERS T2 pin EP5): a base the sidecar's
+// urlsplit raises on is refused as the model's config; an embedded tab is
+// removed as urlsplit removes it.
+func TestBuildConfigAppliesTheEndpointRule(t *testing.T) {
+	for base, ok := range map[string]bool{
+		"http://model-egress:18080/v1":    true,
+		"http://model-\tegress:18080/v1":  true,
+		"http://a[@model-egress:18080/v1": false,
+		"http://u\uff0fx@model-egress/v1": false,
+	} {
+		extra := pyvalue.NewDict()
+		extra.Set("base_url", base)
+		_, err := buildConfig("p", &entity.TenantModel{}, "embedding", extra, pyvalue.NewDict(), func() int { return 8192 })
+		if (err == nil) != ok {
+			t.Errorf("buildConfig(%q): err = %v, want ok %v", base, err, ok)
 		}
 	}
 }

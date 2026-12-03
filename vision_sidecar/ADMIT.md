@@ -98,11 +98,12 @@ exception the fork's predicates raise for one document is answered `invalid: "ad
  "verdicts": [{"doc_id": "…", "invalid": null, "refused": ["raptor"], "vision": true,
                "vision_settings": {"vision_quantization": "none", "vision_sparse_mode": "off",
                                    "vision_sparse_model_id": "", "vision_retrieval_id": "m@i@p"},
-               "toc": false, "figure_description": true}]}
+               "toc": false, "figure_description": true, "llm_extras": true,
+               "chat_llm_id": "chat@default@OpenAI-API-Compatible"}]}
 ```
 
 - One verdict per requested document, in request order, each with exactly `doc_id`, `invalid`, `refused`, `vision`,
-  `vision_settings`, `toc`, `figure_description`.
+  `vision_settings`, `toc`, `figure_description`, `llm_extras`, `chat_llm_id`.
 - `invalid` null: the document was judged. `refused` is `admission()`'s list (unique labels, in its fixed order);
   `vision_settings` is null or exactly the four `VISION_SETTING_KEYS` with string values, and `vision` is true exactly
   when it is non-null, as in plan mode (`serialize_plan_result`). `refused` may be non-empty beside non-null settings:
@@ -110,15 +111,18 @@ exception the fork's predicates raise for one document is answered `invalid: "ad
   `figure_description` is `figure_verdict()` (`canonical.describes_figures` on the records: not an EPUB, layout
   `DeepDOC` by default, a truthy `chunking_config.img2txt_id`, never stripped): the fork asks for the tenant's VISION
   default on this document, and Go resolves the tenant's image model for it before any purge (P-PARSERS T1). It is
-  meaningful only for an admitted document.
+  meaningful only for an admitted document. `llm_extras` and `chat_llm_id` are plan mode's (P-PARSERS T2,
+  `extras_verdict`): whether the document runs a chat extra, and its effective chat id as a string of at most 512
+  characters (`""` otherwise); Go resolves that model before any purge.
 - `invalid` a code: the document was not judged: `refused` `[]`, `vision` false, `vision_settings` null, `toc` false,
-  `figure_description` false.
+  `figure_description` false, `llm_extras` false, `chat_llm_id` `""`.
 - The worker checks each verdict's shape before it answers (`admit_result`, fatal: a worker defect).
 
 Go (`visioncanonical.CheckAdmitAnswer`, run by the pool on every result frame) checks the frame's exact keys and each
 verdict's exact keys and types: `doc_id` an identifier; `invalid` null or `[a-z_]{1,64}`, with the not-judged shape;
 `refused` unique labels; `vision` ⇔ non-null `vision_settings`, which are exactly the four keys and pass plan mode's
-`validVisionSettings`; `toc` and `figure_description` booleans, neither true beside an `invalid` code. A frame it rejects ends the worker. `CheckAdmitResult` then checks the answer
+`validVisionSettings`; `toc`, `figure_description` and `llm_extras` booleans, `chat_llm_id` a string of at most 512
+characters, none true or non-empty beside an `invalid` code. A frame it rejects ends the worker. `CheckAdmitResult` then checks the answer
 against the request: one verdict per requested `doc_id`, the same ids in the same order. Go reads `vision_settings`
 only for an admitted document (`invalid` null and `refused` empty).
 

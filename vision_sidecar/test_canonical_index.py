@@ -611,5 +611,67 @@ class GatewayCheckpointReadTests(unittest.TestCase):
             self.gateway.chunk_ids("task")
 
 
+class ExtrasChunkKeysTests(unittest.TestCase):
+    """P-PARSERS T2 W9 (the index reader's half): a chunk carrying the LLM extras' keys reaches index mode as it is;
+    read_index_request holds no chunk key allow-list."""
+
+    def test_the_extras_keys_pass_the_index_reader(self):
+        req = request()
+        extras = {"important_kwd": ["kw-a", "kw-b"], "important_tks": "kw a kw b", "question_kwd": ["Q-1?"],
+                  "question_tks": "q 1"}
+        req["chunks"][0].update(extras)
+        parsed, _ = ci.read_index_request(encode(req))
+        self.assertEqual({k: parsed["chunks"][0][k] for k in extras}, extras)
+
+
+class TocEffectiveIdTests(unittest.TestCase):
+    """P-PARSERS T2 U9: the TOC's chat slot is the document's effective chat id, as the fork's TOC step reads the task's
+    llm_id after task_handler.py:995-996 overwrote it; a slot for another id is chat_model_ref before any work, and
+    index mode's context holds the effective id while the request's task keeps the tenant's."""
+
+    def request(self, doc_llm_id, ref):
+        parser_config = {"toc_extraction": True, "layout_recognize": "DeepDOC"}
+        if doc_llm_id is not None:
+            parser_config["llm_id"] = doc_llm_id
+        chat = dict(ref=ref, llm_factory="OpenAI-API-Compatible", llm_name="m", model_type="chat",
+                    api_base="http://127.0.0.1:9/v1", max_tokens=8192, mode="stub")
+        return {"chat_model_config": chat, "task": {"parser_id": "naive", "parser_config": parser_config, "llm_id": "tenant@d@P"}}
+
+    def test_the_slot_is_the_effective_id(self):
+        ci._read_chat_config(self.request("doc@d@P", "doc@d@P"))
+        ci._read_chat_config(self.request(None, "tenant@d@P"))
+        ci._read_chat_config(self.request("", "tenant@d@P"))
+        for doc, ref in (("doc@d@P", "tenant@d@P"), (None, "doc@d@P")):
+            with self.subTest(doc=doc, ref=ref), self.assertRaisesRegex(c.BoundaryError, "^chat_model_ref$"):
+                ci._read_chat_config(self.request(doc, ref))
+
+    def test_the_effective_id_of_a_task(self):
+        self.assertEqual(ci.effective_llm_id(self.request("doc@d@P", "doc@d@P")["task"]), "doc@d@P")
+        self.assertEqual(ci.effective_llm_id(self.request(None, "tenant@d@P")["task"]), "tenant@d@P")
+        self.assertEqual(ci.effective_llm_id(self.request("", "tenant@d@P")["task"]), "tenant@d@P")
+
+
+@unittest.skipUnless(Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-assets").is_dir(),
+                     "the goldens are the lab interpreter's (CPython 3.13.11); the host's urlsplit differs")
+class ModelEndpointGoldenTests(unittest.TestCase):
+    """P-PARSERS T2 U10 (pins EP2, EP7): the endpoint goldens Go's ModelEndpoint is pinned against are what
+    _model_endpoint and urlsplit answer on this interpreter now. Lab runtime only (the host's Python differs)."""
+
+    def regenerate(self, which):
+        here = Path(__file__).resolve().parent
+        process = subprocess.run([sys.executable, "-B", str(here / "harness" / "gen_model_endpoint.py"), which],
+                                 capture_output=True, timeout=600)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        return json.loads(process.stdout)
+
+    def test_endpoint_cases_are_current(self):
+        stored = json.loads((Path(__file__).resolve().parent / "testdata" / "model_endpoint_cases.json").read_bytes())
+        self.assertEqual(self.regenerate("cases"), stored)
+
+    def test_nfkc_code_points_are_current(self):
+        stored = json.loads((Path(__file__).resolve().parent / "testdata" / "model_endpoint_nfkc.json").read_bytes())
+        self.assertEqual(self.regenerate("nfkc"), stored)
+
+
 if __name__ == "__main__":
     unittest.main()

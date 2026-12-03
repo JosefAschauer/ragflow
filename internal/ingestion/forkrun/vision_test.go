@@ -299,7 +299,8 @@ func modelDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserTenant{}); err != nil {
+	if err := db.AutoMigrate(&entity.TenantModelProvider{}, &entity.TenantModelInstance{}, &entity.TenantModel{}, &entity.UserTenant{},
+		&entity.Tenant{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

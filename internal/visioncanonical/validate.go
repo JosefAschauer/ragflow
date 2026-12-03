@@ -139,7 +139,10 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 	if !sourceName(r.Source.Name) {
 		return nil, ErrRequest
 	}
-	if r.ImageModelConfig != nil && (r.ImageModelUnresolvable || !validImageField(rawField(data, "image_model_config"), limits)) {
+	if r.ImageModelConfig != nil && (r.ImageModelUnresolvable || !validSlotField(rawField(data, "image_model_config"), limits, ImageModelType)) {
+		return nil, ErrRequest
+	}
+	if r.ChatModelConfig != nil && !validSlotField(rawField(data, "chat_model_config"), limits, ChatModelType) {
 		return nil, ErrRequest
 	}
 	sourceBytes, err := binary(r.Source.BytesB64, r.Source.SHA256, limits.MaxSourceBytes)
@@ -168,9 +171,9 @@ func ValidateRequest(data []byte, expected Expected, limits Limits) (*Request, e
 }
 
 // requestFields are the parse request's keys: all required, only
-// image_model_config may be null.
+// image_model_config and chat_model_config may be null.
 var requestFields = []string{"schema", "request_id", "scope", "profile", "source", "task", "image_model_config",
-	"image_model_unresolvable"}
+	"image_model_unresolvable", "chat_model_config"}
 
 // requestEnvelope checks the request's keys on the raw JSON, as the sidecar's
 // read_request does: exactly requestFields, none null but the image config, and
@@ -191,27 +194,29 @@ func requestEnvelope(data []byte) bool {
 }
 
 var (
-	imageModelRequired = []string{"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
-	imageModelOptional = []string{"profile", "runtime_model_name", "is_tools"}
+	slotModelRequired = []string{"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
+	slotModelOptional = []string{"profile", "runtime_model_name", "is_tools"}
 )
 
-// validImageField is the sidecar's read_image_slot shape check of a non-null
-// image_model_config, on the raw JSON first (a struct decode drops unknown keys
-// and reads a null max_tokens as 0): every required key, no key outside the
-// required and optional sets, max_tokens a JSON integer; then the decoded config
-// passes the chat slot's field check with model_type vision.
-func validImageField(raw json.RawMessage, l Limits) bool {
+// validSlotField is the sidecar's shape check of a non-null parse-request model
+// slot (read_image_slot for image_model_config with model_type vision,
+// read_chat_slot for chat_model_config with model_type chat), on the raw JSON
+// first (a struct decode drops unknown keys and reads a null max_tokens as 0):
+// every required key, no key outside the required and optional sets,
+// max_tokens a JSON integer; then the decoded config passes the chat slot's
+// field check with the slot's model type.
+func validSlotField(raw json.RawMessage, l Limits, modelType string) bool {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil || m == nil {
 		return false
 	}
-	for _, key := range imageModelRequired {
+	for _, key := range slotModelRequired {
 		if _, ok := m[key]; !ok {
 			return false
 		}
 	}
 	for key := range m {
-		if !slices.Contains(imageModelRequired, key) && !slices.Contains(imageModelOptional, key) {
+		if !slices.Contains(slotModelRequired, key) && !slices.Contains(slotModelOptional, key) {
 			return false
 		}
 	}
@@ -221,11 +226,55 @@ func validImageField(raw json.RawMessage, l Limits) bool {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var config ChatModelConfig
-	if decoder.Decode(&config) != nil || config.ModelType != ImageModelType {
+	if decoder.Decode(&config) != nil || config.ModelType != modelType {
 		return false
 	}
 	config.ModelType = ChatModelType
 	return validChatField(&config, l)
+}
+
+// metadataWriters are the fork's metadata writers in the order a range calls
+// them.
+var metadataWriters = []string{"outline", "extracted", "built_in"}
+
+// validMetadataWrites is the shape of document_metadata_writes (design 4.3): an
+// array of 1 to 3 objects, known writers in order without repeats, each
+// exactly {writer, meta} with meta an object, plus schema, an object, exactly
+// for extracted.
+func validMetadataWrites(raw json.RawMessage) bool {
+	var writes []json.RawMessage
+	if json.Unmarshal(raw, &writes) != nil || len(writes) < 1 || len(writes) > len(metadataWriters) {
+		return false
+	}
+	next := 0
+	for _, write := range writes {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(write, &m) != nil {
+			return false
+		}
+		var writer string
+		if json.Unmarshal(m["writer"], &writer) != nil {
+			return false
+		}
+		position := slices.Index(metadataWriters, writer)
+		if position < next {
+			return false
+		}
+		next = position + 1
+		keys := []string{"writer", "meta"}
+		if writer == "extracted" {
+			keys = append(keys, "schema")
+		}
+		if !hasExactly(m, keys...) {
+			return false
+		}
+		for _, key := range keys[1:] {
+			if _, ok := decodeOpen(m[key]); !ok {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // ValidateResult validates the entire batch before returning it. Chunks retain
@@ -242,10 +291,15 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 		return nil, err
 	}
 	resultFields := []string{"schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects"}
-	metadata := rawField(data, "document_metadata")
-	if metadata != nil {
-		resultFields = append(resultFields, "document_metadata")
-		if _, ok := decodeOpen(metadata); !ok {
+	if failures := rawField(data, "extras_failures"); failures != nil {
+		resultFields = append(resultFields, "extras_failures")
+		if !exactObject(failures, "keywords", "questions", "metadata") {
+			return nil, ErrResult
+		}
+	}
+	if writes := rawField(data, "document_metadata_writes"); writes != nil {
+		resultFields = append(resultFields, "document_metadata_writes")
+		if !validMetadataWrites(writes) {
 			return nil, ErrResult
 		}
 	}
@@ -270,6 +324,14 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 	}
 	if len(r.Chunks) > limits.MaxChunks || len(r.Objects) > limits.MaxObjects {
 		return nil, ErrLimit
+	}
+	if f := r.ExtrasFailures; f != nil {
+		// One model call per chunk and extra: each count is a chunk count.
+		for _, count := range []int{f.Keywords, f.Questions, f.Metadata} {
+			if count < 0 || count > len(r.Chunks) {
+				return nil, ErrResult
+			}
+		}
 	}
 	var rawObjects []json.RawMessage
 	_ = json.Unmarshal(rawField(data, "objects"), &rawObjects)

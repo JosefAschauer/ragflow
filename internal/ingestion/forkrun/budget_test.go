@@ -215,7 +215,7 @@ func budgetLookahead(budget *ChildBudget, locks func(string, time.Duration) Lock
 
 // countingCanon counts its calls and succeeds.
 func countingCanon(n *atomic.Int32) canonicalFunc {
-	return func(context.Context, int) (*visioncanonical.Result, map[string]any, error) {
+	return func(context.Context, int) (*visioncanonical.Result, []MetadataWrite, error) {
 		n.Add(1)
 		return &visioncanonical.Result{}, nil, nil
 	}
@@ -577,7 +577,7 @@ type gatedPreempt struct {
 func newGatedPreempt(locks func(*gatedPreempt) func(string, time.Duration) Lock) *gatedPreempt {
 	g := &gatedPreempt{budget: NewChildBudget(2), entered: make(chan struct{}), cancelled: make(chan struct{}), returnGate: make(chan struct{})}
 	g.leaveRun = g.budget.enter()
-	g.a = budgetLookahead(g.budget, locks(g), func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
+	g.a = budgetLookahead(g.budget, locks(g), func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
 		if i == 1 && g.attempts.Add(1) == 1 {
 			close(g.entered)
 			select {

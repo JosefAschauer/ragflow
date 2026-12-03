@@ -405,6 +405,12 @@ func (c *Commands) resolveModel(ctx context.Context, tenantID, model string) (*v
 	if slot, err = forkrun.ChatEndpoint(slot, c.ChatMode, c.ChatStubURL); err != nil {
 		return nil, false, failErr("model", err)
 	}
+	// The reader's 512-character bound on profile and runtime_model_name
+	// (validAbstainSlot), before the request is built; no identifier bound on
+	// the base, which the abstain reader does not apply.
+	if err := forkrun.SlotNames(slot); err != nil {
+		return nil, false, failErr("model", err)
+	}
 	if c.ChatMode == visioncanonical.ChatModeCloud {
 		if err := c.ChatKey(); err != nil {
 			return nil, false, failErr("model", err)

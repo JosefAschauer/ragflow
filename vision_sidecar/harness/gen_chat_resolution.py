@@ -47,7 +47,27 @@ def rows():
         instances=[dict(id="inst1", instance_name="default", provider_id="prov1", api_key="", status="active",
                         extra=json.dumps({"base_url": "https://api.cloud.example/v1"}))],
         models=[dict(id="m1", model_name="gpt-x", provider_id="prov1", instance_id="inst1", model_type=CHAT,
-                     status="active", extra="{}")])
+                     status="active", extra="{}")],
+        user_tenants=[], tenants=[])
+
+
+FOREIGN_PROVIDER = [dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]
+
+
+def membership(status="1", role="normal", tenant_status="1", swapped=False):
+    """The user_tenant and tenant rows of P-PARSERS T2 pins R2 and R4: tenant t1 (the caller) joined tenant t2 (the
+    provider's owner) unless one condition of the fork's get_joined_tenants_by_user_id is broken."""
+    user, tenant = ("t2", "t1") if swapped else ("t1", "t2")
+    return dict(user_tenants=[dict(id="ut1", user_id=user, tenant_id=tenant, role=role, status=status, invited_by="t2")],
+                tenants=[dict(id="t1", status="1", parser_ids=""), dict(id="t2", status=tenant_status, parser_ids="")])
+
+
+# P-PARSERS T2 U11: a provider of another tenant, by membership (R2 joined; R4 one condition broken each).
+JOINED = [("R2 joined tenant's provider", membership()),
+          ("R4 membership status 0", membership(status="0")),
+          ("R4 membership role owner", membership(role="owner")),
+          ("R4 joined tenant disabled", membership(tenant_status="0")),
+          ("R4 membership the other way round", membership(swapped=True))]
 
 
 def case(name, ref="gpt-x@default@OpenAI-API-Compatible", tenant="t1", catalog=None, instance=None, model=None,
@@ -131,7 +151,7 @@ CASES = [
     case("by id, model extra that is not json", ref="m1", model_extra="{"),
     case("by id, provider of another tenant", ref="m1",
          providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]),
-]
+] + [case("by id, " + name, ref="m1", providers=FOREIGN_PROVIDER, **rows_) for name, rows_ in JOINED]
 
 # The lane's model: a tenant_model id (the dataset picker, TCM-shaped 32 hex) resolved by id with the image2text
 # capability (calculate_model_type("image2text") is the vision bit).
@@ -161,6 +181,7 @@ IMAGE2TEXT_CASES = [
     vlm_case("disabled model", model=dict(status="inactive")),
     vlm_case("unsupported model", model=dict(status="unsupported")),
     vlm_case("provider of another tenant", providers=[dict(id="prov1", provider_name="OpenAI-API-Compatible", tenant_id="t2")]),
+] + [vlm_case(name, providers=FOREIGN_PROVIDER, **rows_) for name, rows_ in JOINED] + [
     vlm_case("unknown id", ref="0123456789abcdef0123456789abcdef"),
     vlm_case("model name reference is no id", ref="vlm-x@default@OpenAI-API-Compatible"),
     vlm_case("model extra that is not json", model_extra="{"),
@@ -243,6 +264,13 @@ IMAGE_DEFAULT_CASES = [
                         dict(id="inst2", instance_name="default", provider_id="prov2", api_key="", status="active",
                              extra=json.dumps({"base_url": "https://foreign.example/v1"}))],
              models=[img_row(id=FOREIGN_ID, provider_id="prov2", instance_id="inst2"), img_row()]),
+] + [img_case("R8b-U11 id row of a provider of another tenant: " + name, tenant_model_id=FOREIGN_ID,
+                instances=[dict(id="inst1", instance_name="default", provider_id="prov1", api_key="", status="active",
+                                extra=json.dumps({"base_url": BASE})),
+                           dict(id="inst2", instance_name="default", provider_id="prov2", api_key="", status="active",
+                                extra=json.dumps({"base_url": "https://foreign.example/v1"}))],
+                models=[img_row(id=FOREIGN_ID, provider_id="prov2", instance_id="inst2"), img_row()], **rows_)
+     for name, rows_ in JOINED] + [
     img_case("R10 default instance falls back to the only active one", ref="vlm-x@OpenAI-API-Compatible",
              instance=dict(instance_name="main")),
     img_case("R11 img2txt_id holds a tenant_model id", ref=IMG_ID),
@@ -263,6 +291,7 @@ class Table:
 
 def install(case_rows, catalog, tenant, defaults=None):
     providers, instances, models = Table(case_rows["providers"]), Table(case_rows["instances"]), Table(case_rows["models"])
+    user_tenants, tenants = Table(case_rows["user_tenants"]), Table(case_rows["tenants"])
 
     class ProviderService:
         @staticmethod
@@ -306,7 +335,11 @@ def install(case_rows, catalog, tenant, defaults=None):
     class TenantService:
         @staticmethod
         def get_joined_tenants_by_user_id(user_id):
-            return []
+            # The fork query's conditions (user_service.py:229-236): a user_tenant row for the user with status "1"
+            # and role "normal", joined to a tenant with status "1".
+            return [dict(tenant_id=t.id) for t in tenants.items if t.status == "1" and any(
+                u.tenant_id == t.id and u.user_id == user_id and u.status == "1" and u.role == "normal"
+                for u in user_tenants.items)]
 
         @staticmethod
         def get_by_id(tenant_id):

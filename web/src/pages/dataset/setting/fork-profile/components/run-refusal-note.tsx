@@ -7,7 +7,7 @@ const RunRefusalMessageKeys: Record<RunRefusalCode, string> = {
   artifact_heading_prefix:
     'knowledgeConfiguration.forkRunRefusalArtifactHeadingPrefix',
   visual_graph: 'knowledgeConfiguration.forkRunRefusalVisualGraph',
-  llm_extras: 'knowledgeConfiguration.forkRunRefusalLlmExtras',
+  tag_kb: 'knowledgeConfiguration.forkRunRefusalTagKb',
   parent_chunks: 'knowledgeConfiguration.forkRunRefusalParentChunks',
 };
 

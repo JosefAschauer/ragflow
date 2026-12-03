@@ -12,7 +12,7 @@ import canonical as c
 import canonical_admit as ca
 import canonical_bootstrap as cb
 import canonical_plan as cp
-from test_canonical_plan import FIGURE_CASES, LAB_RUNTIME, VISION_KB, load_fork_plan_modules, pdf_bytes, request
+from test_canonical_plan import EXTRAS_CASES, FIGURE_CASES, LAB_RUNTIME, VISION_KB, load_fork_plan_modules, pdf_bytes, request
 from test_canonical_validate import HERE, WorkerProcess
 
 LAUNCH = "import sys; sys.path.insert(0, '/sidecar'); import canonical_admit as ca; %s; raise SystemExit(ca.main())"
@@ -144,11 +144,15 @@ class FrameTests(unittest.TestCase):
         settings = dict(vision_quantization="none", vision_sparse_mode="off", vision_sparse_model_id="",
                         vision_retrieval_id="m@i@p")
         good = {"doc_id": "d", "invalid": None, "refused": ["raptor"], "vision": True, "vision_settings": settings,
-                "toc": False, "figure_description": True}
+                "toc": False, "figure_description": True, "llm_extras": True, "chat_llm_id": "m@i@p"}
         ca.check_verdict(good)
         ca.check_verdict(ca.not_judged("d", "source_name"))
         # V6: a document outside the boundary was not judged, so it describes no figure.
         self.assertIs(ca.not_judged("d", "source_name")["figure_description"], False)
+        # T2 V8: nor does it ask for the extras or name a chat model.
+        self.assertEqual((ca.not_judged("d", "source_name")["llm_extras"], ca.not_judged("d", "source_name")["chat_llm_id"]),
+                         (False, ""))
+        ca.check_verdict(dict(good, chat_llm_id="x" * 512))
         for name, verdict in {
                 "duplicate refusal": dict(good, refused=["raptor", "raptor"]),
                 "flag without settings": dict(good, vision_settings=None),
@@ -163,7 +167,14 @@ class FrameTests(unittest.TestCase):
                 "invalid beside figure_description": dict(ca.not_judged("d", "doc_type"), figure_description=True),
                 "figure_description not a bool": dict(good, figure_description=1),
                 "figure_description null": dict(good, figure_description=None),
-                "figure_description missing": {k: v for k, v in good.items() if k != "figure_description"}}.items():
+                "figure_description missing": {k: v for k, v in good.items() if k != "figure_description"},
+                # T2 V8, V9 (the sidecar's half): both extras keys are typed and empty beside invalid.
+                "invalid beside llm_extras": dict(ca.not_judged("d", "doc_type"), llm_extras=True),
+                "invalid beside chat_llm_id": dict(ca.not_judged("d", "doc_type"), chat_llm_id="m"),
+                "llm_extras not a bool": dict(good, llm_extras=1),
+                "chat_llm_id not a string": dict(good, chat_llm_id=None),
+                "chat_llm_id 513": dict(good, chat_llm_id="x" * 513),
+                "llm_extras missing": {k: v for k, v in good.items() if k != "llm_extras"}}.items():
             with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "admit_result"):
                 ca.check_verdict(verdict)
 
@@ -184,7 +195,8 @@ def corpus():
         "vlm model ref beside enrichment": dict(kb_parser_config={"artifact_enrichment_enabled": True,
                                                                   "artifact_enrichment_vlm_model": "vlm-model@inst@Provider"}),
         "visual_graph admitted": dict(kb_parser_config={"visual_graph_enabled": True}),
-        "llm_extras": dict(parser_config=pc | {"auto_keywords": 3}),
+        "tag_kb": dict(kb_parser_config={"tag_kb_ids": ["tags"]}),
+        "extras admitted": dict(parser_config=pc | {"auto_keywords": 3, "llm_id": "doc-model@default@P"}),
         "parent_chunks": dict(parser_config=pc | {"children_delimiter": "\\n"}),
         "parser:naive/MinerU": dict(parser_config={"layout_recognize": "MinerU"}),
         "parser:picture/DeepDOC": dict(parser_id="picture"),
@@ -217,7 +229,8 @@ def corpus():
 
 
 def judged(outcome):
-    return {key: outcome[key] for key in ("refused", "vision", "vision_settings", "toc", "figure_description")}
+    return {key: outcome[key] for key in ("refused", "vision", "vision_settings", "toc", "figure_description", "llm_extras",
+                                          "chat_llm_id")}
 
 
 @unittest.skipUnless(LAB_RUNTIME, "admit mode imports the vendored fork only in the lab runtime")
@@ -293,6 +306,35 @@ class AdmitModeTests(unittest.TestCase):
                 answer = self.ask(frame(case["admit_entry"], request_id="a-figure"))
                 self.assertEqual(answer["verdicts"], [case["admit_verdict"]])
 
+    def test_extras_verdict_cases(self):
+        """V1-V7, V10 (T2 design 9.1): every case of extras_verdict_cases.json judged in this process and by the
+        worker equals the stored verdict; the worker's frame passes check_verdict."""
+        cases = json.loads(EXTRAS_CASES.read_bytes())
+        for case in cases:
+            with self.subTest(case["name"]):
+                verdict = ca.judge(copy.deepcopy(case["admit_entry"]), self.fork)
+                self.assertEqual(verdict, case["admit_verdict"])
+                self.assertEqual((verdict["llm_extras"], verdict["chat_llm_id"], verdict["refused"]),
+                                 (case["llm_extras"], case["chat_llm_id"], case["refused"]))
+                answer = self.ask(frame(case["admit_entry"], request_id="a-extras"))
+                self.assertEqual(answer["verdicts"], [case["admit_verdict"]])
+
+    def test_an_unusable_id_without_extras_is_judged_in_its_frame(self):
+        """V6d: a 513-character document llm_id without extras is judged (invalid null, nothing refused, the key "")
+        and its neighbours in the frame keep their verdicts; check_verdict runs outside judge, so a long id that
+        reached it would end the frame."""
+        pc = {"layout_recognize": "DeepDOC", "chunk_token_num": 512}
+        long = request(pdf_bytes(3), parser_config=pc | {"llm_id": "x" * 513})
+        alone = [ca.judge(entry(request(pdf_bytes(3)), "d%d" % i), self.fork) for i in (1, 3)]
+        answer = self.ask(frame(entry(request(pdf_bytes(3)), "d1"), entry(long, "d2"), entry(request(pdf_bytes(3)), "d3"),
+                                request_id="a-long-id"))
+        verdicts = answer["verdicts"]
+        self.assertEqual(len(verdicts), 3)
+        self.assertEqual((verdicts[0], verdicts[2]), tuple(alone))
+        second = verdicts[1]
+        self.assertEqual((second["invalid"], second["refused"], second["llm_extras"], second["chat_llm_id"], second["vision"],
+                          second["toc"]), (None, [], False, "", False, False))
+
     def test_invalid_documents_are_answered_and_the_worker_stays(self):
         """A5.4: user-renamed documents get `invalid` in the not-judged shape; the others are judged; the same
         worker answers the next frame."""
@@ -300,7 +342,8 @@ class AdmitModeTests(unittest.TestCase):
                                 entry(request(), "d3"), request_id="a-names"))
         self.assertEqual(answer["verdicts"], [ca.not_judged("d1", "source_name"), ca.not_judged("d2", "source_name"),
                                               {"doc_id": "d3", "invalid": None, "refused": [], "vision": False,
-                                               "vision_settings": None, "toc": False, "figure_description": False}])
+                                               "vision_settings": None, "toc": False, "figure_description": False,
+                                               "llm_extras": False, "chat_llm_id": "chat@Factory"}])
         again = self.ask(frame(entry(request(), "d4"), request_id="a-again"))
         self.assertEqual((again["request_id"], again["verdicts"][0]["invalid"]), ("a-again", None))
 

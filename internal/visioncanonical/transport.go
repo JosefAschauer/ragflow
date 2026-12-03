@@ -39,7 +39,10 @@ type Source struct {
 // for figure description as Go resolved it (model_type vision, no credential;
 // nil when the document describes no figure or the default is unresolvable), and
 // ImageModelUnresolvable marks a default the fork's resolver raises on: the
-// sidecar then skips the descriptions as the fork does. Both keys are always sent.
+// sidecar then skips the descriptions as the fork does. ChatModelConfig is the
+// chat model of the LLM chunk extras (keywords, questions, metadata) as Go
+// resolved the document's effective id (model_type chat, no credential; nil when
+// the document runs none). Every key is always sent.
 type Request struct {
 	Schema                 string           `json:"schema"`
 	RequestID              string           `json:"request_id"`
@@ -49,6 +52,7 @@ type Request struct {
 	Task                   json.RawMessage  `json:"task"`
 	ImageModelConfig       *ChatModelConfig `json:"image_model_config"`
 	ImageModelUnresolvable bool             `json:"image_model_unresolvable"`
+	ChatModelConfig        *ChatModelConfig `json:"chat_model_config"`
 }
 
 type Provenance struct {
@@ -71,6 +75,14 @@ type Execution struct {
 	Count   int64  `json:"count"`
 }
 
+// ExtrasFailures is a parse result's extras_failures: per chat extra, a chunk
+// count.
+type ExtrasFailures struct {
+	Keywords  int `json:"keywords"`
+	Questions int `json:"questions"`
+	Metadata  int `json:"metadata"`
+}
+
 type Result struct {
 	Schema       string            `json:"schema"`
 	RequestID    string            `json:"request_id"`
@@ -80,10 +92,18 @@ type Result struct {
 	Provenance   Provenance        `json:"provenance"`
 	Chunks       []json.RawMessage `json:"chunks"`
 	Objects      []Object          `json:"objects"`
-	// DocumentMetadata is the fork's document-metadata delta (the PDF outline
-	// write), as raw JSON. Go applies it through the upstream metadata merge;
-	// it is never interpreted here. Nil when the fork wrote no metadata.
-	DocumentMetadata json.RawMessage `json:"document_metadata,omitempty"`
+	// DocumentMetadataWrites are the fork's document-metadata writes of the
+	// range in call order (P-PARSERS T2 design 4.3): each {writer, meta} with
+	// writer outline, extracted (with its schema) or built_in, at most once
+	// each, in that order. The run replays them with the fork's rule per writer
+	// (forkrun.ReplayMetadata); they are not interpreted here. Nil when the
+	// fork wrote no metadata.
+	DocumentMetadataWrites []json.RawMessage `json:"document_metadata_writes,omitempty"`
+	// ExtrasFailures counts, per chat extra, the chunks whose model call ended
+	// in the chat client's error text (P-PARSERS T2 U12, a lab addition): the
+	// fork skips those chunks silently; the run names the count in the range's
+	// canonical step message. Nil when the range ran no chat extra.
+	ExtrasFailures *ExtrasFailures `json:"extras_failures,omitempty"`
 	// Executed is the processor's inventory of external programs it ran
 	// (operator decision 2026-10-03: allowed and recorded inside the isolated
 	// container). Audit data only; nil when none ran.

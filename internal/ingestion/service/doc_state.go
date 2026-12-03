@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/ingestion/forkrun"
 	taskpkg "ragflow/internal/ingestion/task"
 	documentpkg "ragflow/internal/service/document"
 	"ragflow/internal/utility"
@@ -99,6 +100,28 @@ func mergeDocMetadata(ctx context.Context, svc docStateSvc, docID string, metada
 		}
 		merged := utility.UpdateMetadataTo(metadata, existing)
 		return svc.SetDocumentMetadata(ctx, docID, merged)
+	})
+}
+
+// replayForkMetadata applies a fork run's metadata writes to the stored record
+// under the document's metadata lock (P-PARSERS T2 design D4): one read, the
+// replay with the fork's rule per writer (forkrun.ReplayMetadata), one write.
+// Nothing is read or written without a write. A read error aborts with nothing
+// written (SetDocumentMetadata is a full overwrite), as mergeDocMetadata does.
+func replayForkMetadata(ctx context.Context, svc docStateSvc, docID string, writes []forkrun.MetadataWrite) error {
+	if len(writes) == 0 {
+		return nil
+	}
+	return svc.WithDocumentMetadataLock(ctx, docID, func(ctx context.Context) error {
+		stored, err := svc.GetDocumentMetadataByID(ctx, docID)
+		if err != nil {
+			return err
+		}
+		record, err := forkrun.ReplayMetadata(stored, writes)
+		if err != nil {
+			return err
+		}
+		return svc.SetDocumentMetadata(ctx, docID, record)
 	})
 }
 

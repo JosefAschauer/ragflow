@@ -1,9 +1,9 @@
 import {
   refusesArtifactHeadingPrefix,
-  refusesLlmExtras,
   refusesParentChunks,
   refusesParser,
   refusesRaptor,
+  refusesTagKb,
   refusesVisualGraph,
 } from '../run-refusals';
 
@@ -38,25 +38,11 @@ describe('run refusals of stored settings', () => {
     expect(refusesVisualGraph(false)).toBe(false);
   });
 
-  it('llm_extras: keywords, questions, metadata with a schema, tag sets', () => {
-    expect(refusesLlmExtras({ auto_keywords: 3 })).toBe(true);
-    expect(refusesLlmExtras({ auto_questions: 1 })).toBe(true);
-    expect(refusesLlmExtras({ tag_kb_ids: ['kb-tags'] })).toBe(true);
-    expect(
-      refusesLlmExtras({
-        enable_metadata: true,
-        metadata: { type: 'object', properties: {} },
-      }),
-    ).toBe(true);
-    expect(refusesLlmExtras({ enable_metadata: true, metadata: {} })).toBe(
-      false,
-    );
-    expect(
-      refusesLlmExtras({ enable_metadata: false, built_in_metadata: [{}] }),
-    ).toBe(false);
-    expect(
-      refusesLlmExtras({ auto_keywords: 0, auto_questions: 0, tag_kb_ids: [] }),
-    ).toBe(false);
+  it('tag_kb: tag sets only; keywords, questions and metadata run', () => {
+    expect(refusesTagKb(['kb-tags'])).toBe(true);
+    expect(refusesTagKb([])).toBe(false);
+    expect(refusesTagKb(undefined)).toBe(false);
+    expect(refusesTagKb(null)).toBe(false);
   });
 
   it('parent_chunks: a non-empty child delimiter', () => {
@@ -67,9 +53,7 @@ describe('run refusals of stored settings', () => {
 
   it('a TOC dataset on naive DeepDOC refuses nothing', () => {
     expect(refusesParser('naive', 'DeepDOC')).toBe(false);
-    expect(refusesLlmExtras({ auto_keywords: 0, auto_questions: 0 })).toBe(
-      false,
-    );
+    expect(refusesTagKb(undefined)).toBe(false);
     expect(refusesParentChunks('')).toBe(false);
   });
 });

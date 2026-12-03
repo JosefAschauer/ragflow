@@ -51,6 +51,10 @@ type chatRowSet struct {
 	Providers []entity.TenantModelProvider `json:"providers"`
 	Instances []entity.TenantModelInstance `json:"instances"`
 	Models    []entity.TenantModel         `json:"models"`
+	// UserTenants and Tenants are the membership rows of the fork's
+	// get_joined_tenants_by_user_id (P-PARSERS T2 U11, pins R2, R4).
+	UserTenants []entity.UserTenant `json:"user_tenants"`
+	Tenants     []entity.Tenant     `json:"tenants"`
 }
 
 func loadChatCases(t *testing.T) []chatCase {
@@ -131,6 +135,12 @@ func seedChat(t *testing.T, c chatCase) *ChatModelResolver {
 	}
 	for i := range c.Rows.Models {
 		must(t, db.Create(&c.Rows.Models[i]).Error)
+	}
+	for i := range c.Rows.UserTenants {
+		must(t, db.Create(&c.Rows.UserTenants[i]).Error)
+	}
+	for i := range c.Rows.Tenants {
+		must(t, db.Create(&c.Rows.Tenants[i]).Error)
 	}
 	return &ChatModelResolver{DB: db, CatalogMaxTokens: catalogOf(t, c.Catalog).MaxTokens}
 }
@@ -618,6 +628,57 @@ func TestFactoryCatalogParse(t *testing.T) {
 		`{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":1.5}]}]}`, `{"factory_llm_infos":[{"name":"F","llm":[{"llm_name":"a","max_tokens":-1}]}]}`} {
 		if _, err := parseFactoryCatalog([]byte(bad)); err == nil {
 			t.Errorf("%s: admitted", bad)
+		}
+	}
+}
+
+// TestJoinedTenantReadErrorIsAStoreError pins P-PARSERS T2 U11 pin R5 on the
+// three lanes of byID: when the membership read fails (the tenant table is
+// gone), a provider of another tenant is a store read error, neither the
+// fork's "foreign" refusal nor a resolution, and the image default does not
+// fall through to its name step.
+func TestJoinedTenantReadErrorIsAStoreError(t *testing.T) {
+	pick := func(path string, least int, name string) chatCase {
+		for _, c := range loadResolutionCases(t, path, least) {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatalf("no case %q in %s", name, path)
+		return chatCase{}
+	}
+	lanes := []struct {
+		name string
+		c    chatCase
+		call func(*ChatModelResolver, chatCase) error
+	}{
+		{"chat", pick(chatCases, 50, "by id, R2 joined tenant's provider"), func(r *ChatModelResolver, c chatCase) error {
+			_, err := r.ChatConfig(context.Background(), c.Tenant, c.Ref)
+			return err
+		}},
+		{"image2text", pick(image2TextCases, 20, "R2 joined tenant's provider"), func(r *ChatModelResolver, c chatCase) error {
+			_, err := r.Image2TextConfig(context.Background(), c.Tenant, c.Ref)
+			return err
+		}},
+		{"image default", pick(imageDefaultCases, 40, "R8b-U11 id row of a provider of another tenant: R2 joined tenant's provider"),
+			func(r *ChatModelResolver, c chatCase) error {
+				_, err := r.ImageDefaultConfig(context.Background(), c.Tenant, c.TenantModelID, c.Ref)
+				return err
+			}},
+	}
+	for _, lane := range lanes {
+		if lane.c.Fork == nil {
+			t.Fatalf("%s: the fork does not resolve the joined case", lane.name)
+		}
+		resolver := seedChat(t, lane.c)
+		if err := lane.call(resolver, lane.c); err != nil {
+			t.Fatalf("%s: joined provider refused: %v", lane.name, err)
+		}
+		must(t, resolver.DB.Exec("DROP TABLE tenant").Error)
+		err := lane.call(resolver, lane.c)
+		if err == nil || !isStoreFailure(err) || errors.Is(err, ErrChatForeignProvider) || errors.Is(err, ErrVLMModelRefused) ||
+			errors.Is(err, ErrImageModelUnresolvable) {
+			t.Errorf("%s: err = %v, want a store read error", lane.name, err)
 		}
 	}
 }

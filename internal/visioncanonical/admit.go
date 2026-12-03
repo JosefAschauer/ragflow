@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"unicode/utf8"
 
 	"ragflow/internal/forkquery/worker"
 )
@@ -85,7 +86,7 @@ type admitFrame struct {
 // raised (a fixed code): the document was not judged. Otherwise Refused lists
 // the stages the lab does not run (admission()'s list); VisionSettings may be
 // set beside a refusal and is meaningful only for an admitted document, as is
-// FigureDescription (PlanResult.FigureDescription).
+// FigureDescription, LLMExtras and ChatLLMID (PlanResult's).
 type AdmitVerdict struct {
 	DocID             string          `json:"doc_id"`
 	Invalid           *string         `json:"invalid"`
@@ -94,6 +95,8 @@ type AdmitVerdict struct {
 	VisionSettings    *VisionSettings `json:"vision_settings"`
 	TOC               bool            `json:"toc"`
 	FigureDescription bool            `json:"figure_description"`
+	LLMExtras         bool            `json:"llm_extras"`
+	ChatLLMID         string          `json:"chat_llm_id"`
 }
 
 // Admitted reports a judged document with no refused stage.
@@ -198,7 +201,8 @@ func CheckAdmitResult(req AdmitRequest, answer []byte) (*AdmitResult, error) {
 	return &AdmitResult{RequestID: frame.RequestID, Verdicts: frame.Verdicts}, nil
 }
 
-var verdictKeys = []string{"doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description"}
+var verdictKeys = []string{"doc_id", "invalid", "refused", "vision", "vision_settings", "toc", "figure_description", "llm_extras",
+	"chat_llm_id"}
 
 // CheckAdmitAnswer validates a result frame's whole shape (ADMIT.md "result");
 // the pool ends a worker whose frame it rejects. It sees the answer only: the
@@ -238,11 +242,16 @@ func checkVerdict(raw json.RawMessage) error {
 		Vision            *bool     `json:"vision"`
 		TOC               *bool     `json:"toc"`
 		FigureDescription *bool     `json:"figure_description"`
+		LLMExtras         *bool     `json:"llm_extras"`
+		ChatLLMID         *string   `json:"chat_llm_id"`
 	}
 	// The key set is exact (above); vision_settings is checked below.
 	if json.Unmarshal(raw, &v) != nil || v.DocID == nil || v.Refused == nil || v.Vision == nil || v.TOC == nil ||
-		v.FigureDescription == nil {
+		v.FigureDescription == nil || v.LLMExtras == nil || v.ChatLLMID == nil {
 		return errors.New("verdict types")
+	}
+	if utf8.RuneCountInString(*v.ChatLLMID) > maxChatLLMIDRunes {
+		return errors.New("chat_llm_id over 512 characters")
 	}
 	if !identifier(*v.DocID, admitLimits) {
 		return errors.New("doc_id")
@@ -273,7 +282,7 @@ func checkVerdict(raw json.RawMessage) error {
 			return errors.New("vision_settings values")
 		}
 	}
-	if v.Invalid != nil && (len(*v.Refused) > 0 || *v.Vision || *v.TOC || *v.FigureDescription) {
+	if v.Invalid != nil && (len(*v.Refused) > 0 || *v.Vision || *v.TOC || *v.FigureDescription || *v.LLMExtras || *v.ChatLLMID != "") {
 		return errors.New("an invalid document carries a judgement")
 	}
 	return nil
