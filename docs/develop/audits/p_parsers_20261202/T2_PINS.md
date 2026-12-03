@@ -120,23 +120,120 @@ ok; lab `test_canonical_plan` (51 tests OK), `test_canonical_admit` (16 OK), `te
 
 ## 9.2 Parse guard and slot (U2)
 
-TODO: G1, G2, G3, G4, G5, G5b, G6, S1, S2, S3, S4, S5, S6.
+Impact: `read_request` callers: `main` and test sites; `load_chunk_service`: `compute` plus four direct test calls
+(`test_canonical.py` x2, `test_canonical_index_language.py`, `test_canonical_figure.py`; all build from `fixture()`,
+which gains `chat_model_config: None`); `install_figure_adapters`: `load_chunk_service`; `install_model_construction`:
+five callers, not changed (parse mode now calls it once through `install_model_construction_once`);
+`_read_chat_config`: `read_index_request` (its field checks moved into `check_chat_config`, its guard and ref rule
+kept); `chat_model_lookup`: unchanged, now also installed on `chunk_post_processor`; `image_endpoint`: `main`.
+
+Host mutants: the worktree file mutated and restored (`hostmut.py`), `pytest vision_sidecar/test_canonical.py -k`.
+Lab mutants: `pymut.py` on the frozen snapshot `snap_u2`.
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| G1 | each gate in turn, a document-level id, with the effective slot | drop the metadata gate from `needs_chat` | yes | `test_llm_extras_follow_the_forks_gates` (metadata fields, built-in only) |
+| G2 | extras task, no slot | drop the guard | yes | `test_extras_inputs_guard` |
+| G3 | no extras, a slot | one-sided guard | yes | same |
+| G4 | document id set, slot ref the tenant's; a list id; a 513-character id | compare `ref` with `task.llm_id` | yes | same (`chat_model_ref` cells) |
+| G5 | tags with and without a slot | remove the tag check; check tags after the slot guard | yes, yes | `test_tag_sets_stay_refused` |
+| G5b | tags beside keywords, a valid slot | remove the tag check | yes | same |
+| G6 | `api_key`, `api_key_payload`, `id`, type, mode, `max_tokens` null | skip the field check | yes | `test_chat_slot_fields` |
+| S1 | each request of `go_parse_request_extras.json` | (Go side spelling) | yes | `test_go_extras_requests`; Go: `S2-drop-key` |
+| S2 | the same file, byte-equal and `ValidateRequest` | drop the key from `requestFields` | yes | `S2-drop-key`: `TestGoParseRequestExtrasGolden` and five extras tests |
+| S3 | key missing, unknown nested key, id, type, required key, `max_tokens` null, mode, not an object | (reader) | — | `TestRequestChatSlot` green; the mutant "decode without the raw-key check" is covered by `validSlotField`'s image cells (T1) |
+| S4 | the index chat tests | the index reader calls the extras guard | pending | lab batch (`S4-index-uses-extras-guard`) |
+| S5 | stub mode, a key file at the chat key path | read the key in stub mode | pending | lab batch |
+| S6 | cloud mode, no key file / empty file | fall back to the placeholder | yes | `test_cloud_slot_needs_its_key_before_any_work` |
 
 ## 9.3 Adapters and the effective id (U2)
 
-TODO: A1, A2, A3, A4, A5, B1, C1, C2, E1.
+All lab, `test_canonical_extras.py` (12 tests OK in the lab runtime, 443 s).
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| A1 | the exact triple; another tenant, type, ref | answer every ref | pending | lab batch |
+| A2 | factory without a chat class | remove the construction wrapper | pending | lab batch |
+| A3 | keywords against the local stub; endpoint not admitted | admit no chat endpoint in `main` | pending | lab batch. The not-admitted cell ends `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (deviation, see below) |
+| A4 | figures and extras: both slots | install model construction from both installers | pending | lab batch |
+| A5 | `chunk_post_processor` from outside the vendor tree | leave it out of the origin list | pending | lab batch |
+| B1 | document `llm_id` set | drop the overwrite in `build` | pending | lab batch |
+| C1 | keywords with no Redis | leave `cpp.get_llm_cache` unpatched | pending | lab batch; A1 also asserts the installed functions by identity (`cache_replaced`), since an unpatched read may only miss |
+| C2 | two identical chunks | memoise in the adapter | pending | lab batch |
+| E1 | four chunks, replies per chunk and extra | (script) | — | `test_a3_c1_e1_s5_keywords_and_questions_per_chunk`: each chunk its own keywords and questions |
 
 ## 9.4 Metadata (U3, U4)
 
-TODO: M1 to M14.
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| M1 | the outline writer | record through the extras view | yes | host `test_metadata_capture_records_each_writer` |
+| M2 | `merge_extracted_metadata` | leave it out (deny) | yes | same |
+| M3 | all three writers, the fork's real `build_chunks` | bind `cpp.DocMetadataService` to the real service | pending | lab batch (`snap_u3`) |
+| M4 | the same writer twice | append without the check | yes | host, the three `metadata_conflict` cells |
+| M5 | foreign document; non-dict meta / schema; another method | drop the scope check; drop the shape check | yes, yes | host |
+| M6 | not an array, empty, 4, repeated, out of order, schema on outline, none on extracted, unknown key, old key | accept any array; keep reading `document_metadata` | yes, yes | `TestResultRejections` |
+| M7 | `metadata_writes_cases.json` (28 cases, C1-C10 included) | outline rule for extracted; no split; no enum check; reverse order | yes x4 | `TestReplayMetadataMatchesTheFork` |
+| M8 | no writes; a read error | write without writes; write on a read error | yes, yes | `TestReplayForkMetadataWritesOnlyWhatItRead` |
+| M9 | built-in write; pipeline result | `AutoMetadataEnabled` in `forkPipelineResult` | yes | `TestForkRunOutlineReachesDocumentMetadata` |
+| M10 | stored float64/int64/bool/str/list/map against enums | Go `==`; unconverted values to `pyvalue.Equal`; `int64` through `float64` | yes x3 | `TestReplayMetadataMatchesTheFork`, `TestPyEqualAndPyStrOverBothForms` |
+| M10b, M11 | `1`, `1.0`, a 30-digit integer in a write | decode without `UseNumber` | yes | `TestReplayKeepsNumberSpelling` and three more |
+| M12 | `go_parse_result_metadata.json`; the outline golden | Python key spelling; Go json tag spelling | yes, yes | host `test_result_carries_metadata_writes...`; `TestGoParseResultMetadataGolden`, `TestRunnerIndexesEachRangeAndFoldsMetadata` |
+| M13 | key-order dict pair; identical dicts; `[1, "1", 1.0, true]` | sorted dict keys; Go-type dedupe | yes, yes | `TestReplayMetadataMatchesTheFork` |
+| M14 | replay then the setter's split | skip the final conversion; the setter's split inside the replay; the generator's limit transformation | yes x3 | `TestReplayThenTheSettersSplit`; the second is killed by the RC-397 cell, not by M13's dict pair: inside the replay the dict items are ordered `*pyvalue.Dict`, which `PythonStr` renders with `%v`, so the pair is not collapsed there; lab `MergeGoldenTests` fails with the RC-395 transformation removed |
 
-## 9.5 Error layers (U2, U5)
+## 9.5 Error layers (U2, U3, U5)
 
-TODO: L1a, L1b, L2a, L2b, L2c, L2d, L3a, L3b, L4, L5.
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| L1a | no row, disabled, no capability | send null and go on | yes | `L1a-null-and-go-on`: `TestExtrasModelRefusalsComeBeforeThePurge` (run before the purge; re-parse refusal text) |
+| L1b | = A2 | | pending | |
+| L2a | 500 on one chunk's keywords, one retry | (script) | — | green: the chunk has no field, the stub saw 2 requests for it |
+| L2b | closed schema, 500 everywhere, built-in configured | record an empty extracted write | pending | lab batch |
+| L2c | open schema, 500 everywhere | drop the `error` key in the capture | pending | lab batch. The write equals what the vendored `enforce_metadata_schema` permits of the client's actual text, recorded in the child |
+| L2d | open schema, the connection closed | record an empty extracted write | pending | lab batch |
+| L3a | empty keywords / questions replies | store an empty list (vendored copy in the snapshot only) | pending | lab batch |
+| L3b | `not json`, `{}`, undeclared key and enum violation | fixed cache answer; drop a permitted key | pending | lab batch |
+| L4 | a redirect to a host not admitted while a sibling is held open | catch the denial in `compute` | pending | green: exit 1 after 36 s, the held connection closed; code `runtime_failure:BaseExceptionGroup:...` (see deviations) |
+| L5 | an ordinary exception in a chunk task | swallow it in `compute` | pending | green: `runtime_failure:RuntimeError:...` |
 
 ## 9.6 Go wiring (U5)
 
-TODO: W1 to W9.
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| W1 | verdict id differs from the tenant's | pass `in.Defaults.LLMID` | yes | `TestExtrasResolveTheVerdictsID`, golden |
+| W2 | verdict false | resolve always | yes | `TestExtrasVerdictFalseSendsNoModel`, golden |
+| W3 | another ref; a non-chat type | drop the check | yes | `TestExtrasModelRefusalsComeBeforeThePurge` |
+| W4 | stub, cloud, padded / long / bracket base, 513-character names | skip `ChatEndpoint`; skip `slotCheck` | yes, yes | `TestExtrasSlotRuleBeforeThePurge` |
+| W5 | a rebuilt request | no slot in `build` | yes | `TestExtrasRebuiltRequestCarriesTheSlot` (rerun alone after a nil-slot panic in another test hid it) |
+| W6 | cloud with and without the key; stub | check only `plan.TOC` | yes | `TestExtrasCloudModeNeedsTheChatKeyBeforeThePurge` |
+| W7 | `PrepareEnrich`, `VisualGraphInput` | extras from a stale verdict | yes | `TestExtrasOtherAdmitModelsCallersNeverResolveIt` |
+| W8 | a TOC and extras with different ids | share one config | yes | `TestExtrasAndTOCResolveTheirOwnIDs` |
+| W9 | the four chunk keys | (allow-list) | partial | Go result reader: `TestResultAdmitsTheExtrasChunkKeys`. Not built: the `forkindex` gateway's `checkUpsert` cell and the host `read_index_request` cell (open item) |
+
+## U6 chat stub (10.2)
+
+| Pin | Cell | Mutant | Killed | Evidence |
+|---|---|---|---|---|
+| U6-a | list `contains`: all must occur; a string unchanged | any-of | yes | host `test_chat_stub` `test_script_all_of_match` (36 tests OK) |
+| U6-b | `[]`, `["a", ""]`, `["a", 1]`, `[["a"]]` refused at begin | accept an empty list | yes | `test_a_malformed_script_is_refused_at_begin` |
+
+## Deviations and open items (running list)
+
+- U2 (A3, L4): a denial of the async chat client's connect leaves the parse as
+  `runtime_failure:BaseExceptionGroup:anyio._backends._asyncio`, not `side_effect_denied` (the design marked it INFERRED
+  and left the decision to the unit). `failure_code` is shared by every mode and is not changed; Go's `boundaryCode`
+  admits a `runtime_failure:*` code like any other, and the document fails either way.
+- U2: the Go wire half of section 4.2 (`Request.ChatModelConfig`, `ValidateRequest`'s nine keys, S3) landed in U2's
+  commit, not U5's, so that each commit's Python reader and the Go-written golden `go_parse_request_image.json`
+  agree. U5 sets the slot.
+- U3: `go_parse_result_metadata.json` is written by a host test (`T2_UPDATE_GOLDEN=1`), not a lab test: it runs only
+  `serialize_result` over the capture, no fork code.
+- U3: L4's design text expected `side_effect_denied`; see the first item.
+- §14 risk 17: L4 executed (no hang, 36 s), A4 executed (one construction install), C1: an unpatched cache read
+  was not observed to end the parse; A1 pins the installed functions by identity instead.
+- §14 risk 18: settled under U11 above.
+- U4: the replay refuses (returns an error, nothing written) a schema property or enum that is not an object or a
+  list, where the fork's functions would raise; the run logs it.
 
 ## 9.8 Joined-tenant rule (U11)
 
