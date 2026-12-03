@@ -30,7 +30,10 @@ Supersedes `handover_20261202c_lab_next.md`.
     decision cells as pins.
 
 ## Next (lab)
-1. **T2 oracle (U8):**
+1. **T2 oracle (U8).** A post-deploy parse with the chat slot live passed (`deploy_t2/README.md`), but there is no
+   fork comparison yet.
+   - The full lab-image module loop on the deployed checkout has not run either. Run it first (README loop; the
+     known exception is `test_q1e_window`).
    - The harness is committed (`oracle_t2/`, `oracle_fitness.py`), but the fixture `oracle_t2/make_t2_pdf.py` is not
      fit. DeepDOC splits pages at sentence ends and detaches a lone `,` into its own box; four probes are in
      `T2_PINS.md` under U8.
@@ -38,7 +41,12 @@ Supersedes `handover_20261202c_lab_next.md`.
      O1-O4b in stub mode. The MinIO credential read is allowed.
    - After the run, delete the oracle user `t1-oracle@lab.invalid`. That needs the admin login.
    - Open pin gaps: the `chat2` seed branch; `cases.py` phrase matching checked only against templates.
-2. **RC-344 lab port** (above) and the RC-389 re-vendor from prod `43ec98994`, before Phase 8.
+2. **RC-344 (class B, P-PARSERS):**
+   - Port the guard into the sidecar's `_chars_text` `:867`, with sidecar pins as above.
+   - Mirror the D1 decision pins in Go (`TestLineToTextBoxGapGuardByScript`): no space for A+＆, ＆+A, Ａ+＆, A+－
+     and －+A; a space for ，+A. A (b) mutant (wide-punctuation skip or left-only check) must fail them.
+   - Assess the CJK-only line join at `:875` together with RC-408 (prod enumerates RC-408 next).
+   - Then the RC-389 re-vendor from prod `43ec98994`, before Phase 8, and a re-run of the T1 fixture.
 3. **T3:** cloud egress for parse, including Q4 (go-live chat endpoints) and D8's cloud-key gap. Its compose diff gets
    one astra pass.
 4. **Phase 8:** show the operator the cost estimate before the paid re-describe run.
