@@ -88,7 +88,7 @@ type PlanEnrichment struct {
 // (canonical.describes_figures): the parse then needs the tenant's image model.
 // LLMExtras is whether the document runs a chunk extra that calls the chat
 // model (keywords, questions, metadata; canonical.llm_extras), and ChatLLMID
-// the chat model those extras resolve: the document's parser_config.llm_id,
+// the chat model those extras and a TOC resolve: the document's parser_config.llm_id,
 // else the tenant's, as a string of at most 512 characters ("" when there is
 // none or the sidecar could not carry it; the latter is refused as
 // RefusalChatLLMID).

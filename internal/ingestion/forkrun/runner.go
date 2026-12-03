@@ -659,11 +659,11 @@ func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string)
 }
 
 // modelNeeds is what a verdict (the plan's, or the admission worker's) asks of
-// the models: the vision model named by the vision settings, the tenant's chat
-// model for a TOC, the tenant's image default for figure description, and for
-// the LLM chunk extras (keywords, questions, metadata) the chat model of the
-// document's effective id (chatLLMID, the verdict's chat_llm_id: the
-// document's parser_config.llm_id, else the tenant's; P-PARSERS T2 D1).
+// the models: the vision model named by the vision settings, the tenant's image
+// default for figure description, and for a TOC and for the LLM chunk extras
+// (keywords, questions, metadata) the chat model of the document's effective
+// id (chatLLMID, the verdict's chat_llm_id: the document's
+// parser_config.llm_id, else the tenant's; P-PARSERS T2 D1, U9).
 type modelNeeds struct {
 	vision    bool
 	settings  *visioncanonical.VisionSettings

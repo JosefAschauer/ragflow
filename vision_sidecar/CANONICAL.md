@@ -46,6 +46,7 @@ Result required fields:
 
 Optional result field:
 
+- `extras_failures` (2026-12-03, P-PARSERS T2 U12, a lab addition): present exactly when the request carries a `chat_model_config`: `{"keywords": n, "questions": n, "metadata": n}`, per chat extra the chunks whose model call ended in the chat client's error text (each 0 to the chunk count). The fork skips those chunks silently and the lab keeps the chunks as the fork produced them; Go names the counts in the range's canonical step message.
 - `executed`: present when the processor ran external programs; an array of `{program, count}` with distinct nonempty programs and positive counts. Audit data, never an instruction to Go.
 - `document_metadata_writes` (2026-12-03, P-PARSERS T2 U3): present only when the fork wrote document metadata during chunking. An array of 1 to 3 writes in the order the fork calls its writers, each writer at most once: `{"writer": "outline", "meta": ...}` (the PDF outline, `chunk_builder.extract_outline`), `{"writer": "extracted", "meta": ..., "schema": ...}` (the model-extracted metadata, `chunk_post_processor.generate_metadata` through `merge_extracted_metadata`, with the JSON schema the fork passed) and `{"writer": "built_in", "meta": ...}` (`apply_built_in_metadata`: `update_time`, `file_name`). Each `meta` is the writer's fresh input (the capture answers each read with an empty record). Go replays the writes of all ranges, in range order, onto the stored record under the Kvrocks lock with each writer's own rule (`forkrun.ReplayMetadata`); they are not interpreted at this boundary. Any other shape is `document_metadata_writes`; a second write by one writer is `metadata_conflict`.
 
@@ -119,7 +120,8 @@ process's English.
 - `chat_model_config` (Gate T): `null`, or exactly for the ranges the fork builds a TOC chunk for
   (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
-  the task's `llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
+  the document's effective chat id, `canonical.chat_llm_id` of the task: its `parser_config.llm_id`, else its
+  `llm_id`, since P-PARSERS T2 U9; index mode's context holds that id, `index_task`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
   `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
   chat model may be `https`), `max_tokens` and `mode` (`"stub"` or `"cloud"`, the lab's chat mode;
   anything else is `chat_model_mode`); optional `profile`, `runtime_model_name`, `is_tools`.

@@ -46,9 +46,10 @@ VISION_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base
 VISION_MODEL_TYPE = "vision_retrieval"
 VISION_MODEL_REFUSED = (("api_key", "vision_model_credential"), ("api_key_payload", "api_key_payload"),
                         ("id", "vision_legacy_model"))
-# The tenant chat model's credential-free config (what the fork's LLMBundle constructor reads from the
-# resolved dict): ref is the task's llm_id Go resolved; llm_name is the bare name the LLM cache key
-# binds. No id (legacy usage accounting), no key, no key payload. null when no TOC is built.
+# A chat model's credential-free config (what the fork's LLMBundle constructor reads from the resolved dict), for
+# the index request's TOC slot and the parse request's extras slot: ref is the document's effective chat id Go
+# resolved (canonical.chat_llm_id: parser_config.llm_id, else the task's llm_id); llm_name is the bare name the LLM
+# cache key binds. No id (legacy usage accounting), no key, no key payload. null when the slot's step does not run.
 # mode is the lab's chat mode: stub never reads the chat key (the placeholder stands in), cloud requires it.
 CHAT_MODEL_FIELDS = {"ref", "llm_factory", "llm_name", "model_type", "api_base", "max_tokens", "mode"}
 CHAT_MODES = ("stub", "cloud")

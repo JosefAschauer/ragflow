@@ -8,7 +8,9 @@ Design `audits/p_parsers_20261202/T2_DESIGN.md` (final after sol r1 and r2; cap 
   `enrichmentRulesVersion` 4), U11 (joined tenant's provider resolves), U1 (verdict keys `llm_extras`,
   `chat_llm_id`; refusals `tag_kb`, `chat_llm_id`), U2 (parse-mode chat slot, guard `extras_inputs`, no LLM cache),
   U3 (ordered metadata writes on the parse result), U4 (Go replays them per writer), U5 (Go resolves the effective
-  id before any purge and sends the slot), U6 (stub all-of match), U7 (these documents).
+  id before any purge and sends the slot), U6 (stub all-of match), U7 (these documents), U7w (web: `tag_kb`), U9
+  (the TOC uses the effective id too; operator 2026-12-03), U12 (the step message counts the chunks whose extras
+  model call failed; a lab addition, X8), U8 preparation (harness only; the oracle is not run).
 - **Deploy (not done):** sidecar files and the Go binary change in one window (both readers are strict about the
   new keys; no schema migration, no vendor manifest change); restart the chat stub for U6. Steps U10 and U11 add,
   before the new binary starts:
