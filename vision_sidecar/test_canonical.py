@@ -124,6 +124,12 @@ METADATA_RESULTS = {
 }
 
 
+# The three parse results of go_parse_result_extras.json (P-PARSERS T2 U12): two chunks, no call failed, some, all.
+EXTRAS_FAILURE_RESULTS = {"none failed": {"keywords": 0, "questions": 0, "metadata": 0},
+                          "some failed": {"keywords": 1, "questions": 0, "metadata": 2},
+                          "all failed": {"keywords": 2, "questions": 2, "metadata": 2}}
+
+
 def read(request):
     return c.read_request(io.BytesIO(json.dumps(request).encode()))
 
@@ -467,6 +473,30 @@ class BoundaryTests(unittest.TestCase):
         for key in ("mom", "mom_with_weight"):
             with self.subTest(key=key), self.assertRaisesRegex(c.BoundaryError, "delimiter_child"):
                 c.serialize_result(request, [chunk | {key: "parent"}], capture, {})
+
+    def test_result_carries_the_extras_failure_count(self):
+        """U12 (P-PARSERS T2, a lab addition): extras_failures holds, per chat extra, the chunks whose model call failed;
+        absent without the chat slot; a wrong shape or a count over the chunks is refused.
+        go_parse_result_extras.json holds the three results Go's reader decodes (T2_UPDATE_GOLDEN=1 rewrites it)."""
+        request, binary = read(fixture())
+        capture = c.ObjectCapture(request, binary)
+        chunks = [dict(id="chunk-%d" % i, doc_id="doc", kb_id="kb", content_with_weight="text %d" % i) for i in range(2)]
+        provenance = dict(fork_commit="a" * 40, manifest_sha256="b" * 64)
+        golden = {name: json.loads(c.serialize_result(request, chunks, capture, provenance, None, None, counts))
+                  for name, counts in EXTRAS_FAILURE_RESULTS.items()}
+        for name, counts in EXTRAS_FAILURE_RESULTS.items():
+            self.assertEqual(golden[name]["extras_failures"], counts)
+        path = Path(__file__).resolve().parent / "testdata" / "go_parse_result_extras.json"
+        text = json.dumps(golden, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+        if os.environ.get("T2_UPDATE_GOLDEN") == "1":
+            path.write_text(text, "utf-8")
+        self.assertEqual(path.read_text("utf-8"), text)
+        self.assertNotIn("extras_failures", json.loads(c.serialize_result(request, chunks, capture, provenance)))
+        for bad in ({"keywords": 0, "questions": 0}, {"keywords": 0, "questions": 0, "metadata": 0, "tags": 0},
+                    {"keywords": -1, "questions": 0, "metadata": 0}, {"keywords": 3, "questions": 0, "metadata": 0},
+                    {"keywords": True, "questions": 0, "metadata": 0}, {"keywords": 1.0, "questions": 0, "metadata": 0}, []):
+            with self.subTest(bad=bad), self.assertRaisesRegex(c.BoundaryError, "^extras_failures$"):
+                c.serialize_result(request, chunks, capture, provenance, None, None, bad)
 
     def test_fake_build_only_unit_contract(self):
         request, binary = read(fixture())

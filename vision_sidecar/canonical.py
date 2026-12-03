@@ -404,6 +404,18 @@ FAILURE_MESSAGE: str | None = None
 # fork's wait loop by the fork's own exception; compute reads the record, nothing else decides on it.
 FAILURE: tuple[str, str | None] | None = None
 _FAILURE_LOCK = threading.Lock()
+# Parse mode's count, per chat extra, of the chunks whose model call ended in the chat client's error text
+# (P-PARSERS T2 U12, a lab addition, deviation X8): None until the extras' chat slot is installed. The fork's own code
+# still decides each chunk's fields; this only counts. One holder through sys.modules["canonical"].
+EXTRAS = ("keywords", "questions", "metadata")
+EXTRAS_FAILURES: dict[str, int] | None = None
+
+
+def count_extras_failure(extra):
+    """Count one chunk whose `extra` model call failed (thread-safe)."""
+    with _FAILURE_LOCK:
+        if EXTRAS_FAILURES is not None:
+            EXTRAS_FAILURES[extra] += 1
 
 
 def _failure_text(msg):
@@ -483,7 +495,8 @@ def check_metadata_writes(writes):
             raise BoundaryError("document_metadata_writes")
 
 
-def serialize_result(request, chunks, capture, provenance, document_metadata_writes=None, executed=None):
+def serialize_result(request, chunks, capture, provenance, document_metadata_writes=None, executed=None,
+                     extras_failures=None):
     if not isinstance(chunks, list) or len(chunks) > MAX_CHUNKS:
         raise BoundaryError("chunk_limit")
     seen = set()
@@ -516,6 +529,12 @@ def serialize_result(request, chunks, capture, provenance, document_metadata_wri
     if document_metadata_writes:
         check_metadata_writes(document_metadata_writes)
         result["document_metadata_writes"] = document_metadata_writes
+    if extras_failures is not None:
+        # U12: one count per chat extra, each a chunk count (one call per chunk and extra).
+        if (not isinstance(extras_failures, dict) or set(extras_failures) != set(EXTRAS)
+                or any(type(v) is not int or not 0 <= v <= len(chunks) for v in extras_failures.values())):
+            raise BoundaryError("extras_failures")
+        result["extras_failures"] = dict(extras_failures)
     if executed:
         if not isinstance(executed, list) or not all(
                 isinstance(e, dict) and set(e) == {"program", "count"} and isinstance(e["program"], str)
@@ -547,7 +566,7 @@ async def compute(request, binary):
         raise
     # A recorded failure whose carrier a handler swallowed still ends the parse.
     raise_recorded_failure()
-    return serialize_result(request, chunks, capture, provenance, metadata.writes, executed())
+    return serialize_result(request, chunks, capture, provenance, metadata.writes, executed(), EXTRAS_FAILURES)
 
 
 def failure_code(error):

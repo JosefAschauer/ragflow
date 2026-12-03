@@ -3,11 +3,14 @@ package forkrun
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"ragflow/internal/entity"
@@ -318,5 +321,67 @@ func TestGoParseRequestExtrasGolden(t *testing.T) {
 		if _, err := visioncanonical.ValidateRequest(e.Request, expected, testLimits()); err != nil {
 			t.Errorf("%s: %v", e.Name, err)
 		}
+	}
+}
+
+// TestGoParseResultExtrasGolden pins U12 across the wire: each result the
+// sidecar's serialize_result wrote (go_parse_result_extras.json: no call
+// failed, some, all) passes the real reader, and the range's step note names
+// exactly the extras with failures and the chunk count; none failed, no note.
+func TestGoParseResultExtrasGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../../vision_sidecar/testdata/go_parse_result_extras.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results map[string]json.RawMessage
+	must(t, json.Unmarshal(raw, &results))
+	source := sha256.Sum256([]byte("%PDF-unit-boundary-only"))
+	expected := visioncanonical.Expected{RequestID: "unit-1", Scope: visioncanonical.Scope{TenantID: "tenant", KBID: "kb", DocID: "doc", Generation: "1"},
+		SourceSHA256: hex.EncodeToString(source[:]), Provenance: visioncanonical.Provenance{ForkCommit: strings.Repeat("a", 40),
+			ManifestSHA256: strings.Repeat("b", 64)}, FreshDocument: true}
+	want := map[string]string{
+		"none failed": "",
+		"some failed": "; model call failed, chunks without the extra: keywords 1, metadata 2 of 2",
+		"all failed":  "; model call failed, chunks without the extra: keywords 2, questions 2, metadata 2 of 2",
+	}
+	if len(results) != len(want) {
+		t.Fatalf("%d results", len(results))
+	}
+	for name, data := range results {
+		result, err := visioncanonical.ValidateResult(data, expected, testLimits())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := extrasReport(result); got != want[name] {
+			t.Errorf("%s: note %q, want %q", name, got, want[name])
+		}
+	}
+	if extrasReport(&visioncanonical.Result{}) != "" {
+		t.Error("a result without the counts has a note")
+	}
+}
+
+// TestExtrasFailureNoteReachesTheStep pins U12 in the run: a range whose
+// result counts failed extras calls ends with its canonical step naming them,
+// and the run succeeds (the document ends DONE, as in the fork).
+func TestExtrasFailureNoteReachesTheStep(t *testing.T) {
+	canonical := recordedDocling(t)
+	canonical.ExtrasFailures = &visioncanonical.ExtrasFailures{Keywords: 2}
+	sidecar := &fakeSidecar{plan: extrasPlan(tocChatRef), canonical: canonical}
+	progress := &recordedProgress{}
+	if _, err := figureRunner(sidecar, extrasStore(entity.JSONMap{"auto_keywords": 3}), &fakeModels{}).Run(context.Background(), tocInput(), progress); err != nil {
+		t.Fatal(err)
+	}
+	noted := 0
+	for _, step := range progress.steps {
+		if strings.HasPrefix(step, "canonical ") {
+			if !strings.HasSuffix(step, fmt.Sprintf("; model call failed, chunks without the extra: keywords 2 of %d", len(canonical.Chunks))) {
+				t.Fatalf("step %q lacks the note", step)
+			}
+			noted++
+		}
+	}
+	if noted != 2 {
+		t.Fatalf("steps %v", progress.steps)
 	}
 }

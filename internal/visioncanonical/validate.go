@@ -291,6 +291,12 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 		return nil, err
 	}
 	resultFields := []string{"schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects"}
+	if failures := rawField(data, "extras_failures"); failures != nil {
+		resultFields = append(resultFields, "extras_failures")
+		if !exactObject(failures, "keywords", "questions", "metadata") {
+			return nil, ErrResult
+		}
+	}
 	if writes := rawField(data, "document_metadata_writes"); writes != nil {
 		resultFields = append(resultFields, "document_metadata_writes")
 		if !validMetadataWrites(writes) {
@@ -318,6 +324,14 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 	}
 	if len(r.Chunks) > limits.MaxChunks || len(r.Objects) > limits.MaxObjects {
 		return nil, ErrLimit
+	}
+	if f := r.ExtrasFailures; f != nil {
+		// One model call per chunk and extra: each count is a chunk count.
+		for _, count := range []int{f.Keywords, f.Questions, f.Metadata} {
+			if count < 0 || count > len(r.Chunks) {
+				return nil, ErrResult
+			}
+		}
 	}
 	var rawObjects []json.RawMessage
 	_ = json.Unmarshal(rawField(data, "objects"), &rawObjects)

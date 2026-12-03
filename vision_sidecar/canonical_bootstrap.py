@@ -484,6 +484,39 @@ def no_llm_cache(*args, **kwargs):
     return None
 
 
+class ErrorWatch:
+    """The chat model as one extras call sees it: every attribute is the model's; async_chat notes whether the answer
+    is the chat client's error text (`**ERROR**`, rag/llm/chat_model.py), the text the fork's own functions test for."""
+    def __init__(self, model):
+        self._model = model
+        self.failed = False
+
+    def __getattr__(self, name):
+        return getattr(self._model, name)
+
+    async def async_chat(self, *args, **kwargs):
+        answer = await self._model.async_chat(*args, **kwargs)
+        text = answer[0] if isinstance(answer, tuple) else answer
+        if isinstance(text, str) and "**ERROR**" in text:
+            self.failed = True
+        return answer
+
+
+def counted_extra(call, extra):
+    """chunk_post_processor's keyword_extraction, question_proposal or gen_metadata: the fork's own function on a
+    watching view of its chat model, its answer unchanged; a chunk whose call failed is counted (U12)."""
+    import canonical
+
+    @functools.wraps(call)
+    async def counted(chat_mdl, *args, **kwargs):
+        model = ErrorWatch(chat_mdl)
+        answer = await call(model, *args, **kwargs)
+        if model.failed:
+            canonical.count_extras_failure(extra)
+        return answer
+    return counted
+
+
 def install_extras_adapters(request, metadata):
     """The LLM extras' side effects at chunk_post_processor's own import-time bindings (P-PARSERS T2 section 5.1). The
     metadata writers there write to the capture's extras view (extracted, built_in), always. With a chat slot, the model lookup answers exactly the
@@ -499,6 +532,10 @@ def install_extras_adapters(request, metadata):
     chunk_post_processor.LLMBundle = chat_construction(chunk_post_processor.LLMBundle)
     chunk_post_processor.get_llm_cache = no_llm_cache
     chunk_post_processor.set_llm_cache = no_llm_cache
+    import canonical
+    canonical.EXTRAS_FAILURES = dict.fromkeys(canonical.EXTRAS, 0)
+    for extra, name in (("keywords", "keyword_extraction"), ("questions", "question_proposal"), ("metadata", "gen_metadata")):
+        setattr(chunk_post_processor, name, counted_extra(getattr(chunk_post_processor, name), extra))
 
 
 def install_figure_adapters(request):

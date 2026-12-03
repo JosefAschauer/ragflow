@@ -468,8 +468,8 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			return nil, err
 		}
 		if progress != nil {
-			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks%s",
-				rng.FromPage+1, rng.ToPage, len(chunks.Chunks), figureReport(models)))
+			progress.Step(ctx, fmt.Sprintf("canonical %d-%d", rng.FromPage, rng.ToPage), fmt.Sprintf("Page(%d~%d): %d chunks%s%s",
+				rng.FromPage+1, rng.ToPage, len(chunks.Chunks), figureReport(models), extrasReport(chunks)))
 		}
 		if ahead != nil {
 			// An origin recorded since take admits no further index.
@@ -708,6 +708,30 @@ type imageSlot struct {
 
 func (m admittedModels) imageSlot() imageSlot {
 	return imageSlot{config: m.image, unresolvable: m.imageUnresolvable != ""}
+}
+
+// extrasReport is the canonical step's note of the chunks a chat extra
+// skipped because its model call failed (P-PARSERS T2 U12, a lab addition: the
+// fork skips them silently and the document still ends DONE), "" when none
+// did; it names each extra with failures and the range's chunk count.
+func extrasReport(result *visioncanonical.Result) string {
+	f := result.ExtrasFailures
+	if f == nil {
+		return ""
+	}
+	var parts []string
+	for _, extra := range []struct {
+		name  string
+		count int
+	}{{"keywords", f.Keywords}, {"questions", f.Questions}, {"metadata", f.Metadata}} {
+		if extra.count > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", extra.name, extra.count))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; model call failed, chunks without the extra: %s of %d", strings.Join(parts, ", "), len(result.Chunks))
 }
 
 // figureReport is the canonical step's note for a skipped figure description.

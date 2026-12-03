@@ -75,6 +75,14 @@ type Execution struct {
 	Count   int64  `json:"count"`
 }
 
+// ExtrasFailures is a parse result's extras_failures: per chat extra, a chunk
+// count.
+type ExtrasFailures struct {
+	Keywords  int `json:"keywords"`
+	Questions int `json:"questions"`
+	Metadata  int `json:"metadata"`
+}
+
 type Result struct {
 	Schema       string            `json:"schema"`
 	RequestID    string            `json:"request_id"`
@@ -91,6 +99,11 @@ type Result struct {
 	// (forkrun.ReplayMetadata); they are not interpreted here. Nil when the
 	// fork wrote no metadata.
 	DocumentMetadataWrites []json.RawMessage `json:"document_metadata_writes,omitempty"`
+	// ExtrasFailures counts, per chat extra, the chunks whose model call ended
+	// in the chat client's error text (P-PARSERS T2 U12, a lab addition): the
+	// fork skips those chunks silently; the run names the count in the range's
+	// canonical step message. Nil when the range ran no chat extra.
+	ExtrasFailures *ExtrasFailures `json:"extras_failures,omitempty"`
 	// Executed is the processor's inventory of external programs it ran
 	// (operator decision 2026-10-03: allowed and recorded inside the isolated
 	// container). Audit data only; nil when none ran.

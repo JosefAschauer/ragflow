@@ -1,0 +1,110 @@
+{
+ "all failed": {
+  "chunks": [
+   {
+    "content_with_weight": "text 0",
+    "doc_id": "doc",
+    "id": "chunk-0",
+    "kb_id": "kb"
+   },
+   {
+    "content_with_weight": "text 1",
+    "doc_id": "doc",
+    "id": "chunk-1",
+    "kb_id": "kb"
+   }
+  ],
+  "extras_failures": {
+   "keywords": 2,
+   "metadata": 2,
+   "questions": 2
+  },
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ },
+ "none failed": {
+  "chunks": [
+   {
+    "content_with_weight": "text 0",
+    "doc_id": "doc",
+    "id": "chunk-0",
+    "kb_id": "kb"
+   },
+   {
+    "content_with_weight": "text 1",
+    "doc_id": "doc",
+    "id": "chunk-1",
+    "kb_id": "kb"
+   }
+  ],
+  "extras_failures": {
+   "keywords": 0,
+   "metadata": 0,
+   "questions": 0
+  },
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ },
+ "some failed": {
+  "chunks": [
+   {
+    "content_with_weight": "text 0",
+    "doc_id": "doc",
+    "id": "chunk-0",
+    "kb_id": "kb"
+   },
+   {
+    "content_with_weight": "text 1",
+    "doc_id": "doc",
+    "id": "chunk-1",
+    "kb_id": "kb"
+   }
+  ],
+  "extras_failures": {
+   "keywords": 1,
+   "metadata": 2,
+   "questions": 0
+  },
+  "objects": [],
+  "profile": "fork-python-v1",
+  "provenance": {
+   "fork_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "request_id": "unit-1",
+  "schema": "fork-canonical.v2",
+  "scope": {
+   "doc_id": "doc",
+   "generation": "1",
+   "kb_id": "kb",
+   "tenant_id": "tenant"
+  },
+  "source_sha256": "b7605dc60a5654fef2d9c60aae8e6db876bc59c5aea9fabfa8a58b12ea331cca"
+ }
+}

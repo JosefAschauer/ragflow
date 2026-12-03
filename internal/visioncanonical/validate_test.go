@@ -603,3 +603,26 @@ func TestResultAdmitsTheExtrasChunkKeys(t *testing.T) {
 		t.Fatalf("chunk changed: %s", r.Chunks[0])
 	}
 }
+
+// TestResultExtrasFailures pins the reader of U12's extras_failures
+// (P-PARSERS T2, a lab addition): exactly the three counts, each an integer
+// from 0 to the result's chunk count; absent stays absent.
+func TestResultExtrasFailures(t *testing.T) {
+	with := func(failures string) []byte {
+		return append([]byte(`{"extras_failures":`+failures+`,`), testResult()[1:]...)
+	}
+	r, err := ValidateResult(with(`{"keywords":1,"questions":0,"metadata":1}`), testExpected(), testLimits())
+	if err != nil || r.ExtrasFailures == nil || *r.ExtrasFailures != (ExtrasFailures{Keywords: 1, Metadata: 1}) {
+		t.Fatalf("valid counts: %+v, %v", r, err)
+	}
+	for name, failures := range map[string]string{
+		"missing key": `{"keywords":0,"questions":0}`, "extra key": `{"keywords":0,"questions":0,"metadata":0,"tags":0}`,
+		"negative": `{"keywords":-1,"questions":0,"metadata":0}`, "over the chunks": `{"keywords":2,"questions":0,"metadata":0}`,
+		"fraction": `{"keywords":1.0,"questions":0,"metadata":0}`, "bool": `{"keywords":true,"questions":0,"metadata":0}`,
+		"null": `null`, "array": `[]`,
+	} {
+		if _, err := ValidateResult(with(failures), testExpected(), testLimits()); err == nil {
+			t.Errorf("%s: admitted", name)
+		}
+	}
+}

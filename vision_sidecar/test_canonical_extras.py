@@ -378,6 +378,8 @@ class ExtrasParseTests(unittest.TestCase):
                 self.assertTrue(chunk["important_tks"].startswith("kw "), chunk["important_tks"])
                 self.assertIn(str(i), chunk["question_tks"])
         self.assertEqual(len(provider.requests), 8)
+        # U12, no call failed.
+        self.assertEqual(json.loads(stdout)["extras_failures"], {"keywords": 0, "questions": 0, "metadata": 0})
         self.assertEqual({r["authorization"] for r in provider.requests}, {"Bearer lab-chat-stub-no-key"})
         self.assertEqual({r["model"] for r in provider.requests}, {"chat-x"})
 
@@ -452,6 +454,19 @@ class ExtrasFailureTests(unittest.TestCase):
         self.assertNotIn("important_kwd", chunks[2])
         self.assertEqual([chunks[i]["important_kwd"] for i in (0, 1, 3)], [["kw-0"], ["kw-1"], ["kw-3"]])
         self.assertEqual(len(provider.texts("MARKER2 ", KEYWORDS)), 2)
+        # U12, some failed: the one chunk is counted; the chunks are the fork's.
+        self.assertEqual(json.loads(stdout)["extras_failures"], {"keywords": 1, "questions": 0, "metadata": 0})
+
+    def test_u12_every_call_failed_is_counted_and_the_parse_succeeds(self):
+        # U12, all failed: every keywords call ends in the provider error; no chunk has keywords, the document
+        # parses (as in the fork), and the count is every chunk.
+        provider = self.provider(by_marker(keywords=lambda i: (500, "stub exploded")))
+        code, stdout, stderr, _, _ = launch(extras_request(provider.base, {"auto_keywords": 2}),
+                                            {"env": {"LLM_MAX_RETRIES": "1", "LLM_BASE_DELAY": "0.01"}})
+        self.assertEqual((code, stderr), (0, b""), stderr)
+        chunks = chunks_by_marker(stdout)
+        self.assertFalse(any("important_kwd" in chunk for chunk in chunks.values()))
+        self.assertEqual(json.loads(stdout)["extras_failures"], {"keywords": len(SECTIONS), "questions": 0, "metadata": 0})
 
     def test_l4_denial_in_a_chunk_task_with_a_pending_sibling(self):
         # L4: one chunk's request is redirected to a host that is not admitted while a sibling's request is held open;
@@ -541,6 +556,7 @@ class MetadataWriteTests(unittest.TestCase):
         code, stdout, stderr, _, _ = launch(request, {"env": {"LLM_MAX_RETRIES": "1", "LLM_BASE_DELAY": "0.01"}})
         self.assertEqual((code, stderr), (0, b""), stderr)
         self.assertEqual(writes_of(stdout), [{"writer": "built_in", "meta": {"file_name": "unit.pdf"}}])
+        self.assertEqual(json.loads(stdout)["extras_failures"], {"keywords": 0, "questions": 0, "metadata": len(SECTIONS)})
 
     def test_l2c_open_schema_provider_error_is_metadata(self):
         # L2c: an open schema (a JSON schema object without additionalProperties false) and the same 500: the error
