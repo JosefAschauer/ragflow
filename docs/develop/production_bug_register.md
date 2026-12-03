@@ -6253,6 +6253,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `from_page > 0`. Not observed on a
     PDF. Production status: open, candidate. Lab: class C, at parity. Trigger: the RC-389 fix unit, or a lab
     multi-range figure document is checked for context.
+  - **Operator decision 2026-12-03** (given to the prod session, relayed): RC-394 is folded into the RC-389 unit.
+    - Prod first runs a short RC-394 enumeration. It covers the page base of sections versus media, per parser and
+      per app chunker, at `append_context2table_image4pdf` and `vision_figure_parser_pdf_wrapper`.
+    - The scope is wider than the figure wrapper: `manual.py:249` converts to local pages, and `naive.py:1307`
+      offsets only MinerU.
+    - The design follows the enumeration.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
