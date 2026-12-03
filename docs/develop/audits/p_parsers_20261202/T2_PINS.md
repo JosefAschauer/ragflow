@@ -293,8 +293,38 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 | Pin | Cell | Mutant | Killed | Evidence |
 |---|---|---|---|---|
 | F-O3b | `meta_fields.update_time` ignored: equal; not ignored: differ; `meta_fields.author` differs either way | a dotted path drops the whole top-level key | yes | host `OracleCompareTests.test_nested_ignore` |
-| F-O3a | the lab export holds `ragflow_doc_meta_<tenant>` with the document's point | — | not built | the export filter (payload `id`) is in `oracle_export.write_export`; the fitness check itself is not written |
-| F-FIX | the delimiter fixture, two windows, one marker per chunk | — | not built | open |
+| F-FIX | fit export with the self-check: no failure | marker count `!= 1` relaxed to `== 0` | yes | `OracleFitnessTests` (`FFIX-no-marker-count`); command for all rows: `HOSTMUT_FILE=vision_sidecar/test_canonical_extras.py ./hostmut.py <name> harness/oracle_fitness.py ... -- OracleFitness` |
+| F-FIX bite | two markers on one page fail (a chunk with 2 markers; a marker in two chunks) | the same mutant | yes | `test_fix_bites_on_two_markers_on_one_page` |
+| F-FIX | a window with one chunk fails | window minimum 2 relaxed to 1 | yes | `FFIX-no-window-size` |
+| F-FIX | the page assignment that does not reproduce the fork recording stops the check | self-check removed | yes | `FFIX-no-self-check` |
+| F-FIX | a lab point whose page is in no window fails (never silently skipped) | unassigned points ignored | yes | `FFIX-drop-unassigned` (`test_fix_fails_a_chunk_in_no_window`) |
+| F-O3a | the export holds `ragflow_doc_meta_<tenant>` with exactly the document's point | missing collection accepted | yes | `FO3a-missing-ok` |
+| F-O3a bite | an export made with the old filter (before `c3a3214e6`: the doc-meta collection left out of the lab export) fails | the same mutant | yes | `test_o3a_and_its_bite` |
+| F-O3a | two points in the collection fail | membership instead of exact list | yes | `FO3a-no-count` |
+| F-O3a | the collection passed to `--ignore-collections` fails | ignore check removed | yes | `FO3a-ignore-ok` |
+| O2 seed | `oracle_run.seed` creates a `chat2` model row under the chat block's provider and instance; a `chat2` without `chat` exits | — | not built | no host test: `seed` needs the oracle's MySQL (it runs only inside `oracle.sh`); exercised by the first O2 run |
+
+Runs O1 to O4b: `oracle_t2/cases.py <case> [--form long|delimiter] [--chat2-llm-id ...]` prints each run's parser
+config (both sides), stub script (one keyword, question and, for O3/O4b, metadata reply per page, matched by the
+template phrase plus the page's marker) and failure rule (O4: page 5's keyword reply; O4b: page 5's metadata reply,
+open schema). All five validate against `chat_stub.valid_replies`/`valid_fail` in both forms; the template phrases
+occur in `keyword_prompt.md`, `question_prompt.md`, `meta_data.md`. The run procedure is T1's
+(`oracle_t1/scripts/labcase.sh`, `oraclecase.sh`, `cmp.sh`) with `cases.py`'s config and spec, `oracle_fitness.py fix`
+on each side (the lab with `--self-check <fork export>`) and `oracle_fitness.py o3a` before every compare.
+
+**Fixture: FAILED unit (rule 5 reached, no run may start).** `oracle_t2/make_t2_pdf.py`, probed in a throwaway lab
+container through `canonical.py` (DeepDOC, the fork's own parse; no stack touched):
+
+| Probe | Form, budget | Result |
+|---|---|---|
+| 1 | long, 18 clauses of prose per page, 128 | pages 8-12 split into several chunks without a marker, a lone `.` chunk |
+| 2 | delimiter `` `@@T2@@` ``, 8 clauses | the same splits (custom mode never joins DeepDOC boxes) |
+| 3 | long, 3 clauses, 32 | every page split: the first line (ending in the marker's `.`) its own box, or a detached `.` |
+| 4 | one comma-joined run without sentence ends (source-backed: `pdf_parser.py:1229-1232` never joins an English line ending in `.!?`), 32 | long: 14 of 16 pages one chunk with one marker; pages 9 and 10 add a lone `,` chunk (x 541-557, the line's right margin). Delimiter: one marker chunk per page plus two `,`-sized chunks with no page |
+
+Hypothesis for the next attempt (not run): a lone punctuation glyph at the right margin is detached as its own box;
+a block with no punctuation at all (clauses joined by words) leaves nothing to detach. One probe of both forms
+decides; F-FIX then runs on the fork side of a dry parse.
 
 ## Verification at the final state
 

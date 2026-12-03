@@ -160,6 +160,15 @@ def seed(spec, models, models_ns):
         create(TenantModel, id=chat["model"]["id"], model_name=chat["model"]["model_name"], provider_id=chat["provider"]["id"],
                instance_id=chat["instance"]["id"], model_type=chat["model"]["model_type"], status=chat["model"]["status"],
                extra=chat["model"]["extra"])
+    chat2 = models.get("chat2")
+    if chat2:
+        # P-PARSERS T2 O2: a second chat model under the same provider and instance, with another llm_name, named by
+        # the document's parser_config.llm_id (the extras' effective id); the tenant's llm_id still names the first.
+        if not chat:
+            raise SystemExit("models.json: a chat2 block needs the chat block")
+        create(TenantModel, id=chat2["model"]["id"], model_name=chat2["model"]["model_name"], provider_id=chat["provider"]["id"],
+               instance_id=chat["instance"]["id"], model_type=chat2["model"]["model_type"], status=chat2["model"]["status"],
+               extra=chat2["model"]["extra"])
     create(Knowledgebase, id=kb_id, tenant_id=tenant_id, name=spec["kb_name"], language=spec["language"],
            embd_id=spec["kb_embd_id"], tenant_embd_id=models_ns["embedding_model_id"], permission="me", created_by=user_id,
            doc_num=1, parser_id=spec["parser_id"], parser_config=spec["kb_parser_config"], pagerank=0, status="1")

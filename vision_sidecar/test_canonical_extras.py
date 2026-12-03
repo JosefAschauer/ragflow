@@ -629,5 +629,70 @@ class OracleCompareTests(unittest.TestCase):
         self.assertEqual(oracle_compare.compare_payloads({"a": 1, "b": 2}, {"a": 1, "b": 3}, {"b"}), [])
 
 
+class OracleFitnessTests(unittest.TestCase):
+    """F-FIX and F-O3a (P-PARSERS T2 10.3, 10.6), each with its bite: two markers on one page fail F-FIX; an export
+    made with the old filter (no doc-meta collection) fails F-O3a. Host and lab (no fork import)."""
+
+    WINDOWS = [{"task_id": "t0", "from_page": 0, "to_page": 2}, {"task_id": "t1", "from_page": 2, "to_page": 4}]
+
+    def export(self, pages, fork_chunks=None, meta_ids=("doc",), scope=None):
+        """A synthetic export: one text point per entry of pages (page number, content)."""
+        import tempfile as tf
+        d = Path(tf.mkdtemp(prefix="fitness-", dir="/tmp"))
+        scope = scope or {"tenant_id": "ten", "kb_id": "kb", "doc_id": "doc"}
+        ranges = [dict(w, chunks=(fork_chunks[i] if fork_chunks else [])) for i, w in enumerate(self.WINDOWS)]
+        (d / "recording.json").write_text(json.dumps({"scope": scope, "ranges": ranges}))
+        text = {"p%d" % i: {"payload": {"id": "c%d" % i, "page_num_int": [page], "content_with_weight": content}}
+                for i, (page, content) in enumerate(pages)}
+        (d / "text_points.json").write_text(json.dumps(text))
+        points = {}
+        if meta_ids is not None:
+            points["ragflow_doc_meta_" + scope["tenant_id"]] = {"m%d" % i: {"payload": {"id": doc}} for i, doc in enumerate(meta_ids)}
+        (d / "vision_points.json").write_text(json.dumps({"collections": {}, "points": points}))
+        return str(d)
+
+    def fitness(self):
+        sys.path.insert(0, str(Path(HERE) / "harness"))
+        import oracle_fitness
+        return oracle_fitness
+
+    PAGES = [(1, "Page one text. MARKER-P1-A."), (2, "Page two text. MARKER-P2-A."), (3, "Page three. MARKER-P3-B."),
+             (4, "Page four. MARKER-P4-B.")]
+
+    def test_fix_passes_a_fit_fixture_and_the_self_check(self):
+        f = self.fitness()
+        lab = self.export(self.PAGES)
+        fork = self.export(self.PAGES, fork_chunks=[[{"id": "c0"}, {"id": "c1"}], [{"id": "c2"}, {"id": "c3"}]])
+        self.assertEqual(f.fix(lab, self_check=fork), [])
+        self.assertEqual(f.fix(fork), [])
+
+    def test_fix_bites_on_two_markers_on_one_page(self):
+        f = self.fitness()
+        pages = [(1, "MARKER-P1-A. MARKER-P2-A."), (1, "Filler. MARKER-P1-A."), (3, "MARKER-P3-B."), (4, "MARKER-P4-B.")]
+        failures = f.fix(self.export(pages))
+        self.assertTrue(any("2 markers" in x for x in failures), failures)
+        self.assertTrue(any("in chunks" in x for x in failures), failures)
+
+    def test_fix_bites_on_a_window_of_one_chunk_and_a_wrong_assignment(self):
+        f = self.fitness()
+        self.assertTrue(f.fix(self.export(self.PAGES[:3])))
+        fork = self.export(self.PAGES, fork_chunks=[[{"id": "c0"}], [{"id": "c1"}, {"id": "c2"}, {"id": "c3"}]])
+        failures = f.fix(self.export(self.PAGES), self_check=fork)
+        self.assertTrue(failures and "does not reproduce" in failures[0], failures)
+
+    def test_fix_fails_a_chunk_in_no_window(self):
+        f = self.fitness()
+        failures = f.fix(self.export(self.PAGES + [(9, "MARKER-P9-B")]))
+        self.assertTrue(failures and "in no window" in failures[0], failures)
+
+    def test_o3a_and_its_bite(self):
+        f = self.fitness()
+        self.assertEqual(f.o3a(self.export(self.PAGES)), [])
+        # The old filter (before c3a3214e6) left the doc-meta collection out of the lab export altogether.
+        self.assertTrue(any("not in the export" in x for x in f.o3a(self.export(self.PAGES, meta_ids=None))))
+        self.assertTrue(f.o3a(self.export(self.PAGES, meta_ids=("doc", "other"))))
+        self.assertTrue(any("ignore-collections" in x for x in f.o3a(self.export(self.PAGES), ["ragflow_doc_meta_ten"])))
+
+
 if __name__ == "__main__":
     unittest.main()
