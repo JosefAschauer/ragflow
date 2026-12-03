@@ -1151,13 +1151,14 @@ in `fork_object_inventory` (Go-only table), so a purge finds it even after a mid
 Ranges run in order. The fork ran them on separate workers, and chunk ids depend on `from_page`, not
 on concurrency.
 
-Metadata deltas are folded in range order as the fork writes them: `E_i = update_metadata_to(delta_i,
-E_{i-1})`, with the delta as the target. Applying the fold once with the same rule equals applying
-each delta in turn. Earlier values win for scalars, the later range's structured value wins, and
-the fixed order replaces the fork's race. One recorded exception: a stored scalar, met by an
-earlier range's scalar and then a later range's list, keeps the earlier scalar in the folded list,
-where the fork drops it. The only producer today is the whole-file outline, which is identical in
-every range. A document's status is read live when the fork's insert asks (`/document/status` on
+Metadata writes are replayed in range order with each writer's own rule (P-PARSERS T2 D4): each range's parse
+returns its writes in call order (`outline`, `extracted`, `built_in`, each at most once), and the fork run applies
+all of them once, after the last range, under the document's metadata lock: the outline as
+`update_metadata_to(meta, stored)`, the extracted metadata as `enforce_declared_keys(stored, meta, schema)`, the
+built-in fields as `update_metadata_to(stored, meta)`, each followed by the fork's split of combined values with
+Python's `str()` as the dedupe key (`forkrun.ReplayMetadata`, pinned by `testdata/metadata_writes_cases.json`). The
+fixed range order replaces the fork's race. The stored record then passes the setter's own split, whose dedupe key
+collapses dicts that differ only in key order and integers past int64 (RC-395, RC-397; deviation X7). A document's status is read live when the fork's insert asks (`/document/status` on
 the gateway, after embedding, as in the fork), and the inserts are validated against that value. A source the fork plans no task for (0 pages, unreadable, empty)
 ends as the fork ends it (invariant 170): `forkrun.ErrNothingToParse` carries the fork's "Nothing to parse" message, the run writes no ledger, the document's counts go to zero with the
 knowledge base moving by the same delta, and the task fails. The document's
@@ -1867,8 +1868,9 @@ for tests; parity gaps are closed (the invariant-170 re-vendor, the Go-side LLM 
   remove it with the document's rows (the delete is keyed by `doc_id` alone, no availability or TOC
   clause). The status toggle writes `available_int` on every non-compiled row, so a disable and a
   re-enable leave the TOC row at 1 (created 0, then 0, then 1): fork defect F-T-1, mirrored.
-- **Recorded deviations.** An unresolvable chat model (legacy reference, joined-tenant provider, key
-  payload, missing model) fails the document before the ledger, where the fork fails after the insert
+- **Recorded deviations.** An unresolvable chat model (legacy reference, key payload, missing model) fails
+  the document before the ledger (a joined tenant's provider resolves since P-PARSERS T2 U11, through
+  `UserTenantDAO.IsJoinedTenant`, as the fork's `get_joined_tenants_by_user_id` does), where the fork fails after the insert
   and the vision step. Cache: Go-owned and namespaced by chat mode, the lab starts cold per mode. The fork's
   defects F-T-1, F-T-2 (the vision-stamp race of the copied row) and F-T-3 are listed in
   `docs/develop/audits/fork_defects_for_production.md` and mirrored, not fixed.

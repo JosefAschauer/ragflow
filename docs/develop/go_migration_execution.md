@@ -1,5 +1,25 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-03: P-PARSERS T2 implemented on `p-parsers/t2` (LLM extras in parse mode; `llm_extras` narrowed to `tag_kb`); not deployed
+
+Design `audits/p_parsers_20261202/T2_DESIGN.md` (final after sol r1 and r2; cap reached). Pins and mutants:
+`audits/p_parsers_20261202/T2_PINS.md`.
+- **Units committed:** U10 (the endpoint rule is urlsplit's full netloc check; slot names bounded on every lane;
+  `enrichmentRulesVersion` 4), U11 (joined tenant's provider resolves), U1 (verdict keys `llm_extras`,
+  `chat_llm_id`; refusals `tag_kb`, `chat_llm_id`), U2 (parse-mode chat slot, guard `extras_inputs`, no LLM cache),
+  U3 (ordered metadata writes on the parse result), U4 (Go replays them per writer), U5 (Go resolves the effective
+  id before any purge and sends the slot), U6 (stub all-of match), U7 (these documents).
+- **Deploy (not done):** sidecar files and the Go binary change in one window (both readers are strict about the
+  new keys; no schema migration, no vendor manifest change); restart the chat stub for U6. Steps U10 and U11 add,
+  before the new binary starts:
+  1. Count the enrichment rows U11 cannot re-arm (lane failed `unresolvable_model`, code `""`), with their documents:
+     `SELECT id, doc_id FROM task WHERE task_type = 'artifact_enrichment' AND progress = -1 AND chunk_ids LIKE
+     '%"lane":{"cause":"unresolvable_model"%';` (the verdict is stored in `chunk_ids`; sweep patterns,
+     `forkrun/enrichment.go:578-585`). For each, decide from its lane model's provider whether it belongs to a tenant
+     the document's tenant has joined; only those need a re-parse.
+  2. After the start, rows that failed with a Go code re-run once (version 4); record how many.
+- **Open:** see `T2_PINS.md`, "Deviations and open items".
+
 ## 2026-12-02: P-PARSERS T1 deployed (image-model slot in parse mode; `figure_description` lifted); oracle EQUAL
 
 Design `audits/p_parsers_20261202/T1_DESIGN.md`, written by a Fable design agent. It went through two sol rounds,
