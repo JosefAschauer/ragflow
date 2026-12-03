@@ -28,12 +28,14 @@ def sha256(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-def dump_points(client, collection, page=32, doc_id=None):
-    """Every point of one collection (or of one document's): ({id: {"payload":..., "vectors": {name: kind}}}, {array key: ndarray})."""
+def dump_points(client, collection, page=32, doc_id=None, key="doc_id"):
+    """Every point of one collection (or of one document's, by the payload `key`: `doc_id`, or `id` for the doc-meta
+    collection, whose point holds the document's id there): ({id: {"payload":..., "vectors": {name: kind}}},
+    {array key: ndarray})."""
     import numpy as np
     from qdrant_client import models
 
-    scroll_filter = None if doc_id is None else models.Filter(must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))])
+    scroll_filter = None if doc_id is None else models.Filter(must=[models.FieldCondition(key=key, match=models.MatchValue(value=doc_id))])
 
     rows, arrays, offset = {}, {}, None
     while True:
@@ -83,11 +85,14 @@ def write_export(out_dir, scope, client, conn, physical, phases, source_key, doc
     out = Path(out_dir) / "export"
     (out / "objects").mkdir(parents=True, exist_ok=True)
     text_collection = "ragflow_" + scope["tenant_id"]
+    # The document-metadata collection (P-PARSERS T2 10.6, F-O3a): one point per document, filtered on its payload `id`.
+    meta_collection = "ragflow_doc_meta_" + scope["tenant_id"]
     arrays, collections, text_rows, other_rows = {}, {}, {}, {}
     for item in client.get_collections().collections:
-        if doc_filter and not (item.name == text_collection or item.name.startswith(text_collection + "_")):
+        if doc_filter and not (item.name in (text_collection, meta_collection) or item.name.startswith(text_collection + "_")):
             continue
-        rows, vectors = dump_points(client, item.name, doc_id=scope["doc_id"] if doc_filter else None)
+        rows, vectors = dump_points(client, item.name, doc_id=scope["doc_id"] if doc_filter else None,
+                                    key="id" if item.name == meta_collection else "doc_id")
         arrays.update(vectors)
         collections[item.name] = {"points": len(rows), "config": collection_config(client, item.name)}
         (text_rows if item.name == text_collection else other_rows)[item.name] = rows

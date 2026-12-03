@@ -612,5 +612,22 @@ class MergeGoldenTests(unittest.TestCase):
         self.assertEqual(json.loads(process.stdout), stored)
 
 
+class OracleCompareTests(unittest.TestCase):
+    """F-O3b (P-PARSERS T2 10.6): a dotted ignore path drops one nested payload key on both sides; a plain name keeps
+    its meaning. Host and lab (no fork import)."""
+
+    def test_nested_ignore(self):
+        sys.path.insert(0, str(Path(HERE) / "harness"))
+        import oracle_compare
+        def meta(author, update_time):
+            return {"id": "doc", "kb_id": "kb", "meta_fields": {"author": author, "update_time": update_time}}
+        ignore = {"meta_fields.update_time"}
+        self.assertEqual(oracle_compare.compare_payloads(meta("Ann", "T1"), meta("Ann", "T2"), ignore), [])
+        self.assertNotEqual(oracle_compare.compare_payloads(meta("Ann", "T1"), meta("Ann", "T2"), set()), [])
+        self.assertNotEqual(oracle_compare.compare_payloads(meta("Ann", "T1"), meta("Bob", "T1"), ignore), [])
+        self.assertNotEqual(oracle_compare.compare_payloads(meta("Ann", "T1"), meta("Bob", "T1"), set()), [])
+        self.assertEqual(oracle_compare.compare_payloads({"a": 1, "b": 2}, {"a": 1, "b": 3}, {"b"}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

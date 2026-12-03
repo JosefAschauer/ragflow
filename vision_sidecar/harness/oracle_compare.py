@@ -36,8 +36,22 @@ def first(items, n=10):
     return sorted(items)[:n]
 
 
+def drop_nested(payload, ignore):
+    """The payload without the dotted ignore paths: `a.b` removes key `b` inside the dict at key `a` (P-PARSERS T2
+    10.6, pin F-O3b); a plain name is left to compare_payloads. The input is not modified."""
+    out = dict(payload)
+    for path in ignore:
+        if "." not in path:
+            continue
+        outer, inner = path.split(".", 1)
+        if isinstance(out.get(outer), dict):
+            out[outer] = {k: v for k, v in out[outer].items() if k != inner}
+    return out
+
+
 def compare_payloads(a, b, ignore):
-    """Field-by-field difference of two payload dicts."""
+    """Field-by-field difference of two payload dicts; a dotted ignore path drops one nested key on both sides."""
+    a, b = drop_nested(a, ignore), drop_nested(b, ignore)
     out = []
     for key in sorted((set(a) | set(b)) - ignore):
         if key not in a:
