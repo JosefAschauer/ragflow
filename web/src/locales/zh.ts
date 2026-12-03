@@ -1110,14 +1110,13 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
         '实验环境的解析任务拒绝在开启构件分组时使用标题感知检索（artifact_heading_prefix）。',
       forkRunRefusalVisualGraph:
         '实验环境的解析任务拒绝构建视觉图谱（visual_graph）。',
-      forkRunRefusalLlmExtras:
-        '实验环境的解析任务拒绝自动关键词、自动问题、元数据提取和标签集（llm_extras）。',
+      forkRunRefusalTagKb: '实验环境的解析任务拒绝标签集（tag_kb）。',
       forkRunRefusalParentChunks:
         '实验环境的解析任务拒绝子块（即设置了子块分隔符）（parent_chunks）。',
       forkUnavailableGenerate: '实验环境不支持生成：没有索引路由。',
       forkUnavailableVisualGraphBuild: '实验环境不支持立即构建：没有索引路由。',
       forkUnavailableTagMethod:
-        '实验环境不支持标签集：没有标签路由，且解析任务会拒绝标签集（llm_extras）。',
+        '实验环境不支持标签集：没有标签路由，且解析任务会拒绝标签集（tag_kb）。',
       forkParserSettingsChangeWarning:
         '默认情况下，更新后的解析器设置仅适用于新上传的文件。选择“是”将用知识库的设置替换此知识库中现有文件的设置，但保留每个文件的表格列设置和视觉设置。对于切片方法、OCR 覆盖设置或模板组会因此改变的已解析文件，将跳过替换，因为更改这些设置会重置文件。应用设置不会启动任何解析或增强；请手动重新解析文件以更新其内容。选择“否”则保持现有文件的设置不变。',
       forkParserSettingsAppliedSkipped:

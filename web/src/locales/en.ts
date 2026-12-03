@@ -830,8 +830,8 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
         'Heading-aware retrieval with artifact grouping on is refused by the lab parse run (artifact_heading_prefix).',
       forkRunRefusalVisualGraph:
         'The visual graph build is refused by the lab parse run (visual_graph).',
-      forkRunRefusalLlmExtras:
-        'Auto keywords, auto questions, metadata extraction and tag sets are refused by the lab parse run (llm_extras).',
+      forkRunRefusalTagKb:
+        'Tag sets are refused by the lab parse run (tag_kb).',
       forkRunRefusalParentChunks:
         'Child chunks (a child delimiter) are refused by the lab parse run (parent_chunks).',
       forkUnavailableGenerate:
@@ -839,7 +839,7 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       forkUnavailableVisualGraphBuild:
         'Build now is not available in the lab: there is no index route.',
       forkUnavailableTagMethod:
-        'Tag sets are not available in the lab: there are no tag routes, and the parse run refuses them (llm_extras).',
+        'Tag sets are not available in the lab: there are no tag routes, and the parse run refuses them (tag_kb).',
       builtInSuffix: 'Built in',
       builtInBadge: 'Built in',
       builtInPipelines: 'Built-in pipelines',

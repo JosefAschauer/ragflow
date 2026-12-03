@@ -111,8 +111,6 @@ describe('fork settings form save', () => {
     expect(
       screen.getAllByTestId('ds-settings-run-refusal-parser'),
     ).toHaveLength(1);
-    expect(
-      screen.queryByTestId('ds-settings-run-refusal-llm_extras'),
-    ).toBeNull();
+    expect(screen.queryByTestId('ds-settings-run-refusal-tag_kb')).toBeNull();
   });
 });

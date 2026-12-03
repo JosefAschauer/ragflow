@@ -315,11 +315,10 @@ describe('fork chunk-method dialog run refusals (D9, D9b)', () => {
     expect(within(dialog).queryByTestId(/ds-settings-run-refusal-/)).toBeNull();
   });
 
-  it('auto keywords: llm_extras', async () => {
+  it('auto keywords: no refusal note (the lab parse runs them)', async () => {
     const dialog = await openWith({ auto_keywords: 3 });
-    expect(
-      await within(dialog).findByTestId('ds-settings-run-refusal-llm_extras'),
-    ).toBeInTheDocument();
+    await within(dialog).findByText('Vision batch size');
+    expect(within(dialog).queryByTestId(/ds-settings-run-refusal-/)).toBeNull();
   });
 
   it('children delimiter: parent_chunks', async () => {

@@ -29,7 +29,6 @@ import { isElementGroupingActive } from './element-grouping';
 import { FormLayout } from '@/constants/form';
 import { Separator } from '@/components/ui/separator';
 import { useFormContext } from 'react-hook-form';
-import { AutoExtrasNote } from '../components/auto-extras-note';
 import { ParentChunksNote } from '../components/parent-chunks-note';
 
 export function NaiveConfiguration() {
@@ -79,7 +78,6 @@ export function NaiveConfiguration() {
         <AutoQuestionsFormField
           layout={FormLayout.Horizontal}
         ></AutoQuestionsFormField>
-        <AutoExtrasNote />
         {/* <TagItems></TagItems> */}
       </ConfigurationFormContainer>
     </MainContainer>

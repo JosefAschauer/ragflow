@@ -15,7 +15,7 @@ import DOMPurify from 'dompurify';
 import { useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { refusesLlmExtras } from '../run-refusals';
+import { refusesTagKb } from '../run-refusals';
 import { RunRefusalNote } from './run-refusal-note';
 
 export const TagSetItem = () => {
@@ -123,10 +123,7 @@ export function TagItems() {
   return (
     <>
       <TagSetItem></TagSetItem>
-      <RunRefusalNote
-        code="llm_extras"
-        shown={refusesLlmExtras({ tag_kb_ids: ids })}
-      />
+      <RunRefusalNote code="tag_kb" shown={refusesTagKb(ids)} />
       {Array.isArray(ids) && ids.length > 0 && <TopNTagsItem></TopNTagsItem>}
     </>
   );

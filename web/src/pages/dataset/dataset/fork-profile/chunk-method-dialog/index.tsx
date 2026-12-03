@@ -57,7 +57,6 @@ import { IModalProps } from '@/interfaces/common';
 import { IParserConfig } from '@/interfaces/database/document';
 import { IChangeParserRequestBody } from '@/interfaces/request/document';
 import { MetadataType } from '@/pages/dataset/components/metedata/constant';
-import { AutoExtrasNote } from '@/pages/dataset/setting/fork-profile/components/auto-extras-note';
 import { OcrOptionsFormField } from '@/pages/dataset/setting/fork-profile/components/ocr-options-form-field';
 import { RunRefusalNote } from '@/pages/dataset/setting/fork-profile/components/run-refusal-note';
 import {
@@ -487,7 +486,6 @@ export function ChunkMethodDialog({
                   <AutoQuestionsFormField
                     layout={FormLayout.Horizontal}
                   ></AutoQuestionsFormField>
-                  <AutoExtrasNote />
                 </>
               )}
 

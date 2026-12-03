@@ -50,7 +50,6 @@ import { symbolDomainOptions } from '../components/symbol-domain-options';
 import { useSymbolMaps } from '../components/use-symbol-maps';
 import {
   refusesArtifactHeadingPrefix,
-  refusesLlmExtras,
   refusesParser,
   refusesVisualGraph,
 } from '../run-refusals';
@@ -1792,15 +1791,6 @@ export function AutoMetadata({
     ),
   };
 
-  const [enableMetadata, metadata, builtInMetadata] = useWatch({
-    control: form.control,
-    name: [
-      'parser_config.enable_metadata',
-      'parser_config.metadata',
-      'parser_config.built_in_metadata',
-    ],
-  });
-
   const handleSaveMetadata = (data?: {
     metadata?: IMetaDataReturnJSONSettings;
     builtInMetadata?: IBuiltInMetadataItem[];
@@ -1815,14 +1805,6 @@ export function AutoMetadata({
   return (
     <>
       <RenderField field={autoMetadataField} />
-      <RunRefusalNote
-        code="llm_extras"
-        shown={refusesLlmExtras({
-          enable_metadata: enableMetadata,
-          metadata,
-          built_in_metadata: builtInMetadata,
-        })}
-      />
       {manageMetadataVisible && (
         <ManageMetadataModal
           title={
