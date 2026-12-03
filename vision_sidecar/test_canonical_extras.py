@@ -583,5 +583,18 @@ class MetadataWriteTests(unittest.TestCase):
         self.assertEqual(writes[0]["meta"], {"domain": "TCM"})
 
 
+@unittest.skipUnless(LAB_RUNTIME, "the vendored fork imports only in the lab runtime")
+class MergeGoldenTests(unittest.TestCase):
+    """M7, M14 (P-PARSERS T2 4.4): the merge golden Go's replay is pinned against is what the vendored functions and
+    the named limit transformations give now."""
+
+    def test_metadata_writes_cases_are_current(self):
+        process = subprocess.run([sys.executable, "-B", str(Path(HERE) / "harness" / "gen_metadata_writes.py")],
+                                 capture_output=True, timeout=600)
+        self.assertEqual(process.returncode, 0, process.stderr.decode()[-3000:])
+        stored = json.loads((Path(HERE) / "testdata" / "metadata_writes_cases.json").read_bytes())
+        self.assertEqual(json.loads(process.stdout), stored)
+
+
 if __name__ == "__main__":
     unittest.main()

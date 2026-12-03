@@ -84,10 +84,13 @@ type Result struct {
 	Provenance   Provenance        `json:"provenance"`
 	Chunks       []json.RawMessage `json:"chunks"`
 	Objects      []Object          `json:"objects"`
-	// DocumentMetadata is the fork's document-metadata delta (the PDF outline
-	// write), as raw JSON. Go applies it through the upstream metadata merge;
-	// it is never interpreted here. Nil when the fork wrote no metadata.
-	DocumentMetadata json.RawMessage `json:"document_metadata,omitempty"`
+	// DocumentMetadataWrites are the fork's document-metadata writes of the
+	// range in call order (P-PARSERS T2 design 4.3): each {writer, meta} with
+	// writer outline, extracted (with its schema) or built_in, at most once
+	// each, in that order. The run replays them with the fork's rule per writer
+	// (forkrun.ReplayMetadata); they are not interpreted here. Nil when the
+	// fork wrote no metadata.
+	DocumentMetadataWrites []json.RawMessage `json:"document_metadata_writes,omitempty"`
 	// Executed is the processor's inventory of external programs it ran
 	// (operator decision 2026-10-03: allowed and recorded inside the isolated
 	// container). Audit data only; nil when none ran.

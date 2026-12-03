@@ -258,9 +258,10 @@ type Input struct {
 type Output struct {
 	ChunkCount int
 	TokenCount int
-	// Metadata is the fork's document-metadata delta of all ranges, folded in
-	// range order with the fork's merge rule; nil when no range wrote any.
-	Metadata map[string]any
+	// MetadataWrites are the fork's document-metadata writes of all ranges, in
+	// range order and within a range in call order; the fork run replays them
+	// onto the stored record (ReplayMetadata). Nil when no range wrote any.
+	MetadataWrites []MetadataWrite
 	// Enrichment is the plan's artifact-enrichment verdict and
 	// SettingsGeneration the profile's settings generation the run read: the
 	// enrichment row the run creates records both.
@@ -436,11 +437,11 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
-	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, map[string]any, error) {
+	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
 		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot())
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
-	// order under ctx, and so do the Steps, the ledger, the counts and the fold.
+	// order under ctx, and so do the Steps, the ledger, the counts and the metadata writes.
 	// The run counts in the child budget until every look-ahead child is
 	// reaped: its leave is deferred before ahead.stop, so it runs after it.
 	leave := r.Children.enter()
@@ -455,7 +456,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	}
 	for i, rng := range plan.Ranges {
 		var chunks *visioncanonical.Result
-		var metadata map[string]any
+		var metadata []MetadataWrite
 		if ahead == nil {
 			if chunks, metadata, err = canonical(ctx, i); err != nil {
 				return nil, rangeError(rng, err)
@@ -500,9 +501,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			out.ChunkCount += int(indexed.TOC.ChunkNum)
 			out.TokenCount += int(indexed.TOC.TokenNum)
 		}
-		if metadata != nil {
-			out.Metadata = foldMetadata(out.Metadata, metadata)
-		}
+		out.MetadataWrites = append(out.MetadataWrites, metadata...)
 	}
 	return out, nil
 }
@@ -544,7 +543,7 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 }
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
-	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot) (*visioncanonical.Result, map[string]any, error) {
+	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot) (*visioncanonical.Result, []MetadataWrite, error) {
 	requestID := "canonical-" + taskID
 	build := func(src visioncanonical.Source) ([]byte, error) {
 		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
@@ -604,11 +603,9 @@ func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanon
 			return nil, nil, fmt.Errorf("store object %s/%s: %w", object.Bucket, object.Key, err)
 		}
 	}
-	var metadata map[string]any
-	if result.DocumentMetadata != nil {
-		if metadata, err = decodeNumberPreserving(result.DocumentMetadata); err != nil {
-			return nil, nil, fmt.Errorf("document metadata: %w", err)
-		}
+	metadata, err := decodeMetadataWrites(result.DocumentMetadataWrites)
+	if err != nil {
+		return nil, nil, fmt.Errorf("document metadata writes: %w", err)
 	}
 	return result, metadata, nil
 }

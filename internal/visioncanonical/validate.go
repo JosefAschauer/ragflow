@@ -233,6 +233,50 @@ func validSlotField(raw json.RawMessage, l Limits, modelType string) bool {
 	return validChatField(&config, l)
 }
 
+// metadataWriters are the fork's metadata writers in the order a range calls
+// them.
+var metadataWriters = []string{"outline", "extracted", "built_in"}
+
+// validMetadataWrites is the shape of document_metadata_writes (design 4.3): an
+// array of 1 to 3 objects, known writers in order without repeats, each
+// exactly {writer, meta} with meta an object, plus schema, an object, exactly
+// for extracted.
+func validMetadataWrites(raw json.RawMessage) bool {
+	var writes []json.RawMessage
+	if json.Unmarshal(raw, &writes) != nil || len(writes) < 1 || len(writes) > len(metadataWriters) {
+		return false
+	}
+	next := 0
+	for _, write := range writes {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(write, &m) != nil {
+			return false
+		}
+		var writer string
+		if json.Unmarshal(m["writer"], &writer) != nil {
+			return false
+		}
+		position := slices.Index(metadataWriters, writer)
+		if position < next {
+			return false
+		}
+		next = position + 1
+		keys := []string{"writer", "meta"}
+		if writer == "extracted" {
+			keys = append(keys, "schema")
+		}
+		if !hasExactly(m, keys...) {
+			return false
+		}
+		for _, key := range keys[1:] {
+			if _, ok := decodeOpen(m[key]); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // ValidateResult validates the entire batch before returning it. Chunks retain
 // their exact raw JSON spans; conditional geometry and source blocks are neither
 // required nor rewritten. Identical object duplicates are preserved in order.
@@ -247,10 +291,9 @@ func ValidateResult(data []byte, expected Expected, limits Limits) (*Result, err
 		return nil, err
 	}
 	resultFields := []string{"schema", "request_id", "scope", "profile", "source_sha256", "provenance", "chunks", "objects"}
-	metadata := rawField(data, "document_metadata")
-	if metadata != nil {
-		resultFields = append(resultFields, "document_metadata")
-		if _, ok := decodeOpen(metadata); !ok {
+	if writes := rawField(data, "document_metadata_writes"); writes != nil {
+		resultFields = append(resultFields, "document_metadata_writes")
+		if !validMetadataWrites(writes) {
 			return nil, ErrResult
 		}
 	}

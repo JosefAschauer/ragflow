@@ -192,28 +192,40 @@ func TestResultRejections(t *testing.T) {
 		"escaped duplicate key":       bytes.Replace(testResult(), []byte(`"unknown_field":true`), []byte(`"x":true,"\u0078":false`), 1),
 		"duplicate envelope":          append([]byte(`{"schema":"`+Schema+`",`), testResult()[1:]...),
 		"previous schema":             mutateResult(t, func(r *Result) { r.Schema = "fork-canonical.v1" }),
-		"null metadata":               append([]byte(`{"document_metadata":null,`), testResult()[1:]...),
-		"array metadata":              append([]byte(`{"document_metadata":[],`), testResult()[1:]...),
-		"string metadata":             append([]byte(`{"document_metadata":"outline",`), testResult()[1:]...),
-		"duplicate metadata key":      append([]byte(`{"document_metadata":{"outline":[],"outline":[]},`), testResult()[1:]...),
-		"empty executed":              append([]byte(`{"executed":[],`), testResult()[1:]...),
-		"null executed":               append([]byte(`{"executed":null,`), testResult()[1:]...),
-		"executed zero count":         append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":0}],`), testResult()[1:]...),
-		"executed fractional count":   append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
-		"executed empty program":      append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
-		"executed duplicate program":  append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
-		"executed extra field":        append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
-		"delimiter child":             bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
-		"delimiter child unweighted":  bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
-		"unknown envelope":            append([]byte(`{"extra":true,`), testResult()[1:]...),
-		"case envelope":               bytes.Replace(testResult(), []byte(`"schema"`), []byte(`"Schema"`), 1),
-		"object extra":                bytes.Replace(testResult(), []byte(`"size":20`), []byte(`"size":20,"extra":true`), 1),
-		"missing size":                bytes.Replace(testResult(), []byte(`,"size":20`), nil, 1),
-		"malformed":                   []byte(`{`),
-		"trailing":                    append(testResult(), []byte(`{}`)...),
-		"NaN":                         bytes.Replace(testResult(), []byte(`1.2300`), []byte(`NaN`), 1),
-		"Infinity":                    bytes.Replace(testResult(), []byte(`1.2300`), []byte(`Infinity`), 1),
-		"nonfinite exponent":          bytes.Replace(testResult(), []byte(`1.2300`), []byte(`1e999`), 1),
+		// P-PARSERS T2 M6: document_metadata_writes' shape; the old key is gone.
+		"old metadata key":           append([]byte(`{"document_metadata":{"outline":[]},`), testResult()[1:]...),
+		"writes null":                withWrites(`null`),
+		"writes not an array":        withWrites(`{"writer":"outline","meta":{}}`),
+		"writes empty":               withWrites(`[]`),
+		"four writes":                withWrites(`[` + outlineWrite + `,` + extractedWrite + `,` + builtInWrite + `,` + builtInWrite + `]`),
+		"repeated writer":            withWrites(`[` + outlineWrite + `,` + outlineWrite + `]`),
+		"built_in before outline":    withWrites(`[` + builtInWrite + `,` + outlineWrite + `]`),
+		"unknown writer":             withWrites(`[{"writer":"tags","meta":{}}]`),
+		"schema on outline":          withWrites(`[{"writer":"outline","meta":{},"schema":{}}]`),
+		"no schema on extracted":     withWrites(`[{"writer":"extracted","meta":{"a":1}}]`),
+		"unknown write key":          withWrites(`[{"writer":"outline","meta":{},"extra":1}]`),
+		"meta not an object":         withWrites(`[{"writer":"outline","meta":[]}]`),
+		"schema not an object":       withWrites(`[{"writer":"extracted","meta":{},"schema":"s"}]`),
+		"write not an object":        withWrites(`["outline"]`),
+		"duplicate key in a write":   withWrites(`[{"writer":"outline","meta":{"a":1,"a":2}}]`),
+		"empty executed":             append([]byte(`{"executed":[],`), testResult()[1:]...),
+		"null executed":              append([]byte(`{"executed":null,`), testResult()[1:]...),
+		"executed zero count":        append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":0}],`), testResult()[1:]...),
+		"executed fractional count":  append([]byte(`{"executed":[{"program":"/usr/bin/tesseract","count":1.5}],`), testResult()[1:]...),
+		"executed empty program":     append([]byte(`{"executed":[{"program":"","count":1}],`), testResult()[1:]...),
+		"executed duplicate program": append([]byte(`{"executed":[{"program":"/bin/sh","count":1},{"program":"/bin/sh","count":2}],`), testResult()[1:]...),
+		"executed extra field":       append([]byte(`{"executed":[{"program":"/bin/sh","count":1,"argv":[]}],`), testResult()[1:]...),
+		"delimiter child":            bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom_with_weight":"parent","content_with_weight"`), 1),
+		"delimiter child unweighted": bytes.Replace(testResult(), []byte(`"content_with_weight"`), []byte(`"mom":"parent","content_with_weight"`), 1),
+		"unknown envelope":           append([]byte(`{"extra":true,`), testResult()[1:]...),
+		"case envelope":              bytes.Replace(testResult(), []byte(`"schema"`), []byte(`"Schema"`), 1),
+		"object extra":               bytes.Replace(testResult(), []byte(`"size":20`), []byte(`"size":20,"extra":true`), 1),
+		"missing size":               bytes.Replace(testResult(), []byte(`,"size":20`), nil, 1),
+		"malformed":                  []byte(`{`),
+		"trailing":                   append(testResult(), []byte(`{}`)...),
+		"NaN":                        bytes.Replace(testResult(), []byte(`1.2300`), []byte(`NaN`), 1),
+		"Infinity":                   bytes.Replace(testResult(), []byte(`1.2300`), []byte(`Infinity`), 1),
+		"nonfinite exponent":         bytes.Replace(testResult(), []byte(`1.2300`), []byte(`1e999`), 1),
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -225,22 +237,41 @@ func TestResultRejections(t *testing.T) {
 	}
 }
 
-// The fork's outline write arrives as an opaque metadata delta: its raw JSON,
-// including number spelling and structured outline entries, is handed on
-// unchanged, and absence stays absence.
-func TestDocumentMetadataDeltaPreserved(t *testing.T) {
-	delta := `{"outline":[{"title":"Intro","depth":0,"page":1,"ord":0},{"title":"Part","depth":1,"page":12,"ord":1}],"n":1.50}`
-	data := append([]byte(`{"document_metadata":`+delta+`,`), testResult()[1:]...)
-	r, err := ValidateResult(data, testExpected(), testLimits())
-	if err != nil {
-		t.Fatal(err)
+// The metadata writes of a parse result (P-PARSERS T2 4.3): fragments for the
+// reader's cases.
+const (
+	outlineWrite   = `{"writer":"outline","meta":{"outline":[{"title":"Intro","depth":0,"page":1,"ord":0}]}}`
+	extractedWrite = `{"writer":"extracted","meta":{"author":"Ann","n":1.50},"schema":{"type":"object","properties":{"author":{"type":"string"}}}}`
+	builtInWrite   = `{"writer":"built_in","meta":{"file_name":"unit.pdf"}}`
+)
+
+func withWrites(writes string) []byte {
+	return append([]byte(`{"document_metadata_writes":`+writes+`,`), testResult()[1:]...)
+}
+
+// TestDocumentMetadataWritesPreserved pins the writes' reader (P-PARSERS T2
+// M6, M12): each valid shape (one writer, two, all three in order) is admitted
+// with every write's raw JSON unchanged (number spelling included), and absence
+// stays absence.
+func TestDocumentMetadataWritesPreserved(t *testing.T) {
+	for _, writes := range [][]string{{outlineWrite}, {extractedWrite}, {builtInWrite}, {outlineWrite, builtInWrite},
+		{outlineWrite, extractedWrite, builtInWrite}} {
+		r, err := ValidateResult(withWrites(`[`+strings.Join(writes, ",")+`]`), testExpected(), testLimits())
+		if err != nil {
+			t.Fatalf("%v: %v", writes, err)
+		}
+		if len(r.DocumentMetadataWrites) != len(writes) {
+			t.Fatalf("%v: %d writes", writes, len(r.DocumentMetadataWrites))
+		}
+		for i, write := range writes {
+			if string(r.DocumentMetadataWrites[i]) != write {
+				t.Fatalf("write %d changed: %s", i, r.DocumentMetadataWrites[i])
+			}
+		}
 	}
-	if string(r.DocumentMetadata) != delta {
-		t.Fatalf("metadata delta changed: %s", r.DocumentMetadata)
-	}
-	r, err = ValidateResult(testResult(), testExpected(), testLimits())
-	if err != nil || r.DocumentMetadata != nil {
-		t.Fatalf("absent metadata must stay absent: %v %s", err, r.DocumentMetadata)
+	r, err := ValidateResult(testResult(), testExpected(), testLimits())
+	if err != nil || r.DocumentMetadataWrites != nil {
+		t.Fatalf("absent writes must stay absent: %v %s", err, r.DocumentMetadataWrites)
 	}
 }
 
