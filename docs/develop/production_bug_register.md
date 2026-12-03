@@ -49,7 +49,7 @@ Registered after the pass, classified in their own entries: RC-378, RC-379, RC-3
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
-T2 sol r1). RC-103
+T2 sol r1), RC-397 (C, 2026-12-03, P-PARSERS T2 sol r2). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6262,6 +6262,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: n/a (Go only). Lab: class C. Trigger: P-PARSERS T2's metadata replay (it specifies a
     Python-faithful dedupe; fix this helper in the same unit if it shares the code), or a dict-valued metadata list is
     observed.
+- **RC-397 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses distinct big integers; found
+  2026-12-03 by the P-PARSERS T2 sol r2, F-R2-3):**
+  - Where: `PythonStr` (`internal/common/python_str.go`) renders a `json.Number` beyond int64 as a float. The dedupe in
+    `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:608`) therefore keys `9223372036854775808` and
+    `9223372036854775809` alike and keeps one of them. The fork's `str(item)` keeps both.
+  - Related: the stored record comes back as `float64`/`int64` (`normalizeNumbers`, Qdrant `docengine.go:494-504`).
+  - Production status: n/a (Go only). Lab: class C, next to RC-395. Trigger: as RC-395, or a big integer in a
+    metadata list is observed.
 - **RC-396 (lab Go + sidecar, pre-existing deviation, Low, candidate: the parse-time LiteLLM chat call omits the
   fork's `user` field; found 2026-12-03 by the P-PARSERS T2 sol r1, F9):**
   - Where: the fork's LiteLLM chat path sends `user` from the task's Redis-only `user_id` (`current_llm_user`;
