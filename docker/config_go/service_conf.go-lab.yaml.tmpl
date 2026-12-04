@@ -59,7 +59,7 @@ otel:
   stdout: false
 ingestor:
   mq_type: nats
-  max_concurrent_workers: 2
+  concurrent_workers: 5
   compiler_pool_size: 0
 qdrant:
   # The fork's qdrant keys (L17); REST only. The lab instance on the private network.
@@ -72,6 +72,17 @@ fork_sidecar:
   python: /lab-python/bin/python
   dir: /sidecar
   env: []
+  # Concurrent fork index calls (P5 2026-11-08, L26 slotted locks): shared holds per collection and vision ranges at once.
+  index_slots: 3
+  vision_slots: 3
+  # P5 look-ahead (operator 2026-11-10 after M2, p5_lookahead_budget_m2.md): canonical ranges run ahead of the
+  # in-order index: window K, lab-wide look-ahead slots C, per-process GPU child budget B (look-ahead preempted over B).
+  canonical_parallel: 2
+  canonical_lookahead_slots: 1
+  canonical_lookahead_children: 5
+  # P5 U2 adaptive child admission (operator 2026-11-14, p5_u2_fewer_workers_design.md): sampling cadence of an
+  # in-flight child's process group (peak, tree, foreign tasks); required by the fork runner.
+  child_sample_interval: 200ms
   # Chat endpoint of a document with TOC extraction (Gate T). "stub" (the default)
   # sends chat_stub_url, a local http stub; "cloud" keeps the tenant chat model's own
   # base_url and is an explicit operator change. The lab compose mounts no chat key:
@@ -88,3 +99,74 @@ fork_sidecar:
   # (/run/secrets/image-model-api-key), read only under image_model: cloud.
   image_model: stub
   chat_stub_url: http://chat-stub:18090/v1
+  # Unit 7b (2026-11-17, design audits/unit7b_upstream_usable_20261117 §1.5): the jina runtime endpoints the
+  # HuggingFace runtime branch may reach on a private address; host:port, exact match. Nothing else is exempted.
+  embedding_runtime_endpoints: ["model-egress:18080"]
+  # GET /api/v1/symbol_maps (D24 slice A): the bundled maps the sidecar loads, then the operator's maps (D13).
+  symbol_map_dirs: ["/lab-assets/rag/res/symbol_maps", "/config/symbol_maps"]
+  # The fork's POST /api/v1/retrieval (Gate Q1, L30): query workers are children of the API (QUERY.md);
+  # the model endpoint is the egress forwarder of docker/compose.go-egress.yml (L14, operator 2026-10-09);
+  # jina-reranker-m0:8000 is the standing rerank forwarder (extra_hosts on the api, L14 amendment 2026-10-18).
+  query:
+    workers: 1
+    queue: 4
+    startup_budget: 120s
+    timeout: 600s
+    max_rss_mib: 3072
+    endpoints: ["model-egress:18080", "jina-reranker-m0:8000"]
+    max_content_length: 1000000000
+  # Plan-before-purge admission (rebase invariant L32): long-lived fork-admit.v1 workers in the API; a re-parse
+  # with delete of a fork-profile document is admitted before anything is purged. Sizing from measurements.md M4.
+  admit:
+    workers: 1
+    queue: 8
+    startup_budget: 81s
+    timeout: 10s
+    max_rss_mib: 2240
+  # Gate F-e (rebase invariant L31): long-lived fork-validate.v1 workers in the API run the fork's request models for
+  # create/update/document PATCH on fork datasets. Sizing from F-b's measurement (~4 s start, ~65 MiB) by admit's rule.
+  validate:
+    workers: 1
+    queue: 8
+    startup_budget: 30s
+    timeout: 10s
+    max_rss_mib: 128
+  # Fork chats (rebase invariant L37, W2d): long-lived fork-answer.v1 workers in the API run the fork's chat turn for
+  # chats over fork-profile datasets. They read through the query route's gateway (needs query above), reach the live
+  # chat model through the TLS-preserving forwarder under its real host name (extra_hosts), the reranker and Jina
+  # forwarders, the stub for stub-bound dialogs, and the P-XLANG U3 chat hosts (api.x.ai, the HuggingFace router,
+  # dashscope, litellm-gateway); MySQL as the SELECT-only golab_answer (secret /run/secrets/answer-db-password).
+  # Every endpoint host needs its route in docker/compose.go-app.yml (extra_hosts, networks). Other keys take the
+  # defaults: queue 2, 120 s start-up, 3600 s outer cap until the worker's bound/draining frame, 900 s queue wait,
+  # 120 s drain (inv-199a), 3456 MiB, 4 connections.
+  answer:
+    workers: 1
+    endpoints: ["model-egress:18080", "jina-reranker-m0:8000", "openrouter.ai:443", "chat-stub:18090", "api.x.ai:443",
+                "router.huggingface.co:443", "dashscope-intl.aliyuncs.com:443", "litellm-gateway:4000"]
+    db_user: golab_answer
+  # The fork's evaluation stores (WP9): one root on the rw bind of docker/compose.go-app.yml (api and ingestor). The
+  # fork's layout under it: eval_citation_feedback.jsonl, gold_sets/, artifact_gold/, plus eval_runs/.
+  eval_store:
+    dir: /ragflow-go/eval-store
+  # Probe workers (fork-probe.v1, canonical_probe.py): the coverage and evaluation jobs' retrievals and pure frames,
+  # children of the API beside the query pool. One worker, 2048 MiB RSS bound (operator 2026-11-10); no reranker.
+  probe:
+    workers: 1
+    queue: 2
+    startup_budget: 120s
+    timeout: 120s
+    max_rss_mib: 2048
+    endpoints: ["model-egress:18080"]
+    # The fork's job constants with the fork's defaults (coverage_api.py, evaluation_api.py env defaults).
+    coverage_top_k: 10
+    coverage_max_queries: 0
+    coverage_covered_rank: 3
+    eval_top_k: 10
+  # Abstain producers (U11): the only model endpoint they may call is the chat stub (no paid run reachable).
+  abstain:
+    endpoints: ["chat-stub:18090"]
+# Upstream's default level is warn, which drops the fork pools' "fork worker ready" and W2d's per-turn
+# "fork answer turn" line of a turn that ends in a final answer (refusals, admitted gateway shapes; other turns log
+# it at warn): the only operator-visible trace of a successful fork chat turn.
+log:
+  level: info

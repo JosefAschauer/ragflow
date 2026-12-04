@@ -193,7 +193,11 @@ Reading:
 
 - **S1. Template:** regenerate `docker/config_go/service_conf.go-lab.yaml.tmpl` from the live file's structure,
   keeping `golabinfra`'s placeholder contract (`missingkey=error`, `main.go:299-305`). It cannot be deleted, because
-  `generate-private` reads it. Separate docs commit; not part of the compose diff.
+  `generate-private` reads it. Separate docs commit; not part of the compose diff. **Done 2026-12-04** (ledger
+  checkpoint of that date): the template's parsed YAML equals the live file's, with the five infra placeholders in
+  place of the rendered values. Only comments differ:
+  - line 2 and the `chat_model` block stay the template's, because the live file's are stale;
+  - the `answer` and `log` comments were corrected after review.
 - **S2. Stale comment** `runner.go:636-638` ("which the API never mounts"): rewritten in T3a, which removes that
   mount (L5).
 - **S3. `../ENUMERATION.md:305`:** a note that the endpoint rule went to T2 U10 (T3-3).
