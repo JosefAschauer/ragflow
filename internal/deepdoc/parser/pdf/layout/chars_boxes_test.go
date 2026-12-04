@@ -183,8 +183,9 @@ func TestLineToTextBoxGapGuardByScript(t *testing.T) {
 		// and skips wide punctuation). Fullwidth ID punctuation guards on
 		// either side; the fullwidth comma U+FF0C (Line_Break CL) is outside
 		// the class and stays a boundary on either side. Same cells as the
-		// sidecar's test_rc344_gap_guard; the fork's
-		// test_rc344_geometric_word_space has all but the right-side comma.
+		// sidecar's test_rc344_gap_guard and the fork's
+		// test_rc344_geometric_word_space (right-side comma added in fork
+		// 1d9c712e9).
 		{"latin then fullwidth ampersand", "A", "＆", "A＆"},
 		{"fullwidth ampersand then latin", "＆", "A", "＆A"},
 		{"fullwidth latin then fullwidth ampersand", "Ａ", "＆", "Ａ＆"},
