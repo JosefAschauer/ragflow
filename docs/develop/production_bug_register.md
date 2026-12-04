@@ -70,7 +70,8 @@ session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C, provision
 prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged), RC-439 (D)
 (2026-12-04, relayed by the prod session after its RC-434 fix), RC-440 (D) and RC-441 (D) (2026-12-04, relayed by the
 prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-443 (D) (2026-12-04, relayed by the
-prod session from its cancel scan).
+prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relayed by the prod session from its
+RC-439 fix).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -87,10 +88,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | A | 2 |
 | B | 10 |
 | C | 166 |
-| D | 98 |
+| D | 100 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **451** |
+| **all records** | **453** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
@@ -7342,6 +7343,28 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: **D**. No canonical mode reaches the skill generator (see RC-442's lab half). Go twin: none. Go has no
     skill generator, and Go's RAPTOR returns its abort as an error
     (`internal/ingestion/component/knowledge_compiler/tree/raptor.go:307-308`).
+- **RC-444 (prod tooling, pre-existing, Low, candidate: `verify_vision_rebase.sh` syntax-checks only the first of
+  six scripts; found 2026-12-04 by the prod session during RC-439, relayed; code read and probed in prod):**
+  - Where: ragflow_p1 `scripts/verify_vision_rebase.sh:137-143` runs ONE `bash -n file1 file2 …` over six scripts.
+    Bash parses only the first (`rebase_functional_check.sh`) and takes the rest as positional arguments. So
+    `rebase_preview.sh`, `rebase_verify_conflicted.sh`, `rebase_rr_snapshot.sh`, `verify_vision_rebase.sh` and
+    `lib/rebase_hotspots.sh` are never syntax-checked.
+  - Probe (prod): `bash -n good bad` gives rc 0; `bash -n bad good` gives rc 2.
+  - Fix shape: one `bash -n` per file.
+  - Production status: open, candidate. Prod fixes it.
+  - Lab: **D** (no lab reach). The script is not vendored (see RC-439's lab entry: only four named operator scripts,
+    no shell script under `vision_sidecar/vendor/scripts/`). Twin check: no tracked lab file runs `bash -n` or
+    `sh -n` (`git grep`, 2026-12-04).
+- **RC-445 (prod tooling, pre-existing, Low, candidate: the documented `PYTEST` override of
+  `rebase_verify_conflicted.sh` is word-split, so a hollow command still passes; found 2026-12-04 by the prod
+  session as a recorded limit of invariant 306, relayed):**
+  - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh:74`.
+  - Effect: `PYTEST='python -m pytest --collect-only'`, `PYTEST=true` or `PYTHON_BIN=true` still prints TARGETED
+    GATE: PASS. This is the same class as RC-434 and RC-439, but through the documented interface. It was kept out
+    of invariant 306 on purpose.
+  - Production status: open, candidate (recorded, unguarded). Prod fixes it.
+  - Lab: **D** (no lab reach, the same as RC-439). Twin check: no tracked lab shell script takes a `PYTEST` or
+    `PYTHON_BIN` override, and `vision_sidecar/harness/forktest.sh` has none (`git grep`, 2026-12-04).
 - **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
   caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
@@ -7352,7 +7375,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Prod checked `scripts/rebase_functional_check.sh` and found it not affected. It dispatches pytest through
     `docker exec` without `-e` (`:66`, `:204`, `:237`), and `ragflow_test` sets none of the four variables (prod
     read `env`).
-  - Production status: open. Prod plans a later unit (the same `unset` as RC-434, plus pins). Prod fixes it.
+  - Production status: **fixed in prod `46fdb3775` (invariant 306), 2026-12-04, relayed.** The script runs the
+    invariant-304 line `unset PYTEST_ADDOPTS PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD PYTHONOPTIMIZE` right
+    after `set -uo pipefail`. That is before `ROOT_DIR`, the sourced `scripts/lib/rebase_hotspots.sh` and the pytest
+    run (now `:74`).
+    - Measured at HEAD in `ragflow_test`: `--collect-only`, a partial `--deselect`, an item-dropping
+      `PYTEST_PLUGINS` and `PYTHONOPTIMIZE` each printed TARGETED GATE: PASS, with the pins not run or hollow.
+      Turning autoload off failed the async probe.
+    - Pins C0-C5 and a position pin. Mutants M1-M7 killed.
+    - Gate block 306 under all four variables: 7 passed. The full gate (300-306) was not run.
+    - Records: prod `docs/develop/audits/aftermath_cleanup_20261204/plan_rc439_targeted_gate_env*.md`.
+    
+    The word-split `PYTEST` override is left out on purpose: see RC-445.
   - Lab: **D** (no lab reach). The script is not vendored: the vendor allowlist admits only the four named operator
     scripts (`vision_sidecar/test_vendor.py:578-584`), and `vision_sidecar/vendor/scripts/` holds no shell script.
     The lab twin is `forktest.sh`; see RC-434's lab twin check.
