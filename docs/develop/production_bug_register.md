@@ -7131,19 +7131,38 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `qdrant-client>=1.18.0` (`vendor/pyproject.toml:104`).
   - Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
     `rag/visual_graph.py` (the RC-417/RC-389 pass) carries `b3508c03b` and its pins.
-- **RC-434 (prod gate script, pre-existing, Low, candidate: `scripts/verify_vision_rebase.sh` honours an
+- **RC-434 (prod gate script, pre-existing, Low, fixed in prod: `scripts/verify_vision_rebase.sh` honoured an
   operator-set `PYTEST_ADDOPTS`; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: `run_pytest` (ragflow_p1 `scripts/verify_vision_rebase.sh:84-87`, read-only) runs pytest in the caller's
     environment.
   - Effect: a `PYTEST_ADDOPTS` set by the operator (for example `-k` or `--deselect`) can deselect any block's pins,
     and the block still passes. Every gate block is affected.
-  - Production status: open. Suggested fix: clear `PYTEST_ADDOPTS` inside `run_pytest`. Prod fixes it.
+  - Production status: fixed, ragflow_p1 `c2e3baaf6` (invariant 304, relayed 2026-12-04). The script runs one
+    `unset PYTEST_ADDOPTS PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD PYTHONOPTIMIZE` right after
+    `set -euo pipefail`, and child processes inherit the cleared environment. The fix is at script level, not inside
+    `run_pytest`, because the U-A baseline run (`"$PYTHON_BIN" -m pytest` in a git-archive temp dir, `:2258`)
+    bypasses `run_pytest`.
+    - Scope is wider than `PYTEST_ADDOPTS` (plan sol r1 F5). `PYTEST_PLUGINS` (a plugin that drops items) and
+      `PYTHONOPTIMIZE` (stripped asserts) can each pass silently with exit 0; prod measured both in `ragflow_test`
+      with pytest 9.0.2. `PYTEST_DISABLE_PLUGIN_AUTOLOAD` instead causes a loud false failure: the async pins fail.
+    - Pins: C0-C5 in `test/unit_test/scripts/test_rebase_tooling.py` run the gate's own prologue through the real
+      `run_pytest` with sentinel probes. A further pin checks where the `unset` sits in the script. C1-C5 fail on
+      the old HEAD, and all six mutants (M1-M6) are killed. Gate block 304, run alone with all four variables set:
+      7 passed, EXIT=0. The full gate was not run.
+    - Recorded limit: a later command-local assignment (`PYTEST_ADDOPTS=… "$PYTHON_BIN" -m pytest`) would pass
+      every check.
+    - Records: `audits/aftermath_cleanup_20261204/plan_rc434_pytest_env*.md`, `diff_rc434_sol_r1.md`, audit entry
+      "RC-434". No restart is needed because the gate is not a live process.
   - Lab: **D** (no lab reach). The script is not vendored: `scripts/verify_vision_rebase.sh` is refused by the vendor
     path allowlist (`vision_sidecar/test_vendor.py:578-581`), and the lab has no copy (`go_lab_rebase_prompt.md:4034`).
     The lab twin `vision_sidecar/harness/forktest.sh` passes only named variables into its container (`docker run`
     at `:114-122`, plus the lab-mode `-e` list at `:110-111`), so a host `PYTEST_ADDOPTS` does not reach it. Its
     collection step also runs with `-o addopts=` and prints a per-file collected count, and fails on an empty file
     (`:141-149`).
+  - Lab twin check for the widened scope (2026-12-04): `PYTEST_PLUGINS`, `PYTHONOPTIMIZE` and
+    `PYTEST_DISABLE_PLUGIN_AUTOLOAD` do not reach the container either. `forktest.sh` passes only named `-e`
+    variables (`:51`, `:110-111`, `:121-122`), and the `ragflow-go-lab-app:local` image sets none of the four
+    (`docker image inspect` Config.Env, read 2026-12-04). No change.
 - **RC-435 (upstream Python, pre-existing, severity open, fixed in prod (not live): the structure merge ignores the
   doc-store insert error list; found and fixed 2026-12-04 by the prod session (aftermath P1, invariant 303),
   relayed):**
