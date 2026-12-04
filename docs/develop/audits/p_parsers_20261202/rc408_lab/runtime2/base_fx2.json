@@ -1,0 +1,786 @@
+{
+ "chunks": [
+  {
+   "content": "\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise and the birds sing in the old apple trees near the quiet stone path that leads down to the river where children play on warm summer evenings after school\n春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树 枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔 跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成 金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声\nชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของฤดูร้อนส่ว นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช้าๆเมื่อ ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+   "positions": [
+    [
+     1,
+     66,
+     520,
+     69,
+     163
+    ],
+    [
+     1,
+     67,
+     526,
+     198,
+     268
+    ],
+    [
+     1,
+     65,
+     528,
+     304,
+     380
+    ]
+   ]
+  }
+ ],
+ "stages": [
+  {
+   "stage": "__images__",
+   "n": 0,
+   "boxes": [],
+   "table_rotations": {},
+   "page_chars": [
+    {
+     "n": 729,
+     "scripts": {
+      "Latin": 236,
+      "Han": 131,
+      "Thai": 315,
+      "other": 0
+     },
+     "upright": 729
+    }
+   ],
+   "page_sources": [
+    "{'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}"
+   ],
+   "page_wh": [
+    [
+     1786,
+     2526
+    ]
+   ],
+   "box_keys": [
+    "bottom",
+    "page_number",
+    "text",
+    "text_x0",
+    "text_x1",
+    "top",
+    "x0",
+    "x1"
+   ],
+   "boxes_raw": [
+    [
+     {
+      "x0": 67.0,
+      "x1": 503.6666564941406,
+      "top": 69.33333587646484,
+      "text": "The quick brown fox jumps over the lazy dog while the patient",
+      "bottom": 81.66666412353516
+     },
+     {
+      "x0": 67.0,
+      "x1": 520.3333129882812,
+      "top": 90.33333587646484,
+      "text": "gardener waters every flower bed along the northern wall before",
+      "bottom": 102.66666412353516
+     },
+     {
+      "x0": 67.0,
+      "x1": 504.0,
+      "top": 109.66666412353516,
+      "text": "sunrise and the birds sing in the old apple trees near the quiet",
+      "bottom": 122.0
+     },
+     {
+      "x0": 67.33333587646484,
+      "x1": 502.3333435058594,
+      "top": 130.0,
+      "text": "stone path that leads down to the river where children play on",
+      "bottom": 142.3333282470703
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 322.0,
+      "top": 150.3333282470703,
+      "text": "warm summer evenings after school",
+      "bottom": 163.3333282470703
+     },
+     {
+      "x0": 68.33333587646484,
+      "x1": 525.3333129882812,
+      "top": 198.0,
+      "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树",
+      "bottom": 208.0
+     },
+     {
+      "x0": 67.33333587646484,
+      "x1": 526.3333129882812,
+      "top": 217.0,
+      "text": "枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔",
+      "bottom": 228.3333282470703
+     },
+     {
+      "x0": 67.33333587646484,
+      "x1": 526.6666870117188,
+      "top": 237.3333282470703,
+      "text": "跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成",
+      "bottom": 248.3333282470703
+     },
+     {
+      "x0": 67.66666412353516,
+      "x1": 511.3333435058594,
+      "top": 257.3333435058594,
+      "text": "金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声",
+      "bottom": 268.3333435058594
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 528.3333129882812,
+      "top": 304.6666564941406,
+      "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ",
+      "bottom": 318.3333435058594
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 522.6666870117188,
+      "top": 323.0,
+      "text": "นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของฤดูร้อนส่ว",
+      "bottom": 337.0
+     },
+     {
+      "x0": 66.0,
+      "x1": 524.3333129882812,
+      "top": 344.0,
+      "text": "นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช้าๆเมื่อ",
+      "bottom": 359.3333435058594
+     },
+     {
+      "x0": 65.66666412353516,
+      "x1": 383.3333435058594,
+      "top": 361.6666564941406,
+      "text": "ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+      "bottom": 380.0
+     }
+    ]
+   ]
+  },
+  {
+   "stage": "_layouts_rec",
+   "n": 13,
+   "boxes": [
+    {
+     "x0": 67.0,
+     "x1": 503.6666564941406,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 520.3333129882812,
+     "top": 90.3,
+     "text": "gardener waters every flower bed along the northern wall before",
+     "bottom": 102.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 504.0,
+     "top": 109.7,
+     "text": "sunrise and the birds sing in the old apple trees near the quiet",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 502.3333435058594,
+     "top": 130.0,
+     "text": "stone path that leads down to the river where children play on",
+     "bottom": 142.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 322.0,
+     "top": 150.3,
+     "text": "warm summer evenings after school",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 525.3333129882812,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树",
+     "bottom": 208.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.3333129882812,
+     "top": 217.0,
+     "text": "枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔",
+     "bottom": 228.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 237.3,
+     "text": "跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成",
+     "bottom": 248.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 511.3333435058594,
+     "top": 257.3,
+     "text": "金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 318.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 522.6666870117188,
+     "top": 323.0,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของ",
+     "bottom": 337.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.0,
+     "x1": 524.3333129882812,
+     "top": 344.0,
+     "text": "นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช",
+     "bottom": 359.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 383.3333435058594,
+     "top": 361.7,
+     "text": "ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_table_transformer_job",
+   "n": 13,
+   "boxes": [
+    {
+     "x0": 67.0,
+     "x1": 503.6666564941406,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 520.3333129882812,
+     "top": 90.3,
+     "text": "gardener waters every flower bed along the northern wall before",
+     "bottom": 102.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 504.0,
+     "top": 109.7,
+     "text": "sunrise and the birds sing in the old apple trees near the quiet",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 502.3333435058594,
+     "top": 130.0,
+     "text": "stone path that leads down to the river where children play on",
+     "bottom": 142.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 322.0,
+     "top": 150.3,
+     "text": "warm summer evenings after school",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 525.3333129882812,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树",
+     "bottom": 208.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.3333129882812,
+     "top": 217.0,
+     "text": "枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔",
+     "bottom": 228.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 237.3,
+     "text": "跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成",
+     "bottom": 248.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 511.3333435058594,
+     "top": 257.3,
+     "text": "金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 318.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 522.6666870117188,
+     "top": 323.0,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของ",
+     "bottom": 337.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.0,
+     "x1": 524.3333129882812,
+     "top": 344.0,
+     "text": "นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช",
+     "bottom": 359.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 383.3333435058594,
+     "top": 361.7,
+     "text": "ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_text_merge",
+   "n": 13,
+   "boxes": [
+    {
+     "x0": 67.0,
+     "x1": 503.6666564941406,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 520.3333129882812,
+     "top": 90.3,
+     "text": "gardener waters every flower bed along the northern wall before",
+     "bottom": 102.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 504.0,
+     "top": 109.7,
+     "text": "sunrise and the birds sing in the old apple trees near the quiet",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 502.3333435058594,
+     "top": 130.0,
+     "text": "stone path that leads down to the river where children play on",
+     "bottom": 142.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 322.0,
+     "top": 150.3,
+     "text": "warm summer evenings after school",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 525.3333129882812,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树",
+     "bottom": 208.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.3333129882812,
+     "top": 217.0,
+     "text": "枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔",
+     "bottom": 228.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 237.3,
+     "text": "跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成",
+     "bottom": 248.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 511.3333435058594,
+     "top": 257.3,
+     "text": "金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 318.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 522.6666870117188,
+     "top": 323.0,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของ",
+     "bottom": 337.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.0,
+     "x1": 524.3333129882812,
+     "top": 344.0,
+     "text": "นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช",
+     "bottom": 359.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 383.3333435058594,
+     "top": 361.7,
+     "text": "ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_extract_table_figure",
+   "n": 13,
+   "boxes": [
+    {
+     "x0": 67.0,
+     "x1": 503.6666564941406,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 520.3333129882812,
+     "top": 90.3,
+     "text": "gardener waters every flower bed along the northern wall before",
+     "bottom": 102.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 504.0,
+     "top": 109.7,
+     "text": "sunrise and the birds sing in the old apple trees near the quiet",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 502.3333435058594,
+     "top": 130.0,
+     "text": "stone path that leads down to the river where children play on",
+     "bottom": 142.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 322.0,
+     "top": 150.3,
+     "text": "warm summer evenings after school",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 525.3333129882812,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树",
+     "bottom": 208.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.3333129882812,
+     "top": 217.0,
+     "text": "枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔",
+     "bottom": 228.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 237.3,
+     "text": "跑老人坐在石凳上安静地看着远处的山和慢慢飘过的白云秋天到了树叶变成",
+     "bottom": 248.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 511.3333435058594,
+     "top": 257.3,
+     "text": "金黄色农民在田野里收割稻谷村子里到处都是丰收的歌声和孩子们的笑声",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 318.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 522.6666870117188,
+     "top": 323.0,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบเด็กๆวิ่งเล่นริมแม่น้ำหลังเลิกเรียนในตอนเย็นที่อบอุ่นของ",
+     "bottom": 337.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.0,
+     "x1": 524.3333129882812,
+     "top": 344.0,
+     "text": "นคุณยายนั่งพักบนม้านั่งหินมองดูภูเขาที่อยู่ไกลออกไปและเมฆสีขาวที่ลอยผ่านไปอย่างช",
+     "bottom": 359.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 383.3333435058594,
+     "top": 361.7,
+     "text": "ฤดูใบไม้ร่วงมาถึงชาวนาก็ออกไปเก็บเกี่ยวข้าวในทุ่งนากว้างใหญ่",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_naive_vertical_merge",
+   "n": 3,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 520.3333129882812,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient gardener waters ev",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树 枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔 跑老人坐在石凳上安静地看",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ นก",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_concat_downward",
+   "n": 3,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 520.3333129882812,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient gardener waters ev",
+     "bottom": 163.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 526.6666870117188,
+     "top": 198.0,
+     "text": "春天的早晨园丁沿着北墙给每一个花坛浇水阳光慢慢照亮整个花园鸟儿在树 枝上唱歌空气里充满了泥土和青草的味道孩子们放学以后在河边的小路上奔 跑老人坐在石凳上安静地看",
+     "bottom": 268.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 65.66666412353516,
+     "x1": 528.3333129882812,
+     "top": 304.7,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบ นก",
+     "bottom": 380.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  }
+ ]
+}

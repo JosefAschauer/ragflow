@@ -1,0 +1,36 @@
+PASS fork dataset created code 0 
+PASS fork settings: DeepDOC, vision off, no extras {"layout_recognize": "DeepDOC", "enable_vision_rag": false, "auto_keywords": 0, "auto_questions": 0, "toc_extraction": null, "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible"}
+PASS fork pdf uploaded code 0 success
+PASS fork ingest requested code 0 success
+PASS fork parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+PASS fork chunks read back 1 read, chunk_count 1
+PASS fork Latin wrap patient|gardener separator ' ', required ' '
+PASS fork Latin wrap before|sunrise separator ' ', required ' '
+PASS fork Latin wrap quiet|stone separator ' ', required ' '
+PASS fork Latin wrap on|warm separator ' ', required ' '
+PASS fork Han wrap 鸟儿在树|枝上唱歌 separator '', required ''
+PASS fork Han wrap 小路上奔|跑老人坐 separator '', required ''
+PASS fork Han wrap 树叶变成|金黄色农 separator '', required ''
+PASS fork Thai wrap พลงบ|นก separator '', required ''
+PASS fork Thai wrap นสว|นคณ separator '', required ''
+PASS fork Thai wrap มอ|ฤดใ separator '', required ''
+INFO fork Thai combining marks kept: 70 of 70; source paragraph verbatim: True
+PASS fork throwaway dataset deleted code 0
+PASS upstream dataset created code 0 success
+PASS upstream pdf uploaded code 0 success
+PASS upstream ingest requested code 0 success
+PASS upstream parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+PASS upstream chunks read back 1 read, chunk_count 1
+PASS upstream Latin wrap patient|gardener separator ' ', required ' '
+PASS upstream Latin wrap before|sunrise separator ' ', required ' '
+PASS upstream Latin wrap quiet|stone separator ' ', required ' '
+PASS upstream Latin wrap on|warm separator ' ', required ' '
+PASS upstream Han wrap 鸟儿在树|枝上唱歌 separator '', required ''
+PASS upstream Han wrap 小路上奔|跑老人坐 separator '', required ''
+PASS upstream Han wrap 树叶变成|金黄色农 separator '', required ''
+PASS upstream Thai wrap พลงบ|นก separator '', required ''
+PASS upstream Thai wrap นสว|นคณ separator '', required ''
+PASS upstream Thai wrap มอ|ฤดใ separator '', required ''
+INFO upstream Thai combining marks kept: 0 of 70; source paragraph verbatim: False
+PASS upstream throwaway dataset deleted code 0
+FAILS 0

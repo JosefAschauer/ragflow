@@ -60,9 +60,8 @@ class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12
 control parse and prod's probe the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
 RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
-on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check is open:
-RC-417's control parse found RC-417 pre-existing, so it does not reopen RC-408, but that fixture cannot judge the
-fork-side separator); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
+on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check passed the
+same day on a second fixture that the RC-417 detector leaves upright, see the entry); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -6545,6 +6544,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `TrimSpace` calls in `shouldMergeBoxes`/`mergeColumnBoxes` are RC-412. The trailing sentence "Trigger: the prod
     test suite is next run as one collection." stood here and belongs to no part of this entry (an editing slip; its
     origin was not traced).
+    - Runtime check (2026-12-04, `rc408_lab/README.md` "Runtime check", record `rc408_lab/runtime2/`): PASS on both
+      kinds. A 475 pt column fixture, which the RC-417 detector leaves upright, gave 10 of 10 wraps by the fork rule on
+      a fork-profile dataset. Its chunk is byte-equal to the offline live parse. The pre-RC-344 tree puts `" "` at
+      its 6 Han and Thai wraps, so the fixture reaches the changed code. The upstream kind (Go) also gave 10 of 10.
+      On this fixture the fork wraps are joined by `_naive_vertical_merge` only. The `_chars_text` line join is
+      covered by its pins, not at runtime.
 - **RC-409 (fork, pre-existing, Low, candidate: table and figure boxes are joined into the text by the line join in laws
   and the flow path; found 2026-12-04 by the prod RC-408 enumeration, cell 12, relayed; code read only, not
   reproduced):**
@@ -6812,13 +6817,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       document.
     - Fix: prod fixes the fork code (the prod session owns the fix order), and the lab re-vendors it, possibly in the
       RC-389/RC-410 pass.
-    - The RC-408 fork-side runtime check stays open: this fixture cannot judge it. It needs a fixture that the
-      detector leaves upright, run through `rc408_lab/runtime_check.py`.
+    - This fixture could not judge the RC-408 fork-side runtime check. A second fixture with a 475 pt column, which
+      the detector leaves upright (row_var 22072 > col_var 3286), closed it on 2026-12-04 (`rc408_lab/runtime2/`).
 - **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
   2026-12-04 by the RC-408 runtime check; observed, mechanism not located):**
   - Observed: on an upstream-kind dataset, the same fixture's Thai paragraph keeps 0 of its 17 combining marks
     (`น้ำ` → `นำ`, `ไม้` → `ไม`), while pdfplumber extracts them from the same file. The wraps join correctly
-    (RC-408).
+    (RC-408). The second RC-408 fixture (`rc408_lab/runtime2/`) gives the same result: the Go chunk keeps 0 of 70
+    marks, and the fork-profile chunk of the same file keeps all 70.
   - Mechanism not located. `dedupeChars` (`internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go:263`) ignores the
     text, but a zero-width mark has no overlap area there and is never a duplicate. Discriminator: the mark count of
     `GetPageChars` against `GetDedupePageChars` on the fixture (pdf_oxide extraction vs dedupe vs a later stage).

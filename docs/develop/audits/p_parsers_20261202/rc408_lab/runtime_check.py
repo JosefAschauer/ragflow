@@ -31,6 +31,9 @@ WRAPS = {
 THAI_MARKS = re.compile("[ัิ-ฺ็-๎]")
 pdf_path, out = Path(sys.argv[1]), Path(sys.argv[2])
 THAI = json.loads((pdf_path.parent / "expected.json").read_text())["Thai"]
+# A fixture that ships its own wrap points (`wraps.json` beside it, e.g. `runtime2/`) replaces the fixture-1 table.
+if (pdf_path.parent / "wraps.json").exists():
+    WRAPS = {k: [tuple(w) for w in v] for k, v in json.loads((pdf_path.parent / "wraps.json").read_text()).items()}
 out.mkdir(parents=True, exist_ok=True)
 log, fails = [], [0]
 tag = "rc408rt-" + uuid.uuid4().hex[:8]

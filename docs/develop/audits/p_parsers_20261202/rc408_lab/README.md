@@ -82,6 +82,36 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
       page is then OCR'd.
     - RC-344/RC-408 stay closed. RC-417 is class A (provisional), and RC-419 is new.
     - The fork-side separator check still needs a fixture that the detector leaves upright.
+  - **Fork side, fixture 2 (2026-12-04 14:20-14:23Z, binary `20682f60`, live `/sidecar` at `a481822de`): PASS.**
+    Record `runtime2/`.
+    - Fixture `runtime2/rc408_wraps2.pdf` (`runtime2/make_pdf.py`): one A4 page, a 475 pt column, the three scripts
+      longer, no paragraph-final punctuation (RC-419 cannot touch a wrap). The generator takes the wrap points from
+      pdfplumber's lines and writes them to `runtime2/wraps.json`: 4 Latin, 3 Han and 3 Thai wraps. It also checks
+      that each paragraph's text layer round-trips. `runtime_check.py` reads `wraps.json` when it sits beside the
+      fixture.
+    - Offline first (`rc417_control/control.py`, live tree): `SIDEWAYS (1786, 2526) False row_var=22072
+      col_var=3286`, `page_sources` `text`/`visible_text_layer`. All 10 wraps take the fork rule, and all three
+      paragraphs are verbatim in the one chunk (`runtime2/live_fx2.json`).
+    - Control on `dc630a3e3^` (before RC-344/RC-408, `pdf_parser.py` md5 `64753fb5…`; `runtime2/base_fx2.json`): the
+      same decision and source. The Latin wraps are `" "`, but all 3 Han and 3 Thai wraps are `" "` too. The fixture
+      therefore reaches the changed code: a PASS on it is not vacuous.
+    - Runtime (`runtime2/run1_stdout.txt`, `run1/`): fork profile, 16/16 PASS. The chunk read back through
+      `/retrieval` is byte-equal to the offline live chunk, so the deployed parse took the same upright text-layer
+      path. The Thai paragraph is verbatim (70 of 70 combining marks); OCR of a turned page garbles Thai, so this
+      also shows that no turn happened. Both throwaway datasets were deleted.
+    - Not observable: the `upright_sideways_raster … → rotate` line. The ingestor's docker log does not carry the
+      sidecar children's parser log. The fixture-1 window (12:25-12:55Z), whose page did turn, has no such line
+      either. The byte-equality above stands in for it. The ingestor log from 14:20:15Z has 0 hits for
+      `byte drift|traceback|panic`.
+    - Writer scope: the per-stage dumps show that the boxes reach `_naive_vertical_merge` as one box per line (13
+      boxes → 3). So every wrap of this fixture is joined by **writer 3** (`_naive_vertical_merge`). Writer 2 (the
+      `_chars_text` line join) joins no wrap here; that writer's coverage remains its unit pins
+      (`test_rc408_wrap_separator`) and the post-merge module loop. Writer 1 (Go) passed again on the
+      upstream-kind dataset (16/16).
+    - RC-418 seen again: the Go chunk keeps 0 of the 70 Thai combining marks, while the fork chunk of the same file
+      keeps all 70.
+    - With this, the RC-408 runtime check is closed: writer 1 and writer 3 are verified at runtime, and writer 2 by
+      its pins only.
   - **Go text layer drops Thai combining marks:** the upstream chunk keeps 0 of the paragraph's 17 marks
     (`น้ำ` → `นำ`, `ไม้` → `ไม`), although pdfplumber extracts them from the same file. Mechanism not located.
     `dedupeChars` (`internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go:263`) ignores the text, but a
