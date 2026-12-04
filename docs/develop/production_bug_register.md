@@ -60,7 +60,9 @@ class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12
 control parse and prod's probe the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
 RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe),
 RC-422 (D; its under-delete twin goes with RC-416) and RC-423 (C, provisional) (2026-12-04, relayed by the prod
-session from its RC-410 U6 enumeration), RC-424 (B, P-PARSERS, provisional, 2026-12-04, RC-411 enumeration census).
+session from its RC-410 U6 enumeration), RC-424 (B, P-PARSERS, provisional, 2026-12-04, RC-411 enumeration census), RC-425 (D, fork twin of RC-418) and
+RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427 (D, 2026-12-04, relayed by the
+prod session from its RC-410 U6 review).
 RC-418 moved C (provisional) → B (P-PARSERS) on 2026-12-04, after the RC-411 enumeration located its mechanism.
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check passed the
@@ -93,7 +95,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - P-SYNC: RC-68.
   - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
     and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
-    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally).
+    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally). RC-418 (moved C → B on 2026-12-04) and
+    RC-424 (registered 2026-12-04): both are B, not in the tally, and need a P-PARSERS text-layer unit before
+    go-live (see RC-418).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -6693,7 +6697,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     PDFs, it moves to C with that evidence as its trigger.
   - Enumeration done 2026-12-04 (`audits/p_parsers_20261202/rc411_enum/ENUMERATION.md`; design sol r1 REVISE,
     r2 APPROVE WITH CHANGES). The offline probe used the real DeepDOC analyzer.
-    - Result: 0 multi-line detect boxes out of 148 (86 from real producers, 62 generated). The generated boxes
+    - Result: 0 multi-line boxes out of 148 glyph-carrying detect boxes (86 from real producers, 62 generated).
+      The effective real-producer sample is 49 boxes on 3 pages; the other 37 are single-line pages. The generated boxes
       include 14 pt type at leading 12. The positive and negative controls behave as designed.
     - The real-producer denominator is thin: 3 dense pages, and the rest one box per page.
     - The writer and reader list, including the RC-343 `SameLineSpaces`/`Dehyphenate` interplay, is in the
@@ -6853,15 +6858,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       zero-width char is 0 (`util/geometry.go:255`), so it is never assigned.
     - `charsOutsideDetectBoxes` then skips it, because `usableNativeChar` (`:389`, `:394`) requires `X0 < X1`. All
       70 marks land in neither path, and the stored chunk keeps 0.
-    - The fork keeps them: RC-128's `_assign_chars` gives each char to the box that holds its centre, and drops no
-      char.
+    - The vendored sidecar keeps them: the lab's RC-128 `_assign_chars` (`vendor/deepdoc/parser/pdf_parser.py:912`)
+      gives each char to the box that holds its centre, and drops no char. Prod has not taken RC-128, and its twin
+      is RC-425.
+    - Scope: this is proven on the merge route with at least one detect box. With none, `ocrMergeChars` returns nil
+      and `CharsToBoxes` keeps every glyph.
   - Census (generated fixtures, one producer, `run2/` and `run3/`):
     - Every zero-width mark is lost on the merge path: Thai, decomposed Latin (`e`+U+0301), Arabic harakat, and the
       Devanagari Mn signs.
     - Width-bearing Devanagari Mc signs survive (9/9). The rule is geometric, not per script.
     - The Hebrew and Vietnamese census pages are routed off the merge path (RC-424).
-  - Lab: **B (P-PARSERS)**, moved from provisional C on 2026-12-04. It loses text on every Go DeepDOC parse of such a
-    text layer, and the code is in the P-PARSERS path.
+  - Lab: **B (P-PARSERS)**, moved from provisional C on 2026-12-04. It loses text on every merge-route page of a Go DeepDOC
+    parse of such a text layer, and the code is in the P-PARSERS path.
+    - Dependency (result review, sol, Q4): no P-PARSERS document yet plans this code (T1, T2 and T0 checked). B for
+      RC-418 and RC-424 needs a P-PARSERS text-layer unit before go-live. Without one, both fall to A.
     - Fix shape for the design: give a zero-area glyph to the box holding its centre, or to its base glyph's box (the
       RC-128 rule), and pin it per script cell.
 - **RC-419 (lab vendored, pre-existing, Low, candidate: a paragraph's final punctuation glyph becomes its own box in
@@ -6943,17 +6953,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Where:
     - `processPage` (`internal/deepdoc/parser/pdf/parser.go:187`) computes `util.IsScanNoise`, and a scan-noise page
       skips the merge path (`:317`).
-    - `IsScanNoise` (`util/garbled.go:339`) needs one run of at least 4 lowercase Latin letters, 2 CJK, or 4
-      non-ASCII letters. A combining mark is not a letter, so it resets the run (`:387-393`).
-    - `IsGarbledPage` guards its own scan-noise call with `OcrCanRepresent` (`:313-321`). `processPage`'s call has no
-      such guard.
+    - `IsScanNoise` (`util/garbled.go:339`) first returns false for fewer than 30 non-space chars or a digit share of
+      at least 10%. Otherwise it needs one run of at least 4 lowercase Latin letters, 2 CJK, or 4 non-ASCII letters.
+      A combining mark is not a letter, so it resets the run (`:387-393`).
+    - `IsGarbledPage` calls it twice: unguarded at `:310`, and behind the `OcrCanRepresent` early return at `:321`.
+      `processPage`'s call has no guard.
   - Measured (`audits/p_parsers_20261202/rc411_enum/run3/`):
     - **On paragraph strings of 101-288 runes:** true only for fully pointed Hebrew. Ordinary Hindi, pointed Arabic
       and NFD Vietnamese all pass.
     - **On short one-line census pages:** it trips for pointed Hebrew, Arabic, Devanagari and NFD Vietnamese.
     - **Hebrew** goes to detect+recognize, and the OCR text replaces a clean text layer with garbage:
       `ספור דבר מכתב` → `0977 722 222P`.
-    - **Vietnamese** goes to detect+recognize too, and its OCR text loses every diacritic.
+    - **Vietnamese** goes to detect+recognize too, and its OCR text loses almost every diacritic (one `é` survives).
     - **Arabic and Devanagari:** detect+recognize returned nothing, so the merge fallback (`parser.go:338`) kept the
       text layer, minus RC-418's marks.
   - Fork twin: none. The vendored parser has no scan-noise route, and RC-128 keeps the text layer.
@@ -6963,6 +6974,49 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `OcrCanRepresent` guard.
     - The real-world rate (pointed-Hebrew documents, short mark-dense pages) is not measured. It sets the class:
       a low rate on the go-live corpus moves it to C.
+- **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
+  pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
+  output not measured):**
+  - Where (ragflow_p1 `56813ae48`, read-only): `__ocr` assigns each char with `Recognizer.find_overlapped`
+    (`deepdoc/parser/pdf_parser.py:879`).
+    - `overlapped_area` returns 0 when `x1 - x0 == 0` (`deepdoc/vision/recognizer.py:107-123`).
+    - An unmatched char goes to `self.lefted_chars` (`:881`, `:886`). Nothing reads that list after it is filled
+      (`:1697`), so the char is dropped.
+  - Widths: pdfplumber reports every combining mark at width 0 on the lab fixtures. That is 70/70 Thai
+    (`rc408_lab/runtime2/rc408_wraps2.pdf`), 25/25 Arabic harakat and 9/9 decomposed Latin (`rc411_enum/run2/`),
+    measured in the lab image.
+  - Expected effect: these marks are lost on every prod text-layer page that has detect boxes. It is the fork twin
+    of the Go RC-418. RC-420 (a Thai paragraph lost on prod's control path) may be related; that is not checked.
+  - Production status: open, candidate. Prod confirms it by parsing `rc408_wraps2.pdf` and counting the Thai marks.
+    The likely fix is RC-128's open production port (centre-rule `_assign_chars`, `d8bec8312`, `0b75f3e2e` in the
+    lab), which keeps every char.
+  - Lab: **D**. The vendored sidecar carries RC-128 (`vendor/deepdoc/parser/pdf_parser.py:912`). The fork-profile
+    chunk of fixture 2 keeps 70/70 marks (RC-408 runtime check).
+- **RC-426 (lab Go, pre-existing, Low, candidate: the Go Qdrant metadata update can resurrect a deleted document's
+  metadata point; found 2026-12-04 while checking prod's RMW-resurrection note for the Go connector; code read, not
+  reproduced):**
+  - Where: `DocEngine.UpdateMetadata` (`internal/engine/qdrant/docengine.go:737`) reads (`getMetadata`), deletes, then
+    re-inserts the point with `PUT /points` (`InsertMetadata`, `:690`, `:719`). A document delete that removes the
+    metadata point between the read and the insert is undone: the point comes back for a deleted document.
+  - The chunk updates are clean. `ChunkStore.UpdateChunks` (`chunkstore_update.go:183`) and `DocEngine.UpdateChunks`
+    (`docengine.go:571`) write with key-scoped `set_payload` / payload-by-filter and `PUT /points/vectors`, and none
+    of these creates a missing point. This answers prod's question (RC-410 U6, `qdrant_conn.py:1858`): the chunk
+    path has no twin.
+  - Production status: n/a (Go connector). Prod's whole-point RMW in `conn.update` is its own pre-existing case
+    (prod record, RC-410 U6).
+  - Lab: class C. Trigger: concurrent metadata edit and document delete in go-live scope, or an orphan metadata point
+    observed.
+- **RC-427 (fork, pre-existing, Low, candidate: the edit-time vision resync keeps a stale sparse vector when the new
+  page text encodes empty; found 2026-12-04 by the prod session's RC-410 U6 review, sol r1 F-10, relayed):**
+  - Where (prod): `sync_vision_points_to_chunk` attaches only a non-empty encoding
+    (`api/db/services/document_service.py:352-355` in ragflow_p1), and `conn.update` never clears a vector.
+    - Ingest stores no sparse vector for an empty encoding (`attach_sparse_vector` pops the field,
+      `rag/svr/task_executor.py:1650-1651`). The U6 rebuild does the same (`delete_vectors`).
+  - Prod reach: unmeasured, probably near 0. 0 of 1,470 sampled page texts encoded empty.
+  - Production status: open, candidate.
+  - Lab: **D**. The lab's chunk edit is Go and does no vision resync at all (RC-416). The vendored caller
+    (`vendor/api/apps/restful_apis/chunk_api.py:1490`) is not on a canonical-mode path. A lab resync built for
+    RC-416 must clear the vector on an empty encoding; RC-416's fix carries that requirement.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
