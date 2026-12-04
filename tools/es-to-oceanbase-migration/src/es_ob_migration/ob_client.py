@@ -96,10 +96,7 @@ class OBClient:
 
     def table_exists(self, table_name: str) -> bool:
         """Check if a table exists."""
-        try:
-            return self.client.check_table_exists(table_name)
-        except Exception:
-            return False
+        return self.client.check_table_exists(table_name)
 
     def create_ragflow_table(
         self,
@@ -360,14 +357,11 @@ class OBClient:
             table_name: Table name
             kb_id: Optional knowledge base ID filter
         """
-        try:
-            sql = f"SELECT COUNT(*) FROM `{table_name}`"
-            if kb_id:
-                sql += f" WHERE kb_id = '{kb_id}'"
-            result = self.client.perform_raw_text_sql(sql)
-            return result.fetchone()[0]
-        except Exception:
-            return 0
+        sql = f"SELECT COUNT(*) FROM `{table_name}`"
+        if kb_id:
+            sql += f" WHERE kb_id = '{kb_id}'"
+        result = self.client.perform_raw_text_sql(sql)
+        return result.fetchone()[0]
 
     def get_sample_rows(
         self,

@@ -5,7 +5,7 @@ Elasticsearch 8+ Client for RAGFlow data migration.
 import logging
 from typing import Any, Iterator
 
-from elasticsearch import Elasticsearch
+from elasticsearch import Elasticsearch, NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ class ESClient:
             # Get all ragflow_* indices
             ragflow_indices = self.list_indices("ragflow_*")
             return sorted(ragflow_indices)
-        except Exception:
+        except NotFoundError:
             # If no indices match, return empty list
             return []
 
