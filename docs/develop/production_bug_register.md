@@ -69,7 +69,8 @@ provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumerat
 session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C, provisional) and RC-438 (D) (2026-12-04, relayed by the
 prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged), RC-439 (D)
 (2026-12-04, relayed by the prod session after its RC-434 fix), RC-440 (D) and RC-441 (D) (2026-12-04, relayed by the
-prod session from its invariant 305 unit, the RC-438 split).
+prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-443 (D) (2026-12-04, relayed by the
+prod session from its cancel scan).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -86,10 +87,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | A | 2 |
 | B | 10 |
 | C | 166 |
-| D | 96 |
+| D | 98 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **449** |
+| **all records** | **451** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
@@ -7301,6 +7302,46 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate.
   - Lab: **D** (same guarded paths as RC-438). Go twin: none. The Go structure-merge writer inserts first and
     deletes the superseded rows only after every insert succeeded (`knowledge_compile/writer.go:633-645`).
+- **RC-442 (upstream Python, pre-existing, severity open, candidate: a cancel is lost when the Redis cancel flag
+  expires before the task's next cancel point; found 2026-12-04 by the prod session's cancel scan (`28f97eef8`,
+  follow-up `600a3c4d4`), relayed; code read in prod):**
+  - Where: every cancel writer sets `REDIS_CONN.set(f"{task_id}-cancel", "x")` with the default `exp=3600`
+    (`rag/utils/redis_conn.py:210`). `has_canceled` (`api/db/services/task_service.py:993`) reads only that key.
+    The flag writers are `task_api.py:59`, `task_service.py:970/:988`, `document_service.py:1613/:1651/:1666` and
+    `dataset_api_service.py:1743/:1802/:1877`.
+  - Effect: on the wiki MAP phase (`dataset_wiki_generator.py:1082`, next cancel point `:1154/:1173/:1211`) and on
+    skill Phase 1 (next cancel point the `:599` gate), a phase longer than one hour loses the cancel. With
+    `respect_stopped`, `_progress_update_condition` (`task_service.py:191-197`) refuses every write over a -1 row,
+    so a row that a cancel writer set to -1 stays -1. But REDUCE/REFINE or clustering keep spending LLM calls and
+    writing. The flag-only writers (`dataset_api_service.py:1743/:1802/:1877`) were not checked for the row write.
+    Prod has 0 wiki or skill task rows. graphrag tasks run up to 270,856 s, so the class may be wider.
+  - Production status: open, candidate. Prod plans its own unit at the root: the flag lifetime, or `has_canceled`
+    also reading the stopped row.
+  - Lab: **D**, two halves.
+    - The generators are vendored (`vision_sidecar/vendor/rag/svr/task_executor_refactor/dataset_wiki_generator.py`,
+      `dataset_skill_generator.py`, `rag/advanced_rag/knowlege_compile/wiki_incremental.py`), but no canonical mode
+      reaches them. They are dispatched by `TaskHandler.handle` (`task_handler.py:304-340`). The bootstrap loads
+      `task_handler` only for the TOC step (`canonical_bootstrap.py:737`) and replaces `executor.has_canceled` with
+      a constant False (`:728`). `document_service.py:845` imports only the generator's compile_kwd constants.
+    - Go twin: no defect. Go's stop also sets the flag with a one-hour TTL
+      (`internal/service/ingestion_task_service.go:424`), but `defaultCancelCheck` falls back to the task's
+      STOPPING status when the flag is absent (`internal/ingestion/service/ingestion_service.go:1161-1175`), so an
+      expired flag does not lose the cancel.
+  - The same scan judged four cancel sites. `dataset_skill_generator` `:582/:647`, `dataset_wiki_generator` `:1123`
+    and `wiki_incremental` `:3019` are INTENTIONAL: no cancel reaches them. `chunk_post_processor` `:1276` is LOW
+    (log label only): `progress_cb(-1)` at `:1299` re-raises the cancel through `set_progress`. The failure swallows
+    at skill `:647`, wiki MAP `:1123` and `wiki_incremental` `:3019` were not judged.
+- **RC-443 (upstream Python, pre-existing, severity open, candidate: the skill generator swallows RAPTOR's
+  max_errors abort and reports success; found 2026-12-04 by the prod session's cancel scan, follow-up `600a3c4d4`,
+  relayed; code read in prod):**
+  - Where: prod `rag/svr/task_executor_refactor/dataset_skill_generator.py:582` catches the `RuntimeError` that
+    RAPTOR raises at `max_errors`. This is the same shape as `structure.py:3208`.
+  - Effect: a run in which every summary fails ends at `progress(1.0, "no doc summaries produced")` (`:595`) as a
+    success.
+  - Production status: open, candidate. It is its own unit in prod's plan.
+  - Lab: **D**. No canonical mode reaches the skill generator (see RC-442's lab half). Go twin: none. Go has no
+    skill generator, and Go's RAPTOR returns its abort as an error
+    (`internal/ingestion/component/knowledge_compiler/tree/raptor.go:307-308`).
 - **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
   caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
