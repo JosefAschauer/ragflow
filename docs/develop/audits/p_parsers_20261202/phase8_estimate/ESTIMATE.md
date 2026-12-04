@@ -19,6 +19,13 @@ scope, so it needs its own answer:
 - **(a)** Only what production has parsed: 23 gated PDFs, 977 figures, about $1.
 - **(b)** Every gated PDF, which is a first parse of about 7,300 PDFs (101 GB): the rows below.
 
+**Operator decision (2026-12-04): (a), "Just the 23".** Phase 8's figure re-describe covers the 23 gated PDFs that
+production has parsed: 977 figures, about $1 (high $3.3; $10 with ×3 attempts; $20 if routed to PrimaLabs).
+- Q-C is moot: none of the 7 DeepDOC chat documents is among the 23.
+- The (b) rows stay below as the record of what was not chosen.
+- Still required: the RC-389 re-vendor first (281 of the 977 figures span more than one page), and the paid run's
+  own OK under Q-E. This decision sets scope only.
+
 ## Result
 
 Figures for unparsed documents are extrapolated from the 23 parsed ones. Low and high are the bootstrap 90% bounds

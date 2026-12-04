@@ -259,6 +259,8 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
   re-parse (F6). Recommended: yes.
   - Restated with the cost estimate (2026-12-04): 7 figure-bearing documents, not 19 (correction in section 2);
     cost effect under $10 (`../phase8_estimate/ESTIMATE.md`).
+  - **Settled (operator, 2026-12-04): moot.** Phase 8 covers only the 23 PDFs that production has parsed ("Just the
+    23"), and none of the 7 is among them.
 - **Q-D. Forwarder:**
   - (i) Per paid run: start `chat-cloud-egress` with `CHAT_CLOUD_HOST=openrouter.ai` and stop it after. This needs
     an L28 wording amendment, because L28 names only the TOC chat model (`go_lab_rebase_prompt.md:516-521`).

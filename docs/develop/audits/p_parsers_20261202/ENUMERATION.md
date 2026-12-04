@@ -318,6 +318,8 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
 - **Not settled:** which chat endpoints the lab serves at go-live (T2 §13 Q4). This stays with T3.
 - **Lab MinIO credential read** for `harness/lab_export.py`: allowed. The T2 oracle compares object bytes too.
 - **Phase 8 re-describe:** confirmed. The lead still shows a cost estimate before starting the paid run.
+  - **Scope (operator, 2026-12-04, "Just the 23"):** only the 23 gated PDFs that production has parsed (977 figures,
+    about $1; `phase8_estimate/ESTIMATE.md`). The 7,857 gated documents without chunks are out of scope.
 - **`c596fb10c`:** it had no reviewer, and is now superseded. T2 U10 replaces its endpoint rule with the reviewed
   port; its bracket and NFKC gaps were found by the T2 reviews.
 - **Throwaway oracle user `t1-oracle@lab.invalid`:** delete it after the T2 oracle, which reuses it. Deleting it

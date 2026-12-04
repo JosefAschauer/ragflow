@@ -11,8 +11,10 @@ Record: `audits/p_parsers_20261202/phase8_estimate/ESTIMATE.md`.
   section 2). Q-C changes the cost by under $10.
 - The image key is shared with production and has no limit. `byok_usage` ($304.15) lies outside `usage`. The
   recommended ceiling is a dedicated Phase 8 key with its own limit.
-- Precondition stands: the RC-389 re-vendor before any paid Phase 8 run. Next: the scope question, the estimate and
-  Q-C go to the operator.
+- Precondition stands: the RC-389 re-vendor before any paid Phase 8 run.
+- **Operator decision (same day): scope (a), "Just the 23".** Phase 8 re-describes only the 23 gated PDFs that
+  production has parsed: 977 figures, about $1. Q-C is moot, since none of the 7 chat documents is among them. The
+  paid run still needs its own OK, after the re-vendor.
 
 ## 2026-12-04: P-PARSERS T3a paid cloud smoke PASS (one parse, $0.00081053); M7 closed; L28 amended
 
