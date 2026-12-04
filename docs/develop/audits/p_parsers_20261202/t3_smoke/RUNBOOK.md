@@ -105,28 +105,31 @@ On a failed check: go to **R**. Never re-run the parse.
      ```
      It must report 1 row changed. The chat defaults stay empty: `chat_model: stub` covers every chat slot, and the
      fixture asks for none.
-   - **Fail-closed check, one join:**
-     `user_tenant (owner, status '1') → tenant_model (by tenant_img2txt_id) → tenant_model_instance →
-     tenant_model_provider`.
-     It must return exactly one row with:
-     - `model_name` = the model;
-     - `model_type & 8` > 0;
-     - `status` 'active';
-     - `instance_name` 't3-cloud';
-     - `provider_name` 'OpenAI-API-Compatible';
-     - `JSON_EXTRACT(extra,'$.base_url')` = `https://openrouter.ai/api/v1`;
-     - `LENGTH(api_key)` = 0;
-     - `img2txt_id` equal to the composite name.
-     
-     Anything else: R (nothing paid).
+   - **Fail-closed check, one join (literal):**
+     ```sql
+     SELECT COUNT(*) FROM user_tenant ut
+       JOIN tenant_model m ON m.id = ut.tenant_img2txt_id
+       JOIN tenant_model_instance i ON i.id = m.instance_id
+       JOIN tenant_model_provider p ON p.id = m.provider_id AND p.tenant_id = ut.tenant_id
+     WHERE ut.tenant_id = '108f079994f84930bcc669dcbeb3fd7d' AND ut.role = 'owner' AND ut.status = '1'
+       AND ut.img2txt_id = 'qwen/qwen3-vl-235b-a22b-instruct@t3-cloud@OpenAI-API-Compatible'
+       AND m.model_name = 'qwen/qwen3-vl-235b-a22b-instruct' AND (m.model_type & 8) > 0 AND m.status = 'active'
+       AND i.instance_name = 't3-cloud' AND i.status = 'active' AND LENGTH(i.api_key) = 0
+       AND JSON_UNQUOTE(JSON_EXTRACT(i.extra, '$.base_url')) = 'https://openrouter.ai/api/v1'
+       AND p.provider_name = 'OpenAI-API-Compatible';
+     ```
+     It must return exactly 1. Anything else: R (nothing paid). The provider is joined through `m.provider_id`
+     with the tenant check, as `ChatModelResolver.byID` resolves it (`chatmodel.go:245-276`).
    - Dataset and upload only: `t3lab.sh /gen/t1_lab.py dataset t3smoke`, then
      `t3lab.sh /gen/t1_lab.py upload t3smoke /in/t1-figures.pdf t1-figures.pdf`. Nothing is parsed.
 3. **Forwarder up:** `CHAT_CLOUD_HOST=openrouter.ai docker compose -p ragflow-go-egress -f docker/compose.go-egress.yml
    --profile cloud-chat up -d chat-cloud-egress`.
 4. **Mode switch** (no request in flight):
    - Stop api and admin. Re-check the step 1 queues.
-   - Set `image_model: cloud` by in-place write (`sed` on the host file keeps the inode; no `mv`). The diff against
-     the backup is exactly that one line.
+   - Set `image_model: cloud` by an in-place write from the step 1 backup:
+     `sed 's/^  image_model: stub$/  image_model: cloud/' <backup> > /home/jo/rf/config_go/service_conf.go-lab.yaml`.
+     The redirection truncates and rewrites the same inode. Never use `sed -i`, which renames a new file over the
+     conf. The diff against the backup is exactly that one line, and the mode stays `640 jo:jo`.
    - `docker compose -p ragflow-go-app -f docker/compose.go-app.yml -f docker/compose.go-app.image-cloud.yml up -d
      --no-deps --pull never --force-recreate ingestor`
    - `docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --no-deps --pull never --force-recreate api admin`
@@ -167,12 +170,12 @@ On a failed check: go to **R**. Never re-run the parse.
    - (f) Exactly one `ingestion_task` row was created since T0: the smoke document's. It started once.
 
 **R. Reversal** (always, whatever the outcome):
-- If logs were not saved yet (abort path), save them first.
+- **Cut egress first** if any task may still be running in cloud mode (abort, timeout, a second start, a rogue task):
+  `docker compose -p ragflow-go-app -f docker/compose.go-app.yml stop ingestor`, before anything else. Stopped
+  containers keep their logs readable through `docker logs` until the recreate below. The task is settled after R,
+  in stub mode.
+- If logs were not saved yet (abort path), save them now.
 - Close any open stub run.
-- If the task is not terminal (abort, timeout, second start):
-  - stop it through the API and wait up to 2 min for STOPPED;
-  - if it is still not terminal, stop the ingestor at once (`docker compose … stop ingestor`) and continue. The task
-    is settled after R, in stub mode.
 - Stop api and admin.
 - Restore the conf in place (`cat backup > conf`). The diff against the backup is empty.
 - `docker compose -p ragflow-go-app -f docker/compose.go-app.yml up -d --no-deps --pull never --force-recreate ingestor`
@@ -191,7 +194,14 @@ On a failed check: go to **R**. Never re-run the parse.
   - the standing forwarders are still Up: `jina-egress`, `answer-chat-egress`, `answer-rerank-egress`,
     `answer-xai-egress`, `answer-hf-egress`, `answer-dashscope-egress`, `answer-litellm-egress`.
 - Repeat probe 5 from the ingestor: `openrouter.ai:443` is unreachable, and the standing blocks still hold.
-- If the task was left unsettled: settle it now (stub mode) through the API stop, or mark it per the ingestion runbook.
+- If the task was left unsettled: settle it now, in stub mode, through `PUT /api/v1/ingestion/tasks` with
+  `{"tasks": ["<task id>"]}` (`internal/handler/document.go:1558-1576`), and confirm STOPPED or FAILED.
+
+**Remaining risk after review round 2 (cap reached; recorded, not reviewed again):**
+- A request from another tenant admitted through the live api during the window. This is pre-existing, from
+  T3A_DESIGN 3.2 keeping the api up. It is mitigated by the short window and detected by 7(f).
+- In-execution SDK retries and redirects, and live-process redelivery. These are pre-existing and bounded by R's
+  egress-first cut.
 
 **After R:**
 - Read OpenRouter usage **after**.
