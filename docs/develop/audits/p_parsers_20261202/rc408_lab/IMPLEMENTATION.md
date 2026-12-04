@@ -156,7 +156,11 @@ are already stripped lines and its first line meets an empty left (mutant S6 sho
 - F1: `mergeTwoBoxes` trims both texts and the result with `strings.TrimFunc(s, IsTextLayerSpace)` (the
   `str.isspace` set, as the fork's `str.strip`) instead of `strings.TrimSpace`, which left U+001C..U+001F to decide
   the separator. Before the change, `codegraph callers mergeTwoBoxes` returned `mergeColumnBoxes` (layout.go:802) and
-  tests only, so nothing relies on those characters being kept. New cells in `TestMergeTwoBoxesWrapSeparator`:
+  tests only. Correction (sol r2, R2-3): `mergeColumnBoxes` feeds the merged text back into `shouldMergeBoxes`
+  (layout.go:804), so a dropped trailing U+001C..1F also changes the next merge decision (`A`, `B。\x1f`, `C`: one
+  box before, `A B。` and `C` after). That matches the fork (`.strip()[-1]`, `pdf_parser.py:1262`); the remaining
+  `TrimSpace` calls in `shouldMergeBoxes` and `mergeColumnBoxes` (R2-4, R2-1) are pre-existing and registered
+  apart. New cells in `TestMergeTwoBoxesWrapSeparator`:
   `lazy\x1f`+`dog` → `lazy dog`, `A`+`\x1c中` → `A中`. DESIGN.md hard fact (:40), D4 and "Not folded in" corrected.
 - F2: vision_sidecar/README.md states that `/sidecar` comes from the ingestor's `--volumes-from` (the main checkout)
   and a worktree run adds `-v "$PWD/vision_sidecar:/sidecar:ro"`.
