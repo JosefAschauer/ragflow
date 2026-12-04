@@ -236,6 +236,16 @@ class RAGFlowPdfParser:
         r"[\p{Line_Break=Ideographic}\p{Line_Break=Complex_Context}\p{Line_Break=Conditional_Japanese_Starter}]"
     )
 
+    @classmethod
+    def _has_unspaced_script(cls, text):
+        """Whether a glyph's text holds a character of a script written without word spaces.
+
+        RC-344: any character of ``text`` in ``_CJK_PATTERN`` or in ``_UNSPACED_SCRIPT_CHAR`` (Line_Break ID, SA,
+        CJ: Han, kana, Thai, Lao, Khmer, Myanmar, pictographs, fullwidth forms). Same rule as the fork's
+        ``_insert_word_spaces`` guard (a05090c0f) and the lab's Go ``hasUnspacedScript``.
+        """
+        return bool(cls._CJK_PATTERN.search(text) or cls._UNSPACED_SCRIPT_CHAR.search(text))
+
     @staticmethod
     def _keeps_text_layer_space(prev_text):
         """Whether a space glyph the PDF text layer encodes after ``prev_text`` is kept.
@@ -838,9 +848,12 @@ class RAGFlowPdfParser:
     @classmethod
     def _chars_text(cls, chars, gap_ratio=0.25, page_chars=None):
         """The text of a run of chars, read line by line along each line, with word spaces recovered from geometry
-        (a gap over a quarter of the page's mean glyph advance, never between CJK glyphs) and explicit space glyphs
-        kept once. The reference is the page's (``page_chars``), not the line's: a short caption in a small,
-        letter-spaced font would otherwise turn its tracking into word spaces. A ``" "`` glyph is kept only where
+        (a gap over a quarter of the page's mean glyph advance, never next to a glyph of a script written without word
+        spaces, ``_has_unspaced_script`` on either glyph, RC-344) and explicit space glyphs kept once. The gap rule is
+        deliberately stricter than the encoded-space rule (invariant 286), which judges only the last base character
+        before the space and skips wide punctuation: a geometric gap is an inference, so ``A＆`` and ``－A`` get no
+        invented space (invariant 296). The reference is the page's (``page_chars``), not the line's: a short caption
+        in a small, letter-spaced font would otherwise turn its tracking into word spaces. A ``" "`` glyph is kept only where
         ``_keeps_text_layer_space`` keeps it (invariant 286, RC-285); a dropped one also skips the gap test across
         it, so geometry cannot put it back. Other whitespace glyphs (NBSP, tab) become one ``" "``."""
         reference = chars if page_chars is None else page_chars
@@ -864,7 +877,7 @@ class RAGFlowPdfParser:
                         text += " "
                     continue
                 if not suppress and prev is not None and text and not text.endswith(" ") and mean_w > 0:
-                    if cls._advance_gap(prev, c) > mean_w * gap_ratio and not cls._CJK_PATTERN.search(prev["text"]) and not cls._CJK_PATTERN.search(t):
+                    if cls._advance_gap(prev, c) > mean_w * gap_ratio and not cls._has_unspaced_script(prev["text"]) and not cls._has_unspaced_script(t):
                         text += " "
                 suppress = False
                 text += t

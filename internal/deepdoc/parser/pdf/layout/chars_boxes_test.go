@@ -178,6 +178,19 @@ func TestLineToTextBoxGapGuardByScript(t *testing.T) {
 		{"latin then emoji", "A", "☕", "A☕"},
 		{"hangul then latin", "가", "A", "가A"},
 		{"latin then hangul", "A", "가", "A가"},
+		// D1 = (a), fork invariant 296: the gap rule is stricter than the
+		// encoded-space rule (KeepsTextLayerSpace judges only the left base
+		// and skips wide punctuation). Fullwidth ID punctuation guards on
+		// either side; the fullwidth comma U+FF0C (Line_Break CL) is outside
+		// the class and stays a boundary. Same cells as the sidecar's
+		// test_rc344_gap_guard and the fork's test_rc344_geometric_word_space.
+		{"latin then fullwidth ampersand", "A", "＆", "A＆"},
+		{"fullwidth ampersand then latin", "＆", "A", "＆A"},
+		{"fullwidth latin then fullwidth ampersand", "Ａ", "＆", "Ａ＆"},
+		{"latin then fullwidth hyphen-minus", "A", "－", "A－"},
+		{"fullwidth hyphen-minus then latin", "－", "A", "－A"},
+		{"latin then fullwidth solidus", "A", "／", "A／"},
+		{"fullwidth comma then latin (CL, outside the class)", "，", "A", "， A"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chars := []pdf.TextChar{

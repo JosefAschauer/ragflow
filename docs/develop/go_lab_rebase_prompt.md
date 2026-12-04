@@ -4316,9 +4316,14 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
 - `LineToTextBox` turns a wide gap into a space only when neither glyph matches `hasUnspacedScript`: the
   text-layer space table's `unspaced` class (Line_Break ID/SA/CJ, invariant 286) OR `pdf.IsCJK` (keeps Hangul, as
   the fork's `_CJK_PATTERN`; RC-351). Deliberate: ID pictographs and fullwidth forms are guarded too, and a
-  script/Latin boundary on both sides. Vendored `pdf_parser.py` `_CJK_PATTERN` unchanged until the fork fix is
-  vendored. An upstream change of the gap rule keeps the class table as the guard. Pins
-  `TestLineToTextBoxGapGuardByScript`.
+  script/Latin boundary on both sides. D1 = (a) (fork invariant 296): the gap rule is stricter than the
+  encoded-space rule (invariant 286), wide punctuation included, so `A＆` and `－A` get no space; `，` (Line_Break
+  CL) stays a boundary. The vendored `_chars_text` gap test uses `_has_unspaced_script` (`_CJK_PATTERN` or
+  `_UNSPACED_SCRIPT_CHAR` on either glyph, the fork's a05090c0f shape; lab change RC-344 on `pdf_parser.py`); its
+  line join between lines is still CJK-only (`_CJK_PATTERN`, assessed with RC-408). An upstream change of the gap
+  rule keeps the class table as the guard. Pins `TestLineToTextBoxGapGuardByScript` (23 script cells, 7 D1
+  decision cells); sidecar `test_rc344_gap_guard.py` (the same cells, the fork's multi-character glyph cells, CJ-only
+  cells, threshold and whitespace-glyph cells).
 
 ## L97 — In-box hyphen rejoin needs same-line evidence (register RC-343; 2026-11-29)
 
