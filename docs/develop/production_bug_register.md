@@ -66,8 +66,8 @@ RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427
 prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration), RC-429 and RC-430 (both C,
 provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1), RC-431 (C) and RC-432
 (C, provisional) (2026-12-04, RC-429/430 reach review), RC-433 (C) and RC-434 (D) (2026-12-04, relayed by the prod
-session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C) and RC-438 (D) (2026-12-04, relayed by the
-prod session from its invariant 303 unit).
+session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C, provisional) and RC-438 (D) (2026-12-04, relayed by the
+prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7164,13 +7164,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       (`vision_sidecar/canonical_plan.py:416-418`). The template ids come only from those group ids
       (vendored `chunk_post_processor._parser_config_compilation_template_ids`). No canonical mode calls
       `_run_document_post_chunking_if_last` either.
-    - Flow path: vendored `compiler.py:674` runs only under `TaskHandler.handle` → `_run_dataflow`
-      (`task_handler.py:283-287`). The canonical modes call named handler steps only: index `canonical_index.py:923`
-      (`build_chunks`, embed, insert), enrich `canonical_enrich.py:992`, VG `canonical_vg.py:455`. None calls
-      `handle`.
+    - Flow path: vendored `compiler.py:674` runs only inside a `Pipeline`. Two vendored dataflow entries run one:
+      `TaskHandler.handle` → `_run_dataflow` (`task_handler.py:283-287`) and the older `task_executor.run_dataflow`
+      (`task_executor.py:2523`, `Pipeline` at `:2542-2551`, called only from `do_handle_task` `:3175/:3225`). No
+      canonical module calls `handle`, `run_dataflow` or `do_handle_task`. The canonical modes call named steps only:
+      index builds chunks with `ChunkService.build_chunks` (`canonical_bootstrap.py:687`) and builds a
+      `TaskHandler` only for the TOC thread (`canonical_index.py:923-928`); enrich `canonical_enrich.py:992`; VG
+      `canonical_vg.py:455`.
     - Go twin: the Go structure merge works in memory (`MergeIntoStore` on a `common.MemStore`,
-      `internal/ingestion/component/knowledge_compiler/structure/merge.go:698`) and has no store-insert error list.
-      How the Go compiler persists its products was not traced here.
+      `internal/ingestion/component/knowledge_compiler/structure/merge.go:698`) and returns the dedup and
+      relation-rewrite errors (`structure/structure.go:238-249`). The compiler emits its products as plain chunks
+      (`knowledge_compiler/component.go:236-247`), and the durable writer returns any `InsertChunks` error before it
+      deletes superseded rows (`internal/ingestion/knowledge_compile/writer.go:633-645`). No twin defect.
 - **RC-436 (fork, pre-existing, Low, fixed in prod (not live): `QdrantConnection.insert` returns a stale error after
   a successful retry; found and fixed 2026-12-04 by the prod session (invariant 303 diff, sol r1 F1), relayed):**
   - Where: the vendored retry loop (`vision_sidecar/vendor/rag/utils/qdrant_conn.py:1755-1767`) sets
@@ -7182,8 +7187,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `test_qdrant_conn.py` aftermath pins. Not live.
   - Lab reach: the fork modes use the real vendored `QdrantConnection` on a REST client to the Go gateway
     (`canonical_index.py:607-623`). In index mode, `_insert_main_chunks` raises "Insert chunk error" on a non-empty
-    list (vendored `chunk_service.py`), and the range fails. The Go compensation then deletes its points
-    (`forkrun/sidecar.go:366ff`, see RC-431).
+    list (vendored `chunk_service.py:489-492`), and the range fails. The Go compensation then deletes its points
+    unless a stop or a lost lease intervened, in which case the document purge or the next owner's pre-run purge
+    removes them (`forkrun/sidecar.go:366-385`, see RC-431).
   - Lab effect: a parse that succeeded is reported as failed and must be re-run. No data is lost. Enrichment and VG
     callers were not traced.
   - Go twin: none. `ChunkStore.InsertChunks` (`internal/engine/qdrant/chunkstore.go:338`) makes one attempt per batch,
@@ -7196,10 +7202,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `rag/svr/task_executor_refactor` + `rag/utils` + `rag/flow` run on the unedited tree, and pass alone. The
     polluting test is not identified.
   - Production status: open.
-  - Lab: **C**. `test_rc261_lock_lease.py` is not vendored. `test_compiler_tree_templates.py` is vendored
-    (`vision_sidecar/manifest.json`), but the lab runs vendored tests only by named file through `forktest.sh` and
-    never runs the whole directory. Trigger: a `forktest.sh` run that includes `test_compiler_tree_templates.py` fails,
-    or the re-vendor of either file.
+  - Lab: **C, provisional**, for `test_compiler_tree_templates.py` only. It is vendored (`vision_sidecar/manifest.json:6090`).
+    The lab never runs the whole directory, but `vision_sidecar/harness/forktest.sh` runs all its named files in one
+    pytest process (`:149`, `$pytest -q -rfE "$@"`), so order pollution there is possible. The polluting test is unknown, so lab exposure is
+    unproven. `test_rc261_lock_lease.py` is not vendored: **D** for that test. Trigger: a `forktest.sh` run that
+    includes `test_compiler_tree_templates.py` fails, or the re-vendor of that file.
 - **RC-438 (upstream Python, pre-existing, Low/candidate per site, prod record rows: remaining knowledge-compile write
   and error-surfacing gaps; found 2026-12-04 by the prod session's aftermath P1 enumeration, relayed; code read in
   prod):**
@@ -7213,14 +7220,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       goes stale.
     - `:2192` (relation search in `_struct_doc_storage_dedup_batch`), LOW: the alias rewrite reads at most 10,000
       relations per scope.
-    - `runner.py:555` (`_submit_batches`), LOW: a failed flush surfaces only at the final gather, after later flushes
+    - `runner.py:555` (the final `asyncio.gather` of `run_structure_compile_over_batches`, after `_submit_batches`), LOW: a failed flush surfaces only at the final gather, after later flushes
       and LLM spend. The task path purges the FAIL document; the canvas path has no rollback.
     - `_common.py:321` (`doc_storage_insert`), candidate: another insert that ignores its error list.
   - Production status: open (prod's next units).
   - Lab: **D**. Every structure site is reached only through structure compile or the flow compiler, the same two
     guarded paths as RC-435. The vendored callers are `chunk_post_processor.run_tree_templates` (`:961`, called only
-    from `run_document_structure_compile`) and `compiler.py:467/476`. `doc_storage_insert` has no non-test caller in
-    the vendor tree: its only caller is `doc_storage_upsert_one` (`_common.py:361`), which has none.
+    from `run_document_structure_compile`) and `compiler.py:467/476`, which run only inside a dataflow `Pipeline`
+    that no canonical mode starts (RC-435, flow path). `doc_storage_insert` has no non-test caller in the vendor
+    tree: its only caller is `doc_storage_upsert_one` (`_common.py:361`), which has none.
+  - Go twin: no defect. The Go merge returns its dedup, re-embed and relation-rewrite errors
+    (`structure/structure.go:238-249`), and the durable writer returns `InsertChunks` errors
+    (`knowledge_compile/writer.go:633-645`); see RC-435's Go twin.
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
