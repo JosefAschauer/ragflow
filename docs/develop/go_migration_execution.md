@@ -1,5 +1,30 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: P-PARSERS T3 enumeration (cloud egress for parse); nine operator questions open
+
+Record: `audits/p_parsers_20261202/t3_enum/ENUMERATION.md`, review `t3_enum/review_sol_r1.md` (sol APPROVE WITH
+CHANGES, R1 to R14 applied). Docs only: no compose, secret, config or runtime change, and no model call.
+- **One `fork_sidecar.chat_model` switch** drives the TOC, extras and image slots (API and ingestor), plus the
+  enrichment and abstain lanes. Image-only cloud needs a per-lane mode (Q3).
+- **Demand.**
+  - Image: 7,960 documents on `openrouter.ai`, two tenants.
+  - Chat: 19 documents, 14 of them on production VLLM, which the lab cannot reach.
+  - The enrichment lane is not counted yet (T3-18).
+- **Settled here:**
+  - T2 U10 closed the endpoint rule (T3-3, T3-4).
+  - The live conf was generated once by `golabinfra` from the `.tmpl` and has diverged since. S1: regenerate the
+    template.
+- **Open for the operator (section 6, each with a default):**
+  - Q1: split into T3a (image) and T3b (chat).
+  - Q2: the key source.
+  - Q3: a per-lane `image_model` mode.
+  - Q4: closing the D8 key gap.
+  - Q5: a paid smoke capped at 30 provider requests.
+  - Q6: the rate.
+  - Q7: keep the chat documents out of Phase 8 until T3b.
+  - Q8: T3b scope, with RC-396 carried.
+  - Q9: L28's per-run `chat-cloud-egress`, or a standing route.
+
 ## 2026-12-04: RC-408 lab port deployed (merge `a481822de`, binary `20682f60`); RC-408 DONE; RC-411..413 registered
 
 Record: `audits/p_parsers_20261202/rc408_lab/README.md` (design, implementation, three sol reviews).
