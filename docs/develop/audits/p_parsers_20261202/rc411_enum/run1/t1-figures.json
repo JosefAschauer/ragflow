@@ -1,0 +1,134 @@
+{
+ "Fixture": "/src/docs/develop/audits/p_parsers_20261202/oracle_t1/t1-figures.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "merge",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 9,
+   "BoxesWithGlyphs": 9,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 574,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 574,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 574,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 574,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 574,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 9,
+   "OCRBoxes": 0
+  },
+  {
+   "Page": 1,
+   "Route": "merge",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 9,
+   "BoxesWithGlyphs": 9,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 544,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 544,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 544,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 544,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 544,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 9,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": null,
+ "Errors": null
+}

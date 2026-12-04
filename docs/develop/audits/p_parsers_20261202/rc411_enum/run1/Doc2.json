@@ -1,0 +1,72 @@
+{
+ "Fixture": "/src/test/benchmark/test_docs/Doc2.pdf",
+ "Generated": false,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "merge",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 16,
+   "BoxesWithGlyphs": 16,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 1320,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 1320,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 1320,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 1320,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 1320,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 16,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": null,
+ "Errors": null
+}

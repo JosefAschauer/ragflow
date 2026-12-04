@@ -1,0 +1,221 @@
+{
+ "Fixture": "/build/tmp/rc411_census/census_hebrew.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "detect+recognize(or merge fallback)",
+   "ScanNoise": true,
+   "Garbled": true,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 19,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 44,
+    "PerCodePoint": {
+     "U+05B0": 1,
+     "U+05B4": 6,
+     "U+05B5": 1,
+     "U+05B8": 2,
+     "U+05BC": 8,
+     "U+05C1": 1
+    }
+   },
+   "S1": {
+    "Mn": 19,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 44,
+    "PerCodePoint": {
+     "U+05B0": 1,
+     "U+05B4": 6,
+     "U+05B5": 1,
+     "U+05B8": 2,
+     "U+05BC": 8,
+     "U+05C1": 1
+    }
+   },
+   "S2": {
+    "Mn": 19,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 44,
+    "PerCodePoint": {
+     "U+05B0": 1,
+     "U+05B4": 6,
+     "U+05B5": 1,
+     "U+05B8": 2,
+     "U+05BC": 8,
+     "U+05C1": 1
+    }
+   },
+   "S3": {
+    "Mn": 19,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 44,
+    "PerCodePoint": {
+     "U+05B0": 1,
+     "U+05B4": 6,
+     "U+05B5": 1,
+     "U+05B8": 2,
+     "U+05BC": 8,
+     "U+05C1": 1
+    }
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 23,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": [
+    {
+     "char": "ס",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 8.592,
+     "x": 66,
+     "y": 759.8898
+    },
+    {
+     "char": "ִ",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 74.592,
+     "y": 759.8898
+    },
+    {
+     "char": "פ",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 8.592,
+     "x": 74.592,
+     "y": 759.8898
+    },
+    {
+     "char": "ּ",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 83.184,
+     "y": 759.8898
+    },
+    {
+     "bottom": 82,
+     "char": "ס",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 66,
+     "x1": 74.5920000076294
+    },
+    {
+     "bottom": 82,
+     "char": "ִ",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 74.59200286865234,
+     "x1": 74.59200286865234
+    },
+    {
+     "bottom": 82,
+     "char": "פ",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 74.59200286865234,
+     "x1": 83.18400287628174
+    },
+    {
+     "bottom": 82,
+     "char": "ּ",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 83.18399810791016,
+     "x1": 83.18399810791016
+    },
+    {
+     "bottom": 82,
+     "char": "ִ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 74.59200286865234,
+     "x1": 74.59200286865234
+    },
+    {
+     "bottom": 82,
+     "char": "ּ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 83.18399810791016,
+     "x1": 83.18399810791016
+    },
+    {
+     "bottom": 82,
+     "char": "ּ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 88.78399658203125,
+     "x1": 88.78399658203125
+    },
+    {
+     "bottom": 82,
+     "char": "ִ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 109.96800231933594,
+     "x1": 109.96800231933594
+    }
+   ],
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 0,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 23,
+  "PerCodePoint": {}
+ },
+ "Errors": null
+}

@@ -1,0 +1,229 @@
+{
+ "Fixture": "/build/tmp/rc411_census/census_devanagari.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "detect+recognize(or merge fallback)",
+   "ScanNoise": true,
+   "Garbled": true,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S1": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S2": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S3": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 48,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1
+    }
+   },
+   "DedupeDropped": null,
+   "Geometry": [
+    {
+     "char": "क",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 11.8880005,
+     "x": 66,
+     "y": 759.8898
+    },
+    {
+     "char": "ि",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 5.4560003,
+     "x": 77.888,
+     "y": 759.8898
+    },
+    {
+     "char": "त",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 10.464001,
+     "x": 83.344,
+     "y": 759.8898
+    },
+    {
+     "char": "ा",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 5.4560003,
+     "x": 93.808,
+     "y": 759.8898
+    },
+    {
+     "bottom": 82,
+     "char": "क",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 66,
+     "x1": 77.88800048828125
+    },
+    {
+     "bottom": 82,
+     "char": "ि",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 77.88800048828125,
+     "x1": 83.34400081634521
+    },
+    {
+     "bottom": 82,
+     "char": "त",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 83.34400177001953,
+     "x1": 93.80800247192383
+    },
+    {
+     "bottom": 82,
+     "char": "ा",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 93.80799865722656,
+     "x1": 99.26399898529053
+    },
+    {
+     "bottom": 82,
+     "char": "ि",
+     "stage": "S3",
+     "top": 66,
+     "x0": 77.88800048828125,
+     "x1": 83.34400081634521
+    },
+    {
+     "bottom": 82,
+     "char": "ा",
+     "stage": "S3",
+     "top": 66,
+     "x0": 93.80799865722656,
+     "x1": 99.26399898529053
+    },
+    {
+     "bottom": 82,
+     "char": "ु",
+     "stage": "S3",
+     "top": 66,
+     "x0": 123.02400207519531,
+     "x1": 123.02400207519531
+    },
+    {
+     "bottom": 82,
+     "char": "्",
+     "stage": "S3",
+     "top": 66,
+     "x0": 134.76800537109375,
+     "x1": 134.76800537109375
+    }
+   ],
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 9,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 48,
+  "PerCodePoint": {
+   "U+093E": 3,
+   "U+093F": 5,
+   "U+0940": 1
+  }
+ },
+ "Errors": null
+}

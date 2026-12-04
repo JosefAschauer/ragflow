@@ -1,0 +1,19 @@
+30:=== RUN   TestRC411Probe
+31:    rc411_probe_test.go:261: RC411 rc408_wraps2.json pages=1 marks=70 diffs=0 errors=0
+32:    rc411_probe_test.go:261: RC411 rc408_wraps.json pages=1 marks=17 diffs=0 errors=0
+33:    rc411_probe_test.go:261: RC411 t1-figures.json pages=2 marks=0 diffs=0 errors=0
+34:    rc411_probe_test.go:261: RC411 Doc1.json pages=1 marks=0 diffs=0 errors=0
+35:    rc411_probe_test.go:261: RC411 Doc2.json pages=1 marks=0 diffs=0 errors=0
+36:    rc411_probe_test.go:261: RC411 Doc3.json pages=1 marks=0 diffs=0 errors=0
+37:    rc411_probe_test.go:261: RC411 thirty-pages.json pages=30 marks=0 diffs=0 errors=0
+38:    rc411_probe_test.go:261: RC411 paddleocr_pages.json pages=3 marks=0 diffs=0 errors=0
+39:    rc411_probe_test.go:261: RC411 stux_p138-161.json pages=24 marks=0 diffs=0 errors=0
+40:    rc411_probe_test.go:261: RC411 census_devanagari.json pages=1 marks=0 diffs=0 errors=0
+41:    rc411_probe_test.go:261: RC411 census_arabic.json pages=1 marks=0 diffs=0 errors=0
+42:    rc411_probe_test.go:261: RC411 census_hebrew.json pages=1 marks=0 diffs=0 errors=0
+43:    rc411_probe_test.go:261: RC411 census_latin_decomposed.json pages=1 marks=9 diffs=0 errors=0
+44:    rc411_probe_test.go:261: RC411 census_vietnamese.json pages=1 marks=0 diffs=0 errors=0
+45:--- PASS: TestRC411Probe (351.41s)
+47:ok  	ragflow/internal/deepdoc/parser/pdf	351.451s
+156:FAIL	ragflow/internal/deepdoc/native	0.518s
+157:ok  	ragflow/internal/deepdoc/native/croptest	0.002s

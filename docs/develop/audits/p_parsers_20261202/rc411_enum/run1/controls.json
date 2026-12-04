@@ -1,0 +1,15 @@
+{
+ "negative_gap": [
+  2,
+  "lazydog",
+  "lazy dog",
+  "whitespace"
+ ],
+ "rc343_indented": [
+  2,
+  "re- covery",
+  "re- covery",
+  "same"
+ ],
+ "single_line": 1
+}

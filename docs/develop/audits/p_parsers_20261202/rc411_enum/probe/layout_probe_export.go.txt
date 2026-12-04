@@ -1,0 +1,5 @@
+package layout
+
+// ProbeWrapSeparator exposes wrapSeparator to the RC-411 probe. Overlaid into
+// the builder container only; never part of the repository tree.
+func ProbeWrapSeparator(left, right string) string { return wrapSeparator(left, right) }

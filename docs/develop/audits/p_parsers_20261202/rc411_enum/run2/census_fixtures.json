@@ -1,0 +1,93 @@
+{
+ "shaped": false,
+ "scripts": {
+  "devanagari": {
+   "text_marks": {
+    "U+093F": 5,
+    "U+093E": 3,
+    "U+0941": 5,
+    "U+094D": 5,
+    "U+0940": 1,
+    "U+0942": 1
+   },
+   "face": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+   "pdf": "/out/census_devanagari.pdf",
+   "pdfplumber_marks": {
+    "U+093F": 5,
+    "U+093E": 3,
+    "U+0941": 5,
+    "U+094D": 5,
+    "U+0940": 1,
+    "U+0942": 1
+   }
+  },
+  "arabic": {
+   "text_marks": {
+    "U+064E": 16,
+    "U+064F": 2,
+    "U+0652": 3,
+    "U+0650": 4
+   },
+   "face": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+   "pdf": "/out/census_arabic.pdf",
+   "pdfplumber_marks": {
+    "U+064E": 16,
+    "U+064F": 2,
+    "U+0652": 3,
+    "U+0650": 4
+   }
+  },
+  "hebrew": {
+   "text_marks": {
+    "U+05B4": 6,
+    "U+05BC": 8,
+    "U+05B5": 1,
+    "U+05B0": 1,
+    "U+05B8": 2,
+    "U+05C1": 1
+   },
+   "face": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+   "pdf": "/out/census_hebrew.pdf",
+   "pdfplumber_marks": {
+    "U+05B4": 6,
+    "U+05BC": 8,
+    "U+05B5": 1,
+    "U+05B0": 1,
+    "U+05B8": 2,
+    "U+05C1": 1
+   }
+  },
+  "latin_decomposed": {
+   "text_marks": {
+    "U+0301": 7,
+    "U+0300": 2
+   },
+   "face": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+   "pdf": "/out/census_latin_decomposed.pdf",
+   "pdfplumber_marks": {
+    "U+0301": 7,
+    "U+0300": 2
+   }
+  },
+  "vietnamese": {
+   "text_marks": {
+    "U+0323": 4,
+    "U+0302": 5,
+    "U+031B": 3,
+    "U+0300": 1,
+    "U+0301": 4,
+    "U+0306": 2
+   },
+   "face": "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+   "pdf": "/out/census_vietnamese.pdf",
+   "pdfplumber_marks": {
+    "U+0323": 4,
+    "U+0302": 5,
+    "U+031B": 3,
+    "U+0300": 1,
+    "U+0301": 4,
+    "U+0306": 2
+   }
+  }
+ }
+}

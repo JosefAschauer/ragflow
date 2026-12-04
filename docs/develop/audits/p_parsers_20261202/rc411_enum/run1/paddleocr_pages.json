@@ -1,0 +1,196 @@
+{
+ "Fixture": "/src/internal/parser/parser/testdata/paddleocr_pages.pdf",
+ "Generated": false,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "none-\u003eCharsToBoxes",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": true,
+   "WinZoom": 9,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  },
+  {
+   "Page": 1,
+   "Route": "none-\u003eCharsToBoxes",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": true,
+   "WinZoom": 9,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  },
+  {
+   "Page": 2,
+   "Route": "none-\u003eCharsToBoxes",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": true,
+   "WinZoom": 9,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 0,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": null,
+ "Errors": null
+}

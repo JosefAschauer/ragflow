@@ -1,0 +1,213 @@
+{
+ "Fixture": "/build/tmp/rc411_census/census_arabic.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "detect+recognize(or merge fallback)",
+   "ScanNoise": true,
+   "Garbled": true,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 0,
+   "BoxesWithGlyphs": 0,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 25,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 65,
+    "PerCodePoint": {
+     "U+064E": 16,
+     "U+064F": 2,
+     "U+0650": 4,
+     "U+0652": 3
+    }
+   },
+   "S1": {
+    "Mn": 25,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 65,
+    "PerCodePoint": {
+     "U+064E": 16,
+     "U+064F": 2,
+     "U+0650": 4,
+     "U+0652": 3
+    }
+   },
+   "S2": {
+    "Mn": 25,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 65,
+    "PerCodePoint": {
+     "U+064E": 16,
+     "U+064F": 2,
+     "U+0650": 4,
+     "U+0652": 3
+    }
+   },
+   "S3": {
+    "Mn": 25,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 65,
+    "PerCodePoint": {
+     "U+064E": 16,
+     "U+064F": 2,
+     "U+0650": 4,
+     "U+0652": 3
+    }
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 40,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": [
+    {
+     "char": "ك",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 8.976001,
+     "x": 66,
+     "y": 759.8898
+    },
+    {
+     "char": "َ",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 74.976,
+     "y": 759.8898
+    },
+    {
+     "char": "ت",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 13.152,
+     "x": 74.976,
+     "y": 759.8898
+    },
+    {
+     "char": "َ",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 88.128006,
+     "y": 759.8898
+    },
+    {
+     "bottom": 82,
+     "char": "ك",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 66,
+     "x1": 74.97600078582764
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 74.97599792480469,
+     "x1": 74.97599792480469
+    },
+    {
+     "bottom": 82,
+     "char": "ت",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 74.97599792480469,
+     "x1": 88.12799835205078
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 88.12800598144531,
+     "x1": 88.12800598144531
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 74.97599792480469,
+     "x1": 74.97599792480469
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 88.12800598144531,
+     "x1": 88.12800598144531
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 100.96000671386719,
+     "x1": 100.96000671386719
+    },
+    {
+     "bottom": 82,
+     "char": "َ",
+     "stage": "S3",
+     "top": 66,
+     "x0": 123.29600524902344,
+     "x1": 123.29600524902344
+    }
+   ],
+   "NativeBoxes": 0,
+   "OCRBoxes": 0
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 0,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 40,
+  "PerCodePoint": {}
+ },
+ "Errors": null
+}

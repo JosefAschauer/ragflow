@@ -1,0 +1,499 @@
+//go:build cgo && integration
+
+// RC-411 / RC-418 enumeration probe (docs/develop/audits/p_parsers_20261202/rc411_enum/DESIGN.md).
+// Overlaid read-only into the builder; writes one JSON per fixture to $RC411_OUT. No assertions except controls.
+package pdf
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"unicode"
+
+	lyt "ragflow/internal/deepdoc/parser/pdf/layout"
+	oxa "ragflow/internal/deepdoc/parser/pdf/pdfoxide"
+	"ragflow/internal/deepdoc/parser/pdf/pdfsync"
+	pdf "ragflow/internal/deepdoc/parser/pdf/type"
+	"ragflow/internal/deepdoc/parser/pdf/util"
+)
+
+func rc411Cat(r rune) string {
+	switch {
+	case unicode.Is(unicode.Mn, r):
+		return "Mn"
+	case unicode.Is(unicode.Mc, r):
+		return "Mc"
+	case unicode.Is(unicode.Me, r):
+		return "Me"
+	}
+	return ""
+}
+
+func rc411ThaiMark(r rune) bool {
+	return r == 0x0E31 || (r >= 0x0E34 && r <= 0x0E3A) || (r >= 0x0E47 && r <= 0x0E4E)
+}
+
+type rc411Counts struct {
+	Mn, Mc, Me, ThaiMarks, ThaiBase, Runes int
+	PerCodePoint                          map[string]int
+}
+
+func rc411Count(texts []string) rc411Counts {
+	c := rc411Counts{PerCodePoint: map[string]int{}}
+	for _, t := range texts {
+		for _, r := range t {
+			c.Runes++
+			switch rc411Cat(r) {
+			case "Mn":
+				c.Mn++
+			case "Mc":
+				c.Mc++
+			case "Me":
+				c.Me++
+			}
+			if rc411Cat(r) != "" {
+				c.PerCodePoint[fmt.Sprintf("U+%04X", r)]++
+			}
+			if rc411ThaiMark(r) {
+				c.ThaiMarks++
+			}
+			if r >= 0x0E01 && r <= 0x0E2E {
+				c.ThaiBase++
+			}
+		}
+	}
+	return c
+}
+
+func rc411IsMark(s string) bool {
+	for _, r := range s {
+		if rc411Cat(r) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func rc411Key(c pdf.TextChar) string {
+	return fmt.Sprintf("%s|%.4f|%.4f|%.4f", c.Text, c.X0, c.Top, c.X1)
+}
+
+// rc411Lines ports the sidecar _char_lines band criterion, upright only (TextChar has no orientation).
+func rc411Lines(chars []pdf.TextChar) [][]pdf.TextChar {
+	g := slices.Clone(chars)
+	across := func(c pdf.TextChar) float64 { return (c.Top + c.Bottom) / 2 }
+	sort.SliceStable(g, func(i, j int) bool {
+		if across(g[i]) != across(g[j]) {
+			return across(g[i]) < across(g[j])
+		}
+		return g[i].X0 < g[j].X0
+	})
+	var lines [][]pdf.TextChar
+	var seed *pdf.TextChar
+	for i := range g {
+		c := g[i]
+		if seed != nil && ((seed.Top <= across(c) && across(c) <= seed.Bottom) || (c.Top <= across(*seed) && across(*seed) <= c.Bottom)) {
+			lines[len(lines)-1] = append(lines[len(lines)-1], c)
+			continue
+		}
+		seed = &g[i]
+		lines = append(lines, []pdf.TextChar{c})
+	}
+	for _, l := range lines {
+		sort.SliceStable(l, func(i, j int) bool { return l[i].X0 < l[j].X0 })
+	}
+	return lines
+}
+
+type rc411BoxDiff struct {
+	Page, Box, Lines int
+	GoText, Split    string
+	Kind             string // same | whitespace | content
+}
+
+func rc411CompareBox(chars []pdf.TextChar) (lines int, goText, split, kind string) {
+	sorted := slices.Clone(chars)
+	sortCharsYFirstly(sorted, util.MedianCharHeight(sorted))
+	goText = lyt.LineToTextBox(sorted).Text
+	ls := rc411Lines(chars)
+	lines = len(ls)
+	trim := func(s string) string { return strings.TrimFunc(s, lyt.IsTextLayerSpace) }
+	for i, l := range ls {
+		t := trim(lyt.LineToTextBox(l).Text)
+		if i == 0 {
+			split = t
+			continue
+		}
+		if t == "" {
+			continue
+		}
+		split = split + lyt.ProbeWrapSeparator(split, t) + t
+	}
+	strip := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) || lyt.IsTextLayerSpace(r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	switch {
+	case trim(goText) == split:
+		kind = "same"
+	case strip(goText) == strip(split):
+		kind = "whitespace"
+	default:
+		kind = "content"
+	}
+	return
+}
+
+type rc411Mark struct {
+	Page                     int
+	Rune, Cat                string
+	X0, X1, Top, Bottom      float64
+	BestBox                  int
+	BestOverlap, HeightRatio float64
+	Outcome                  string
+}
+
+type rc411Page struct {
+	Page                         int
+	Route                        string
+	ScanNoise, Garbled, Retry    bool
+	WinZoom                      float64
+	DetectBoxes, BoxesWithGlyphs int
+	MultiLine                    int
+	DiffWhitespace, DiffContent  int
+	S0, S1, S2, S3, S5           rc411Counts
+	DedupeDropped                []string
+	Geometry                     []map[string]any
+	NativeBoxes, OCRBoxes        int
+}
+
+type rc411Result struct {
+	Fixture   string
+	Generated bool
+	Pages     []rc411Page
+	Marks     []rc411Mark
+	Diffs     []rc411BoxDiff
+	S6        *rc411Counts
+	Errors    []string
+}
+
+func TestRC411Probe(t *testing.T) {
+	out := os.Getenv("RC411_OUT")
+	if out == "" {
+		t.Fatal("RC411_OUT required")
+	}
+
+	// Controls (design M2): the RC-343 indented box is one multi-line candidate; a negative-gap Latin wrap
+	// differs; a single-line box is not a candidate.
+	glyph := func(s string, x0, top float64) []pdf.TextChar {
+		var o []pdf.TextChar
+		for _, r := range s {
+			o = append(o, pdf.TextChar{X0: x0, X1: x0 + 5, Top: top, Bottom: top + 10, Text: string(r)})
+			x0 += 5
+		}
+		return o
+	}
+	ctl := map[string]any{}
+	if n, g, s, k := rc411CompareBox(slices.Concat(glyph("covery", 40, 12), glyph("re-", 10, 0))); n != 2 {
+		t.Fatalf("control rc343: lines=%d go=%q split=%q kind=%s", n, g, s, k)
+	} else {
+		ctl["rc343_indented"] = []any{n, g, s, k}
+	}
+	if n, g, s, k := rc411CompareBox(slices.Concat(glyph("lazy", 40, 0), glyph("dog", 10, 12))); n != 2 || k == "same" {
+		t.Fatalf("control negative-gap: lines=%d go=%q split=%q kind=%s", n, g, s, k)
+	} else {
+		ctl["negative_gap"] = []any{n, g, s, k}
+	}
+	if n, _, _, _ := rc411CompareBox(glyph("single", 10, 0)); n != 1 {
+		t.Fatalf("control single line: lines=%d", n)
+	} else {
+		ctl["single_line"] = n
+	}
+	b, _ := json.MarshalIndent(ctl, "", " ")
+	if err := os.WriteFile(filepath.Join(out, "controls.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a := mustConnectInProcessAnalyzer(t)
+	audits := "/src/docs/develop/audits"
+	fixtures := []struct {
+		path      string
+		generated bool
+		parse     bool
+	}{
+		{audits + "/p_parsers_20261202/rc408_lab/runtime2/rc408_wraps2.pdf", true, true},
+		{audits + "/p_parsers_20261202/rc408_lab/runtime/rc408_wraps.pdf", true, false},
+		{audits + "/p_parsers_20261202/oracle_t1/t1-figures.pdf", true, false},
+		{"/src/test/benchmark/test_docs/Doc1.pdf", false, false},
+		{"/src/test/benchmark/test_docs/Doc2.pdf", false, false},
+		{"/src/test/benchmark/test_docs/Doc3.pdf", false, false},
+		{"/src/internal/ingestion/forkrun/testdata/thirty-pages.pdf", false, false},
+		{"/src/internal/parser/parser/testdata/paddleocr_pages.pdf", false, false},
+		{audits + "/vision_critical_path_20261018/artifact_enrichment/p3_a2/stux_p138-161.pdf", false, false},
+	}
+	if extra := os.Getenv("RC411_EXTRA"); extra != "" {
+		for _, p := range strings.Split(extra, ":") {
+			fixtures = append(fixtures, struct {
+				path      string
+				generated bool
+				parse     bool
+			}{p, true, true})
+		}
+	}
+	for _, fx := range fixtures {
+		res := rc411Fixture(t, a, fx.path, fx.generated, fx.parse)
+		b, _ := json.MarshalIndent(res, "", " ")
+		name := strings.TrimSuffix(filepath.Base(fx.path), ".pdf") + ".json"
+		if err := os.WriteFile(filepath.Join(out, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("RC411 %s pages=%d marks=%d diffs=%d errors=%d", name, len(res.Pages), len(res.Marks), len(res.Diffs), len(res.Errors))
+	}
+}
+
+func rc411Fixture(t *testing.T, a pdf.DocAnalyzer, path string, generated, parse bool) rc411Result {
+	res := rc411Result{Fixture: path, Generated: generated}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		res.Errors = append(res.Errors, err.Error())
+		return res
+	}
+	doc, err := oxa.OpenBytes(data)
+	if err != nil {
+		res.Errors = append(res.Errors, err.Error())
+		return res
+	}
+	defer doc.Close()
+	eng, err := NewEngine(data)
+	if err != nil {
+		res.Errors = append(res.Errors, err.Error())
+		return res
+	}
+	defer eng.Close()
+	p := NewParser(pdf.DefaultParserConfig())
+	tb := NewTableBuilderFor(a)
+	ctx := context.Background()
+	n, _ := doc.PageCount()
+	for pg := 0; pg < n; pg++ {
+		pr := rc411Page{Page: pg}
+		// S0 raw binding chars.
+		var raw []string
+		var geo []map[string]any
+		pdfsync.With(func() {
+			rc, e := doc.Inner.ExtractChars(pg)
+			if e != nil {
+				err = e
+				return
+			}
+			for i, c := range rc {
+				raw = append(raw, string(c.Char))
+				if len(geo) < 4 && rc411Cat(c.Char) != "" && i > 0 {
+					for _, k := range []int{i - 1, i} {
+						geo = append(geo, map[string]any{"stage": "S0", "char": string(rc[k].Char), "x": rc[k].X, "width": rc[k].Width,
+							"y": rc[k].Y, "height": rc[k].Height, "font": rc[k].FontName, "size": rc[k].FontSize})
+					}
+				}
+			}
+		})
+		pr.S0 = rc411Count(raw)
+		s1, _ := doc.GetPageChars(pg)
+		var s1t []string
+		for i, c := range s1 {
+			s1t = append(s1t, c.Text)
+			if len(geo) < 8 && rc411IsMark(c.Text) && i > 0 {
+				for _, k := range []int{i - 1, i} {
+					geo = append(geo, map[string]any{"stage": "S1", "char": s1[k].Text, "x0": s1[k].X0, "x1": s1[k].X1,
+						"top": s1[k].Top, "bottom": s1[k].Bottom, "font": s1[k].Fontname, "size": s1[k].Size})
+				}
+			}
+		}
+		pr.S1 = rc411Count(s1t)
+		s2, _ := doc.GetDedupePageChars(pg, 0.5)
+		var s2t []string
+		kept := map[string]int{}
+		for _, c := range s2 {
+			s2t = append(s2t, c.Text)
+			kept[fmt.Sprintf("%s|%.4f|%.4f", c.Text, c.X0, c.Top)]++
+		}
+		for _, c := range s1 {
+			k := fmt.Sprintf("%s|%.4f|%.4f", c.Text, c.X0, c.Top)
+			if kept[k] > 0 {
+				kept[k]--
+				continue
+			}
+			pr.DedupeDropped = append(pr.DedupeDropped, fmt.Sprintf("%q cat=%s", c.Text, rc411Cat([]rune(c.Text + " ")[0])))
+		}
+		pr.S2 = rc411Count(s2t)
+		chars, err := eng.ExtractChars(pg)
+		if err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("page %d ExtractChars: %v", pg, err))
+		}
+		var s3t []string
+		for _, c := range chars {
+			s3t = append(s3t, c.Text)
+			if len(geo) < 12 && rc411IsMark(c.Text) {
+				geo = append(geo, map[string]any{"stage": "S3", "char": c.Text, "x0": c.X0, "x1": c.X1, "top": c.Top, "bottom": c.Bottom})
+			}
+		}
+		pr.S3 = rc411Count(s3t)
+		pr.Geometry = geo
+
+		// Route, as processPage decides it, with the zoom retry.
+		pr.ScanNoise = util.IsScanNoise(util.FullTextFromChars(map[int][]pdf.TextChar{pg: chars}))
+		pr.Garbled = len(chars) > 0 && util.IsGarbledPage(chars)
+		hasClean := len(chars) > 0 && !pr.ScanNoise && !pr.Garbled
+		img, rerr := p.renderPageToImage(ctx, eng, pg)
+		zoom := pdf.DlaScale
+		var boxes []pdf.TextBox
+		var used bool
+		if img != nil && rerr == nil {
+			var annotated []pdf.TextBox
+			boxes, _, used = p.processPageBoxes(ctx, img, chars, pg, rerr, pr.ScanNoise, a, zoom)
+			annotated, _, _ = p.enrichOnePageWithDeepDoc(ctx, img, boxes, pg, rerr, a, tb, zoom)
+			if len(annotated) == 0 && p.Config.Zoom >= 1.0 {
+				rz := math.Min(p.Config.Zoom*pdf.DlaScale, 9.0)
+				if ri, re := p.renderAtDPI(ctx, eng, pg, rz*72); re == nil && ri != nil {
+					pr.Retry = true
+					img, zoom = ri, rz
+					boxes, _, used = p.processPageBoxes(ctx, img, chars, pg, nil, pr.ScanNoise, a, zoom)
+				}
+			}
+		} else {
+			res.Errors = append(res.Errors, fmt.Sprintf("page %d render: %v", pg, rerr))
+		}
+		pr.WinZoom = zoom
+		switch {
+		case img == nil || rerr != nil:
+			pr.Route = "no-render"
+		case hasClean && used:
+			pr.Route = "merge"
+		case hasClean:
+			pr.Route = "merge-nil->CharsToBoxes"
+		case used:
+			pr.Route = "detect+recognize(or merge fallback)"
+		default:
+			pr.Route = "none->CharsToBoxes"
+		}
+		var s5t []string
+		for _, b := range boxes {
+			s5t = append(s5t, b.Text)
+		}
+		pr.S5 = rc411Count(s5t)
+
+		// S4 trace and M2, on the winning attempt of a merge page.
+		if pr.Route == "merge" {
+			dboxes, _, derr := p.detectBoxes(ctx, img, a, pg, zoom)
+			if derr != nil {
+				res.Errors = append(res.Errors, fmt.Sprintf("page %d detect: %v", pg, derr))
+			}
+			pr.DetectBoxes = len(dboxes)
+			boxChars := matchCharsToBoxes(dboxes, chars)
+			uncovered := charsOutsideDetectBoxes(chars, dboxes)
+			assigned := map[string]bool{}
+			for _, bc := range boxChars {
+				for _, c := range bc {
+					assigned[rc411Key(c)] = true
+				}
+			}
+			unc := map[string]bool{}
+			for _, c := range uncovered {
+				unc[rc411Key(c)] = true
+			}
+			for _, c := range chars {
+				r := []rune(c.Text + " ")[0]
+				if rc411Cat(r) == "" {
+					continue
+				}
+				m := rc411Mark{Page: pg, Rune: fmt.Sprintf("U+%04X", r), Cat: rc411Cat(r), X0: c.X0, X1: c.X1, Top: c.Top, Bottom: c.Bottom, BestBox: -1}
+				best := 1e-6
+				bestArea := 0.0
+				for i := range dboxes {
+					ov := charBoxOverlapRatio(c, dboxes[i].x0, dboxes[i].x1, dboxes[i].y0, dboxes[i].y1)
+					if ov < best {
+						continue
+					}
+					area := (dboxes[i].x1 - dboxes[i].x0) * (dboxes[i].y1 - dboxes[i].y0)
+					if ov > best || area > bestArea {
+						best, bestArea, m.BestBox = ov, area, i
+					}
+				}
+				if m.BestBox >= 0 {
+					m.BestOverlap = best
+					ch := c.Bottom - c.Top
+					if ch <= 0 {
+						ch = 1
+					}
+					bh := dboxes[m.BestBox].y1 - dboxes[m.BestBox].y0
+					m.HeightRatio = math.Abs(ch-bh) / math.Max(ch, bh)
+				}
+				switch {
+				case assigned[rc411Key(c)]:
+					m.Outcome = "assigned"
+				case unc[rc411Key(c)]:
+					m.Outcome = "uncovered-emitted"
+				case m.BestBox < 0:
+					m.Outcome = "neither:no-box-overlap"
+				default:
+					m.Outcome = "neither:height-or-deferred"
+				}
+				res.Marks = append(res.Marks, m)
+			}
+			// M2 and the native/OCR flag (output matched by geometry).
+			for i, bc := range boxChars {
+				if len(bc) == 0 {
+					continue
+				}
+				pr.BoxesWithGlyphs++
+				lines, g, s, k := rc411CompareBox(bc)
+				for _, ob := range boxes {
+					if math.Abs(ob.X0-dboxes[i].box.X0) < 1e-6 && math.Abs(ob.Top-dboxes[i].box.Top) < 1e-6 {
+						if ob.Text == g {
+							pr.NativeBoxes++
+						} else {
+							pr.OCRBoxes++
+						}
+						break
+					}
+				}
+				if lines > 1 {
+					pr.MultiLine++
+					switch k {
+					case "whitespace":
+						pr.DiffWhitespace++
+					case "content":
+						pr.DiffContent++
+					}
+					if k != "same" && len(res.Diffs) < 40 {
+						res.Diffs = append(res.Diffs, rc411BoxDiff{Page: pg, Box: i, Lines: lines, GoText: g, Split: s, Kind: k})
+					}
+				}
+			}
+		}
+		res.Pages = append(res.Pages, pr)
+	}
+	if parse {
+		pr, perr := NewParser(pdf.DefaultParserConfig()).Parse(ctx, data, a)
+		if perr != nil {
+			res.Errors = append(res.Errors, "Parse: "+perr.Error())
+		} else {
+			var tx []string
+			for _, s := range pr.Sections {
+				tx = append(tx, s.Text)
+			}
+			c := rc411Count(tx)
+			res.S6 = &c
+		}
+	}
+	return res
+}
