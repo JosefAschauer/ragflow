@@ -53,17 +53,17 @@ T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
 relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
-RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
-tally below includes that move). RC-103
+RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
+on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B on 2026-12-04; the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
 | State | Count |
 |---|---|
-| DONE in the lab | 169 |
+| DONE in the lab | 170 |
 | A | 0 |
 | B | 9 |
-| C | 124 |
+| C | 123 |
 | D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -75,8 +75,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   the entry).
 - **B:**
   - P-SYNC: RC-68.
-  - P-PARSERS: RC-383 (registered after the pass, not in the tally); RC-344 (moved C → B on 2026-12-03: the lab
-    sidecar's own `_chars_text` is reached in canonical mode and a re-vendor does not fix it; see the entry).
+  - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
+    and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
+    2026-12-04: the fork's wrap-separator rule, `e167b23bc`, goes to Go `mergeTwoBoxes` and the sidecar line join).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -5821,6 +5822,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         file at `:235`), with the 23 Go cells and the D1 decision cells as sidecar pins. The CJK-only line join at
         `:875` is a separate writer; assess it with RC-408.
       - Class B, carried by P-PARSERS. Trigger corrected: a lab edit of `_chars_text`, not the next re-vendor.
+      - **Lab sidecar twin FIXED and DEPLOYED 2026-12-04** (merge `dc630a3e3` of `p-parsers/rc344`: `3e7cae753`,
+        `2ae8daf04`, `9f78e6a4a`; api, ingestor and admin recreated 09:43Z; record
+        `audits/p_parsers_20261202/rc344_deploy/README.md`):
+        - The vendored `_chars_text` gap test calls `_has_unspaced_script` (the fork's `a05090c0f` body) on both glyphs.
+          The manifest lab change for `deepdoc/parser/pdf_parser.py` names RC-344.
+        - Pins `vision_sidecar/test_rc344_gap_guard.py`: the 23 Go cells, the fork's multi-char cells, 8 D1 decision
+          cells (with `A`+`，` → `A ，`, sol r1 F2) and a dropped-space `suppress` cell (`ก，|␠|A` → `ก，A`, sol r1 F3:
+          since RC-344 the RC-329 pins no longer reach that branch). Go `TestLineToTextBoxGapGuardByScript` gains the same
+          8 decision cells (31). 13 mutants killed (sidecar M1-M8, Go G1-G5).
+        - Review: one sol pass, APPROVE WITH CHANGES; F1 (this bullet), F2 and F3 fixed.
+        - The fork pins `A`+`，` too since ragflow_p1 `1d9c712e9` (test-only).
+        - The line join (`:888` now) is unchanged: RC-408.
   - **RC-345:** `cleanIntraWordHyphens` returns early unless the text holds U+FFFD, U+00AD or `-`, so a line-break
     hyphen written only as U+2010/U+2011/U+2043 is never rejoined (pinned as today in `dehyphen_inbox_test.go`).
 - **RC-346 (fork, pre-existing, candidate: `knowledgebase.parser_config` lost update, RC-267 D-D prerequisite; number
@@ -6474,14 +6487,32 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       boundary rune is unspaced; (b) as (a), but Hangul keeps the space; (c) no space only when both sides are
       unspaced. Prod relays the decided rule; Go `mergeTwoBoxes` and the sidecar line join then take the same one.
     - Table and figure boxes joined by the same path: registered apart as RC-409.
+  - **Fork FIXED in source 2026-12-04 (relayed), not live:** ragflow_p1 `e167b23bc`, invariant 297; the executor
+    restart awaits the operator's OK. Record `prodbug_round4_20261025/rc408_design_plan_20261204.md` (cells 1-26 with
+    10d, two sol reviews).
+    - Rule, D1 = (b): at a wrap, `sep = ""` when `_keeps_text_layer_space(left)` is False, or when `right` is non-empty
+      and `right[0]` matches `_UNSPACED_SCRIPT_CHAR` (Line_Break ID/SA/CJ); otherwise `" "`. `left` is the upper line
+      after rstrip, `right` the lower line after lstrip. The left side reuses invariant 286 (skips marks, Cf and wide
+      punctuation to the last base character); the right side judges its first character only, with no skip. Only the
+      boundary characters are judged.
+    - Hangul syllables and conjoining jamo keep the wrap space (unchanged; RC-351 owns it); compatibility jamo are LB
+      ID and get none. Known gaps shared with 286: `ゝ`, `々`, U+309B are outside the class.
+    - Decision cells for the lab to mirror: `区|English` → `区English`; `text|然后` → `text然后`; `，|第` → `，第`;
+      `区，|English` → `区，English`; `English，|more` → `English， more`; `，|A` → `， A`; `text|（中` → `text （中`;
+      `A|１` → `A１`; `가|A` → `가 A`; `가|中` → `가中`.
+  - Lab: moved C → B on 2026-12-04 (P-PARSERS carries it, as it did RC-344: the sidecar join is reached on the same
+    canonical-mode path, `__ocr` → `_chars_text`). To port: the same rule in Go `mergeTwoBoxes` (only the separator write; `Dehyphenate`,
+    the figure-pair rejection and the column grouping stay) and in the sidecar `_chars_text` line join (`:888`), which
+    today differs three ways: a CJK-only class (SA gets a space), both sides required (Han|Latin gets a space), and
+    Hangul dropped. The Hangul wrap space follows the fork's rule (kept).
   - Lab Go twin (read 2026-12-03): `NaiveVerticalMerge` → `mergeColumnBoxes` → `mergeTwoBoxes` joins with `" "` too
     (`internal/deepdoc/parser/pdf/layout/layout.go:701`). It is used on the Go-native DeepDOC path.
   - Also noted by prod, out of scope: `_text_merge` (`:1071`) joins with no separator;
     `table_structure_recognizer.py:373` and `:413` use `" ".join`; `_concat_downward`'s separator code (`:1273`) is
     dead, because the function returns at `:1183` (line numbers corrected by prod 2026-12-04).
   - Production status: open, candidate. No prod reach today (0 SA-script chunks).
-  - Lab: class C, with no census use. Trigger: the RC-344 fork fix's re-vendor, which brings the fork's decision on
-    this path, or a Thai, Lao, Khmer or Myanmar PDF is ingested. Fix both sides alike. Trigger: the prod test suite is next run as one collection.
+  - Lab: class C until 2026-12-04, then B (below). The trailing sentence "Trigger: the prod test suite is next run as
+    one collection." stood here and belongs to no part of this entry (an editing slip; its origin was not traced).
 - **RC-409 (fork, pre-existing, Low, candidate: table and figure boxes are joined into the text by the line join in laws
   and the flow path; found 2026-12-04 by the prod RC-408 enumeration, cell 12, relayed; code read only, not
   reproduced):**

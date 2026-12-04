@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: P-PARSERS T2 oracle done (O1-O4b equal with the fork); RC-344 lab sidecar twin deployed (merge `dc630a3e3`)
+
+- **Module loop** on the deployed checkout, before any change: 44/45 modules OK, 1,673 tests; `test_q1e_window` is
+  the known docker exception.
+- **T2 oracle (U8)**, record `audits/p_parsers_20261202/oracle_t2/README.md`:
+  - Fixture fit after probe 5 (one unpunctuated block per page; `93a836bac`).
+  - O1, O2 and O4 EQUAL; O3 and O4b EQUAL except a doc-meta list order that the fork does not reproduce either
+    (fork-vs-fork control; RC-410). Every compare exits 0 with one named exclusion.
+  - Five script bites bite (an O4b substitute included). Two code-edit bites were not run (O2 verdict, O4b adapter).
+  - O4b departs from design 10.4: the fork refuses the `**ERROR**` answer, so neither side stores an `error` key.
+  - Throwaway datasets and models cleaned up. Left: the oracle user `t1-oracle@lab.invalid`, which needs the admin
+    login.
+- **RC-344 lab sidecar twin**, record `audits/p_parsers_20261202/rc344_deploy/README.md`:
+  - The vendored `_chars_text` gap guard is `_has_unspaced_script`; D1 pins on both sides; 13 mutants killed.
+  - One sol pass, APPROVE WITH CHANGES, all three findings applied.
+  - Deployed 09:42-09:43Z: merge, then api, ingestor and admin recreated (manifest change; binary unchanged). Smoke 3/3
+    http 200 with 30 chunks; 0 log hits.
+  - Register: RC-344 DONE.
+- **Register:**
+  - RC-408 has prod's facts and the fork rule (`e167b23bc`, invariant 297) and moved C → B: the lab ports that rule to
+    Go `mergeTwoBoxes` and the sidecar line join.
+  - New: RC-409 (C, table and figure boxes in the line join) and RC-410 (C, `docs` in upload completion order).
+
 ## 2026-12-03: P-PARSERS T2 deployed to the lab (binary `2da35f01`, merge `ae6482b4a`); oracle pending on its fixture
 
 Record: `audits/p_parsers_20261202/deploy_t2/README.md`.
