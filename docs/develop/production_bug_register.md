@@ -65,7 +65,8 @@ session from its RC-410 U6 enumeration), RC-424 (C, 2026-12-04, RC-411 enumerati
 RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427 (D, 2026-12-04, relayed by the
 prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration), RC-429 and RC-430 (both C,
 provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1), RC-431 (C) and RC-432
-(C, provisional) (2026-12-04, RC-429/430 reach review).
+(C, provisional) (2026-12-04, RC-429/430 reach review), RC-433 (C) and RC-434 (D) (2026-12-04, relayed by the prod
+session from its aftermath P1 fix).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7104,6 +7105,44 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The recheck then refuses the delete, but the drop cannot be rolled back.
   - Production status: n/a (Go only).
   - Lab: **C, provisional** (it needs an upload and a parse start inside the delete's window).
+- **RC-433 (fork + lab vendored, pre-existing, Low, fixed in prod (not live): the visual graph's collection probe
+  swallowed read errors; found and fixed 2026-12-04 by the prod session (aftermath P1), relayed; lab reach by call
+  path):**
+  - Where: `_load_vision_points` (`vision_sidecar/vendor/rag/visual_graph.py:1926-1932`) probes the per-dataset
+    collection and then the legacy tenant-wide one under `try: … except Exception: continue`.
+  - Effect:
+    - A read error on the per-dataset collection counts as "absent". With a legacy collection present, the graph is
+      built and replaced from the wrong source (kb_id-filtered).
+    - Without one, the build ends in the misleading "no vision collection found … is Vision RAG enabled and
+      ingested?".
+  - Production status: fixed, ragflow_p1 `b3508c03b` (invariant 302). The try/except is removed, so only a clean
+    False moves on to the legacy collection. Pins: five `test_aftermath_*` cells in
+    `test/unit_test/rag/test_visual_graph.py`, three mutants killed. Record:
+    `docs/develop/audits/aftermath_cleanup_20261204/plan_visual_graph_1936.md`. Not live (restart needs the
+    operator's OK). Prod reach today is the misleading message only, because prod has no legacy collection.
+  - Lab reach (call path): `canonical.py:684` (`fork-vg.v1`) → `run_vg_mode` → `canonical_vg.py:455`
+    `TaskHandler._run_visual_graph` → vendored `task_handler.py:678` `run_visual_graph_for_kb` →
+    `visual_graph.py:2001` `_load_vision_points`. The alignment refresh (`:2509`) shares the loader.
+  - Lab effect today: the misleading message only. `qdrant-go` holds no legacy `ragflow_<tenant>_vision` collection
+    (collection list read 2026-12-04), so the wrong-source build is latent. The build fails either way.
+  - Prod's reviewer suspected (unchecked) that a Qdrant without the `/collections/{name}/exists` endpoint would raise
+    on every probe after the fix. It does not apply here: lab Qdrant is 1.19.0, and the vendored pin is
+    `qdrant-client>=1.18.0` (`vendor/pyproject.toml:104`).
+  - Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
+    `rag/visual_graph.py` (the RC-417/RC-389 pass) carries `b3508c03b` and its pins.
+- **RC-434 (prod gate script, pre-existing, Low, candidate: `scripts/verify_vision_rebase.sh` honours an
+  operator-set `PYTEST_ADDOPTS`; found 2026-12-04 by the prod session, relayed; code read):**
+  - Where: `run_pytest` (ragflow_p1 `scripts/verify_vision_rebase.sh:84-87`, read-only) runs pytest in the caller's
+    environment.
+  - Effect: a `PYTEST_ADDOPTS` set by the operator (for example `-k` or `--deselect`) can deselect any block's pins,
+    and the block still passes. Every gate block is affected.
+  - Production status: open. Suggested fix: clear `PYTEST_ADDOPTS` inside `run_pytest`. Prod fixes it.
+  - Lab: **D** (no lab reach). The script is not vendored: `scripts/verify_vision_rebase.sh` is refused by the vendor
+    path allowlist (`vision_sidecar/test_vendor.py:578-581`), and the lab has no copy (`go_lab_rebase_prompt.md:4034`).
+    The lab twin `vision_sidecar/harness/forktest.sh` passes only named variables into its container (`docker run`
+    at `:114-122`, plus the lab-mode `-e` list at `:110-111`), so a host `PYTEST_ADDOPTS` does not reach it. Its
+    collection step also runs with `-o addopts=` and prints a per-file collected count, and fails on an empty file
+    (`:141-149`).
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
