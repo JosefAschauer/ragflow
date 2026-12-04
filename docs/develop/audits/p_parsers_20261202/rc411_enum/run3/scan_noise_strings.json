@@ -1,0 +1,34 @@
+{
+ "arabic_pointed": {
+  "runes": 222,
+  "scan_noise": false
+ },
+ "arabic_unpointed": {
+  "runes": 220,
+  "scan_noise": false
+ },
+ "hebrew_pointed": {
+  "runes": 154,
+  "scan_noise": true
+ },
+ "hebrew_unpointed": {
+  "runes": 189,
+  "scan_noise": false
+ },
+ "hindi_ordinary": {
+  "runes": 288,
+  "scan_noise": false
+ },
+ "thai_ordinary": {
+  "runes": 101,
+  "scan_noise": false
+ },
+ "vietnamese_nfc": {
+  "runes": 181,
+  "scan_noise": false
+ },
+ "vietnamese_nfd": {
+  "runes": 241,
+  "scan_noise": false
+ }
+}

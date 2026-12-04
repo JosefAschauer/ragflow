@@ -17,6 +17,8 @@ import (
 	"testing"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	lyt "ragflow/internal/deepdoc/parser/pdf/layout"
 	oxa "ragflow/internal/deepdoc/parser/pdf/pdfoxide"
 	"ragflow/internal/deepdoc/parser/pdf/pdfsync"
@@ -176,6 +178,7 @@ type rc411Page struct {
 	DedupeDropped                []string
 	Geometry                     []map[string]any
 	NativeBoxes, OCRBoxes        int
+	S3Text, S5Text               string `json:",omitempty"`
 }
 
 type rc411Result struct {
@@ -241,6 +244,30 @@ func TestRC411Probe(t *testing.T) {
 		{"/src/internal/ingestion/forkrun/testdata/thirty-pages.pdf", false, false},
 		{"/src/internal/parser/parser/testdata/paddleocr_pages.pdf", false, false},
 		{audits + "/vision_critical_path_20261018/artifact_enrichment/p3_a2/stux_p138-161.pdf", false, false},
+	}
+	// Run 3 (advisor items 5): IsScanNoise on paragraph-length strings per script.
+	nfd := func(s string) string { return norm.NFD.String(s) }
+	nfc := func(s string) string { return norm.NFC.String(s) }
+	scan := map[string]string{
+		"hindi_ordinary": "भारत एक विशाल देश है जिसमें अनेक भाषाएँ बोली जाती हैं। यहाँ के लोग विभिन्न त्योहार मनाते हैं और उनकी संस्कृति बहुत समृद्ध है। गाँव में किसान सुबह जल्दी उठकर खेतों में काम करने जाते हैं। बच्चे स्कूल जाते हैं और शाम को मैदान में खेलते हैं। दादी कहानियाँ सुनाती हैं और सब ध्यान से सुनते हैं।",
+		"arabic_unpointed": "ذهب الولد إلى المدرسة في الصباح الباكر وكان الجو جميلا والشمس مشرقة وفي الطريق رأى صديقه فتحدثا عن الدروس والامتحانات القادمة ثم دخلا الفصل وجلسا في مكانهما المعتاد واستمعا إلى المعلم باهتمام كبير حتى نهاية اليوم الدراسي",
+		"arabic_pointed":   "ذَهَبَ الوَلَدُ إِلَى المَدْرَسَةِ فِي الصَّبَاحِ البَاكِرِ وَكَانَ الجَوُّ جَمِيلًا وَالشَّمْسُ مُشْرِقَةً وَفِي الطَّرِيقِ رَأَى صَدِيقَهُ فَتَحَدَّثَا عَنِ الدُّرُوسِ وَالامْتِحَانَاتِ القَادِمَةِ ثُمَّ دَخَلَا الفَصْلَ",
+		"hebrew_unpointed": "הילד הלך לבית הספר בבוקר מוקדם והשמש זרחה בשמיים בדרך הוא פגש את חברו והם דיברו על השיעורים ועל המבחנים הקרובים אחר כך נכנסו לכיתה וישבו במקומם הרגיל והקשיבו למורה בתשומת לב רבה עד סוף היום",
+		"hebrew_pointed":   "הַיֶּלֶד הָלַךְ לְבֵית הַסֵּפֶר בַּבֹּקֶר מֻקְדָּם וְהַשֶּׁמֶשׁ זָרְחָה בַּשָּׁמַיִם בַּדֶּרֶךְ הוּא פָּגַשׁ אֶת חֲבֵרוֹ וְהֵם דִּבְּרוּ עַל הַשִּׁעוּרִים",
+		"vietnamese_nfc":   nfc("Việt Nam là một quốc gia nằm ở phía đông bán đảo Đông Dương thuộc khu vực Đông Nam Á người dân ở đây rất thân thiện và mến khách họ thường làm việc chăm chỉ từ sáng sớm đến tối muộn"),
+		"vietnamese_nfd":   nfd("Việt Nam là một quốc gia nằm ở phía đông bán đảo Đông Dương thuộc khu vực Đông Nam Á người dân ở đây rất thân thiện và mến khách họ thường làm việc chăm chỉ từ sáng sớm đến tối muộn"),
+		"thai_ordinary":    "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบนกิ่งไม้ในสวนที่เงียบสงบ",
+	}
+	sres := map[string]any{}
+	for k, v := range scan {
+		sres[k] = map[string]any{"scan_noise": util.IsScanNoise(v), "runes": len([]rune(v))}
+	}
+	sb, _ := json.MarshalIndent(sres, "", " ")
+	if err := os.WriteFile(filepath.Join(out, "scan_noise_strings.json"), sb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("RC411_ONLY_EXTRA") != "" {
+		fixtures = nil
 	}
 	if extra := os.Getenv("RC411_EXTRA"); extra != "" {
 		for _, p := range strings.Split(extra, ":") {
@@ -381,7 +408,18 @@ func rc411Fixture(t *testing.T, a pdf.DocAnalyzer, path string, generated, parse
 		case hasClean:
 			pr.Route = "merge-nil->CharsToBoxes"
 		case used:
-			pr.Route = "detect+recognize(or merge fallback)"
+			// Replay the non-clean branch (parser.go:331-339): detect+recognize, else the merge fallback.
+			label := "scan page"
+			if len(chars) > 0 && !pr.ScanNoise {
+				label = "garbled page"
+			}
+			if dr := p.ocrDetectAndRecognize(ctx, img, a, pg, label, zoom); dr != nil {
+				pr.Route = "detect+recognize"
+			} else if len(chars) > 0 {
+				pr.Route = "merge-fallback"
+			} else {
+				pr.Route = "detect+recognize(nil, no chars)"
+			}
 		default:
 			pr.Route = "none->CharsToBoxes"
 		}
@@ -390,9 +428,13 @@ func rc411Fixture(t *testing.T, a pdf.DocAnalyzer, path string, generated, parse
 			s5t = append(s5t, b.Text)
 		}
 		pr.S5 = rc411Count(s5t)
+		if parse {
+			pr.S3Text = strings.Join(s3t, "")
+			pr.S5Text = strings.Join(s5t, "\n")
+		}
 
 		// S4 trace and M2, on the winning attempt of a merge page.
-		if pr.Route == "merge" {
+		if pr.Route == "merge" || pr.Route == "merge-fallback" {
 			dboxes, _, derr := p.detectBoxes(ctx, img, a, pg, zoom)
 			if derr != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("page %d detect: %v", pg, derr))
@@ -412,10 +454,14 @@ func rc411Fixture(t *testing.T, a pdf.DocAnalyzer, path string, generated, parse
 			}
 			for _, c := range chars {
 				r := []rune(c.Text + " ")[0]
-				if rc411Cat(r) == "" {
+				cat := rc411Cat(r)
+				if cat == "" && c.X1 > c.X0 {
 					continue
 				}
-				m := rc411Mark{Page: pg, Rune: fmt.Sprintf("U+%04X", r), Cat: rc411Cat(r), X0: c.X0, X1: c.X1, Top: c.Top, Bottom: c.Bottom, BestBox: -1}
+				if cat == "" {
+					cat = "zero-width:" + fmt.Sprintf("%v", unicode.IsSpace(r))
+				}
+				m := rc411Mark{Page: pg, Rune: fmt.Sprintf("U+%04X", r), Cat: cat, X0: c.X0, X1: c.X1, Top: c.Top, Bottom: c.Bottom, BestBox: -1}
 				best := 1e-6
 				bestArea := 0.0
 				for i := range dboxes {

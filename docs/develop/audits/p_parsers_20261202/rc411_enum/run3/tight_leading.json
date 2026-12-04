@@ -1,0 +1,82 @@
+{
+ "Fixture": "/build/tmp/rc411_census/tight_leading.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "merge",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 15,
+   "BoxesWithGlyphs": 15,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 849,
+    "PerCodePoint": {}
+   },
+   "S1": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 849,
+    "PerCodePoint": {}
+   },
+   "S2": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 849,
+    "PerCodePoint": {}
+   },
+   "S3": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 849,
+    "PerCodePoint": {}
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 849,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": null,
+   "NativeBoxes": 15,
+   "OCRBoxes": 0,
+   "S3Text": "wwTsggwssTgssTsuuuttthhhaaaaaaooonnneeerrrrrrnnndddrrrmmm   eeeqqqiiieeesss   uuu   nnneeepppsssiiieee   uuucccaaaaaarrrkkkmmmtttnnn   hhh   wwwbbbdddmmm   tttaaarrr   hhhtttoooeeettthhhaaaeeewwwrrreee   tttrrreeennn   sss   lllbbbvvv      eeeeeefffiiieeeaaaooorrrvvvnnnddddddxxxeeeiiisss   sssnnnrrrjjj      uuuyyysssgggdddmmm   iiisssooonnnffflll   wwwgggooopppaaa   wwwsssfffnnniiittt   nnn   eeeeeeooottt   rrrrrrooovvvttt      hhh   eeebbbsssttteeecccrrrhhheee      hhhdddeeetttooohhhooo      lllrrraaadddeeeoooiiilll   vvv   llloooaaallleeeaaannnppprrrzzzgggppp   yyywww   lll   ttteeedddhhhhhh   oooeeettteeerrrgggrrr   eeennneee   eeewwwooo   cccsssrrrhhhhhh   tttnnniiihhhiiilllllleeeeeeeeeddd   aaarrrrrrtttnnneeerrrhhh      nnneeetttwwwhhh      ppppppaaaeeelllaaalll   aaalllqqqttt   yyybbbiiiuuueee   eeeiiiooonnneeefffnnntttoootttrrreee",
+   "S5Text": "The quick brown fox jumps over the lazy dog while the patient\ngardener waters every flower bed along the northern wall before\nsunrise and the birds sing in the old apple trees near the quiet\nstone path that leads down to the river where children play on\nwarm summer evenings after school\nThe quick brown fox jumps over the lazy dog while the patient\ngardener waters every flower bed along the northern wall before\nsunrise and the birds sing in the old apple trees near the quiet\nstone path that leads down to the river where children play on\nwarm summer evenings after school\nThe quick brown fox jumps over the lazy dog while the patient\ngardener waters every flower bed along the northern wall before\nsunrise and the birds sing in the old apple trees near the quiet\nstone path that leads down to the river where children play on\nwarm summer evenings after school"
+  }
+ ],
+ "Marks": null,
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 0,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 858,
+  "PerCodePoint": {}
+ },
+ "Errors": null
+}

@@ -1,0 +1,325 @@
+{
+ "Fixture": "/build/tmp/rc411_census/census_latin_decomposed.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "merge",
+   "ScanNoise": false,
+   "Garbled": false,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 1,
+   "BoxesWithGlyphs": 1,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 9,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 38,
+    "PerCodePoint": {
+     "U+0300": 2,
+     "U+0301": 7
+    }
+   },
+   "S1": {
+    "Mn": 9,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 38,
+    "PerCodePoint": {
+     "U+0300": 2,
+     "U+0301": 7
+    }
+   },
+   "S2": {
+    "Mn": 9,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 38,
+    "PerCodePoint": {
+     "U+0300": 2,
+     "U+0301": 7
+    }
+   },
+   "S3": {
+    "Mn": 9,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 38,
+    "PerCodePoint": {
+     "U+0300": 2,
+     "U+0301": 7
+    }
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 0,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 29,
+    "PerCodePoint": {}
+   },
+   "DedupeDropped": null,
+   "Geometry": [
+    {
+     "char": "e",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 7.1040006,
+     "x": 86.032,
+     "y": 759.8898
+    },
+    {
+     "char": "́",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 93.136,
+     "y": 759.8898
+    },
+    {
+     "char": "e",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 7.1040006,
+     "x": 102.656006,
+     "y": 759.8898
+    },
+    {
+     "char": "́",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 0,
+     "x": 109.76,
+     "y": 759.8898
+    },
+    {
+     "bottom": 82,
+     "char": "e",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 86.03199768066406,
+     "x1": 93.13599824905396
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 93.13600158691406,
+     "x1": 93.13600158691406
+    },
+    {
+     "bottom": 82,
+     "char": "e",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 102.656005859375,
+     "x1": 109.76000642776489
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 109.76000213623047,
+     "x1": 109.76000213623047
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "stage": "S3",
+     "top": 66,
+     "x0": 93.13600158691406,
+     "x1": 93.13600158691406
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "stage": "S3",
+     "top": 66,
+     "x0": 109.76000213623047,
+     "x1": 109.76000213623047
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "stage": "S3",
+     "top": 66,
+     "x0": 143.04000854492188,
+     "x1": 143.04000854492188
+    },
+    {
+     "bottom": 82,
+     "char": "́",
+     "stage": "S3",
+     "top": 66,
+     "x0": 154.14401245117188,
+     "x1": 154.14401245117188
+    }
+   ],
+   "NativeBoxes": 1,
+   "OCRBoxes": 0,
+   "S3Text": "café résumé élève déjà vu été",
+   "S5Text": "cafe resume eleve deja vu ete"
+  }
+ ],
+ "Marks": [
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 93.13600158691406,
+   "X1": 93.13600158691406,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 109.76000213623047,
+   "X1": 109.76000213623047,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 143.04000854492188,
+   "X1": 143.04000854492188,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 154.14401245117188,
+   "X1": 154.14401245117188,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0300",
+   "Cat": "Mn",
+   "X0": 165.37600708007812,
+   "X1": 165.37600708007812,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 199.05601501464844,
+   "X1": 199.05601501464844,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0300",
+   "Cat": "Mn",
+   "X0": 211.58401489257812,
+   "X1": 211.58401489257812,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 242.01602172851562,
+   "X1": 242.01602172851562,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0301",
+   "Cat": "Mn",
+   "X0": 253.6480255126953,
+   "X1": 253.6480255126953,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  }
+ ],
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 0,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 29,
+  "PerCodePoint": {}
+ },
+ "Errors": null
+}

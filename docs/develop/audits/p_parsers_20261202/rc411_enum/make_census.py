@@ -70,5 +70,17 @@ for name, text in TEXT.items():
                 got[k] = got.get(k, 0) + 1
     entry.update(face=path, pdf=out, pdfplumber_marks=got)
     result["scripts"][name] = entry
+# RC-411 (advisor, optional): tight leading, to see whether the real detector ever emits a box spanning two lines.
+# Three Latin paragraphs at 14 pt with leading 16, 14 and 12 (the last overlaps the lines' ink).
+dv = TTFont("TightLatin", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+pdfmetrics.registerFont(dv)
+latin = ("The quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the "
+         "northern wall before sunrise and the birds sing in the old apple trees near the quiet stone path that leads "
+         "down to the river where children play on warm summer evenings after school")
+story = [Paragraph(latin, ParagraphStyle(f"t{lead}", fontName="TightLatin", fontSize=14, leading=lead,
+                                         spaceAfter=30)) for lead in (16, 14, 12)]
+SimpleDocTemplate("/out/tight_leading.pdf", pagesize=A4, leftMargin=60, rightMargin=60, topMargin=60,
+                  bottomMargin=60).build(story)
+result["tight_leading"] = "/out/tight_leading.pdf"
 json.dump(result, open("/out/census.json", "w"), ensure_ascii=False, indent=1)
 print(json.dumps(result, ensure_ascii=False, indent=1))

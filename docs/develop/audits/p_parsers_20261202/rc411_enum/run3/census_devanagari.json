@@ -1,0 +1,492 @@
+{
+ "Fixture": "/build/tmp/rc411_census/census_devanagari.pdf",
+ "Generated": true,
+ "Pages": [
+  {
+   "Page": 0,
+   "Route": "merge-fallback",
+   "ScanNoise": true,
+   "Garbled": true,
+   "Retry": false,
+   "WinZoom": 3,
+   "DetectBoxes": 1,
+   "BoxesWithGlyphs": 1,
+   "MultiLine": 0,
+   "DiffWhitespace": 0,
+   "DiffContent": 0,
+   "S0": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S1": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S2": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S3": {
+    "Mn": 11,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 59,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1,
+     "U+0941": 5,
+     "U+0942": 1,
+     "U+094D": 5
+    }
+   },
+   "S5": {
+    "Mn": 0,
+    "Mc": 9,
+    "Me": 0,
+    "ThaiMarks": 0,
+    "ThaiBase": 0,
+    "Runes": 48,
+    "PerCodePoint": {
+     "U+093E": 3,
+     "U+093F": 5,
+     "U+0940": 1
+    }
+   },
+   "DedupeDropped": null,
+   "Geometry": [
+    {
+     "char": "क",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 11.8880005,
+     "x": 66,
+     "y": 759.8898
+    },
+    {
+     "char": "ि",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 5.4560003,
+     "x": 77.888,
+     "y": 759.8898
+    },
+    {
+     "char": "त",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 10.464001,
+     "x": 83.344,
+     "y": 759.8898
+    },
+    {
+     "char": "ा",
+     "font": "AAAAAA+FreeSerif",
+     "height": 16,
+     "size": 16,
+     "stage": "S0",
+     "width": 5.4560003,
+     "x": 93.808,
+     "y": 759.8898
+    },
+    {
+     "bottom": 82,
+     "char": "क",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 66,
+     "x1": 77.88800048828125
+    },
+    {
+     "bottom": 82,
+     "char": "ि",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 77.88800048828125,
+     "x1": 83.34400081634521
+    },
+    {
+     "bottom": 82,
+     "char": "त",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 83.34400177001953,
+     "x1": 93.80800247192383
+    },
+    {
+     "bottom": 82,
+     "char": "ा",
+     "font": "AAAAAA+FreeSerif",
+     "size": 16,
+     "stage": "S1",
+     "top": 66,
+     "x0": 93.80799865722656,
+     "x1": 99.26399898529053
+    },
+    {
+     "bottom": 82,
+     "char": "ि",
+     "stage": "S3",
+     "top": 66,
+     "x0": 77.88800048828125,
+     "x1": 83.34400081634521
+    },
+    {
+     "bottom": 82,
+     "char": "ा",
+     "stage": "S3",
+     "top": 66,
+     "x0": 93.80799865722656,
+     "x1": 99.26399898529053
+    },
+    {
+     "bottom": 82,
+     "char": "ु",
+     "stage": "S3",
+     "top": 66,
+     "x0": 123.02400207519531,
+     "x1": 123.02400207519531
+    },
+    {
+     "bottom": 82,
+     "char": "्",
+     "stage": "S3",
+     "top": 66,
+     "x0": 134.76800537109375,
+     "x1": 134.76800537109375
+    }
+   ],
+   "NativeBoxes": 1,
+   "OCRBoxes": 0,
+   "S3Text": "किताब पुस्तक विद्यालय कुछ हिन्दी किसान गुरु शुभ प्रिय स्कूल",
+   "S5Text": "किताब पसतक विदयालय कछ हिनदी किसान गर शभ परिय सकल"
+  }
+ ],
+ "Marks": [
+  {
+   "Page": 0,
+   "Rune": "U+093F",
+   "Cat": "Mc",
+   "X0": 77.88800048828125,
+   "X1": 83.34400081634521,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093E",
+   "Cat": "Mc",
+   "X0": 93.80799865722656,
+   "X1": 99.26399898529053,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0941",
+   "Cat": "Mn",
+   "X0": 123.02400207519531,
+   "X1": 123.02400207519531,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+094D",
+   "Cat": "Mn",
+   "X0": 134.76800537109375,
+   "X1": 134.76800537109375,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093F",
+   "Cat": "Mc",
+   "X0": 171.05601501464844,
+   "X1": 176.5120153427124,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+094D",
+   "Cat": "Mn",
+   "X0": 185.92001342773438,
+   "X1": 185.92001342773438,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093E",
+   "Cat": "Mc",
+   "X0": 197.02401733398438,
+   "X1": 202.48001766204834,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0941",
+   "Cat": "Mn",
+   "X0": 242.0640106201172,
+   "X1": 242.0640106201172,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093F",
+   "Cat": "Mc",
+   "X0": 269.9840087890625,
+   "X1": 275.44000911712646,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+094D",
+   "Cat": "Mn",
+   "X0": 285.90399169921875,
+   "X1": 285.90399169921875,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0940",
+   "Cat": "Mc",
+   "X0": 295.31201171875,
+   "X1": 300.76801204681396,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093F",
+   "Cat": "Mc",
+   "X0": 316.656005859375,
+   "X1": 322.11200618743896,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093E",
+   "Cat": "Mc",
+   "X0": 333.8559875488281,
+   "X1": 339.3119878768921,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0941",
+   "Cat": "Mn",
+   "X0": 364.8799743652344,
+   "X1": 364.8799743652344,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0941",
+   "Cat": "Mn",
+   "X0": 372.7839660644531,
+   "X1": 372.7839660644531,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0941",
+   "Cat": "Mn",
+   "X0": 389.3759765625,
+   "X1": 389.3759765625,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+094D",
+   "Cat": "Mn",
+   "X0": 414.3039855957031,
+   "X1": 414.3039855957031,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+093F",
+   "Cat": "Mc",
+   "X0": 422.2079772949219,
+   "X1": 427.66397762298584,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": 0,
+   "BestOverlap": 0.9583333333333331,
+   "HeightRatio": 0.2727272727272727,
+   "Outcome": "assigned"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+094D",
+   "Cat": "Mn",
+   "X0": 454.511962890625,
+   "X1": 454.511962890625,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  },
+  {
+   "Page": 0,
+   "Rune": "U+0942",
+   "Cat": "Mn",
+   "X0": 466.39996337890625,
+   "X1": 466.39996337890625,
+   "Top": 66,
+   "Bottom": 82,
+   "BestBox": -1,
+   "BestOverlap": 0,
+   "HeightRatio": 0,
+   "Outcome": "neither:no-box-overlap"
+  }
+ ],
+ "Diffs": null,
+ "S6": {
+  "Mn": 0,
+  "Mc": 9,
+  "Me": 0,
+  "ThaiMarks": 0,
+  "ThaiBase": 0,
+  "Runes": 48,
+  "PerCodePoint": {
+   "U+093E": 3,
+   "U+093F": 5,
+   "U+0940": 1
+  }
+ },
+ "Errors": null
+}
