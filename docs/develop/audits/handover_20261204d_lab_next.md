@@ -1,0 +1,53 @@
+# Lab handover 2026-12-04 (d) → next lab session
+
+Supersedes `handover_20261204c_lab_next.md`. Runtime is unchanged since (b) and (c): binary `20682f60`, sidecar
+code at `a481822de`, manifest md5 `3fd4c018`, web `dist-6e07737a9`. The working rules in (c) still apply.
+
+## Done since (c)
+- **RC-417 control: settled, pre-existing** (commit `b8b6c56b4`; record `p_parsers_20261202/rc408_lab/rc417_control/README.md`).
+  - Comparison: the offline vendored `naive.chunk` on `dc630a3e3^`, `fe590f30e` and the live tree gives the deployed
+    chunk byte for byte. RC-344/RC-408 stay closed.
+  - Cause: fork `sideways_line_structure` (`rag/utils/page_orientation.py`) calls an upright single narrow column
+    sideways (row_var 2872 < col_var 4133). `upright_sideways_raster` turns the page 90°, the page is OCR'd, and the
+    text is lost silently. Bypassing only that decision restores all three paragraphs.
+  - Register: RC-417 moved UNSETTLED → **A (provisional)**. A low prevalence count from prod would move it to C.
+    RC-419 is new (C): a paragraph-final `.`/`。` becomes its own box (`sunrise .`, `。` lost).
+- **Prod relay:** RC-417 and RC-419 were sent to "Ragflow Prod fixes" (SendMessage). It asks for a read-only probe:
+  the detector on the fixture, prod's parse of the fixture, and a count of the INFO line
+  `upright_sideways_raster: … → rotate` in the logs. No answer yet.
+- **RC-408 sidecar side, offline differential only** (not runtime):
+  - With the bypass, live joins the 3 Han and 3 Thai wraps with `""`, and base puts `" "` there.
+  - The fourth Han wrap is `\n` on both trees, because of RC-419.
+
+## Next (lab)
+0. **RC-408 fork-side runtime check (closes it).**
+   - Build a second fixture with a column wide enough that `sideways_line_structure` returns False. Check that
+     offline first with `rc417_control/control.py`, which prints `SIDEWAYS`.
+   - Run it through `rc408_lab/runtime_check.py` on a fork-profile dataset.
+   - Avoid paragraph-final punctuation at a wrap (RC-419), or judge only the wraps it leaves alone.
+   - Record the result in `rc408_lab/README.md` "Runtime check".
+1. **Prod's RC-417/RC-419 answer:** read it, record it in both entries, and re-check RC-417's class against the
+   prevalence count.
+   - RC-417's fix is fork code: prod fixes it, and the lab re-vendors. It can share one re-vendor pass with RC-410
+     and RC-389.
+   - Vision reach of the same decision (`pdf_render_isolated.py:107`, from `task_executor.py:1048`) is not traced
+     from a canonical mode. Trace it when RC-417 is fixed.
+2. **The remaining items of (c), unchanged:**
+   - RC-410 lab re-vendor (A).
+   - The RC-411 enumeration with RC-418.
+   - The oracle user.
+   - The RC-389 re-vendor.
+   - T3.
+   - Phase 8 (cost estimate first).
+   - The later list.
+
+## Notes
+- The offline parse harness is `rc417_control/control.py`. Run it in a one-off `ragflow-go-lab-app:local`
+  container:
+  - `--volumes-from ragflow-go-app-ingestor-1 --network none --user 0:1000 --entrypoint /lab-python/bin/python`,
+    with `-B`.
+  - For an old tree, add `TREE=/tree` and a `git archive` of `vision_sidecar` mounted read-only at `/tree`.
+  - Do not pass `tenant_id`: it triggers a MySQL lookup.
+  - The scratch trees in the session scratchpad are disposable.
+- The notes in (c) about `/retrieval` for fork chunks, the root `sh -c` for reportlab, the old `bin-p-parsers-t2*`
+  dirs and the host `__pycache__` dirs still apply.
