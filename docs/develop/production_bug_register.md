@@ -58,7 +58,9 @@ design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-0
 implementation), RC-414 (C) and RC-415 (D) (2026-12-04, relayed by the prod session from the RC-410 design; lab
 class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED; A after its
 control parse and prod's probe the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
-RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe).
+RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe),
+RC-422 (D; its under-delete twin goes with RC-416) and RC-423 (C, provisional) (2026-12-04, relayed by the prod
+session from its RC-410 U6 enumeration).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check passed the
 same day on a second fixture that the RC-417 detector leaves upright, see the entry); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
@@ -6869,6 +6871,43 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: the same control keeps every Latin word space (`live_nosideways.json`, text layer through RC-128).
   - Production status: open, candidate (patched path).
   - Lab: class C, with RC-420's trigger.
+- **RC-422 (fork, pre-existing, severity open, candidate: deleting one chunk deletes the whole vision page point of
+  every page that lists it; found 2026-12-04 by the prod session's RC-410 U6 enumeration, relayed; code read in
+  prod):**
+  - Where (prod): `DocumentService.delete_vision_regions_by_chunk_ids` (`api/db/services/document_service.py:197` in
+    ragflow_p1) deletes by `source_chunk_ids_kwd` with `MatchAny`. A page point lists every source chunk on its
+    page, so the delete of one chunk removes the page point, image vectors included, until a re-parse.
+    `rm_chunk` (`chunk_api.py:1386-1391`) ignores the method's `False` result.
+  - Prod record: ragflow_p1 `docs/develop/audits/prodbug_round4_20261025/rc410_u6_enumeration_20261204.md`.
+  - Production status: open, candidate.
+  - Lab reach, by call path: the lab's chunk delete is Go. The route is `DELETE
+    /api/v1/datasets/:dataset_id/documents/:document_id/chunks` (`internal/router/router.go:445`) →
+    `ChunkHandler.RemoveChunks` (`internal/handler/chunk.go:509`) → `ChunkService.RemoveChunks`
+    (`internal/service/chunk/chunk.go:1366`) → `docEngine.DeleteChunks` on the text index only (`:1413`). No vision
+    step, so the over-delete does not reach the lab. The vendored copy (`vision_sidecar/vendor/api/db/services/
+    document_service.py:154`, caller `vendor/api/apps/restful_apis/chunk_api.py:1383`) is not on a canonical-mode
+    path.
+  - Twin check: the Go route has the opposite defect. A deleted chunk's region point stays, and its id stays listed
+    in the page point's `source_chunk_ids_kwd`. This is the delete side of RC-416, which covers chunk edits only.
+  - Lab: class D for the over-delete. The under-delete twin goes with RC-416 and shares its trigger (chunk editing
+    in go-live scope). Reopen if the lab ever serves the vendored `rm_chunk`.
+- **RC-423 (fork, pre-existing, severity open, candidate: Docling page points whose sources are all image chunks
+  hold page text that contains none of those sources' current text; found 2026-12-04 by the prod session's RC-410
+  U6 enumeration, relayed; observed in prod data, cause open):**
+  - Observed (prod): 159 page points in 19 documents. Their sources are 169 image chunks, and the stored page text is
+    longer than and contains none of the sources' current text. Prod's U6 skips and counts them.
+  - Cause, two candidates (prod):
+    - image-chunk text rewritten after ingest without a resync;
+    - the build's rendered page-text fallback or its dedupe (`task_executor.py:1472` in ragflow_p1:
+      `vision_page_text(page_related_chunks) or fallback_page_text`).
+  - Prod record: the same U6 enumeration file.
+  - Production status: open, observed, mechanism not located.
+  - Lab reach, by call path:
+    - The vendored build carries the same line (`vision_sidecar/vendor/rag/svr/task_executor.py:1497`). It runs on
+      the fork index path that RC-410's entry traces from the canonical index mode.
+    - The lab's Go chunk edit does not resync vision points (RC-416), so the rewrite candidate reaches the lab too.
+  - Lab: class C, provisional, until prod names the cause. A build-path cause is fixed in prod and re-vendored (A at
+    that point). A rewrite cause folds into RC-416.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
