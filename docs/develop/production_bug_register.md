@@ -44,8 +44,9 @@ does not change any production status.
   - **C:** after go-live, or when its trigger fires.
   - **D:** closed for the lab, with reach evidence.
 
-Tally: 392 records (RC-1..377 with 232a/b, PB-1..5, the 8 candidates).
-Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
+Tally: every record, 447 (RC-1..432 with 232a/b, PB-1..5, the 8 candidates), one current state each, recounted on
+2026-12-04 (`audits/register_recount_20261204/`: `recount.py` and its per-id `classes.tsv`). The pass classified
+the first 392; the C and D lists below cover only those. Registered after the pass, classified in their own entries: RC-378, RC-379, RC-380 (all C, 2026-12-01), RC-381
 and RC-382 (both C, 2026-12-02), RC-383 (B, P-PARSERS, 2026-12-02), RC-384, RC-385, RC-386 (all C, 2026-12-02,
 relayed by the prod session), RC-387, RC-388, RC-389 (all C, 2026-12-02, P-PARSERS T1), RC-390, RC-391, RC-392,
 RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 (both C, 2026-12-03, P-PARSERS
@@ -71,19 +72,20 @@ RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mec
 path no use (see the entry).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check passed the
-same day on a second fixture that the RC-417 detector leaves upright, see the entry); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
-moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
-DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
+same day on a second fixture that the RC-417 detector leaves upright, see the entry); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04. RC-103
+moved A → D on 2026-12-01 (see the entry). RC-157 (A) and RC-139 (B) moved to
+DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes every move.
 
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
 | A | 2 |
-| B | 8 |
-| C | 128 |
-| D | 89 |
+| B | 10 |
+| C | 166 |
+| D | 94 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
+| **all records** | **447** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
@@ -98,9 +100,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   the entry).
 - **B:**
   - P-SYNC: RC-68.
-  - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
+  - P-PARSERS: RC-383 (registered after the pass). RC-344 (moved C → B on 2026-12-03) was fixed
     and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
-    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally). RC-418, RC-424 and RC-428 are C against the census (see
+    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, provisional). RC-418, RC-424 and RC-428 are C against the census (see
     RC-418); they become B here once P-PARSERS plans a Go text-layer unit.
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
