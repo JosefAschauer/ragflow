@@ -27,7 +27,7 @@ text (section 1) is shown to the operator verbatim, and the run starts only afte
   `108f0799…`; password file in the T1 session's scratchpad, present). `t1lab.sh` mounts the generator directory:
   it is run with the main checkout's `oracle_t1` mounted at `/gen` and `t3_smoke` at `/t3`.
 
-## 1. L28 amendment (operator's wording, shown before step 3)
+## 1. L28 amendment (approved as written by the operator, 2026-12-04)
 > L28 amendment (Gate T3a, operator 2026-12-04, Q-D (i)): figure description (`fork_sidecar.image_model`) adds one
 > destination class, never started by default: the tenant image model's https endpoint (`openrouter.ai:443`)
 > through `chat-cloud-egress` (compose profile `cloud-chat`, `CHAT_CLOUD_HOST=openrouter.ai`). It is started only
@@ -105,5 +105,6 @@ Each step has a pass check. On a failed check, go to **R** (reversal), and do no
 
 ## 4. Cost reading
 The OpenRouter activity page for the key needs the operator's login, so the operator reads it before step 6 and
-after R. The fallback is OpenRouter's `GET /api/v1/key` (a free, key-scoped usage read) from the host. It is used only
-if the operator approves it, because it sends the key from the host, outside the forwarder.
+after R. Operator decision (2026-12-04): the lead reads OpenRouter's free `GET /api/v1/key` from the host with the
+lab key file as the bearer, before step 6 and after R. The key is passed by file, never printed, and only `usage` and
+the request metadata are recorded.
