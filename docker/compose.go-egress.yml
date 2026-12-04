@@ -134,6 +134,10 @@ services:
   #      the mapping affects every process of the ingestor container, not only the sidecar.
   #   3. mount the chat key at /run/secrets/chat-model-api-key in the ingestor and set
   #      fork_sidecar.chat_model: cloud in the lab conf (Go refuses a cloud TOC document without the key).
+  #      Image variant (figure descriptions only, P-PARSERS T3a): the image key mount
+  #      /run/secrets/image-model-api-key is standing in the ingestor; step 2 is
+  #      docker/compose.go-app.image-cloud.yml (openrouter.ai), and the conf sets fork_sidecar.image_model: cloud
+  #      while chat_model stays stub (window procedure: T3A_DESIGN.md 3.2).
   #   4. run the L14 probes from the ingestor's networks: only model-egress:18080, the stub (if kept) and
   #      <chat endpoint host>:443 (through 172.31.250.2) may be reachable; every production IP, host gateway
   #      and published port must stay blocked. Stop the forwarder after the run and remove the mapping.

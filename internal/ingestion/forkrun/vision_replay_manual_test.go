@@ -414,6 +414,7 @@ func TestManualReplayTheOracleRange(t *testing.T) {
 		Models: labModels{vision: forkrun.VisionModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens},
 			chat: forkrun.ChatModelResolver{DB: dao.DB, CatalogMaxTokens: catalog.MaxTokens}},
 		ChatMode:           sidecar.ChatModel,
+		ImageMode:          sidecar.ImageModel,
 		ChatStubURL:        sidecar.ChatStubURL,
 		LLMCache:           kvrocksLLMCache{},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},

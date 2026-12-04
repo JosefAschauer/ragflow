@@ -1238,6 +1238,29 @@ class ImageSlotTests(unittest.TestCase):
             with patch.object(ci, "IMAGE_KEY_FILE", image), patch.object(ci, "CHAT_KEY_FILE", chat):
                 self.assertEqual((ci.image_model_key("cloud"), ci.chat_model_key("cloud")), ("image-key", "chat-key"))
 
+    def test_cloud_image_slot_with_a_stub_chat_slot(self):
+        # T3a (image_model: cloud, chat_model: stub): a parse request with a cloud image slot and a stub extras chat
+        # slot is read, the image key is opened from its own file only, and the chat key file is never opened.
+        import canonical_index as ci
+        opened = []
+
+        def secret(path, code):
+            opened.append(path)
+            if path == ci.CHAT_KEY_FILE:
+                raise AssertionError("the chat key file was opened")
+            return "image-key"
+
+        request = described(image_config(mode="cloud", api_base="https://openrouter.ai/api/v1"),
+                            request=extras_fixture({"auto_keywords": 3}))
+        self.assertEqual(request["chat_model_config"]["mode"], "stub")
+        with patch.object(ci, "IMAGE_KEY_FILE", "/run/secrets/image-model-api-key"), \
+                patch.object(ci, "CHAT_KEY_FILE", "/run/secrets/chat-model-api-key"), patch.object(ci, "_secret", secret):
+            parsed, _ = read(request)
+            image = ci.image_model_lookup(parsed, None)("tenant", ci.IMAGE_MODEL_TYPE, IMAGE_REF)
+            chat = ci.chat_model_lookup(parsed)("tenant", ci.CHAT_MODEL_TYPE, CHAT_REF)
+        self.assertEqual((image["api_key"], chat["api_key"]), ("image-key", ci.CHAT_KEY_PLACEHOLDER))
+        self.assertEqual(set(opened), {"/run/secrets/image-model-api-key"})
+
     def test_a_task_with_a_tenant_img2txt_id_is_refused(self):
         # S12
         request = described(image_config())

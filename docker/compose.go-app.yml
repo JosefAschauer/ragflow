@@ -2,7 +2,8 @@
 # existing internal lab networks only: nothing is published and no network reaches
 # outside the lab (scenarios call the API from a container on the lab network). Start
 # the lab stack, qdrant-go and (for index runs) the egress forwarder first.
-# Never combine with other files, except docker/compose.go-app.q1e.yml for a Gate Q1-e oracle window; never attach
+# Never combine with other files, except docker/compose.go-app.q1e.yml for a Gate Q1-e oracle window and
+# docker/compose.go-app.image-cloud.yml for an approved image_model: cloud window (P-PARSERS T3a); never attach
 # a production network.
 name: ragflow-go-app
 
@@ -121,8 +122,8 @@ services:
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/conf, target: /lab-assets/conf, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/vision_sidecar/vendor/rag/prompts, target: /lab-assets/rag/prompts, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: /home/jo/rf/ragflow_go/.runtime/vision/hf-cache, target: /lab-hf, read_only: true, bind: {create_host_path: false}}
-      # The live models' keys (production's stored strings, private copies; QUERY.md reads the rerank key once at start).
-      - {type: bind, source: /home/jo/rf/config_go/secrets/chat-model-api-key, target: /run/secrets/chat-model-api-key, read_only: true, bind: {create_host_path: false}}
+      # The live reranker's key (production's stored string, a private copy; QUERY.md reads it once at start). The api
+      # mounts no chat key: every chat key reader (TOC, extras, enrichment lane, abstain) runs in the ingestor.
       - {type: bind, source: /home/jo/rf/config_go/secrets/rerank-model-api-key, target: /run/secrets/rerank-model-api-key, read_only: true, bind: {create_host_path: false}}
       # The answer workers' SELECT-only database user's password (ANSWER.md "start": read once before ready).
       - {type: bind, source: /home/jo/rf/config_go/secrets/answer-db-password, target: /run/secrets/answer-db-password, read_only: true, bind: {create_host_path: false}}
@@ -168,6 +169,10 @@ services:
       # The fork's evaluation stores (WP9, wp9_design.md §3.4): one rw bind on the api and the ingestor, never under
       # the logs/ tmpfs (lost on every recreate). Host directory owned 0:1000, mode 0750, in the lab backups.
       - {type: bind, source: /home/jo/rf/ragflow-go-lab/eval-store, target: /ragflow-go/eval-store, read_only: false, bind: {create_host_path: false}}
+      # The image model's key for figure description (P-PARSERS T3a; 640 jo:jo, read through the group bit). Read
+      # only when fork_sidecar.image_model is cloud (Go's run check and the sidecar's image_model_key); stub mode
+      # never opens it.
+      - {type: bind, source: /home/jo/rf/config_go/secrets/image-model-api-key, target: /run/secrets/image-model-api-key, read_only: true, bind: {create_host_path: false}}
   admin:
     <<: *app
     # Shares the API's network namespace: the API reaches the admin server on

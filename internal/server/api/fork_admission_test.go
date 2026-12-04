@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
+	"ragflow/internal/server"
 	"ragflow/internal/server/config"
 	"ragflow/internal/storage"
 	"ragflow/internal/visioncanonical"
@@ -30,7 +34,7 @@ type admitModelsStub struct{ forkrun.Models }
 // re-parse is refused; with it, the pool runs canonical_admit.py under the
 // admit bounds and the query pool's lifetimes, and Admitters carries the
 // pool (one call bounded by admit.timeout), the fork's records, the source
-// address the run reads, the run's models and the chat mode.
+// address the run reads, the run's models and the chat and image modes.
 func TestForkAdmissionWiring(t *testing.T) {
 	stop, err := startForkAdmission(&config.Config{})
 	if err != nil || stop == nil {
@@ -42,7 +46,7 @@ func TestForkAdmissionWiring(t *testing.T) {
 	}
 
 	sidecar := config.ForkSidecarConfig{Python: "/lab-python/bin/python", Dir: "/sidecar", Env: []string{"HF_HOME=/lab-hf"},
-		ChatModel: config.ForkChatModelCloud, ChatStubURL: "http://stub:1",
+		ChatModel: config.ForkChatModelCloud, ImageModel: config.ForkChatModelStub, ChatStubURL: "http://stub:1",
 		Admit: config.ForkAdmitConfig{Workers: 2, Queue: 3, StartupBudget: 81 * time.Second, Timeout: 10 * time.Second, MaxRSSBytes: 2240 << 20}}
 	cfg := forkAdmitPoolConfig(sidecar)
 	if cfg.Executable != "/lab-python/bin/python" || !reflect.DeepEqual(cfg.Args, []string{"-B", "/sidecar/canonical_admit.py"}) ||
@@ -79,7 +83,7 @@ func TestForkAdmissionWiring(t *testing.T) {
 		t.Fatalf("Store = %+v; want the fork's records on dao.DB", adm.Store)
 	}
 	if adm.Objects != objects || adm.Models != models ||
-		adm.ChatMode != config.ForkChatModelCloud || adm.ChatStubURL != "http://stub:1" {
+		adm.ChatMode != config.ForkChatModelCloud || adm.ImageMode != config.ForkChatModelStub || adm.ChatStubURL != "http://stub:1" {
 		t.Fatalf("Admissions = %+v", adm)
 	}
 	// The source address is the one the run reads (GetDocumentStorageAddress):
@@ -129,4 +133,35 @@ func TestForkValidateWiring(t *testing.T) {
 		t.Fatalf("NewPool refuses the composed config: %v", err)
 	}
 	pool.Stop()
+}
+
+// TestForkAdmissionRefusesAnUnknownImageModel pins T3a P2 (API half): with
+// fork_sidecar.admit on, start-up refuses an image_model other than stub or
+// cloud by name, before the sidecar is read; cloud passes that check and
+// reaches the next one (the absent sidecar manifest).
+func TestForkAdmissionRefusesAnUnknownImageModel(t *testing.T) {
+	t.Cleanup(server.SaveConfig())
+	const next = "fork admission: read sidecar manifest: "
+	for value, refused := range map[string]bool{"bogus": true, "": true, "cloud": false} {
+		path := filepath.Join(t.TempDir(), "service_conf.yaml")
+		body := "fork_sidecar:\n  python: /usr/bin/python3\n  dir: /nonexistent-sidecar\n  image_model: \"" + value + "\"\n" +
+			"  admit:\n    workers: 1\n"
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := server.Init(path); err != nil {
+			t.Fatalf("server.Init: %v", err)
+		}
+		_, err := startForkAdmission(server.GetConfig())
+		if err == nil {
+			t.Fatalf("image_model %q: start-up without a sidecar manifest succeeded", value)
+		}
+		want := "fork admission: fork_sidecar.image_model \"" + value + "\" is neither stub nor cloud"
+		if got := err.Error() == want; got != refused {
+			t.Fatalf("image_model %q: err = %v; refused by name %v, want %v", value, err, got, refused)
+		}
+		if !refused && !strings.HasPrefix(err.Error(), next) {
+			t.Fatalf("image_model %q: err = %v; want the next check, %q", value, err, next)
+		}
+	}
 }

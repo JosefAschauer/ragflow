@@ -74,7 +74,7 @@ type AdmissionStore interface {
 // Admissions is what a re-parse request needs to admit fork-profile
 // documents: the worker, the fork's records, the source objects (Objects
 // must report sizes, storage.ObjectSizer) at the address the run reads, the
-// models, and the lab's chat mode and stub endpoint.
+// models, and the lab's chat and image modes and stub endpoint (as Runner's).
 type Admissions struct {
 	Admitter      Admitter
 	Store         AdmissionStore
@@ -82,6 +82,7 @@ type Admissions struct {
 	SourceAddress func(ctx context.Context, doc *entity.Document) (bucket, name string, err error)
 	Models        Models
 	ChatMode      string
+	ImageMode     string
 	ChatStubURL   string
 }
 
@@ -329,7 +330,8 @@ func admitRequestID(kbID string, start int) string {
 // the document's (a deadline, a storage error).
 func (a *Admissions) admitResources(ctx context.Context, kb *entity.Knowledgebase, tenant *entity.Tenant, defaults *entity.UserTenant,
 	doc *entity.Document, verdict visioncanonical.AdmitVerdict) (string, error) {
-	if _, err := admitModels(ctx, a.Models, a.ChatMode, a.ChatStubURL, tenant.ID, kb, tenantImageDefault(defaults),
+	modes := endpointModes{chat: a.ChatMode, image: a.ImageMode, stubURL: a.ChatStubURL}
+	if _, err := admitModels(ctx, a.Models, modes, tenant.ID, kb, tenantImageDefault(defaults),
 		modelNeeds{vision: verdict.Vision, settings: verdict.VisionSettings, toc: verdict.TOC, figures: verdict.FigureDescription,
 			extras: verdict.LLMExtras, chatLLMID: verdict.ChatLLMID}); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

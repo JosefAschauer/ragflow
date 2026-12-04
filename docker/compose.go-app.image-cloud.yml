@@ -1,0 +1,18 @@
+# P-PARSERS T3a image_model: cloud window only (T3A_DESIGN.md 3.1 and 3.2): the ingestor joins
+# ragflow-go-lab_cloud-chat, where chat-cloud-egress (docker/compose.go-egress.yml, profile cloud-chat, 172.31.250.2)
+# forwards openrouter.ai:443. The chat stub stays attached (chat_model stays stub). The image key mount is standing
+# (docker/compose.go-app.yml); this file adds no volume. The api and admin never change.
+# Combine ONLY with docker/compose.go-app.yml, and only while the cloud-chat profile is up (the network is external),
+# with fork_sidecar.image_model: cloud set by the window procedure (T3A_DESIGN.md 3.2):
+#   docker compose -p ragflow-go-app -f docker/compose.go-app.yml -f docker/compose.go-app.image-cloud.yml \
+#     up -d --no-deps --pull never --force-recreate ingestor
+# Leave the window by recreating the ingestor from docker/compose.go-app.yml alone.
+networks:
+  cloud-chat:
+    name: ragflow-go-lab_cloud-chat
+    external: true
+services:
+  ingestor:
+    # The full list, repeated: the base file's ingestor networks plus cloud-chat.
+    networks: [lab, model-egress, chat-stub, cloud-chat]
+    extra_hosts: ["openrouter.ai:172.31.250.2"]

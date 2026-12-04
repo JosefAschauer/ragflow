@@ -38,6 +38,9 @@ func startForkAdmission(cfg *config.Config) (stop func(), err error) {
 	if sidecar.ChatModel != config.ForkChatModelStub && sidecar.ChatModel != config.ForkChatModelCloud {
 		return nil, fmt.Errorf("fork admission: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
 	}
+	if sidecar.ImageModel != config.ForkChatModelStub && sidecar.ImageModel != config.ForkChatModelCloud {
+		return nil, fmt.Errorf("fork admission: fork_sidecar.image_model %q is neither stub nor cloud", sidecar.ImageModel)
+	}
 	manifest, err := os.ReadFile(filepath.Join(sidecar.Dir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("fork admission: read sidecar manifest: %w", err)
@@ -87,7 +90,7 @@ func forkAdmitPoolConfig(sidecar config.ForkSidecarConfig) worker.Config {
 // forkAdmissions is what a re-parse request admits with: the pool (one
 // frame's call bounded by fork_sidecar.admit.timeout), the fork's records, the
 // source objects at the address the run reads, the run's model resolution and
-// chat mode.
+// chat and image modes.
 func forkAdmissions(sidecar config.ForkSidecarConfig, pool visioncanonical.AdmitCaller, objects storage.Storage, models forkrun.Models) *forkrun.Admissions {
 	return &forkrun.Admissions{
 		Admitter:      forkrun.PoolAdmitter{Pool: pool, Timeout: sidecar.Admit.Timeout},
@@ -96,6 +99,7 @@ func forkAdmissions(sidecar config.ForkSidecarConfig, pool visioncanonical.Admit
 		SourceAddress: document.NewDocumentService().GetDocumentStorageAddress,
 		Models:        models,
 		ChatMode:      sidecar.ChatModel,
+		ImageMode:     sidecar.ImageModel,
 		ChatStubURL:   sidecar.ChatStubURL,
 	}
 }

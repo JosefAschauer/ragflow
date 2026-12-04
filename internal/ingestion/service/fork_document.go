@@ -62,6 +62,9 @@ func newForkRunner() (*forkrun.Runner, error) {
 	if sidecar.ChatModel != config.ForkChatModelStub && sidecar.ChatModel != config.ForkChatModelCloud {
 		return nil, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", sidecar.ChatModel)
 	}
+	if sidecar.ImageModel != config.ForkChatModelStub && sidecar.ImageModel != config.ForkChatModelCloud {
+		return nil, fmt.Errorf("fork profile: fork_sidecar.image_model %q is neither stub nor cloud", sidecar.ImageModel)
+	}
 	if sidecar.IndexSlots > forkrun.MaxSlots || sidecar.VisionSlots > forkrun.MaxSlots || sidecar.CanonicalLookaheadSlots > forkrun.MaxSlots {
 		return nil, fmt.Errorf("fork profile: fork_sidecar.index_slots %d, vision_slots %d and canonical_lookahead_slots %d must not exceed %d",
 			sidecar.IndexSlots, sidecar.VisionSlots, sidecar.CanonicalLookaheadSlots, forkrun.MaxSlots)
@@ -137,6 +140,7 @@ func newForkRunner() (*forkrun.Runner, error) {
 		Purger:             forkrun.EnginePurger{DB: dao.DB, Engine: docEngine, Objects: objects},
 		Models:             NewForkModels(catalog),
 		ChatMode:           sidecar.ChatModel,
+		ImageMode:          sidecar.ImageModel,
 		ChatStubURL:        sidecar.ChatStubURL,
 		LLMCache:           kvrocksLLMCache{},
 		Provenance:         visioncanonical.Provenance{ForkCommit: head.SourceHead, ManifestSHA256: hex.EncodeToString(sum[:])},

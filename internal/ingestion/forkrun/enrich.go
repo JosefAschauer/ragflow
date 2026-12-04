@@ -131,7 +131,7 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 	// A model that cannot be resolved is the dataset's configuration (unit 4
 	// design §4.3 validation): the row fails; a failed store read on the way
 	// waits on the store (code review r1 F2).
-	models, err := admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, in.Tenant.ID, kb, imageDefault{}, needs)
+	models, err := admitModels(ctx, r.Models, r.endpointModes(), in.Tenant.ID, kb, imageDefault{}, needs)
 	if err != nil {
 		return nil, modelError(err)
 	}

@@ -256,7 +256,7 @@ func TestExtrasOtherAdmitModelsCallersNeverResolveIt(t *testing.T) {
 // TOC step and extras read the same overwritten task llm_id.
 func TestExtrasAndTOCResolveTheEffectiveID(t *testing.T) {
 	models := &fakeModels{}
-	out, err := admitModels(context.Background(), models, "stub", stubURL, "trial-tenant", &entity.Knowledgebase{ID: "trial-kb"},
+	out, err := admitModels(context.Background(), models, endpointModes{chat: "stub", image: "stub", stubURL: stubURL}, "trial-tenant", &entity.Knowledgebase{ID: "trial-kb"},
 		imageDefault{}, modelNeeds{toc: true, extras: true, chatLLMID: docChatRef})
 	if err != nil {
 		t.Fatal(err)

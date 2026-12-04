@@ -42,6 +42,27 @@ func TestForkSidecarChatModelDefaultsToStub(t *testing.T) {
 	}
 }
 
+// T3a P1/P2: fork_sidecar.image_model defaults to stub, with or without the
+// section, independently of chat_model; any set value is kept as written (the
+// constructors refuse all but stub and cloud).
+func TestForkSidecarImageModelDefaultsToStub(t *testing.T) {
+	for name, settings := range map[string]map[string]any{
+		"no section":      {},
+		"section without": {"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "chat_model": "cloud"}},
+		"explicit stub":   {"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "image_model": "stub"}},
+	} {
+		if got := parseForkSidecar(t, settings).ImageModel; got != ForkChatModelStub {
+			t.Errorf("%s: image_model = %q, want stub", name, got)
+		}
+	}
+	for _, value := range []string{"cloud", "bogus", ""} {
+		got := parseForkSidecar(t, map[string]any{"fork_sidecar": map[string]any{"python": "/p", "dir": "/d", "image_model": value}})
+		if got.ImageModel != value || got.ChatModel != ForkChatModelStub {
+			t.Errorf("image_model %q: config image %q chat %q", value, got.ImageModel, got.ChatModel)
+		}
+	}
+}
+
 func parseForkQueryBlock(query any, withPaths bool) (ForkQueryConfig, error) {
 	section := map[string]any{"query": query}
 	if withPaths {

@@ -25,6 +25,11 @@ type ForkSidecarConfig struct {
 	// the tenant chat model's own base_url. Nothing calls the cloud model unless
 	// the operator sets "cloud" explicitly.
 	ChatModel string `mapstructure:"chat_model"`
+	// ImageModel selects the endpoint of figure description (the tenant's image
+	// default), with the same values: "stub" (the default) sends ChatStubURL,
+	// "cloud" keeps the image model's own base_url. Every other slot follows
+	// ChatModel.
+	ImageModel string `mapstructure:"image_model"`
 	// ChatStubURL is the stub chat server's http base URL (stub mode).
 	ChatStubURL string `mapstructure:"chat_stub_url"`
 	// EnrichmentVLMCallCap is the residual-VLM lane's per-run call cap of an
@@ -355,7 +360,7 @@ var forkAnswerDBUser = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
 // compares its allow list with the lowercased hostname of a model's api_base.
 var forkEndpointHost = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
 
-// Chat endpoint modes of ForkSidecarConfig.ChatModel.
+// Endpoint modes of ForkSidecarConfig.ChatModel and ImageModel.
 const (
 	ForkChatModelStub  = "stub"
 	ForkChatModelCloud = "cloud"
@@ -365,7 +370,7 @@ const (
 func (f ForkSidecarConfig) Enabled() bool { return f.Python != "" && f.Dir != "" }
 
 func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
-	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse, IndexSlots: 1,
+	c.forkSidecar = ForkSidecarConfig{ChatModel: ForkChatModelStub, ImageModel: ForkChatModelStub, QdrantTextSparse: defaultForkQdrantTextSparse, IndexSlots: 1,
 		VisionSlots: 1, CanonicalParallel: 1, CanonicalLookaheadChildren: 5}
 	if !v.IsSet("fork_sidecar") {
 		return nil
@@ -380,6 +385,9 @@ func (c *Config) parseForkSidecarConfig(v *viper.Viper) error {
 	c.forkSidecar.ChatModel = ForkChatModelStub
 	if sub.IsSet("chat_model") {
 		c.forkSidecar.ChatModel = sub.GetString("chat_model")
+	}
+	if sub.IsSet("image_model") {
+		c.forkSidecar.ImageModel = sub.GetString("image_model")
 	}
 	c.forkSidecar.ChatStubURL = sub.GetString("chat_stub_url")
 	if sub.IsSet("enrichment_vlm_call_cap") {
