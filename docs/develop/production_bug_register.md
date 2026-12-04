@@ -6493,16 +6493,26 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `canonical.py:181-182`; whether the flow path or laws is reached is not checked). Lab Go `mergeTwoBoxes` rejects
     figure pairs (prod's parity note under RC-408); tables not checked.
 - **RC-410 (fork + lab vendored, pre-existing, Low, candidate: a task's `docs` list follows the completion order of
-  concurrent uploads, so the order of LLM-extracted multi-value metadata changes from run to run; found 2026-12-04 by
-  the P-PARSERS T2 oracle O3):**
-  - Where: `build_chunks` appends each chunk to `docs` inside its own `upload_to_minio` task
-    (`rag/svr/task_executor.py:2000` in the fork; lab vendored `:2038`, gathered at `:2044-2048`), so `docs` is in
-    completion order, not chunk order. The metadata merge walks `docs` in that order (`for doc in docs`, vendored
-    `:2190-2203`) and `dedupe_list` keeps first-seen order (`common/metadata_utils.py:343-352`), so a list key's
-    stored values come out in an order that varies.
+  concurrent uploads, so LLM-extracted metadata changes from run to run: a list key's order, and by code read a
+  string scalar's value; found 2026-12-04 by the P-PARSERS T2 oracle O3):**
+  - Where (two copies of the same pattern):
+    - Refactored path, the one the lab runs and the oracle's `TaskHandler` runs: `ChunkService._prepare_docs_and_upload`
+      appends each chunk to `docs` inside its own `upload_to_minio` task (vendored
+      `rag/svr/task_executor_refactor/chunk_service.py:277`, gathered at `:285-287`). Lab reach by call path: canonical
+      parse mode → `canonical_bootstrap.py:687` `ChunkService(context).build_chunks` → `_prepare_docs_and_upload`. The
+      metadata merge walks `docs` in that order (`chunk_post_processor.py:255-263`, `update_metadata_to`).
+    - Legacy path: `build_chunks` in `rag/svr/task_executor.py` (fork `:2000`, lab vendored `:2038`, gathered at
+      `:2044-2048`), merge at vendored `:2190-2203`. Which path prod's executor runs was not checked here.
+  - Consequences, from `update_metadata_to` (`common/metadata_utils.py`):
+    - A list key: `dedupe_list` keeps first-seen order (`:343-352`), so the stored order varies. **Observed.**
+    - A string scalar already present is replaced (`metadata[k] = v`, `:451`), so within one range the stored value is
+      the last chunk's in completion order and can vary. **Code read only, not observed:** range B's `region` came out
+      `region-p14` in all 6 runs, but that range has only 2 chunks. Across ranges the later range wins
+      (`merge_extracted_metadata`).
   - Evidence: two fork oracle runs on identical O3 inputs (same seed, stub digest `532fe07f…` both) stored `tags` in
-    different orders within range A (`tag-p9, tag-p7, …` vs `tag-p6, tag-p3, …`); the lab's order differs again. The
-    multiset and the order of the ranges are the same in all three (`audits/p_parsers_20261202/oracle_t2/`).
+    different orders within range A (`tag-p9, tag-p7, …` vs `tag-p6, tag-p3, …`). The lab's order differs again and
+    varies between its own runs (o3, o3s, o4b). The multiset and the order of the ranges are the same in all of them
+    (`audits/p_parsers_20261202/oracle_t2/README.md`, `runs/o3r/`).
   - Other consumers of the `docs` order were not enumerated.
   - Production status: open, candidate (fork-vs-fork control in the lab oracle; not reproduced on prod).
   - Lab: class C (the lab runs the vendored code, so it inherits the order; the Go replay keeps the recorded order).
