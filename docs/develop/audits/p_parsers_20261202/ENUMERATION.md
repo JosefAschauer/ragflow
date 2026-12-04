@@ -304,6 +304,9 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
   review and probe early, rather than at the go-live deploy. It also brings the open endpoint and key items into
   scope: r1 F10, D8's cloud-key gap, the live config's template source, and the shared Go/sidecar endpoint rule (T1
   astra F1 covers the Go side). Its compose diff gets one narrow astra pass.
+  - **Note (2026-12-04, T3 S3):** the shared Go/sidecar endpoint rule was settled in T2 U10 (commit `bcb453781`,
+    golden `vision_sidecar/testdata/model_endpoint_cases.json`), not in T3 (`t3_enum/ENUMERATION.md` section 1,
+    T3-3).
 
 ## Operator decisions (2026-12-03, "all yes" to the lead's list)
 
