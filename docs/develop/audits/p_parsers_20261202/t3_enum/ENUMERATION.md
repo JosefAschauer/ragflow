@@ -1,9 +1,10 @@
 # P-PARSERS T3 enumeration: cloud egress for parse (2026-12-04)
 
 This is the enumeration only. No compose, secret, config or container change was made, and no model was called.
-Designs come after the operator answers section 6. Sources were read in this session; every line number below was
+Section 6 separates lead decisions from operator approvals; the T3a design does not wait for the approvals. Sources were read in this session; every line number below was
 re-derived on `spike/go-qdrant-rc1` at `8c7033de5`, not copied from `../ENUMERATION.md`'s network section (which
-predates the U3, T1 and T2 deploys). Review: `review_sol_r1.md` (APPROVE WITH CHANGES, R1 to R14 applied).
+predates the U3, T1 and T2 deploys). Reviews: `review_sol_r1.md` (APPROVE WITH CHANGES, R1 to R14 applied) and
+`review_sol_r2.md` (SHIP WITH FIXES, R2-1 to R2-6 applied; review cap reached).
 
 ## 1. Hard facts (runtime and code, observed 2026-12-04)
 
@@ -75,15 +76,29 @@ re-queried.
 | chat (TOC; 4 of them also extras) | `18ae692a` | tenant default mimo (OpenRouter) | 5 (the 4 `cf42e596` extras documents are among them) | `../T2_DESIGN.md:137`, `:152-159` |
 | chat (extras only) | `18ae692a` | document `2522c93e`'s own `Qwen/Qwen3-VL-8B-Instruct-FP8___VLLM@default@VLLM` (production VLLM) | 1 | `../T2_DESIGN.md:156`, `:171-176` |
 | chat (other document ids) | `18ae692a`, `3d85f46a` | VLLM ×3, Tongyi-Qianwen, LiteLLM `deepseek-V4-Pro` | 0 with TOC or extras today | `../T2_DESIGN.md:132-146` |
-| enrichment VLM lane | — | not computed | — | `../ENUMERATION.md`, "Not computed: artifact_enrichment_vlm_model" |
+| enrichment VLM lane | `18ae692a` | dataset pick `Qwen/Qwen2.5-VL-3B-Instruct-AWQ` (row `62812a38`, VLLM, `http://qwen-vl-server:8000/v1`, production-local) | 449 (447 active) in 3 datasets | probe below |
+| enrichment VLM lane | `18ae692a` | dataset pick mimo (row `d04c6b8c`, OpenRouter) | 18 in 1 dataset | probe below |
 
 Dataset `46640130`'s `llm_id` is not used: the task's `llm_id` is the tenant's, and the document's own id wins
 (`../T2_DESIGN.md:171-176`).
 
+**Read-only production probe (2026-12-04, after sol r1; `t3_probe/t3_probe.py` and `t3_probe_model.py`, output `t3_probe/output.txt`, run in `ragflow_test` under
+`timeout 60` with `SET SESSION TRANSACTION READ ONLY`; only counts, names and booleans left the database):**
+- The two image defaults: mimo (tenant `18ae692a`, instance `openrouter`, `cefc83fc…`) and qwen3-vl-235b
+  (tenant `3d85f46a`, instance `def`, `1f17d32e…`). Two rows on two instances, **one distinct key**
+  (`COUNT(DISTINCT SHA2(api_key,256))` = 1). Both keys are non-empty.
+- The enrichment lane follows the dataset's `artifact_enrichment_vlm_model`, never the document's
+  (`vision_sidecar/vendor/rag/utils/vision_rag.py:195-204`). Four datasets set it, all with
+  `artifact_enrichment_enabled: true`: the two rows of the table above.
+- The lab runs that lane capped. `fork_sidecar.enrichment_vlm_call_cap` is unset in the live conf, so it defaults
+  to 0, and a document with a lane model ends "lane: capped" (`fork_sidecar_config.go:30-34`).
+
 Reading:
-- **Image:** 7,960 documents (`../ENUMERATION.md:55`; 7,771 active), one host (`openrouter.ai`), two tenants. One
-  image key works if both tenants' OpenRouter rows carry the same key. That is unknown: `../T1_DESIGN.md:971-973`
-  names it, and no key was read.
+- **Image:** 7,960 documents (`../ENUMERATION.md:55`; 7,771 active), one host (`openrouter.ai`), two tenants.
+  **One image key serves both:** the probe found one distinct key.
+- **Enrichment:** at most 467 documents (dataset membership; a document-level opt-out wins, `vision_rag.py:169-170`,
+  and the probe read no document `parser_config`). At most 449 of them need production's `qwen-vl-server`, which the lab cannot reach; 18
+  need mimo.
 - **Chat:** 19 distinct documents today. 14 need production's VLLM, which the lab cannot reach (U3 README, "Not done
   here": production `vllm:8000` is a P-DEPLOY gap); 5 need mimo on OpenRouter. All 19 are figure-bearing DeepDOC
   documents, so each also needs the image slot (`../T2_DESIGN.md:162`). The other chat ids have no TOC or extras use
@@ -97,21 +112,21 @@ Reading:
 | T3-2 | T3 is its own unit, one narrow astra pass on the compose diff | `../ENUMERATION.md:302-306` | decided (lead, operator "best practices") |
 | T3-3 | Go vs sidecar endpoint rule (T1 F10, NFKC, brackets, `u[]@`) | `../T1_DESIGN.md:1040`, `../T2_DESIGN.md:1116`, `review_t2_r2.md:75-76` | **settled** by T2 U10 (section 1, last bullet). `../ENUMERATION.md:305` still lists it under T3; superseded |
 | T3-4 | `profile` and `runtime_model_name` unbounded at admission | `../T2_DESIGN.md:638-641` | **settled** by U10 (`SlotNames`, `chatmodel.go:511`) |
-| T3-5 | Cloud-key gap: the API purges a re-parse before the run finds a missing key | `../T1_DESIGN.md:304-310`, `:986-988` | open, operator (Q4) |
-| T3-6 | One process-wide key per slot vs the endpoints documents name | `../T1_DESIGN.md:971-973`, `../T2_DESIGN.md:697-701` | open, operator (Q2) |
-| T3-7 | Which chat endpoints the lab serves at go-live (T2 §13 Q4) | `../ENUMERATION.md:315` | open, operator (Q1, Q8) |
+| T3-5 | Cloud-key gap: the API purges a re-parse before the run finds a missing key | `../T1_DESIGN.md:304-310`, `:986-988` | accepted for T3a, closed in T3b (L5) |
+| T3-6 | One process-wide key per slot vs the endpoints documents name | `../T1_DESIGN.md:971-973`, `../T2_DESIGN.md:697-701` | T3a: one image key (L6, probe); T3b: per-model keys (L4) |
+| T3-7 | Which chat endpoints the lab serves at go-live (T2 §13 Q4) | `../ENUMERATION.md:315` | T3b (L1, L4) |
 | T3-8 | LiteLLM literal-IP `base_url` needs the U3-D rewrite or a route | `../ENUMERATION.md:194-195` | U3-D rewrote the three LiteLLM instances to `litellm-gateway` (U3 README). Open only for rows U3-D did not copy |
 | T3-9 | Ingestor expect targets in `l14_probes.sh` | `../ENUMERATION.md:199-200`, `:280` | open (design) |
-| T3-10 | Call rate: 10 figure workers per parse child × concurrent children | `../T1_DESIGN.md:982-985`, `../T2_DESIGN.md:700` | open (Q6). Live: `concurrent_workers: 5` (`:62`), `canonical_parallel: 2` (`:80`), `canonical_lookahead_slots: 1` (`:81`), `canonical_lookahead_children: 5` (`:82`) |
+| T3-10 | Call rate: 10 figure workers per parse child × concurrent children | `../T1_DESIGN.md:982-985`, `../T2_DESIGN.md:700` | L3. Live: `concurrent_workers: 5` (`:62`), `canonical_parallel: 2` (`:80`), `canonical_lookahead_slots: 1` (`:81`), `canonical_lookahead_children: 5` (`:82`) |
 | T3-11 | No LLM cache in parse mode, cloud included | `../ENUMERATION.md:312` | settled (operator 2026-12-03) |
-| T3-11b | Cost of repeated extras calls without a cache | `../T2_DESIGN.md:1444-1446` | open, with T3b (Q8) |
-| T3-12 | 80-minute extras deadline (deviation X6) | `../T2_DESIGN.md:1106`, `:1533` | open, with T3b (Q8) |
-| T3-13 | Chat request `user` field never sent (deviation X5, RC-396) | `../T2_DESIGN.md:1105`; `production_bug_register.md:7175-7181` | open, operator (Q8) |
-| T3-14 | Cloud mode never exercised by any deploy or oracle | `../deploy_t2/README.md:85` | open (Q5: paid smoke) |
+| T3-11b | Cost of repeated extras calls without a cache | `../T2_DESIGN.md:1444-1446` | T3b (L4) |
+| T3-12 | 80-minute extras deadline (deviation X6) | `../T2_DESIGN.md:1106`, `:1533` | T3b (L4) |
+| T3-13 | Chat request `user` field never sent (deviation X5, RC-396) | `../T2_DESIGN.md:1105`; `production_bug_register.md:7175-7181` | T3b, follow the fork (L4) |
+| T3-14 | Cloud mode never exercised by any deploy or oracle | `../deploy_t2/README.md:85` | operator, Q-B |
 | T3-15 | Live config's template source | `../ENUMERATION.md:201-203` | **settled** here (section 1): generated once by `golabinfra`, hand-maintained since; S1 |
-| T3-16 | Forwarder and invariant: L28 admits the cloud parse path only per run, through the profile-gated `chat-cloud-egress` | `go_lab_rebase_prompt.md:516-521`; `compose.go-egress.yml:124-169` | open, operator (Q9) |
-| T3-17 | W1 follow-up: remove the API's unread `chat-model-api-key` mount | `w0_design_v3.md:143-144` | open; interacts with Q4 |
-| T3-18 | Enrichment VLM lane demand | `../ENUMERATION.md` "Not computed" | open; one read-only production count before T3a's design |
+| T3-16 | Forwarder and invariant: L28 admits the cloud parse path only per run, through the profile-gated `chat-cloud-egress` | `go_lab_rebase_prompt.md:516-521`; `compose.go-egress.yml:124-169` | operator, Q-D |
+| T3-17 | W1 follow-up: remove the API's unread `chat-model-api-key` mount | `w0_design_v3.md:143-144` | T3a removes the mount (L5) |
+| T3-18 | Enrichment VLM lane demand | `../ENUMERATION.md` "Not computed" | **settled** by the probe (section 2): at most 467 documents, at most 449 on production `qwen-vl-server` (upper bounds) |
 
 ## 4. Findings
 
@@ -129,8 +144,7 @@ Reading:
   and by the image key check.
 - **F2. Process-wide keys are a lab construct; the fork keys per model.** The fork resolves `api_key` from the
   model instance row, and the lab's answer mode does too (section 1). The parse lanes take one file per slot.
-  - For the image lane at go-live this holds if both tenants' OpenRouter keys are equal. If not, one tenant's
-    figures go out under the other's key or fail.
+  - For the image lane at go-live it holds: both tenants' OpenRouter rows carry one key (probe, section 2).
   - For chat it cannot hold: the named chat models span OpenRouter, VLLM, Tongyi-Qianwen and LiteLLM.
   - Memory D6 ("do not add safeguards production does not have") favours per-model keys from the database. That
     is a wire and isolation change in parse mode: the request today refuses a key, so the key would have to come
@@ -140,8 +154,8 @@ Reading:
     (`compose.go-app.yml:125`), but no mode reads it, and W0 v3 lists the mount's removal as an open follow-up.
   - Closing the D8 gap with file keys needs the key file mounted in both containers and a presence check on the
     cloud lanes in `admitResources`. That gives the API mount a reader, which reverses the W1 follow-up.
-  - With per-model keys (F2, option b), the check becomes "the resolved row has a key", and no file is mounted in
-    the API. Q4 therefore depends on Q2.
+  - With per-model keys from the database (F2), the check becomes "the resolved row has a key", and no file is mounted in
+    the API. L5 therefore closes the gap once, in T3b's form.
   - The guard's reach is every `admitDocuments` path: `AdmitDocuments` (`admit.go:162`), `admitGuarded`
     (`document_reparse.go:85`) and `admitForkReparseAs` (`document_parse.go:389`). The design lists each of them.
 - **F4. Most chat demand needs a host the lab cannot reach.** Of the 19 chat documents, 14 need production's VLLM.
@@ -149,84 +163,108 @@ Reading:
 - **F5. The per-call rate has no limiter.** The children are bounded by `ingestor.concurrent_workers` (5) and the
   look-ahead budget. Each child runs up to 10 figure calls (`../T1_DESIGN.md:982`), on one OpenRouter key. The fork
   has no limiter on this path either.
-  - Each figure call goes through the fork's retry layer (`LLM_MAX_RETRIES`, default 5,
-    `vision_sidecar/vendor/rag/llm/cv_model.py:137`, `:446`).
-  - It also goes through the OpenAI client's retries (`max_retries` 2, on 408/409/429/5xx).
-  - Provider requests can therefore exceed figure jobs, and a retried 429 does not show as a failure.
-  - OpenRouter's limits for this key are unknown (not looked up; no key read).
+  - The figure call path is `picture.vision_llm_chunk` → `LLMBundle.describe_with_prompt` →
+    `GptV4.describe_with_prompt`, which calls `client.chat.completions.create` once
+    (`vision_sidecar/vendor/rag/app/picture.py:198`, `api/db/services/llm_service.py:394-400`,
+    `rag/llm/cv_model.py:451-460`). The fork's own retry loop (`LLM_MAX_RETRIES`, `cv_model.py:137`, `:305`) wraps
+    only `async_chat`, not this path. (This corrects sol r1 R13, which nested both layers.)
+  - The OpenAI client retries 2 times (openai 2.41.0 `DEFAULT_MAX_RETRIES`, `../T1_DESIGN.md:1006-1010`) on
+    408/409/429/5xx and on connection errors and timeouts. So each figure makes at most 3 SDK attempts per parse
+    attempt. That is not a ceiling on HTTP sends: the SDK follows redirects (`openai/_base_client.py:838`; sol r2
+    R2-1, an offline mock run gave 6 sends for one call on 307 then 500). A retried 429 does not show as a failure.
+  - OpenRouter's limits for this key are unknown (not looked up).
 - **F6. Phase 8 before T3b means stub content and a second paid run.** With the image lane in cloud and chat on the
-  stub, a Phase 8 re-ingest indexes stub output for the 18 TOC documents, the 5 extras documents and every
-  enrichment VLM lane. Those documents are also figure-bearing, so their re-parse after T3b re-describes their
-  figures and is paid a second time.
+  stub, a Phase 8 re-ingest indexes stub TOC or extras output for the 19 chat documents. Those documents are also
+  figure-bearing, so their re-parse after T3b re-describes their figures and is paid a second time.
+  - The enrichment documents (at most 467) are a different case. The lane is capped in the lab (section 2). A
+    document whose lane model resolves and which has an unsettled candidate ends as a capped enrichment row
+    (`progress = -1`, lane cause `capped`). The sweep re-runs that row without a re-parse once the configured cap is
+    higher (`internal/ingestion/forkrun/enrichment.go:684-688`, `:727`). A refused model ends as
+    `LaneUnresolvableModel` instead, which the capped sweep does not pick up (`enrich_failure.go:412-416`).
+  - **The cap may be raised only together with the lane's cloud mode (T3b).** The lane follows `chat_model`
+    (`enrich.go:156`), which L2 keeps on the stub. The expected enrichment version hashes the model id, not the
+    mode (`vision_rag.py:225-229`). A raise under the stub therefore settles the rows on stub answers and closes
+    them as done (`enrichment.go:741`), and a later switch to cloud does not re-run them. What the stub returns to a
+    lane call was not observed.
+  - A raise in cloud mode is a paid run (the 18 mimo documents; the 449 need production's `qwen-vl-server` in any
+    case), so it needs the operator's OK (Q-E).
 
 ## 5. Lead-settled items (no operator decision needed)
 
 - **S1. Template:** regenerate `docker/config_go/service_conf.go-lab.yaml.tmpl` from the live file's structure,
   keeping `golabinfra`'s placeholder contract (`missingkey=error`, `main.go:299-305`). It cannot be deleted, because
   `generate-private` reads it. Separate docs commit; not part of the compose diff.
-- **S2. Stale comment** `runner.go:636-638` ("which the API never mounts"): rewritten with whichever unit settles
-  Q4 and T3-17.
+- **S2. Stale comment** `runner.go:636-638` ("which the API never mounts"): rewritten in T3a, which removes that
+  mount (L5).
 - **S3. `../ENUMERATION.md:305`:** a note that the endpoint rule went to T2 U10 (T3-3).
 
-## 6. Operator questions (each with the lead's recommended default)
+## 6. Decisions
 
-1. **Split T3 into T3a (image egress) and T3b (chat endpoints)?** Recommended: **yes.** T3a gives Phase 8 its figure
-   descriptions over one host. T3b waits for the go-live chat endpoint list and production's VLLM decision (F4).
-2. **Key source.**
-   - (a) One image key file, copied from production's OpenRouter row (as U3-D copied keys), mounted in the
-     ingestor.
-   - (b) Per-model keys from the lab database, as answer mode does (F2): fork parity, but a wire and isolation
-     change in parse mode.
+The operator's standing rule (memory `feedback_ask_fable_before_operator`, 2026-12-04) reserves operator approval for
+production, pushes, paid runs and backfills. Everything else here is a lead decision, taken with the advisor.
 
-   Recommended: **(a) for T3a**, after a read-only production check that both tenants' OpenRouter rows hold the
-   same key (compared by hash, never printed). If they differ, T3a moves to (b). **(b) is the default for T3b.**
-3. **A per-lane mode (F1):** add `fork_sidecar.image_model` (`stub`/`cloud`, default `stub`), read only by the image
-   branch and its key check, so T3a leaves TOC, extras, enrichment and abstain on the stub. Recommended: **yes.**
-4. **The D8 gap (T3-5); depends on Q2.**
-   - Under (a): mount the image key file in the API as well, and check its presence in `admitResources` when the
-     image lane is cloud, on every path F3 lists. The unread API chat-key mount is then removed (T3-17), since it
-     stays without a reader.
-   - Under (b): check that the resolved row has a key, and mount nothing in the API.
-   - Or accept the gap: a missing key fails a re-parse after its purge, and the document re-parses once the key is
-     there.
+### 6.1 Lead decisions (advisor-checked, recorded as assumptions)
 
-   Recommended: **close it**, in the form that matches Q2.
-5. **Paid verification.** Cloud mode has never run (T3-14). Recommended: one cloud smoke after the T3a deploy, on a
-   throwaway lab dataset with one figure-bearing fixture, compared with the stub oracle's shape (not its text).
-   - The cap counts provider requests, not figure jobs: at most 5 figures, and at most 30 requests with the
-     retries of F5.
-   - The forwarder's connection log is the count's source.
-   - The lead states the price, read from OpenRouter's model page, before the run (not looked up yet).
-6. **Rate (F5):** keep the fork's behaviour (no limiter) and the live concurrency for T3a, and size Phase 8's
-   concurrency before the paid run. Recommended: **yes**; a limiter is a lab addition the fork lacks (D6). The 429
-   and retry count is read from the sidecar's figure-call log lines of the smoke (the design names the exact lines).
-7. **Phase 8 and the chat documents (F6).**
-   - (i) Exclude the 19 chat documents, and the enrichment-lane documents, from Phase 8 until T3b.
-   - (ii) Accept stub content, and re-parse them after T3b, paying for their figures twice.
-   - (iii) Do T3b before Phase 8.
+- **L1. Split:** T3a (image egress) now; T3b (chat endpoints and per-model keys) later. T3a gives Phase 8 its figure
+  descriptions over one host. T3b waits for the go-live chat endpoint list and P-DEPLOY's production-VLLM decision
+  (F4).
+- **L2. Per-lane mode:** add `fork_sidecar.image_model` (`stub`/`cloud`, default `stub`). It is read only by the image
+  branch of `admitModels` and by `RequireImageKey`. TOC, extras, enrichment and abstain stay on `chat_model: stub`.
+  The wire already carries `mode` per slot (section 1).
+- **L3. Rate:** fork parity, with no limiter (D6). The live concurrency is kept for T3a. Phase 8's concurrency is
+  sized from what the smoke shows before the paid run.
+- **L4. T3b scope:** the endpoint list (T3-7), per-model keys from the database (F2) for the chat slots **and the
+  image slot** (one key source, so T3a's image key file and its mount go in T3b), the D8 presence check on every
+  `admitDocuments` path F3 lists (L5), the enrichment lane's cloud mode (F6), the extras cost without a cache
+  (T3-11b), the 80-minute bound (T3-12) and RC-396. RC-396 follows the fork: its LiteLLM chat path sends `user`
+  from the task's `user_id` (`../T2_DESIGN.md:1105`), so T3b carries the value with a golden. Whether the image
+  (CV) path sends `user` too is checked in the T3a design.
+- **L5. The D8 gap (T3-5) for T3a: accepted, and closed once in T3b's per-model form.** A file-presence check plus an
+  API image-key mount would be deleted again when keys move to the database (AGENTS.md: no dual paths). Under T3a the
+  gap needs a deployment fault (the image key missing in the ingestor while `image_model: cloud`), and such a
+  re-parse fails visibly and re-parses once the key is there. The API's unread `chat-model-api-key` mount (T3-17)
+  is removed in T3a's compose diff.
+- **L6. Key source for T3a:** one image key file, `/run/secrets/image-model-api-key`, in the ingestor only. The
+  probe shows both tenants' image rows carry one key. Copying it from production is the operator's Q-A.
 
-   Recommended: **(i)**. They are 19 of about 7,800 documents. The enrichment count (T3-18) comes first.
-8. **T3b scope and timing.** Recommended: after Phase 8's image run, together with P-DEPLOY's decision on production
-   VLLM reach. It carries the endpoint list (T3-7), per-model keys, the extras cost without a cache (T3-11b), the
-   80-minute bound (T3-12) and RC-396's `user` field. For RC-396 the default is to follow the fork: its LiteLLM chat
-   path sends `user` from the task's `user_id` (`../T2_DESIGN.md:1105`), so T3b carries the value on the wire with a
-   golden. Whether the fork's image (CV) path sends `user` as well was not checked; the T3a design checks it.
-9. **Forwarder and invariant (T3-16).** L28 admits cloud parse calls only per run, through `chat-cloud-egress`.
-   - (i) Keep L28: start `chat-cloud-egress` with `CHAT_CLOUD_HOST=openrouter.ai` for each paid run (the smoke, then
-     Phase 8), and stop it after.
-   - (ii) Amend L14/L28 for a standing ingestor route through `answer-chat-egress`, as U3 did for the api, and
-     retire `chat-cloud-egress` and its runbook.
+### 6.2 Operator approvals (production, paid)
 
-   Recommended: **(i) for T3a**, because both paid runs are bounded and explicit. (ii) is go-live work, decided with
-   P-DEPLOY.
+- **Q-A. Copy production's OpenRouter key into the lab image-key secret** (as U3-D copied keys: a read-only
+  production SELECT into a mode-600 file, never printed). Recommended: yes.
+- **Q-B. A paid cloud smoke: an explicit exception to the no-live-LLM-testing rule** (memory
+  `feedback_no_live_llm_testing`, operator 2026-10-07: no paid figure descriptions just for tests).
+  - Option 1 (recommended): one throwaway lab dataset with one fixture of at most 5 figures, after the T3a deploy.
+    It is compared with the stub oracle's shape, not its text.
+    - Cap: at most 5 figures. The figure count is taken from the fixture's stub run before the paid run. Each figure
+      makes at most 3 SDK attempts (F5), so about 15 requests are expected; redirects could add HTTP sends.
+    - The cost is read on OpenRouter's activity page for the key (not opened in this session). The forwarder is a
+      raw TLS pipe and sees connections, not requests.
+    - The lead states the per-call price, read from OpenRouter's model page, before the run.
+  - Option 2, which needs no exception: no smoke. The first document of the Phase 8 run approved under Q-E is the
+    verification. The run stops after that document until its output and the request count are checked.
+- **Q-C. Phase 8 scope:** keep the 19 chat documents out of Phase 8 until T3b (F6), so their figures are paid
+  once. The enrichment documents stay in: their lane stays capped through Phase 8 and re-runs later without a
+  re-parse (F6). Recommended: yes.
+- **Q-D. Forwarder:**
+  - (i) Per paid run: start `chat-cloud-egress` with `CHAT_CLOUD_HOST=openrouter.ai` and stop it after. This needs
+    an L28 wording amendment, because L28 names only the TOC chat model (`go_lab_rebase_prompt.md:516-521`).
+  - (ii) A standing ingestor route through `answer-chat-egress`: an L14/L28 amendment as U3 made for the api, and
+    `chat-cloud-egress` is retired.
+
+  Recommended: (i) for the smoke and Phase 8. (ii) is go-live work, decided with P-DEPLOY.
+- **Q-E. Which approval unlocks which paid path.** Each needs its own OK, asked when it is due:
+  - the smoke: Q-B;
+  - the Phase 8 re-describe run: the cost estimate the operator confirms before it starts
+    (`../ENUMERATION.md:299-301`), asked after T3a is deployed and the smoke (or option 2) has run;
+  - the enrichment lane's cap raise in cloud mode: with T3b (F6).
+
+  Nothing in this message approves Phase 8 or the cap raise.
 
 ## 7. Next
 
-On the answers:
-1. One read-only production count for T3-18, and the key-hash check of Q2.
-2. The T3a design: the conf key, the compose diff, the key mount, the guard's writer list, probe targets, pins, and
-   the L28 path of Q9.
-3. A sol review of the design, then the build.
+1. Ask Q-A to Q-D in one operator message, with Q-E stated as the map of later approvals.
+2. Without waiting: the T3a design (L2 config key, the compose diff with L5's mount removal, the key mount, probe
+   targets, pins, the CV `user` check), then a sol review of the design.
+3. The build, which uses no key and no cloud call.
 4. One astra pass on the compose diff before deploy.
-
-Nothing in T3a calls a paid endpoint before Q5's OK.
+5. Nothing calls a paid endpoint without the matching Q-E approval.

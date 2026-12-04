@@ -1,29 +1,33 @@
 # Go Qdrant migration execution ledger
 
-## 2026-12-04: P-PARSERS T3 enumeration (cloud egress for parse); nine operator questions open
+## 2026-12-04: P-PARSERS T3 enumeration (cloud egress for parse); T3a/T3b split, four operator approvals open
 
-Record: `audits/p_parsers_20261202/t3_enum/ENUMERATION.md`, review `t3_enum/review_sol_r1.md` (sol APPROVE WITH
-CHANGES, R1 to R14 applied). Docs only: no compose, secret, config or runtime change, and no model call.
+Record: `audits/p_parsers_20261202/t3_enum/ENUMERATION.md`. Reviews `review_sol_r1.md` (APPROVE WITH CHANGES,
+R1-R14 applied) and `review_sol_r2.md` (SHIP WITH FIXES, R2-1 to R2-6 applied; cap reached). Docs and read-only
+production probes only (`t3_enum/t3_probe/`): no compose, secret, config or runtime change, and no model call.
 - **One `fork_sidecar.chat_model` switch** drives the TOC, extras and image slots (API and ingestor), plus the
-  enrichment and abstain lanes. Image-only cloud needs a per-lane mode (Q3).
-- **Demand.**
-  - Image: 7,960 documents on `openrouter.ai`, two tenants.
+  enrichment and abstain lanes.
+- **Demand:**
+  - Image: 7,960 documents on `openrouter.ai`, two tenants, and one key (probe: one distinct key hash).
   - Chat: 19 documents, 14 of them on production VLLM, which the lab cannot reach.
-  - The enrichment lane is not counted yet (T3-18).
-- **Settled here:**
-  - T2 U10 closed the endpoint rule (T3-3, T3-4).
-  - The live conf was generated once by `golabinfra` from the `.tmpl` and has diverged since. S1: regenerate the
-    template.
-- **Open for the operator (section 6, each with a default):**
-  - Q1: split into T3a (image) and T3b (chat).
-  - Q2: the key source.
-  - Q3: a per-lane `image_model` mode.
-  - Q4: closing the D8 key gap.
-  - Q5: a paid smoke capped at 30 provider requests.
-  - Q6: the rate.
-  - Q7: keep the chat documents out of Phase 8 until T3b.
-  - Q8: T3b scope, with RC-396 carried.
-  - Q9: L28's per-run `chat-cloud-egress`, or a standing route.
+  - Enrichment lane: at most 467 documents, at most 449 on production `qwen-vl-server`. The lane is capped in the
+    lab.
+- **Settled:** T2 U10 closed the endpoint rule. The live conf has diverged from its `golabinfra` template (S1:
+  regenerate the template).
+- **Lead decisions** (section 6.1, advisor-checked):
+  - L1: T3a (image) now, T3b (chat, per-model keys, image key moved to the DB) later.
+  - L2: a per-lane `image_model` mode.
+  - L3: no limiter.
+  - L4: T3b's scope, with RC-396 following the fork.
+  - L5: the D8 gap is accepted for T3a and closed in T3b. The API's unread chat-key mount is removed.
+  - L6: one image key file in the ingestor.
+- **Operator approvals open** (section 6.2):
+  - Q-A: copy production's OpenRouter key.
+  - Q-B: a paid smoke of at most 5 figures (an exception to the no-live-LLM-testing rule), or use the first Phase 8
+    document instead.
+  - Q-C: the 19 chat documents stay out of Phase 8 until T3b.
+  - Q-D: the per-run `chat-cloud-egress` forwarder, with an L28 wording amendment.
+  - Q-E: maps the later paid approvals: Phase 8 cost confirmation, and the enrichment cap raise with T3b.
 
 ## 2026-12-04: RC-408 lab port deployed (merge `a481822de`, binary `20682f60`); RC-408 DONE; RC-411..413 registered
 
