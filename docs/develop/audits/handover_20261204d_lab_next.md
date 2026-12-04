@@ -34,12 +34,12 @@ code at `a481822de`, manifest md5 `3fd4c018`, web `dist-6e07737a9`. The working 
      and RC-389.
    - Vision side of the same decision: with `measure_frames`, the page gets no vision frame (sol r1 F1; path in the
      entry). Lab reach from a canonical mode is not traced. Trace it when RC-417 is fixed.
-3. **Review record:** sol r1 found F1-F4 (fixed in `32f6df975`; findings were in the session scratchpad and are
+2. **Review record:** sol r1 found F1-F4 (fixed in `32f6df975`; findings were in the session scratchpad and are
    summarised in that commit message).
    - F5 (a pre-existing wording) was fixed too.
    - F6 is open: a full recount of the register found 434 records against the tally's 400. The B notes leave RC-383
      and RC-411 uncounted, and the counting scope predates this work. It needs a housekeeping pass, not a fix loop.
-2. **The remaining items of (c), unchanged:**
+3. **The remaining items of (c), unchanged:**
    - RC-410 lab re-vendor (A).
    - The RC-411 enumeration with RC-418.
    - The oracle user.
