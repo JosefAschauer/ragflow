@@ -19,6 +19,9 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
 2. **Reviews:** the next code or diff review goes to agy Neon, with sol in the same turn and a byte-identical brief.
 3. **Register:** RC-442 fix recorded (prod `4a3dfbe46`, not live until the executors restart, operator OK; the
    next re-vendor takes `RedisDB.connection_params()`). RC-454 registered (D). Both acked to prod.
+   RC-443 plan r2 (prod `4e4bdce99`): its "new candidate" is RC-141 (updated; the re-vendor that takes the fix
+   must drop the `test_vendor.py` `CLOSURE_RESIDUE` line); leads registered as RC-455 to RC-457 (D). Acked
+   (register `a8555371c`).
 4. **Still waiting:** the re-vendor (RC-417); the operator's decisions on the P-PARSERS
    text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
 
