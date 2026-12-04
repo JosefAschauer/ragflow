@@ -5,10 +5,15 @@ Design: `DESIGN.md` (D1-D6, sol r1 F1-F6 applied). Worktree `/home/jo/rf/ragflow
 `docker run --rm --network none` test containers only).
 
 ## Impact checked
-- Tools: `codegraph callers` and `codegraph impact` for all six symbols; Serena was not run (no Serena CLI in this
-  session); literal sweeps (`grep`) for `mergeTwoBoxes`/`wrapSeparator` in Go and for `_chars_text`,
-  `_naive_vertical_merge`, `_wrap_separator` in `vision_sidecar/**/*.py` stood in for method-value references (none
-  beyond the codegraph callers; `qa.py:93` is a comment).
+- Tools: `codegraph callers` and `codegraph impact` for all six symbols. Serena `find_referencing_symbols` was not
+  invoked. The literal sweeps stand in completely here: a Go function value must name the identifier
+  (`grep mergeTwoBoxes|wrapSeparator` over `internal/` finds only the definition and the `mergeColumnBoxes` call), and
+  `grep _chars_text|_naive_vertical_merge|_wrap_separator` over `vision_sidecar/**/*.py` finds only the codegraph
+  callers, the lab tests and a comment (`qa.py:93`).
+- Upward from `NaiveVerticalMerge`: `buildLayout` ← `assembleDocument` ← `processPages` (parser.go:88). Unit-tier
+  tests outside the two packages that import the pdf parser (`internal/ingestion/component/...`,
+  `internal/parser/parser`, `internal/ingestion/task`, `internal/ingestion/pipeline`, `internal/agent/component/io`)
+  were run once with this change: all `ok` (below). No break.
 - `mergeTwoBoxes` (layout.go:697): callers `mergeColumnBoxes:800` ← `processPageBoxes` ← `NaiveVerticalMerge`; tests
   `TestMergeTwoBoxes`, `TestMergeTwoBoxes_TrimWhitespace`.
 - `NaiveVerticalMerge` (layout.go:553): production caller `buildLayout` (parser.go:617, ← `assembleDocument`); tests
@@ -66,15 +71,27 @@ Design: `DESIGN.md` (D1-D6, sol r1 F1-F6 applied). Worktree `/home/jo/rf/ragflow
 | Accumulated left (D3) | | | | | S-acc | |
 | Helper is the join's separator operand | | | | | AST pin | AST pin |
 
+Blank cells are by construction, not gaps: each writer passes its operands straight to the helper, so the helper
+cells cover the rule and the writer needs only the pass-through pins. Those are the argument-order cell (20 / fork
+cell 20), the stripped-operand cells (G-6, 26) and, for the two sidecar joins, the AST pins; the line join's operands
+are already stripped lines and its first line meets an empty left (mutant S6 shows that path is pinned).
+
 ## Commands and results (final pin set)
 - Go unit, both packages: `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision flock /home/jo/rf/ragflow-go-lab/build-u2adm/.unit.lock bash docker/go-lab-test.sh -v ./internal/deepdoc/parser/pdf/layout/ ./internal/deepdoc/parser/pdf/`
-  → rc=0, `ok layout`, `ok pdf`; 710 `--- PASS` lines, 0 FAIL, 1 SKIP (`TestAssignColumnCombined_Labeled`, pre-existing).
+  → rc=0, `ok layout`, `ok pdf`; 710 `--- PASS` lines, 0 FAIL, 1 SKIP (`TestAssignColumnCombined_Labeled`, pre-existing;
+  counts by `rtk proxy grep -cE '^\s*--- PASS'` etc. on the `-v` log).
   `TestWrapSeparatorCells` 41 subtests pass; `TestMergeTwoBoxes`, `TestMergeTwoBoxes_TrimWhitespace`,
   `TestMergeTwoBoxesWrapSeparator`, `TestNaiveVerticalMergeWrapSeparator`, `TestProcessPageBoxes*`,
   `TestVerticalMergeNonEnglishKeepsMerge`, `TestVMWhitespaceGapBridge`, `TestSameLineSpacesMultiLineDetectBox` pass.
+- Go unit, the importers of the pdf parser: same wrapper, `./internal/ingestion/component/... ./internal/parser/parser/
+  ./internal/ingestion/task/ ./internal/ingestion/pipeline/ ./internal/agent/component/io/` → rc=0, 16 packages `ok`.
 - Go compile, all tags: same wrapper, `-tags cgo,static,integration,manual,e2e,linux -run XXX_none` → rc=0, both ok.
-  `TestSnapshotStageComparison` and the `cgo && manual` parity tests were compiled, not run (manual tier; sol F6:
-  their `CharSimilarity` against upstream-Python goldens moves at CJK wraps, a recorded divergence, not a gate).
+- `TestSnapshotStageComparison` (`//go:build manual`): same wrapper, `-tags manual -v -run 'TestSnapshotStageComparison$'
+  ./internal/deepdoc/parser/pdf/` → FAIL in all three subtests at `snapshot_test.go:27`: `open
+  testdata/snapshots/01_english_simple.json: no such file or directory` (also `02_chinese_simple`, `04_multicolumn`).
+  `internal/deepdoc/parser/pdf/testdata/` does not exist in the worktree or the main checkout: the fixtures are not in
+  the repository, pre-existing, independent of this change. The `cgo && manual` parity tests were compiled, not run
+  (sol F6: their `CharSimilarity` against upstream-Python goldens moves at CJK wraps, a recorded divergence).
 - `gofmt -l internal/deepdoc/parser/pdf/layout/` → empty.
 - `python3 -B vision_sidecar/vendor_tool.py verify` → `"files": 1386, "verified": true` (rc=0;
   `static_dependency_complete: false` with the two pre-existing missing imports).
@@ -128,8 +145,9 @@ Design: `DESIGN.md` (D1-D6, sol r1 F1-F6 applied). Worktree `/home/jo/rf/ragflow
   file does not collect at HEAD either.
 
 ## Open
-- Serena `find_referencing_symbols` was not run; codegraph plus literal sweeps found no callback or method-value use.
-- Not run: the `cgo && manual` parity and snapshot tests (F6, known divergence), and the full 47-module sidecar loop
-  (only the new module and the six DESIGN lists).
+- Not run: the `cgo && manual` parity tests (F6, known divergence), `TestSnapshotStageComparison` (fixtures absent,
+  above), and the full 47-module sidecar loop (only the new module and the six DESIGN lists).
+- The README loop's `--volumes-from ragflow-go-app-ingestor-1` mounts the main checkout's `vision_sidecar` at
+  `/sidecar`; a worktree run needs the extra `-v "$PWD/vision_sidecar:/sidecar:ro"`, or it tests the main tree.
 - The PostToolUse watermark hook flags U+3000 and U+F070/U+F076 in the vendored `pdf_parser.py`; they are the fork's
   own bytes (same counts at HEAD: 8, 2, 1) and were left as they are.
