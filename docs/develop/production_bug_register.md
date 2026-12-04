@@ -6637,7 +6637,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Pins: `test/unit_test/rag/svr/test_rc410_chunk_order.py`, 38 tests, 17 mutants killed. Diff sol r1 APPROVE WITH
       CHANGES, 6 nits applied (`audits/prodbug_round4_20261025/rc410_diff_sol_r1.md`).
     - Next on prod: U6, the D3 stored page-point rebuild, under its own plan (sol F1/F2/F3/F6 bind it; F6 is RC-415).
-  - Production status: fixed in source (`5166002f3`), not live; U6 (stored page points) open.
+  - Production status: fixed in source (`5166002f3`). **LIVE** in `ragflow_test` since 14:12Z 2026-12-04, after an
+    operator-approved restart (relayed; record ragflow_p1 `d7080024a`, audit entry "RC-410 LIVE": healthz 200, md5s
+    equal to HEAD, 0 ERROR lines). Points already stored are unchanged until U6 (the D3 rebuild, under its own plan),
+    which is still open. Prod's fix order after U6: RC-417 (with a pin on `rc408_wraps.pdf`), then RC-420/421 and
+    RC-419.
   - **Lab: class A (C → A, 2026-12-04, lab reach re-check).** The metadata case alone would stay C; the vision case
     reaches a census-used lab path, and once prod's fix is live the lab's page text, sparse input and source-id order
     are worse than prod's.
