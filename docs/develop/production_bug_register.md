@@ -62,7 +62,8 @@ RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the pro
 RC-422 (D; its under-delete twin goes with RC-416) and RC-423 (C, provisional) (2026-12-04, relayed by the prod
 session from its RC-410 U6 enumeration), RC-424 (C, 2026-12-04, RC-411 enumeration census), RC-425 (D, fork twin of RC-418) and
 RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427 (D, 2026-12-04, relayed by the
-prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration).
+prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration), RC-429 and RC-430 (both C,
+provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
 path no use (see the entry).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
@@ -7005,6 +7006,52 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `DEEPDOC_MODEL_DIR`, `common.HasModelFiles` lists `ocr.res`). Pin one load test and one guard cell.
   - Production status: n/a (Go only).
   - Lab: **C**, with RC-418's census reasoning and triggers (same Go DeepDOC path).
+- **RC-429 (fork, pre-existing, severity open, candidate: `QdrantConnection.update` can resurrect a point deleted
+  between its scroll and its write; found 2026-12-04 by the prod session's RC-410 U6 enumeration §F1 and sol r1 V7,
+  relayed; code read, reach not measured):**
+  - Where (prod): `QdrantConnection.update` (`rag/utils/qdrant_conn.py:1858` in ragflow_p1) scrolls the matched
+    points. It then writes them back, either with `overwrite_payload` or, when a vector or lexical field changed,
+    with an upsert of the full `PointStruct` (about `:1958-1997`). Nothing checks between the scroll and the write
+    that the point still exists.
+  - Effect: a delete in that gap is undone by the upsert. Such deletes include `rm_chunk`'s MatchAny vision delete
+    (RC-422), document delete or reparse, and the settle purge.
+    - The reach is wider than page points: `update` is also the text-chunk edit path (`chunk_api` `update_chunk` →
+      `docStoreConn.update` on `ragflow_<tenant>`). It upserts whenever the lexical source fields change, so a text
+      chunk edited while it is being deleted can come back.
+    - It needs a concurrent edit and delete, so it is rare.
+  - Related, but a different store: RC-280 R4 (unlocked parser_config RMW in MySQL).
+  - Prod record: ragflow_p1 `docs/develop/audits/prodbug_round4_20261025/rc410_u6_enumeration_20261204.md` §F1.
+  - Production status: open, candidate.
+  - Lab reach:
+    - The Go chunk update paths have no twin. `ChunkStore.UpdateChunks` (`internal/engine/qdrant/chunkstore_update.go:183`)
+      and `DocEngine.UpdateChunks` (`docengine.go:571`) write key-scoped `set_payload` by point id or filter, and
+      `PUT /points/vectors`. Neither creates a missing point. The Go metadata twin is RC-426.
+    - Not traced: callers of the vendored `conn.update` on a canonical-mode path (sidecar index or parse mode,
+      through the gateway).
+  - Lab: **C, provisional**, until that trace. If a canonical-mode caller exists and can race a Go delete, it moves
+    to A or B by its writer.
+- **RC-430 (fork, pre-existing, severity open, candidate: no lock excludes any vision page-point writer, so
+  concurrent whole-point read-modify-writes overwrite each other's fields; found 2026-12-04 by the prod session's
+  RC-410 U6 enumeration §F1, table R1-R6, R5i, S1-S8, relayed; code read):**
+  - Where (prod): every page-point writer writes without a lock:
+    - the resync;
+    - the availability writers (by source ids, by document);
+    - `rm_chunk`, document delete and reparse, and dataset delete;
+    - the ingest insert;
+    - the frames, page-size and navigation-kind backfills.
+    - The only lock that exists is the enrichment lock, and its holders never touch page points.
+  - Effect: R1 (the resync: text, tokens, sparse), R2 (`available_int` by source ids) and R4 (`available_int` by
+    document) are each whole-point RMW through `conn.update`. When two run concurrently, the later write restores
+    the fields the earlier one changed. Example: a chunk edit's resync that read before an availability toggle
+    writes the old `available_int` back. The deletion-side case is RC-429.
+  - Prod's U6 avoids both: it runs in a writers-stopped window and writes key-scoped. It fixes neither.
+  - Production status: open, candidate.
+  - Lab reach:
+    - The Go writers are key-scoped (`set_payload` of only the changed keys; the comment at
+      `chunkstore_update.go:241-243` names this race), so a Go write does not restore another writer's fields.
+    - The lab has no edit-time resync (RC-416).
+    - Not traced: the sidecar's whole-point writers on canonical-mode paths.
+  - Lab: **C, provisional**, with RC-429's trace as its trigger.
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
