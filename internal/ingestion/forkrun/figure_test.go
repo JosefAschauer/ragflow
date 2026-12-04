@@ -256,27 +256,33 @@ func TestFigureSameProviderTwoSlots(t *testing.T) {
 }
 
 // TestFigureOtherProviderNeedsOnlyTheImageKey pins A8: chat and image models on
-// different endpoints, image_model: cloud, figures but no TOC: the image key
-// alone admits the document; the chat key file is never required.
+// different endpoints, image_model: cloud, figures but no TOC or extras: the
+// image key alone admits the document; the chat key file is never required,
+// also under chat_model: cloud (runOnlyChecks asks for it only for a TOC or
+// the extras).
 func TestFigureOtherProviderNeedsOnlyTheImageKey(t *testing.T) {
-	store := figureStore()
-	store.defaults.LLMID = "chat-model@LLM@OpenAI-API-Compatible"
-	sidecar := &fakeSidecar{plan: figurePlan(), canonical: recordedDocling(t)}
-	models := &fakeModels{}
-	runner := figureRunner(sidecar, store, models)
-	runner.ImageMode = visioncanonical.ChatModeCloud
-	runner.ChatKeyFile = keyFile(t, "", false)
-	runner.ImageKeyFile = imageKeyFile(t, "image-key\n", true)
-	if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if len(models.chatAsked) != 0 {
-		t.Fatalf("chat asked %v", models.chatAsked)
-	}
-	for i, slot := range slotsOf(t, sidecar) {
-		if slot.Config == nil || slot.Config.APIBase != "https://image.cloud.example/v1" || slot.Config.Mode != "cloud" {
-			t.Fatalf("range %d slot %+v", i, slot.Config)
-		}
+	for _, chatMode := range []string{visioncanonical.ChatModeStub, visioncanonical.ChatModeCloud} {
+		t.Run("chat "+chatMode, func(t *testing.T) {
+			store := figureStore()
+			store.defaults.LLMID = "chat-model@LLM@OpenAI-API-Compatible"
+			sidecar := &fakeSidecar{plan: figurePlan(), canonical: recordedDocling(t)}
+			models := &fakeModels{}
+			runner := figureRunner(sidecar, store, models)
+			runner.ChatMode, runner.ImageMode = chatMode, visioncanonical.ChatModeCloud
+			runner.ChatKeyFile = keyFile(t, "", false)
+			runner.ImageKeyFile = imageKeyFile(t, "image-key\n", true)
+			if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(models.chatAsked) != 0 {
+				t.Fatalf("chat asked %v", models.chatAsked)
+			}
+			for i, slot := range slotsOf(t, sidecar) {
+				if slot.Config == nil || slot.Config.APIBase != "https://image.cloud.example/v1" || slot.Config.Mode != "cloud" {
+					t.Fatalf("range %d slot %+v", i, slot.Config)
+				}
+			}
+		})
 	}
 }
 

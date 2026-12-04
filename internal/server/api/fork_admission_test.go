@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,10 +137,11 @@ func TestForkValidateWiring(t *testing.T) {
 
 // TestForkAdmissionRefusesAnUnknownImageModel pins T3a P2 (API half): with
 // fork_sidecar.admit on, start-up refuses an image_model other than stub or
-// cloud by name, before the sidecar is read; cloud passes that check (and
-// fails here on the absent manifest).
+// cloud by name, before the sidecar is read; cloud passes that check and
+// reaches the next one (the absent sidecar manifest).
 func TestForkAdmissionRefusesAnUnknownImageModel(t *testing.T) {
 	t.Cleanup(server.SaveConfig())
+	const next = "fork admission: read sidecar manifest: "
 	for value, refused := range map[string]bool{"bogus": true, "": true, "cloud": false} {
 		path := filepath.Join(t.TempDir(), "service_conf.yaml")
 		body := "fork_sidecar:\n  python: /usr/bin/python3\n  dir: /nonexistent-sidecar\n  image_model: \"" + value + "\"\n" +
@@ -157,6 +159,9 @@ func TestForkAdmissionRefusesAnUnknownImageModel(t *testing.T) {
 		want := "fork admission: fork_sidecar.image_model \"" + value + "\" is neither stub nor cloud"
 		if got := err.Error() == want; got != refused {
 			t.Fatalf("image_model %q: err = %v; refused by name %v, want %v", value, err, got, refused)
+		}
+		if !refused && !strings.HasPrefix(err.Error(), next) {
+			t.Fatalf("image_model %q: err = %v; want the next check, %q", value, err, next)
 		}
 	}
 }

@@ -212,3 +212,25 @@ enrichment_recovery_test.go, extras_test.go, vision_replay_manual_test.go}`,
 `internal/service/document/document_reparse_test.go`, `vision_sidecar/test_canonical.py`,
 `docker/compose.go-app.yml`, `docker/compose.go-app.image-cloud.yml` (new), `docker/compose.go-egress.yml`,
 `docker/config_go/service_conf.go-lab.yaml.tmpl`, this report.
+
+## Review round 1 fixes (sol r1 APPROVE WITH CHANGES; compose astra r1 APPROVE)
+
+Reviews: `review_t3a_build_sol_r1.md`, `review_t3a_compose_astra_r1.md`. Tests only; no production change.
+
+| Finding | Change | Mutant | Result |
+|---|---|---|---|
+| F1: A8 lost the only pin on the `(plan.TOC \|\| plan.LLMExtras)` half of `runner.go:657` | A8 `TestFigureOtherProviderNeedsOnlyTheImageKey` table-driven over chat {stub, cloud}: image cloud, chat key file missing, figure-only plan; both must run with the same slot assertions | M21: drop `(plan.TOC \|\| plan.LLMExtras) &&` | killed: `TestFigureOtherProviderNeedsOnlyTheImageKey/chat_cloud` fails, `/chat_stub` passes |
+| F2: the `cloud` cases asserted only "not the refusal text" | runner case asserts the next check (`fork profile: fork_sidecar.child_sample_interval is required`); admission case the next check (`fork admission: read sidecar manifest: `) | M22 / M23: each constructor refuses `cloud` with another text | killed: `TestForkRunnerRefusesAnUnknownImageModel` (`image_model "cloud": err = fork profile: image_model cloud refused; want the next check`), `TestForkAdmissionRefusesAnUnknownImageModel` (same shape) |
+| F3 | skipped beyond F1: F1's chat-cloud case with the chat key file missing covers it | - | - |
+
+Gate (lab script, flock; `./internal/ingestion/forkrun/... ./internal/ingestion/service/... ./internal/server/...`):
+
+```
+ok  	ragflow/internal/ingestion/forkrun	25.736s
+ok  	ragflow/internal/ingestion/service	9.961s
+ok  	ragflow/internal/server	0.007s
+ok  	ragflow/internal/server/api	0.119s
+ok  	ragflow/internal/server/bootstrap	0.035s
+ok  	ragflow/internal/server/config	0.019s
+ok  	ragflow/internal/server/deepdoc	0.026s
+```
