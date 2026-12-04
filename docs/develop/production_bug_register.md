@@ -73,7 +73,8 @@ prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-4
 prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relayed by the prod session from its
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
 prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures), RC-454 (D, 2026-12-04, relayed by
-the prod session: stale stubs in three `--noconftest` route unit files).
+the prod session: stale stubs in three `--noconftest` route unit files), RC-455 to RC-457 (all D, 2026-12-04,
+leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -3213,6 +3214,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   it builds its first `Raptor`. Same at `22bb643`. Which commit dropped the parameters was not traced (upstream
   `502921159` added the keywords against a constructor that still had them). Fix direction: map the two settings to
   the current constructor (`threshold`, clustering method) or drop them. Open.
+  - Production status (2026-12-04, relayed by the prod session from its RC-443 plan r2, prod `4e4bdce99`): confirmed,
+    and the origin is now traced. Upstream added the two keywords in `3e7cfbe05` (#17614), and the skill call used them
+    in `502921159` (#17859). The v0.27.1 merge `bab0de076` (2026-09-03) took upstream's generator but kept the fork's
+    `raptor.py`, a merge-collision case. Every skill task with at least one document fails in Phase 0 with TypeError
+    and ends at -1, so RC-443's swallow is unreachable until this is fixed. Prod has no skill task rows, so no stored
+    data is affected. The fix is planned inside prod's RC-443 unit (invariant 308). Prod first relayed it as new; it
+    is this entry, not a new RC.
+  - Lab (2026-12-04 check): the vendored `dataset_skill_generator.py` and `raptor.py` are byte-identical to prod
+    `4e4bdce99`, so the mismatch is there. `vision_sidecar/test_vendor.py` `CLOSURE_RESIDUE` pins it ("keyword
+    clustering_threshold is not a parameter"), so the re-vendor that takes prod's fix must drop that residue line.
+    Class D: no canonical mode reaches the skill generator (RC-442's lab half).
 - **RC-142 (`api.apps` import order; lab fork-test runner `--lab-services`, 2026-11-14; fork code; pre-existing;
   not fixed):** `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import
   `_resolve_kb_embedding_model_config` from `chunk_api`, whose route decorators use `manager` (`chunk_api.py:312`),
@@ -7486,6 +7498,35 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
       - `has_canceled` is the bootstrap's constant;
       - one build runs per sidecar process, so no other coroutine shares the loop.
+- **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
+  including RAPTOR's `max_errors` abort; a lead from the prod session's RC-443 plan r2, prod `4e4bdce99`, relayed;
+  lines read in prod):**
+  - Where: prod `rag/flow/compiler/compiler.py:455-457` and `rag/svr/task_executor_refactor/chunk_post_processor.py:1033`
+    catch `Exception` around the tree build (`max_errors=3`), log it and `continue`.
+  - Effect: the template tree is missing for that document, and neither a progress message nor the task status
+    reports it.
+  - Production status: open, candidate; not in RC-443's unit.
+  - Lab: **D**. `canonical_plan.py:414-418` refuses `structure_compile` whenever template groups are configured. The
+    flow compiler (`rag/flow/compiler/`) is not reached by any canonical mode. The vendored copies differ from prod's
+    HEAD and take the fix at the re-vendor.
+- **RC-456 (fork Python, pre-existing, severity open, candidate: inline post-chunking RAPTOR swallows its abort and
+  the base parse finishes at 1.0; same relay):**
+  - Where: prod `chunk_post_processor.py:1276-1280` (`_maybe_run_raptor`) catches `Exception` around
+    `handler._run_raptor(…)` and logs "failed to queue per-doc task", a misleading label for a failed build.
+  - Effect: a document configured for RAPTOR ends DONE without its summary layer, and nothing reports it.
+  - Production status: open, candidate; not in RC-443's unit.
+  - Lab: **D**. `canonical_plan.py:408-412` refuses `raptor` when `parser_config.raptor.do_raptor` is set, or when
+    `raptor` is not a dict.
+- **RC-457 (fork Python, pre-existing, severity open, candidate: `TaskHandler._load_chunks_for_doc` turns a
+  document-store error into "no chunks"; same relay):**
+  - Where: prod `task_handler.py:1284-1286` (the primary query) and `:1346-1348` (the recovery query) catch
+    `Exception`, log it and `return`, which ends the iteration.
+  - Effect: during a store outage, the wiki generator (`dataset_wiki_generator.py:1084`) and the structure compile
+    (`chunk_post_processor.py:1184`) see an empty document and go on. RC-443 adds an opt-in `raise_errors` flag for
+    the skill path only.
+  - Production status: open, candidate; the skill path is covered by RC-443's unit and the other two callers are not.
+  - Lab: **D**. No canonical mode reaches the wiki generator (RC-442's lab half), and the structure compile is
+    refused (RC-455).
 - **RC-454 (prod tests, pre-existing, Low, candidate: three `--noconftest` route unit files fail on stale
   `sys.modules` stubs; found 2026-12-04 by the prod session during RC-442, relayed; not reproduced in the lab):**
   - Where (prod `test/testcases/`):
