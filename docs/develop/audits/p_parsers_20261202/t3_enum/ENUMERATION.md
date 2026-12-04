@@ -103,6 +103,9 @@ Reading:
   here": production `vllm:8000` is a P-DEPLOY gap); 5 need mimo on OpenRouter. All 19 are figure-bearing DeepDOC
   documents, so each also needs the image slot (`../T2_DESIGN.md:162`). The other chat ids have no TOC or extras use
   today.
+  - **Correction (2026-12-04, `../phase8_estimate/ESTIMATE.md`):** only 7 of the 19 are DeepDOC and pass the
+    figure gate. The other 12 use a VLLM layout (7), MinerU (3) or Docling (2). `../T2_DESIGN.md:162` covers only
+    the 5 extras documents. F6 and Q-C therefore concern 7 documents for the figure cost.
 
 ## 3. Items deferred to T3 (sweep of `p_parsers_20261202/`, the ledger, the register and handovers a-h)
 
@@ -254,6 +257,8 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
 - **Q-C. Phase 8 scope:** keep the 19 chat documents out of Phase 8 until T3b (F6), so their figures are paid
   once. The enrichment documents stay in: their lane stays capped through Phase 8 and re-runs later without a
   re-parse (F6). Recommended: yes.
+  - Restated with the cost estimate (2026-12-04): 7 figure-bearing documents, not 19 (correction in section 2);
+    cost effect under $10 (`../phase8_estimate/ESTIMATE.md`).
 - **Q-D. Forwarder:**
   - (i) Per paid run: start `chat-cloud-egress` with `CHAT_CLOUD_HOST=openrouter.ai` and stop it after. This needs
     an L28 wording amendment, because L28 names only the TOC chat model (`go_lab_rebase_prompt.md:516-521`).

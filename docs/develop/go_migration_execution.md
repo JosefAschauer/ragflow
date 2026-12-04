@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: P-PARSERS Phase 8 figure cost estimate (read-only, nothing spent)
+
+Record: `audits/p_parsers_20261202/phase8_estimate/ESTIMATE.md`.
+- Production has parsed almost none of the 7,960 gated documents: 7,857 have no chunks (7,353 never started).
+  Phase 8 scope is therefore an operator question: (a) only what production has parsed (23 PDFs, 977 figures,
+  about $1), or (b) a first parse of about 7,300 PDFs (101 GB): central case $250–$525 for mimo, range $81 to
+  about $3,000 at listed prices.
+- Only 7 of the 19 chat documents are DeepDOC and pass the figure gate (correction in `t3_enum/ENUMERATION.md`
+  section 2). Q-C changes the cost by under $10.
+- The image key is shared with production and has no limit. `byok_usage` ($304.15) lies outside `usage`. The
+  recommended ceiling is a dedicated Phase 8 key with its own limit.
+- Precondition stands: the RC-389 re-vendor before any paid Phase 8 run. Next: the scope question, the estimate and
+  Q-C go to the operator.
+
 ## 2026-12-04: P-PARSERS T3a paid cloud smoke PASS (one parse, $0.00081053); M7 closed; L28 amended
 
 Record: `audits/p_parsers_20261202/t3_smoke/README.md` (runbook `RUNBOOK.md`, final `b2b360850`; operator Q-B

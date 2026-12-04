@@ -10,13 +10,17 @@
 ## 19 chat documents (toc_extraction 'true' or auto_keywords/questions > 0, naive, active): 19; layout DeepDOC 7, Qwen3-VL VLLM 7, MinerU 3, Docling 2
 ## lab key files: image-model-api-key == chat-model-api-key (sha256, raw and stripped); qa_probe matched chat key to both prod image rows
 ## key /usage (t3_smoke/usage_after.json): limit null, usage 91.701095451, byok_usage 304.15105835, usage_monthly 0.00081053
-## p8_estimate.py output
-sample: 23 parsed gated PDFs, 990 figures, per-doc median 7 mean 43.0, per-MB 5.75
-chat documents in the figure gate: 7, 257 MB
-image tokens: median 319 mean 520 p95 1945
-per call $: low 0.00051, mid 0.00079, mid+reasoning 0.00166, high 0.00341, high-provider 0.02071
-mimo, active, Q-C yes (7 chat docs out): docs 7325 (unparsed 7302), figures low 52104 mid 315293 high 579419; $ low 27 mid 250 mid+reasoning 524 high 1977 (x3 attempts worst 5932; primalabs-routed high 12000)
-mimo, active, Q-C no: docs 7332 (unparsed 7309), figures low 52153 mid 315595 high 580897; $ low 27 mid 250 mid+reasoning 524 high 1982 (x3 attempts worst 5947; primalabs-routed high 12030)
-mimo, all: docs 7339 (unparsed 7316), figures low 52202 mid 315896 high 581338; $ low 27 mid 250 mid+reasoning 525 high 1984 (x3 attempts worst 5951; primalabs-routed high 12039)
-mimo, the 7 chat docs alone: docs 7 (unparsed 7), figures low 49 mid 301 high 1479; $ low 0 mid 0 mid+reasoning 1 high 5 (x3 attempts worst 15; primalabs-routed high 31)
-qwen (3d85f46a), active: docs 35 (unparsed 35), figures low 245 mid 1507 high 1128; $ low 0 mid 1 mid+reasoning 1 high 2 (x3 attempts worst 6; primalabs-routed high 23)
+## unparsed gated documents (p8_unparsed_state_probe.py, 7857): process_begin_at NULL 7353, set 504; all progress 0, empty progress_msg; task rows 0; created 2025-04 24, 2025-05 9, 2025-11 73, 2026-02 7744, 2026-07 7
+## ragflow_p1 git log -S'Media producers use strings' rag/nlp/__init__.py: b27623a0c 2026-08-19; before it a string row without <tr> was tagged image
+## p8_estimate.py output (argv: scratch dir, ../t3_smoke/t3smoke.points.txt)
+PDF figure points 990, distinct figures 977
+sample: 23 parsed gated PDFs (not random), 977 figures, per-doc median 7 mean 42.5 (bootstrap 90% 20.9-67.5), per-MB 5.68 (90% 3.97-8.55)
+image tokens (PDF figures): median 360 mean 561 p95 1981
+per call $: low 0.00053, mid 0.00081, mid+reasoning 0.00168, high 0.00343, high-primalabs 0.02080
+smoke fit: predicted $0.001007 (in 3164 tok, out ~180 tok) vs billed $0.00081053, ratio 1.24
+mimo, only what production has parsed (23 PDFs): docs 23 (unparsed 0, measured figures 977); figures low 977 mid 977 (per-MB 977) high 977; $ low 0.5 mid 0.8 mid+reasoning 1.6 high 3.3 (x3 attempts 10; primalabs-routed high 20)
+mimo, active, Q-C yes (7 chat docs out): docs 7325 (unparsed 7302, measured figures 977); figures low 153684 mid 311153 (per-MB 571810) high 860877; $ low 81.1 mid 252.0 mid+reasoning 522.7 high 2951.2 (x3 attempts 8853; primalabs-routed high 17910)
+mimo, active, Q-C no: docs 7332 (unparsed 7309, measured figures 977); figures low 153830 mid 311451 (per-MB 573269) high 863075; $ low 81.1 mid 252.2 mid+reasoning 523.2 high 2958.7 (x3 attempts 8876; primalabs-routed high 17956)
+mimo, all: docs 7339 (unparsed 7316, measured figures 977); figures low 153977 mid 311748 (per-MB 573704) high 863730; $ low 81.2 mid 252.4 mid+reasoning 523.7 high 2960.9 (x3 attempts 8883; primalabs-routed high 17970)
+mimo, the 7 chat docs alone: docs 7 (unparsed 7, measured figures 0); figures low 146 mid 297 (per-MB 1459) high 2198; $ low 0.1 mid 0.2 mid+reasoning 0.5 high 7.5 (x3 attempts 23; primalabs-routed high 46)
+qwen (3d85f46a), active: docs 35 (unparsed 35, measured figures 0); figures low 732 mid 1487 (per-MB 1113) high 2362; $ low 0.4 mid 1.2 mid+reasoning 1.2 high 4.0 (x3 attempts 12; primalabs-routed high 4)
