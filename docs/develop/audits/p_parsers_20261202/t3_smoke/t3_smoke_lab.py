@@ -24,6 +24,7 @@ def bootstrap_cloud():
         "instance_name": INSTANCE, "api_key": "", "base_url": BASE,
         "model_info": [{"model_name": MODEL, "model_type": ["image2text"], "max_tokens": 8192}]}, token)
     print("instance", INSTANCE, status, body.get("code"), str(body.get("message", ""))[:120])
+    t1_lab.ok("instance", status, body)  # a creation error (e.g. a stale t3-cloud) aborts before any SQL
     status, body, _ = t1_lab.call("GET", f"/providers/{PROVIDER}/instances/{INSTANCE}/models", token=token)
     print("models", INSTANCE, json.dumps(t1_lab.ok("models", status, body))[:400])
 
