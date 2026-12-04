@@ -21,7 +21,9 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
    next re-vendor takes `RedisDB.connection_params()`). RC-454 registered (D). Both acked to prod.
    RC-443 plan r2 (prod `4e4bdce99`): its "new candidate" is RC-141 (updated; the re-vendor that takes the fix
    must drop the `test_vendor.py` `CLOSURE_RESIDUE` line); leads registered as RC-455 to RC-457 (D). Acked
-   (register `a8555371c`).
+   (register `a8555371c`). RC-443 r3 (`ff1da2bed`) lead → RC-458 (C, provisional): `index_exist` turns store
+   errors into False. The lab reaches it on the answer path's doc-meta reads S27/S28 through the gateway. Go
+   residual: `skill_indexer.go:465` (C, Low). Acked (`91c70a9d4`, `a1baf9fa7`).
 4. **Still waiting:** the re-vendor (RC-417); the operator's decisions on the P-PARSERS
    text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
 
