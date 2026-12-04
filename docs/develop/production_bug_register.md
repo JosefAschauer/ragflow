@@ -55,8 +55,9 @@ r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the
 relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
 RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
 design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-04, RC-408 lab diff review and
-implementation), RC-414 and RC-415 (both UNSETTLED for the lab, not in the tally; 2026-12-04, relayed by the prod
-session from the RC-410 design). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
+implementation), RC-414 (C) and RC-415 (D) (2026-12-04, relayed by the prod session from the RC-410 design; lab
+class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check).
+RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`); the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
@@ -64,14 +65,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
-| A | 0 |
+| A | 1 |
 | B | 8 |
-| C | 123 |
-| D | 88 |
+| C | 124 |
+| D | 89 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 
-- **A:** none open. The only A entry was RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
+- **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
+  The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). The earlier A entry was
+  RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
   `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
   A as an explicit exception to the census clause, because any authenticated client could reach it. The lab fixed
   and deployed it on 2026-12-01 (binary `23c090b5`), with the runtime path checked on MySQL, and it is now DONE (see
@@ -6611,11 +6614,43 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       ones without sparse), restore creation order (`create_timestamp_flt`) before the helper runs, and name the
       empty-SPLADE outcome (RC-415).
     - Pages without full ordinals keep emit order: RC-414.
-  - Production status: open, confirmed on prod data (step 1 above); design decided (step 2 above).
-  - Lab: class C for the metadata case (the lab runs the vendored code, so it inherits the order; the Go replay keeps
-    the recorded order). **Re-check due (2026-12-04):** the vision-page-point consequence was not checked for lab
-    reach. Which code builds the lab's page points from the `docs` list (vendored `_build_vision_units` or Go) must be
-    established by call path. If the lab reaches it, the class moves to A or B.
+  - **Prod step 3, U1-U5 (relayed 2026-12-04): FIXED in prod source, ragflow_p1 `5166002f3`, invariant 298. Not
+    live: the `ragflow_test` restart waits for the operator's OK.**
+    - D1/D2: `docs = [None] * len(cks)`; `upload_to_minio(document, chunk, index, ordinal)` writes `docs[index] = d`,
+      in both `ChunkService._prepare_docs_and_upload` and the legacy `build_chunks`.
+    - D1b: `vision_page_order(chunks)` in `rag/utils/vision_rag.py`; `_build_vision_units` rebinds
+      `page_chunks = {p: vision_page_order(l) ...}` once, before the page loop.
+    - Choices the design left open (prod's, for the lab mirror): a sub-ordinal that is missing, None or an empty list
+      counts as 0; a list-wrapped sub-ordinal is read as its first value; a present sub-ordinal that is unparseable,
+      `""` or non-finite makes the whole page fall back; `chunk_ordinal` (`sections.py`) also catches
+      `OverflowError`. These differ on purpose from `artifact_enrichment.has_required_ordinals` (a missing
+      sub-ordinal means no position there); writers set both ordinals together, so no stored chunk reaches the
+      difference.
+    - Pins: `test/unit_test/rag/svr/test_rc410_chunk_order.py`, 38 tests, 17 mutants killed. Diff sol r1 APPROVE WITH
+      CHANGES, 6 nits applied (`audits/prodbug_round4_20261025/rc410_diff_sol_r1.md`).
+    - Next on prod: U6, the D3 stored page-point rebuild, under its own plan (sol F1/F2/F3/F6 bind it; F6 is RC-415).
+  - Production status: fixed in source (`5166002f3`), not live; U6 (stored page points) open.
+  - **Lab: class A (C → A, 2026-12-04, lab reach re-check).** The metadata case alone would stay C; the vision case
+    reaches a census-used lab path, and once prod's fix is live the lab's page text, sparse input and source-id order
+    are worse than prod's.
+    - Reach, by call path (fork-profile vision datasets; the only writer of `_vision` collections is the fork run):
+      parse mode `canonical.py:562` `build` → `canonical_bootstrap.py:687` `ChunkService.build_chunks` →
+      `_prepare_docs_and_upload` (vendored `chunk_service.py:277` `docs.append`, completion order) →
+      `serialize_result` (`canonical.py:498`, list order) → Go `canonicalRange` (no reorder) → `indexRange`
+      `IndexRequest.Chunks: canonical.Chunks` (`internal/ingestion/forkrun/runner.go:966`) → index mode
+      `canonical_index.py:910` (deep copy, same order) → `:954` `run_vision_sidecar` → `build_vision_points` →
+      `_build_vision_units` (`task_executor.py:1452-1457` fills `page_chunks` in list order) → `:1497`
+      `vision_page_text`.
+    - Observed half: the lab's `docs` order varies between its own runs (O3 oracle runs o3, o3s, o4b, above).
+    - The gateway does not constrain the order: `checkVisionUpsert` admits `source_chunk_ids_kwd` by membership in
+      the attempt's chunks (`internal/ingestion/forkindex/visiongateway.go:313-320`), so a D1b-ordered list passes
+      unchanged. No Go twin builds page points (upstream-kind datasets write no vision collection); the "Go twin" of
+      the design plan is therefore void for the lab.
+    - Fix (lab mirror): re-vendor prod `5166002f3`'s `rag/svr/task_executor_refactor/chunk_service.py`,
+      `rag/svr/task_executor.py`, `rag/utils/vision_rag.py`, `rag/utils/sections.py` and the pin file (manifest
+      change, recreate). RC-389's re-vendor (`43ec98994`) covers only `deepdoc`, `rag/nlp` and `rag/app`, so this is
+      its own unit; doing both in one re-vendor pass is allowed. Land it before go-live ingest and Phase 8: the lab
+      is a fresh deployment, so no D3 rebuild of lab page points is then needed.
 - **RC-411 (lab Go, pre-existing, severity open, candidate: line breaks inside one Go detect box follow the geometric
   gap rule, not a wrap separator; found 2026-12-04 by the RC-408 lab design sol r1, F1; code read, not reproduced):**
   - Where: Go-native DeepDOC path. `processPageBoxes` (`internal/deepdoc/parser/pdf/parser.go:310`) sends every page
@@ -6668,16 +6703,51 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     (it disagrees with the ordinal on 30/88 Docling pages).
   - Production status: open, candidate. Prod reach includes the 7,426 queued DeepDOC PDFs; vision reach was not
     measured.
-  - Lab: UNSETTLED, not in the tally. The same reach question as RC-410's vision case: which code builds the lab's
-    page points. Settled together with RC-410's lab re-check.
+  - **Lab: class C (settled 2026-12-04, RC-410 lab reach re-check).** Reach: the same call path as RC-410's vision
+    case (vendored `_build_vision_units` on fork-profile vision datasets; lab DeepDOC and Docling-with-delimiter
+    chunks lack full ordinals). Today the lab stores completion order, not emit order; this symptom appears only
+    once RC-410's D1 mirror lands. A fix needs a reading-order signal prod has not designed. Trigger: prod designs
+    an RC-414 fix (re-vendor it), or the vision-quality measurement against `vision_rag_goal.md` attributes a
+    retrieval loss to page-text order.
 - **RC-415 (fork, pre-existing, Low, candidate: an empty SPLADE encoding leaves the old sparse vector next to new
   text; found 2026-12-04 by the prod RC-410 design, relayed):**
   - Where: an empty SPLADE encoding drops the sparse field (`rag/utils/sparse_vector.py:124-128`), and a Qdrant
     payload update never clears vectors (`qdrant_conn.py:1919-1930`). The point keeps its previous sparse vector
     while its text changes. The edit resync behaves the same today; RC-410's D3 rebuild must name this outcome.
   - Production status: open, candidate (code read by prod).
-  - Lab: UNSETTLED, not in the tally. Open question: does the lab's write path (Go Qdrant docengine or the vendored
-    connector) update text without clearing a stale sparse vector? Check by call path.
+  - **Lab: class D (settled 2026-12-04, RC-410 lab reach re-check), reopened by its trigger.** No lab path updates a
+    vision point's text apart from its vectors:
+    - The forkindex gateway admits on a `_vision` collection only the full point upsert `PUT /points`
+      (`checkVisionUpsert`; a Qdrant upsert replaces every vector) and `points/delete`
+      (`internal/ingestion/forkindex/gateway.go:659-665`). The payload routes `points/payload` and
+      `points/payload/delete` are enrichment-only and admit exactly the group stamp fields (`checkPayloadSet`,
+      `enrichment.go:325-336`).
+    - The fork's edit resync `DocumentService.sync_vision_points_to_chunk` is called only from
+      `api/apps/restful_apis/chunk_api.py:1490`, which no canonical mode reaches; the Go chunk edit
+      (`ChunkService.UpdateChunk`, `internal/service/chunk/chunk.go:1180`) has no vision resync (RC-416).
+    - The other Go writer, `DeleteSparseVectorsByDataset` (vision settings change, `fork_vision_settings.go:497`),
+      removes sparse vectors; it does not keep a stale one beside new text.
+    - Trigger (reopens it): the lab gains a vision resync (RC-416's fix) or a mirror of prod's D3 rebuild.
+- **RC-416 (lab Go, pre-existing, severity open, candidate: a chunk edit on a fork-profile vision document leaves its
+  vision page and region points on the old text, and the ledger's "refused by name" is not in code; found 2026-12-04
+  by the RC-410 lab reach re-check; code read, not reproduced):**
+  - Where: `PATCH /api/v1/datasets/:dataset_id/documents/:document_id/chunks/:chunk_id` (`internal/router/router.go:437`)
+    → `ChunkHandler.UpdateChunk` (`internal/handler/chunk.go:366`) → `ChunkService.UpdateChunk`
+    (`internal/service/chunk/chunk.go:1180`). It reads and writes the chunk in `ragflow_<tenant>`, the fork's text
+    collection. Its callees (codegraph) include no vision step, and neither the handler, the service nor the router
+    group checks the dataset's profile or vision state.
+  - The fork resyncs after an edit: `chunk_api.py:1490` → `DocumentService.sync_vision_points_to_chunk`
+    (`document_service.py:229`) rewrites the region point's text and the page point's `vision_page_text` and sparse
+    vector. The lab has no counterpart, so after an edit the vision points keep the old text and sparse vector, and
+    vision retrieval and cited page text disagree with the edited chunk.
+  - The ledger's deferred-refusal list (`go_migration_execution.md`, "Deferred refusals", 2026-10-08) names "chunk
+    edits on vision documents" as refused by name; no such refusal exists in the current route.
+  - Not checked: whether the Go text update itself succeeds on a fork text collection (its schema is the fork's,
+    not the Go chunk store's), and how often prod users edit chunks on vision datasets.
+  - Production status: n/a (Go route; the fork's own route resyncs, with RC-415's empty-SPLADE caveat).
+  - Lab: class C, provisional, with RC-83's trigger: the operator puts chunk editing in go-live scope. The fix is then
+    a named refusal or a resync mirror, and the ledger's list is corrected either way. If the census shows chunk
+    edits on prod vision datasets, it moves to A.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
