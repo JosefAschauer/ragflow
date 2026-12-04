@@ -29,7 +29,14 @@ production has parsed: 977 figures, about $1 (high $3.3; $10 with ×3 attempts; 
   $2.1 mid + reasoning, $10.8 high (the row "the 7 chat documents alone" added to row (a)).
   - This answers Q-C "no": the 7 are not held back until T3b. If they are parsed before T3b serves their chat
     slot, they index stub TOC/extras content, and the T3b re-parse pays their figures again (mid $0.2, high $7.5).
-    Which chat model each of the 7 needs is not yet checked.
+  - Chat model per document (read-only probe `p8_chat_model_probe.py`, 2026-12-04; document `llm_id`, else the
+    tenant's, `../T2_DESIGN.md` 2.2):
+    - 5 resolve to the tenant default mimo on OpenRouter: `16384fe6`, `f9853a3a`, `fa0fb408`, `fb56af06` (TOC and
+      keywords), `fa7dbe26` (TOC only). All in dataset `cf42e596`, no document or dataset `llm_id`.
+    - 2 resolve to production VLLM `Qwen/Qwen3-VL-8B-Instruct-FP8___VLLM@default@VLLM`, which the lab cannot reach:
+      `2522c93e` (extras only) and `4a23c242` (TOC only; its dataset `bacba444` names the same model).
+    - So at most the 5 mimo documents can get a real TOC or extras before T3b; the 2 VLLM documents get none until
+      P-DEPLOY's production-VLLM decision.
 - Still required: the RC-389 re-vendor first (281 of the 977 figures span more than one page), and the paid run's
   own OK under Q-E. This decision sets scope only.
 
