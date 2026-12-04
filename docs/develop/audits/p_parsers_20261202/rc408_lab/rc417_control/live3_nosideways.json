@@ -1,0 +1,1068 @@
+{
+ "chunks": [
+  {
+   "content": "\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise .\n春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光慢慢照亮整个花园，鸟儿在树枝上唱歌，空气里\n充满了泥土和青草的味道\nชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบนกิ่งไม้ในสวนที่เงียบสงบ",
+   "positions": [
+    [
+     1,
+     65,
+     214,
+     69,
+     203
+    ],
+    [
+     1,
+     67,
+     218,
+     237,
+     308
+    ],
+    [
+     1,
+     67,
+     225,
+     317,
+     328
+    ],
+    [
+     1,
+     66,
+     222,
+     365,
+     436
+    ]
+   ]
+  }
+ ],
+ "stages": [
+  {
+   "stage": "__images__",
+   "n": 0,
+   "boxes": [],
+   "table_rotations": {},
+   "page_chars": [
+    {
+     "n": 285,
+     "scripts": {
+      "Latin": 111,
+      "Han": 51,
+      "Thai": 101,
+      "other": 1
+     },
+     "upright": 285
+    }
+   ],
+   "page_sources": [
+    "{'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}"
+   ],
+   "page_wh": [
+    [
+     1786,
+     2526
+    ]
+   ],
+   "box_keys": [
+    "bottom",
+    "page_number",
+    "text",
+    "text_x0",
+    "text_x1",
+    "top",
+    "x0",
+    "x1"
+   ],
+   "boxes_raw": [
+    [
+     {
+      "x0": 66.66666412353516,
+      "x1": 207.6666717529297,
+      "top": 69.33333587646484,
+      "text": "The quick brown fox",
+      "bottom": 81.66666412353516
+     },
+     {
+      "x0": 65.33333587646484,
+      "x1": 203.3333282470703,
+      "top": 89.66666412353516,
+      "text": "jumps over the lazy",
+      "bottom": 102.33333587646484
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 214.0,
+      "top": 109.33333587646484,
+      "text": "dog while the patient",
+      "bottom": 122.0
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 181.3333282470703,
+      "top": 130.3333282470703,
+      "text": "gardener waters",
+      "bottom": 143.0
+     },
+     {
+      "x0": 67.0,
+      "x1": 183.3333282470703,
+      "top": 150.0,
+      "text": "every flower bed",
+      "bottom": 163.0
+     },
+     {
+      "x0": 67.66666412353516,
+      "x1": 196.0,
+      "top": 169.6666717529297,
+      "text": "along the northern",
+      "bottom": 182.6666717529297
+     },
+     {
+      "x0": 67.0,
+      "x1": 199.6666717529297,
+      "top": 189.0,
+      "text": "wall before sunrise",
+      "bottom": 201.3333282470703
+     },
+     {
+      "x0": 198.7,
+      "x1": 203.1,
+      "top": 189.4,
+      "bottom": 203.4,
+      "text": "."
+     },
+     {
+      "x0": 67.66666412353516,
+      "x1": 218.3333282470703,
+      "top": 237.6666717529297,
+      "text": "春天的早晨，园丁沿着北",
+      "bottom": 248.6666717529297
+     },
+     {
+      "x0": 67.0,
+      "x1": 218.6666717529297,
+      "top": 256.6666564941406,
+      "text": "墙给每一个花坛浇水，阳",
+      "bottom": 269.0
+     },
+     {
+      "x0": 68.33333587646484,
+      "x1": 218.0,
+      "top": 277.6666564941406,
+      "text": "光慢慢照亮整个花园，鸟",
+      "bottom": 288.6666564941406
+     },
+     {
+      "x0": 67.33333587646484,
+      "x1": 218.6666717529297,
+      "top": 296.3333435058594,
+      "text": "儿在树枝上唱歌，空气里",
+      "bottom": 308.6666564941406
+     },
+     {
+      "x0": 67.66666412353516,
+      "x1": 225.6666717529297,
+      "top": 317.3333435058594,
+      "text": "充满了泥土和青草的味道",
+      "bottom": 328.3333435058594
+     },
+     {
+      "x0": 220.0,
+      "x1": 234.0,
+      "top": 315.7,
+      "bottom": 329.7,
+      "text": "。"
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 219.6666717529297,
+      "top": 365.3333435058594,
+      "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแ",
+      "bottom": 377.6666564941406
+     },
+     {
+      "x0": 66.66666412353516,
+      "x1": 222.0,
+      "top": 385.3333435058594,
+      "text": "ปลงตามกำแพงด้านเหนือก่อนพ",
+      "bottom": 397.6666564941406
+     },
+     {
+      "x0": 67.33333587646484,
+      "x1": 215.6666717529297,
+      "top": 405.0,
+      "text": "ระอาทิตย์ขึ้นและนกร้องเพลงบ",
+      "bottom": 417.6666564941406
+     },
+     {
+      "x0": 67.0,
+      "x1": 191.0,
+      "top": 422.3333435058594,
+      "text": "นกิ่งไม้ในสวนที่เงียบสงบ",
+      "bottom": 436.0
+     }
+    ]
+   ]
+  },
+  {
+   "stage": "_layouts_rec",
+   "n": 18,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 207.6666717529297,
+     "top": 69.3,
+     "text": "The quick brown fox",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 65.33333587646484,
+     "x1": 203.3333282470703,
+     "top": 89.7,
+     "text": "jumps over the lazy",
+     "bottom": 102.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 214.0,
+     "top": 109.3,
+     "text": "dog while the patient",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 181.3333282470703,
+     "top": 130.3,
+     "text": "gardener waters",
+     "bottom": 143.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 183.3333282470703,
+     "top": 150.0,
+     "text": "every flower bed",
+     "bottom": 163.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 196.0,
+     "top": 169.7,
+     "text": "along the northern",
+     "bottom": 182.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 199.6666717529297,
+     "top": 189.0,
+     "text": "wall before sunrise",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 198.7,
+     "x1": 203.1,
+     "top": 189.4,
+     "bottom": 203.4,
+     "text": ".",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 218.3333282470703,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北",
+     "bottom": 248.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 256.7,
+     "text": "墙给每一个花坛浇水，阳",
+     "bottom": 269.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 218.0,
+     "top": 277.7,
+     "text": "光慢慢照亮整个花园，鸟",
+     "bottom": 288.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 218.6666717529297,
+     "top": 296.3,
+     "text": "儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 219.6666717529297,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแ",
+     "bottom": 377.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 385.3,
+     "text": "ปลงตามกำแพงด้านเหนือก่อนพ",
+     "bottom": 397.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 215.6666717529297,
+     "top": 405.0,
+     "text": "ระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 417.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.0,
+     "x1": 191.0,
+     "top": 422.3,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_table_transformer_job",
+   "n": 18,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 207.6666717529297,
+     "top": 69.3,
+     "text": "The quick brown fox",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 65.33333587646484,
+     "x1": 203.3333282470703,
+     "top": 89.7,
+     "text": "jumps over the lazy",
+     "bottom": 102.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 214.0,
+     "top": 109.3,
+     "text": "dog while the patient",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 181.3333282470703,
+     "top": 130.3,
+     "text": "gardener waters",
+     "bottom": 143.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 183.3333282470703,
+     "top": 150.0,
+     "text": "every flower bed",
+     "bottom": 163.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 196.0,
+     "top": 169.7,
+     "text": "along the northern",
+     "bottom": 182.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 199.6666717529297,
+     "top": 189.0,
+     "text": "wall before sunrise",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 198.7,
+     "x1": 203.1,
+     "top": 189.4,
+     "bottom": 203.4,
+     "text": ".",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 218.3333282470703,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北",
+     "bottom": 248.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 256.7,
+     "text": "墙给每一个花坛浇水，阳",
+     "bottom": 269.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 218.0,
+     "top": 277.7,
+     "text": "光慢慢照亮整个花园，鸟",
+     "bottom": 288.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 218.6666717529297,
+     "top": 296.3,
+     "text": "儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 219.6666717529297,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแ",
+     "bottom": 377.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 385.3,
+     "text": "ปลงตามกำแพงด้านเหนือก่อนพ",
+     "bottom": 397.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 215.6666717529297,
+     "top": 405.0,
+     "text": "ระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 417.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.0,
+     "x1": 191.0,
+     "top": 422.3,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_text_merge",
+   "n": 18,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 207.6666717529297,
+     "top": 69.3,
+     "text": "The quick brown fox",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 65.33333587646484,
+     "x1": 203.3333282470703,
+     "top": 89.7,
+     "text": "jumps over the lazy",
+     "bottom": 102.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 214.0,
+     "top": 109.3,
+     "text": "dog while the patient",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 181.3333282470703,
+     "top": 130.3,
+     "text": "gardener waters",
+     "bottom": 143.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 183.3333282470703,
+     "top": 150.0,
+     "text": "every flower bed",
+     "bottom": 163.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 196.0,
+     "top": 169.7,
+     "text": "along the northern",
+     "bottom": 182.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 199.6666717529297,
+     "top": 189.0,
+     "text": "wall before sunrise",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 198.7,
+     "x1": 203.1,
+     "top": 189.4,
+     "bottom": 203.4,
+     "text": ".",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 218.3333282470703,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北",
+     "bottom": 248.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 256.7,
+     "text": "墙给每一个花坛浇水，阳",
+     "bottom": 269.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 218.0,
+     "top": 277.7,
+     "text": "光慢慢照亮整个花园，鸟",
+     "bottom": 288.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 218.6666717529297,
+     "top": 296.3,
+     "text": "儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 219.6666717529297,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแ",
+     "bottom": 377.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 385.3,
+     "text": "ปลงตามกำแพงด้านเหนือก่อนพ",
+     "bottom": 397.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 215.6666717529297,
+     "top": 405.0,
+     "text": "ระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 417.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.0,
+     "x1": 191.0,
+     "top": 422.3,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_extract_table_figure",
+   "n": 18,
+   "boxes": [
+    {
+     "x0": 66.66666412353516,
+     "x1": 207.6666717529297,
+     "top": 69.3,
+     "text": "The quick brown fox",
+     "bottom": 81.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 65.33333587646484,
+     "x1": 203.3333282470703,
+     "top": 89.7,
+     "text": "jumps over the lazy",
+     "bottom": 102.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 214.0,
+     "top": 109.3,
+     "text": "dog while the patient",
+     "bottom": 122.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 181.3333282470703,
+     "top": 130.3,
+     "text": "gardener waters",
+     "bottom": 143.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 183.3333282470703,
+     "top": 150.0,
+     "text": "every flower bed",
+     "bottom": 163.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 196.0,
+     "top": 169.7,
+     "text": "along the northern",
+     "bottom": 182.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 199.6666717529297,
+     "top": 189.0,
+     "text": "wall before sunrise",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 198.7,
+     "x1": 203.1,
+     "top": 189.4,
+     "bottom": 203.4,
+     "text": ".",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 218.3333282470703,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北",
+     "bottom": 248.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 256.7,
+     "text": "墙给每一个花坛浇水，阳",
+     "bottom": 269.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 68.33333587646484,
+     "x1": 218.0,
+     "top": 277.7,
+     "text": "光慢慢照亮整个花园，鸟",
+     "bottom": 288.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 218.6666717529297,
+     "top": 296.3,
+     "text": "儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 219.6666717529297,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแ",
+     "bottom": 377.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 385.3,
+     "text": "ปลงตามกำแพงด้านเหนือก่อนพ",
+     "bottom": 397.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.33333587646484,
+     "x1": 215.6666717529297,
+     "top": 405.0,
+     "text": "ระอาทิตย์ขึ้นและนกร้องเพลงบ",
+     "bottom": 417.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    },
+    {
+     "x0": 67.0,
+     "x1": 191.0,
+     "top": 422.3,
+     "text": "นกิ่งไม้ในสวนที่เงียบสงบ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_naive_vertical_merge",
+   "n": 5,
+   "boxes": [
+    {
+     "x0": 65.33333587646484,
+     "x1": 214.0,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient gardener waters ev",
+     "bottom": 203.4,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光慢慢照亮整个花园，鸟儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบนกิ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_concat_downward",
+   "n": 5,
+   "boxes": [
+    {
+     "x0": 65.33333587646484,
+     "x1": 214.0,
+     "top": 69.3,
+     "text": "The quick brown fox jumps over the lazy dog while the patient gardener waters ev",
+     "bottom": 203.4,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 67.0,
+     "x1": 218.6666717529297,
+     "top": 237.7,
+     "text": "春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光慢慢照亮整个花园，鸟儿在树枝上唱歌，空气里",
+     "bottom": 308.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 220.0,
+     "x1": 234.0,
+     "top": 315.7,
+     "bottom": 329.7,
+     "text": "。",
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 67.66666412353516,
+     "x1": 225.6666717529297,
+     "top": 317.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 328.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-1"
+    },
+    {
+     "x0": 66.66666412353516,
+     "x1": 222.0,
+     "top": 365.3,
+     "text": "ชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบนกิ",
+     "bottom": 436.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-2"
+    }
+   ],
+   "table_rotations": {}
+  }
+ ]
+}

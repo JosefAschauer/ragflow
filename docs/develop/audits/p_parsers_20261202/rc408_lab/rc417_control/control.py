@@ -43,6 +43,8 @@ def snap(self, stage):
         rec["page_chars"] = [{"n": len(pc), "scripts": {s: sum(1 for c in pc for ch in c.get("text", "") if script(ch) == s)
                               for s in ("Latin", "Han", "Thai", "other")},
                               "upright": sum(1 for c in pc if c.get("upright", True))} for pc in pcs]
+        rec["page_sources"] = [str(x)[:300] for x in (getattr(self, "page_sources", None) or [])]
+        print("PAGE_SOURCES", rec["page_sources"])
         rec["page_wh"] = [(im.size if hasattr(im, "size") else None) for im in (getattr(self, "page_images", None) or [])]
         rec["box_keys"] = sorted(set(k for b in (self.boxes or []) for bb in (b if isinstance(b, list) else [b]) for k in bb))
         rec["boxes_raw"] = [[{k: (round(v, 1) if isinstance(v, float) else v) for k, v in bb.items()

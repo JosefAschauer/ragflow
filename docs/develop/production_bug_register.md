@@ -71,7 +71,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | DONE in the lab | 171 |
 | A | 2 |
 | B | 8 |
-| C | 125 |
+| C | 126 |
 | D | 89 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -6774,9 +6774,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Bug: the detector calls a raster sideways when its column-ink variance exceeds its row-ink variance.
     - A single narrow text column puts all its ink in one vertical band. On the upright fixture page this gives row
       2872 < column 4133 at 216 dpi, so the page is turned 90°.
-    - In the lab, the vendored RC-128 `page_text_source` then gets `rotated=True` and sends the page to OCR.
-    - OCR reads the turned page: Latin and Thai become `table caption` garbage, which `_extract_table_figure` drops.
-      Shuffled Han lines survive in turned coordinates.
+    - In the lab, the vendored RC-128 `page_text_source` then sends the page to OCR (`page_sources`:
+      `ocr`/`raster_rotated`; without the turn, `text`/`visible_text_layer`).
+    - OCR reads the turned page. Latin comes out correct and Thai garbled.
+    - The layout model labels both `table caption`, and `_extract_table_figure` drops them. The Latin loss therefore
+      comes from the layout label, not from recognition.
+    - Shuffled Han lines survive in turned coordinates.
     - The document still ends COMPLETED. The text loss is silent.
   - Evidence: with only that decision bypassed (patched offline call), the same parse gives all three paragraphs.
   - Vision: the page render reads the same decision (`task_executor.py:1048` → `render_pdf_pages_isolated` →

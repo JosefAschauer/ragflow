@@ -10,9 +10,17 @@ changed. The fork's sideways detector (`rag/utils/page_orientation.py` `sideways
 `deepdoc/parser/landscape.py` `upright_sideways_raster` in `RAGFlowPdfParser.__images__`) judges the upright portrait
 page sideways. It compares the ink projections: row variance 2872 against column variance 4133 at 216 dpi. A
 single 170 pt column puts all the ink in one vertical band, so the column variance wins. The raster is then turned
-90° (1786x2526 → 2526x1786). In the lab, the vendored RC-128 `page_text_source` gets `rotated=True` and sends the
-page to OCR. OCR reads the turned page: Latin and Thai come out as `table caption` garbage, which
-`_extract_table_figure` removes, and only shuffled Han lines survive, in turned coordinates.
+90° (1786x2526 → 2526x1786). In the lab, the vendored RC-128 `page_text_source` then sends the page to OCR:
+`page_sources` reads `{'source': 'ocr', 'reason': 'raster_rotated'}`. Without the turn it reads
+`{'source': 'text', 'reason': 'visible_text_layer'}` (runs `live3*.json`).
+
+OCR reads the turned page:
+- The Latin lines come out correct.
+- The Thai lines come out garbled.
+- The layout model labels both `table caption`, and `_extract_table_figure` removes them.
+- Only the Han lines (`text`) survive, shuffled and in turned coordinates.
+
+The Latin loss therefore comes from the layout label on the turned page, not from text recognition.
 
 ## Runs
 
@@ -33,7 +41,10 @@ Every run used a one-off `ragflow-go-lab-app:local` container: `--volumes-from r
 | `live_nosideways.json` | live | `NO_SIDEWAYS=1` | all three paragraphs; Latin wraps `" "`, Han and Thai wraps `""` |
 | `base_nosideways.json` | `dc630a3e3^` | `NO_SIDEWAYS=1` | all three paragraphs; Han and Thai wraps `" "` (the pre-RC-344/408 separator) |
 
-`live1.json` ran an earlier version of the script, without the `SIDEWAYS` print. Its output equals `live2.json`.
+| `live3.json`, `live3_nosideways.json` | live | no / `NO_SIDEWAYS=1` | as `live2` / `live_nosideways`, plus the `page_sources` dump |
+
+Earlier versions of the script lacked some prints: `live1.json` has no `SIDEWAYS` print, and every run before
+`live3` has no `page_sources`. The chunks equal the matching later runs.
 
 `NO_SIDEWAYS=1` makes the patched `upright_sideways_raster` return the raster unchanged. It is a patched offline
 call, not the deployed path.

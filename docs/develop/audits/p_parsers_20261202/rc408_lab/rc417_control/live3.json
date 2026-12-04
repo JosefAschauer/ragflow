@@ -1,0 +1,764 @@
+{
+ "chunks": [
+  {
+   "content": "\n墙给每一个花坛浇水，春天的早晨，园丁沿着\n充满了泥土和青草的味道\n光慢慢照亮整个花园儿在树枝上唱歌，空\n气里",
+   "positions": [
+    [
+     1,
+     570,
+     607,
+     65,
+     209
+    ],
+    [
+     1,
+     511,
+     526,
+     66,
+     220
+    ],
+    [
+     1,
+     550,
+     560,
+     66,
+     194
+    ],
+    [
+     1,
+     533,
+     546,
+     187,
+     218
+    ]
+   ]
+  }
+ ],
+ "stages": [
+  {
+   "stage": "__images__",
+   "n": 0,
+   "boxes": [],
+   "table_rotations": {},
+   "page_chars": [
+    {
+     "n": 285,
+     "scripts": {
+      "Latin": 111,
+      "Han": 51,
+      "Thai": 101,
+      "other": 1
+     },
+     "upright": 285
+    }
+   ],
+   "page_sources": [
+    "{'source': 'ocr', 'reason': 'raster_rotated', 'hidden_share': None}"
+   ],
+   "page_wh": [
+    [
+     2526,
+     1786
+    ]
+   ],
+   "box_keys": [
+    "bottom",
+    "page_number",
+    "text",
+    "text_x0",
+    "text_x1",
+    "top",
+    "x0",
+    "x1"
+   ],
+   "boxes_raw": [
+    [
+     {
+      "x0": 463.0,
+      "x1": 480.0,
+      "top": 64.33333587646484,
+      "text": "mmanusaunulannenlinnu",
+      "bottom": 222.0
+     },
+     {
+      "x0": 696.3333129882812,
+      "x1": 713.3333129882812,
+      "top": 64.33333587646484,
+      "text": "gardener waters",
+      "bottom": 184.6666717529297
+     },
+     {
+      "x0": 678.0,
+      "x1": 693.6666870117188,
+      "top": 64.66666412353516,
+      "text": "every flower bed",
+      "bottom": 185.3333282470703
+     },
+     {
+      "x0": 658.3333129882812,
+      "x1": 673.0,
+      "top": 65.0,
+      "text": "along the northern",
+      "bottom": 197.6666717529297
+     },
+     {
+      "x0": 403.6666564941406,
+      "x1": 419.3333435058594,
+      "top": 65.33333587646484,
+      "text": "unlaluanuauau",
+      "bottom": 192.3333282470703
+     },
+     {
+      "x0": 443.6666564941406,
+      "x1": 459.0,
+      "top": 65.66666412353516,
+      "text": "Janmunhuwanutnteneun",
+      "bottom": 222.6666717529297
+     },
+     {
+      "x0": 570.3333129882812,
+      "x1": 590.0,
+      "top": 65.66666412353516,
+      "text": "墙给每一个花坛浇水，",
+      "bottom": 206.3333282470703
+     },
+     {
+      "x0": 590.3333129882812,
+      "x1": 607.3333129882812,
+      "top": 65.66666412353516,
+      "text": "春天的早晨，园丁沿着",
+      "bottom": 213.0
+     },
+     {
+      "x0": 718.6666870117188,
+      "x1": 734.3333129882812,
+      "top": 65.66666412353516,
+      "text": "dog while the patient",
+      "bottom": 215.6666717529297
+     },
+     {
+      "x0": 757.6666870117188,
+      "x1": 773.3333129882812,
+      "top": 65.66666412353516,
+      "text": "The quick brown fox",
+      "bottom": 209.3333282470703
+     },
+     {
+      "x0": 639.3333129882812,
+      "x1": 653.3333129882812,
+      "top": 66.0,
+      "text": "wall before sunrise.",
+      "bottom": 201.3333282470703
+     },
+     {
+      "x0": 511.0,
+      "x1": 526.6666870117188,
+      "top": 66.33333587646484,
+      "text": "充满了泥土和青草的味道",
+      "bottom": 220.6666717529297
+     },
+     {
+      "x0": 738.0,
+      "x1": 753.6666870117188,
+      "top": 66.33333587646484,
+      "text": "jumps over the lazy",
+      "bottom": 205.6666717529297
+     },
+     {
+      "x0": 550.0,
+      "x1": 568.3333129882812,
+      "top": 66.66666412353516,
+      "text": "光慢慢照亮整个花园",
+      "bottom": 194.6666717529297
+     },
+     {
+      "x0": 530.3333129882812,
+      "x1": 547.3333129882812,
+      "top": 67.0,
+      "text": "儿在树枝上唱歌，空",
+      "bottom": 194.3333282470703
+     },
+     {
+      "x0": 533.0,
+      "x1": 546.6666870117188,
+      "top": 187.6666717529297,
+      "text": "气里",
+      "bottom": 218.3333282470703
+     }
+    ]
+   ]
+  },
+  {
+   "stage": "_layouts_rec",
+   "n": 16,
+   "boxes": [
+    {
+     "x0": 463.0,
+     "x1": 480.0,
+     "top": 64.3,
+     "text": "mmanusaunulannenlinnu",
+     "bottom": 222.0,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 696.3333129882812,
+     "x1": 713.3333129882812,
+     "top": 64.3,
+     "text": "gardener waters",
+     "bottom": 184.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 678.0,
+     "x1": 693.6666870117188,
+     "top": 64.7,
+     "text": "every flower bed",
+     "bottom": 185.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 658.3333129882812,
+     "x1": 673.0,
+     "top": 65.0,
+     "text": "along the northern",
+     "bottom": 197.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 403.6666564941406,
+     "x1": 419.3333435058594,
+     "top": 65.3,
+     "text": "unlaluanuauau",
+     "bottom": 192.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 443.6666564941406,
+     "x1": 459.0,
+     "top": 65.7,
+     "text": "Janmunhuwanutnteneun",
+     "bottom": 222.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 570.3333129882812,
+     "x1": 590.0,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，",
+     "bottom": 206.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 590.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "春天的早晨，园丁沿着",
+     "bottom": 213.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 718.6666870117188,
+     "x1": 734.3333129882812,
+     "top": 65.7,
+     "text": "dog while the patient",
+     "bottom": 215.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 757.6666870117188,
+     "x1": 773.3333129882812,
+     "top": 65.7,
+     "text": "The quick brown fox",
+     "bottom": 209.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 639.3333129882812,
+     "x1": 653.3333129882812,
+     "top": 66.0,
+     "text": "wall before sunrise.",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 738.0,
+     "x1": 753.6666870117188,
+     "top": 66.3,
+     "text": "jumps over the lazy",
+     "bottom": 205.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 550.0,
+     "x1": 568.3333129882812,
+     "top": 66.7,
+     "text": "光慢慢照亮整个花园",
+     "bottom": 194.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 530.3333129882812,
+     "x1": 547.3333129882812,
+     "top": 67.0,
+     "text": "儿在树枝上唱歌，空",
+     "bottom": 194.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_table_transformer_job",
+   "n": 16,
+   "boxes": [
+    {
+     "x0": 463.0,
+     "x1": 480.0,
+     "top": 64.3,
+     "text": "mmanusaunulannenlinnu",
+     "bottom": 222.0,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 696.3333129882812,
+     "x1": 713.3333129882812,
+     "top": 64.3,
+     "text": "gardener waters",
+     "bottom": 184.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 678.0,
+     "x1": 693.6666870117188,
+     "top": 64.7,
+     "text": "every flower bed",
+     "bottom": 185.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 658.3333129882812,
+     "x1": 673.0,
+     "top": 65.0,
+     "text": "along the northern",
+     "bottom": 197.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 403.6666564941406,
+     "x1": 419.3333435058594,
+     "top": 65.3,
+     "text": "unlaluanuauau",
+     "bottom": 192.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 443.6666564941406,
+     "x1": 459.0,
+     "top": 65.7,
+     "text": "Janmunhuwanutnteneun",
+     "bottom": 222.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 570.3333129882812,
+     "x1": 590.0,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，",
+     "bottom": 206.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 590.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "春天的早晨，园丁沿着",
+     "bottom": 213.0,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 718.6666870117188,
+     "x1": 734.3333129882812,
+     "top": 65.7,
+     "text": "dog while the patient",
+     "bottom": 215.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 757.6666870117188,
+     "x1": 773.3333129882812,
+     "top": 65.7,
+     "text": "The quick brown fox",
+     "bottom": 209.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 639.3333129882812,
+     "x1": 653.3333129882812,
+     "top": 66.0,
+     "text": "wall before sunrise.",
+     "bottom": 201.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 738.0,
+     "x1": 753.6666870117188,
+     "top": 66.3,
+     "text": "jumps over the lazy",
+     "bottom": 205.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 550.0,
+     "x1": 568.3333129882812,
+     "top": 66.7,
+     "text": "光慢慢照亮整个花园",
+     "bottom": 194.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 530.3333129882812,
+     "x1": 547.3333129882812,
+     "top": 67.0,
+     "text": "儿在树枝上唱歌，空",
+     "bottom": 194.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_text_merge",
+   "n": 9,
+   "boxes": [
+    {
+     "x0": 463.0,
+     "x1": 480.0,
+     "top": 64.3,
+     "text": "mmanusaunulannenlinnu",
+     "bottom": 222.0,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 696.3333129882812,
+     "x1": 673.0,
+     "top": 64.8,
+     "text": "gardener watersevery flower bedalong the northern",
+     "bottom": 191.3,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 403.6666564941406,
+     "x1": 459.0,
+     "top": 65.5,
+     "text": "unlaluanuauauJanmunhuwanutnteneun",
+     "bottom": 207.5,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-0"
+    },
+    {
+     "x0": 570.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，春天的早晨，园丁沿着",
+     "bottom": 209.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 718.6666870117188,
+     "x1": 653.3333129882812,
+     "top": 65.8,
+     "text": "dog while the patientThe quick brown foxwall before sunrise.",
+     "bottom": 206.9,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 738.0,
+     "x1": 753.6666870117188,
+     "top": 66.3,
+     "text": "jumps over the lazy",
+     "bottom": 205.7,
+     "page_number": 1,
+     "layout_type": "table caption",
+     "layoutno": "table caption-1"
+    },
+    {
+     "x0": 550.0,
+     "x1": 547.3333129882812,
+     "top": 66.8,
+     "text": "光慢慢照亮整个花园儿在树枝上唱歌，空",
+     "bottom": 194.5,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_extract_table_figure",
+   "n": 4,
+   "boxes": [
+    {
+     "x0": 570.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，春天的早晨，园丁沿着",
+     "bottom": 209.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 550.0,
+     "x1": 547.3333129882812,
+     "top": 66.8,
+     "text": "光慢慢照亮整个花园儿在树枝上唱歌，空",
+     "bottom": 194.5,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_naive_vertical_merge",
+   "n": 4,
+   "boxes": [
+    {
+     "x0": 570.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，春天的早晨，园丁沿着",
+     "bottom": 209.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 550.0,
+     "x1": 547.3333129882812,
+     "top": 66.8,
+     "text": "光慢慢照亮整个花园儿在树枝上唱歌，空",
+     "bottom": 194.5,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  },
+  {
+   "stage": "_concat_downward",
+   "n": 4,
+   "boxes": [
+    {
+     "x0": 570.3333129882812,
+     "x1": 607.3333129882812,
+     "top": 65.7,
+     "text": "墙给每一个花坛浇水，春天的早晨，园丁沿着",
+     "bottom": 209.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 511.0,
+     "x1": 526.6666870117188,
+     "top": 66.3,
+     "text": "充满了泥土和青草的味道",
+     "bottom": 220.7,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 550.0,
+     "x1": 547.3333129882812,
+     "top": 66.8,
+     "text": "光慢慢照亮整个花园儿在树枝上唱歌，空",
+     "bottom": 194.5,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    },
+    {
+     "x0": 533.0,
+     "x1": 546.6666870117188,
+     "top": 187.7,
+     "text": "气里",
+     "bottom": 218.3,
+     "page_number": 1,
+     "layout_type": "text",
+     "layoutno": "text-0"
+    }
+   ],
+   "table_rotations": {}
+  }
+ ]
+}
