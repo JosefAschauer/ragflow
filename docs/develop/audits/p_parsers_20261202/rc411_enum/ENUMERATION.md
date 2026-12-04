@@ -19,6 +19,8 @@ in-process DeepDOC analyzer (builder `MODEL_DIR`), and the probe overlaid on a s
 | run2 | 5 census PDFs (decomposed Latin, Vietnamese, Arabic, Hebrew, Devanagari), with the corpus repeated | `run2/` |
 | run3 | the census again, plus tight leading and RC-408 fixture 2. Adds the branch label (detect+recognize vs merge fallback), the trace on fallback pages, selection by zero width, the S3/S5 texts, and `IsScanNoise` on paragraph strings | `run3/` |
 
+The stored probe source is run3's version. Run1 and run2 used the earlier version committed at `c6f1925f5`.
+
 Controls (`run1/controls.json`, unchanged in later runs) all behave as designed:
 - The RC-343 indented box has 2 lines and both texts are `re- covery` (no difference).
 - The negative-gap wrap has 2 lines: Go gives `lazydog` and the split gives `lazy dog`, a whitespace difference.
@@ -111,8 +113,9 @@ reportlab shaping `shaped=false`):
     tiéng`; only one precomposed `é` came back.
 - **Fork twin:** none. The vendored parser has no scan-noise route: `_is_garbled_char`, `_is_garbled_text` and
   `_is_garbled_by_font_encoding` only, and RC-128 keeps the text layer. This is Go only.
-- **The probe's `Garbled` flag may overstate.** In the builder, `OcrCanRepresent` returns true when the alphabet file
-  does not load (`garbled.go:249`). The route above depends on `isScanNoise` alone, so this does not change it.
+- **The probe's `Garbled` flag shows what the deployed binary does, not a builder artefact.** The OCR alphabet does not
+  load in the builder or in the lab runtime (RC-428), so `OcrCanRepresent` is always true (`garbled.go:249`). The
+  route above depends on `isScanNoise` alone.
 
 ## RC-411: frequency of multi-line detect boxes
 - **Real producers** (run1), the merge route only:
@@ -154,26 +157,37 @@ reportlab shaping `shaped=false`):
     `chars_boxes.go:315-326`).
 
 ## Classes (rule: `feedback_fix_all_branch_bugs`)
-- **RC-418: provisional C → B (P-PARSERS).**
+- **RC-418: C, settled** (after the review; the lead checked the census).
   - The mechanism is located and deterministic. It loses text on every merge-route page (at least one detect box)
-    of a Go-native DeepDOC parse of an upstream-kind dataset whose text layer has zero-width marks: Thai and other
-    Indic scripts, harakat, decomposed Latin.
-  - The code (`matchCharsToBoxes` / `usableNativeChar`) sits in the P-PARSERS path.
-  - **Dependency (review Q4).** No P-PARSERS document yet plans changes to `matchCharsToBoxes`, `usableNativeChar`,
-    `IsScanNoise` or `processPageBoxes`; T1, T2 and the T0 enumeration were checked. B for RC-418 and RC-424
-    therefore needs a P-PARSERS text-layer unit before go-live. Without one, both fall to A, since they lose data on
-    a go-live path.
+    of a Go-native DeepDOC parse whose text layer has zero-width marks: Thai and other Indic scripts, harakat,
+    decomposed Latin.
+  - **Census** (`audits/readiness_20261107/prod_usage_census.md`):
+    - Prod parses its 15 DeepDOC datasets (naive 8,429 docs, book 1,405) through the fork path. The lab serves that
+      path from the vendored sidecar, which keeps the marks.
+    - The Go DeepDOC path is reached by upstream-kind datasets and by the upstream chunker ids. Neither has census
+      use: `paper` has 1 doc. So the class is C, not A.
+    - It is not B: no P-PARSERS document plans changes to `matchCharsToBoxes`, `usableNativeChar`, `IsScanNoise` or
+      `processPageBoxes`. T0, T1 and T2 were checked (result review Q4).
+  - Triggers:
+    - P-PARSERS plans a Go text-layer unit. RC-418, RC-424 and RC-428 then ride along, as B.
+    - Go DeepDOC PDF parsing enters go-live use.
   - Fix shape for its design: give a zero-area glyph to the box holding its centre, or to its base glyph's box (the
     fork's RC-128 rule). Keep it out of `usableNativeChar`'s rejection, and pin per script cell.
 - **RC-411: stays B, provisional.**
   - 0 of 148 boxes is too thin to move it to C (advisor). The probe and the tight-leading fixture are reusable.
   - Trigger to move it to C: a larger real-producer census with the same result.
-- **RC-424: B (P-PARSERS), provisional.**
+- **RC-424: C**, with RC-418's census reasoning and triggers.
   - Go only. It loses data: the Hebrew text became garbage, and Vietnamese lost almost every diacritic.
-  - The reach shown is fully pointed Hebrew, and short pages of mark-dense scripts.
-  - Fix shape for its design: let combining marks (M*) continue a letter run in `IsScanNoise`, or put
-    `processPage`'s scan-noise route behind the same `OcrCanRepresent` guard as `IsGarbledPage`.
-    - Prevalence in prod data is not known. Go is not prod's path, so a census would have to count such documents.
+  - The reach shown is fully pointed Hebrew, and short pages of mark-dense scripts. Fully vocalised Arabic is not
+    measured: the test string left `ال` unpointed, which supplies a run of 4.
+  - Fix shape for its design: let combining marks (M*) continue a letter run in `IsScanNoise`. The
+    `OcrCanRepresent` guard is not an option until RC-428 is fixed.
+- **RC-428 (new): C, same reasoning.**
+  - The OCR alphabet is read from `<root>/internal/rag/res/deepdoc/ocr.res` (`util/garbled.go:224`). That file
+    exists neither in the repo nor in the lab ingestor; the image ships it at `MODEL_DIR`.
+  - So `OcrCanRepresent` is always true. Both of its guards are dead: `IsGarbledPage` at `:315` and
+    `buildTextBoxes` at `parser_ocr.go:693`.
+  - This is also why the probe's `Garbled` flag reads true on the census pages.
 
 ## Not done here
 - Runtime confirmation of RC-424 through the API. The probe runs the real parser path, but not the deployed binary.
