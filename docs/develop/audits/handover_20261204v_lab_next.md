@@ -1,0 +1,23 @@
+# Lab handover 2026-12-04 (v) → next lab session
+
+Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, except the one settled below.
+
+## Done since (u)
+- **Chat model of the 7 DeepDOC chat documents** (commit `4603e26ce`, read-only probe
+  `p_parsers_20261202/phase8_estimate/p8_chat_model_probe.py`, recorded in `ESTIMATE.md` and `output.txt`):
+  - 5 resolve to mimo on OpenRouter (tenant default): `16384fe6`, `f9853a3a`, `fa0fb408`, `fb56af06`, `fa7dbe26`,
+    all in dataset `cf42e596`.
+  - 2 resolve to production VLLM `Qwen3-VL-8B-Instruct-FP8`, which the lab cannot reach: `2522c93e`, `4a23c242`.
+  - Consequence: at most the 5 mimo documents can get a real TOC or extras before T3b; the 2 VLLM documents get
+    none until P-DEPLOY's production-VLLM decision.
+
+## Next (lab)
+1. **Phase 8 paid run for the 30:** still blocked on the RC-389 re-vendor (waiting on RC-417).
+   - Ordering call for the operator, with the paid-run OK (Q-E): run the 7 after T3b, or accept the double figure
+     cost (mid $0.2, high $7.5). The probe above is the input to that call.
+   - Recommend a dedicated key with a limit; read `usage` and `byok_usage` before and after.
+2. **Reviews:** the next code or diff review goes to agy Neon, with sol in the same turn and a byte-identical brief.
+3. **Still waiting:** RC-442 prod fix sha; the re-vendor (RC-417); the operator's decisions on the P-PARSERS
+   text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
+
+Facts: as in (t). Foreign change: the 4-line `AGENTS.md` change from another session, never staged.
