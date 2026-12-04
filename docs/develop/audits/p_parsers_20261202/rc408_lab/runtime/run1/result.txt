@@ -1,0 +1,39 @@
+PASS fork dataset created code 0 
+PASS fork settings: DeepDOC, vision off, no extras {"layout_recognize": "DeepDOC", "enable_vision_rag": false, "auto_keywords": 0, "auto_questions": 0, "toc_extraction": null, "llm_id": "lab-chat-stub@chat-stub@OpenAI-API-Compatible"}
+PASS fork pdf uploaded code 0 success
+PASS fork ingest requested code 0 success
+PASS fork parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+FAIL fork Latin wrap fox|jumps separator None, required ' '
+FAIL fork Latin wrap lazy|dog separator None, required ' '
+FAIL fork Latin wrap patient|gardener separator None, required ' '
+FAIL fork Latin wrap waters|every separator None, required ' '
+FAIL fork Latin wrap bed|along separator None, required ' '
+FAIL fork Latin wrap northern|wall separator None, required ' '
+FAIL fork Han wrap 北|墙 separator None, required ''
+FAIL fork Han wrap 阳|光 separator None, required ''
+FAIL fork Han wrap 鸟|儿 separator None, required ''
+FAIL fork Han wrap 里|充 separator None, required ''
+FAIL fork Thai wrap ทุกแ|ปลง separator None, required ''
+FAIL fork Thai wrap ก่อนพ|ระ separator None, required ''
+FAIL fork Thai wrap เพลงบ|นกิ่ง separator None, required ''
+PASS fork throwaway dataset deleted code 0
+PASS upstream dataset created code 0 success
+PASS upstream pdf uploaded code 0 success
+PASS upstream ingest requested code 0 success
+PASS upstream parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+PASS upstream Latin wrap fox|jumps separator ' ', required ' '
+PASS upstream Latin wrap lazy|dog separator ' ', required ' '
+PASS upstream Latin wrap patient|gardener separator ' ', required ' '
+PASS upstream Latin wrap waters|every separator ' ', required ' '
+PASS upstream Latin wrap bed|along separator ' ', required ' '
+PASS upstream Latin wrap northern|wall separator ' ', required ' '
+PASS upstream Han wrap 北|墙 separator '', required ''
+PASS upstream Han wrap 阳|光 separator '', required ''
+PASS upstream Han wrap 鸟|儿 separator '', required ''
+PASS upstream Han wrap 里|充 separator '', required ''
+FAIL upstream Thai wrap ทุกแ|ปลง separator None, required ''
+FAIL upstream Thai wrap ก่อนพ|ระ separator None, required ''
+FAIL upstream Thai wrap เพลงบ|นกิ่ง separator None, required ''
+PASS upstream throwaway dataset deleted code 0
+FAILS 16
+FAILS 16

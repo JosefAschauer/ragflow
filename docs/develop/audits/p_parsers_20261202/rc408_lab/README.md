@@ -52,6 +52,36 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
   sidecar writers are exercised by the post-merge modules against the live mount (below); the Go writer only by
   its unit tests. A post-deploy parse of a PDF with CJK and Latin wraps on throwaway datasets (fork profile → sidecar
   writers 2 and 3; upstream kind → Go writer 1) is the open runtime check.
+- **Runtime check, 2026-12-04 ~12:30-12:50Z (binary `20682f60`, live `/sidecar` at `a481822de`):** script
+  `runtime_check.py`, fixture `runtime/rc408_wraps.pdf` (`runtime/make_pdf.py`, reportlab in the lab image; one page,
+  a 170 pt column, a Latin paragraph over 7 lines, a Han one over 5 and a Thai one over 4, embedded text layer; the
+  pdfplumber lines are the wrap points). Two throwaway datasets each run (deleted afterwards): fork profile (plain
+  create: DeepDOC, vision off, no extras, chat model = the lab stub) and `?dataset_kind=upstream` (naive). No paid
+  model ran. Run 1 (`runtime/run1/`) read the fork side through the chunk list, which refuses fork datasets by name
+  (`retrieval search (fork datasets are retrieved through POST /api/v1/retrieval)`); run 2 (`runtime/run2_stdout.txt`,
+  `runtime_check_log.txt`, `chunks_*.json`) reads it through `/retrieval`.
+  - **Go writer (upstream kind): PASS.** One chunk; all 6 Latin wraps join with `" "`, all 4 Han wraps and all 3
+    Thai wraps with `""` (fork invariant 297). Run 1 gave the same text.
+  - **Sidecar writers (fork profile): NOT VERIFIED by this fixture.** The parse COMPLETED with one chunk, but that
+    chunk (its `content` and `content_ltks` agree) holds only part of the Han paragraph, lines out of order and each
+    line's last glyph missing (`墙给每一个花坛浇水，春天的早晨，园丁沿着 / 充满了泥土和青草的味道 /
+    光慢慢照亮整个花园儿在树枝上唱歌，空 / 气里`); the Latin and Thai paragraphs are absent, and its positions
+    (`x 511-607`) do not match the 60-230 pt column. No wrap of the fixture appears, so no separator can be judged.
+    This was the first fork-profile parse since RC-344 and RC-408 changed `pdf_parser.py`, so a regression is not
+    ruled out. Registered UNSETTLED; the RC-408 runtime check stays open for the fork side until a control parse
+    names the cause. The control: the vendored parse of this fixture offline on the live tree against a worktree at
+    `dc630a3e3^` (before RC-344), plus `fe590f30e` (RC-344 only). If the old tree is clean, RC-344/RC-408 are a
+    regression and the rollback question returns; if not, prod's read-only probe settles fork vs lab-only. A lead:
+    read as (page, x0, x1, top, bottom), the positions look like a 90° turn (top/bottom 66-220 fits a line's
+    x-extent; x 511-607 fits 842 − y of the Han paragraph, and 607 exceeds the 595 pt page width). Look first at the
+    rotation branch (the lab still vendors the pre-`43ec98994` rotated-table re-OCR, RC-389 W3), and dump the layout
+    labels and whether the text came from OCR.
+  - **Go text layer drops Thai combining marks:** the upstream chunk keeps 0 of the paragraph's 17 marks
+    (`น้ำ` → `นำ`, `ไม้` → `ไม`), although pdfplumber extracts them from the same file. Mechanism not located.
+    `dedupeChars` (`internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go:263`) ignores the text, but a
+    zero-width mark has no overlap area there and is never a duplicate, so it is not shown to be the cause. The
+    discriminator is the mark count of `GetPageChars` against `GetDedupePageChars` on this fixture. Registered as a
+    candidate.
 - Known divergence (sol design F6): the `cgo && manual` parity tests score Go text against upstream-Python goldens
   with `" "` at CJK wraps, so their `CharSimilarity` moves. Not a gate; not run.
 - Prod: RC-344 and RC-408 went live in `ragflow_test` at 10:50:17Z (relayed by the prod session, audit `be561dac2`),
@@ -60,8 +90,10 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
 ## Post-merge modules
 
 On main `a481822de`, lab image, the running ingestor's mounts (the live `/sidecar`), one module per process. The loop
-started 10:56Z and was still running at 12:15Z: 18 of 47 modules recorded below, all OK. The remaining 29 finish into
-`/tmp/claude-1000/s/652049359054/scratchpad/modloop/summary.txt` (per-module logs beside it); the next session adds them.
+started 10:56Z and ended (`DONE`) about 12:40Z: 47 modules, 46 OK. `test_q1e_window` fails 19 cells on
+"production network inspect failed" (`result=FAIL (discovery)`): the known exception, because it needs the host
+docker, which the module container lacks. `test_q1e_prod` ends OK; its last output line is its state-diff JSON.
+Summary and per-module logs: `/tmp/claude-1000/s/652049359054/scratchpad/modloop/` (scratchpad, not kept).
 
 | Module | Result |
 |---|---|
@@ -83,3 +115,32 @@ started 10:56Z and was still running at 12:15Z: 18 of 47 modules recorded below,
 | `test_canonical` | 80 OK (skipped=1) |
 | `test_canonical_query` | 72 OK |
 | `test_canonical_validate` | 31 OK |
+| `test_canonical_vg` | 30 OK |
+| `test_chat_stub` | 36 OK |
+| `test_fork_embedding_check` | 6 OK |
+| `test_fork_settings_golden` | 28 OK |
+| `test_form_goldens` | 2 OK |
+| `test_hf_runtime_embed_golden` | 2 OK |
+| `test_pdf_text_layer` | 31 OK |
+| `test_prodbug_evidence_text` | 7 OK (skipped=1) |
+| `test_prodbug_index_writers` | 79 OK |
+| `test_prodbug_qdrant_fork` | 2 OK |
+| `test_prodbug_qdrant_write` | 18 OK |
+| `test_prodbug_rerank_refusal` | 10 OK |
+| `test_prodbug_synonym_order` | 6 OK |
+| `test_q1e3_prodbug` | 67 OK |
+| `test_q1e3` | 106 OK (skipped=1) |
+| `test_q1e_driver` | 27 OK |
+| `test_q1e_prod` | 102 OK |
+| `test_q1e_servers` | 48 OK (skipped=2) |
+| `test_q1e_window` | 48 run, 19 FAILED: known exception (host docker), see above |
+| `test_rc329_boundary_space` | 25 OK |
+| `test_rc344_gap_guard` | 7 OK |
+| `test_rc408_wrap_separator` | 6 OK |
+| `test_retrieval_goldens` | 13 OK (skipped=1) |
+| `test_text_layer_space` | 3 OK |
+| `test_vendored_inv171` | 1 OK |
+| `test_vendor` | 58 OK (skipped=4) |
+| `test_w2a_step0` | 98 OK (skipped=8) |
+| `test_wp9_abstain_goldens` | 6 OK |
+| `test_wp9_store_goldens` | 2 OK |

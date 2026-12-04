@@ -56,9 +56,11 @@ relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04,
 RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
 design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-04, RC-408 lab diff review and
 implementation), RC-414 (C) and RC-415 (D) (2026-12-04, relayed by the prod session from the RC-410 design; lab
-class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check).
+class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED) and RC-418 (C, provisional)
+(2026-12-04, RC-408 runtime check).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
-on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`); the tally below includes these moves. RC-103
+on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check is open
+with RC-417, which may reopen it); the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
@@ -67,9 +69,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | DONE in the lab | 171 |
 | A | 1 |
 | B | 8 |
-| C | 124 |
+| C | 125 |
 | D | 89 |
-| UNSETTLED | 2 |
+| UNSETTLED | 3 |
 | parent, class follows its children | 2 |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
@@ -91,6 +93,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
     this is a Go twin of RC-97.
   - RC-328: a container entry. Its candidates are not split into entries and it names no lab path.
+  - RC-417: a fork-profile DeepDOC parse lost most of a fixture's text. Open question: a regression of RC-344/RC-408
+    or pre-existing (control parse against `dc630a3e3^`), then fork vs lab-only.
 - **Parent:** RC-12, RC-232 (class follows the children).
 - **C, each with its re-check trigger (full text in `table.md`):**
   - CAND-1: a lab/prod vision document hits LargeSourceWait/maxSource/largeSource/IndexBudget in real ingestion, or
@@ -6748,6 +6752,34 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: class C, provisional, with RC-83's trigger: the operator puts chunk editing in go-live scope. The fix is then
     a named refusal or a resync mirror, and the ledger's list is corrected either way. If the census shows chunk
     edits on prod vision datasets, it moves to A.
+- **RC-417 (lab fork-profile parse, severity open, candidate: a DeepDOC parse of a one-column text-layer PDF stores
+  one chunk holding only part of one paragraph; found 2026-12-04 by the RC-408 runtime check; observed once):**
+  - Observed: fixture `audits/p_parsers_20261202/rc408_lab/runtime/rc408_wraps.pdf` (Latin, Han, Thai paragraphs in
+    a 170 pt column). A fork-profile dataset (DeepDOC, vision off, no extras) parsed it COMPLETED with one chunk, which
+    holds only part of the Han paragraph: lines out of order, each line's last glyph missing, no Latin or Thai
+    text. Its positions (`x 511-607`) do not fit the column, and 607 exceeds the 595 pt page width. The same file on
+    an upstream-kind dataset (Go DeepDOC) gives all three paragraphs. Record: `rc408_lab/README.md`, "Runtime
+    check".
+  - Open: a regression or pre-existing. This was the first fork-profile parse since RC-344 (`dc630a3e3`) and RC-408
+    (`a481822de`) changed vendored `pdf_parser.py`. Control: the vendored parse of the fixture offline on the live
+    tree against `dc630a3e3^` and `fe590f30e`. Old tree clean: a regression, and RC-344/RC-408 reopen. Same output:
+    pre-existing, and prod's read-only probe settles fork vs lab-only. Lead: the positions read like a 90° turn
+    (rotation branch; the lab still vendors the pre-`43ec98994` rotated-table re-OCR, RC-389 W3).
+  - Production status: unknown until the control and the prod probe run.
+  - Lab: UNSETTLED (next lab session's first item). The RC-408 runtime check stays open for the fork side until
+    then.
+- **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
+  2026-12-04 by the RC-408 runtime check; observed, mechanism not located):**
+  - Observed: on an upstream-kind dataset, the same fixture's Thai paragraph keeps 0 of its 17 combining marks
+    (`น้ำ` → `นำ`, `ไม้` → `ไม`), while pdfplumber extracts them from the same file. The wraps join correctly
+    (RC-408).
+  - Mechanism not located. `dedupeChars` (`internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go:263`) ignores the
+    text, but a zero-width mark has no overlap area there and is never a duplicate. Discriminator: the mark count of
+    `GetPageChars` against `GetDedupePageChars` on the fixture (pdf_oxide extraction vs dedupe vs a later stage).
+    Other scripts with non-spacing marks (Devanagari, Arabic harakat, decomposed Latin accents) may share it.
+  - Production status: n/a (Go path).
+  - Lab: class C, provisional. Folded into the RC-411 enumeration (P-PARSERS, the same Go text-layer path), which
+    sets its class with the census of affected scripts.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
