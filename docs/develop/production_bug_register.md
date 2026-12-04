@@ -52,7 +52,8 @@ RC-393, RC-394 (all C, 2026-12-03, relayed by the prod session), RC-395, RC-396 
 T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 to RC-404 (all C, 2026-12-03, relayed by the
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
-relayed by the prod session from the RC-344 enumeration). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
+relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
+RC-408 enumeration). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
 tally below includes that move). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
@@ -62,7 +63,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | DONE in the lab | 169 |
 | A | 0 |
 | B | 9 |
-| C | 122 |
+| C | 123 |
 | D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -6446,17 +6447,51 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `vision_sidecar/test_*.py`, one module per process.
 - **RC-408 (fork + lab vendored + lab Go, pre-existing, Low, candidate: wrapped lines are joined with a space in every
   script, so two wrapped Thai boxes become `กข คง`; found 2026-12-03 by the prod RC-344 enumeration, relayed):**
-  - Fork: `_naive_vertical_merge` (`pdf_parser.py:1131`) joins with `" "`. It is live through
-    `_parse_loaded_window_into_bboxes` (`:1896-1898`) and rag/app naive, laws and book. This is the defect class of
-    RC-344, on a separate code path, and the RC-344 fix does not cover it.
+  - Fork: `_naive_vertical_merge` joins with `" "` (`pdf_parser.py:1147`, corrected by prod 2026-12-04 at `159c67c1e`;
+    the entry first said `:1131`). It is live through `_parse_loaded_window_into_bboxes` (`:1913-1915`, via the flow
+    DeepDOC parser) and rag/app naive (`:927`, the default else branch), laws (`:140`) and book (`:61`). This is the
+    defect class of RC-344, on a separate code path, and the RC-344 fix does not cover it.
+  - **Prod step 1 (enumeration) relayed 2026-12-04:** ragflow_p1 `159c67c1e`,
+    `prodbug_round4_20261025/rc408_enumeration_20261204.md` (sol r1 APPROVE WITH CHANGES, 14 findings, all applied;
+    no code changed).
+    - Scope is wider than SA: the join writes `" "` in every script. Observed on synthetic PDFs in `ragflow_test`:
+      `区 第`, `す に`, `ธ น`, `， 第` get an invented space; Hangul `에 산` keeps one, which is right at a word-boundary
+      wrap.
+    - Origin: upstream #10475 (`520071144`) replaced plain concatenation with `" "`. Upstream later removed the Python
+      parser, and Go `mergeTwoBoxes` keeps `" "`. A fork fix is a divergence from upstream and gets an invariant
+      (next free: 297).
+    - Go parity holds only for the `" "` write. Pair eligibility differs: Go runs `Dehyphenate` first, rejects figure
+      pairs, groups by column and handles empty boxes apart.
+    - Lab sidecar `_chars_text`'s line join (`:875` at main `11f4f6588`, `:888` after the RC-344 lab port), assessed
+      by prod on request: `_CJK_PATTERN` only, so SA line pairs get a space; both sides must match, so Han|Latin pairs
+      get a space; Hangul is guarded (no space); CJK punctuation (U+FF0C, U+3001, U+3002, U+FF08, U+FF09, U+300C) is
+      outside the pattern, so `，|Han` and `。|Han` get a space. Prod's recommendation: `:875` and the box join apply
+      one rule.
+    - Prod reach (read-only): of the stored text, 24 DeepDOC PDFs, with 2 unspaced-rune␠unspaced-rune pairs in 1
+      OCR-garbled document; all 2,046 other such pairs are in Docling PDFs, which never reach the join. Queue: 7,426
+      unparsed DeepDOC-routed PDFs; a sample of 120 has 0 with Han, kana or SA text layers (37 scanned).
+    - Next on the prod side: the step-2 design. Its D1 is the separator rule: (a) RC-344 parity, no space if either
+      boundary rune is unspaced; (b) as (a), but Hangul keeps the space; (c) no space only when both sides are
+      unspaced. Prod relays the decided rule; Go `mergeTwoBoxes` and the sidecar line join then take the same one.
+    - Table and figure boxes joined by the same path: registered apart as RC-409.
   - Lab Go twin (read 2026-12-03): `NaiveVerticalMerge` → `mergeColumnBoxes` → `mergeTwoBoxes` joins with `" "` too
     (`internal/deepdoc/parser/pdf/layout/layout.go:701`). It is used on the Go-native DeepDOC path.
-  - Also noted by prod, out of scope: `_text_merge` (`:1055`) joins with no separator;
-    `table_structure_recognizer.py:373` and `:413` use `" ".join`; `_concat_downward`'s separator code (`:1257`) is
-    dead, because the function returns at `:1167`.
+  - Also noted by prod, out of scope: `_text_merge` (`:1071`) joins with no separator;
+    `table_structure_recognizer.py:373` and `:413` use `" ".join`; `_concat_downward`'s separator code (`:1273`) is
+    dead, because the function returns at `:1183` (line numbers corrected by prod 2026-12-04).
   - Production status: open, candidate. No prod reach today (0 SA-script chunks).
   - Lab: class C, with no census use. Trigger: the RC-344 fork fix's re-vendor, which brings the fork's decision on
     this path, or a Thai, Lao, Khmer or Myanmar PDF is ingested. Fix both sides alike. Trigger: the prod test suite is next run as one collection.
+- **RC-409 (fork, pre-existing, Low, candidate: table and figure boxes are joined into the text by the line join in laws
+  and the flow path; found 2026-12-04 by the prod RC-408 enumeration, cell 12, relayed; code read only, not
+  reproduced):**
+  - Where: `_naive_vertical_merge` (`pdf_parser.py:1147`) as called from rag/app laws (`:140`) and from
+    `_parse_loaded_window_into_bboxes` (`:1913-1915`, flow DeepDOC parser). On these paths table and figure boxes are
+    still in `self.boxes` when the join runs, so they can be merged with a neighbouring text box.
+  - Production status: open, candidate (prod enumeration, code read).
+  - Lab: class C pending a reach check by call path (canonical mode admits naive or general PDFs,
+    `canonical.py:181-182`; whether the flow path or laws is reached is not checked). Lab Go `mergeTwoBoxes` rejects
+    figure pairs (prod's parity note under RC-408); tables not checked.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
