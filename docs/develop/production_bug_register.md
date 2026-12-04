@@ -68,7 +68,8 @@ provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumerat
 (C, provisional) (2026-12-04, RC-429/430 reach review), RC-433 (C) and RC-434 (D) (2026-12-04, relayed by the prod
 session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C, provisional) and RC-438 (D) (2026-12-04, relayed by the
 prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged), RC-439 (D)
-(2026-12-04, relayed by the prod session after its RC-434 fix).
+(2026-12-04, relayed by the prod session after its RC-434 fix), RC-440 (D) and RC-441 (D) (2026-12-04, relayed by the
+prod session from its invariant 305 unit, the RC-438 split).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -85,10 +86,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | A | 2 |
 | B | 10 |
 | C | 166 |
-| D | 94 |
+| D | 96 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
-| **all records** | **447** |
+| **all records** | **449** |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
@@ -7243,7 +7244,24 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - `runner.py:555` (the final `asyncio.gather` of `run_structure_compile_over_batches`, after `_submit_batches`), LOW: a failed flush surfaces only at the final gather, after later flushes
       and LLM spend. The task path purges the FAIL document; the canvas path has no rollback.
     - `_common.py:321` (`doc_storage_insert`), candidate: another insert that ignores its error list.
-  - Production status: open (prod's next units).
+  - Production status, per row (split 2026-12-04, relayed by the prod session):
+    - `:2653` `_struct_upsert_graph_json` and `:2712` `_struct_upsert_tree_graph_rows`: **fixed** in ragflow_p1
+      `49bc3f72b` (invariant 305, not live until an operator-approved restart). Both writers now raise on a refused
+      insert (the error list, via `_struct_store_insert`) and on an update that returns False. The callers keep their
+      best-effort handlers (log and continue), so the task or canvas still succeeds. The refusal is now logged,
+      `merge_compiled_structures` leaves it out of `graphs`, task tree templates skip that template's nav doc, and the
+      page-index dataset nav drops that template's summary (prod accepts this cost). Fork caller change:
+      `rag/flow/compiler/compiler.py` `_compile_tree_templates` now writes the tree rows in their own `try`, so a
+      failed tree-row write (refusal, adapter or embed error) no longer skips the graph JSON (navigation merges the
+      blob and the rows, `navigation.py:166-187`). Records: ragflow_p1
+      `docs/develop/audits/aftermath_cleanup_20261204/plan_struct_graph_writes.md` (+ `_sol_r1`),
+      `diff_struct_graph_writes_sol_r1.md`, audit entry "Aftermath P1: the graph JSON and tree-row writers of
+      structure.py fail loudly (invariant 305)".
+    - `_common.py:321` `doc_storage_insert`: **left** as it is, because nothing reaches it. Its only caller
+      `doc_storage_upsert_one` has no caller (git grep, codegraph: 0). It is upstream code (`3e4c6dfc0`) and was not
+      deleted.
+    - The remaining rows (`:2107`, `:1575`, `:3233`, `:2192`, `runner.py:555`): open (prod's next units).
+    - Follow-on candidates from this unit: RC-440 and RC-441.
   - Lab: **D**. Every structure site is reached only through structure compile or the flow compiler, the same two
     guarded paths as RC-435. The vendored callers are `chunk_post_processor.run_tree_templates` (`:961`, called only
     from `run_document_structure_compile`) and `compiler.py:467/476`, which run only inside a dataflow `Pipeline`
@@ -7252,6 +7270,37 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Go twin: no defect. The Go merge returns its dedup, re-embed and relation-rewrite errors
     (`structure/structure.go:238-249`), and the durable writer returns `InsertChunks` errors
     (`knowledge_compile/writer.go:633-645`); see RC-435's Go twin.
+  - Lab twin check of the invariant 305 split (2026-12-04): `structure.py` and `compiler.py` are vendored, but both
+    writers are reached only through the two guarded paths above, so the class stays **D**. The fix arrives with
+    the next re-vendor of those files. Go has no twin of either writer. The compact graph blob is gone from the Go
+    storage model (`knowledge_compiler/structure/structure.go:282-285`, `tree/graph.go:198-199`). Tree and
+    structure graphs are emitted as entity/relation products in the pipeline's chunk output
+    (`knowledge_compiler/component.go:236-247`). That output is written through `InsertChunks`, whose error is
+    returned (`internal/ingestion/task/pipeline_executor.go:130-145`). `WriteMerged` returns its batch insert
+    errors (`knowledge_compile/writer.go:296-306`). The `component.go:605` and `tree/graph.go:223` sites prod
+    named are row-shaping and embed code: they write nothing and return their errors.
+- **RC-440 (upstream Python, pre-existing, Low, candidate: a knowledge compile with a missing graph JSON or
+  missing/partial tree rows still succeeds; found 2026-12-04 by the prod session's invariant 305 unit, relayed; code
+  read in prod):**
+  - Where: the best-effort caller handlers of `_struct_upsert_graph_json` and `_struct_upsert_tree_graph_rows` in
+    prod `rag/advanced_rag/knowlege_compile/structure.py` and `rag/flow/compiler/compiler.py`. Since `49bc3f72b`
+    (RC-438), these handlers log the writer's raise and continue.
+  - Effect: the task or canvas reports success while a template's navigation graph is missing or partial. The
+    caller handlers make this non-fatal on purpose.
+  - Production status: open, candidate.
+  - Lab: **D**. The callers sit on the same two guarded paths as RC-435 and RC-438 (structure compile refused for
+    template groups; the flow compiler runs only inside a dataflow `Pipeline` that no canonical mode starts). Go
+    twin: none. Go writes no separate graph or tree-row store, and a failed compiled-row insert fails the write
+    (see RC-438's lab twin check).
+- **RC-441 (upstream Python, pre-existing, Low, candidate: `_struct_upsert_tree_graph_rows` deletes the old tree
+  rows before inserting the new ones, with no rollback; found 2026-12-04 by the prod session's invariant 305 unit,
+  relayed; code read in prod):**
+  - Where: prod `rag/advanced_rag/knowlege_compile/structure.py` `_struct_upsert_tree_graph_rows` (`:2712` before
+    `49bc3f72b`).
+  - Effect: a failed insert after the delete leaves the template with no tree rows until the next compile.
+  - Production status: open, candidate.
+  - Lab: **D** (same guarded paths as RC-438). Go twin: none. The Go structure-merge writer inserts first and
+    deletes the superseded rows only after every insert succeeded (`knowledge_compile/writer.go:633-645`).
 - **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
   caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
