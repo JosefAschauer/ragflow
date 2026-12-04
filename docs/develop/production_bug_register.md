@@ -71,7 +71,8 @@ prod session from its invariant 303 unit; citations corrected after the sol revi
 (2026-12-04, relayed by the prod session after its RC-434 fix), RC-440 (D) and RC-441 (D) (2026-12-04, relayed by the
 prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-443 (D) (2026-12-04, relayed by the
 prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relayed by the prod session from its
-RC-439 fix).
+RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
+prod session from its RC-442 plan r3).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7323,6 +7324,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     Prod has 0 wiki or skill task rows. graphrag tasks run up to 270,856 s, so the class may be wider.
   - Production status: open, candidate. Prod plans its own unit at the root: the flag lifetime, or `has_canceled`
     also reading the stopped row.
+    - **Plan r3 committed 2026-12-04** (prod `aad0a28cf`, no code yet; relayed): prod
+      `docs/develop/audits/aftermath_cleanup_20261204/plan_rc442_lost_cancel.md`, invariant 307.
+      - Each executor gets a `CancelFlagKeeper` daemon thread. Every 30 s it re-arms `EXPIRE {id}-cancel 3600` for
+        each task id that `handle_task` holds (`with holding(task_id)` around the whole try/finally).
+      - The thread has its own valkey client with socket timeouts and never touches `REDIS_CONN`. It stops on its
+        own event, set after main's drain gather.
+      - No reader or writer changes.
+      - Two review rounds (sol and Neon, blind, same turn), every finding verified and applied. Next:
+        implementation.
+      - The queued, redelivery and outage cases stay open as RC-446 to RC-448 (R4).
   - Lab: **D**, two halves.
     - The generators are vendored (`vision_sidecar/vendor/rag/svr/task_executor_refactor/dataset_wiki_generator.py`,
       `dataset_skill_generator.py`, `rag/advanced_rag/knowlege_compile/wiki_incremental.py`), but no canonical mode
@@ -7372,6 +7383,97 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate (recorded, unguarded). Prod fixes it.
   - Lab: **D** (no lab reach, the same as RC-439). Twin check: no tracked lab shell script takes a `PYTEST` or
     `PYTHON_BIN` override, and `vision_sidecar/harness/forktest.sh` has none (`git grep`, 2026-12-04).
+- **Common lab half of RC-446 to RC-451 (Python side; lab reach checked 2026-12-04).** The fork's task executor,
+  `agent_api`, `canvas_service` and the memory task handler run in no canonical mode.
+  - The bootstrap replaces `executor.has_canceled` with a constant False (`vision_sidecar/canonical_bootstrap.py:619`,
+    `:728`), and `canonical_answer` refuses `api/apps` (RC-442's lab half).
+  - Go owns the stop routes, the task dispatch, the memory tasks and the canvas runs.
+  - So each Python half is **D**. The Go twin check is in each entry.
+- **RC-446 (upstream Python, pre-existing, severity open, candidate: a task cancelled while queued runs anyway when it
+  is received more than an hour later, after its cancel flag expired; found 2026-12-04 by the prod session's RC-442
+  plan (r3 `aad0a28cf`), relayed; code read in prod):**
+  - Where: the flag-only cancel writers (TTL 3600 s, see RC-442).
+    - Exposed: KB-level tasks stopped through `_cancel_task`, per-document `artifact_enrichment` and raptor, memory
+      tasks and canvas-debug dataflow.
+    - Protected at receipt: ingestion tasks (`doc.run`), any row already at -1, and GraphRAG wipes (fence).
+  - Prod's correction: `_cancel_task` does not set the row to -1, despite its docstring. It writes only the flag, plus
+    `doc.run = CANCEL` for a running document. The fix commit corrects prod `enumeration_p1_rest.md:188-190`.
+  - Production status: open, candidate. Fix direction: R4, a durable stop intent, as its own unit. Prod's RC-442 plan
+    (a keeper thread that re-arms the flag of every task it holds) does not cover queued tasks.
+  - Lab: **D** (common lab half above). Go twin: no defect.
+    - A queued Go task is stopped by a durable status move CREATED/SCHEDULED → STOPPED
+      (`internal/service/ingestion_task_service.go:401-414`), not by a flag.
+    - An `artifact_enrichment` row runs under the document's run lease (`internal/common/task.go:36-41`).
+- **RC-447 (upstream Python, pre-existing, severity open, candidate: a task redelivered after its worker died runs
+  when its cancel flag expired meanwhile; found 2026-12-04 by the prod session's RC-442 plan, relayed; code read in
+  prod):**
+  - Where: the same flag-only cancel check (`has_canceled`, see RC-442).
+  - Production status: open, candidate. Fix direction: R4.
+  - Lab: **D** (common lab half). Go twin: no defect. `defaultCancelCheck` falls back to the task's STOPPING status
+    when the flag is absent (`internal/ingestion/service/ingestion_service.go:1162-1175`).
+- **RC-448 (upstream Python, pre-existing, severity open, candidate: a Redis outage longer than the flag TTL, or a
+  restart without persistence, loses every cancel flag; found 2026-12-04 by the prod session's RC-442 plan, relayed;
+  code read in prod):**
+  - Production status: open, candidate. Fix direction: R4.
+  - Lab: **D** (common lab half). Go twin check:
+    - Ingestion: no defect, through the same status fallback as RC-447.
+    - Canvas: a local cancel takes effect in-process (`internal/service/agent.go:3349-3366`). Only the cross-instance
+      marker depends on Redis.
+    - That remaining case is the RC-450 (b) twin.
+- **RC-449 (upstream Python, pre-existing, severity open, candidate: a memory task ignores a cancel while it runs;
+  found 2026-12-04 by the prod session's RC-442 plan, relayed; code read in prod):**
+  - Where: `handle_save_to_memory_task` checks only `progress == -1` at its start
+    (prod `memory_message_service.py:468`). The memory branch runs before the handler's cancel check
+    (`task_handler.py:258-266`).
+  - Production status: open, candidate.
+  - Lab: **D** (common lab half). Go twin: no defect of this shape.
+    - Go memory tasks are durable `memory_task` rows, claimed under a renewed DB lease
+      (`internal/service/memory_extractor.go:131-180`).
+    - No Go route stops a memory task (`grep` of `internal/service` and `internal/handler`, 2026-12-04).
+- **RC-450 (upstream Python, pre-existing, severity open, candidate: two canvas cancel-flag defects; found 2026-12-04
+  by the prod session's RC-442 plan, relayed; code read in prod):**
+  - (a) A continuing session can stop at once on a stale flag. `canvas_service.py:374` does not reset the flag, and
+    an exception turn within the hour leaves one (`agent_api.py:364`, `:400` `cancel_task`).
+  - (b) An API canvas run longer than an hour loses its flag.
+  - Production status: open, candidate.
+  - Lab: **D** (common lab half). Go twin check:
+    - (a) No defect. A new run clears a marker that has no active lease, atomically with its registration
+      (`internal/agent/canvas/run_tracker.go:233-253`). Without the tracker, it clears the marker before it starts
+      the watcher (`internal/service/agent.go:1837-1843`).
+    - (b) The same shape with a longer bound. The marker TTL is 24 h (`internal/agent/canvas/cancel.go`
+      `RequestCancelTTL`). Only a cancel sent to another instance depends on it, because a local cancel is
+      in-process.
+    - Residual: **C**, Low. Trigger: a multi-instance api deployment (P-DEPLOY) with canvas runs over 24 h.
+- **RC-451 (upstream Python, pre-existing, severity open, candidate: cancel writers ignore `RedisDB.set` returning
+  False, so a failed flag write is reported as a successful stop; found 2026-12-04 by the prod session's RC-442 plan,
+  relayed; code read in prod):**
+  - Where: prod `task_api.py:59`, `cancel_all_task_of`, `cancel_non_ingestion_tasks_of`, `document_service.py:1613`,
+    `Canvas.cancel_task`.
+  - Production status: open, candidate.
+  - Lab: **D** (common lab half). Go twin check:
+    - Ingestion: no defect. Go also drops the flag write's result (`internal/service/ingestion_task_service.go:423-425`),
+      but the durable STOPPING move comes first, and the cancel check falls back to it (RC-447).
+    - Canvas: no defect. A failed publish is logged, and the local cancel is already effective
+      (`internal/service/agent.go:3349-3366`).
+- **RC-452 (upstream Python, pre-existing, severity open, candidate: synchronous work blocks the executor's event
+  loop; found 2026-12-04 by the prod session's RC-442 plan, relayed; code read in prod):**
+  - Where: the skill generator's RAPTOR clustering (prod `dataset_skill_generator.py:620`), and the visual graph's
+    `_load_vision_points` and kNN (prod `visual_graph.py:2007-2065`). Both run inside async handlers.
+  - Effect in prod: every coroutine of the executor stalls, including cancel checks and the heartbeat.
+  - Lab cross-check (vendored `vision_sidecar/vendor/rag/visual_graph.py`): the build lease is 300 s (`:1678`), and
+    its renewer is an asyncio task that wakes every 100 s on the same loop (`:1796-1808`). The scroll (`:1950`) and
+    the kNN batches (`:2045`) are synchronous. A load plus kNN longer than 300 s therefore lets the lease expire in
+    prod, and the build refuses at its next ownership check. This is inferred from code, not measured.
+  - Production status: open, candidate.
+  - Lab: **D**, two halves.
+    - Skill clustering: no canonical mode reaches the skill generator (RC-442's lab half).
+    - Visual graph: lab reach is real (`canonical_vg.py:455` → `TaskHandler._run_visual_graph` →
+      `run_visual_graph_for_kb`, which calls `_load_vision_points` at `visual_graph.py:2001`). But the lab has no
+      effect:
+      - the stand-in lease's `extend()` and `owned()` only report Go's own lease, which Go renews
+        (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
+      - `has_canceled` is the bootstrap's constant;
+      - one build runs per sidecar process, so no other coroutine shares the loop.
 - **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
   caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
