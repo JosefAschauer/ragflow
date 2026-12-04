@@ -48,9 +48,19 @@ Controls (`run1/controls.json`, unchanged in later runs) all behave as designed:
   - `charsOutsideDetectBoxes` then skips it, because `usableNativeChar` requires `X0 < X1` (`:394`). The mark lands
     in neither path and is lost silently.
   - `dedupeChars` is cleared: 0 drops on every fixture.
-- **Why the fork keeps them.** RC-128's `_assign_chars` (`vendor/deepdoc/parser/pdf_parser.py:983`) gives each char to
-  the smallest detection holding its **centre**. A zero-width glyph has a centre. Chars that no detection holds
-  become boxes of their own, so no char is dropped.
+- **Scope (review F1).** The loss is proven on the merge route with at least one detect box. With no detect box,
+  `ocrMergeChars` returns nil (`parser_ocr.go:338-339`), and `CharsToBoxes` keeps every glyph
+  (`chars_boxes.go:315-326`).
+- **Why the vendored sidecar keeps them.** The lab's RC-128 `_assign_chars` (`vendor/deepdoc/parser/pdf_parser.py:912`,
+  called at `:983`) gives each char to the smallest detection holding its **centre**. A zero-width glyph has a
+  centre. Chars that no detection holds become boxes of their own, so no char is dropped.
+- **Prod likely has a twin (review F2; RC-425).** Prod has not taken RC-128: its production status is open.
+  - Prod still assigns by overlap: `find_overlapped` at `deepdoc/parser/pdf_parser.py:879` in ragflow_p1 `56813ae48`,
+    read-only. Its `overlapped_area` returns 0 when `x1 - x0 == 0` (`recognizer.py:107-123`). An unmatched char goes
+    to `lefted_chars`, and nothing reads that list after it is filled (`:881`, `:886`, `:1697`).
+  - pdfplumber reports every mark at width 0: 70/70 on fixture 2, 25/25 Arabic, 9/9 decomposed Latin (measured in
+    the lab image).
+  - Prod's actual output on these fixtures is not measured.
 
 **Census** (run2 and run3; FreeSerif for every script; pdfplumber reads every mark back, `census_fixtures.json`;
 reportlab shaping `shaped=false`):
@@ -71,15 +81,21 @@ reportlab shaping `shaped=false`):
   - Which marks pdf_oxide reports as zero-width depends on the font's advance widths. The census uses one producer
     (reportlab, embedded TTF, unshaped).
 - **Not measured:** other producers; Cf glyphs such as ZWJ and ZWNJ (the trace now selects by zero width, and none
-  occurred in these fixtures); precomposed (NFC) text, which has no combining marks and is not affected.
+  occurred in these fixtures).
+  - Precomposed (NFC) Latin and Vietnamese have no combining marks, so this does not affect them. Hebrew points stay
+    combining under NFC: its S3 text still has 19 Mn after NFC.
 
 ## RC-424 (new): scan-noise routing of mark-dense text
 - **Mechanism.** `processPage` computes `isScanNoise := util.IsScanNoise(...)` (`parser.go:187`). A scan-noise page
-  skips the merge path (`parser.go:316-317`). `IsScanNoise` (`util/garbled.go:339`) needs one run of 4 or more
-  lowercase Latin letters, or 2 or more CJK, or 4 or more non-ASCII letters. A combining mark is not a letter, so it
-  resets the run (`:387-393` for non-ASCII letters, and the `Ll` run alike).
-  - `IsGarbledPage` guards its own scan-noise call with `OcrCanRepresent` (`:313-321`). `processPage`'s direct call
-    has no such guard.
+  skips the merge path (`parser.go:316-317`).
+  - `IsScanNoise` (`util/garbled.go:339`) first returns false in two cases: under 30 non-space chars, or a digit
+    share of at least 10% (about `:398-407`).
+  - Otherwise it needs one run of 4 or more lowercase Latin letters, or 2 or more CJK, or 4 or more non-ASCII
+    letters. A combining mark is not a letter, so it resets the run (`:387-393` for non-ASCII letters, and the `Ll`
+    run alike).
+  - `IsGarbledPage` calls `IsScanNoise` twice. The call at `:310` (with `PdfOxideUnmappedGarbled`) has no alphabet
+    guard. The call at `:321` sits behind the `OcrCanRepresent` early return (`:313-316`). `processPage`'s direct
+    call has no guard.
 - **Measured** (run3 `scan_noise_strings.json`, paragraph strings of 101-288 runes): `IsScanNoise` is true only for
   fully pointed Hebrew (154 runes). It is false for ordinary Hindi, pointed and unpointed Arabic, unpointed Hebrew,
   NFC and NFD Vietnamese, and Thai.
@@ -91,7 +107,8 @@ reportlab shaping `shaped=false`):
     The text layer was kept, minus RC-418's marks.
   - Hebrew: the OCR text replaced a clean text layer with garbage. `ספור דבר מכתב ...` became `0977 722 222P 27 27 287`
     (run3).
-  - Vietnamese: the OCR text lost every diacritic. `Việt Nam người học` became `Viet Nam nguoi hoc`.
+  - Vietnamese: the OCR text lost almost every diacritic. `Việt Nam người học tiếng` became `Viet Nam nguoi hoc
+    tiéng`; only one precomposed `é` came back.
 - **Fork twin:** none. The vendored parser has no scan-noise route: `_is_garbled_char`, `_is_garbled_text` and
   `_is_garbled_by_font_encoding` only, and RC-128 keeps the text layer. This is Go only.
 - **The probe's `Garbled` flag may overstate.** In the builder, `OcrCanRepresent` returns true when the alphabet file
@@ -103,7 +120,12 @@ reportlab shaping `shaped=false`):
   - thirty-pages (30 pages, one box per page);
   - stux p138-161 (7 merge pages, 7 boxes);
   - paddleocr_pages (3 pages, routed `none→CharsToBoxes`, so not on this path).
-  - Total: 86 glyph-carrying boxes, **0 multi-line**, all native text. 17 of the 24 stux pages take detect+recognize.
+  - Total: 86 glyph-carrying boxes, **0 multi-line**, all native text.
+  - The effective sample is 49 boxes on 3 pages. The other 37 boxes are single-line pages: 30 of 50-51 runes and
+    7 of 3 runes.
+  - 17 of the 24 stux pages left the merge route. Run1's label does not separate detect+recognize from the merge
+    fallback. Their S5 holds 3-4 times the S3 runes, which a merge fallback cannot produce, so detect+recognize is
+    inferred.
 - **Generated:**
   - RC-408 fixtures 1 and 2: 29 boxes;
   - `t1-figures`: 18 boxes;
@@ -133,16 +155,21 @@ reportlab shaping `shaped=false`):
 
 ## Classes (rule: `feedback_fix_all_branch_bugs`)
 - **RC-418: provisional C → B (P-PARSERS).**
-  - The mechanism is located and deterministic. It loses text on every Go-native DeepDOC parse of an upstream-kind
-    dataset whose text layer has zero-width marks: Thai and other Indic scripts, harakat, decomposed Latin.
+  - The mechanism is located and deterministic. It loses text on every merge-route page (at least one detect box)
+    of a Go-native DeepDOC parse of an upstream-kind dataset whose text layer has zero-width marks: Thai and other
+    Indic scripts, harakat, decomposed Latin.
   - The code (`matchCharsToBoxes` / `usableNativeChar`) sits in the P-PARSERS path.
+  - **Dependency (review Q4).** No P-PARSERS document yet plans changes to `matchCharsToBoxes`, `usableNativeChar`,
+    `IsScanNoise` or `processPageBoxes`; T1, T2 and the T0 enumeration were checked. B for RC-418 and RC-424
+    therefore needs a P-PARSERS text-layer unit before go-live. Without one, both fall to A, since they lose data on
+    a go-live path.
   - Fix shape for its design: give a zero-area glyph to the box holding its centre, or to its base glyph's box (the
     fork's RC-128 rule). Keep it out of `usableNativeChar`'s rejection, and pin per script cell.
 - **RC-411: stays B, provisional.**
   - 0 of 148 boxes is too thin to move it to C (advisor). The probe and the tight-leading fixture are reusable.
   - Trigger to move it to C: a larger real-producer census with the same result.
 - **RC-424: B (P-PARSERS), provisional.**
-  - Go only. It loses data: the Hebrew text became garbage, and Vietnamese lost its diacritics.
+  - Go only. It loses data: the Hebrew text became garbage, and Vietnamese lost almost every diacritic.
   - The reach shown is fully pointed Hebrew, and short pages of mark-dense scripts.
   - Fix shape for its design: let combining marks (M*) continue a letter run in `IsScanNoise`, or put
     `processPage`'s scan-noise route behind the same `OcrCanRepresent` guard as `IsGarbledPage`.
