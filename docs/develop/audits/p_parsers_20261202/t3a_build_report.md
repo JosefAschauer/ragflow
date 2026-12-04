@@ -127,6 +127,8 @@ Sidecar: `/home/jo/.venv/bin/python -B -m pytest -q -o cache_dir=<scratch>/pytes
 | M15 | key check `r.ImageMode == cloud` without the resolved slot | P12b | `TestImageCloudUnresolvableNeedsNoKey` |
 | M16 | `ChatEndpoint` default text back to `chat_model` | P14 | `TestChatEndpointUnknownModeIsSlotNeutral` |
 | M17 | enrichment lane `ChatEndpoint(..., r.ImageMode, ...)` | P13 | `TestRunnerEnrichBuildsTheRequest` |
+| M19 | `runOnlyChecks` chat key keyed on `r.ImageMode` | P12 (chat key required) | `TestImageStubNeverNeedsTheImageKey` |
+| M20 | run key check calls `RequireChatKey(r.ChatKeyFile)` | P11 (chat key does not stand in) | A6/P11, A7, A8 |
 | S1 | sidecar `image_model_key` reads `CHAT_KEY_FILE` | S-T3a | new case + `test_each_key_from_its_own_file` |
 | S2 | sidecar `chat_model_key` opens the chat file in stub mode | S-T3a | new case |
 | S0 | sidecar control (unmutated copy) | none | 20 passed |
@@ -139,8 +141,8 @@ and VisualGraphInput's `admitModels` calls resolve no chat-shaped slot, so their
 ## Compose extracts
 
 `docker compose -f docker/compose.go-app.yml [-f docker/compose.go-app.image-cloud.yml] config --no-env-resolution
---format json | jq ...` (no env var needed; `--no-env-resolution` keeps the admin `env_file` unread; output piped to
-`jq` only).
+--format json | jq ...` (no env var needed; output piped to `jq` only). With `--no-env-resolution` the resolved admin service has no
+`environment` key and keeps `env_file` as a path (keys-only `jq` check), so the secret env file is not inlined.
 
 - Base: api `/run/secrets/*` = `rerank-model-api-key`, `answer-db-password` (no `chat-model-api-key`); api networks
   answer-chat, answer-dashscope, answer-hf, answer-litellm, answer-rerank, answer-xai, chat-stub, lab (alias
@@ -177,3 +179,36 @@ and VisualGraphInput's `admitModels` calls resolve no chat-shaped slot, so their
 - Serena was not reachable from this agent; references were checked with CodeGraph plus literal grep.
 - Not done here (lead's): design 2.5 deploy probes, 3.2 window procedure, `cp -p` of the image key file, lab conf line,
   astra review of the compose diff and override.
+
+## Guard reach (the two new start-up refusals)
+
+- `newForkRunner` (`fork_document.go:65-67`): reached by `Ingestor.forkRunner` (`fork_document.go:51`), so an
+  unknown `image_model` fails every fork-profile run and enrichment run of the ingestor (the runner is built once
+  and its error returned to every caller), as `chat_model` already does.
+- `startForkAdmission` (`fork_admission.go:41-43`): reached from `server.go:235` at API start only when
+  `fork_sidecar.admit` is enabled; an unknown value fails API start-up (as `chat_model` does).
+- Neither can fire on the live lab conf: the key is absent there, and an absent key loads as `stub` (P1).
+  `abstain.NewCommands` has no image slot and does not check `image_model` (design table 1).
+
+## Mode-reader sweep (Go, non-test)
+
+`ChatModeCloud|ChatModeStub|.Mode` in `forkrun`, `forkindex`, `visioncanonical`: every reader is per slot. The run's
+image key check reads `models.image.Mode`; `runOnlyChecks` (`runner.go:657`) and the enrichment lane
+(`enrich.go:162`) read `r.ChatMode`; the gateway's cache namespaces read the TOC attempt's `Chat.Mode`
+(`gateway.go:324`, set from `r.ChatMode` at `runner.go:987`) and the lane's `VLM.Mode` (`enrichment.go:149`, set from
+`r.ChatMode`); `visioncanonical` validators check each slot's own mode. Nothing compares or shares the two modes.
+`vision_sidecar/CANONICAL.md` already describes each slot's mode and key separately; no stale claim found there or in
+`docker/README*`. `git status --ignored vision_sidecar`: clean (no `__pycache__`).
+
+## Files changed
+
+`internal/server/config/fork_sidecar_config.go`, `internal/server/config/fork_sidecar_config_test.go`,
+`internal/ingestion/service/fork_document.go`, `internal/ingestion/service/fork_image_model_config_test.go` (new),
+`internal/ingestion/service/fork_enrichment_test.go`, `internal/ingestion/service/fork_redelivery_test.go`,
+`internal/server/api/fork_admission.go`, `internal/server/api/fork_admission_test.go`,
+`internal/ingestion/forkrun/{runner.go, admit.go, enrich.go, visualgraph.go, chatmodel.go}`,
+`internal/ingestion/forkrun/{image_mode_test.go (new), figure_test.go, admit_test.go, enrich_test.go,
+enrichment_recovery_test.go, extras_test.go, vision_replay_manual_test.go}`,
+`internal/service/document/document_reparse_test.go`, `vision_sidecar/test_canonical.py`,
+`docker/compose.go-app.yml`, `docker/compose.go-app.image-cloud.yml` (new), `docker/compose.go-egress.yml`,
+`docker/config_go/service_conf.go-lab.yaml.tmpl`, this report.
