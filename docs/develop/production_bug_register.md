@@ -66,7 +66,8 @@ RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427
 prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration), RC-429 and RC-430 (both C,
 provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1), RC-431 (C) and RC-432
 (C, provisional) (2026-12-04, RC-429/430 reach review), RC-433 (C) and RC-434 (D) (2026-12-04, relayed by the prod
-session from its aftermath P1 fix).
+session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C) and RC-438 (D) (2026-12-04, relayed by the
+prod session from its invariant 303 unit).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7143,6 +7144,83 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     at `:114-122`, plus the lab-mode `-e` list at `:110-111`), so a host `PYTEST_ADDOPTS` does not reach it. Its
     collection step also runs with `-o addopts=` and prints a per-file collected count, and fails on an empty file
     (`:141-149`).
+- **RC-435 (upstream Python, pre-existing, severity open, fixed in prod (not live): the structure merge ignores the
+  doc-store insert error list; found and fixed 2026-12-04 by the prod session (aftermath P1, invariant 303),
+  relayed):**
+  - Where: `_struct_doc_storage_dedup_batch` (`rag/advanced_rag/knowlege_compile/structure.py`) ignores the error list
+    that `docStoreConn.insert` returns at all four insert sites: the main write, and the stored-, new- and
+    merged-relation rewrites. Qdrant and ES return errors as a list and do not raise. `merge_compiled_structures`
+    (prod `:3208`) also turned every raise into `inserted=updated=0`, with a successful compile.
+  - Effect: a refused main write counted as stored, its entity aliases were published, and relations were rewritten
+    to canonical rows that never landed.
+  - Production status: fixed, ragflow_p1 `78280760c` + `9129b4870` (invariant 303). A new `_struct_store_insert`
+    raises on a non-empty list, the batch writes only through it, and the `:3208` except is removed (the lock
+    `finally` is kept). On the task path the document then settles FAIL and `_sync_progress` purges it by doc_id.
+    Pins: `test_structure_merge_writes_inv303.py` (17). Gate block 303. Not live (restart needs the operator's OK).
+  - Prod call paths: `chunk_post_processor.run_document_structure_compile` → `runner.run_structure_compile_over_batches`
+    → `_run_flush` (doc scope) → `merge_compiled_structures`, and `rag/flow/compiler/compiler.py:674`.
+  - Lab: **D** (no lab reach, two guards):
+    - Task path: the plan refuses `structure_compile` for any configured template group
+      (`vision_sidecar/canonical_plan.py:416-418`). The template ids come only from those group ids
+      (vendored `chunk_post_processor._parser_config_compilation_template_ids`). No canonical mode calls
+      `_run_document_post_chunking_if_last` either.
+    - Flow path: vendored `compiler.py:674` runs only under `TaskHandler.handle` → `_run_dataflow`
+      (`task_handler.py:283-287`). The canonical modes call named handler steps only: index `canonical_index.py:923`
+      (`build_chunks`, embed, insert), enrich `canonical_enrich.py:992`, VG `canonical_vg.py:455`. None calls
+      `handle`.
+    - Go twin: the Go structure merge works in memory (`MergeIntoStore` on a `common.MemStore`,
+      `internal/ingestion/component/knowledge_compiler/structure/merge.go:698`) and has no store-insert error list.
+      How the Go compiler persists its products was not traced here.
+- **RC-436 (fork, pre-existing, Low, fixed in prod (not live): `QdrantConnection.insert` returns a stale error after
+  a successful retry; found and fixed 2026-12-04 by the prod session (invariant 303 diff, sol r1 F1), relayed):**
+  - Where: the vendored retry loop (`vision_sidecar/vendor/rag/utils/qdrant_conn.py:1755-1767`) sets
+    `res = [str(error)]` on a failed attempt and returns `res` after a later successful upsert.
+  - Effect: a write that landed is reported as failed. This affects every caller that checks the list: chunk inserts
+    (inv213), wiki and artifact_enrichment.
+  - Production status: fixed in ragflow_p1 `78280760c` (a successful retry returns `[]`; `9129b4870` is the
+    invariant 303 impact doc). Pins: two
+    `test_qdrant_conn.py` aftermath pins. Not live.
+  - Lab reach: the fork modes use the real vendored `QdrantConnection` on a REST client to the Go gateway
+    (`canonical_index.py:607-623`). In index mode, `_insert_main_chunks` raises "Insert chunk error" on a non-empty
+    list (vendored `chunk_service.py`), and the range fails. The Go compensation then deletes its points
+    (`forkrun/sidecar.go:366ff`, see RC-431).
+  - Lab effect: a parse that succeeded is reported as failed and must be re-run. No data is lost. Enrichment and VG
+    callers were not traced.
+  - Go twin: none. `ChunkStore.InsertChunks` (`internal/engine/qdrant/chunkstore.go:338`) makes one attempt per batch,
+    and `Client.request` (`connector.go:76`) does not retry, so every error it returns is fresh.
+  - Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
+- **RC-437 (prod tests, pre-existing, Low, candidate: two order-dependent unit tests; found 2026-12-04 by the prod
+  session, relayed):**
+  - Observed in prod: `test_rc261_lock_lease.py::test_t10…` and
+    `test_compiler_tree_templates.py::test_pipeline_tree_template_preserves_canonical_raptor_knobs` fail in a full
+    `rag/svr/task_executor_refactor` + `rag/utils` + `rag/flow` run on the unedited tree, and pass alone. The
+    polluting test is not identified.
+  - Production status: open.
+  - Lab: **C**. `test_rc261_lock_lease.py` is not vendored. `test_compiler_tree_templates.py` is vendored
+    (`vision_sidecar/manifest.json`), but the lab runs vendored tests only by named file through `forktest.sh` and
+    never runs the whole directory. Trigger: a `forktest.sh` run that includes `test_compiler_tree_templates.py` fails,
+    or the re-vendor of either file.
+- **RC-438 (upstream Python, pre-existing, Low/candidate per site, prod record rows: remaining knowledge-compile write
+  and error-surfacing gaps; found 2026-12-04 by the prod session's aftermath P1 enumeration, relayed; code read in
+  prod):**
+  - Record: ragflow_p1 `docs/develop/audits/aftermath_cleanup_20261204/enumeration_p1_rest.md`. Prod line numbers;
+    the verdicts are prod's:
+    - `structure.py:2107` (grouped embed) and `:1575` (`_struct_reembed_payload`), LOW: a merged-row embed failure
+      drops the merge (the duplicates and the union of chunk ids), or skips a merged relation's alias rewrite.
+    - `:2653` (`_struct_upsert_graph_json`) and `:2712` (`_struct_upsert_tree_graph_rows`), candidate: their
+      insert/update results are ignored.
+    - `:3233` (graph rebuild in `merge_compiled_structures`), LOW: a rebuild failure is logged, and the graph JSON
+      goes stale.
+    - `:2192` (relation search in `_struct_doc_storage_dedup_batch`), LOW: the alias rewrite reads at most 10,000
+      relations per scope.
+    - `runner.py:555` (`_submit_batches`), LOW: a failed flush surfaces only at the final gather, after later flushes
+      and LLM spend. The task path purges the FAIL document; the canvas path has no rollback.
+    - `_common.py:321` (`doc_storage_insert`), candidate: another insert that ignores its error list.
+  - Production status: open (prod's next units).
+  - Lab: **D**. Every structure site is reached only through structure compile or the flow compiler, the same two
+    guarded paths as RC-435. The vendored callers are `chunk_post_processor.run_tree_templates` (`:961`, called only
+    from `run_document_structure_compile`) and `compiler.py:467/476`. `doc_storage_insert` has no non-test caller in
+    the vendor tree: its only caller is `doc_storage_upsert_one` (`_common.py:361`), which has none.
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
