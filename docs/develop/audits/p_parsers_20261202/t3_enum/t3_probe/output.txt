@@ -2,3 +2,5 @@
 {"image_rows": [["3d85f46ab68f11f0a1c60242ac12000d", "OpenAI-API-Compatible", "qwen/qwen3-vl-235b-a22b-instruct", "def", "1f17d32e", 1], ["18ae692a25c011f0b40b0242ac140007", "OpenRouter", "xiaomi/mimo-v2.6-pro", "openrouter", "cefc83fc", 1]], "rows_distinct_keys_distinct_instances": [2, 1, 2], "enrichment_vlm_datasets": [["119fa2d4", "18ae692a25c011f0b40b0242ac140007", "62812a38b00c11f1b27127838a5dd4f4", "true", 54, 54], ["415b04a6", "18ae692a25c011f0b40b0242ac140007", "62812a38b00c11f1b27127838a5dd4f4", "true", 376, 374], ["476a19c4", "18ae692a25c011f0b40b0242ac140007", "d04c6b8cb74a11f1a686d5e3b45f9440", "true", 18, 18], ["fb3d6b9e", "18ae692a25c011f0b40b0242ac140007", "62812a38b00c11f1b27127838a5dd4f4", "true", 19, 19]]}
 # t3_probe_model.py
 [["62812a38", "VLLM", "Qwen/Qwen2.5-VL-3B-Instruct-AWQ", 9, "qwen-vl-server", "http://qwen-vl-server:8000/v1", null]]
+# qa_probe.py (ragflow_test, timeout 60, read-only session; stdin = sha256 of the lab file raw and CR/LF-stripped), 2026-12-04
+[['2c387eae', 1, 1], ['d04c6b8c', 1, 1]]
