@@ -67,7 +67,8 @@ prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumerati
 provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1), RC-431 (C) and RC-432
 (C, provisional) (2026-12-04, RC-429/430 reach review), RC-433 (C) and RC-434 (D) (2026-12-04, relayed by the prod
 session from its aftermath P1 fix), RC-435 (D), RC-436 (C), RC-437 (C, provisional) and RC-438 (D) (2026-12-04, relayed by the
-prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged).
+prod session from its invariant 303 unit; citations corrected after the sol review, classes unchanged), RC-439 (D)
+(2026-12-04, relayed by the prod session after its RC-434 fix).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7251,6 +7252,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Go twin: no defect. The Go merge returns its dedup, re-embed and relation-rewrite errors
     (`structure/structure.go:238-249`), and the durable writer returns `InsertChunks` errors
     (`knowledge_compile/writer.go:633-645`); see RC-435's Go twin.
+- **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
+  caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
+  - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
+    pytest}"` (`:22`), with the `python3 -m pytest` fallback (`:26-27`), runs the pinning suites (`$PYTEST -q …` at
+    `:70`). The script never unsets the environment.
+  - Effect: a caller's `PYTEST_ADDOPTS`, `PYTEST_PLUGINS` or `PYTHONOPTIMIZE` can deselect or hollow out its pins,
+    and the script still exits 0. This is the mechanism RC-434 measured; it was not measured on this script.
+  - Prod checked `scripts/rebase_functional_check.sh` and found it not affected. It dispatches pytest through
+    `docker exec` without `-e` (`:66`, `:204`, `:237`), and `ragflow_test` sets none of the four variables (prod
+    read `env`).
+  - Production status: open. Prod plans a later unit (the same `unset` as RC-434, plus pins). Prod fixes it.
+  - Lab: **D** (no lab reach). The script is not vendored: the vendor allowlist admits only the four named operator
+    scripts (`vision_sidecar/test_vendor.py:578-584`), and `vision_sidecar/vendor/scripts/` holds no shell script.
+    The lab twin is `forktest.sh`; see RC-434's lab twin check.
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
