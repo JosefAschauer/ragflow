@@ -151,3 +151,21 @@ are already stripped lines and its first line meets an empty left (mutant S6 sho
   `/sidecar`; a worktree run needs the extra `-v "$PWD/vision_sidecar:/sidecar:ro"`, or it tests the main tree.
 - The PostToolUse watermark hook flags U+3000 and U+F070/U+F076 in the vendored `pdf_parser.py`; they are the fork's
   own bytes (same counts at HEAD: 8, 2, 1) and were left as they are.
+
+## Fix round 1 (diff review sol r1, `review_diff_sol_r1.md`: APPROVE WITH CHANGES; commit a79d0fc1e)
+- F1: `mergeTwoBoxes` trims both texts and the result with `strings.TrimFunc(s, IsTextLayerSpace)` (the
+  `str.isspace` set, as the fork's `str.strip`) instead of `strings.TrimSpace`, which left U+001C..U+001F to decide
+  the separator. Before the change, `codegraph callers mergeTwoBoxes` returned `mergeColumnBoxes` (layout.go:802) and
+  tests only, so nothing relies on those characters being kept. New cells in `TestMergeTwoBoxesWrapSeparator`:
+  `lazy\x1f`+`dog` → `lazy dog`, `A`+`\x1c中` → `A中`. DESIGN.md hard fact (:40), D4 and "Not folded in" corrected.
+- F2: vision_sidecar/README.md states that `/sidecar` comes from the ingestor's `--volumes-from` (the main checkout)
+  and a worktree run adds `-v "$PWD/vision_sidecar:/sidecar:ro"`.
+- F4: "Hangul syllables and conjoining jamo keep the space; compatibility jamo do not" in go_lab_rebase_prompt.md
+  L96, text_layer_space.go (`wrapSeparator` doc), the test_rc408_wrap_separator.py docstring and DESIGN.md D1/D4.
+  The vendored docstring (fork bytes) is unchanged.
+- F3 (O(n²) line join): accepted, no change.
+- Runs: Go `-v` layout and pdf packages → rc=0, both `ok`, 712 `--- PASS`, 0 FAIL, 1 SKIP (pre-existing); both new
+  cells pass. `gofmt -l` → empty. Sidecar module: docstring-only edit, `ast.parse` ok (not re-run).
+- Mutant G9 "TrimSpace back" (all three `TrimFunc(..., IsTextLayerSpace)` → `TrimSpace`, read-only overlay): killed
+  by `TestMergeTwoBoxesWrapSeparator/isspace_trim,_U+001F_after_latin` and `/isspace_trim,_U+001C_before_han`.
+  G1-G8 were not re-run: this round only adds pins and changes the trim function, which none of them touch.
