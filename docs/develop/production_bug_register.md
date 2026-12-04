@@ -6760,7 +6760,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   2026-12-04 by the RC-408 runtime check; reproduced offline the same day):**
   - Observed: fixture `audits/p_parsers_20261202/rc408_lab/runtime/rc408_wraps.pdf` (Latin, Han, Thai paragraphs in
     a 170 pt column). A fork-profile dataset (DeepDOC, vision off, no extras) parsed it COMPLETED with one chunk, which
-    holds only part of the Han paragraph: lines out of order, each line's last glyph missing, no Latin or Thai
+    holds only part of the Han paragraph: lines out of order, line ends lost or split off, no Latin or Thai
     text. Its positions (`x 511-607`) do not fit the column, and 607 exceeds the 595 pt page width. The same file on
     an upstream-kind dataset (Go DeepDOC) gives all three paragraphs. Record: `rc408_lab/README.md`, "Runtime
     check".
@@ -6782,9 +6782,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Shuffled Han lines survive in turned coordinates.
     - The document still ends COMPLETED. The text loss is silent.
   - Evidence: with only that decision bypassed (patched offline call), the same parse gives all three paragraphs.
-  - Vision: the page render reads the same decision (`task_executor.py:1048` → `render_pdf_pages_isolated` →
-    `_page_geometry`, `rag/utils/pdf_render_isolated.py:107`). A turned page image is the likely effect there. Lab
-    reach from a canonical mode was not traced.
+  - Vision: with `measure_frames` (frame parsers), the page render reads the same decision.
+    - Path: `_render_vision_units` (`task_executor.py:1063`) → `render_pdf_pages_isolated` → `_render_with_geometry` →
+      `render_pdf_page_range` → `_page_geometry` (`rag/utils/pdf_render_isolated.py:107`).
+    - The stored image stays unturned. The page gets no vision frame: the no-frame reason is
+      `sideways raster (DeepDoc uprights it before OCR)` (`rag/utils/vision_frame.py:59-60`).
+    - Lab reach from a canonical mode was not traced.
   - Production status: open, candidate, not observed in prod.
     - Prod `__images__` turns the raster with the same detector (`deepdoc/parser/pdf_parser.py:1725`).
     - Prod has no `page_text_source`/`rotated` handoff, so its text outcome on this fixture may differ.
@@ -6814,7 +6817,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Observed: on the RC-408 fixture, with RC-417's sideways decision bypassed (`rc408_lab/rc417_control/`,
     `live_nosideways.json`, `base_nosideways.json`):
     - At `__images__`, the paragraph-final `.` (Latin) and `。` (Han) come out as separate boxes. Their coordinates
-      have the 1-decimal form, not the OCR boxes' thirds.
+      are Python floats, where the OCR boxes' are numpy float32, so they have a different origin.
     - The chunk then reads `sunrise .`. The `。` is missing, and the last Han wrap becomes `\n`.
   - Same output on `dc630a3e3^` and the live tree, so it is not RC-344/RC-408.
   - The Go path keeps both marks (`rc408_lab/runtime/chunks_upstream.json`).

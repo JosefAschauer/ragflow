@@ -40,7 +40,6 @@ Every run used a one-off `ragflow-go-lab-app:local` container: `--volumes-from r
 | `base.json` | `dc630a3e3^`, before RC-344 (`64753fb5…`) | no | identical to live |
 | `live_nosideways.json` | live | `NO_SIDEWAYS=1` | all three paragraphs; Latin wraps `" "`, Han and Thai wraps `""` |
 | `base_nosideways.json` | `dc630a3e3^` | `NO_SIDEWAYS=1` | all three paragraphs; Han and Thai wraps `" "` (the pre-RC-344/408 separator) |
-
 | `live3.json`, `live3_nosideways.json` | live | no / `NO_SIDEWAYS=1` | as `live2` / `live_nosideways`, plus the `page_sources` dump |
 
 Earlier versions of the script lacked some prints: `live1.json` has no `SIDEWAYS` print, and every run before
@@ -57,8 +56,9 @@ call, not the deployed path.
   This is not a runtime PASS: the RC-408 fork-side runtime check needs a fixture that the detector leaves upright,
   run through `../runtime_check.py`.
 - **Trailing punctuation splits off (RC-419):**
-  - At `__images__`, the paragraph-final `.` (Latin) and `。` (Han) are separate boxes. Their coordinates have the
-    1-decimal form, not the OCR boxes' thirds.
+  - At `__images__`, the paragraph-final `.` (Latin) and `。` (Han) are separate boxes. Their coordinates are Python
+    floats, where the OCR boxes' are numpy float32, so they have a different origin. (The 1-decimal look is the
+    harness's rounding, which rounds only Python floats.)
   - The Latin chunk reads `sunrise .`, and `。` is missing from the chunk.
   - Identical on base and live. The Go path keeps both marks (`../runtime/chunks_upstream.json`).
   - Mechanism not located.
@@ -74,6 +74,19 @@ call, not the deployed path.
 
 ## Vision reach
 
-The vision page render reads the same decision: `task_executor.py:1048` → `render_pdf_pages_isolated` →
-`render_pdf_page_range` → `_page_geometry` (`rag/utils/pdf_render_isolated.py:107`). Lab reach from a canonical mode
-was not traced in this session.
+The vision page render reads the same decision, but only when `measure_frames` is set (frame parsers). The path is
+`_render_vision_units` (`task_executor.py:1063`) → `render_pdf_pages_isolated` → `_render_with_geometry` →
+`render_pdf_page_range` → `_page_geometry` (`rag/utils/pdf_render_isolated.py:107`).
+
+The render stores the unturned raster (`pdf_render_isolated.py:72-80`) and records only `sideways`.
+`rag/utils/vision_frame.py:59-60` then gives the page the no-frame reason
+`sideways raster (DeepDoc uprights it before OCR)`. So the effect there is a page with no vision frame, not a turned
+image.
+
+Lab reach from a canonical mode was not traced in this session.
+
+## Sideways decision (stdout)
+
+The JSON files do not hold the `SIDEWAYS` print. Every run from `live2` on printed the same line:
+`SIDEWAYS (1786, 2526) True row_var=2872 col_var=4133`. The turned `page_wh` (2526x1786) in the `live*` and `base`/
+`rc344` JSON files shows the same decision.
