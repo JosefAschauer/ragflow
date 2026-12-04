@@ -124,9 +124,11 @@ def run(kind, query, body):
         for script, wraps in WRAPS.items():
             for left, right, sep in wraps:
                 left, right = THAI_MARKS.sub("", left), THAI_MARKS.sub("", right)
-                found = re.search(re.escape(left) + r"(\s*)" + re.escape(right), bare)
-                got = None if found is None else found.group(1)
-                check(f"{kind} {script} wrap {left}|{right}", got == sep, f"separator {got!r}, required {sep!r}")
+                # Exactly one match: a pair that also occurs away from the wrap could pass on the wrong occurrence.
+                found = re.findall(re.escape(left) + r"(\s*)" + re.escape(right), bare)
+                got = found[0] if len(found) == 1 else None
+                check(f"{kind} {script} wrap {left}|{right}", got == sep,
+                      f"separator {got!r}, required {sep!r}, matches {len(found)}")
         expected = len(THAI_MARKS.findall(THAI))
         line = (f"INFO {kind} Thai combining marks kept: {len(THAI_MARKS.findall(joined))} of {expected}; "
                 f"source paragraph verbatim: {THAI in joined}")

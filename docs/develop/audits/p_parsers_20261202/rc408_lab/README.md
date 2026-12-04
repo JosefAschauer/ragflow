@@ -95,7 +95,9 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
     - Control on `dc630a3e3^` (before RC-344/RC-408, `pdf_parser.py` md5 `64753fb5…`; `runtime2/base_fx2.json`): the
       same decision and source. The Latin wraps are `" "`, but all 3 Han and 3 Thai wraps are `" "` too. The fixture
       therefore reaches the changed code: a PASS on it is not vacuous.
-    - Runtime (`runtime2/run1_stdout.txt`, `run1/`): fork profile, 16/16 PASS. The chunk read back through
+    - The `PARSER`/`SIDEWAYS`/`PAGE_SOURCES` lines of both offline parses are in `runtime2/live_fx2_stdout.txt` and
+      `runtime2/base_fx2_stdout.txt`, from a re-run (14:40Z) whose chunks equal the committed JSON files.
+    - Runtime (`runtime2/run1_stdout.txt`, `run1/`): fork profile, 17/17 PASS. The chunk read back through
       `/retrieval` is byte-equal to the offline live chunk, so the deployed parse took the same upright text-layer
       path. The Thai paragraph is verbatim (70 of 70 combining marks); OCR of a turned page garbles Thai, so this
       also shows that no turn happened. Both throwaway datasets were deleted.
@@ -110,6 +112,12 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
       upstream-kind dataset (16/16).
     - RC-418 seen again: the Go chunk keeps 0 of the 70 Thai combining marks, while the fork chunk of the same file
       keeps all 70.
+    - Review (sol, regular): SHIP WITH FIXES, 3 findings, all fixed. The fork count is corrected to 17. The control
+      stdouts above are now committed. The wrap check now requires exactly one match of each pair: before the fix, a
+      pair that also occurred away from the wrap could pass on the wrong match. Re-applied offline to the committed
+      chunks after the fix: fork 10/10, upstream 10/10, base control 4/10. A synthetic duplicate placed before a
+      broken wrap now fails (9/10). The live run predates the fix, but every pair matches exactly once in its
+      chunks.
     - With this, the RC-408 runtime check is closed: writer 1 and writer 3 are verified at runtime, and writer 2 by
       its pins only.
   - **Go text layer drops Thai combining marks:** the upstream chunk keeps 0 of the paragraph's 17 marks
