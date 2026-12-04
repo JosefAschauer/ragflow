@@ -240,7 +240,7 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
     image rows `2c387eae` and `d04c6b8c` (`t3_probe/qa_probe.py`, output `t3_probe/output.txt`; hashes passed on
     stdin, only booleans returned). T3a's image-key file is a copy of that lab file, so no new production read is
     needed. Paid use stays gated by Q-B and Q-E.
-- **Q-B. A paid cloud smoke: an explicit exception to the no-live-LLM-testing rule** (memory
+- **Q-B (answered 2026-12-04: option 1). A paid cloud smoke: an explicit exception to the no-live-LLM-testing rule** (memory
   `feedback_no_live_llm_testing`, operator 2026-10-07: no paid figure descriptions just for tests).
   - Option 1 (recommended): one throwaway lab dataset with one fixture of at most 5 figures, after the T3a deploy.
     It is compared with the stub oracle's shape, not its text.
@@ -268,6 +268,12 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
   - the enrichment lane's cap raise in cloud mode: with T3b (F6).
 
   Nothing in this message approves Phase 8 or the cap raise.
+
+**Operator answers (2026-12-04, handover (q) session):** Q-B option 1, Q-D (i), Q-E yes ("Recommendations on 1 and
+2, 3 yes"). This approves one paid smoke parse of one fixture of at most 5 figures, a one-off exception to
+`feedback_no_live_llm_testing` (the rule itself stands), and the per-run forwarder; it approves neither Phase 8 nor
+the cap raise. Q-C is not answered; it is asked with the Phase 8 cost estimate. The L28 amendment text is shown to
+the operator before the forwarder starts (`../T3A_DESIGN.md` 3.2).
 
 ## 7. Next
 
