@@ -332,8 +332,9 @@ main checkout's sidecar read-only), the generator committed with this row.
 
 **U8 run (2026-12-04): done, record `oracle_t2/README.md`.** O1, O2 and O4 EQUAL; O3 and O4b EQUAL except the order
 of a doc-meta list, which two fork runs on identical inputs do not reproduce either (control `oracle_t2/runs/o3r/`;
-register RC-410). Formal F-FIX passed on every export of both sides, F-O3a on O3 and O4b. Four script bites bite;
-the O2 and O4b code-edit bites were not run. O4b departs from design 10.4: the fork's schema enforcement refuses the
+register RC-410); every compare exits 0 with one named exclusion (`compare_narrow.json`). Formal F-FIX passed on
+every export of both sides, F-O3a on O3 and O4b. Five script bites bite, an O4b substitute (page 6's metadata failed
+on the lab side) included; the O2 and O4b code-edit bites were not run. O4b departs from design 10.4: the fork's schema enforcement refuses the
 `**ERROR**` answer, so neither side stores an `error` key. Pin gaps closed by the runs: the O2 seed's `chat2` branch
 (exercised by O2: the oracle's request bodies name `t2-chat2`, equal digest), and `cases.py`'s phrase matching
 against the real prompts (every reply hit, 0 misses, on every run).

@@ -15,6 +15,14 @@ live-mounted from the main checkout, unchanged during the window. The ingestor's
 | O4 | as O1, page 5's keyword reply fails (http500) | COMPLETED, 14, 240 s | 33 (27 × 200, 6 × 500) both, `2031e828…` both | 14/14, 0, 42/42, 15/15; page 5 has no `important_kwd` on both sides. `collections` reports the lab's tenant-wide `ragflow_doc_meta_<tenant>` (created by O3 in the same tenant, 0 points of this document) as only on the lab side | EQUAL (the collection is a shared-tenant artifact, not a difference of this run) |
 | O4b | as O3 with an open schema (JSON schema object), page 5's metadata reply fails | COMPLETED, 14, 230 s | 47 (41 × 200, 6 × 500) both, `c13eb7b0…` both | text points 14/14, 0, 42/42, 15/15, ok. Doc-meta point: same keys, same `tags` set, same scalars; `tags` order differs (RC-410) | EQUAL except the RC-410 order |
 
+**Mechanical exits (design 10.6 fails U8 on a non-zero compare).** The three rc=1 compares above were re-run on the
+saved exports with one named exclusion each, all rc=0 (`runs/<case>/compare_narrow.json`):
+- O4 with `--ignore-collections ragflow_doc_meta_<tenant>`. F-O3a forbids that flag only for a metadata case; O4 has
+  no metadata, and the collection holds 0 points of the O4 document on either side.
+- O3 and O4b with `meta_fields.tags` added to `--ignore-payload`, the order checked apart as `update_time`'s format
+  is. On every side of o3, o3s and o4b, the sorted `tags` equal the fork's and range B's `tag-p13`, `tag-p14` come
+  last. The lab's own order also differs between o3, o3s and o4b.
+
 F-FIX (`harness/oracle_fitness.py fix`) passed on every fork export and every lab export (with `--self-check` against
 the fork's); F-O3a passed on both sides of O3 and O4b; `update_time` was `YYYY-MM-DD HH:MM:SS` on every side.
 `--ignore-payload`: `create_time`, `create_timestamp_flt` (wall clock), plus `meta_fields.update_time` for O3 and O4b
@@ -46,8 +54,9 @@ Each bite: a lab run with a changed script, compared against an oracle run on th
 | O1, question replies of pages 2 and 3 swapped (`o1q`) | `question_kwd` / `question_tks` differ on those 2 chunks, 6 vectors differ | bites |
 | O3, scalar `region` swapped between page 12 (range A) and page 14 (range B) (`o3s`) | stored record `region-p12` (lab) vs `region-p14` (oracle) | bites |
 | O4, page 6's keyword reply failed instead of page 5's (`o4d`) | `important_kwd` missing on p5 (oracle) and on p6 (lab) | bites |
-| O2, the lab's verdict returns the tenant's id | not run: needs a code edit of the deployed binary | not run |
-| O4b, `**ERROR**` answers dropped in the lab's extras adapter | not run: needs an edit of the live-mounted sidecar, and moot (the fork already refuses the answer) | not run |
+| O4b substitute: page 6's metadata reply failed on the lab side instead of page 5's (`o4bd`; tenant set up again for it) | doc-meta `tags` set differs: `tag-p6` only in the oracle, `tag-p5` only in the lab | bites |
+| O2, the lab's verdict returns the tenant's id | not run: needs a code edit of the deployed binary. What the digest covers instead: O1 and O2 differ only in the document `llm_id`; their digests differ (`65d0bb89…` vs `7c3cee0a…`), and the stub bodies name `t2-chat` in all 28 requests of O1 and `t2-chat2` in all 28 of O2 on both sides | not run |
+| O4b as designed, `**ERROR**` answers dropped in the lab's extras adapter | not run: needs an edit of the live-mounted sidecar, and moot (the fork already refuses the answer); replaced by `o4bd` | not run |
 
 ## Inputs
 
@@ -80,7 +89,8 @@ Preflight before every lab parse and oracle run: 0 `ingestion_task` RUNNING; ope
 
 ## Cleanup (verified)
 
-- 12 throwaway datasets deleted through the API; tenant `knowledgebase`, `document` and `tenant_model_provider`
+- 13 throwaway datasets deleted through the API (12 after the runs, `o4bd` after its bite; a delete naming already
+  deleted ids removes nothing, so the second call named only `o4bd`); tenant `knowledgebase`, `document` and `tenant_model_provider`
   rows: 0; lab Qdrant `ragflow_<tenant>` and `ragflow_doc_meta_<tenant>`: 0 points each (read inside the lab
   network); open `task` rows back to 31 + 3.
 - Model instances and providers dropped through the API; tenant defaults back to `''` / NULL.

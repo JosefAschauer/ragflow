@@ -1,15 +1,7 @@
 {
  "embedding": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
  "datasets": {
-  "o1": "1ea7b5e6279e431e9876ecdac082d6cb",
-  "o2": "8aed2a02352a45b8acbe0226d30c8b05",
-  "o3": "34bcd68b63c44ffdb8b53fb67f964a76",
-  "o4": "f2f292f12f27428b952618202713fc3a",
-  "o4b": "921ab64035f74cd29346a8d46d2b8b3c",
-  "o1k": "7a9403a1776b48eda541d7763031bfde",
-  "o1q": "8e987fdae895461281f87b5626d8b52f",
-  "o3s": "471297682bd64d6f8a68bc339eb13176",
-  "o4d": "2c7adca3844043e6bf5dc3de8cfc4d5b"
+  "o4bd": "cbbb50f5ff8640f3b3e61a8e0399c290"
  },
  "documents": {
   "o1": "5611937fb6884661b6fba7f2156110ca",
@@ -20,6 +12,18 @@
   "o1k": "cb41aa169cfa4a3c94650aa8057da47f",
   "o1q": "9448993959074225b7d15204bfe44ba7",
   "o3s": "aee90778195c48d2af36a572fcdec40d",
-  "o4d": "565209f7c91e4273aac319ceae2e05a1"
+  "o4d": "565209f7c91e4273aac319ceae2e05a1",
+  "o4bd": "1c4ac6764cfd44118d29c79f8e95954f"
+ },
+ "deleted_datasets": {
+  "o1": "1ea7b5e6279e431e9876ecdac082d6cb",
+  "o2": "8aed2a02352a45b8acbe0226d30c8b05",
+  "o3": "34bcd68b63c44ffdb8b53fb67f964a76",
+  "o4": "f2f292f12f27428b952618202713fc3a",
+  "o4b": "921ab64035f74cd29346a8d46d2b8b3c",
+  "o1k": "7a9403a1776b48eda541d7763031bfde",
+  "o1q": "8e987fdae895461281f87b5626d8b52f",
+  "o3s": "471297682bd64d6f8a68bc339eb13176",
+  "o4d": "2c7adca3844043e6bf5dc3de8cfc4d5b"
  }
 }
