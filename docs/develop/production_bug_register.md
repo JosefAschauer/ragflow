@@ -56,9 +56,9 @@ relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04,
 RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
 design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-04, RC-408 lab diff review and
 implementation), RC-414 (C) and RC-415 (D) (2026-12-04, relayed by the prod session from the RC-410 design; lab
-class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED; A, provisional, after its
-control parse the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
-RC-417 control parse).
+class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED; A after its
+control parse and prod's probe the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
+RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check is open:
 RC-417's control parse found RC-417 pre-existing, so it does not reopen RC-408, but that fixture cannot judge the
@@ -71,16 +71,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | DONE in the lab | 171 |
 | A | 2 |
 | B | 8 |
-| C | 126 |
+| C | 128 |
 | D | 89 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
-  RC-417 (UNSETTLED → A, provisional, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
-  text column 90°, and the parse silently loses most of its text. The fix is fork code: prod fixes it and the lab
-  re-vendors (it can share the RC-389/RC-410 pass). Only a prevalence count can move it to C (see the entry). The earlier A entry was
+  RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
+  text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
+  vision page points (see the entry). The fix is fork code: prod fixes it and the lab re-vendors (it can share the
+  RC-389/RC-410 pass). The earlier A entry was
   RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
   `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
   A as an explicit exception to the census clause, because any authenticated client could reach it. The lab fixed
@@ -6788,16 +6789,25 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The stored image stays unturned. The page gets no vision frame: the no-frame reason is
       `sideways raster (DeepDoc uprights it before OCR)` (`rag/utils/vision_frame.py:59-60`).
     - Lab reach from a canonical mode was not traced.
-  - Production status: open, candidate, not observed in prod.
-    - Prod `__images__` turns the raster with the same detector (`deepdoc/parser/pdf_parser.py:1725`).
-    - Prod has no `page_text_source`/`rotated` handoff, so its text outcome on this fixture may differ.
-    - A read-only probe was requested from the prod session: the detector on the fixture's page raster, the parse,
-      and how often the INFO line `upright_sideways_raster: … → rotate` appears on real documents.
-  - Lab: class **A, provisional**.
+  - Production status: open, **confirmed in prod** (read-only probe, 2026-12-04; record ragflow_p1 `9a0fb6cc1`,
+    `docs/develop/audits/prodbug_round4_20261025/rc417_prod_probe_20261204.md`; live parse code since `e167b23bc`).
+    - Detector on the fixture: True, with the same row/column variance; the raster comes out 2526x1786.
+    - The deployed DeepDOC naive parse loses the text by the same mechanism. Prod has no RC-128 handoff (the box text
+      comes from OCR), but the outcome is identical: one shuffled Han chunk at x 511-607.
+    - Two kinds of reach:
+      - DeepDOC parses lose text.
+      - For every parser, the vision frame is dropped on such pages (invariant 208).
+    - Prevalence: the `→ rotate` log line is not usable, because prod's retained logs hold only one DeepDOC
+      `__images__` call. The vision frame records the same decision:
+      - The 2026-10-27 frame backfill: 1,395 of 26,726 page points (5.2%) across 4 vision collections.
+      - Two more documents in the 11-15 executor logs.
+      - In a text-layer sample of those two documents, all 49 fires with at least 50 chars were false positives:
+        100% upright chars, often near-tie variances.
+  - Lab: class **A** (prod's probe makes the prevalence not low).
     - Reach is shown at runtime on the canonical fork-profile parse. The effect is silent text loss on a COMPLETED
       document.
-    - Fix: prod fixes the fork code, and the lab re-vendors it, possibly in the RC-389/RC-410 pass.
-    - Only a low prevalence count from prod can move it to C.
+    - Fix: prod fixes the fork code (the prod session owns the fix order), and the lab re-vendors it, possibly in the
+      RC-389/RC-410 pass.
     - The RC-408 fork-side runtime check stays open: this fixture cannot judge it. It needs a fixture that the
       detector leaves upright, run through `rc408_lab/runtime_check.py`.
 - **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
@@ -6821,10 +6831,34 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The chunk then reads `sunrise .`. The `。` is missing, and the last Han wrap becomes `\n`.
   - Same output on `dc630a3e3^` and the live tree, so it is not RC-344/RC-408.
   - The Go path keeps both marks (`rc408_lab/runtime/chunks_upstream.json`).
-  - Production status: unknown. Prod's deepdoc is newer than the vendored one (RC-389), so it rides on the RC-417
-    probe.
+  - Production status: open, partly confirmed (prod's RC-417 probe, ragflow_p1 `9a0fb6cc1`; patched control path with
+    the sideways decision bypassed):
+    - The Latin `.` is missing already at `__images__`. In prod it gets no separate box, unlike the lab.
+    - In the deployed (turned) parse, OCR keeps the `.` (`wall before sunrise.`).
+    - The `。` is kept through `_concat_downward` and lost in the chunk, so after the parser (the chunker; `。` is a
+      delimiter).
+    - Mechanisms not located.
   - Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it), or the mark is observed on a real
     document.
+- **RC-420 (fork, pre-existing, severity open, candidate: a Thai text-layer paragraph is lost at `__images__`;
+  found 2026-12-04 by the prod session's RC-417 probe, relayed; observed on a patched control path only):**
+  - Observed in prod (ragflow_p1 `9a0fb6cc1`, `rc417_prod_probe_20261204.md`): with the sideways decision bypassed,
+    the fixture's Thai paragraph is missing. `page_chars` holds 101 upright Thai chars, but no `__images__` box
+    carries Thai. Mechanism not located.
+  - Lab: the same control on the vendored tree keeps the Thai paragraph (`rc408_lab/rc417_control/`,
+    `live_nosideways.json`). There the page reads its text layer through RC-128 `page_text_source`
+    (`text`/`visible_text_layer`), which prod lacks. The vendored deepdoc is older than prod's (RC-389).
+  - Production status: open, candidate (patched path; the deployed path loses the page first, RC-417).
+  - Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it with the RC-417 bypass), or the RC-417
+    fix landing in prod, whichever comes first.
+- **RC-421 (fork, pre-existing, severity open, candidate: Latin word spaces are lost at `__images__`; found
+  2026-12-04 by the prod session's RC-417 probe, relayed; observed on a patched control path only):**
+  - Observed in prod (ragflow_p1 `9a0fb6cc1`): with the sideways decision bypassed, three intra-line spaces of the
+    fixture's Latin paragraph are missing at `__images__` (`quickbrown`, `thelazy`, `everyflowerbed`). Mechanism
+    not located.
+  - Lab: the same control keeps every Latin word space (`live_nosideways.json`, text layer through RC-128).
+  - Production status: open, candidate (patched path).
+  - Lab: class C, with RC-420's trigger.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
