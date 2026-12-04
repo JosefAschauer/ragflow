@@ -60,10 +60,11 @@ class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12
 control parse and prod's probe the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
 RC-417 control parse), RC-420 (C) and RC-421 (C) (2026-12-04, relayed by the prod session from its RC-417 probe),
 RC-422 (D; its under-delete twin goes with RC-416) and RC-423 (C, provisional) (2026-12-04, relayed by the prod
-session from its RC-410 U6 enumeration), RC-424 (B, P-PARSERS, provisional, 2026-12-04, RC-411 enumeration census), RC-425 (D, fork twin of RC-418) and
+session from its RC-410 U6 enumeration), RC-424 (C, 2026-12-04, RC-411 enumeration census), RC-425 (D, fork twin of RC-418) and
 RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427 (D, 2026-12-04, relayed by the
-prod session from its RC-410 U6 review).
-RC-418 moved C (provisional) → B (P-PARSERS) on 2026-12-04, after the RC-411 enumeration located its mechanism.
+prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration).
+RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
+path no use (see the entry).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check passed the
 same day on a second fixture that the RC-417 detector leaves upright, see the entry); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
@@ -95,9 +96,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - P-SYNC: RC-68.
   - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
     and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
-    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally). RC-418 (moved C → B on 2026-12-04) and
-    RC-424 (registered 2026-12-04): both are B, not in the tally, and need a P-PARSERS text-layer unit before
-    go-live (see RC-418).
+    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally). RC-418, RC-424 and RC-428 are C against the census (see
+    RC-418); they become B here once P-PARSERS plans a Go text-layer unit.
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -6868,10 +6868,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       Devanagari Mn signs.
     - Width-bearing Devanagari Mc signs survive (9/9). The rule is geometric, not per script.
     - The Hebrew and Vietnamese census pages are routed off the merge path (RC-424).
-  - Lab: **B (P-PARSERS)**, moved from provisional C on 2026-12-04. It loses text on every merge-route page of a Go DeepDOC
-    parse of such a text layer, and the code is in the P-PARSERS path.
-    - Dependency (result review, sol, Q4): no P-PARSERS document yet plans this code (T1, T2 and T0 checked). B for
-      RC-418 and RC-424 needs a P-PARSERS text-layer unit before go-live. Without one, both fall to A.
+  - Lab: **C**, settled on 2026-12-04 from provisional C. It loses text on every merge-route page of a Go DeepDOC
+    parse of such a text layer.
+    - Class against the census (`audits/readiness_20261107/prod_usage_census.md`): prod parses its 15 DeepDOC
+      datasets (naive 8,429 docs, book 1,405) through the fork path, which the lab serves from the vendored sidecar
+      and which keeps the marks. The Go DeepDOC path is reached by upstream-kind datasets and by the upstream chunker
+      ids. Neither has census use: `paper` has 1 doc, the others 0.
+    - Not B yet: no P-PARSERS document plans changes to `matchCharsToBoxes`, `usableNativeChar` or `IsScanNoise`
+      (T0, T1 and T2 checked; result review Q4).
+    - Triggers: P-PARSERS plans a Go text-layer unit (all three ride along, so B); or Go DeepDOC PDF parsing enters
+      go-live use (upstream-kind datasets or the upstream chunker ids on PDF).
     - Fix shape for the design: give a zero-area glyph to the box holding its centre, or to its base glyph's box (the
       RC-128 rule), and pin it per script cell.
 - **RC-419 (lab vendored, pre-existing, Low, candidate: a paragraph's final punctuation glyph becomes its own box in
@@ -6969,11 +6975,36 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       text layer, minus RC-418's marks.
   - Fork twin: none. The vendored parser has no scan-noise route, and RC-128 keeps the text layer.
   - Production status: n/a (Go path).
-  - Lab: **B (P-PARSERS), provisional.** It loses data, on the same parser path as RC-418.
-    - Fix shape for the design: let combining marks continue a letter run, or put the route behind the
-      `OcrCanRepresent` guard.
-    - The real-world rate (pointed-Hebrew documents, short mark-dense pages) is not measured. It sets the class:
-      a low rate on the go-live corpus moves it to C.
+  - Lab: **C**, with RC-418's census reasoning and triggers (same Go DeepDOC path, no census use).
+    - Fix shape for the design: let combining marks continue a letter run. The other option, putting the route
+      behind the `OcrCanRepresent` guard, does nothing until RC-428 is fixed: the alphabet never loads, so the guard
+      is always true.
+    - The real-world rate is not measured: pointed-Hebrew documents and short mark-dense pages. Fully vocalised
+      Arabic is not measured either; the test string left `ال` unpointed, and that gave it a run of 4.
+- **RC-428 (lab Go, pre-existing, severity open, candidate: the OCR alphabet never loads, so every `OcrCanRepresent`
+  guard is always true; found 2026-12-04 by the RC-411 enumeration, advisor check of the probe's `Garbled` flag; code
+  read and file absence observed in the lab runtime):**
+  - Where: `loadOCRAlphabet` (`internal/deepdoc/parser/pdf/util/garbled.go:221`) reads
+    `<GetProjectRoot()>/internal/rag/res/deepdoc/ocr.res` (`:224`). On a read error the alphabet stays empty, and
+    `ocrCanRepresent` then returns true (`:249-251`).
+    - `GetProjectRoot` (`internal/utility/path.go:28`) uses `RAGFLOW_CONF_DIR`, `RAG_PROJECT_BASE` or
+      `RAG_DEPLOY_BASE` if set. Otherwise it looks for the build-time source's `go.mod`, and failing that the
+      binary's parent.
+  - Observed (2026-12-04): `internal/rag/res/deepdoc/ocr.res` is not in the repo. In `ragflow-go-app-ingestor-1`
+    (binary `/ragflow-go/bin/ragflow_server`, no root env set, root `/ragflow-go`) it is not at
+    `/ragflow-go/internal/rag/res/deepdoc/` either. The image ships it at `MODEL_DIR=/ragflow-go/rag/res/deepdoc/ocr.res`
+    (also `/ragflow/rag/res/deepdoc/` and `/lab-assets/rag/res/deepdoc/`).
+    - The path came with upstream `60016b39c` ("move res into internal", #20390). The lab's model dir did not move.
+  - Effect: both guards are dead.
+    - `IsGarbledPage` (`:315`): a clean text layer in a script the recogniser cannot spell is still sent to OCR on
+      font-encoding garbling or scan noise.
+    - `buildTextBoxes` (`parser_ocr.go:693`): such a box's native text is cleared and re-OCRed.
+    - This is the intended protection for Thai, Hebrew, Arabic and Devanagari text layers, and it makes RC-424
+      worse.
+  - Fix shape: read the alphabet from the DeepDOC model dir that the analyzer already resolves (`MODEL_DIR` /
+    `DEEPDOC_MODEL_DIR`, `common.HasModelFiles` lists `ocr.res`). Pin one load test and one guard cell.
+  - Production status: n/a (Go only).
+  - Lab: **C**, with RC-418's census reasoning and triggers (same Go DeepDOC path).
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
