@@ -6356,6 +6356,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - The server, common and visual_graph logs have 0 ERROR or Traceback lines.
     - Prod audit entry "RC-389 + W3 + RC-394 + RC-393b LIVE", commit `314883c44`.
     - Chunks stored before the restart keep the old page bases until a re-parse, which needs the operator's OK.
+  - **Lab evidence 2026-12-04 (T3a paid smoke, `audits/p_parsers_20261202/t3_smoke/README.md`):**
+    - The lab is still on the unfixed vendor. With a real VLM (qwen3-vl-235b), the page-2 figure of `t1-figures.pdf`
+      (`position_int` unchanged) is described as "entirely black except for a white text caption".
+    - The wrong crop is therefore billed, not only mis-contexted. The lab re-vendor must precede the Phase 8
+      re-describe.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
   step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
   relayed):**
@@ -7362,6 +7367,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Effect: `PYTEST='python -m pytest --collect-only'`, `PYTEST=true` or `PYTHON_BIN=true` still prints TARGETED
     GATE: PASS. This is the same class as RC-434 and RC-439, but through the documented interface. It was kept out
     of invariant 306 on purpose.
+  - Evidence: code read only (`$PYTEST` unquoted at `:74`). Not run through a fixture (prod note, relayed
+    2026-12-04).
   - Production status: open, candidate (recorded, unguarded). Prod fixes it.
   - Lab: **D** (no lab reach, the same as RC-439). Twin check: no tracked lab shell script takes a `PYTEST` or
     `PYTHON_BIN` override, and `vision_sidecar/harness/forktest.sh` has none (`git grep`, 2026-12-04).

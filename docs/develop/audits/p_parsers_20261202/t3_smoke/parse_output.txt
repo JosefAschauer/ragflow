@@ -1,0 +1,3 @@
+  120.2s {"id": "7b69e2bb133e4dda83f299c219852941", "ingestion_status": "COMPLETED", "progress": 1, "chunk_count": 3, "token_count": 291, "progress_msg": ""}
+rc=0
+2026-12-04T20:09:36Z

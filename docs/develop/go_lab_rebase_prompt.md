@@ -520,6 +520,17 @@ under a compose profile and not started. The sidecar's endpoint allowlist gains 
 only for a request that carries a `chat_model_config`; repeat the probes with the stub destination
 in place and with the forwarder stopped before an acceptance run.
 
+L28 amendment (Gate T3a, operator 2026-12-04, Q-D (i)): figure description (`fork_sidecar.image_model`) adds one
+destination class, never started by default: the tenant image model's https endpoint (`openrouter.ai:443`)
+through `chat-cloud-egress` (compose profile `cloud-chat`, `CHAT_CLOUD_HOST=openrouter.ai`). It is started only
+for one operator-approved paid run (the Q-B smoke, or Phase 8 under Q-E), reached only by the ingestor through
+`docker/compose.go-app.image-cloud.yml`, never by the api or admin, and stopped and removed, with its networks,
+after that run. Between runs `image_model` is `stub`. Repeat the L14 probes with the forwarder up (reachable only
+`model-egress:18080`, the chat stub and `openrouter.ai:443`) and after it is removed (`openrouter.ai` unreachable).
+(Text approved by the operator as written. "Never by the api or admin" refers to `chat-cloud-egress`; the api's
+standing answer route to `openrouter.ai` through `answer-chat-egress` is L14/U3's and unchanged. First applied:
+the T3a smoke, `audits/p_parsers_20261202/t3_smoke/README.md`.)
+
 L30 amendment (Gate Q1, operator 2026-10-09): query-time encodes (one query vector per request, one
 visual query encode for a vision request) reach production's shared `jina-hf-runtime` through the
 same forwarder, outside the vision lease. The forwarder therefore runs while the fork's

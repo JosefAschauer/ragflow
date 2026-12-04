@@ -1,5 +1,22 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: P-PARSERS T3a paid cloud smoke PASS (one parse, $0.00081053); M7 closed; L28 amended
+
+Record: `audits/p_parsers_20261202/t3_smoke/README.md` (runbook `RUNBOOK.md`, final `b2b360850`; operator Q-B
+option 1, Q-D (i)).
+- The fixture `t1-figures.pdf` was parsed once with `image_model: cloud` through the per-run `chat-cloud-egress`:
+  COMPLETED in 120 s, 3 chunks. One `ingestion_task` row since T0, started once.
+- The fail-closed stub run saw 0 requests. Both `table` points carry real VLM descriptions. The OpenRouter usage
+  delta is $0.00081053. Together these close M7 (`ImageMode` is wired to cloud).
+- The probes with the forwarder up and after removal have 0 unexpected results. R restored `image_model: stub`
+  (conf md5 `e94f2487` in all three containers). The forwarder and its two networks are removed, and the 7 standing
+  forwarders are Up.
+- Retrieval smoke: 3 × 200 with 30 chunks. Logs: 0 hits. Throwaway state is cleaned up; the oracle user stays.
+- The L28 amendment (Gate T3a) is added to `go_lab_rebase_prompt.md` after the Gate T paragraph.
+- Figure 2 was described as a black crop. That is RC-389, already fixed in prod. The lab re-vendor must precede
+  any Phase 8 re-describe.
+- Not approved: Phase 8 and the cap raise. Next: the Phase 8 estimate with Q-C goes to the operator.
+
 ## 2026-12-04: S1 done: lab config template regenerated from the live file (no runtime change)
 
 `docker/config_go/service_conf.go-lab.yaml.tmpl` now carries the live file's structure and values. It adds the

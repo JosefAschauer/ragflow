@@ -1,0 +1,23 @@
+delete ['587e25490e734b80b79063350863a8e5'] 200 {"code": 0, "message": "success", "data": {"errors": [], "success_count": 1}}
+drop instance t3-cloud 200 0 success
+drop instances HuggingFace ['jina-runtime'] 200 0 success
+delete provider HuggingFace 200 0 success
+drop instances OpenRouter ['vlm-o1'] 200 0 success
+delete provider OpenRouter 200 0 success
+drop instances OpenAI-API-Compatible ['vlm-o2'] 200 0 success
+delete provider OpenAI-API-Compatible 200 0 success
+ROW_COUNT()
+1
+role	status	llm_id	tenant_llm_id	img2txt_id	tenant_img2txt_id
+owner	1		NULL		NULL
+providers
+0
+datasets
+0
+task_type	progress	COUNT(*)
+artifact_enrichment	-1	31
+visual_graph_due	0	3
+since_t0
+1
+active
+0
