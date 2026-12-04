@@ -15,6 +15,10 @@ Record: `audits/p_parsers_20261202/phase8_estimate/ESTIMATE.md`.
 - **Operator decision (same day): scope (a), "Just the 23".** Phase 8 re-describes only the 23 gated PDFs that
   production has parsed: 977 figures, about $1. Q-C is moot, since none of the 7 chat documents is among them. The
   paid run still needs its own OK, after the re-vendor.
+- **Amended (operator, same day): plus the 7 DeepDOC chat documents, 30 in total**
+  (`phase8_estimate/scope_30_docs.txt`). The 7 are unparsed (257 MB), so they get a first parse. Scope total about
+  1,274 figures (mid), $1.0 mid, $10.8 high. Q-C is answered "no": parsed before T3b, the 7 carry stub TOC/extras
+  content and pay their figures again at the T3b re-parse (mid $0.2).
 
 ## 2026-12-04: P-PARSERS T3a paid cloud smoke PASS (one parse, $0.00081053); M7 closed; L28 amended
 

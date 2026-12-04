@@ -21,8 +21,15 @@ scope, so it needs its own answer:
 
 **Operator decision (2026-12-04): (a), "Just the 23".** Phase 8's figure re-describe covers the 23 gated PDFs that
 production has parsed: 977 figures, about $1 (high $3.3; $10 with ×3 attempts; $20 if routed to PrimaLabs).
-- Q-C is moot: none of the 7 DeepDOC chat documents is among the 23.
+- Q-C seemed moot: none of the 7 DeepDOC chat documents is among the 23 (superseded by the amendment below).
 - The (b) rows stay below as the record of what was not chosen.
+- **Amended (operator, same day): add the 7 DeepDOC chat documents, 30 in total.** The list is `scope_30_docs.txt`.
+  The 7 are unparsed in production (257 MB), so for them Phase 8 is a first parse, not a re-describe. Their
+  figures are estimated, not measured: 146 / 297 / 2,198. Scope total: about 1,274 figures (mid), $1.0 mid,
+  $2.1 mid + reasoning, $10.8 high (the row "the 7 chat documents alone" added to row (a)).
+  - This answers Q-C "no": the 7 are not held back until T3b. If they are parsed before T3b serves their chat
+    slot, they index stub TOC/extras content, and the T3b re-parse pays their figures again (mid $0.2, high $7.5).
+    Which chat model each of the 7 needs is not yet checked.
 - Still required: the RC-389 re-vendor first (281 of the 977 figures span more than one page), and the paid run's
   own OK under Q-E. This decision sets scope only.
 

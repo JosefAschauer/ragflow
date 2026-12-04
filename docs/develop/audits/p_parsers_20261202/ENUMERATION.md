@@ -320,6 +320,8 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
 - **Phase 8 re-describe:** confirmed. The lead still shows a cost estimate before starting the paid run.
   - **Scope (operator, 2026-12-04, "Just the 23"):** only the 23 gated PDFs that production has parsed (977 figures,
     about $1; `phase8_estimate/ESTIMATE.md`). The 7,857 gated documents without chunks are out of scope.
+  - **Amended (operator, same day): plus the 7 DeepDOC chat documents, 30 in total** (`phase8_estimate/scope_30_docs.txt`;
+    about 1,274 figures mid, $1.0 mid, $10.8 high). The 7 are a first parse. Q-C is answered "no".
 - **`c596fb10c`:** it had no reviewer, and is now superseded. T2 U10 replaces its endpoint rule with the reviewed
   port; its bracket and NFKC gaps were found by the T2 reviews.
 - **Throwaway oracle user `t1-oracle@lab.invalid`:** delete it after the T2 oracle, which reuses it. Deleting it

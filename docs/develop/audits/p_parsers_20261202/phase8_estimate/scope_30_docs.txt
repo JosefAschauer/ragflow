@@ -1,4 +1,4 @@
-# Phase 8 scope (operator 2026-12-04, "Just the 23"): gated naive PDFs parsed in production. doc_id kb_id tenant active figures(deduped) size_MB
+# Phase 8 scope (operator 2026-12-04, "Just the 23" plus the 7 DeepDOC chat documents = 30). doc_id kb_id tenant active figures(deduped; "-" = unparsed, unknown) size_MB
 2da6d50f6f558afdc8d579ed4f43da8e fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 0 0.1
 5f76b3472e72081727f7040b9fa7767e cfa1a39402a711f1a855f5d89668b2f3 18ae692a 1 0 0.4
 73315c2e0193c15c970ac9397160e55f fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 0 0.2
@@ -22,4 +22,13 @@ a04adb3a8c2011f183980f225967c07d 44a6b4348c2011f183980f225967c07d 18ae692a 1 111
 a609de79673ac8d3af2478a27b6ba12b fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 4 0.5
 ab7cd5ee29cf04ab502b10aff8ffb28c fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 9 0.6
 ffd71d1b4004a2587d1f663eaa056081 fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 122 4.0
-# total docs 23 figures 977
+# parsed in production: 23 docs, 977 figures
+# the 7 DeepDOC chat documents (toc_extraction or auto_keywords/questions; naive PDFs, active, unparsed in production; probe p8_docs_probe.py 2026-12-04)
+2522c93e0cbb11f19b762d90dc0b382c 466401300be411f19b762d90dc0b382c 18ae692a 1 - 0.4
+4a23c24294cf1a9d6f7e9421f202cbc8 bacba444f77911f0aafaad5783f6bd40 18ae692a 1 - 74.3
+16384fe6c0a511f0b564560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 170.1
+f9853a3ac0a411f09dec560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 3.1
+fa0fb408c0a411f09dec560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 2.7
+fa7dbe26c0a411f09dec560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 1.2
+fb56af06c0a411f09dec560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 5.3
+# total docs 30: figures 977 measured + 7 unparsed (estimate 146 / 297 / 2,198)
