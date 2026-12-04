@@ -56,26 +56,31 @@ relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04,
 RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
 design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-04, RC-408 lab diff review and
 implementation), RC-414 (C) and RC-415 (D) (2026-12-04, relayed by the prod session from the RC-410 design; lab
-class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED) and RC-418 (C, provisional)
-(2026-12-04, RC-408 runtime check).
+class settled by the RC-410 lab reach re-check), RC-416 (C, provisional, 2026-12-04, RC-410 lab reach re-check), RC-417 (UNSETTLED; A, provisional, after its
+control parse the same day) and RC-418 (C, provisional) (2026-12-04, RC-408 runtime check), RC-419 (C, 2026-12-04,
+RC-417 control parse).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
-on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check is open
-with RC-417, which may reopen it); the tally below includes these moves. RC-103
+on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`; its fork-side runtime check is open:
+RC-417's control parse found RC-417 pre-existing, so it does not reopen RC-408, but that fixture cannot judge the
+fork-side separator); RC-417 moved UNSETTLED → A (provisional) on 2026-12-04; the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
-| A | 1 |
+| A | 2 |
 | B | 8 |
 | C | 125 |
 | D | 89 |
-| UNSETTLED | 3 |
+| UNSETTLED | 2 |
 | parent, class follows its children | 2 |
 
 - **A:** RC-410 (C → A on 2026-12-04): vision page points take the completion order of the vendored `docs` list.
-  The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry). The earlier A entry was
+  The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
+  RC-417 (UNSETTLED → A, provisional, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
+  text column 90°, and the parse silently loses most of its text. The fix is fork code: prod fixes it and the lab
+  re-vendors (it can share the RC-389/RC-410 pass). Only a prevalence count can move it to C (see the entry). The earlier A entry was
   RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
   `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
   A as an explicit exception to the census clause, because any authenticated client could reach it. The lab fixed
@@ -93,8 +98,6 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
     this is a Go twin of RC-97.
   - RC-328: a container entry. Its candidates are not split into entries and it names no lab path.
-  - RC-417: a fork-profile DeepDOC parse lost most of a fixture's text. Open question: a regression of RC-344/RC-408
-    or pre-existing (control parse against `dc630a3e3^`), then fork vs lab-only.
 - **Parent:** RC-12, RC-232 (class follows the children).
 - **C, each with its re-check trigger (full text in `table.md`):**
   - CAND-1: a lab/prod vision document hits LargeSourceWait/maxSource/largeSource/IndexBudget in real ingestion, or
@@ -6752,22 +6755,45 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: class C, provisional, with RC-83's trigger: the operator puts chunk editing in go-live scope. The fix is then
     a named refusal or a resync mirror, and the ledger's list is corrected either way. If the census shows chunk
     edits on prod vision datasets, it moves to A.
-- **RC-417 (lab fork-profile parse, severity open, candidate: a DeepDOC parse of a one-column text-layer PDF stores
-  one chunk holding only part of one paragraph; found 2026-12-04 by the RC-408 runtime check; observed once):**
+- **RC-417 (fork + lab vendored, pre-existing, severity open (silent text loss, prevalence unknown), candidate: the sideways detector turns an
+  upright one-column page 90°, and a DeepDOC parse of it stores one chunk holding only part of one paragraph; found
+  2026-12-04 by the RC-408 runtime check; reproduced offline the same day):**
   - Observed: fixture `audits/p_parsers_20261202/rc408_lab/runtime/rc408_wraps.pdf` (Latin, Han, Thai paragraphs in
     a 170 pt column). A fork-profile dataset (DeepDOC, vision off, no extras) parsed it COMPLETED with one chunk, which
     holds only part of the Han paragraph: lines out of order, each line's last glyph missing, no Latin or Thai
     text. Its positions (`x 511-607`) do not fit the column, and 607 exceeds the 595 pt page width. The same file on
     an upstream-kind dataset (Go DeepDOC) gives all three paragraphs. Record: `rc408_lab/README.md`, "Runtime
     check".
-  - Open: a regression or pre-existing. This was the first fork-profile parse since RC-344 (`dc630a3e3`) and RC-408
-    (`a481822de`) changed vendored `pdf_parser.py`. Control: the vendored parse of the fixture offline on the live
-    tree against `dc630a3e3^` and `fe590f30e`. Old tree clean: a regression, and RC-344/RC-408 reopen. Same output:
-    pre-existing, and prod's read-only probe settles fork vs lab-only. Lead: the positions read like a 90° turn
-    (rotation branch; the lab still vendors the pre-`43ec98994` rotated-table re-OCR, RC-389 W3).
-  - Production status: unknown until the control and the prod probe run.
-  - Lab: UNSETTLED (next lab session's first item). The RC-408 runtime check stays open for the fork side until
-    then.
+  - Control (2026-12-04, `rc408_lab/rc417_control/README.md`): **pre-existing, not a regression.**
+    - The vendored `naive.chunk` was run offline on the fixture (one-off lab container, network none).
+    - The live tree gives the deployed chunk byte for byte. `dc630a3e3^` (before RC-344) and `fe590f30e` (RC-344
+      only) give the same chunk. RC-344 and RC-408 stay closed.
+  - Where: fork `rag/utils/page_orientation.py` `sideways_line_structure`, called by `deepdoc/parser/landscape.py`
+    `upright_sideways_raster` in `RAGFlowPdfParser.__images__`. Vendored at `vision_sidecar/vendor/` (fork
+    `9b5b74784`, invariant 208); both files are byte-identical to prod `5166002f3`.
+  - Bug: the detector calls a raster sideways when its column-ink variance exceeds its row-ink variance.
+    - A single narrow text column puts all its ink in one vertical band. On the upright fixture page this gives row
+      2872 < column 4133 at 216 dpi, so the page is turned 90°.
+    - In the lab, the vendored RC-128 `page_text_source` then gets `rotated=True` and sends the page to OCR.
+    - OCR reads the turned page: Latin and Thai become `table caption` garbage, which `_extract_table_figure` drops.
+      Shuffled Han lines survive in turned coordinates.
+    - The document still ends COMPLETED. The text loss is silent.
+  - Evidence: with only that decision bypassed (patched offline call), the same parse gives all three paragraphs.
+  - Vision: the page render reads the same decision (`task_executor.py:1048` → `render_pdf_pages_isolated` →
+    `_page_geometry`, `rag/utils/pdf_render_isolated.py:107`). A turned page image is the likely effect there. Lab
+    reach from a canonical mode was not traced.
+  - Production status: open, candidate, not observed in prod.
+    - Prod `__images__` turns the raster with the same detector (`deepdoc/parser/pdf_parser.py:1725`).
+    - Prod has no `page_text_source`/`rotated` handoff, so its text outcome on this fixture may differ.
+    - A read-only probe was requested from the prod session: the detector on the fixture's page raster, the parse,
+      and how often the INFO line `upright_sideways_raster: … → rotate` appears on real documents.
+  - Lab: class **A, provisional**.
+    - Reach is shown at runtime on the canonical fork-profile parse. The effect is silent text loss on a COMPLETED
+      document.
+    - Fix: prod fixes the fork code, and the lab re-vendors it, possibly in the RC-389/RC-410 pass.
+    - Only a low prevalence count from prod can move it to C.
+    - The RC-408 fork-side runtime check stays open: this fixture cannot judge it. It needs a fixture that the
+      detector leaves upright, run through `rc408_lab/runtime_check.py`.
 - **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
   2026-12-04 by the RC-408 runtime check; observed, mechanism not located):**
   - Observed: on an upstream-kind dataset, the same fixture's Thai paragraph keeps 0 of its 17 combining marks
@@ -6780,6 +6806,19 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: n/a (Go path).
   - Lab: class C, provisional. Folded into the RC-411 enumeration (P-PARSERS, the same Go text-layer path), which
     sets its class with the census of affected scripts.
+- **RC-419 (lab vendored, pre-existing, Low, candidate: a paragraph's final punctuation glyph becomes its own box in
+  the fork DeepDOC parse; found 2026-12-04 by the RC-417 control parse; observed offline, mechanism not located):**
+  - Observed: on the RC-408 fixture, with RC-417's sideways decision bypassed (`rc408_lab/rc417_control/`,
+    `live_nosideways.json`, `base_nosideways.json`):
+    - At `__images__`, the paragraph-final `.` (Latin) and `。` (Han) come out as separate boxes. Their coordinates
+      have the 1-decimal form, not the OCR boxes' thirds.
+    - The chunk then reads `sunrise .`. The `。` is missing, and the last Han wrap becomes `\n`.
+  - Same output on `dc630a3e3^` and the live tree, so it is not RC-344/RC-408.
+  - The Go path keeps both marks (`rc408_lab/runtime/chunks_upstream.json`).
+  - Production status: unknown. Prod's deepdoc is newer than the vendored one (RC-389), so it rides on the RC-417
+    probe.
+  - Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it), or the mark is observed on a real
+    document.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through

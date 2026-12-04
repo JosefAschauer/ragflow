@@ -76,6 +76,12 @@ AUTH: the user said "start at docs/develop/audits/handover_20261204a_lab_next.md
     x-extent; x 511-607 fits 842 − y of the Han paragraph, and 607 exceeds the 595 pt page width). Look first at the
     rotation branch (the lab still vendors the pre-`43ec98994` rotated-table re-OCR, RC-389 W3), and dump the layout
     labels and whether the text came from OCR.
+  - **Control result (2026-12-04, `rc417_control/README.md`): pre-existing.**
+    - `dc630a3e3^`, `fe590f30e` and the live tree give the same chunk.
+    - Cause: the fork's sideways detector (`sideways_line_structure`) turns the upright one-column page 90°, and the
+      page is then OCR'd.
+    - RC-344/RC-408 stay closed. RC-417 is class A (provisional), and RC-419 is new.
+    - The fork-side separator check still needs a fixture that the detector leaves upright.
   - **Go text layer drops Thai combining marks:** the upstream chunk keeps 0 of the paragraph's 17 marks
     (`น้ำ` → `นำ`, `ไม้` → `ไม`), although pdfplumber extracts them from the same file. Mechanism not located.
     `dedupeChars` (`internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go:263`) ignores the text, but a
