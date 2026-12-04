@@ -188,13 +188,13 @@ for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do
 done
 ```
 
-The modules (46): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
+The modules (47): test_answer_stub test_auth_goldens test_canonical test_canonical_abstain test_canonical_admit
 test_canonical_answer test_canonical_enrich test_canonical_extras test_canonical_figure test_canonical_index test_canonical_index_chat test_canonical_index_language test_canonical_index_toc
 test_canonical_index_vision test_canonical_plan test_canonical_probe test_canonical_query test_canonical_validate
 test_canonical_vg test_chat_stub
 test_fork_embedding_check test_fork_settings_golden test_form_goldens test_hf_runtime_embed_golden test_pdf_text_layer test_prodbug_evidence_text test_prodbug_index_writers
 test_prodbug_qdrant_fork test_prodbug_qdrant_write test_prodbug_rerank_refusal test_prodbug_synonym_order test_q1e3
-test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_rc329_boundary_space test_rc344_gap_guard test_retrieval_goldens
+test_q1e3_prodbug test_q1e_driver test_q1e_prod test_q1e_servers test_q1e_window test_rc329_boundary_space test_rc344_gap_guard test_rc408_wrap_separator test_retrieval_goldens
 test_text_layer_space test_vendor test_vendored_inv171 test_w2a_step0 test_wp9_abstain_goldens test_wp9_store_goldens. `test_q1e_window` needs docker inside the container (its window cells fail
 without it). `test_q1e3_prodbug`'s n8a cell reads the Go golden `internal/forkquery/labdata/textvectors_test.go`
 beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go golden
@@ -205,7 +205,8 @@ beside `/sidecar`, hence the labdata mount. `test_canonical_vg` reads the Go gol
 `internal/forkeval/abstain/testdata` (and skips a section whose testdata is not mounted), hence those two mounts.
 `test_text_layer_space` (RC-285) checks the Go class table `internal/deepdoc/parser/pdf/layout/text_layer_space_classes.json`
 against `gen_text_layer_space_classes.py` and runs the shared cells `testdata/text_layer_space_cells.json` there against
-the vendored `_keeps_text_layer_space`, hence the layout mount.
+the vendored `_keeps_text_layer_space`, hence the layout mount. `test_rc408_wrap_separator` (RC-408) runs the shared
+cells `testdata/rc408_wrap_cells.json` there against the vendored `_wrap_separator`, the same mount.
 `test_canonical_figure` (figure description in parse mode, P-PARSERS T1) runs the real `main()` in children with a
 stand-in layout parser and a local provider on loopback; each child is bounded by a 120 s hard kill, so a module run
 takes about eight minutes.

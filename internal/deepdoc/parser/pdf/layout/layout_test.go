@@ -824,7 +824,9 @@ func TestMergeTwoBoxes(t *testing.T) {
 
 	result := mergeTwoBoxes(prev, curr)
 
-	expectedText := "第一行 第二行"
+	// Fork divergence from upstream's "第一行 第二行": a Han wrap gets no
+	// space (RC-408, fork invariant 297, wrapSeparator).
+	expectedText := "第一行第二行"
 	if result.Text != expectedText {
 		t.Errorf("expected text %q, got %q", expectedText, result.Text)
 	}
@@ -850,6 +852,65 @@ func TestMergeTwoBoxes_TrimWhitespace(t *testing.T) {
 
 	if result.Text != "first line second line" {
 		t.Errorf("text should be trimmed and joined, got %q", result.Text)
+	}
+}
+
+// TestMergeTwoBoxesWrapSeparator pins the merge-level cells of RC-408 (fork
+// invariant 297; design docs/develop/audits/p_parsers_20261202/rc408_lab/DESIGN.md,
+// cells G-1..G-8): the wrap between two merged boxes gets a space only where
+// both sides are of spaced scripts, judged on the trimmed texts.
+func TestMergeTwoBoxesWrapSeparator(t *testing.T) {
+	for _, c := range []struct{ id, prev, curr, want string }{
+		{"G-1 han", "第一行", "第二行", "第一行第二行"},
+		{"G-2 latin, trimmed", "  first line  ", "  second line  ", "first line second line"},
+		{"G-3 hangul keeps the space (RC-351)", "에", "산", "에 산"},
+		{"G-4 thai", "ธ", "น", "ธน"},
+		{"G-4 han|latin", "区", "English", "区English"},
+		{"G-4 latin|han", "text", "然后", "text然后"},
+		{"G-5 wide comma skipped on the left", "区，", "English", "区，English"},
+		{"G-5 right side does not skip wide punctuation", "text", "（中", "text （中"},
+		{"G-6 stripped operands, latin", "lazy ", "  dog", "lazy dog"},
+		{"G-6 stripped operands, han right", "text", " 然后", "text然后"},
+		{"G-8 empty lower text", "x", "", "x"},
+		{"fork cell 20 boundary rune only (argument order)", "中aa", "bb", "中aa bb"},
+	} {
+		t.Run(c.id, func(t *testing.T) {
+			if got := mergeTwoBoxes(pdf.TextBox{Text: c.prev}, pdf.TextBox{Text: c.curr}).Text; got != c.want {
+				t.Errorf("mergeTwoBoxes(%q, %q).Text = %q, want %q", c.prev, c.curr, got, c.want)
+			}
+		})
+	}
+}
+
+// TestNaiveVerticalMergeWrapSeparator runs RC-408 cells through the page
+// path: G-2b with Dehyphenate before the merge, as parser.go runs them (no
+// lowercase continuation, so the hyphen stays and the Han side vetoes the
+// space), and G-7 with table-typed boxes (no layout-type branch).
+func TestNaiveVerticalMergeWrapSeparator(t *testing.T) {
+	stack := func(layoutType, upper, lower string) []pdf.TextBox {
+		return []pdf.TextBox{
+			{Text: upper, PageNumber: 0, Top: 100, Bottom: 115, X0: 60, X1: 520, LayoutNo: "1", LayoutType: layoutType},
+			{Text: lower, PageNumber: 0, Top: 116, Bottom: 131, X0: 60, X1: 520, LayoutNo: "1", LayoutType: layoutType},
+		}
+	}
+	for _, c := range []struct {
+		id    string
+		boxes []pdf.TextBox
+		want  string
+	}{
+		{"G-2b hyphen then han", Dehyphenate(stack(pdf.LayoutTypeText, "exam-", "中")), "exam-中"},
+		{"G-7 table boxes, han", stack(pdf.LayoutTypeTable, "区", "第"), "区第"},
+	} {
+		t.Run(c.id, func(t *testing.T) {
+			got := NaiveVerticalMerge(c.boxes, map[int]float64{0: 15}, map[int]float64{0: 8}, map[int]bool{0: false})
+			if len(got) != 1 || got[0].Text != c.want {
+				texts := make([]string, len(got))
+				for i, b := range got {
+					texts[i] = b.Text
+				}
+				t.Fatalf("NaiveVerticalMerge texts = %q, want [%q]", texts, c.want)
+			}
+		})
 	}
 }
 

@@ -55,3 +55,41 @@ func TestTextLayerSpaceTableRecordsItsSource(t *testing.T) {
 		t.Fatalf("table without regex / unicodedata versions: %q %q", textLayerSpace.Regex, textLayerSpace.Unicodedata)
 	}
 }
+
+// testdata/rc408_wrap_cells.json holds the fork pin's 40 separator cells
+// (test_rc408_wrap_separator.py, fork e167b23bc) and row 11 (an empty right
+// side). vision_sidecar/test_rc408_wrap_separator.py runs the same cells
+// against the vendored RAGFlowPdfParser._wrap_separator.
+func TestWrapSeparatorCells(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "rc408_wrap_cells.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden struct {
+		Cells []struct {
+			ID    string `json:"id"`
+			Left  string `json:"left"`
+			Right string `json:"right"`
+			Sep   string `json:"sep"`
+		} `json:"cells"`
+	}
+	if err := json.Unmarshal(data, &golden); err != nil {
+		t.Fatal(err)
+	}
+	spaced := 0
+	for _, c := range golden.Cells {
+		if c.Sep == " " {
+			spaced++
+		}
+	}
+	if len(golden.Cells) != 41 || spaced != 16 {
+		t.Fatalf("cells = %d with %d spaced, want 41 (40 fork cells + row 11) with 16 spaced", len(golden.Cells), spaced)
+	}
+	for _, c := range golden.Cells {
+		t.Run(c.ID, func(t *testing.T) {
+			if got := wrapSeparator(c.Left, c.Right); got != c.Sep {
+				t.Errorf("wrapSeparator(%s, %s) = %q, want %q", strconv.QuoteToASCII(c.Left), strconv.QuoteToASCII(c.Right), got, c.Sep)
+			}
+		})
+	}
+}

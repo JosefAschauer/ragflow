@@ -693,12 +693,14 @@ func shouldMergeBoxes(prev, curr *pdf.TextBox, mh, mw float64, isEnglish bool) b
 	return true
 }
 
-// mergeTwoBoxes merges two text boxes
+// mergeTwoBoxes merges two vertically adjacent text boxes of one layout block.
+// The wrap between their texts gets wrapSeparator (fork invariant 297): no
+// space where either side is of a script written without word spaces.
 func mergeTwoBoxes(prev, curr pdf.TextBox) pdf.TextBox {
 	prevText := strings.TrimSpace(prev.Text)
 	currText := strings.TrimSpace(curr.Text)
 
-	prev.Text = strings.TrimSpace(strings.TrimRight(prevText, " \t") + " " + strings.TrimLeft(currText, " \t"))
+	prev.Text = strings.TrimSpace(prevText + wrapSeparator(prevText, currText) + currText)
 	prev.Bottom = math.Max(prev.Bottom, curr.Bottom)
 	prev.X0 = math.Min(prev.X0, curr.X0)
 	prev.X1 = math.Max(prev.X1, curr.X1)
