@@ -47,7 +47,8 @@ fixture, run once, by `RUNBOOK.md` (final `b2b360850`). Not re-run.
    - The ingestor log shows one `Received` and one `Starting task 15dc36d6…` line, then `Task … completed`
      (20:09:35.836Z). It has no lease-lost line: the 3 "lease" matches are all in the startup config line.
    - Stub run end: **requests 0, hits 0, misses 0**.
-   - Saved before R: `logs_{api,ingestor,admin,chat-cloud-egress}.txt` (since T0), `db_after_run.txt` and
+   - Saved before R: `logs_{api,ingestor,admin,chat-cloud-egress}.txt` (`--since` T0; the app logs start at the
+     step 4 recreate, 20:04:31Z, and the forwarder log at 20:03:59Z), `db_after_run.txt` and
      `t3smoke.points.txt` (lab `qdrant-go` at 172.20.0.2).
 
 ## Pass criteria
@@ -100,6 +101,8 @@ fixture, run once, by `RUNBOOK.md` (final `b2b360850`). Not re-run.
   figure document.
 
 ## Not verified
+- The app logs from 20:03:33Z to 20:04:30Z (bootstrap and upload) left with the containers that step 4 recreated.
+  No criterion rests on them: (f) is read from the database.
 - The per-request count: the key endpoint does not give it, and the forwarder logs no connections. The usage delta
   over 2 figures matches 2 calls at the listed price, but retries cannot be excluded from it.
 - Figure 1's description shows an empty `Title:` field. That is the model's output for an unlabelled chart and was
