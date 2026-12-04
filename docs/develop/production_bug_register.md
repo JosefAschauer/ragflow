@@ -72,7 +72,8 @@ prod session from its invariant 303 unit; citations corrected after the sol revi
 prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-443 (D) (2026-12-04, relayed by the
 prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relayed by the prod session from its
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
-prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures).
+prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures), RC-454 (D, 2026-12-04, relayed by
+the prod session: stale stubs in three `--noconftest` route unit files).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7334,6 +7335,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - Two review rounds (sol and Neon, blind, same turn), every finding verified and applied. Next:
         implementation.
       - The queued, redelivery and outage cases stay open as RC-446 to RC-448 (R4).
+    - **Fix committed 2026-12-04** (prod `4a3dfbe46`, invariant 307; handover `2330db80c`; relayed): the plan r3
+      keeper, as `rag/svr/cancel_flag_keeper.py`. `EXPIRE` never creates a flag. `rag/utils/redis_conn.py` gains
+      `RedisDB.connection_params()`, a pure extraction from `__open__` that the keeper's own client reads; the
+      shared `REDIS_CONN` client is not used by the keeper. Prod reports 36 pin cases (stable over 5 runs), 27/27
+      code mutants and 14/14 gate-AST mutants killed, and two diff-review rounds (sol and Neon).
+      - **Not live:** the executors need a restart (operator OK). Until then a lazy `from rag.svr.task_executor
+        import …` (`task_handler.py:876`, `:1114`, `artifact_enrichment.py`) loads the bind-mounted new file
+        against the old in-memory `task_service`: ImportError on the next task. Prod has run no task since 16:35.
+        Time-sensitive; flagged to the operator by prod.
+      - Lab: the vendored `redis_conn.py` takes the extraction at the next re-vendor; no lab behaviour change
+        (class D unchanged).
   - Lab: **D**, two halves.
     - The generators are vendored (`vision_sidecar/vendor/rag/svr/task_executor_refactor/dataset_wiki_generator.py`,
       `dataset_skill_generator.py`, `rag/advanced_rag/knowlege_compile/wiki_incremental.py`), but no canonical mode
@@ -7474,6 +7486,23 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
       - `has_canceled` is the bootstrap's constant;
       - one build runs per sidecar process, so no other coroutine shares the loop.
+- **RC-454 (prod tests, pre-existing, Low, candidate: three `--noconftest` route unit files fail on stale
+  `sys.modules` stubs; found 2026-12-04 by the prod session during RC-442, relayed; not reproduced in the lab):**
+  - Where (prod `test/testcases/`):
+    - `test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py`: 10 failed. `api.apps.services`
+      is not a package in the stub, and the `document_api_service` stub lacks `reparse_blocked`.
+    - `test_web_api/test_agent_app/test_agents_webhook_unit.py`: 17 failed. ImportError `AUTH_JWT` from `api.apps`.
+    - `test_web_api/test_canvas_app/test_iteration_runtime_unit.py`: 5 failed. ImportError `gather_settled` from
+      `common.misc_utils`.
+    - The real modules have these names (`api/apps/__init__.py:101` `AUTH_JWT`, `common/misc_utils.py:361`
+      `gather_settled`, `api/apps/services/` a package; read at prod `2330db80c`), so the stubs are stale against the
+      code. None of the three files is in the gate; none involves RC-442. Not checked against an older HEAD; not
+      bisected.
+  - Effect: 32 route tests give false failures; the routes they pin are untested while the stubs are stale.
+  - Production status: open, candidate.
+  - Lab: **D** (no lab reach). None of the three files is vendored under `vision_sidecar/vendor/test/`, and the
+    lab-runtime suite runs only the top-level `vision_sidecar/test_*.py` modules (`vision_sidecar/README.md`,
+    "Lab-runtime test suite").
 - **RC-453 (prod tests, pre-existing, Low, candidate: three unit tests fail only in a wide sweep, a cross-file order
   or pollution defect; found 2026-12-04 by the prod session, relayed; not reproduced in the lab):**
   - Where: prod `pytest test/unit_test/rag/svr test/unit_test/api/db/services test/unit_test/rag/utils` in

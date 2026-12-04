@@ -17,7 +17,9 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
      cost (mid $0.2, high $7.5). The probe above is the input to that call.
    - Recommend a dedicated key with a limit; read `usage` and `byok_usage` before and after.
 2. **Reviews:** the next code or diff review goes to agy Neon, with sol in the same turn and a byte-identical brief.
-3. **Still waiting:** RC-442 prod fix sha; the re-vendor (RC-417); the operator's decisions on the P-PARSERS
+3. **Register:** RC-442 fix recorded (prod `4a3dfbe46`, not live until the executors restart, operator OK; the
+   next re-vendor takes `RedisDB.connection_params()`). RC-454 registered (D). Both acked to prod.
+4. **Still waiting:** the re-vendor (RC-417); the operator's decisions on the P-PARSERS
    text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
 
 Facts: as in (t). Foreign change: the 4-line `AGENTS.md` change from another session, never staged.
