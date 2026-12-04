@@ -53,7 +53,8 @@ T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
 relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
-RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
+RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
+design sol r1; provisional, see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
 on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B on 2026-12-04; the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
@@ -77,7 +78,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - P-SYNC: RC-68.
   - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
     and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
-    2026-12-04: the fork's wrap-separator rule, `e167b23bc`, goes to Go `mergeTwoBoxes` and the sidecar line join).
+    2026-12-04: the fork's wrap-separator rule, `e167b23bc`, goes to Go `mergeTwoBoxes`, the sidecar line join and the
+    vendored `_naive_vertical_merge` join). RC-411 (registered 2026-12-04, not in the tally).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -6501,10 +6503,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `区，|English` → `区，English`; `English，|more` → `English， more`; `，|A` → `， A`; `text|（中` → `text （中`;
       `A|１` → `A１`; `가|A` → `가 A`; `가|中` → `가中`.
   - Lab: moved C → B on 2026-12-04 (P-PARSERS carries it, as it did RC-344: the sidecar join is reached on the same
-    canonical-mode path, `__ocr` → `_chars_text`). To port: the same rule in Go `mergeTwoBoxes` (only the separator write; `Dehyphenate`,
-    the figure-pair rejection and the column grouping stay) and in the sidecar `_chars_text` line join (`:888`), which
-    today differs three ways: a CJK-only class (SA gets a space), both sides required (Han|Latin gets a space), and
-    Hangul dropped. The Hangul wrap space follows the fork's rule (kept).
+    canonical-mode path, `__ocr` → `_chars_text`).
+    - **Correction (2026-12-04, lab design `audits/p_parsers_20261202/rc408_lab/DESIGN.md`):** there are three lab
+      writers, not two. The vendored `_naive_vertical_merge` join (`pdf_parser.py:1263`, the fork's own writer) is
+      reached in canonical mode by call path: `canonical.py:182-183` → `canonical_bootstrap.py:687`
+      `ChunkService.build_chunks` → `chunk_builder.py:53-54` → `naive.chunk` → `_dispatch_pdf_parser` (`naive.py:1372`)
+      → `by_deepdoc` (`:270-271`, no caller passes `pdf_cls`) → `Pdf.__call__` (`:992`, `separate_tables_figures`
+      default False) → `:1019`. The lab unit ports both fork hunks byte-for-byte and the line join calls the same
+      `_wrap_separator`. Line breaks inside one Go detect box are a different defect: RC-411.
+    - To port: the same rule in Go `mergeTwoBoxes` (only the separator write; `Dehyphenate`,
+      the figure-pair rejection and the column grouping stay) and in the sidecar `_chars_text` line join (`:888`),
+      which today differs three ways: a CJK-only class (SA gets a space), both sides required (Han|Latin gets a
+      space), and Hangul dropped. The Hangul wrap space follows the fork's rule (kept).
   - Lab Go twin (read 2026-12-03): `NaiveVerticalMerge` → `mergeColumnBoxes` → `mergeTwoBoxes` joins with `" "` too
     (`internal/deepdoc/parser/pdf/layout/layout.go:701`). It is used on the Go-native DeepDOC path.
   - Also noted by prod, out of scope: `_text_merge` (`:1071`) joins with no separator;
@@ -6547,6 +6557,26 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Other consumers of the `docs` order were not enumerated.
   - Production status: open, candidate (fork-vs-fork control in the lab oracle; not reproduced on prod).
   - Lab: class C (the lab runs the vendored code, so it inherits the order; the Go replay keeps the recorded order).
+- **RC-411 (lab Go, pre-existing, severity open, candidate: line breaks inside one Go detect box follow the geometric
+  gap rule, not a wrap separator; found 2026-12-04 by the RC-408 lab design sol r1, F1; code read, not reproduced):**
+  - Where: Go-native DeepDOC path. `processPageBoxes` (`internal/deepdoc/parser/pdf/parser.go:310`) sends every page
+    with clean embedded chars to `ocrMergeChars` (`:319`, `:338`) → `buildTextBoxes` (`parser_ocr.go:342`), which
+    sorts a detect box's glyphs Y-first and builds its text with one `LineToTextBox` call (`parser_ocr.go:676-678`).
+    `LineToTextBox` has no line segmentation: the separator at a line break comes from the gap test
+    (`chars_boxes.go:300-305`). The sidecar twin `_chars_text` splits lines (`_char_lines`) and joins them apart.
+  - Consequences (inferred from the gap arithmetic):
+    - A Latin wrap whose second line starts left of the first line's end has a negative gap: `lazy`/`dog` → `lazydog`.
+    - A Hangul wrap always fuses (`hasUnspacedScript` includes Hangul), while the box merge (RC-408) keeps the space.
+    - An indented second line gets a space in every script, Han included.
+    The existing pin `TestSameLineSpacesMultiLineDetectBox` (`sameline_spaces_test.go:15`) covers only the
+    encoded-space and indented cases (`re- covery`); RC-343's `SameLineSpaces` and the `Dehyphenate` rejoin depend on
+    this path, so a fix touches them.
+  - Not checked: how often an OCR detect box spans more than one text line on real PDFs (the detector is usually
+    line-level). That frequency sets the class.
+  - Production status: n/a (Go only).
+  - Lab: class B (P-PARSERS, which rewrites this parser path), provisional: its enumeration (frequency on lab PDFs,
+    writer list, the RC-343 interplay) runs next in P-PARSERS; if detect boxes spanning lines do not occur on real
+    PDFs, it moves to C with that evidence as its trigger.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
