@@ -45,17 +45,23 @@ POST = {
 for n, cls in POST.items():
     state['RC-%d' % n] = cls
 
-# Every RC id present in the register's entries section exactly once.
+# The RC ids defined in the register's entries section equal the table's, each defined once. PB and CAND
+# records are not checked here (the candidates carry no id).
 L = open(REG).read().split('\n')
 start = next(i for i, l in enumerate(L) if l.startswith('## Entries'))
-ids = set()
+seen = []
 for l in L[start:]:
-    m = re.match(r'^\s*- \*\*(RC-\d+[a-z]?)[:*( ]', l) or re.match(r'^#{3,4} (RC-\d+[a-z]?|PB-\d+)', l)
+    # Defining forms only: "RC-N:", "RC-N (" or "RC-N**". Group heads ("RC-N to RC-M") and notes ("RC-N is …")
+    # are not definitions.
+    m = re.match(r'^\s*- \*\*(RC-\d+[a-z]?)(?::| \(|\*\*)', l)
     if m:
-        ids.add(m.group(1))
-rc_reg = {i for i in ids if i.startswith('RC-')}
+        seen.append(m.group(1))
+rc_reg = set(seen)
 rc_tab = {i for i in state if i.startswith('RC-')}
 errors = []
+dups = sorted({i for i in seen if seen.count(i) > 1})
+if dups:
+    errors.append('RC ids defined more than once: %s' % dups)
 if rc_reg != rc_tab:
     errors.append('register vs table RC ids: only register %s, only table %s'
                   % (sorted(rc_reg - rc_tab), sorted(rc_tab - rc_reg)))
