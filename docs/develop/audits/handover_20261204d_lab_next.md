@@ -21,6 +21,10 @@ code at `a481822de`, manifest md5 `3fd4c018`, web `dist-6e07737a9`. The working 
   - With the bypass, live joins the 3 Han and 3 Thai wraps with `""`, and base puts `" "` there.
   - The fourth Han wrap is `\n` on both trees, because of RC-419.
 
+- **RC-410 is LIVE in prod** (`ragflow_test`, 14:12Z, ragflow_p1 `d7080024a`; register `12c55ff78`). U6, the
+  stored-point rebuild, is still open on prod. Prod's fix order after U6: RC-417 (pin on `rc408_wraps.pdf`), then
+  RC-420/421, then RC-419. The lab's RC-410 re-vendor (class A) now copies live prod code.
+
 ## Next (lab)
 0. **RC-408 fork-side runtime check (closes it).**
    - Build a second fixture with a column wide enough that `sideways_line_structure` returns False. Check that
