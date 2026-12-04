@@ -74,7 +74,8 @@ prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relay
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
 prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures), RC-454 (D, 2026-12-04, relayed by
 the prod session: stale stubs in three `--noconftest` route unit files), RC-455 to RC-457 (all D, 2026-12-04,
-leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated).
+leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (UNSETTLED, with a Go residual of C, Low; 2026-12-04,
+relayed by the prod session from the r2 reviews of its RC-443 plan).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7498,6 +7499,38 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
       - `has_canceled` is the bootstrap's constant;
       - one build runs per sidecar process, so no other coroutine shares the loop.
+- **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
+  into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
+  `ff1da2bed`, relayed; lines read in prod):**
+  - Where (prod):
+    - `TaskHandler._load_chunks_for_doc` returns before either query when `settings.docStoreConn.index_exist(...)` is
+      False (`task_handler.py:1240-1242`).
+    - Qdrant, the prod store: `rag/utils/qdrant_conn.py:1408-1413` logs the exception and returns False. Its
+      `search` builds `existing_indexes` from `index_exist` and returns an empty response when none exists
+      (`:1614-1627`).
+    - ES: `common/doc_store/es_conn_base.py:216-229` (retries on a timeout, then False).
+    - Infinity: `infinity_conn_base.py:708-722`, cited by sol and not read here.
+  - Effect: during a store outage the loader, and any `search` caller, cannot tell the outage from an absent index.
+    Even with RC-443's `raise_errors=True`, a skill run ends at progress 1.0 with "no doc summaries produced".
+  - Production status: open, candidate. Not fixed in RC-443, which records it as remaining risk for the operator.
+    The fix needs a store-layer contract: `index_exist` raises on error, or answers in three states. sol rated it
+    BLOCKER for RC-443; Neon rated it CHANGE and out of scope.
+  - Lab: **UNSETTLED** (2026-12-04), three halves.
+    - Go store: no twin at the probe. The Qdrant `CollectionExists` returns transport errors, and treats an answer
+      with no `exists` flag as an error (`internal/engine/qdrant/vision.go:39-50`). `ChunkStore` and `DocEngine`
+      pass the error through (`qdrant/chunkstore.go:210-216`, `qdrant/docengine.go:122-128`, whose comment names
+      this Python behaviour), and so does the router (`fork_qdrant_router.go:208-217`). The callers in
+      `user_delete`, `purge`, `wiki_map_store`, `memory_message_service`, `skill_search`, `document_dataset_update`,
+      `document_parse` and `handler/dataset` check the error.
+    - Go residual, C, Low: the skill indexer drops the probe error. `ReindexAll` (`internal/service/skill_indexer.go:465`,
+      `exists, _ :=`, any engine; reached from `handler/skill_search.go:237`) treats an error as "absent", skips the
+      drop and goes on to create the index. `:182`, `:271` and `:920` drop or only log the error, but are gated to
+      Infinity, which the lab does not run.
+    - Vendored Python: not settled. The sidecar's abstain, answer, enrich and index modes install the vendored
+      `QdrantConnection` through the Go gateway (`canonical_abstain.py:321`, `canonical_answer.py:340-346`,
+      `canonical_enrich.py:972`, `canonical_index.py:929`). Whether any canonical call path reaches `index_exist` or
+      `search` and treats a False answer as empty, and what the gateway answers on an outage, is not traced. The
+      loader itself is not reached (RC-457).
 - **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
   including RAPTOR's `max_errors` abort; a lead from the prod session's RC-443 plan r2, prod `4e4bdce99`, relayed;
   lines read in prod):**
