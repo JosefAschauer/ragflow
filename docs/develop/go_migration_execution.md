@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: RC-408 lab port deployed (merge `a481822de`, binary `20682f60`); RC-408 DONE; RC-411..413 registered
+
+Record: `audits/p_parsers_20261202/rc408_lab/README.md` (design, implementation, three sol reviews).
+- Fork rule `e167b23bc` (invariant 297) on all three lab writers: Go `mergeTwoBoxes` via `wrapSeparator` (and the
+  `str.isspace` trim), vendored `_chars_text` line join (accumulated left operand, D3) and vendored
+  `_naive_vertical_merge` (fork hunks byte-for-byte). One shared cells file for both sides; G1-G9 and S1-S6 mutants
+  killed.
+- Reviews: design sol r1 (F1 → RC-411), diff sol r1 (F1/F2/F4 fixed) and r2 APPROVE (cap reached).
+- Deployed 10:54-10:55Z: binary swap and recreate; smoke 3/3 http 200 with 30 chunks; 0 log hits. The parse path is
+  NOT verified at runtime (no post-deploy parse); the Go writer is covered by unit tests only.
+- Prod made RC-344 and RC-408 live in `ragflow_test` at 10:50:17Z (relayed).
+- Register: RC-408 DONE. New: RC-411 (B, provisional: multi-line Go detect boxes), RC-412 (C: leftover `TrimSpace`
+  in the Go merge decision), RC-413 (C: snapshot test fixtures absent). RC-302 has a lab note.
+
 ## 2026-12-04: P-PARSERS T2 oracle done (O1-O4b equal with the fork); RC-344 lab sidecar twin deployed (merge `dc630a3e3`)
 
 - **Module loop** on the deployed checkout, before any change: 44/45 modules OK, 1,673 tests; `test_q1e_window` is

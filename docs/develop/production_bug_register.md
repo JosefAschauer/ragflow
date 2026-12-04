@@ -54,16 +54,18 @@ prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
 relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
 RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3), RC-411 (B, P-PARSERS, 2026-12-04, RC-408 lab
-design sol r1; provisional, see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
-on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B on 2026-12-04; the tally below includes these moves. RC-103
+design sol r1; provisional, see the entry), RC-412 (C) and RC-413 (C) (2026-12-04, RC-408 lab diff review and
+implementation), RC-414 and RC-415 (both UNSETTLED for the lab, not in the tally; 2026-12-04, relayed by the prod
+session from the RC-410 design). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
+on 2026-12-04 (lab sidecar twin deployed); RC-408 moved C → B and B → DONE on 2026-12-04 (lab merge `a481822de`); the tally below includes these moves. RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
 
 | State | Count |
 |---|---|
-| DONE in the lab | 170 |
+| DONE in the lab | 171 |
 | A | 0 |
-| B | 9 |
+| B | 8 |
 | C | 123 |
 | D | 88 |
 | UNSETTLED | 2 |
@@ -78,8 +80,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - P-SYNC: RC-68.
   - P-PARSERS: RC-383 (registered after the pass, not in the tally). RC-344 (moved C → B on 2026-12-03) was fixed
     and deployed in the lab sidecar on 2026-12-04 (merge `dc630a3e3`) and is now DONE. RC-408 (moved C → B on
-    2026-12-04: the fork's wrap-separator rule, `e167b23bc`, goes to Go `mergeTwoBoxes`, the sidecar line join and the
-    vendored `_naive_vertical_merge` join). RC-411 (registered 2026-12-04, not in the tally).
+    2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, not in the tally).
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
 - **UNSETTLED:**
@@ -5579,7 +5580,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 - **RC-302 (fork tests, pre-existing, Low, candidate, test-only: six unit files fail alone on unrelated stub drift and pass batched; found 2026-11-27 by the ragflow_p1 session's window work):**
   - Where: `test_get_agent_session`, `test_attachment_download_missing_blob`, `test_generator_message_fit_in`,
     `test_vision_figure_prompt`, `test_wiki_empty_eligible_message`, `test_pdf_garbled_detection`.
-  - Production status: open, candidate. Lab: not checked.
+  - Production status: open, candidate. Lab (noted 2026-12-04, RC-408 lab unit): the vendored
+    `test_pdf_garbled_detection.py` does not collect in the lab's `forktest.sh` either
+    (`ModuleNotFoundError: No module named 'common.constants'; 'common' is not a package`, same at HEAD). Its
+    `_spaced` cells were run through a verbatim substitute script (7 of 7). Not classed.
 - **RC-303 (fork, pre-existing, Low, candidate: the Replicate stream drain is silent; found 2026-11-28 by the ragflow_p1 session's window work, RC-252..257 family):**
   - Where: the Replicate chat model's stream drain (no liveness report, see RC-252).
   - Production status: open, candidate. Lab: not checked.
@@ -6520,9 +6524,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Also noted by prod, out of scope: `_text_merge` (`:1071`) joins with no separator;
     `table_structure_recognizer.py:373` and `:413` use `" ".join`; `_concat_downward`'s separator code (`:1273`) is
     dead, because the function returns at `:1183` (line numbers corrected by prod 2026-12-04).
-  - Production status: open, candidate. No prod reach today (0 SA-script chunks).
-  - Lab: class C until 2026-12-04, then B (below). The trailing sentence "Trigger: the prod test suite is next run as
-    one collection." stood here and belongs to no part of this entry (an editing slip; its origin was not traced).
+  - Production status: FIXED and LIVE 2026-12-04 (relayed): `ragflow_test` restarted 10:50:17Z with the operator's
+    OK, together with RC-344; prod audit entry "RC-344 + RC-408 LIVE" (`be561dac2`). No re-parse: stored chunks keep
+    their old text until they are parsed again. No prod reach before the fix (0 SA-script chunks).
+  - Lab: class C until 2026-12-04, then B (below), then **DONE in the lab 2026-12-04**: merge `a481822de`
+    (`p-parsers/rc408`), Go binary `20682f601fa5d373`, deployed 10:55Z. All three writers take the fork rule; Go
+    `mergeTwoBoxes` also trims with the `str.isspace` set, as the fork's `str.strip` (sol diff r1 F1). Record:
+    `audits/p_parsers_20261202/rc408_lab/` (DESIGN, IMPLEMENTATION, three sol reviews, README). The leftover
+    `TrimSpace` calls in `shouldMergeBoxes`/`mergeColumnBoxes` are RC-412. The trailing sentence "Trigger: the prod
+    test suite is next run as one collection." stood here and belongs to no part of this entry (an editing slip; its
+    origin was not traced).
 - **RC-409 (fork, pre-existing, Low, candidate: table and figure boxes are joined into the text by the line join in laws
   and the flow path; found 2026-12-04 by the prod RC-408 enumeration, cell 12, relayed; code read only, not
   reproduced):**
@@ -6554,9 +6565,57 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     different orders within range A (`tag-p9, tag-p7, …` vs `tag-p6, tag-p3, …`). The lab's order differs again and
     varies between its own runs (o3, o3s, o4b). The multiset and the order of the ranges are the same in all of them
     (`audits/p_parsers_20261202/oracle_t2/README.md`, `runs/o3r/`).
-  - Other consumers of the `docs` order were not enumerated.
-  - Production status: open, candidate (fork-vs-fork control in the lab oracle; not reproduced on prod).
-  - Lab: class C (the lab runs the vendored code, so it inherits the order; the Go replay keeps the recorded order).
+  - **Prod enumeration, step 1 (relayed 2026-12-04; ragflow_p1 `922deb1fb`, record
+    `prodbug_round4_20261025/rc410_enumeration_20261204.md`, sol r1 REVISE with all 8 findings applied):**
+    - Prod path: the refactored executor. `TE_RUN_MODE` is unset, so the default `"0"` applies; the legacy
+      `build_chunks` runs only under `TE_RUN_MODE=1`.
+    - Shape: every prod naive-PDF chunk carries an `img_id` and suspends in `upload_to_minio`, so the whole list
+      returned at `task_handler.py:1041` is in thread-completion order. A chunk without an image is appended
+      synchronously, in creation order. In a mixed list, the text-only chunks come first in creation order, then
+      the image chunks in completion order.
+    - Widest reach: vision page points. `_build_vision_units` fills `page_chunks` in list order, and
+      `vision_page_text` joins in that order. On 10 recent prod documents, 26 of 39 multi-source page points store
+      `source_chunk_ids_kwd` out of creation order. The stored page text and the sparse input follow that order.
+      The source ids also feed search hydration (cited text), the answer-time tie-break, the heading pick and patch
+      snapping.
+    - Second cause (sol F1): creation order is the parser's emit order, and naive emits tables and figures first
+      (`naive.py:1321`, then `:1571`). Fixing the append (D1) alone does not give page order, so the page units need
+      their own page-order rule (D1b).
+    - Metadata: no prod reach (extraction is enabled for 0 of 11,241 documents). Across sibling page-range tasks the
+      last task to finish wins the scalars, which D1 cannot change.
+    - Other order-sensitive consumers: the TOC builder on ties, the embedding title (`docs[0].docnm_kwd`, when an
+      embedded file's chunk lands first), table metadata aggregation, mother-chunk geometry, `apply_tags` with 2 or
+      fewer examples, and the `task.chunk_ids` string.
+    - Prod's severity view: above Low for prod (vision page text and sparse vectors on most multi-source page
+      points).
+  - **Prod design, step 2 (relayed 2026-12-04; ragflow_p1 `01608c113`, record
+    `prodbug_round4_20261025/rc410_design_plan_20261204.md`, review `rc410_design_sol_r1.md`: approved with changes,
+    7 findings applied; invariant 298; no code yet, U1-U5 next):**
+    - D1, both executor paths: `_prepare_docs_and_upload` pre-sizes `docs = [None]*len(cks)`, and each task writes
+      `docs[index] = d`, with the integer index passed apart from the `from_page:index` id string. Any failure
+      raises as today, so no partial list escapes. The returned order is creation (emit) order. The legacy
+      `build_chunks` gets the same change. Lab mirror: the vendored ChunkService and the Go twin.
+    - D1b: a pure helper `vision_page_order(chunks)` in `rag/utils/vision_rag.py`, called once per page in
+      `_build_vision_units` before the `rendered_units` loop. The page text and `VISION_SOURCE_CHUNK_IDS_FIELD` both
+      come from that one list. The rule is a stable sort on (chunk_ordinal, sub-ordinal; a missing sub-ordinal counts
+      as 0), applied only when every chunk on the page has an ordinal (`rag/utils/sections.py` chunk_ordinal,
+      numeric, 0 counts as present). Otherwise the whole page keeps creation order; a mixed page is never half-sorted.
+      The guarantee is chunk-start flow order, not exact reading order. `vision_page_text` stays order-preserving,
+      because the edit resync replays the stored id order. Lab mirror only if the lab builds page points from the
+      `docs` list (lab re-check below).
+    - Evidence (prod read-only, 25 Docling documents): ordinals on all sources of 88/88 multi-source page points,
+      0 ties. Per-page geometry (top, x0) disagrees with the ordinal on 30/88 pages, so geometry was rejected as a
+      fallback.
+    - D3: a later operator rebuild script for stored page points (U6). It dry-runs by default and applies only with
+      the operator's OK. It must coordinate with chunk edits, write the reordered ids to every collection (legacy
+      ones without sparse), restore creation order (`create_timestamp_flt`) before the helper runs, and name the
+      empty-SPLADE outcome (RC-415).
+    - Pages without full ordinals keep emit order: RC-414.
+  - Production status: open, confirmed on prod data (step 1 above); design decided (step 2 above).
+  - Lab: class C for the metadata case (the lab runs the vendored code, so it inherits the order; the Go replay keeps
+    the recorded order). **Re-check due (2026-12-04):** the vision-page-point consequence was not checked for lab
+    reach. Which code builds the lab's page points from the `docs` list (vendored `_build_vision_units` or Go) must be
+    established by call path. If the lab reaches it, the class moves to A or B.
 - **RC-411 (lab Go, pre-existing, severity open, candidate: line breaks inside one Go detect box follow the geometric
   gap rule, not a wrap separator; found 2026-12-04 by the RC-408 lab design sol r1, F1; code read, not reproduced):**
   - Where: Go-native DeepDOC path. `processPageBoxes` (`internal/deepdoc/parser/pdf/parser.go:310`) sends every page
@@ -6577,6 +6636,48 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: class B (P-PARSERS, which rewrites this parser path), provisional: its enumeration (frequency on lab PDFs,
     writer list, the RC-343 interplay) runs next in P-PARSERS; if detect boxes spanning lines do not occur on real
     PDFs, it moves to C with that evidence as its trigger.
+- **RC-412 (lab Go, pre-existing, Low, candidate: the Go vertical merge decides with `strings.TrimSpace`, the fork
+  with `str.strip`, so U+001C..U+001F at a box edge changes merge decisions; found 2026-12-04 by the RC-408 lab diff
+  review sol r2, R2-1 and R2-4; code read, not reproduced):**
+  - Where: `internal/deepdoc/parser/pdf/layout/layout.go`. `shouldMergeBoxes` (`:674-675`) runs its punctuation
+    checks on `TrimSpace` text, and the fork's on `.strip()` text (`pdf_parser.py:1262`). `mergeColumnBoxes` (`:786`)
+    tests for an empty box with `TrimSpace`, and the fork with `not .strip()`. `TrimSpace` keeps U+001C..U+001F,
+    which `str.isspace` counts as whitespace.
+  - Effect: `A。\x1f` above `B`: the fork keeps two boxes, Go merges them into `A。 B`. A box of only U+001C..1F is
+    skipped by the fork but merged or appended by Go (box count and geometry differ).
+  - Fix shape: `strings.TrimFunc(s, IsTextLayerSpace)`, as `mergeTwoBoxes` does since RC-408, plus one cell per
+    site.
+  - Production status: n/a (Go only). Lab: class C. Trigger: a U+001C..1F character observed in lab PDF text, or
+    the next P-PARSERS unit that touches `layout.go`'s merge (fold it in there).
+- **RC-413 (lab Go tests, pre-existing, Low, test-only, candidate: `TestSnapshotStageComparison` cannot run, because its
+  fixtures are not in the repository; found 2026-12-04 by the RC-408 lab implementer):**
+  - Where: `internal/deepdoc/parser/pdf/snapshot_test.go:27` (`//go:build manual`) reads
+    `testdata/snapshots/01_english_simple.json` (and 02, 04). `internal/deepdoc/parser/pdf/testdata/` does not exist
+    in the main checkout.
+  - Effect: the manual tier's snapshot stage comparison is a dead test; no RC-408 or later separator change is
+    compared against it.
+  - Production status: n/a (Go only). Lab: class C. Trigger: the next P-PARSERS parity unit. It either regenerates
+    the fixtures or deletes the test (AGENTS.md: no dead tests).
+- **RC-414 (fork, pre-existing, severity open, candidate: vision page text on pages without full chunk ordinals
+  keeps parser emit order, tables and figures first; found 2026-12-04 by the prod RC-410 design, relayed):**
+  - Where: naive emits tables and figures before text (`naive.py:1321`, then `:1571`). RC-410's D1b sorts a page
+    only when every chunk on it has an ordinal. Pages that lack them keep emit order: every non-Docling parser
+    (DeepDOC stores no ordinals) and Docling with `children_delimiter` (child splits leave both ordinals unset,
+    `rag/nlp/__init__.py:1008-1016`).
+  - A fix needs a reading-order signal that DeepDOC does not store today. Per-page geometry was rejected for D1b
+    (it disagrees with the ordinal on 30/88 Docling pages).
+  - Production status: open, candidate. Prod reach includes the 7,426 queued DeepDOC PDFs; vision reach was not
+    measured.
+  - Lab: UNSETTLED, not in the tally. The same reach question as RC-410's vision case: which code builds the lab's
+    page points. Settled together with RC-410's lab re-check.
+- **RC-415 (fork, pre-existing, Low, candidate: an empty SPLADE encoding leaves the old sparse vector next to new
+  text; found 2026-12-04 by the prod RC-410 design, relayed):**
+  - Where: an empty SPLADE encoding drops the sparse field (`rag/utils/sparse_vector.py:124-128`), and a Qdrant
+    payload update never clears vectors (`qdrant_conn.py:1919-1930`). The point keeps its previous sparse vector
+    while its text changes. The edit resync behaves the same today; RC-410's D3 rebuild must name this outcome.
+  - Production status: open, candidate (code read by prod).
+  - Lab: UNSETTLED, not in the tally. Open question: does the lab's write path (Go Qdrant docengine or the vendored
+    connector) update text without clearing a stale sparse vector? Check by call path.
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
