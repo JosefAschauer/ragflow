@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-04: P-PARSERS T3a deployed to the lab with `image_model: stub` (binary `b393a362`, merge `b7e6827b4`)
+
+Record: `audits/p_parsers_20261202/deploy_t3a/README.md`. Probes 1-4 of `T3A_DESIGN.md` 2.5 pass:
+- The ingestor reads the image key as its process user `0:1000`. The API has no chat-key mount.
+- The conf md5 matches the host in api, ingestor and admin.
+- Logs: 0 hits.
+- Retrieval smoke: 3 × 30 chunks.
+- A throwaway figure parse under stub: COMPLETED, 3 chunks, both figures `DESC-DEFAULT`; cleaned up.
+
+Previous binary `20682f60` is backed up. The T3a worktree and branch are removed. Open: M7 (image-mode wiring pin) is
+checked in the cloud window, which still waits for Q-B/Q-D/Q-E.
+
 ## 2026-12-04: P-PARSERS T3 enumeration (cloud egress for parse); T3a/T3b split, four operator approvals open
 
 Record: `audits/p_parsers_20261202/t3_enum/ENUMERATION.md`. Reviews `review_sol_r1.md` (APPROVE WITH CHANGES,
