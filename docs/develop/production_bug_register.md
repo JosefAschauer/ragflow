@@ -63,7 +63,10 @@ RC-422 (D; its under-delete twin goes with RC-416) and RC-423 (C, provisional) (
 session from its RC-410 U6 enumeration), RC-424 (C, 2026-12-04, RC-411 enumeration census), RC-425 (D, fork twin of RC-418) and
 RC-426 (C) (2026-12-04, RC-411 result review and the Go connector check), RC-427 (D, 2026-12-04, relayed by the
 prod session from its RC-410 U6 review), RC-428 (C, 2026-12-04, RC-411 enumeration), RC-429 and RC-430 (both C,
-provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1).
+provisional, 2026-12-04, relayed by the prod session from its RC-410 U6 enumeration §F1), RC-431 (C) and RC-432
+(C, provisional) (2026-12-04, RC-429/430 reach review).
+RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
+stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
 path no use (see the entry).
 RC-410 moved C → A on 2026-12-04 (vision page points reach the lab; see the entry). RC-344 moved C → B on 2026-12-03 (P-PARSERS) and B → DONE
@@ -7026,10 +7029,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The Go chunk update paths have no twin. `ChunkStore.UpdateChunks` (`internal/engine/qdrant/chunkstore_update.go:183`)
       and `DocEngine.UpdateChunks` (`docengine.go:571`) write key-scoped `set_payload` by point id or filter, and
       `PUT /points/vectors`. Neither creates a missing point. The Go metadata twin is RC-426.
-    - Not traced: callers of the vendored `conn.update` on a canonical-mode path (sidecar index or parse mode,
-      through the gateway).
-  - Lab: **C, provisional**, until that trace. If a canonical-mode caller exists and can race a Go delete, it moves
-    to A or B by its writer.
+    - Sidecar (traced 2026-12-04, `audits/rc429_430_reach_20261204/`, sol r1 APPROVE WITH CHANGES):
+      - No canonical-mode path reaches any of the vendored `update` call sites (`update_callers_reach.md`).
+      - The guards close it whatever the callers:
+        - G4: the payload-only branch's `overwrite_payload` is `PUT …/points/payload` (qdrant_client 1.18.0 in the
+          lab image). No forkindex route admits it, so it is refused at `internal/ingestion/forkindex/gateway.go:882`.
+        - G5: its upsert is admitted only for the attempt's own points, or for dataset vg1 rows inside the Fence.
+      - Prod note from the trace: dataset_nav's remove and split paths pass rows read back through `get()`, which
+        carry `q_<dim>_vec`. So membership-only changes take the whole-point upsert branch in prod too.
+  - Lab: **D** (2026-12-04, was C provisional), by the guards above.
 - **RC-430 (fork, pre-existing, severity open, candidate: no lock excludes any vision page-point writer, so
   concurrent whole-point read-modify-writes overwrite each other's fields; found 2026-12-04 by the prod session's
   RC-410 U6 enumeration §F1, table R1-R6, R5i, S1-S8, relayed; code read):**
@@ -7050,8 +7058,50 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The Go writers are key-scoped (`set_payload` of only the changed keys; the comment at
       `chunkstore_update.go:241-243` names this race), so a Go write does not restore another writer's fields.
     - The lab has no edit-time resync (RC-416).
-    - Not traced: the sidecar's whole-point writers on canonical-mode paths.
-  - Lab: **C, provisional**, with RC-429's trace as its trigger.
+    - The sidecar (traced 2026-12-04, `audits/rc429_430_reach_20261204/`) does not reach `update`, and its upserts
+      are scoped (RC-429 G4/G5). The whole-point RMW clobber does not occur in the lab.
+    - **Lab residual: the insert against the status toggle.**
+      - The fork insert reads the document status per insert (text `chunk_service.py:335`, vision
+        `task_executor.py:1809`, TOC). The gateway answers it live and admits only points that carry that value
+        (`forkindex/state.go:216-234`).
+      - Two Go status writers take no run lease: `BatchUpdateDocumentStatus` (`document_dataset_update.go:35-162`)
+        and `updateDocumentStatusOnly` (`document_parse.go:997-1025`, called from `UpdateDatasetDocument` and the
+        fork PATCH).
+      - Nothing re-applies availability after the attempt.
+      - So a toggle during a fork parse leaves the new points at the old `available_int`: a disabled document can be
+        retrieved, and the reverse.
+      - Fix shape: the Go-native pipeline's re-read right before its write (`stampDocumentAvailability`,
+        `pipeline_executor.go:646-658`). Either re-apply the live status to the attempt's points at range
+        completion, or have the toggle take the run lease.
+      - Code read; not reproduced.
+  - Lab: **C, provisional** (2026-12-04, the residual named above; it needs a toggle during a fork parse). It moves
+    to A if the go-live review counts disabled-document leakage as release-blocking.
+- **RC-431 (lab Go + fork insert, pre-existing, Low, candidate: a chunk delete during a fork parse can be undone for
+  a while by the fork insert's upsert retry; found 2026-12-04 by the RC-429/430 reach review, sol r1 F1; code read):**
+  - Where:
+    - `ChunkService.RemoveChunks` (`internal/service/chunk/chunk.go:1366-1413`) deletes a document's points by doc_id
+      (delete_all) or by ids. It takes no fork run lease and has no fork gate.
+    - The fork insert retries its upsert (`vision_sidecar/vendor/rag/utils/qdrant_conn.py:1755-1767`).
+  - Effect:
+    - An upsert that committed but lost its response is re-sent after the delete, and the deleted points come back.
+    - The retry returns the earlier error, so the attempt fails and its compensation deletes them
+      (`forkrun/sidecar.go:366ff`). The resurrection is transient.
+    - A chunk delete without a retry, while the parse is still writing, is simply overwritten by the later parse
+      output. That is expected.
+  - Prod twin: `rm_chunk` during a parse (prod's insert has the same retry). Prod status: candidate, not checked.
+  - Lab: **C** (transient, and compensated).
+- **RC-432 (lab Go, pre-existing, severity open, candidate: a dataset delete can drop the vision output of a
+  document created after its lease snapshot while that document's run is live; found 2026-12-04 by the RC-429/430
+  reach review, sol r1 F2; code read, reach PLAUSIBLE):**
+  - Where: `deleteDataset` (`internal/service/dataset/crud.go:530-606`) snapshots the document ids (`:533`) and
+    leases only those (`:542`). It then calls `DropDatasetVision` (`:599`), before the in-transaction late-document
+    recheck (`ErrDatasetChanged`).
+  - Effect:
+    - A document created after the snapshot, with a live run, is outside the guard, and its vision collection is
+      dropped anyway.
+    - The recheck then refuses the delete, but the drop cannot be rolled back.
+  - Production status: n/a (Go only).
+  - Lab: **C, provisional** (it needs an upload and a parse start inside the delete's window).
 - **RC-425 (fork, pre-existing, severity open, candidate: prod DeepDOC drops zero-width combining marks on text-layer
   pages; found 2026-12-04 by the RC-411 enumeration result review, sol F2; code read in prod and widths measured, prod
   output not measured):**
