@@ -74,7 +74,7 @@ prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relay
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
 prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures), RC-454 (D, 2026-12-04, relayed by
 the prod session: stale stubs in three `--noconftest` route unit files), RC-455 to RC-457 (all D, 2026-12-04,
-leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (UNSETTLED, with a Go residual of C, Low; 2026-12-04,
+leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (C, provisional: the vendored answer-path metadata reads are reached; Go residual C, Low; 2026-12-04,
 relayed by the prod session from the r2 reviews of its RC-443 plan).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
@@ -7515,7 +7515,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate. Not fixed in RC-443, which records it as remaining risk for the operator.
     The fix needs a store-layer contract: `index_exist` raises on error, or answers in three states. sol rated it
     BLOCKER for RC-443; Neon rated it CHANGE and out of scope.
-  - Lab: **UNSETTLED** (2026-12-04), three halves.
+  - Lab: **C, provisional** (2026-12-04; settled the same day from UNSETTLED by the vendored-Python trace below),
+    three halves.
     - Go store: no twin at the probe. The Qdrant `CollectionExists` returns transport errors, and treats an answer
       with no `exists` flag as an error (`internal/engine/qdrant/vision.go:39-50`). `ChunkStore` and `DocEngine`
       pass the error through (`qdrant/chunkstore.go:210-216`, `qdrant/docengine.go:122-128`, whose comment names
@@ -7526,11 +7527,21 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `exists, _ :=`, any engine; reached from `handler/skill_search.go:237`) treats an error as "absent", skips the
       drop and goes on to create the index. `:182`, `:271` and `:920` drop or only log the error, but are gated to
       Infinity, which the lab does not run.
-    - Vendored Python: not settled. The sidecar's abstain, answer, enrich and index modes install the vendored
-      `QdrantConnection` through the Go gateway (`canonical_abstain.py:321`, `canonical_answer.py:340-346`,
-      `canonical_enrich.py:972`, `canonical_index.py:929`). Whether any canonical call path reaches `index_exist` or
-      `search` and treats a False answer as empty, and what the gateway answers on an outage, is not traced. The
-      loader itself is not reached (RC-457).
+    - Vendored Python, reached: **C, provisional.**
+      - The answer mode installs the vendored `QdrantConnection` through the Go gateway
+        (`canonical_answer.py:340-346`). The abstain, enrich and index modes do the same (`canonical_abstain.py:321`,
+        `canonical_enrich.py:972`, `canonical_index.py:929`); their call paths were not traced.
+      - The answer path reads document metadata with `get_flatted_meta_by_kbs` (S27) and
+        `get_metadata_for_documents` (S28). Both are recorded gateway shapes (`internal/forkquery/shapes.go:38-43`),
+        and the doc-meta readers send the existence probe first (`gateway.go:165-174`).
+      - The vendored `index_exist` has the same swallow (`vendor/rag/utils/qdrant_conn.py:1320-1325`). The gateway
+        relays `GET /exists` to Qdrant (`gateway.go:193-197`), so a Qdrant outage reaches it as an exception and it
+        answers False. A gateway refusal does the same.
+      - `get_flatted_meta_by_kbs` then skips the tenant (`vendor/api/db/services/doc_metadata_service.py:941-942`,
+        `continue`). The answer turn proceeds with "no metadata" instead of failing. The S26 by-id read
+        (`get_document_metadata_or_raise`, `:887-912`) does not probe, and raises on a store error.
+      - Trigger: prod's store-layer contract fix, taken at the re-vendor; or a lab outage drill. The loader itself
+        is not reached (RC-457).
 - **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
   including RAPTOR's `max_errors` abort; a lead from the prod session's RC-443 plan r2, prod `4e4bdce99`, relayed;
   lines read in prod):**
