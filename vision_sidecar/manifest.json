@@ -2316,20 +2316,21 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 102943,
+      "bytes": 104312,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
         "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
-        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286), applied to a `\" \"` glyph in `_chars_text` (a dropped one skips the gap test across it); RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, units U1 and U2; RC-344: fork a05090c0f's `_has_unspaced_script` (`_CJK_PATTERN` or `_UNSPACED_SCRIPT_CHAR`, fork invariant 296) guards the geometric gap in `_chars_text` on either glyph (the CJK-only line join stays, RC-408)",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286), applied to a `\" \"` glyph in `_chars_text` (a dropped one skips the gap test across it); RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, units U1 and U2; RC-344: fork a05090c0f's `_has_unspaced_script` (`_CJK_PATTERN` or `_UNSPACED_SCRIPT_CHAR`, fork invariant 296) guards the geometric gap in `_chars_text` on either glyph; RC-408: fork e167b23bc's `_wrap_separator` (fork invariant 297) and its `_naive_vertical_merge` join, byte-for-byte, and `_chars_text` joins its lines with `_wrap_separator` on the text joined so far; plan docs/develop/audits/p_parsers_20261202/rc408_lab/DESIGN.md",
         "register": [
           "RC-128",
           "RC-285",
           "RC-329",
-          "RC-344"
+          "RC-344",
+          "RC-408"
         ]
       },
-      "sha256": "b53f6c392d5892fd504937e2ac3a6715dad7f7ef3395253a1a0458695f68eea0"
+      "sha256": "febecac4a9bcff9d8e46cd66c9f529773b1494092455fae72bcbc15d32cc513a"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,

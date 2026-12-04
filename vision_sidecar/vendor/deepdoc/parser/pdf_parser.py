@@ -275,6 +275,23 @@ class RAGFlowPdfParser:
         return True
 
     @staticmethod
+    def _wrap_separator(left, right):
+        """Separator for two wrapped lines of one layout block in ``_naive_vertical_merge`` (RC-408, invariant 297).
+
+        ``left`` is the upper line after ``rstrip``, ``right`` the lower line after ``lstrip``. A wrap encodes no
+        space glyph, so a space is inferred only where words are spaced: no space when the last base character of
+        ``left`` (the invariant-286 definition in ``_keeps_text_layer_space``: marks, format characters and wide
+        punctuation skipped) or the first character of ``right`` is of a script written without word spaces
+        (Unicode Line_Break ID, SA or CJ). Hangul syllables and conjoining jamo are not in that class, so Hangul
+        keeps its wrap space until RC-351 (compatibility jamo are Line_Break ID and get none). Upstream's Go ``mergeTwoBoxes`` writes ``" "`` always.
+        """
+        if not RAGFlowPdfParser._keeps_text_layer_space(left):
+            return ""
+        if right and RAGFlowPdfParser._UNSPACED_SCRIPT_CHAR.match(right[0]):
+            return ""
+        return " "
+
+    @staticmethod
     def _is_garbled_char(ch):
         """Check if a single character is garbled (unmappable from PDF font encoding).
 
@@ -855,9 +872,12 @@ class RAGFlowPdfParser:
         invented space (invariant 296). The reference is the page's (``page_chars``), not the line's: a short caption
         in a small, letter-spaced font would otherwise turn its tracking into word spaces. A ``" "`` glyph is kept only where
         ``_keeps_text_layer_space`` keeps it (invariant 286, RC-285); a dropped one also skips the gap test across
-        it, so geometry cannot put it back. Other whitespace glyphs (NBSP, tab) become one ``" "``."""
+        it, so geometry cannot put it back. Other whitespace glyphs (NBSP, tab) become one ``" "``. Lines are joined
+        with ``_wrap_separator`` (RC-408, invariant 297), the separator of the box merge: its left side is the text
+        joined so far, not the previous line alone, so a line of wide punctuation only (``，``) is skipped to the base
+        before it, as in a merged box."""
         reference = chars if page_chars is None else page_chars
-        out = []
+        joined = ""
         for line in cls._char_lines(chars):
             upright = line[0].get("upright", True)
             mean_w = cls._mean_advance(reference, upright) or cls._mean_advance(line, upright)
@@ -885,10 +905,8 @@ class RAGFlowPdfParser:
             text = text.strip()
             if not text:
                 continue
-            if out and not (cls._CJK_PATTERN.search(out[-1][-1]) and cls._CJK_PATTERN.search(text[0])):
-                out.append(" ")
-            out.append(text)
-        return "".join(out)
+            joined = joined + cls._wrap_separator(joined, text) + text
+        return joined
 
     @staticmethod
     def _assign_chars(chars, bxs, pagenum):
@@ -1260,7 +1278,8 @@ class RAGFlowPdfParser:
                     i += 1
                     continue
 
-                b["text"] = (b["text"].rstrip() + " " + b_["text"].lstrip()).strip()
+                left, right = b["text"].rstrip(), b_["text"].lstrip()
+                b["text"] = (left + self._wrap_separator(left, right) + right).strip()
                 b["bottom"] = b_["bottom"]
                 b["x0"] = min(b["x0"], b_["x0"])
                 b["x1"] = max(b["x1"], b_["x1"])

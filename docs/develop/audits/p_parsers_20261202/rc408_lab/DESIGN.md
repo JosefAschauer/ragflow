@@ -38,13 +38,15 @@ writer of a wrapped-line separator. Register RC-408 (class B, P-PARSERS). Main t
   continuation (`startsWithWordContinuation`); the separator change does not reach it. `exam-|中` is not dehyphenated
   and becomes `exam-中` (was `exam- 中`), the fork's result too (cell G-2b).
 - Go trims with `strings.TrimSpace` (Unicode White_Space), the fork with `str.strip` (`isspace`, which adds U+001C-1F).
-  Pre-existing, unchanged, not folded in.
+  In `mergeTwoBoxes` this is folded in (diff review sol r1 F1): a leftover U+001C-1F would decide the separator, so
+  both texts and the result are trimmed with `IsTextLayerSpace` (the `str.isspace` set). Elsewhere unchanged.
 - The worktree `/home/jo/rf/ragflow_go-p-parsers` is on branch `p-parsers/rc408` (from main), indexed with
   `codegraph init`.
 - Until prod restarts its executor, fork-vs-lab oracle runs differ on CJK/SA wraps (expected, not a defect).
 
 ## Decisions
-- **D1 rule:** the fork rule exactly, on all three writers; Hangul keeps the space. For the sidecar line join this
+- **D1 rule:** the fork rule exactly, on all three writers; Hangul syllables and conjoining jamo keep the space,
+  compatibility jamo (Line_Break ID) do not (shared cell 15). For the sidecar line join this
   **changes** Hangul: lines `에`/`산` in one detection box go from `에산` to `에 산` (decided in the register's lab
   entry, "The Hangul wrap space follows the fork's rule (kept)").
 - **D2 sidecar: one helper, ported verbatim.** Both hunks of `e167b23bc`'s `pdf_parser.py` diff go into the vendored
@@ -56,9 +58,11 @@ writer of a wrapped-line separator. Register RC-408 (class B, P-PARSERS). Main t
   (previous line). Pinned (cell S-acc). `right` = the current line's `text` (already stripped).
 - **D4 Go:** `wrapSeparator(left, right string) string` in `text_layer_space.go` next to `KeepsTextLayerSpace`:
   `""` if `!KeepsTextLayerSpace(left)`; `""` if `right != ""` and `Unspaced.has(first rune of right)`; else `" "`.
-  `mergeTwoBoxes` keeps its `TrimSpace` of both texts and writes
-  `prev.Text = strings.TrimSpace(prevText + wrapSeparator(prevText, currText) + currText)`. Doc comment names fork
-  invariant 297, the 286 left side, Hangul until RC-351, and the upstream `" "` it departs from.
+  `mergeTwoBoxes` trims both texts with `strings.TrimFunc(s, IsTextLayerSpace)` (the `str.isspace` set, as the
+  fork's `str.strip`; diff review sol r1 F1) and writes
+  `prev.Text = strings.TrimFunc(prevText+wrapSeparator(prevText, currText)+currText, IsTextLayerSpace)`. Doc comment
+  names fork invariant 297, the 286 left side, Hangul syllables and conjoining jamo until RC-351 (compatibility jamo
+  get no space), and the upstream `" "` it departs from.
   `Dehyphenate`, the figure-pair rejection and the column grouping are unchanged.
 - **D5 upstream test change:** `TestMergeTwoBoxes` expects `第一行第二行` (fork divergence, comment names RC-408).
 
@@ -145,7 +149,7 @@ so use `line(s, x, top)` / `ch(..., top=)` of `test_rc329_boundary_space.py:41-4
   `table_construct.go:454`, `:515-517`; `table_spans.go:177` (twins of the sidecar `table_structure_recognizer` joins).
   Figure joins use `"\n"`, the fork's structural separator.
 - RC-409 (table/figure boxes in the merge), cell 18's class gap, `TextMerge`/`_text_merge` same-line joins (RC-129),
-  `table_structure_recognizer` joins, the TrimSpace/strip whitespace difference, RC-389's re-vendor (it brings the
+  `table_structure_recognizer` joins, the TrimSpace/strip whitespace difference outside `mergeTwoBoxes` (folded in there, sol r1 F1), RC-389's re-vendor (it brings the
   fork's pytest file).
 
 ## Deploy (differs from RC-344: the Go binary changes)

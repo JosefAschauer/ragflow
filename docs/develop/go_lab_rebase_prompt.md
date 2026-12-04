@@ -4319,9 +4319,18 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
   script/Latin boundary on both sides. D1 = (a) (fork invariant 296): the gap rule is stricter than the
   encoded-space rule (invariant 286), wide punctuation included, so `A＆` and `－A` get no space; `，` (Line_Break
   CL) stays a boundary on either side. The vendored `_chars_text` gap test uses `_has_unspaced_script` (`_CJK_PATTERN` or
-  `_UNSPACED_SCRIPT_CHAR` on either glyph, the fork's a05090c0f shape; lab change RC-344 on `pdf_parser.py`); its
-  line join between lines is still CJK-only (`_CJK_PATTERN`, assessed with RC-408). An upstream change of the gap
-  rule keeps the class table as the guard. Pins `TestLineToTextBoxGapGuardByScript` (23 script cells, 8 D1
+  `_UNSPACED_SCRIPT_CHAR` on either glyph, the fork's a05090c0f shape; lab change RC-344 on `pdf_parser.py`). The
+  wrapped-line separator follows fork invariant 297 on all three writers (RC-408): Go `mergeTwoBoxes` writes
+  `wrapSeparator` (`text_layer_space.go`, the twin of the vendored `_wrap_separator`: no space when the
+  invariant-286 left side or the first character of the lower text is Line_Break ID/SA/CJ; Hangul syllables and
+  conjoining jamo keep the space until RC-351, compatibility jamo do not; the texts are trimmed with the
+  `str.isspace` set, as the fork's `str.strip`; a fork divergence from upstream's `" "`), the vendored `_wrap_separator` and `_naive_vertical_merge`
+  join equal fork e167b23bc's hunks byte-for-byte, and the vendored `_chars_text` joins its lines with
+  `_wrap_separator` on the text joined so far (no `_CJK_PATTERN` line join). Not covered: line breaks inside one
+  Go detect box, which `LineToTextBox` reads as one glyph run under the gap rule (RC-411). An upstream change of
+  `mergeTwoBoxes` keeps `wrapSeparator`; pins `TestWrapSeparatorCells` (shared
+  `layout/testdata/rc408_wrap_cells.json`), `TestMergeTwoBoxesWrapSeparator`, `TestNaiveVerticalMergeWrapSeparator`,
+  sidecar `test_rc408_wrap_separator.py`. An upstream change of the gap rule keeps the class table as the guard. Pins `TestLineToTextBoxGapGuardByScript` (23 script cells, 8 D1
   decision cells); sidecar `test_rc344_gap_guard.py` (the same cells, the fork's multi-character glyph cells, CJ-only
   cells, threshold and whitespace-glyph cells, and the dropped-space suppression cell `ก，A`).
 

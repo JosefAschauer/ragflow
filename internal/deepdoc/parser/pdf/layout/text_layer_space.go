@@ -107,3 +107,24 @@ func KeepsTextLayerSpace(prev string) bool {
 	}
 	return true
 }
+
+// wrapSeparator is the separator written between two wrapped lines of one
+// layout block (fork invariant 297, the vendored
+// RAGFlowPdfParser._wrap_separator). left is the upper text after trimming,
+// right the lower one. A wrap encodes no space glyph, so a space is inferred
+// only where words are spaced: none when the last base character of left
+// (the invariant-286 left side of KeepsTextLayerSpace: marks, format
+// characters and wide punctuation skipped) or the first character of right
+// is of a script written without word spaces (Line_Break ID, SA or CJ).
+// Hangul syllables and conjoining jamo are not in that class and keep their
+// wrap space until RC-351; compatibility jamo (Line_Break ID) do not.
+// Upstream's mergeTwoBoxes writes " " in every script; this departs from it.
+func wrapSeparator(left, right string) string {
+	if !KeepsTextLayerSpace(left) {
+		return ""
+	}
+	if first, _ := utf8.DecodeRuneInString(right); right != "" && textLayerSpace.Classes.Unspaced.has(first) {
+		return ""
+	}
+	return " "
+}
