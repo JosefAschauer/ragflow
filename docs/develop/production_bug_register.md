@@ -72,7 +72,7 @@ prod session from its invariant 303 unit; citations corrected after the sol revi
 prod session from its invariant 305 unit, the RC-438 split), RC-442 (D) and RC-443 (D) (2026-12-04, relayed by the
 prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relayed by the prod session from its
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
-prod session from its RC-442 plan r3).
+prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures).
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7474,6 +7474,23 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
       - `has_canceled` is the bootstrap's constant;
       - one build runs per sidecar process, so no other coroutine shares the loop.
+- **RC-453 (prod tests, pre-existing, Low, candidate: three unit tests fail only in a wide sweep, a cross-file order
+  or pollution defect; found 2026-12-04 by the prod session, relayed; not reproduced in the lab):**
+  - Where: prod `pytest test/unit_test/rag/svr test/unit_test/api/db/services test/unit_test/rag/utils` in
+    `ragflow_test` fails:
+    - `test_structure_task_anchor_inv230.py::test_end_to_end_first_anchor_deleted_another_enabled_document_remains`
+      and `::test_end_to_end_all_anchors_deleted`: ImportError, cannot import `_struct_to_doc_storage_doc` from
+      `rag.advanced_rag…` (prod suspects a stubbed module left in `sys.modules`);
+    - `test_rc261_lock_lease.py::test_t10_the_renewal_reaches_a_thread_local_token`: LockLeaseLost, could not renew
+      the test lock (AttributeError).
+  - Each passes in a narrower run (1,572 passed). The same three fail on an unedited HEAD worktree (`aad0a28cf`), so
+    the cause predates the RC-442 work. The polluting file is not identified.
+  - Effect: a wide sweep reports false failures, which can mask or be mistaken for a real regression.
+  - Production status: open, candidate.
+  - Lab: **D** (no lab reach). `test_structure_task_anchor_inv230.py` is vendored
+    (`vision_sidecar/vendor/test/unit_test/api/db/services/`), `test_rc261_lock_lease.py` is not, and the lab-runtime
+    suite runs only the top-level `vision_sidecar/test_*.py` modules, one process per module
+    (`vision_sidecar/README.md`, "Lab-runtime test suite"). No shared-process sweep runs the vendored tests.
 - **RC-439 (prod tooling, pre-existing, Low, candidate: `scripts/rebase_verify_conflicted.sh` runs pytest in the
   caller's environment, an RC-434 sibling; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh` (read at `1bf27f5e4`). `PYTEST="${PYTEST:-$PYTHON_BIN -m
