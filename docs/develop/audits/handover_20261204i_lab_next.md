@@ -6,8 +6,21 @@ docs and ran read-only production probes.
 
 ## First: the operator message (T3, not yet sent)
 
-Send Q-A to Q-D of `audits/p_parsers_20261202/t3_enum/ENUMERATION.md` section 6.2 in one message, with Q-E as the map
-of later paid approvals. Each item has the lead's recommendation:
+**Delivery:** plain text in the next session's first reply, with no `AskUserQuestion`. The session keeps working on
+T3a afterwards; it does not stop for the answers.
+
+**Before the message, check whether Q-A is needed at all.**
+- `compose.go-app.yml:124` calls the lab's `chat-model-api-key` a private copy of production's stored string.
+- The TCM chat model is `qwen3-vl-235b…@def` on OpenRouter, which is tenant `3d85f46a`'s image default
+  (`T1_DESIGN.md:71`).
+- The probe found that both image rows share one key.
+- So compare the lab's copy (the file, or the lab `tenant_model_instance` row) with production's key, by hash,
+  under `timeout`, letting only a boolean out.
+- If they are equal: drop Q-A and add a dated note under ENUMERATION 6.2. Paid use stays gated by Q-B and Q-E.
+- If the comparison is refused or they differ: Q-A stands.
+
+Send Q-A (if needed) to Q-D of `audits/p_parsers_20261202/t3_enum/ENUMERATION.md` section 6.2 in one message, with Q-E
+as the map of later paid approvals. Each item has the lead's recommendation:
 - **Q-A.** Copy production's OpenRouter key into the lab image-key secret, the U3-D way (mode-600 file, never
   printed). The probe shows both image tenants share one key.
 - **Q-B.** A paid smoke of at most 5 figures. It is an explicit exception to the no-live-LLM-testing rule.
@@ -42,6 +55,15 @@ of later paid approvals. Each item has the lead's recommendation:
    - the probe targets, the pins, and the check whether the fork's CV path sends `user`.
 
    Then a sol review of the design, the build (no key, no cloud call), and one astra pass on the compose diff.
+   - **How far T3a goes without approvals:** design, review, build, merge, and a deploy with `image_model: stub` as
+     the default. The approvals gate only the cloud window.
+   - **The design separates standing changes from cloud-window changes.** The ingestor key mount uses
+     `create_host_path: false`, so it cannot ship before the key file exists.
+   - **It states `image_model` between paid runs under Q-D(i):** stub. Any other lab ingest of a figure document
+     during a cloud window is a paid call.
+   - **It decides whether sol r2 R2-3 gets a register entry:** rows that settle under the stub after a cap raise are
+     never re-run in cloud. This is a lab-only hazard.
+   - L4's move of the image slot to database keys is a T3b assumption, to be re-verified in the T3b design.
 3. Unchanged: wait for prod's RC-417 fix. Then one re-vendor pass with RC-410 (A) and RC-389, then trace RC-417's
    reach into the vision frame.
 4. Lead items, any time:
