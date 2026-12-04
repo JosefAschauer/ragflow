@@ -16,7 +16,7 @@ code at `a481822de`, manifest md5 `3fd4c018`, web `dist-6e07737a9`. The working 
     RC-419 is new (C): a paragraph-final `.`/`。` becomes its own box (`sunrise .`, `。` lost).
 - **Prod relay:** RC-417 and RC-419 were sent to "Ragflow Prod fixes" (SendMessage). It asks for a read-only probe:
   the detector on the fixture, prod's parse of the fixture, and a count of the INFO line
-  `upright_sideways_raster: … → rotate` in the logs. No answer yet.
+  `upright_sideways_raster: … → rotate` in the logs. Answered (see Next, item 1).
 - **RC-408 sidecar side, offline differential only** (not runtime):
   - With the bypass, live joins the 3 Han and 3 Thai wraps with `""`, and base puts `" "` there.
   - The fourth Han wrap is `\n` on both trees, because of RC-419.
@@ -28,8 +28,13 @@ code at `a481822de`, manifest md5 `3fd4c018`, web `dist-6e07737a9`. The working 
    - Run it through `rc408_lab/runtime_check.py` on a fork-profile dataset.
    - Avoid paragraph-final punctuation at a wrap (RC-419), or judge only the wraps it leaves alone.
    - Record the result in `rc408_lab/README.md` "Runtime check".
-1. **Prod's RC-417/RC-419 answer:** read it, record it in both entries, and re-check RC-417's class against the
-   prevalence count.
+1. **Prod's answer: DONE** (register `24dcc9b53`; prod record ragflow_p1 `9a0fb6cc1`).
+   - RC-417 is confirmed in prod and stays **A**: the detector fires on 5.2% of vision page points, all text-layer
+     fires sampled were false positives, and the vision frame is lost for every parser.
+   - RC-419 has its prod details.
+   - New: RC-420 (a Thai text-layer paragraph is lost) and RC-421 (Latin word spaces are lost). Both are C, seen on
+     the prod control path only; the lab keeps both through RC-128.
+   - RC numbers were sent to prod. Prod owns the fix order. Wait for prod's RC-417 fix, then re-vendor.
    - RC-417's fix is fork code: prod fixes it, and the lab re-vendors. It can share one re-vendor pass with RC-410
      and RC-389.
    - Vision side of the same decision: with `measure_frames`, the page gets no vision frame (sol r1 F1; path in the
