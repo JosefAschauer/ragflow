@@ -1,0 +1,22 @@
+# Phase 8 estimate probes, 2026-12-04 ~20:20-20:30Z. Read-only: MySQL in ragflow_test (timeout 60, READ ONLY session); production Qdrant localhost:6333 scroll/retrieve (timeout 120, no vectors). Only counts, ids-joined aggregates and lengths recorded.
+## gate (p8_docs_probe.py): gated 7960, active 7771; by tenant/status 18ae692a 7730 active + 185 inactive, 3d85f46a 41 + 4
+## gated by parser: naive 7418, book 294, picture 248; suffix pdf 7483, html 183, jpg 178, png 70, doc 26, docx 11, md 5, txt 3, rtf 1
+## gated parse state: run 0 / chunk_num 0: 7857; run 3 with chunks: 103 (all with Qdrant points)
+## all documents: 11241, of which 244 have points in ragflow_18ae692a...; 3d85f46a has no text collection
+## text collection ragflow_18ae692a...: 693047 points; 404202 without doc_id are visual-graph relations; doc_type_kwd: none 670759, image 12095, table 10193
+## table/image point classes (p8_points_classify.py): other docs image-nohtml 11035, table-html 10103; gated naive/pdf image-nohtml 985 (+5 bulleted), table-html 81; gated picture/png image 70; gated naive/docx table-html 9; table-nohtml 0 anywhere
+## 23 parsed gated naive PDFs: progress_msg 'Visual model detected' 18, none 5, 'Visual model error' 0; process_begin 2026-07-30 x15, 07-11 x6, 10-11 x1, 03-09 x1
+## figure content length (stored, chars): n 990 mean 1133 median 951 p95 2293; spanning >1 page: 281
+## 19 chat documents (toc_extraction 'true' or auto_keywords/questions > 0, naive, active): 19; layout DeepDOC 7, Qwen3-VL VLLM 7, MinerU 3, Docling 2
+## lab key files: image-model-api-key == chat-model-api-key (sha256, raw and stripped); qa_probe matched chat key to both prod image rows
+## key /usage (t3_smoke/usage_after.json): limit null, usage 91.701095451, byok_usage 304.15105835, usage_monthly 0.00081053
+## p8_estimate.py output
+sample: 23 parsed gated PDFs, 990 figures, per-doc median 7 mean 43.0, per-MB 5.75
+chat documents in the figure gate: 7, 257 MB
+image tokens: median 319 mean 520 p95 1945
+per call $: low 0.00051, mid 0.00079, mid+reasoning 0.00166, high 0.00341, high-provider 0.02071
+mimo, active, Q-C yes (7 chat docs out): docs 7325 (unparsed 7302), figures low 52104 mid 315293 high 579419; $ low 27 mid 250 mid+reasoning 524 high 1977 (x3 attempts worst 5932; primalabs-routed high 12000)
+mimo, active, Q-C no: docs 7332 (unparsed 7309), figures low 52153 mid 315595 high 580897; $ low 27 mid 250 mid+reasoning 524 high 1982 (x3 attempts worst 5947; primalabs-routed high 12030)
+mimo, all: docs 7339 (unparsed 7316), figures low 52202 mid 315896 high 581338; $ low 27 mid 250 mid+reasoning 525 high 1984 (x3 attempts worst 5951; primalabs-routed high 12039)
+mimo, the 7 chat docs alone: docs 7 (unparsed 7), figures low 49 mid 301 high 1479; $ low 0 mid 0 mid+reasoning 1 high 5 (x3 attempts worst 15; primalabs-routed high 31)
+qwen (3d85f46a), active: docs 35 (unparsed 35), figures low 245 mid 1507 high 1128; $ low 0 mid 1 mid+reasoning 1 high 2 (x3 attempts worst 6; primalabs-routed high 23)

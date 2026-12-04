@@ -1,0 +1,6 @@
+# OpenRouter public listing, no key sent, read 2026-12-04T20:20:12Z (GET /api/v1/models, /api/v1/models/xiaomi/mimo-v2.6-pro/endpoints); USD per token
+{"id":"xiaomi/mimo-v2.6-pro","pricing":{"prompt":"0.000000435","completion":"0.00000087","input_cache_read":"0.0000000036"}}
+{"id":"qwen/qwen3-vl-235b-a22b-instruct","pricing":{"prompt":"0.00000021","completion":"0.0000019","input_cache_read":"0.0000001"}}
+{"provider_name":"DeepInfra","pricing":{"prompt":"0.000000387","completion":"0.000000783","input_cache_read":"0.00000000324","discount":0.1},"quantization":"fp8"}
+{"provider_name":"Xiaomi","pricing":{"prompt":"0.000000435","completion":"0.00000087","input_cache_read":"0.0000000036","discount":0},"quantization":"fp8"}
+{"provider_name":"PrimaLabs","pricing":{"prompt":"0.00000264","completion":"0.00000528","input_cache_read":"0.000000024","discount":0},"quantization":"fp8"}
