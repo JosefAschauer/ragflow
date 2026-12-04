@@ -276,7 +276,7 @@ func newEnrichFixture(t *testing.T, enricher *scriptedEnricher, verdict forkrun.
 	useRunLocks(t, func(string, string) (forkrun.Lock, error) { return fakeForkLock{acquire: true, renew: true}, nil })
 	ingestor := newUnitIngestor("test-enrich", 1, []string{"pdf"})
 	ingestor.fork = &forkrun.Runner{Enricher: enricher, Models: redeliveryModels{}, Store: forkrun.SQLStore{DB: db, Objects: storage.NewMemoryStorage()},
-		Enrichment: forkrun.EnrichmentRows{DB: db}, ChatMode: "stub", ChatStubURL: "http://chat-stub:8080", EmbeddingBatchSize: 16,
+		Enrichment: forkrun.EnrichmentRows{DB: db}, ChatMode: "stub", ImageMode: "stub", ChatStubURL: "http://chat-stub:8080", EmbeddingBatchSize: 16,
 		DocBulkSize: 4, VLMCallCap: 3}
 	return &enrichFixture{db: db, ingestor: ingestor, enricher: enricher, docID: docID, taskID: taskID, rowID: rowID}
 }

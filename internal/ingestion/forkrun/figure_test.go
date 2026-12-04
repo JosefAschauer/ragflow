@@ -41,7 +41,7 @@ func figureStore() *fakeStore {
 func figureRunner(sidecar *fakeSidecar, store *fakeStore, models *fakeModels) *Runner {
 	runner := testRunner(sidecar, store, nil)
 	runner.Purger, runner.Models = orderedPurger{store}, models
-	runner.ChatMode, runner.ChatStubURL, runner.LLMCache = "stub", stubURL, newMemLLMCache()
+	runner.ChatMode, runner.ImageMode, runner.ChatStubURL, runner.LLMCache = "stub", "stub", stubURL, newMemLLMCache()
 	return runner
 }
 
@@ -187,28 +187,31 @@ func TestFigureRefusalsComeBeforeThePurge(t *testing.T) {
 	}
 }
 
-// TestFigureCloudModeNeedsTheImageKeyBeforeThePurge pins A6: in cloud mode a
-// document that describes figures needs a non-empty image key file before the
-// run's purge; the chat key file does not stand in for it.
+// TestFigureCloudModeNeedsTheImageKeyBeforeThePurge pins A6 and T3a P11: under
+// image_model: cloud (chat_model: stub) a document that describes figures
+// needs a non-empty image key file before the run's purge, and the refusal
+// names image_model; the chat key file neither stands in for it nor is read.
 func TestFigureCloudModeNeedsTheImageKeyBeforeThePurge(t *testing.T) {
-	for name, image := range map[string]string{"missing": "", "empty": " \n"} {
-		t.Run(name, func(t *testing.T) {
-			store := figureStore()
-			runner := figureRunner(&fakeSidecar{plan: figurePlan(), canonical: recordedDocling(t)}, store, &fakeModels{})
-			runner.ChatMode = visioncanonical.ChatModeCloud
-			runner.ChatKeyFile = keyFile(t, "chat-key\n", true)
-			runner.ImageKeyFile = imageKeyFile(t, image, image != "")
-			_, err := runner.Run(context.Background(), tocInput(), nil)
-			if err == nil || !strings.Contains(err.Error(), "image key file") || len(store.order) != 0 {
-				t.Fatalf("err = %v, order = %v; want the image key refusal before the purge", err, store.order)
-			}
-		})
+	for _, image := range []string{"", " \n"} {
+		for _, chatKey := range []bool{true, false} {
+			t.Run(fmt.Sprintf("image %q chat key %v", image, chatKey), func(t *testing.T) {
+				store := figureStore()
+				runner := figureRunner(&fakeSidecar{plan: figurePlan(), canonical: recordedDocling(t)}, store, &fakeModels{})
+				runner.ImageMode = visioncanonical.ChatModeCloud
+				runner.ChatKeyFile = keyFile(t, "chat-key\n", chatKey)
+				runner.ImageKeyFile = imageKeyFile(t, image, image != "")
+				_, err := runner.Run(context.Background(), tocInput(), nil)
+				if err == nil || !strings.Contains(err.Error(), "fork_sidecar.image_model is cloud but the image key file") || len(store.order) != 0 {
+					t.Fatalf("err = %v, order = %v; want the image key refusal before the purge", err, store.order)
+				}
+			})
+		}
 	}
 }
 
 // TestFigureSameProviderTwoSlots pins A7: chat and image defaults on one row,
 // TOC and figures both needed: two slots from one row, each with its own ref,
-// and cloud mode needs both key files.
+// and both modes cloud need both key files.
 func TestFigureSameProviderTwoSlots(t *testing.T) {
 	plan := figurePlan()
 	row := "shared-model@default@OpenRouter"
@@ -225,7 +228,7 @@ func TestFigureSameProviderTwoSlots(t *testing.T) {
 		chat.ModelType, image.ModelType = visioncanonical.ChatModelType, visioncanonical.ImageModelType
 		models := &fakeModels{chat: &chat, image: &image}
 		runner := figureRunner(sidecar, store, models)
-		runner.ChatMode = visioncanonical.ChatModeCloud
+		runner.ChatMode, runner.ImageMode = visioncanonical.ChatModeCloud, visioncanonical.ChatModeCloud
 		runner.ChatKeyFile = keyFile(t, "shared-key\n", chatKey)
 		runner.ImageKeyFile = imageKeyFile(t, "shared-key\n", imageKey)
 		_, err := runner.Run(context.Background(), tocInput(), nil)
@@ -253,15 +256,15 @@ func TestFigureSameProviderTwoSlots(t *testing.T) {
 }
 
 // TestFigureOtherProviderNeedsOnlyTheImageKey pins A8: chat and image models on
-// different endpoints, cloud mode, figures but no TOC: the image key alone
-// admits the document; the chat key file is never required.
+// different endpoints, image_model: cloud, figures but no TOC: the image key
+// alone admits the document; the chat key file is never required.
 func TestFigureOtherProviderNeedsOnlyTheImageKey(t *testing.T) {
 	store := figureStore()
 	store.defaults.LLMID = "chat-model@LLM@OpenAI-API-Compatible"
 	sidecar := &fakeSidecar{plan: figurePlan(), canonical: recordedDocling(t)}
 	models := &fakeModels{}
 	runner := figureRunner(sidecar, store, models)
-	runner.ChatMode = visioncanonical.ChatModeCloud
+	runner.ImageMode = visioncanonical.ChatModeCloud
 	runner.ChatKeyFile = keyFile(t, "", false)
 	runner.ImageKeyFile = imageKeyFile(t, "image-key\n", true)
 	if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
@@ -502,7 +505,13 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 					models.chat = &config
 				}
 				runner := figureRunner(&fakeSidecar{plan: plan, canonical: recordedDocling(t)}, store, models)
-				runner.ChatMode = visioncanonical.ChatModeCloud
+				// Only the lane's own mode is cloud: the image lane follows image_model,
+				// the chat lane chat_model.
+				if lane == "image" {
+					runner.ImageMode = visioncanonical.ChatModeCloud
+				} else {
+					runner.ChatMode = visioncanonical.ChatModeCloud
+				}
 				runner.ChatKeyFile = keyFile(t, "k\n", true)
 				runner.ImageKeyFile = imageKeyFile(t, "k\n", true)
 				in := tocInput()
@@ -517,7 +526,7 @@ func TestEndpointRefusedBeforeThePurge(t *testing.T) {
 					t.Fatalf("err = %v, order = %v; want a refusal before any purge", runErr, store.order)
 				}
 				adm, admitter := admissionsFor(t, store, models, in.Doc)
-				adm.ChatMode = visioncanonical.ChatModeCloud
+				adm.ChatMode, adm.ImageMode = runner.ChatMode, runner.ImageMode
 				admitter.verdict = func(visioncanonical.AdmitDocument) visioncanonical.AdmitVerdict {
 					verdict := visioncanonical.AdmitVerdict{Refused: []string{}, FigureDescription: lane == "image", TOC: lane == "chat"}
 					if lane == "chat" {

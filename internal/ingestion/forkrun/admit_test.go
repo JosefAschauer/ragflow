@@ -60,7 +60,7 @@ func admissionsFor(t *testing.T, store AdmissionStore, models Models, docs ...*e
 		SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
 			return doc.KbID, doc.ID + ".pdf", nil
 		},
-		ChatMode: "stub", ChatStubURL: stubURL}, admitter
+		ChatMode: "stub", ImageMode: "stub", ChatStubURL: stubURL}, admitter
 }
 
 // richInput is testInput with every document and dataset record field the plan

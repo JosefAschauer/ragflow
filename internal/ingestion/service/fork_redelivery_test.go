@@ -238,7 +238,8 @@ func newRedeliveryFixture(t *testing.T, sidecar *redeliverySidecar) *redeliveryF
 		Store: forkrun.SQLStore{DB: dao.DB, Objects: objects, SourceAddress: func(_ context.Context, doc *entity.Document) (string, string, error) {
 			return doc.KbID, *doc.Location, nil
 		}},
-		EmbeddingBatchSize: 16, DocBulkSize: 4, ChatMode: "stub", ChatStubURL: "http://chat-stub:8080", LLMCache: redeliveryCache{},
+		EmbeddingBatchSize: 16, DocBulkSize: 4, ChatMode: "stub", ImageMode: "stub", ChatStubURL: "http://chat-stub:8080",
+		LLMCache: redeliveryCache{},
 		// The current vendor's provenance (vision_sidecar/manifest.json).
 		Provenance: visioncanonical.Provenance{ForkCommit: "d0cfeec3800d8eb0a584a7ab3424deb4bb0b8ccb",
 			ManifestSHA256: "2b505a549674094e20db97bb4ec00ffaba81f13536f845b49f5be3ea7946a8a6"}}

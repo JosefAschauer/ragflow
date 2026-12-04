@@ -530,7 +530,8 @@ func slotCheck(config visioncanonical.ChatModelConfig) error {
 	return SlotNames(config)
 }
 
-// ChatEndpoint applies the lab's chat mode to a resolved config. In stub mode the
+// ChatEndpoint applies a lab endpoint mode (fork_sidecar.chat_model, or
+// image_model for the figure slot) to a resolved config. In stub mode the
 // api_base becomes the configured local stub (an http URL; the model name stays
 // the tenant's, so request bodies and cache keys match the real model); in cloud
 // mode the resolved api_base is kept. Either endpoint must pass the sidecar's
@@ -551,7 +552,7 @@ func ChatEndpoint(config visioncanonical.ChatModelConfig, mode, stubURL string) 
 		}
 		config.Mode = visioncanonical.ChatModeCloud
 	default:
-		return config, fmt.Errorf("fork profile: fork_sidecar.chat_model %q is neither stub nor cloud", mode)
+		return config, fmt.Errorf("fork profile: model mode %q is neither stub nor cloud", mode)
 	}
 	return config, nil
 }

@@ -258,7 +258,8 @@ func newReparseFixture(t *testing.T) *reparseFixture {
 	f.svc = testDocumentService(t)
 	f.svc.ingestionTaskSvc.SetTaskPublisher(f.publisher)
 	f.adm = &forkrun.Admissions{Admitter: f.admitter, Store: forkrun.SQLStore{DB: db}, Objects: f.store,
-		SourceAddress: f.svc.GetDocumentStorageAddress, Models: reparseModels{}, ChatMode: "stub", ChatStubURL: "http://stub:1"}
+		SourceAddress: f.svc.GetDocumentStorageAddress, Models: reparseModels{}, ChatMode: "stub", ImageMode: "stub",
+		ChatStubURL: "http://stub:1"}
 	previousLocks, previousPurgers, previousAdmitters, previousBudget := forkrun.RunLocks, forkrun.Purgers, forkrun.Admitters, forkrun.AdmitBudget
 	forkrun.RunLocks = func(docID, _ string) (forkrun.Lock, error) {
 		f.locks.mu.Lock()

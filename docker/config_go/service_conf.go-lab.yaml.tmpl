@@ -75,11 +75,16 @@ fork_sidecar:
   # Chat endpoint of a document with TOC extraction (Gate T). "stub" (the default)
   # sends chat_stub_url, a local http stub; "cloud" keeps the tenant chat model's own
   # base_url and is an explicit operator change. The lab compose mounts no chat key:
-  # the stub needs none. To use a keyed endpoint the operator adds a Docker/compose
-  # secret (or a read-only file bind) at /run/secrets/chat-model-api-key in the app
-  # container; the sidecar reads it only for the chat model, never the embedding/vision
-  # key file. The stub is addressed by its service name on the chat-stub network; the sidecar
-  # admits that exact host:port. The stub is docker/compose.chat-stub.yml (network ragflow-go-lab_chat-stub, which
-  # the ingestor joins in docker/compose.go-app.yml).
+  # the stub needs none. To use a keyed endpoint the operator's cloud override mounts it
+  # read-only at /run/secrets/chat-model-api-key in the ingestor only (every chat key
+  # reader runs there); the sidecar reads it only for the chat model, never the
+  # embedding/vision or image key file. The stub is addressed by its service name on the chat-stub network; the
+  # sidecar admits that exact host:port. The stub is docker/compose.chat-stub.yml (network ragflow-go-lab_chat-stub,
+  # which the ingestor joins in docker/compose.go-app.yml).
   chat_model: stub
+  # Endpoint of figure descriptions only (the tenant's image default; P-PARSERS T3a), with chat_model's values and
+  # the same chat_stub_url; every other chat-shaped slot follows chat_model. "cloud" only inside an approved paid
+  # window (T3A_DESIGN.md 3.2). The image key is a separate ingestor mount
+  # (/run/secrets/image-model-api-key), read only under image_model: cloud.
+  image_model: stub
   chat_stub_url: http://chat-stub:18090/v1

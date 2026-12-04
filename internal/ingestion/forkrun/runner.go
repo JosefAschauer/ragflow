@@ -194,18 +194,22 @@ type Runner struct {
 	// triple every index request carries (index mode sets it for the whole call).
 	QdrantTextSparse worker.QdrantSettings
 	// ChatMode is fork_sidecar.chat_model ("stub" or "cloud") and ChatStubURL
-	// fork_sidecar.chat_stub_url. They decide the chat endpoint and the cache
-	// namespace of a document with TOC; LLMCache is that cache's store.
-	ChatMode, ChatStubURL string
-	LLMCache              LLMCache
+	// fork_sidecar.chat_stub_url. They decide the endpoint of every chat-shaped
+	// slot but the figure description's (the TOC, the LLM extras, the
+	// enrichment lane) and the cache namespace of a document with TOC; LLMCache
+	// is that cache's store. ImageMode is fork_sidecar.image_model, the
+	// endpoint mode of the figure description's image slot alone (its stub
+	// endpoint is ChatStubURL too).
+	ChatMode, ImageMode, ChatStubURL string
+	LLMCache                         LLMCache
 	// ChatKeyFile is the chat model's key secret (default ChatKeyPath). Cloud mode
 	// refuses a document with TOC before any work unless it holds a non-empty key;
 	// stub mode never reads it.
 	ChatKeyFile string
-	// ImageKeyFile is the image model's key secret (default ImageKeyPath). Cloud
-	// mode refuses a document that describes figures before any work unless it
-	// holds a non-empty key; stub mode never reads it. The chat key is not read
-	// for it (the image model may sit at another endpoint).
+	// ImageKeyFile is the image model's key secret (default ImageKeyPath).
+	// `image_model: cloud` refuses a document that describes figures before any
+	// work unless it holds a non-empty key; stub mode never reads it. The chat
+	// key is not read for it (the image model may sit at another endpoint).
 	ImageKeyFile string
 	// Enricher runs a document's artifact enrichment (enrich.go), Enrichment
 	// holds the enrichment rows and the document state its gateway reads, and
@@ -374,7 +378,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig); err != nil {
 			return nil, err
 		}
-		if models, err = admitModels(ctx, r.Models, r.ChatMode, r.ChatStubURL, scope.TenantID, kb,
+		if models, err = admitModels(ctx, r.Models, r.endpointModes(), scope.TenantID, kb,
 			tenantImageDefault(in.Defaults), modelNeeds{vision: plan.Vision, settings: plan.VisionSettings, toc: plan.TOC,
 				figures: plan.FigureDescription, extras: plan.LLMExtras, chatLLMID: plan.ChatLLMID}); err != nil {
 			return nil, err
@@ -635,8 +639,8 @@ type visionRun struct {
 // vision gateway's range cap for a document with page units; a document
 // without them has the fork's one sentinel range, bounded by its chunk count)
 // and this process's environment (the LLM cache and, in cloud mode, the chat
-// key file, which the API never mounts). They run before anything is purged
-// or written.
+// key file, which only the ingestor mounts). They run before anything is
+// purged or written.
 func (r *Runner) runOnlyChecks(plan *visioncanonical.PlanResult, docType string) error {
 	if plan.Vision && pageUnits(docType) {
 		for _, rng := range plan.Ranges {
@@ -684,6 +688,16 @@ type imageDefault struct {
 // tenantImageDefault is the tenant row's image default.
 func tenantImageDefault(defaults *entity.UserTenant) imageDefault {
 	return imageDefault{tenantModelID: defaults.TenantImg2TxtID, name: defaults.Img2TxtID}
+}
+
+// endpointModes are the lab's endpoint modes admitModels applies:
+// fork_sidecar.chat_model for the chat slots (TOC, extras),
+// fork_sidecar.image_model for figure description, and the stub endpoint both
+// use in stub mode.
+type endpointModes struct{ chat, image, stubURL string }
+
+func (r *Runner) endpointModes() endpointModes {
+	return endpointModes{chat: r.ChatMode, image: r.ImageMode, stubURL: r.ChatStubURL}
 }
 
 // admittedModels are the resolved model configs a run uses. image is the
@@ -747,14 +761,14 @@ func figureReport(m admittedModels) string {
 // admission worker's verdict, AdmitDocuments): the vision model of the vision
 // settings, the chat model of the document's effective id (the verdict's
 // chat_llm_id: parser_config.llm_id, else the tenant's llm_id) with the lab's
-// chat endpoint for a TOC and, resolved again, for the LLM chunk extras (the
-// fork's TOC step and extras read the same overwritten task llm_id,
-// task_handler.py:995-996, P-PARSERS T2 U9), the tenant's image default with it
-// for figure
-// description, and the dataset's embedding model. A failure is the document's:
+// endpoint in modes.chat for a TOC and, resolved again, for the LLM chunk
+// extras (the fork's TOC step and extras read the same overwritten task llm_id,
+// task_handler.py:995-996, P-PARSERS T2 U9), the tenant's image default with
+// the lab's endpoint in modes.image for figure description, and the dataset's
+// embedding model. A failure is the document's:
 // nothing is purged or written before it. An image default the fork raises on
 // is no failure: the document parses without descriptions, as in the fork.
-func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tenantID string, kb *entity.Knowledgebase,
+func admitModels(ctx context.Context, models Models, modes endpointModes, tenantID string, kb *entity.Knowledgebase,
 	image imageDefault, needs modelNeeds) (admittedModels, error) {
 	var out admittedModels
 	if needs.vision {
@@ -779,7 +793,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
 			return out, fmt.Errorf("fork profile: chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
 		}
-		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+		if model, err = ChatEndpoint(model, modes.chat, modes.stubURL); err != nil {
 			return out, err
 		}
 		if err := slotCheck(model); err != nil {
@@ -797,7 +811,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		if model.Ref != needs.chatLLMID || model.ModelType != visioncanonical.ChatModelType {
 			return out, fmt.Errorf("fork profile: extras chat model resolved to %q (%s), not %q", model.Ref, model.ModelType, needs.chatLLMID)
 		}
-		if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+		if model, err = ChatEndpoint(model, modes.chat, modes.stubURL); err != nil {
 			return out, err
 		}
 		if err := slotCheck(model); err != nil {
@@ -820,7 +834,7 @@ func admitModels(ctx context.Context, models Models, chatMode, chatStubURL, tena
 		case model.Ref != image.name || model.ModelType != visioncanonical.ImageModelType:
 			return out, fmt.Errorf("fork profile: image model resolved to %q (%s), not %q", model.Ref, model.ModelType, image.name)
 		default:
-			if model, err = ChatEndpoint(model, chatMode, chatStubURL); err != nil {
+			if model, err = ChatEndpoint(model, modes.image, modes.stubURL); err != nil {
 				return out, err
 			}
 			if err := slotCheck(model); err != nil {
@@ -845,7 +859,7 @@ func (r *Runner) requireChatKey() error {
 	return RequireChatKey(r.ChatKeyFile)
 }
 
-// RequireImageKey is the cloud-mode key check of the image model's secret at
+// RequireImageKey is the image_model: cloud key check of the image model's secret at
 // path ("" means ImageKeyPath): readable and not blank. The key is never read
 // into an error text.
 func RequireImageKey(path string) error {
@@ -854,10 +868,10 @@ func RequireImageKey(path string) error {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the image key file %s is not readable (%s)", path, errors.Unwrap(err))
+		return fmt.Errorf("fork profile: fork_sidecar.image_model is cloud but the image key file %s is not readable (%s)", path, errors.Unwrap(err))
 	}
 	if strings.TrimSpace(string(data)) == "" {
-		return fmt.Errorf("fork profile: fork_sidecar.chat_model is cloud but the image key file %s is empty", path)
+		return fmt.Errorf("fork profile: fork_sidecar.image_model is cloud but the image key file %s is empty", path)
 	}
 	return nil
 }

@@ -346,6 +346,21 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 			t.Fatalf("cloud without a key: err %v, calls %d; want a refusal before any call", err, len(missing.requests))
 		}
 	})
+	// T3a P13: the lane follows chat_model, never image_model.
+	t.Run("lane on, image_model cloud", func(t *testing.T) {
+		sidecar := &enrichSidecar{call: doneCall("7.vlm1.0123456789")}
+		r, _ := enrichRunner(t, sidecar, store)
+		r.ImageMode, r.ImageKeyFile = "cloud", filepath.Join(t.TempDir(), "absent")
+		if _, err := runEnrich(r, enrichInput(EnrichmentVerdict{Generation: "log-1", ExpectedVersion: "7.vlm1.0123456789",
+			VLMModel: "62812a38b00c11f1b27127838a5dd4f4"})); err != nil {
+			t.Fatal(err)
+		}
+		req := sidecar.requests[0]
+		if req.VLMModelConfig == nil || req.VLMModelConfig.Mode != visioncanonical.ChatModeStub ||
+			req.VLMModelConfig.APIBase != "http://chat-stub:8080" || sidecar.attempts[0].VLM.Mode != "stub" {
+			t.Fatalf("lane slot %+v, gateway VLM %+v; want stub", req.VLMModelConfig, sidecar.attempts[0].VLM)
+		}
+	})
 	// r1 F1: a lane model the rows refuse still runs the enrichment, with the lane
 	// marked unresolvable (no slot, cap 0, no gateway VLM): the fork's own code
 	// writes the deterministic groups and fails the lane only with candidates.
