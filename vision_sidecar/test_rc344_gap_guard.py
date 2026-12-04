@@ -10,8 +10,12 @@ fresh process (LAB_RUNTIME tier, as `test_rc329_boundary_space`).
   (`internal/deepdoc/parser/pdf/layout/chars_boxes_test.go`), same names and values;
 - FORK_CELLS: the fork pin's multi-character glyph texts (`test_rc344_geometric_word_space.py`);
 - DECISION_CELLS: D1 = (a), the gap rule is stricter than the encoded-space rule (invariant 286): fullwidth ID
-  punctuation guards on either side, the fullwidth comma U+FF0C (Line_Break CL) stays a boundary;
-- LAB_CELLS: a CJ rune outside `_CJK_PATTERN` (U+FF67), on each side.
+  punctuation guards on either side, the fullwidth comma U+FF0C (Line_Break CL) stays a boundary on either side;
+- LAB_CELLS: a CJ rune outside `_CJK_PATTERN` (U+FF67), on each side;
+- SUPPRESS_CELLS: a dropped encoded space skips the gap test across it (invariant 286, RC-285). Since RC-344 a guarded
+  glyph left of the space already blocks the gap test, so this cell puts the wide comma there: `_keeps_text_layer_space`
+  skips it and judges the Thai base (drop), while the comma/Latin gap is outside the guard, so only the suppression
+  keeps the space out.
 
 The whitespace cell differs from the fork's in path, not in value: `_chars_text` keeps the encoded `" "` glyph
 (`_keeps_text_layer_space`) and the gap test is then skipped because the text already ends in a space.
@@ -73,6 +77,7 @@ DECISION_CELLS = [
     ("fullwidth hyphen-minus then latin", "－", "A", "－A"),
     ("latin then fullwidth solidus", "A", "／", "A／"),
     ("fullwidth comma then latin (CL, outside the class)", "，", "A", "， A"),
+    ("latin then fullwidth comma (CL, outside the class)", "A", "，", "A ，"),
 ]
 
 LAB_CELLS = [
@@ -85,6 +90,11 @@ SANITY_CELLS = [
     ("latin at the cell gap", ["a", "b"], 2.0, "a b"),
     ("latin under the threshold", ["a", "b"], 1.0, "ab"),
     ("whitespace glyph gets no second space", ["a", " ", "b"], 2.0, "a b"),
+]
+
+SUPPRESS_CELLS = [
+    # the comma/A gap is 9 pt (the space glyph's 5 pt advance and two 2 pt gaps), far over the 1.25 pt threshold
+    ("dropped space after thai and a wide comma is not restored by geometry", ["ก", "，", " ", "A"], 2.0, "ก，A"),
 ]
 
 SCRIPT = r'''
@@ -119,7 +129,7 @@ print("RESULT" + json.dumps({name: P._chars_text(line(glyphs, gap)) for name, gl
 
 def _cases():
     pairs = [(n, [left, right], 2.0) for n, left, right, _ in GO_CELLS + FORK_CELLS + DECISION_CELLS + LAB_CELLS]
-    return pairs + [(n, glyphs, gap) for n, glyphs, gap, _ in SANITY_CELLS]
+    return pairs + [(n, glyphs, gap) for n, glyphs, gap, _ in SANITY_CELLS + SUPPRESS_CELLS]
 
 
 @unittest.skipUnless(LAB_RUNTIME, "needs the lab runtime's Python, regex and the vendored fork")
@@ -140,9 +150,9 @@ class GapGuardTests(unittest.TestCase):
                 self.assertEqual(self.got[name], want)
 
     def test_cell_names_are_unique(self):
-        names = [c[0] for c in GO_CELLS + FORK_CELLS + DECISION_CELLS + LAB_CELLS + SANITY_CELLS]
+        names = [c[0] for c in GO_CELLS + FORK_CELLS + DECISION_CELLS + LAB_CELLS + SANITY_CELLS + SUPPRESS_CELLS]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual((len(GO_CELLS), len(DECISION_CELLS)), (23, 7))
+        self.assertEqual((len(GO_CELLS), len(DECISION_CELLS)), (23, 8))
 
     def test_sanity_cells(self):
         self.check(SANITY_CELLS)
@@ -158,6 +168,9 @@ class GapGuardTests(unittest.TestCase):
 
     def test_lab_cells(self):
         self.check(LAB_CELLS)
+
+    def test_suppress_cells(self):
+        self.check(SUPPRESS_CELLS)
 
 
 if __name__ == "__main__":
