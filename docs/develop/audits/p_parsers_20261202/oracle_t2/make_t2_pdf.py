@@ -4,7 +4,9 @@
 DeepDOC must read each page as one text box: the fork's vertical merge never joins an English line ending in
 ".", "!" or "?" to the next one (vendor/deepdoc/parser/pdf_parser.py:1229-1232), so a block with sentence ends
 split into several boxes in the probes of 2026-12-03 (a short first line holding the marker, a detached ".").
-Each block is therefore one comma-joined run without sentence-ending punctuation, the marker mid-run.
+A comma-joined run still lost a lone "," at the right margin as its own box (probe 4). Each block is therefore
+one run with no punctuation at all, clauses joined by "and", the marker mid-run (probe 5, 2026-12-04: one chunk
+with one marker on every page, both forms; T2_PINS.md, U8).
 
 Two forms, F-FIX decides which one the runs use (design 10.3):
 - `long` (default): each block (about 90 tokens) is longer than the run's chunk_token_num (32, recorded in the
@@ -35,14 +37,14 @@ DELIMITER = "@@T2@@"
 
 
 def block(page):
-    """One page's text: one comma-joined run about the page's own topic, the marker after the first clause."""
+    """One page's text: one run without punctuation about the page's own topic, the marker after the first clause."""
     topic = TOPICS[page - 1]
     clauses = ["page %d describes the %s of the region in plain words for the reader" % (page, topic),
                "MARKER-P%d-%s marks it" % (page, "A" if page <= 12 else "B")]
     for i in range(1, OBSERVATIONS + 1):
         clauses.append("observation %d on the %s of page %d counts season %d with the same team and notes item %d of "
                        "the %s survey" % (i, topic, page, i, i * page, topic))
-    return ", ".join(clauses)
+    return " and ".join(clauses)
 
 
 def wrap(pdf, text, x, y, width, size=10, leading=13):

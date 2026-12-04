@@ -312,7 +312,7 @@ occur in `keyword_prompt.md`, `question_prompt.md`, `meta_data.md`. The run proc
 (`oracle_t1/scripts/labcase.sh`, `oraclecase.sh`, `cmp.sh`) with `cases.py`'s config and spec, `oracle_fitness.py fix`
 on each side (the lab with `--self-check <fork export>`) and `oracle_fitness.py o3a` before every compare.
 
-**Fixture: FAILED unit (rule 5 reached, no run may start).** `oracle_t2/make_t2_pdf.py`, probed in a throwaway lab
+**Fixture: FAILED unit after probe 4 (rule 5 reached, no run could start); FIT after probe 5, below.** `oracle_t2/make_t2_pdf.py`, probed in a throwaway lab
 container through `canonical.py` (DeepDOC, the fork's own parse; no stack touched):
 
 | Probe | Form, budget | Result |
@@ -321,10 +321,14 @@ container through `canonical.py` (DeepDOC, the fork's own parse; no stack touche
 | 2 | delimiter `` `@@T2@@` ``, 8 clauses | the same splits (custom mode never joins DeepDOC boxes) |
 | 3 | long, 3 clauses, 32 | every page split: the first line (ending in the marker's `.`) its own box, or a detached `.` |
 | 4 | one comma-joined run without sentence ends (source-backed: `pdf_parser.py:1229-1232` never joins an English line ending in `.!?`), 32 | long: 14 of 16 pages one chunk with one marker; pages 9 and 10 add a lone `,` chunk (x 541-557, the line's right margin). Delimiter: one marker chunk per page plus two `,`-sized chunks with no page |
+| 5 (2026-12-04) | no punctuation at all, clauses joined by `and`, 3 observations, 32; long `"\n"` and delimiter `` `@@T2@@` `` | both forms, both windows: window (0, 12] 12 chunks, window (12, 14] 2 chunks; every chunk on its own page with exactly its page's marker; no other chunk |
 
-Hypothesis for the next attempt (not run): a lone punctuation glyph at the right margin is detached as its own box;
-a block with no punctuation at all (clauses joined by words) leaves nothing to detach. One probe of both forms
-decides; F-FIX then runs on the fork side of a dry parse.
+Hypothesis of probe 5 confirmed: a lone punctuation glyph at the right margin was detached as its own box, and a
+block with no punctuation leaves nothing to detach. **Fixture: FIT in substance** (the probe output meets every
+F-FIX rule). The runs use the `long` form, design 10.3's primary input (the delimiter form was the fallback for
+unstable long pages). The formal F-FIX (`oracle_fitness.py fix`, with the lab's `--self-check`) still runs on each
+side's export of every case before its compare. Probe: `canonical.py` in a throwaway lab container (network none,
+main checkout's sidecar read-only), the generator committed with this row.
 
 ## Verification at the final state
 
