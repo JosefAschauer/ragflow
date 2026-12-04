@@ -53,7 +53,7 @@ T2 sol r1), RC-397, RC-398 (both C, 2026-12-03, P-PARSERS T2 review r2), RC-399 
 prod session from the RC-394 enumeration), RC-405 (C, 2026-12-03, relayed by the prod session from the RC-389 sol
 r2), RC-406 (C) and RC-407 (D) (2026-12-03, relayed by the prod session from the RC-389 unit), RC-408 (C, 2026-12-03,
 relayed by the prod session from the RC-344 enumeration), RC-409 (C, 2026-12-04, relayed by the prod session from the
-RC-408 enumeration). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
+RC-408 enumeration), RC-410 (C, 2026-12-04, P-PARSERS T2 oracle O3). RC-344 moved C → B on 2026-12-03 (P-PARSERS; the
 tally below includes that move). RC-103
 moved A → D on 2026-12-01 (see the entry); the tally below includes that move. RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes these moves.
@@ -63,7 +63,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 | DONE in the lab | 169 |
 | A | 0 |
 | B | 9 |
-| C | 123 |
+| C | 124 |
 | D | 88 |
 | UNSETTLED | 2 |
 | parent, class follows its children | 2 |
@@ -6492,6 +6492,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: class C pending a reach check by call path (canonical mode admits naive or general PDFs,
     `canonical.py:181-182`; whether the flow path or laws is reached is not checked). Lab Go `mergeTwoBoxes` rejects
     figure pairs (prod's parity note under RC-408); tables not checked.
+- **RC-410 (fork + lab vendored, pre-existing, Low, candidate: a task's `docs` list follows the completion order of
+  concurrent uploads, so the order of LLM-extracted multi-value metadata changes from run to run; found 2026-12-04 by
+  the P-PARSERS T2 oracle O3):**
+  - Where: `build_chunks` appends each chunk to `docs` inside its own `upload_to_minio` task
+    (`rag/svr/task_executor.py:2000` in the fork; lab vendored `:2038`, gathered at `:2044-2048`), so `docs` is in
+    completion order, not chunk order. The metadata merge walks `docs` in that order (`for doc in docs`, vendored
+    `:2190-2203`) and `dedupe_list` keeps first-seen order (`common/metadata_utils.py:343-352`), so a list key's
+    stored values come out in an order that varies.
+  - Evidence: two fork oracle runs on identical O3 inputs (same seed, stub digest `532fe07f…` both) stored `tags` in
+    different orders within range A (`tag-p9, tag-p7, …` vs `tag-p6, tag-p3, …`); the lab's order differs again. The
+    multiset and the order of the ranges are the same in all three (`audits/p_parsers_20261202/oracle_t2/`).
+  - Other consumers of the `docs` order were not enumerated.
+  - Production status: open, candidate (fork-vs-fork control in the lab oracle; not reproduced on prod).
+  - Lab: class C (the lab runs the vendored code, so it inherits the order; the Go replay keeps the recorded order).
 - **RC-395 (lab Go, pre-existing, Low, candidate: Go metadata dedupe collapses dicts that Python keeps apart; found
   2026-12-03 by the P-PARSERS T2 sol r1, F3):**
   - Where: `SplitCombinedMetadataValues` (`internal/common/metadata_utils.go:571`, dedupe at `:608` through
