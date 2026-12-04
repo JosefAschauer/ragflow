@@ -232,7 +232,7 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
 - **Q-A. Copy production's OpenRouter key into the lab image-key secret** (as U3-D copied keys: a read-only
   production SELECT into a mode-600 file, never printed). Recommended: yes.
   - **Dropped (2026-12-04, handover (i) precheck).** The lab already holds this key: the SHA-256 of
-    `/home/jo/rf/config_go/secrets/chat-model-api-key` (raw and CR/LF-stripped) equals `SHA2(api_key,256)` of both
+    `/home/jo/rf/config_go/secrets/chat-model-api-key` (raw or CR/LF-stripped) equals `SHA2(api_key,256)` of both
     image rows `2c387eae` and `d04c6b8c` (`t3_probe/qa_probe.py`, output `t3_probe/output.txt`; hashes passed on
     stdin, only booleans returned). T3a's image-key file is a copy of that lab file, so no new production read is
     needed. Paid use stays gated by Q-B and Q-E.
