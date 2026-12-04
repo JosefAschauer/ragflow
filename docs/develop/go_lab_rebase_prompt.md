@@ -4322,8 +4322,9 @@ Record `audits/rc292_player_readiness_20261129/` (design v3, sol r1/r2, code rev
   `_UNSPACED_SCRIPT_CHAR` on either glyph, the fork's a05090c0f shape; lab change RC-344 on `pdf_parser.py`). The
   wrapped-line separator follows fork invariant 297 on all three writers (RC-408): Go `mergeTwoBoxes` writes
   `wrapSeparator` (`text_layer_space.go`, the twin of the vendored `_wrap_separator`: no space when the
-  invariant-286 left side or the first character of the lower text is Line_Break ID/SA/CJ; Hangul keeps the space
-  until RC-351, a fork divergence from upstream's `" "`), the vendored `_wrap_separator` and `_naive_vertical_merge`
+  invariant-286 left side or the first character of the lower text is Line_Break ID/SA/CJ; Hangul syllables and
+  conjoining jamo keep the space until RC-351, compatibility jamo do not; the texts are trimmed with the
+  `str.isspace` set, as the fork's `str.strip`; a fork divergence from upstream's `" "`), the vendored `_wrap_separator` and `_naive_vertical_merge`
   join equal fork e167b23bc's hunks byte-for-byte, and the vendored `_chars_text` joins its lines with
   `_wrap_separator` on the text joined so far (no `_CJK_PATTERN` line join). Not covered: line breaks inside one
   Go detect box, which `LineToTextBox` reads as one glyph run under the gap rule (RC-411). An upstream change of

@@ -695,12 +695,15 @@ func shouldMergeBoxes(prev, curr *pdf.TextBox, mh, mw float64, isEnglish bool) b
 
 // mergeTwoBoxes merges two vertically adjacent text boxes of one layout block.
 // The wrap between their texts gets wrapSeparator (fork invariant 297): no
-// space where either side is of a script written without word spaces.
+// space where either side is of a script written without word spaces. The
+// texts and the result are trimmed with the Python str.isspace set
+// (IsTextLayerSpace), as the fork's str.strip: U+001C..U+001F count as
+// whitespace there, and a leftover one would decide the separator.
 func mergeTwoBoxes(prev, curr pdf.TextBox) pdf.TextBox {
-	prevText := strings.TrimSpace(prev.Text)
-	currText := strings.TrimSpace(curr.Text)
+	prevText := strings.TrimFunc(prev.Text, IsTextLayerSpace)
+	currText := strings.TrimFunc(curr.Text, IsTextLayerSpace)
 
-	prev.Text = strings.TrimSpace(prevText + wrapSeparator(prevText, currText) + currText)
+	prev.Text = strings.TrimFunc(prevText+wrapSeparator(prevText, currText)+currText, IsTextLayerSpace)
 	prev.Bottom = math.Max(prev.Bottom, curr.Bottom)
 	prev.X0 = math.Min(prev.X0, curr.X0)
 	prev.X1 = math.Max(prev.X1, curr.X1)

@@ -872,6 +872,9 @@ func TestMergeTwoBoxesWrapSeparator(t *testing.T) {
 		{"G-6 stripped operands, latin", "lazy ", "  dog", "lazy dog"},
 		{"G-6 stripped operands, han right", "text", " 然后", "text然后"},
 		{"G-8 empty lower text", "x", "", "x"},
+		// The fork's str.strip trims U+001C..U+001F (str.isspace); strings.TrimSpace does not.
+		{"isspace trim, U+001F after latin", "lazy\x1f", "dog", "lazy dog"},
+		{"isspace trim, U+001C before han", "A", "\x1c中", "A中"},
 		{"fork cell 20 boundary rune only (argument order)", "中aa", "bb", "中aa bb"},
 	} {
 		t.Run(c.id, func(t *testing.T) {

@@ -172,6 +172,8 @@ task is RUNNING before changing its files in place. One process per module,
 because a module that ends its process (a generator's `SystemExit` inside a
 regeneration test) would otherwise silently skip every later module; count the
 modules run against the modules listed (each prints its own `Ran N`).
+`/sidecar` comes from the ingestor's `--volumes-from`, i.e. the main checkout, so a run
+from a worktree must add `-v "$PWD/vision_sidecar:/sidecar:ro"`.
 
 ```sh
 for m in $(cd vision_sidecar && ls test_*.py | sed 's/\.py$//'); do

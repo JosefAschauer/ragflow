@@ -3,7 +3,7 @@
 Design: docs/develop/audits/p_parsers_20261202/rc408_lab/DESIGN.md (cells G-*/S-*). The vendored
 `RAGFlowPdfParser._wrap_separator` (fork e167b23bc, byte-for-byte) writes no space when the last base character of the
 upper text (invariant 286, `_keeps_text_layer_space`) or the first character of the lower text is of Line_Break ID /
-SA / CJ; Hangul keeps its wrap space until RC-351. Its two vendored writers, and the Go twin `wrapSeparator` in
+SA / CJ; Hangul syllables and conjoining jamo keep the space until RC-351, compatibility jamo do not. Its two vendored writers, and the Go twin `wrapSeparator` in
 `mergeTwoBoxes`, share one rule:
 
 - the shared cells `internal/deepdoc/parser/pdf/layout/testdata/rc408_wrap_cells.json` (the fork pin's 40 cells and
