@@ -302,7 +302,7 @@ verdict in the tests gained `ChatLLMID` (a real plan always carries it). The enr
 | F-O3a bite | an export made with the old filter (before `c3a3214e6`: the doc-meta collection left out of the lab export) fails | the same mutant | yes | `test_o3a_and_its_bite` |
 | F-O3a | two points in the collection fail | membership instead of exact list | yes | `FO3a-no-count` |
 | F-O3a | the collection passed to `--ignore-collections` fails | ignore check removed | yes | `FO3a-ignore-ok` |
-| O2 seed | `oracle_run.seed` creates a `chat2` model row under the chat block's provider and instance; a `chat2` without `chat` exits | — | not built | no host test: `seed` needs the oracle's MySQL (it runs only inside `oracle.sh`); exercised by the first O2 run |
+| O2 seed | `oracle_run.seed` creates a `chat2` model row under the chat block's provider and instance; a `chat2` without `chat` exits | — | not built | no host test: `seed` needs the oracle's MySQL (it runs only inside `oracle.sh`); exercised by O2 on 2026-12-04 (`oracle_t2/runs/o2/`) |
 
 Runs O1 to O4b: `oracle_t2/cases.py <case> [--form long|delimiter] [--chat2-llm-id ...]` prints each run's parser
 config (both sides), stub script (one keyword, question and, for O3/O4b, metadata reply per page, matched by the
@@ -329,6 +329,14 @@ F-FIX rule). The runs use the `long` form, design 10.3's primary input (the deli
 unstable long pages). The formal F-FIX (`oracle_fitness.py fix`, with the lab's `--self-check`) still runs on each
 side's export of every case before its compare. Probe: `canonical.py` in a throwaway lab container (network none,
 main checkout's sidecar read-only), the generator committed with this row.
+
+**U8 run (2026-12-04): done, record `oracle_t2/README.md`.** O1, O2 and O4 EQUAL; O3 and O4b EQUAL except the order
+of a doc-meta list, which two fork runs on identical inputs do not reproduce either (control `oracle_t2/runs/o3r/`;
+register RC-410). Formal F-FIX passed on every export of both sides, F-O3a on O3 and O4b. Four script bites bite;
+the O2 and O4b code-edit bites were not run. O4b departs from design 10.4: the fork's schema enforcement refuses the
+`**ERROR**` answer, so neither side stores an `error` key. Pin gaps closed by the runs: the O2 seed's `chat2` branch
+(exercised by O2: the oracle's request bodies name `t2-chat2`, equal digest), and `cases.py`'s phrase matching
+against the real prompts (every reply hit, 0 misses, on every run).
 
 ## Verification at the final state
 

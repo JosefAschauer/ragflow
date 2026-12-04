@@ -13,8 +13,7 @@ Replies are matched by content, never by arrival order: each reply's `contains` 
 page, F-FIX) therefore gets its own keyword, question and metadata reply; the metadata replies differ per chunk and
 per range (pages 1-12 range A, 13-14 range B).
 
-The fixture (make_t2_pdf.py) is NOT fit yet: see T2_PINS.md, U8, "fixture". No run may start before F-FIX passes on
-the fork side of a dry parse.
+The fixture (make_t2_pdf.py, long form) is fit (T2_PINS.md, U8, probe 5); the runs and their verdicts: README.md.
 """
 import argparse
 import json

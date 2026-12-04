@@ -1,0 +1,118 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": false,
+  "only_a": [],
+  "only_b": [
+   "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d"
+  ]
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 15,
+  "b": 15,
+  "bytes_differ": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": false,
+ "sparse": "exact",
+ "text_points": {
+  "ok": false,
+  "only_a": [],
+  "only_b": [],
+  "payload_mismatch": [
+   [
+    "83922c4b-660c-5916-b1b2-f17a30d295eb",
+    [
+     [
+      "important_kwd",
+      [
+       "kw-p3-alpha",
+       "kw-p3-beta",
+       "kw-p3-gamma"
+      ],
+      [
+       "kw-p2-alpha",
+       "kw-p2-beta",
+       "kw-p2-gamma"
+      ]
+     ],
+     [
+      "important_tks",
+      "kw p3 alpha kw p3 beta kw p3 gamma",
+      "kw p2 alpha kw p2 beta kw p2 gamma"
+     ]
+    ]
+   ],
+   [
+    "d6de842d-ae30-50d9-b418-3602179169c5",
+    [
+     [
+      "important_kwd",
+      [
+       "kw-p2-alpha",
+       "kw-p2-beta",
+       "kw-p2-gamma"
+      ],
+      [
+       "kw-p3-alpha",
+       "kw-p3-beta",
+       "kw-p3-gamma"
+      ]
+     ],
+     [
+      "important_tks",
+      "kw p2 alpha kw p2 beta kw p2 gamma",
+      "kw p3 alpha kw p3 beta kw p3 gamma"
+     ]
+    ]
+   ]
+  ],
+  "payload_mismatch_count": 2,
+  "points_a": 14,
+  "points_b": 14,
+  "vectors": {
+   "checked": 42,
+   "kinds": {
+    "dense": 14,
+    "sparse": 28
+   },
+   "mismatch": [
+    [
+     "83922c4b-660c-5916-b1b2-f17a30d295eb",
+     "text_lexical",
+     "sparse",
+     "indices or values differ"
+    ],
+    [
+     "d6de842d-ae30-50d9-b418-3602179169c5",
+     "text_lexical",
+     "sparse",
+     "indices or values differ"
+    ]
+   ]
+  }
+ },
+ "vision_points": {
+  "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d": {
+   "ok": true,
+   "only_a": [],
+   "only_b": [],
+   "payload_mismatch": [],
+   "payload_mismatch_count": 0,
+   "points_a": 0,
+   "points_b": 0,
+   "vectors": {
+    "checked": 0,
+    "kinds": {},
+    "mismatch": []
+   }
+  }
+ }
+}

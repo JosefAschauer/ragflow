@@ -1,0 +1,369 @@
+{
+ "chat_base_url": "http://chat-stub:18090/v1",
+ "chat_stub": {
+  "run": "t2-o1k-oracle",
+  "spec": {
+   "default": null,
+   "mode": "script",
+   "replies": [
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P1-A"
+     ],
+     "text": "kw-p1-alpha, kw-p1-beta, kw-p1-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P1-A"
+     ],
+     "text": "What does page 1 count?\nWho counted page 1?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P2-A"
+     ],
+     "text": "kw-p2-alpha, kw-p2-beta, kw-p2-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P2-A"
+     ],
+     "text": "What does page 2 count?\nWho counted page 2?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P3-A"
+     ],
+     "text": "kw-p3-alpha, kw-p3-beta, kw-p3-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P3-A"
+     ],
+     "text": "What does page 3 count?\nWho counted page 3?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P4-A"
+     ],
+     "text": "kw-p4-alpha, kw-p4-beta, kw-p4-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P4-A"
+     ],
+     "text": "What does page 4 count?\nWho counted page 4?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P5-A"
+     ],
+     "text": "kw-p5-alpha, kw-p5-beta, kw-p5-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P5-A"
+     ],
+     "text": "What does page 5 count?\nWho counted page 5?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P6-A"
+     ],
+     "text": "kw-p6-alpha, kw-p6-beta, kw-p6-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P6-A"
+     ],
+     "text": "What does page 6 count?\nWho counted page 6?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P7-A"
+     ],
+     "text": "kw-p7-alpha, kw-p7-beta, kw-p7-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P7-A"
+     ],
+     "text": "What does page 7 count?\nWho counted page 7?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P8-A"
+     ],
+     "text": "kw-p8-alpha, kw-p8-beta, kw-p8-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P8-A"
+     ],
+     "text": "What does page 8 count?\nWho counted page 8?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P9-A"
+     ],
+     "text": "kw-p9-alpha, kw-p9-beta, kw-p9-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P9-A"
+     ],
+     "text": "What does page 9 count?\nWho counted page 9?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P10-A"
+     ],
+     "text": "kw-p10-alpha, kw-p10-beta, kw-p10-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P10-A"
+     ],
+     "text": "What does page 10 count?\nWho counted page 10?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P11-A"
+     ],
+     "text": "kw-p11-alpha, kw-p11-beta, kw-p11-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P11-A"
+     ],
+     "text": "What does page 11 count?\nWho counted page 11?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P12-A"
+     ],
+     "text": "kw-p12-alpha, kw-p12-beta, kw-p12-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P12-A"
+     ],
+     "text": "What does page 12 count?\nWho counted page 12?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P13-B"
+     ],
+     "text": "kw-p13-alpha, kw-p13-beta, kw-p13-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P13-B"
+     ],
+     "text": "What does page 13 count?\nWho counted page 13?"
+    },
+    {
+     "contains": [
+      "important keywords/phrases",
+      "MARKER-P14-B"
+     ],
+     "text": "kw-p14-alpha, kw-p14-beta, kw-p14-gamma"
+    },
+    {
+     "contains": [
+      "propose the top",
+      "MARKER-P14-B"
+     ],
+     "text": "What does page 14 count?\nWho counted page 14?"
+    }
+   ]
+  },
+  "url": "http://chat-stub:18090"
+ },
+ "doc_id": "cb41aa169cfa4a3c94650aa8057da47f",
+ "doc_name": "t2.pdf",
+ "doc_parser_config": {
+  "auto_keywords": 3,
+  "auto_questions": 2,
+  "children_delimiter": "",
+  "chunk_token_num": 32,
+  "delimiter": "\n",
+  "enable_vision_rag": false,
+  "graphrag": {
+   "batch_chunk_token_size": 4096,
+   "build_subgraph_min_timeout_seconds": 600,
+   "build_subgraph_timeout_per_chunk_seconds": 300,
+   "community_timeout_seconds": 1800,
+   "entity_types": [
+    "organization",
+    "person",
+    "geo",
+    "event",
+    "category"
+   ],
+   "lock_acquire_timeout_seconds": 600,
+   "merge_timeout_seconds": 180,
+   "method": "light",
+   "resolution_timeout_seconds": 1800,
+   "retry_attempts": 2,
+   "retry_backoff_max_seconds": 60.0,
+   "retry_backoff_seconds": 2.0,
+   "use_graphrag": true
+  },
+  "html4excel": false,
+  "image_context_size": 0,
+  "layout_recognize": "DeepDOC",
+  "llm_id": "t2-chat@chat-o@OpenRouter",
+  "parent_child": {
+   "children_delimiter": "\n",
+   "use_parent_child": false
+  },
+  "raptor": {
+   "clustering_ratio": 0.5,
+   "clustering_threshold": 0.1,
+   "max_cluster": 64,
+   "max_token": 256,
+   "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+   "random_seed": 0,
+   "use_raptor": true
+  },
+  "table_context_size": 0,
+  "tenant_vision_retrieval_id": null,
+  "topn_tags": 3,
+  "vision_answer_expansion": false,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_page_dpi": 144,
+  "vision_retrieval_id": null,
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_topk": 20
+ },
+ "f2d_id": "ffffffffffffffffffffffffffff0003",
+ "file_id": "ffffffffffffffffffffffffffff0002",
+ "generation": "8d4fb5752ef9401e859573010b972dab",
+ "ingestion_task_id": "3bf04db280d24cccba7b673514027007",
+ "instance_name": "jina-runtime",
+ "kb_embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+ "kb_folder_id": "ffffffffffffffffffffffffffff0004",
+ "kb_id": "7a9403a1776b48eda541d7763031bfde",
+ "kb_name": "oracle",
+ "kb_parser_config": {
+  "auto_keywords": 3,
+  "auto_questions": 2,
+  "children_delimiter": "",
+  "chunk_token_num": 32,
+  "delimiter": "\n",
+  "enable_vision_rag": false,
+  "graphrag": {
+   "batch_chunk_token_size": 4096,
+   "build_subgraph_min_timeout_seconds": 600,
+   "build_subgraph_timeout_per_chunk_seconds": 300,
+   "community_timeout_seconds": 1800,
+   "entity_types": [
+    "organization",
+    "person",
+    "geo",
+    "event",
+    "category"
+   ],
+   "lock_acquire_timeout_seconds": 600,
+   "merge_timeout_seconds": 180,
+   "method": "light",
+   "resolution_timeout_seconds": 1800,
+   "retry_attempts": 2,
+   "retry_backoff_max_seconds": 60.0,
+   "retry_backoff_seconds": 2.0,
+   "use_graphrag": true
+  },
+  "html4excel": false,
+  "image_context_size": 0,
+  "layout_recognize": "DeepDOC",
+  "llm_id": "t2-chat@chat-o@OpenRouter",
+  "parent_child": {
+   "children_delimiter": "\n",
+   "use_parent_child": false
+  },
+  "raptor": {
+   "clustering_ratio": 0.5,
+   "clustering_threshold": 0.1,
+   "max_cluster": 64,
+   "max_token": 256,
+   "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+   "random_seed": 0,
+   "use_raptor": true
+  },
+  "table_context_size": 0,
+  "tenant_vision_retrieval_id": null,
+  "topn_tags": 3,
+  "vision_answer_expansion": false,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_page_dpi": 144,
+  "vision_retrieval_id": null,
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_topk": 20
+ },
+ "language": "English",
+ "location": "t2.pdf",
+ "model_base_url": "http://model-egress:18080",
+ "models_json": "/oracle-in/models.json",
+ "parser_id": "naive",
+ "pdf": "/oracle-in/source.pdf",
+ "ranges": [
+  {
+   "from_page": 0,
+   "to_page": 12
+  },
+  {
+   "from_page": 12,
+   "to_page": 14
+  }
+ ],
+ "tenant": {
+  "asr_id": "",
+  "embd_id": "",
+  "img2txt_id": "",
+  "llm_id": "t2-chat@chat-o@OpenRouter",
+  "rerank_id": "",
+  "tenant_llm_id": "f51d149aa8af4c41bf1d122ba36fcc10",
+  "vision_rerank_id": "",
+  "vision_retrieval_id": ""
+ },
+ "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+ "user_id": "108f079994f84930bcc669dcbeb3fd7d",
+ "user_tenant_id": "ffffffffffffffffffffffffffff0001"
+}

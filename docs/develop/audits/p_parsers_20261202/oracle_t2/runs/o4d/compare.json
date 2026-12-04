@@ -1,0 +1,110 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": false,
+  "only_a": [],
+  "only_b": [
+   "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d"
+  ]
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 15,
+  "b": 15,
+  "bytes_differ": [],
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": false,
+ "sparse": "exact",
+ "text_points": {
+  "ok": false,
+  "only_a": [],
+  "only_b": [],
+  "payload_mismatch": [
+   [
+    "3d59b69f-8b21-5655-89ab-fb9fc587a8ed",
+    [
+     [
+      "important_kwd",
+      "<missing in A>",
+      [
+       "kw-p5-alpha",
+       "kw-p5-beta",
+       "kw-p5-gamma"
+      ]
+     ],
+     [
+      "important_tks",
+      "<missing in A>",
+      "kw p5 alpha kw p5 beta kw p5 gamma"
+     ]
+    ]
+   ],
+   [
+    "d8329048-9cab-5a10-b35e-3c56e7d72fdb",
+    [
+     [
+      "important_kwd",
+      [
+       "kw-p6-alpha",
+       "kw-p6-beta",
+       "kw-p6-gamma"
+      ],
+      "<missing in B>"
+     ],
+     [
+      "important_tks",
+      "kw p6 alpha kw p6 beta kw p6 gamma",
+      "<missing in B>"
+     ]
+    ]
+   ]
+  ],
+  "payload_mismatch_count": 2,
+  "points_a": 14,
+  "points_b": 14,
+  "vectors": {
+   "checked": 42,
+   "kinds": {
+    "dense": 14,
+    "sparse": 28
+   },
+   "mismatch": [
+    [
+     "3d59b69f-8b21-5655-89ab-fb9fc587a8ed",
+     "text_lexical",
+     "sparse",
+     "indices or values differ"
+    ],
+    [
+     "d8329048-9cab-5a10-b35e-3c56e7d72fdb",
+     "text_lexical",
+     "sparse",
+     "indices or values differ"
+    ]
+   ]
+  }
+ },
+ "vision_points": {
+  "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d": {
+   "ok": true,
+   "only_a": [],
+   "only_b": [],
+   "payload_mismatch": [],
+   "payload_mismatch_count": 0,
+   "points_a": 0,
+   "points_b": 0,
+   "vectors": {
+    "checked": 0,
+    "kinds": {},
+    "mismatch": []
+   }
+  }
+ }
+}

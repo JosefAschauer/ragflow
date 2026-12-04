@@ -1,0 +1,125 @@
+{
+ "o3-oracle": [
+  {
+   "file_name": "t2.pdf",
+   "kind": "beta",
+   "region": "region-p14",
+   "tags": [
+    "tag-p1",
+    "tag-shared",
+    "tag-p9",
+    "tag-p7",
+    "tag-p3",
+    "tag-p12",
+    "tag-p4",
+    "tag-p5",
+    "tag-p2",
+    "tag-p10",
+    "tag-p8",
+    "tag-p6",
+    "tag-p11",
+    "tag-p13",
+    "tag-p14"
+   ],
+   "update_time": "2026-12-04 08:06:54"
+  }
+ ],
+ "o3r-oracle": [
+  {
+   "file_name": "t2.pdf",
+   "kind": "beta",
+   "region": "region-p14",
+   "tags": [
+    "tag-p1",
+    "tag-shared",
+    "tag-p6",
+    "tag-p3",
+    "tag-p12",
+    "tag-p8",
+    "tag-p10",
+    "tag-p5",
+    "tag-p11",
+    "tag-p2",
+    "tag-p7",
+    "tag-p9",
+    "tag-p4",
+    "tag-p13",
+    "tag-p14"
+   ],
+   "update_time": "2026-12-04 08:10:04"
+  }
+ ],
+ "o3-lab": [
+  {
+   "file_name": "t2.pdf",
+   "kind": "beta",
+   "region": "region-p14",
+   "tags": [
+    "tag-p1",
+    "tag-shared",
+    "tag-p4",
+    "tag-p12",
+    "tag-p3",
+    "tag-p11",
+    "tag-p2",
+    "tag-p5",
+    "tag-p6",
+    "tag-p7",
+    "tag-p8",
+    "tag-p9",
+    "tag-p10",
+    "tag-p13",
+    "tag-p14"
+   ],
+   "update_time": "2026-12-04 08:03:34"
+  }
+ ],
+ "o4b-oracle": [
+  {
+   "file_name": "t2.pdf",
+   "kind": "beta",
+   "region": "region-p14",
+   "tags": [
+    "tag-p1",
+    "tag-shared",
+    "tag-p9",
+    "tag-p7",
+    "tag-p11",
+    "tag-p2",
+    "tag-p6",
+    "tag-p10",
+    "tag-p3",
+    "tag-p8",
+    "tag-p4",
+    "tag-p12",
+    "tag-p13",
+    "tag-p14"
+   ],
+   "update_time": "2026-12-04 08:24:21"
+  }
+ ],
+ "o4b-lab": [
+  {
+   "file_name": "t2.pdf",
+   "kind": "beta",
+   "region": "region-p14",
+   "tags": [
+    "tag-p1",
+    "tag-shared",
+    "tag-p3",
+    "tag-p11",
+    "tag-p12",
+    "tag-p8",
+    "tag-p2",
+    "tag-p7",
+    "tag-p6",
+    "tag-p9",
+    "tag-p4",
+    "tag-p10",
+    "tag-p13",
+    "tag-p14"
+   ],
+   "update_time": "2026-12-04 08:19:18"
+  }
+ ]
+}

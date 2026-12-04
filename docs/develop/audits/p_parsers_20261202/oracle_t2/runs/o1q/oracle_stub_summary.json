@@ -1,0 +1,1 @@
+{"bodies": "t2-o1q-oracle.bodies.jsonl", "distinct_hashes": 28, "fail": [], "fixtures": null, "hits": 28, "kinds": {"batch": 28}, "misses": 0, "mode": "script", "multiset_sha256": "65d0bb891145ab1730a91747ecab2bc81fc9f4313b708e9c39a3f7067c978c6a", "requests": 28, "run": "t2-o1q-oracle", "seconds": 32.9, "statuses": {"200": 28}}
