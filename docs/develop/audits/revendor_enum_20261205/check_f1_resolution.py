@@ -11,7 +11,19 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
-HELPERS = ["_keeps_text_layer_space", "_wrap_separator", "_has_unspaced_script", "_naive_vertical_merge", "_chars_text"]
+HELPERS = ["_keeps_text_layer_space", "_wrap_separator", "_has_unspaced_script", "_naive_vertical_merge", "_chars_text",
+           "_UNSPACED_SCRIPT_CHAR"]
+
+
+def member_name(n):
+    """Name of a class-body method or single-target class assignment (sol r2 F1: class attributes dedupe too)."""
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return n.name
+    if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+        return n.targets[0].id
+    if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
+        return n.target.id
+    return None
 
 
 def resolve_lab_side(text):
@@ -31,17 +43,20 @@ def resolve_lab_side(text):
 
 
 def drop_equal_duplicates(src):
-    """Remove a later RAGFlowPdfParser method whose AST equals an earlier one of the same name (the fork's clean-merged
-    copy of a helper the lab side already defines). A duplicate that differs is left, so the check fails."""
+    """Remove a later RAGFlowPdfParser method or class assignment whose AST equals an earlier one of the same name (the
+    fork's clean-merged copy of a helper the lab side already defines). A duplicate that differs is left, so the check
+    fails."""
     tree = ast.parse(src)
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "RAGFlowPdfParser")
     seen, drop = {}, []
     for n in cls.body:
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if n.name in seen and seen[n.name] == ast.dump(n):
-                start = min([n.lineno] + [d.lineno for d in n.decorator_list])
-                drop.append((start, n.end_lineno))
-            seen.setdefault(n.name, ast.dump(n))
+        name = member_name(n)
+        if name is None:
+            continue
+        if name in seen and seen[name] == ast.dump(n):
+            start = min([n.lineno] + [d.lineno for d in getattr(n, "decorator_list", [])])
+            drop.append((start, n.end_lineno))
+        seen.setdefault(name, ast.dump(n))
     lines = src.splitlines(keepends=True)
     for start, end in sorted(drop, reverse=True):
         del lines[start - 1:end]
@@ -53,10 +68,14 @@ def methods(src):
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "RAGFlowPdfParser")
     defs = {}
     for n in cls.body:
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            defs.setdefault(n.name, []).append(ast.dump(n))
-    calls = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)]
-    return defs, calls
+        name = member_name(n)
+        if name is not None:
+            defs.setdefault(name, []).append(ast.dump(n))
+    # sol r2 F2: every reference shape, attribute or bare name, plus module-level and nested defs.
+    refs = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)]
+    refs += [n.id for n in ast.walk(tree) if isinstance(n, ast.Name)]
+    refs += [n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return defs, refs
 
 
 def main(merged):

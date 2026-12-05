@@ -1,4 +1,4 @@
-# Re-vendor enumeration 2026-12-05 (r2, after sol r1; advisor gaps closed)
+# Re-vendor enumeration 2026-12-05 (r3, after sol r2: SHIP WITH FIXES, applied; review cap reached)
 
 Review: sol r1 (gpt-6.2-sol) answered REVISE: the R1/R2 split holds, but F1-F5 had to change. All five were verified
 against code by the main agent and applied in r2 (marked "sol r1 Fn" below). The record is in
@@ -102,9 +102,11 @@ the Go half of P-RC267 exists.
 - Without it, the vendored peewee models would read `vision_generation` columns that the lab schema lacks.
 - And the sidecar would name collections Go does not.
 
-**Finding 2: splitting along "has RC-267 history" is not coherent beyond component P.** `split_r1.txt` is the 84
-files without RC-267/357 history, minus 5 closure refusals. The static closure passes on it (`dryrun_r1.json`,
-introduced `[]`), but 15 fork commits would land half. That count was taken at `1e53031e0` by an inline join, which
+**Finding 2: splitting along "has RC-267 history" is not coherent beyond component P.** `split_r1.txt` (raw, from
+`gen_joins.py`: 91 files at `55f918263`, including the 2 RC-464 pins) lists the files without RC-267/357 history. At
+`1e53031e0` it held 89, and the dry run took those minus the 5 closure refusals in `split_r1_exclude.txt` (84 paths:
+47 updated, 31 new, 6 retired). The static closure passes on that set (`dryrun_r1.json`, introduced `[]`) (sol r2
+F7), but 15 fork commits would land half. That count was taken at `1e53031e0` by an inline join, which
 `gen_joins.py` now replaces.
 
 R1, by contrast, is coherent. `split_commits.tsv` lists 7 commits that touch both R1 and other files, and their R1
@@ -211,8 +213,14 @@ Recommendation: two units, below. A third, "everything not held", is rejected fo
   - `chunk_builder.py` (lab, unported RC-49) imports `merge_vision_indexes_parser_config` from `task_executor.py`,
     and fork HEAD no longer defines it. The `task_executor.py` re-port must keep it.
   - Two prod tests trip the closure checker: `test_rc267_u8_settle_gate.py` (imports `TaskService` from
-    `document_service`) and `test_rc267_vision_collection_names.py` (positional `generation`). Read both before
-    deciding between a checker gap and a prod test defect (an RC candidate).
+    `document_service`) and `test_rc267_vision_collection_names.py` (positional `generation`). Settled (sol r2 F6):
+    both are checker false positives, not prod defects.
+    - `test_rc267_vision_collection_names.py:65-67` makes the positional call on purpose, under
+      `pytest.raises(TypeError)`.
+    - `test_rc267_u8_settle_gate.py:225` falls back to `task_service.TaskService`.
+
+    R2 keeps both pins and handles them as known closure false positives. Only the `chunk_builder.py` refusal above is
+    real.
 - **Carries landing here:** RC-442 (`cancel_flag_keeper.py`, `task_service.py` and the `redis_conn.py`
   `connection_params()`), RC-443/RC-460/RC-461/RC-462, inv 300-305, RC-433 (inv 302, `visual_graph.py`), RC-469,
   the strict probe (inv 315), RC-306, the jina `server.py`, and the wiki pair.
@@ -253,9 +261,16 @@ Sources:
   - RC-399 (6473): "or the RC-389 unit takes it". R1 decides whether it takes it.
   - RC-400 (6480): "the RC-389/RC-394 unit".
   - RC-406 (6520): `43ec98994` touches the table-rotation code (`_ocr_rotated_tables`).
-  - RC-415 (6800): D, "reopened by its trigger" (RC-410). Re-check it with the carry.
   - RC-236: `rag/utils/sections.py` moves.
-  - RC-130: R1's `pdf_parser.py` re-port is P-PARSERS work touching `pdf_parser.py`.
+  - RC-130: its trigger is "P-PARSERS touches `pdf_parser.py`". R1 is a P-PARSERS vendor unit (it carries the
+    P-PARSERS RC-128/329 lab changes) and re-ports `pdf_parser.py`, so the condition holds.
+  - RC-327 (C-list 255; sol r2 F4): "the lab unit suite runs them in one process after other files". The R1 gate
+    holds both files (`r1min_tests_required.txt:213`, `:255`), and `forktest.sh:149` runs one pytest process. Expect
+    the `ImportError 'LLM'` order failure, and record it as RC-327, not as an R1 regression.
+  - RC-477 (registered 2026-12-05): its trigger names the R1 fixture re-runs (RC-389 T1, RC-408 with RC-417). Record
+    any residual sideways fire there.
+  - RC-414 (6791; sol r2 F9): its verdict stays "not firing", but its reach note ("once RC-410's D1 mirror lands")
+    becomes live with R1's carry. R1 updates that register line.
   - RC-302: the garbled-detection stubs move in R1. The register (5642) records that the file does not collect
     alone in the lab, and the fork's new import guard may change that.
   - RC-343 (5890): fires only if R1 edits `_chars_text`. The re-port must not.
@@ -263,7 +278,12 @@ Sources:
   `visual_graph.py` is held for R2. Its trigger is now R2 of this enumeration (register edit in the r2 commit).
 - **Not firing:**
   - RC-294 waits for a prod RC-294 fix, which the delta lacks.
-  - RC-412 and RC-413 wait for "the next P-PARSERS parity unit"; R1 is a vendor unit, not a Go parity unit.
+  - RC-412 and RC-413 (sol r2 F10, each judged on its own condition): RC-412's condition is a U+001C..1F character
+    in lab PDF text, or a P-PARSERS unit touching Go `layout.go`. RC-413's is "the next P-PARSERS parity unit" (it
+    regenerates the fixtures of the Go test `TestSnapshotStageComparison` or deletes it). R1 changes no Go file, does
+    not touch `layout.go`, and is not a Go parity unit, so neither holds.
+  - RC-415 (6800/6812; sol r2 F3): its trigger is "the lab gains a vision resync (RC-416) or a mirror of prod's D3
+    rebuild". R1 carries neither, because the U6 rebuild script is not allowlisted.
   - RC-414 waits for prod to design an RC-414 fix.
 - **R2 (file moves, condition met):**
   - RC-57 (enrichment code: `artifact_enrichment.py` is held);
@@ -281,7 +301,9 @@ Sources:
   - RC-378 (`test_update_document_name_only.py` moves with RC-469);
   - RC-436 (`qdrant_conn.py` carries `78280760c` and its pins);
   - RC-458 (the store-layer contract fix taken at the re-vendor);
-  - RC-95, RC-142 and RC-327 (test stubs; read each).
+  - RC-390 (8096; the RC-369 `cv_model.py` re-vendor) and RC-392 (8110; the next `chat_model.py` re-vendor), from
+    sol r2 F5;
+  - RC-95 and RC-142 (test stubs; read each). RC-327 already fires in R1.
 - **Condition not met (prod has not fixed it):** RC-31/107 and RC-359/373 (`search.py` without those fixes), RC-108,
   RC-133 and RC-295.
 
@@ -371,7 +393,15 @@ entry: "reach traced statically, path above".
 
 **Lab call:** R1 takes the detector files only (`page_orientation.py`, plus `landscape.py` if touched). The backfill hunk and any new fork pin of the refusal move with R2, as a whole-file update. If R1 needs that pin earlier, it is excluded from R1's `tests_required` with the reason written down.
 
-No lab path runs the backfill script. Its only non-vendor mentions are `vendor_tool.py:25` (allowlist) and `test_vendor.py:390` (digest pin). The existing `test_backfill_vision_frames_inv208.py` is in R1's `tests_required` (`r1min_tests_required.txt:230`) and runs against the unchanged script. Residual false fires and dpi parity are registered as RC-477 and RC-478. |
+No lab path runs the backfill script. Its only non-vendor mentions are `vendor_tool.py:25` (allowlist) and `test_vendor.py:390` (digest pin). The existing `test_backfill_vision_frames_inv208.py` is in R1's `tests_required` (`r1min_tests_required.txt:230`) and runs against the unchanged script. Residual false fires and dpi parity are registered as RC-477 and RC-478.
+
+**Prod ack (2026-12-05):**
+- Detector pins: `test/unit_test/rag/utils/test_sideways_detector_inv316.py` (P1-P7), R1.
+- Backfill pins: their own file, `test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py`, R2.
+- `landscape.py` is untouched.
+- Plan r3 `d9228a528` awaits the operator after two sol REJECTs; there is no source commit yet.
+
+**Binding on R1:** RC-478's new class. The TV conjunct can split the 648 dpi parse decision from the 216 dpi frame probe, so R1 pins or measures that parity on its RC-417 fixtures. |
 
 ## 10. Goldens produced by running R1 code (advisor gap, closed 2026-12-05)
 
@@ -390,8 +420,11 @@ No lab path runs the backfill script. Its only non-vendor mentions are `vendor_t
 - **Go text-layer classes:** `gen_text_layer_space_classes.py` → Go `text_layer_space_classes.json`. Its input
   `_UNSPACED_SCRIPT_CHAR` is AST-equal between lab and HEAD (sol r1), so it is unchanged.
 - **Order-sensitive consumers of RC-410** (sol r1 F4's open half, closed):
-  - The oracle (`harness/oracle_run.py:93-104`) snapshots the chunk list in the order returned, but
-    `oracle_compare.py` compares point ids as sorted sets (`:56`, `:100`, `:143`), so it does not depend on order.
+  - The oracle (`harness/oracle_run.py:93-104`) snapshots the chunk list in the order returned. `oracle_compare.py`
+    takes point ids as sorted sets (`:100`, `:143`), but it compares vision payloads by value (`:52-63`, `:136-138`;
+    sol r2 F8). RC-410 D1b reorders the page text and `source_chunk_ids`, so a baseline recorded before R1 would
+    mismatch. **Binding on R1:** the RC-389 T1 oracle re-run records both sides after R1 (`oracle.sh` records the
+    vendored TaskHandler).
   - Go's index handoff (`forkrun/runner.go:978-985`) passes `canonical.Chunks` through as given. That order becomes
     the parser's creation order, which is deterministic, instead of the upload completion order.
 - **Go twin of RC-389/393/394:** Go's `chunker/title_media_context.go` (`attachTitleMediaContext`) works on line
@@ -409,7 +442,23 @@ No lab path runs the backfill script. Its only non-vendor mentions are `vendor_t
 - **Execution:** R1 runs in its own worktree (`/home/jo/rf/ragflow_go-<topic>`, then `codegraph init`). The vendor
   bytes reach the live bind mount only with no ingestion task RUNNING.
 
-## 12. Open for the reviewer (sol r2)
+## 12. Review record
+
+- **sol r1:** REVISE, F1-F5 (`sol_r1_findings.md`).
+- **sol r2:** SHIP WITH FIXES (`sol_r2_findings.md`). Codex said REVISE; the reviewing agent graded the findings Low
+  and overrode it.
+- F1-F8 and F10 are applied in r3, each verified against code first:
+  - `check_f1_resolution.py` now dedupes class assignments and counts bare names and module-level defs; it passes
+    with 3 duplicates dropped, `_UNSPACED_SCRIPT_CHAR` included.
+  - F9 is binding on R1 (the RC-414 register line).
+- Remaining risk at the cap:
+  - RC-417 has not landed. Prod's plan r3 `d9228a528` awaits the operator after two REJECTs, and the R1 fixture and
+    behaviour gate stay unverified until it does (pre-existing).
+  - RC-407 module-mock leakage can affect the R1 gate (pre-existing).
+  - RC-327's order failure is expected in the R1 gate (pre-existing).
+- No regression is left open in this document.
+
+### Questions the reviewer was asked (sol r2)
 
 1. (sol r1: the split holds; no runtime coupling of R1 production code to held files.) Is the R1/R2 split right? The alternative is one unit that waits for P-RC267's Go half, which delays Phase 8.
 2. Is the R1 RC-410 carry as a lab change on two files acceptable, given the RC-269 precedent?

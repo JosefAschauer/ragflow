@@ -7913,6 +7913,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `pdf_render_isolated.py:107`).
   - Effect, if the two decisions differ: a page turned in the parse but framed unturned, or the reverse. That is
     invariant 208's parity. Nothing affected was observed.
+  - Regression class added by prod's RC-417 plan (prod sol r2, relayed 2026-12-05; plan r3 `d9228a528`, not
+    committed).
+    - The new total-variation conjunct (`tv_col > tv_row`) is resolution-dependent. It can split the parse's
+      decision at 648 dpi from the frame probe's at 216 dpi, where the old variance-only rule agreed.
+    - Only when a document's whole 216 dpi pass yields 0 boxes (prod `pdf_parser.py:1852`, lab `:2015-2016`).
+    - The R1 re-vendor of RC-417 takes this with it, so R1 pins or measures the 648/216 parity on its RC-417
+      fixtures.
+  - inv 143 `choose_landscape_rotation_image` uses the same variance comparison. Prod sees no defect there, so it
+    has no entry.
   - Production status: open, candidate.
   - Lab: class **C**.
     - Reach: the vendored parse and frame path (enumeration section 8), only on a document whose first pass yields
