@@ -1,0 +1,60 @@
+--- /tmp/tmpy8q5g_ib/base	2026-12-05 18:05:08.904544562 +0000
++++ /tmp/tmpy8q5g_ib/lab	2026-12-05 18:05:08.904544562 +0000
+@@ -2750,3 +2750,57 @@
+     confs = verifier.gen_confs + repairer.gen_confs + reviser.gen_confs
+     assert len(confs) == 3
+     assert [_penalty_keys(conf) for conf in confs] == [[], [], []]
++
++
++@pytest.mark.p2
++def test_rc139_budget_render_takes_the_delivery_question_under_cross_languages(monkeypatch):
++    """RC-139 (lab, P-XLANG U2): with cross_languages on, the evidence-budget render of the grounded answer template
++    (empty evidence) gets the question the delivery render gets, the question as asked, not the translation.
++    Control: the translation reached the grounding prompt. Mutation: the budget render's `question=question_text`
++    → it gets the translation → fails."""
++    asked = "What do the images say?"
++    translated = "Was sagen die Bilder?"
++    translations = []
++
++    async def fake_cross_languages(_tenant_id, _llm_id, query, languages):
++        translations.append((query, list(languages)))
++        return translated
++
++    real_make_dialog = _make_dialog
++
++    def make_dialog(chat_mdl_stub):
++        dialog = real_make_dialog(chat_mdl_stub)
++        dialog.prompt_config["cross_languages"] = ["German"]
++        return dialog
++
++    renders = []
++    real_env = dialog_service.PROMPT_JINJA_ENV
++
++    class _SpyEnv:
++        def from_string(self, source):
++            template = real_env.from_string(source)
++            if source is not dialog_service.VISION_GROUNDED_ANSWER_PROMPT:
++                return template
++
++            class _Recording:
++                def render(self, **kwargs):
++                    renders.append((kwargs.get("grounded_evidence"), kwargs.get("question", "MISSING")))
++                    return template.render(**kwargs)
++
++            return _Recording()
++
++        def __getattr__(self, name):
++            return getattr(real_env, name)
++
++    monkeypatch.setitem(globals(), "_make_dialog", make_dialog)
++    monkeypatch.setattr(dialog_service, "cross_languages", fake_cross_languages)
++    monkeypatch.setattr(dialog_service, "PROMPT_JINJA_ENV", _SpyEnv())
++    grounder = _ScriptedGrounder(lambda regions, attempt: _region_reply(regions))
++    _rc25_drive(monkeypatch, grounder, chunk_texts=["Passage 0.", "Passage 1."], batched=True)
++
++    assert translations == [(asked, ["German"])]
++    assert any(translated in call["system"] for call in grounder.calls)
++    budget = [question for evidence, question in renders if evidence == ""]
++    delivery = [question for evidence, question in renders if evidence]
++    assert budget and delivery, renders
++    assert set(budget) == set(delivery) == {asked}

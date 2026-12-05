@@ -1,0 +1,39 @@
+--- /tmp/tmp5_dbn6h0/base	2026-12-05 18:05:08.896544465 +0000
++++ /tmp/tmp5_dbn6h0/lab	2026-12-05 18:05:08.896544465 +0000
+@@ -311,9 +311,24 @@
+     "artifact_enrichment_enabled",
+     "artifact_enrichment_vlm_model",
+     "artifact_heading_prefix_enabled",
++    # RC-247 (invariant 262): the ingestion keys follow the dataset like every other
++    # vision setting. The query reads stages and toolkit from the dataset, so a stale
++    # snapshot wrote points the query asked the wrong vectors of.
++    "vision_use_toolkit",
++    "vision_pool_strategy",
++    "vision_pool_max_rows",
++    "vision_autocrop",
++    "vision_autocrop_threshold",
++    "vision_search_stages",
+     }
+ )
+ 
++# RC-269: the keys a reader outside the parse takes from the DATASET with a default (the query: stages and
++# toolkit; the settings route: stages). A dataset without a value means that default at ingest too, never
++# the document snapshot's value: the parse would write vectors for stages the query and the settings route
++# do not see. A subset of the list above.
++VISION_DATASET_DEFAULTED_KEYS = frozenset({"vision_search_stages", "vision_use_toolkit"})
++
+ 
+ def vision_token_pool(parser_config: dict | None) -> str:
+     """Per-dataset doc-side token pooling for the stored LATE multivector.
+@@ -386,8 +401,10 @@
+ 
+ 
+ def vision_autocrop_threshold(parser_config: dict | None) -> float:
++    """The stored threshold; 0 is a valid value (RC-247). Missing, None or unparsable gives 0.95."""
++    raw = (parser_config or {}).get("vision_autocrop_threshold")
+     try:
+-        val = float((parser_config or {}).get("vision_autocrop_threshold", 0.95) or 0.95)
++        val = 0.95 if raw is None else float(raw)
+     except (TypeError, ValueError):
+         val = 0.95
+     return max(0.0, min(val, 1.0))

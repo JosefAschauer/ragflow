@@ -1,0 +1,96 @@
+--- /tmp/tmp1nv_q_ry/base	2026-12-05 18:05:08.928544854 +0000
++++ /tmp/tmp1nv_q_ry/lab	2026-12-05 18:05:08.928544854 +0000
+@@ -16,6 +16,7 @@
+ 
+ from __future__ import annotations
+ 
++import io
+ import sys
+ import types
+ 
+@@ -181,6 +182,85 @@
+     assert captured["len"] > 0
+ 
+ 
++async def _stored_jpeg(image):
++    stored = {}
++
++    def _put(*, bucket, fnm, binary):
++        stored["binary"] = binary
++        return object()
++
++    await image2id({"image": image}, _put, "obj-1", "kb-1")
++    return stored["binary"]
++
++
++def _pattern(mode, size=(8, 8)):
++    image = Image.new(mode, size)
++    bands = len(image.getbands())
++    for x in range(size[0]):
++        for y in range(size[1]):
++            value = (x * 37 + y * 11) % 256
++            image.putpixel((x, y), value if bands == 1 else tuple((value + 60 * b) % 256 for b in range(bands)))
++    return image
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("mode", ["RGBA", "P", "L", "RGB", "CMYK", "1", "YCbCr", "RGBX"])
++async def test_image2id_stores_todays_bytes_for_modes_that_encode_today(mode):
++    # The encoding before the LA/PA/16-bit/32-bit rules: RGBA and P via RGB, the rest as is.
++    image = _pattern(mode)
++    reference = image.convert("RGB") if mode in ("RGBA", "P") else image
++    with io.BytesIO() as buf:
++        reference.save(buf, format="JPEG")
++        expected = buf.getvalue()
++    assert await _stored_jpeg(image) == expected
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("mode", ["LA", "PA"])
++async def test_image2id_composites_la_and_pa_onto_white(mode):
++    # Left half opaque black, right half transparent black.
++    image = Image.new(mode, (16, 16), (0, 0))
++    if mode == "PA":
++        image.putpalette([0, 0, 0] * 256)
++    for x in range(8):
++        for y in range(16):
++            image.putpixel((x, y), (0, 255))
++    stored = Image.open(io.BytesIO(await _stored_jpeg(image)))
++    assert stored.format == "JPEG"
++    assert stored.convert("L").getpixel((2, 8)) < 30
++    assert stored.convert("L").getpixel((13, 8)) > 225
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize(
++    "mode, low, high, want_low, want_high",
++    # 16-bit: a fixed scale (32896 is mid-grey); I and F: the value range stretched to 0..255.
++    [("I;16", 0, 32896, 0, 128), ("I;16B", 0, 32896, 0, 128), ("I", 1000, 3000, 0, 255), ("F", -1.5, 2.5, 0, 255)],
++)
++async def test_image2id_scales_wide_samples_to_eight_bits(mode, low, high, want_low, want_high):
++    image = Image.new(mode, (16, 16), low)
++    for x in range(8, 16):
++        for y in range(16):
++            image.putpixel((x, y), high)
++    stored = Image.open(io.BytesIO(await _stored_jpeg(image))).convert("L")
++    assert abs(stored.getpixel((2, 8)) - want_low) <= 10
++    assert abs(stored.getpixel((13, 8)) - want_high) <= 10
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("mode", ["RGBa", "HSV", "LAB"])
++async def test_image2id_retries_a_mode_jpeg_cannot_write_as_rgb(mode):
++    stored = Image.open(io.BytesIO(await _stored_jpeg(Image.new(mode, (6, 6)))))
++    assert stored.format == "JPEG" and stored.size == (6, 6)
++
++
++@pytest.mark.asyncio
++async def test_image2id_fails_closed_when_the_rgb_retry_fails_too():
++    # Pillow cannot convert La to RGB: after the one retry the encode fails as before.
++    with pytest.raises(RuntimeError, match="failed to encode image"):
++        await _stored_jpeg(Image.new("La", (6, 6)))
++
++
+ @pytest.mark.p2
+ class TestParseStorageCompositeId:
+     """Tests for parse_storage_composite_id."""

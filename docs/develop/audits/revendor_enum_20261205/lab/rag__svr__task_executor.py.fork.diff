@@ -1,0 +1,485 @@
+--- /tmp/tmp7uoi86gr/base	2026-12-05 18:05:08.872544172 +0000
++++ /tmp/tmp7uoi86gr/fork	2026-12-05 18:05:08.872544172 +0000
+@@ -98,6 +98,8 @@
+ from api.db.services.doc_metadata_service import DocMetadataService
+ from api.db.services.llm_service import LLMBundle
+ from api.db.services.task_service import TaskService, cancel_all_task_of, has_canceled, is_document_ingestion_task, CANVAS_DEBUG_DOC_ID, GRAPH_RAPTOR_FAKE_DOC_ID
++from api.db.services.task_service import CANCEL_FLAG_TTL_SECONDS, cancel_flag_key
++from rag.svr.cancel_flag_keeper import CancelFlagKeeper, make_keeper_client
+ from api.db.services.file2document_service import File2DocumentService
+ from api.db.joint_services.tenant_model_service import (
+     get_model_config_by_id,
+@@ -113,6 +115,7 @@
+ from rag.utils.sparse_vector import attach_sparse_vector, build_sparse_text
+ from rag.utils.vision_rag import (
+     VISION_PARSER_CONFIG_KEYS,
++    VISION_DATASET_DEFAULTED_KEYS,
+     VISION_DENSE_VECTOR_FIELD,
+     VISION_GLOBAL_VECTOR_FIELD,
+     VISION_LATE_VECTOR_FIELD,
+@@ -123,6 +126,7 @@
+     VISION_SOURCE_CHUNK_IDS_FIELD,
+     NAVIGATION_KIND_FIELD,
+     combine_sparse_text,
++    vision_page_order,
+     vision_page_text,
+     stamp_navigation_units,
+     is_toolkit_available,
+@@ -131,6 +135,7 @@
+     vision_autocrop,
+     vision_autocrop_threshold,
+     vision_index_name,
++    task_vision_generation,
+     pool_multivector_tokens,
+     vision_pool_max_rows,
+     vision_pool_strategy,
+@@ -256,6 +261,13 @@
+ RECYCLE_SHUTDOWN_TIMEOUT = float(os.environ.get("RECYCLE_SHUTDOWN_TIMEOUT", "300"))
+ _completed_task_count = 0
+ stop_event = threading.Event()
++# RC-442 / invariant 307: while handle_task holds a task, the keeper's own thread and client re-arm its cancel flag,
++# so a cancel set during a phase with no cancel check outlives the flag's TTL. main stops it with its own event.
++CANCEL_FLAG_KEEPER = CancelFlagKeeper(
++    cancel_flag_key,
++    CANCEL_FLAG_TTL_SECONDS,
++    lambda: make_keeper_client(REDIS_CONN.connection_params(), CANCEL_FLAG_KEEPER.interval),
++)
+ 
+ 
+ def signal_handler(sig, frame):
+@@ -312,6 +324,35 @@
+         logging.exception(f"set_progress({task_id}), progress: {prog}, progress_msg: {msg}, got exception: {e}")
+ 
+ 
++def receive_generation_fence(task_id) -> bool:
++    """RC-267 (N-C): the receive check of a normal document task. ``True`` = the task is settled (fenced now or
++    already terminal) and its message is acknowledged without running; ``False`` = continue with ``get_task``.
++
++    (a) progress >= 1: no check (a redelivered completed task is RC-334's, unchanged); (b) stamp equals the
++    dataset's generation: continue; (c) differs and progress < 1: ``settle_stalled_task`` (1 row = fenced, 0 rows =
++    already terminal), ACK; (d) a read or write error: log and continue with today's path. (d) is safe because the
++    check is an early exit, not the safety boundary: a stale task writes only its stamped generation and the settle
++    gate fails its document. A missing task, document or dataset row also continues (``get_task`` settles it)."""
++    try:
++        state = TaskService.receive_generation_state(task_id)
++    except Exception:
++        logging.exception("collect: vision generation check of task %s failed; continuing without it", task_id)
++        return False
++    if state is None:
++        return False
++    progress, stamp, current = state
++    if progress >= 1 or stamp == current:
++        return False
++    msg = f"{datetime.now().strftime('%H:%M:%S')} The dataset's vision settings changed after this task was queued (vision generation {stamp} -> {current}); re-parse the document."
++    try:
++        rows = TaskService.settle_stalled_task(task_id, msg, append=True)
++    except Exception:
++        logging.exception("collect: settling the stale-generation task %s failed; continuing without the check", task_id)
++        return False
++    logging.warning("collect: task %s stamped vision generation %s, dataset at %s: %s", task_id, stamp, current, "fenced" if rows else "already terminal")
++    return True
++
++
+ async def collect():
+     global CONSUMER_NAME, DONE_TASKS, FAILED_TASKS
+     global UNACKED_ITERATOR
+@@ -365,6 +406,11 @@
+         _, task_obj = TaskService.get_by_id(msg["id"])
+         task = task_obj.to_dict()
+     else:
++        # RC-267 (N-C, invariant 291): a document task stamped with an older vision generation than its dataset's
++        # fails here, before get_task writes its receipt and before anything is encoded.
++        if receive_generation_fence(msg["id"]):
++            redis_msg.ack()
++            return None, None
+         task = TaskService.get_task(msg["id"])
+ 
+     if task:
+@@ -450,6 +496,15 @@
+         kb_value = kb_parser_config.get(key)
+         if kb_value is not None:
+             parser_config[key] = kb_value
++        elif kb_parser_config and key in VISION_DATASET_DEFAULTED_KEYS:
++            # RC-269: the query and the settings route read these keys from the dataset alone, so
++            # the snapshot's value must not outlive a dataset that has none. The dataset's entry is
++            # mirrored exactly (a stored None stays None, a missing key stays missing): whatever an
++            # accessor makes of the dataset's config, it makes of this one. A task that carries no
++            # dataset config at all keeps the document's config.
++            parser_config.pop(key, None)
++            if key in kb_parser_config:
++                parser_config[key] = None
+     if doc_vision_optout:
+         if kb_parser_config.get("enable_vision_rag"):
+             # The dataset enables vision and this document disables it. That is a
+@@ -494,10 +549,12 @@
+     return vision_model, sparse_model
+ 
+ 
+-async def cleanup_partial_document_index(task_tenant_id: str, task_dataset_id: str, task_doc_id: str):
++async def cleanup_partial_document_index(task_tenant_id: str, task_dataset_id: str, task_doc_id: str, *, vision_generation: int):
++    """The executor's own error cleanup of one document. RC-267 (N17, invariant 291): its vision deletes target the
++    task's stamped generation (the collection this task wrote) plus legacy, never the dataset's current one."""
+     cleanup_doc = SimpleNamespace(id=task_doc_id, kb_id=task_dataset_id)
+     try:
+-        await thread_pool_exec(DocumentService.delete_chunk_images, cleanup_doc, task_tenant_id)
++        await thread_pool_exec(DocumentService.delete_chunk_images, cleanup_doc, task_tenant_id, generation=vision_generation)
+     except Exception as e:
+         logging.warning(
+             "Partial indexing cleanup failed to delete images for doc %s: %s",
+@@ -524,6 +581,7 @@
+             task_tenant_id,
+             task_dataset_id,
+             False,
++            generation=vision_generation,
+         )
+     except Exception as e:
+         logging.warning(
+@@ -1378,6 +1436,9 @@
+         pages = _chunk_pages(chunk) or ([default_page] if default_page else [])
+         for page_num in pages:
+             page_chunks.setdefault(page_num, []).append(chunk)
++    # RC-410 (invariant 298): each page's list in chunk-start flow order, once; the page text and the source ids
++    # below both derive from it. `chunks` itself is left in creation order for the other readers.
++    page_chunks = {page_num: vision_page_order(page_list) for page_num, page_list in page_chunks.items()}
+ 
+     # Adaptive vision scope (2026-07-04, opt-in): drop page units for pages
+     # whose only known content is textual blocks — the text index owns them.
+@@ -1637,7 +1698,8 @@
+     if points and hasattr(settings.docStoreConn, "create_vision_idx"):
+         global_size = len(points[0].get(VISION_GLOBAL_VECTOR_FIELD, [])) if compute_global and points else 0
+         if not settings.docStoreConn.create_vision_idx(
+-            vision_index_name(task["tenant_id"], task["kb_id"]),
++            # RC-267 (N15, invariant 291): the task's stamped generation, never the dataset's current one.
++            vision_index_name(task["tenant_id"], task["kb_id"], generation=task_vision_generation(task)),
+             dense_size,
+             late_size,
+             global_size,
+@@ -1732,13 +1794,15 @@
+             for point in vision_points:
+                 point["available_int"] = 0
+         progress_callback(msg=f"Inserting {len(vision_points)} vision points...")
++        # RC-267 (N16): insert into the collection of the task's stamp (insert never creates a collection).
++        vision_collection = vision_index_name(task_tenant_id, task_dataset_id, generation=task_vision_generation(task))
+         for batch in _iter_vision_insert_batches(vision_points):
+             if has_canceled(task.get("id")):
+                 raise TaskCanceledException("Task has been canceled.")
+             doc_store_result = await thread_pool_exec(
+                 settings.docStoreConn.insert,
+                 batch,
+-                vision_index_name(task_tenant_id, task_dataset_id),
++                vision_collection,
+                 task_dataset_id,
+             )
+             if doc_store_result:
+@@ -1761,6 +1825,7 @@
+                 task_tenant_id,
+                 task_dataset_id,
+                 task_doc_id,
++                vision_generation=task_vision_generation(task),
+             )
+         raise
+     except Exception as e:
+@@ -1770,6 +1835,7 @@
+                 task_tenant_id,
+                 task_dataset_id,
+                 task_doc_id,
++                vision_generation=task_vision_generation(task),
+             )
+         raise
+ 
+@@ -1885,14 +1951,16 @@
+         except Exception as e:
+             logging.warning("Failed to persist PDF outline for doc %s: %s", task["doc_id"], e)
+ 
+-    docs = []
++    # RC-410 (invariant 298): one slot per chunk, written by creation index (twin of
++    # ChunkService._prepare_docs_and_upload), so the list keeps the parser's emit order.
++    docs = [None] * len(cks)
+     doc = {"doc_id": task["doc_id"], "kb_id": str(task["kb_id"])}
+     if task["pagerank"]:
+         doc[PAGERANK_FLD] = int(task["pagerank"])
+     st = timer()
+ 
+     @timeout(60)
+-    async def upload_to_minio(document, chunk, ordinal):
++    async def upload_to_minio(document, chunk, index, ordinal):
+         try:
+             d = copy.deepcopy(document)
+             d.update(chunk)
+@@ -1944,7 +2012,7 @@
+                     task["kb_id"],
+                 )
+                 d["display_img_id"] = display_holder["img_id"]
+-            docs.append(d)
++            docs[index] = d
+         except Exception:
+             logging.exception("Saving image of chunk {}/{}/{} got exception".format(task["location"], task["name"], d["id"]))
+             raise
+@@ -1952,7 +2020,7 @@
+     tasks = []
+     # Ordinal (task start page + index) identifies a chunk that has no positions (invariant 156).
+     for index, ck in enumerate(cks):
+-        tasks.append(asyncio.create_task(upload_to_minio(doc, ck, f"{task['from_page']}:{index}")))
++        tasks.append(asyncio.create_task(upload_to_minio(doc, ck, index, f"{task['from_page']}:{index}")))
+     try:
+         await asyncio.gather(*tasks, return_exceptions=False)
+     except Exception as e:
+@@ -3066,6 +3134,17 @@
+     return True
+ 
+ 
++async def _enable_on_locked_config_recorded(kb_id, section, flag, defaults):
++    """RC-346: the legacy RAPTOR/GraphRAG task start. ``KnowledgebaseService.enable_parser_config_section`` off the
++    event loop; returns ``(ok, config)`` with the row-locked config the run continues with. The written row count is
++    recorded under ``KnowledgebaseService.update_by_id`` as before, except when the locked row already had the section
++    enabled (no write, so no record, as when the unlocked read saw it enabled)."""
++    rows, config = await thread_pool_exec(KnowledgebaseService.enable_parser_config_section, kb_id, section, flag, defaults)
++    if config is None or rows:
++        get_recording_context().save_func_return_value("KnowledgebaseService.update_by_id", rows)
++    return config is not None, config
++
++
+ @timeout(60 * 60 * 3, 1)
+ async def do_handle_task(task):
+     try:
+@@ -3142,7 +3221,7 @@
+ 
+         kb_parser_config = kb.parser_config
+         if not kb_parser_config.get("raptor", {}).get("use_raptor", False):
+-            kb_parser_config.update(
++            raptor_defaults = (
+                 {
+                     "raptor": {
+                         "use_raptor": True,
+@@ -3156,8 +3235,8 @@
+                     },
+                 }
+             )
+-            update_result = KnowledgebaseService.update_by_id(kb.id, {"parser_config": kb_parser_config})
+-            get_recording_context().save_func_return_value("KnowledgebaseService.update_by_id", update_result)
++            # RC-346: enabled on the row-locked current config; the run continues with that config.
++            update_result, kb_parser_config = await _enable_on_locked_config_recorded(kb.id, "raptor", "use_raptor", raptor_defaults)
+             if not update_result:
+                 progress_callback(prog=-1.0, msg="Internal error: Invalid RAPTOR configuration")
+                 return
+@@ -3188,7 +3267,7 @@
+ 
+         kb_parser_config = kb.parser_config
+         if not kb_parser_config.get("graphrag", {}).get("use_graphrag", False):
+-            kb_parser_config.update(
++            graphrag_defaults = (
+                 {
+                     "graphrag": {
+                         "use_graphrag": True,
+@@ -3213,8 +3292,8 @@
+                     }
+                 }
+             )
+-            update_result = KnowledgebaseService.update_by_id(kb.id, {"parser_config": kb_parser_config})
+-            get_recording_context().save_func_return_value("KnowledgebaseService.update_by_id", update_result)
++            # RC-346: enabled on the row-locked current config; the run continues with that config.
++            update_result, kb_parser_config = await _enable_on_locked_config_recorded(kb.id, "graphrag", "use_graphrag", graphrag_defaults)
+             if not update_result:
+                 progress_callback(prog=-1.0, msg="Internal error: Invalid GraphRAG configuration")
+                 return
+@@ -3446,6 +3525,7 @@
+                     task_tenant_id,
+                     task_dataset_id,
+                     task_doc_id,
++                    vision_generation=task_vision_generation(task),
+                 )
+             except Exception as e:
+                 logging.exception(
+@@ -3473,74 +3553,77 @@
+     pipeline_task_type = TASK_TYPE_TO_PIPELINE_TASK_TYPE.get(task_type, PipelineTaskType.PARSE) or PipelineTaskType.PARSE
+     task_id = task["id"]
+     ctx_token = set_llm_request_context(user_id=normalize_llm_user_id(task.get("user_id")))
+-    try:
+-        CURRENT_TASKS[task["id"]] = _redact_task_user(copy.deepcopy(task))
+-        run_mode = os.environ.get("TE_RUN_MODE", "0")
+-        logging.info(f"TE_RUN_MODE is {run_mode}")
+-
+-        # Check if dry-run comparison is enabled via environment variable
+-        if run_mode == "1":  # dry run mode - compare
+-            set_recording_context(RecordingContext())
+-            await do_handle_task(task)  # original execution
+-            # dry run mode
+-            logging.info(f"-----dry run task:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
+-            await TaskManager.dry_run_task(task, get_recording_context(), chat_limiter, minio_limiter, chunk_limiter, embed_limiter, kg_limiter, set_progress, has_canceled)
+-        elif run_mode == "0":  # use refactor-ed version
+-            # switch to refactor-ed version
+-            logging.info(f"-----run refactor-ed task executor:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
+-            set_recording_context(NullRecordingContext())
+-            await TaskManager.run_refactored_task(task, chat_limiter, minio_limiter, chunk_limiter, embed_limiter, kg_limiter, set_progress, has_canceled)
+-        else:  # original version
+-            logging.info(f"-----run original task executor:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
+-            set_recording_context(NullRecordingContext())
+-            await do_handle_task(task)
+-
+-        DONE_TASKS += 1
+-        CURRENT_TASKS.pop(task_id, None)
+-        logging.info(f"handle_task done for task {json.dumps(_redact_task_user(task))}")
+-    except TaskCanceledException as e:
+-        DONE_TASKS += 1
+-        CURRENT_TASKS.pop(task_id, None)
+-        logging.info(f"handle_task canceled for task {task_id}: {getattr(e, 'msg', str(e))}")
+-        # RC-41: a cancel raised directly (embedding, vision insert, GraphRAG stages) skips set_progress, so the
+-        # row kept its last progress and the document could never settle or be re-parsed. Settle it only while
+-        # it is non-terminal; a cancel that went through set_progress is already -1 and this is a no-op. Wrapped
+-        # so a DB error cannot skip the ack below.
+-        try:
+-            rows = TaskService.settle_stalled_task(
+-                task_id, datetime.now().strftime("%H:%M:%S") + " Task has been canceled. [Canceled]", append=True)
+-            if rows:
+-                logging.info(f"handle_task canceled: settled task {task_id} to -1")
+-        except Exception:
+-            logging.exception(f"handle_task canceled: could not settle task {task_id}")
+-    except Exception as e:
+-        FAILED_TASKS += 1
+-        CURRENT_TASKS.pop(task_id, None)
+-        try:
+-            err_msg = str(e)
+-            while isinstance(e, exceptiongroup.ExceptionGroup):
+-                e = e.exceptions[0]
+-                err_msg += " -- " + str(e)
+-            set_progress(task_id, prog=-1, msg=f"[Exception]: {err_msg}")
++    # Invariant 307 (RC-442): the task's cancel flag is renewed while it is held. The hold spans the whole
++    # try/except/finally, so it is released even when the finally raises or the task is cancelled.
++    with CANCEL_FLAG_KEEPER.holding(task_id):
++        try:
++            CURRENT_TASKS[task["id"]] = _redact_task_user(copy.deepcopy(task))
++            run_mode = os.environ.get("TE_RUN_MODE", "0")
++            logging.info(f"TE_RUN_MODE is {run_mode}")
++
++            # Check if dry-run comparison is enabled via environment variable
++            if run_mode == "1":  # dry run mode - compare
++                set_recording_context(RecordingContext())
++                await do_handle_task(task)  # original execution
++                # dry run mode
++                logging.info(f"-----dry run task:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
++                await TaskManager.dry_run_task(task, get_recording_context(), chat_limiter, minio_limiter, chunk_limiter, embed_limiter, kg_limiter, set_progress, has_canceled)
++            elif run_mode == "0":  # use refactor-ed version
++                # switch to refactor-ed version
++                logging.info(f"-----run refactor-ed task executor:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
++                set_recording_context(NullRecordingContext())
++                await TaskManager.run_refactored_task(task, chat_limiter, minio_limiter, chunk_limiter, embed_limiter, kg_limiter, set_progress, has_canceled)
++            else:  # original version
++                logging.info(f"-----run original task executor:{task_id}, {task.get('name', '')}, doc id:{task.get('doc_id', '')}")
++                set_recording_context(NullRecordingContext())
++                await do_handle_task(task)
++
++            DONE_TASKS += 1
++            CURRENT_TASKS.pop(task_id, None)
++            logging.info(f"handle_task done for task {json.dumps(_redact_task_user(task))}")
++        except TaskCanceledException as e:
++            DONE_TASKS += 1
++            CURRENT_TASKS.pop(task_id, None)
++            logging.info(f"handle_task canceled for task {task_id}: {getattr(e, 'msg', str(e))}")
++            # RC-41: a cancel raised directly (embedding, vision insert, GraphRAG stages) skips set_progress, so the
++            # row kept its last progress and the document could never settle or be re-parsed. Settle it only while
++            # it is non-terminal; a cancel that went through set_progress is already -1 and this is a no-op. Wrapped
++            # so a DB error cannot skip the ack below.
++            try:
++                rows = TaskService.settle_stalled_task(
++                    task_id, datetime.now().strftime("%H:%M:%S") + " Task has been canceled. [Canceled]", append=True)
++                if rows:
++                    logging.info(f"handle_task canceled: settled task {task_id} to -1")
++            except Exception:
++                logging.exception(f"handle_task canceled: could not settle task {task_id}")
+         except Exception as e:
+-            logging.exception(f"[Exception]: {str(e)}")
+-            pass
+-        logging.exception(f"handle_task got exception for task {json.dumps(_redact_task_user(task))}")
+-    finally:
+-        reset_llm_request_context(ctx_token)
+-        if not task.get("dataflow_id", ""):
+-            referred_document_id = None
+-            if task_type in KB_LEVEL_FAN_OUT_TASK_TYPES:
+-                # KB-level fan-out tasks store the participating doc list in
+-                # task["doc_ids"]; the first entry is used as a referent so
+-                # the pipeline operation log has something to anchor to.
+-                referred_document_id = (task.get("doc_ids") or [None])[0]
+-            # A structure merge also names its KB: the log re-anchors when that document is gone (invariant 230).
+-            log_kb_id = task.get("kb_id") if task_type in STRUCTURE_MERGE_TASK_TYPES else None
+-            ret = PipelineOperationLogService.record_pipeline_operation(
+-                document_id=task["doc_id"], pipeline_id="", task_type=pipeline_task_type, task_id=task_id, referred_document_id=referred_document_id, kb_id=log_kb_id
+-            )
+-            get_recording_context().save_func_return_value("PipelineOperationLogService.record_pipeline_operation", ret)
++            FAILED_TASKS += 1
++            CURRENT_TASKS.pop(task_id, None)
++            try:
++                err_msg = str(e)
++                while isinstance(e, exceptiongroup.ExceptionGroup):
++                    e = e.exceptions[0]
++                    err_msg += " -- " + str(e)
++                set_progress(task_id, prog=-1, msg=f"[Exception]: {err_msg}")
++            except Exception as e:
++                logging.exception(f"[Exception]: {str(e)}")
++                pass
++            logging.exception(f"handle_task got exception for task {json.dumps(_redact_task_user(task))}")
++        finally:
++            reset_llm_request_context(ctx_token)
++            if not task.get("dataflow_id", ""):
++                referred_document_id = None
++                if task_type in KB_LEVEL_FAN_OUT_TASK_TYPES:
++                    # KB-level fan-out tasks store the participating doc list in
++                    # task["doc_ids"]; the first entry is used as a referent so
++                    # the pipeline operation log has something to anchor to.
++                    referred_document_id = (task.get("doc_ids") or [None])[0]
++                # A structure merge also names its KB: the log re-anchors when that document is gone (invariant 230).
++                log_kb_id = task.get("kb_id") if task_type in STRUCTURE_MERGE_TASK_TYPES else None
++                ret = PipelineOperationLogService.record_pipeline_operation(
++                    document_id=task["doc_id"], pipeline_id="", task_type=pipeline_task_type, task_id=task_id, referred_document_id=referred_document_id, kb_id=log_kb_id
++                )
++                get_recording_context().save_func_return_value("PipelineOperationLogService.record_pipeline_operation", ret)
+ 
+     redis_msg.ack()
+     return True
+@@ -3808,6 +3891,10 @@
+ 
+     report_task = asyncio.create_task(report_status())
+     tasks = []
++    # Invariant 307: the keeper has its own stop event, never stop_event, so it keeps renewing through the recycle
++    # drain and the cancelled tasks; it is set only after their gather below.
++    keeper_stop = threading.Event()
++    keeper_thread = CANCEL_FLAG_KEEPER.start(keeper_stop)
+ 
+     logging.info(f"RAGFlow ingestion is ready after {time.time() - start_ts}s initialization.")
+     try:
+@@ -3823,18 +3910,25 @@
+             t = asyncio.create_task(task_manager())
+             tasks.append(t)
+     finally:
+-        if MAX_TASKS_PER_WORKER > 0 and tasks:
+-            # Recycling is a planned exit, so let in-flight task_managers finish
+-            # instead of discarding their work -- but bound the wait so a single
+-            # hung task cannot keep the worker alive forever.
+-            _, pending = await asyncio.wait(tasks, timeout=RECYCLE_SHUTDOWN_TIMEOUT)
+-            if pending:
+-                logging.warning(f"[recycle] {len(pending)} task(s) still running after {RECYCLE_SHUTDOWN_TIMEOUT}s grace; cancelling them.")
+-            tasks = list(pending)
+-        for t in tasks:
+-            t.cancel()
+-        await asyncio.gather(*tasks, return_exceptions=True)
++        try:
++            if MAX_TASKS_PER_WORKER > 0 and tasks:
++                # Recycling is a planned exit, so let in-flight task_managers finish
++                # instead of discarding their work -- but bound the wait so a single
++                # hung task cannot keep the worker alive forever.
++                _, pending = await asyncio.wait(tasks, timeout=RECYCLE_SHUTDOWN_TIMEOUT)
++                if pending:
++                    logging.warning(f"[recycle] {len(pending)} task(s) still running after {RECYCLE_SHUTDOWN_TIMEOUT}s grace; cancelling them.")
++                tasks = list(pending)
++            for t in tasks:
++                t.cancel()
++            await asyncio.gather(*tasks, return_exceptions=True)
++        finally:
++            # After the gather, or when this shutdown is itself interrupted: the keeper never outlives main.
++            keeper_stop.set()
+         report_task.cancel()
++        # The set wakes the thread at once. A renewal already in flight is bounded per socket operation, not per
++        # tick; the thread is a daemon, so this bound only limits how long the exit waits for it.
++        await asyncio.to_thread(keeper_thread.join, CANCEL_FLAG_KEEPER.interval * 3)
+         await asyncio.gather(report_task, return_exceptions=True)
+     logging.error("BUG!!! You should not reach here!!!")
+ 

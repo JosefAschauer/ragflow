@@ -84,7 +84,8 @@ blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/
 harness), RC-470 to RC-472 (all D, 2026-12-05, relayed by the prod session from its RC-464 enumeration: GraphRAG
 graph replace, wiki REDUCE cache, rerun task-row order), RC-473 and RC-474 (both D, 2026-12-05, from the sol
 review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates), RC-475 (D, 2026-12-05,
-the ES-to-OceanBase migrator's checkpoint overwrite, from the lab's 12-04 audit cleanup). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+the ES-to-OceanBase migrator's checkpoint overwrite, from the lab's 12-04 audit cleanup), RC-476 (D, 2026-12-05,
+relayed by prod: a gaussdb table-chunk test's stale `db_models` stub). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
@@ -7730,6 +7731,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     Correction (prod, same day): RC-472's reorder is **not** in this commit (sol r1 rejected it); RC-472 is its own
     unit. Prod order: RC-464 Unit 1, RC-417, RC-472, then one restart request (no restart until RC-472 lands or the
     operator accepts the widening). Lab: unchanged, D; the lab takes the fix at the re-vendor (see RC-458).
+  - **Fixed in prod source 2026-12-05** (`8bcbe8a28`, invariant 315; docs `381088b73`; relayed). It is **not live**
+    as of 18:10Z, but the source is bind-mounted, so any prod process start makes it live while RC-472 is open (the
+    U6 resume and a manual visual_graph start included).
+    - `QdrantConnection._collection_exists_strict` (retried, raises) is used only by `search`. `index_exist` wraps it
+      and still swallows (RC-458's `index_exist` half stays open). A missing collection is still False.
+    - Pins: `test_qdrant_strict_probe_inv315.py` P1-P8 and `test_clear_wiki_strict_probe_inv315.py` E1. Mutant M1
+      fails exactly P1, P2, P5 and E1 (prod's figures).
+    - Lab re-vendor: in R2 of `audits/revendor_enum_20261205/ENUMERATION.md` (`qdrant_conn.py` has RC-267/357
+      history). The lab modes' `search` callers were traced there (section 7): no new destructive path.
 - **RC-465 (upstream Python, pre-existing, Low, INFERRED race: `clear_wiki`'s offset-paged scan can skip a still-marked
   row, which is then deleted):**
   - Where: the scan pages by offset. A concurrent loader recovery (`task_handler.py:1335-1341`) that strips a marker
@@ -7855,6 +7865,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     process runs it.
   - Lab: **D** (no reach). No canonical mode, Go mode, compose file or CI job runs the tool (only its own
     `tests/`). Go twin: none; no Go code migrates ES to OceanBase.
+- **RC-476 (prod tests, pre-existing, Low: `test_gaussdb_table_chunk_column_roles.py` tc_sql_006/007/008 error even
+  when run alone, with "ImportError: cannot import name 'Document' from 'api.db.db_models' (unknown location)";
+  observed by prod 2026-12-05 in `ragflow_test`, relayed; not run by the lab):**
+  - Where: `test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py`. Prod reads it as a stubbed
+    `db_models` without `Document`, the same class of fault as RC-469.
+    - The lab read the file: its stub window (`:76-83`) replaces `api.db.services.knowledgebase_service` and five
+      other modules, and the file names no `api.db.db_models` stub. So the stub prod's error names comes from
+      elsewhere (not traced).
+  - Production status: open, candidate, test only.
+  - Lab: **D**. The vendored copy is byte-identical to prod `55f918263` (`manifest.json` lists it), but no lab gate
+    runs the copied unit tests (`vision_sidecar/README.md`, "The copied tests have not all been run"). Go twin: none.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**

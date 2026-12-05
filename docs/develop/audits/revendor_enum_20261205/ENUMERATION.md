@@ -1,0 +1,316 @@
+# Re-vendor enumeration 2026-12-05 (draft r1, before review)
+
+Handover `handover_20261205x_lab_next.md`, "Next" item 1. This is an enumeration, not a plan. No vendor file, Go
+file or manifest changes here, and no code is written until this has been reviewed (sol).
+
+Fork source: `/home/jo/rf/ragflow_p1` at **`55f918263`**, read with `git show`/`git log` only. That HEAD includes
+RC-464 Unit 1 (`8bcbe8a28`, invariant 315, committed, not live in prod).
+
+- The first pass ran at `1e53031e0`; its outputs are kept in `at_1e53031e0/`.
+- The re-run at `55f918263` differs only in RC-464 U1's rows (section 9).
+- RC-417 is still missing (prod's next unit). When it lands, re-run section 0 and diff the outputs.
+
+## 0. How the tables were made (re-run at the final prod HEAD)
+
+All joins are done in code. Every output sits in this directory.
+
+1. `python3 -B vision_sidecar/vendor_tool.py audit --source /home/jo/rf/ragflow_p1 --commit <HEAD>` → `audit.json`.
+2. `python3 -B gen_tables.py /home/jo/rf/ragflow_p1 <HEAD> .` → three outputs:
+   - `files.tsv`: each moving file, its manifest entry commit, the fork commits since that commit, the RC/inv ids,
+     and a diffstat.
+   - `commits.tsv`: each fork commit that touches a moving file.
+   - `lab_changes.tsv` and `lab/*.{lab,fork}.diff,*.merged`: a three-way `git merge-file` per lab change, with
+     ours = lab bytes, base = the fork blob at the entry commit, theirs = the fork HEAD blob.
+3. `python3 -B gen_symbols.py /home/jo/rf/ragflow_p1 .` → two outputs:
+   - `symbols.tsv`: each changed def, class or assignment (AST).
+   - `lab_sites.tsv` and `lab_sites_py.tsv`: each non-vendored file that names a changed symbol (word match,
+     which also covers string and attribute patches).
+4. `python3 -B dryrun.py <HEAD> <paths> <exclude|-> <out.json>` → `vendor_tool.plan_update` for a path set, with
+   the lab changes on those paths retired. It writes nothing to the vendor and returns the closure, the
+   retirements and `tests_required`.
+   - `dryrun_r1min.json`: unit R1.
+   - `dryrun_r1.json`: everything not held, as a counter-check.
+   - `dryrun_all.json`: all files. It was refused; see section 3.
+5. Register triggers: `triggers.tsv`, the C-list lines (register lines 137-307) that name a re-vendor or a
+   moving file.
+
+## 1. Hard facts (verified 2026-12-05 in this session)
+
+- **Base correction.** The handover's "vendored base `9b5b74784`" is RC-417's citation, not the manifest's base.
+  - The manifest's `source_head` is `22bb64331`. `9b5b74784` is an ancestor of it.
+  - Entries sit at 16 different commits: 1,258 files at the base, and the rest at the commits of targeted updates
+    (`488e7379c` 56, `317a1ee02` 22, `121177aa2` 10, …).
+  - So every per-file history here is `git log <entry.commit>..HEAD -- <path>`, never one log from the base.
+- **Audit at `1e53031e0`:** 97 files ahead, 55 new, 0 removed, 1,272 the same. At `55f918263` there are 57 new
+  files (the two inv-315 pins). The 17 lab changes split into 11 "fork moved" and 6 "unported".
+  - The 6 unported ones keep their bytes: `epub_parser.py`, `text_provenance.py`, `chunk_builder.py`,
+    `base64_image.py` and their two tests.
+  - 48 fork commits touch a moving file at `1e53031e0`, 49 at `55f918263` (`commits.tsv`).
+- **Register cross-check:** `register_status.tsv` (explorer output, one row per (commit, RC)). Spot-checked: RC-410
+  A, RC-389 C, RC-442/443/460/461/462/469 D, RC-267/357/266 B (P-RC267). No entry was found for 3 commits:
+  `e13a7c0a0` (inv 301), `9bd4b13e3` (inv 300) and `c4ac83413` (inv 231 S-E).
+- **Lab runtime dependencies.** `/lab-python` in `ragflow-go-app-ingestor-1` has transformers 5.23.0, tokenizers
+  0.23.3 and huggingface_hub 1.33.0. That is exactly what `7d4af3d86` (inv 236) pins in `pyproject.toml`/`uv.lock`.
+  Moving those two files is metadata only. RC-173's trigger, "an image rebuild runs uv sync", does not fire.
+- **Go names vision collections by generation 0 only.** Examples: `forkrun/runner.go:1017`, `forkrun/enrich.go:201`,
+  `forkindex/visiongateway.go:57`, `forkindex/enrichment.go:170`, `forkindex/visualgraph.go:187`,
+  `forkquery/registry.go:243-247`, `forkquery/labdata/selection.go:27`, and `qdrant.VisionCollectionNames` (used at
+  `service/dataset/fork_vision_settings.go:369`).
+  - Every one of these writes `ragflow_{t}_{kb}_vision`.
+  - RC-267 step 4 (`6a21c9db9`, inv 291) gives `vision_index_name` a generation (`…_g{N}_vision`, golden
+    `rc267_vision_collection_name_golden.json`).
+  - It also adds `knowledgebase.vision_generation` and `task.vision_generation` to `api/db/db_models.py` (+58 lines).
+- **RC-267 and RC-357 belong to register package P-RC267 (class B).** Register lines 130 and 6114: "The port takes
+  RC-267 step 4 together with the RC-357 settings code (D2, D3, D2a, D5), as agreed with prod."
+- **The vendor allowlist takes no PDF** (`vendor_tool.safe_name`: `.py` under the roots, `.json` under the test
+  data roots, prompts, symbol maps). A prod pin that reads a `.pdf` fixture cannot be vendored with it.
+
+## 2. The delta has two separable parts
+
+The file-commit graph (`commits.tsv` × `files.tsv`, union-find in code) has these connected components:
+
+| Component | Commits | Files | Content |
+|---|---|---|---|
+| **P (parsers)** | 5: `11db0f569` (RC-129 c1, inv 286), `43ec98994` (RC-389/393/394, inv 295), `a05090c0f` + `1d9c712e9` (RC-344, inv 296), `e167b23bc` (RC-408, inv 297) | 17 | `pdf_parser.py`, `naive.py`, `figure_parser.py`, `mineru_parser.py`, `layout_recognizer.py`, `book/manual/paper.py`, `rag/nlp/__init__.py`, 8 tests |
+| **Big** | 34 (all the others, RC-267 step 4 and RC-357 included) | 133 | everything else |
+| small | `9bd4b13e3` + `71044b47b` (inv 300, RC-259 wiki) | 6 | wiki `_common.py`, `wiki.py`, `wiki_incremental.py`, 3 tests |
+| small | `9d657566c` + `d68f3aa18` (inv 238/239) | 1 | `docker/jina_runtime/server.py` |
+| small | `1b6c917a6` (RC-306, inv 289) | 2 | `tts_model.py` + test |
+| small | `7d4af3d86` (inv 236) | 2 | `pyproject.toml`, `uv.lock` |
+| small | `6165e7991` + `52113c46d` (inv 231) | 1 | `test_grounding_unit_locator_inv231.py` |
+| small | `404f33dd4` (RC-469) | 1 | `test_update_document_name_only.py` |
+
+**Finding 1: RC-267 couples every handover carry except RC-389.** The carry seeds were RC-410, RC-442, RC-443,
+RC-460, RC-461, RC-462 and inv 302. Each of them reaches the Big component, and in it RC-267 step 4 (`6a21c9db9`,
+67 files) or RC-357 (`59f92c557`, 16 files) touches one of the carry's own files. So moving those files to HEAD
+takes RC-267 step 4: generation names, the two new columns, and the R4/R5 golden binding.
+
+74 moving files include `6a21c9db9` or `59f92c557` in their history (`split_held.txt`). None of them can move before
+the Go half of P-RC267 exists.
+
+- Without it, the vendored peewee models would read `vision_generation` columns that the lab schema lacks.
+- And the sidecar would name collections Go does not.
+
+**Finding 2: splitting along "has RC-267 history" is not coherent beyond component P.** `split_r1.txt` is the 84
+files without RC-267/357 history, minus 5 closure refusals. The static closure passes on it (`dryrun_r1.json`,
+introduced `[]`), but 15 fork commits would land half (the split-commit list, `dryrun` notes).
+
+- **Runtime coupling the static check missed (RC-443).** At HEAD, `dataset_skill_generator.py` calls
+  `TaskHandler._load_chunks_for_doc(..., raise_errors=True)`. `task_handler.py` is held, and its lab bytes have no
+  `raise_errors`. It is a method call, so `plan_update`'s closure does not resolve it.
+- **The same shape in other commits.** RC-461 (`task_handler.py`), RC-462 (`dataset_api_service.py`), RC-442
+  (`task_service.py`, `task_executor.py`), inv 301/303 (`qdrant_conn.py`), inv 302 (`visual_graph.py`), and the
+  file/API commits RC-171/172/146/149/259/280.
+
+Recommendation: two units, below. A third, "everything not held", is rejected for this reason.
+
+## 3. Units (each one job; R2 depends on the Go half of P-RC267)
+
+### R1: the Phase 8 critical path (parsers + RC-410 + RC-417)
+
+- **Input:** component P at prod HEAD; RC-410 (`5166002f3`, `16aaaebdb`); RC-417 once prod commits it.
+- **Files whole (named-file update, `source_head` unchanged):** the 17 files of component P, plus
+  `chunk_service.py` and `sections.py`. `sections.py` has only RC-410 in its history.
+  - Dry run: `dryrun_r1min.json`. 19 paths: 11 updated, 5 new, 3 retired (`pdf_parser.py`, `naive.py`,
+    `test_pdf_garbled_detection.py`).
+  - Closure: introduced `[]`, resolved `[]`. `missing_local_imports` holds the same two residue entries the manifest
+    records today: `dla_cli` and `rag.svr.jina_server`.
+  - 299 `tests_required` (`r1min_tests_required.txt`).
+- **Re-ports (new lab bytes over the fork HEAD blob; lab changes re-recorded):**
+
+  | File | Lab change today | At fork HEAD | Re-port |
+  |---|---|---|---|
+  | `deepdoc/parser/pdf_parser.py` | RC-128, RC-285, RC-329, RC-344, RC-408 | RC-129 c1 (prod's RC-285 root fix, `_keeps_text_layer_space`), RC-344 (`_has_unspaced_script`), RC-408 (`_wrap_separator`), RC-389. No `_chars_text` / `text_provenance` (RC-128) and no RC-329 | Fork HEAD + the RC-128 and RC-329 hunks. The RC-285/344/408 twins retire to the fork's versions. `git merge-file`: 3 conflicts, all where both sides wrote the same fix (`lab/deepdoc__parser__pdf_parser.py.merged`). The implementer must show the twins equal by pins (`test_rc344_gap_guard.py`, `test_rc408_wrap_separator.py`, `test_text_layer_space.py`, `test_rc329_boundary_space.py`) before dropping them. |
+  | `rag/app/naive.py` | RC-49 | RC-389 hunk (9 lines) | Clean merge (0 conflicts) |
+  | `test/.../test_pdf_garbled_detection.py` | RC-128 | RC-344 (`a05090c0f`) | Clean merge |
+  | `rag/svr/task_executor.py` | RC-49, RC-269 | RC-410 + RC-267/357/442/… | Carry **only** `5166002f3`'s hunks: 14 lines (`vision_page_order` import and call, `docs` by creation index). Three-way merge onto the lab bytes: 0 conflicts. The precedent is RC-269 on 2026-11-28. |
+  | `rag/utils/vision_rag.py` | RC-247, RC-269 | RC-410 + RC-267/357/… | Carry only `5166002f3`'s hunk: 35 lines (`_flow_sub_ordinal`, `vision_page_order`, docstring). 0 conflicts. `test_rc410_chunk_order.py` (new) rides here. Its closure needs `vision_page_order`, so it waits for this carry. |
+- **RC-417:** prod's fix is expected in `rag/utils/page_orientation.py` (`sideways_line_structure`) and/or
+  `deepdoc/parser/landscape.py`. Both are byte-identical to prod today, so the move is whole-file. The pin fixture
+  `rc408_wraps.pdf` cannot be vendored (section 1). Choose one:
+  - (i) the lab's own sidecar pin reads the fixture from `audits/p_parsers_20261202/rc408_lab/runtime/` or
+    `vision_sidecar/testdata/` (no vendor-tool change), or
+  - (ii) a narrow allowlist extension (a `vendor_tool.py` change with its own review).
+
+  Recommended: (i).
+- **Lab-owned consumers (from `lab_sites_py.tsv`, read):**
+  - The `pdf_parser` private helpers are named only by the lab's sidecar pins, listed above.
+  - `naive.by_deepdoc`'s signature is unchanged.
+  - `figure_parser.vision_figure_parser_pdf_wrapper` gains `section_page_offset=0` (backward compatible).
+    `canonical.py:99-100` cites `naive.py:269-280` and `figure_parser.py:123-166` in a docstring; re-check the line
+    ranges.
+  - `ChunkService` is used only through `build_chunks` (`canonical_bootstrap.py:687`, `canonical_index.py:932`).
+    RC-410 is internal to it.
+  - No `canonical_*.py` patches a component-P attribute (grep for `patch(` / `setattr(`).
+- **Goldens and digests:** no golden in `vision_sidecar/testdata/` pins an R1 file. Two digests do move:
+  - The `vision_rag.py` digest in `plan_enrichment_golden.json` and `fork_settings_golden.json`, through the RC-410
+    carry.
+  - The `test_vendor.py` per-file `(commit, sha256)` rows of the moved files.
+- **Go:** no Go change for component P. RC-344/408/329 already have Go twins (DONE). RC-389/393/394 have no Go
+  parser twin; class and reach are in the RC-389 entry.
+- **Failure state:**
+  - If a twin pin fails after a retire: stop and keep the lab hunk for that RC.
+  - If the RC-417 commit touches a held file: R1 takes only the RC-417 hunks (lab change) or waits; decide at that
+    point.
+- **Output:** Phase 8 unblocked: RC-389, RC-410 and RC-417 in the lab sidecar. Re-ask the operator (Q-E).
+
+### R2: P-RC267 together with the rest of the delta (`--all`)
+
+- **Input:** prod HEAD after RC-464 Unit 1, and the Go half of P-RC267 (RC-266/267/332/333/342/357/376), designed
+  as its own reviewed plan:
+  - generation-aware names in every Go site of section 1;
+  - entity columns `knowledgebase.vision_generation` and `task.vision_generation`, with index reconciliation and one
+    `--migrate` with the app stopped (`feedback_rc3_server_start_does_not_migrate.md`);
+  - the R4/R5 golden binding in Go;
+  - the RC-357 settings code.
+- **Files:** every remaining moving file. `--all` is viable once these lab changes are decided:
+  - `task_executor.py` (RC-49/269 hunks plus the R1 carry);
+  - `vision_rag.py` (RC-247/269; the RC-357 `vision_quantization` default conflicts with the lab's RC-269 line: 1
+    conflict);
+  - `task_handler.py` (RC-49);
+  - `dataset_api_service.py` (RC-119/239/247: 5 conflicts, 602 fork-side lines);
+  - `dialog_service.py`: **retire**. The fork's `0b46fcc67` carries the lab's RC-139 line verbatim, and fork-side the
+    file also gains RC-369;
+  - `cv_model.py` (RC-154 re-port, clean merge);
+  - `test_dialog_service_final_answer.py` (1 conflict).
+- **Refusals seen in `dryrun_all.json`:**
+  - `chunk_builder.py` (lab, unported RC-49) imports `merge_vision_indexes_parser_config` from `task_executor.py`,
+    and fork HEAD no longer defines it. The `task_executor.py` re-port must keep it.
+  - Two prod tests trip the closure checker: `test_rc267_u8_settle_gate.py` (imports `TaskService` from
+    `document_service`) and `test_rc267_vision_collection_names.py` (positional `generation`). Read both before
+    deciding between a checker gap and a prod test defect (an RC candidate).
+- **Carries landing here:** RC-442 (`cancel_flag_keeper.py`, `task_service.py` and the `redis_conn.py`
+  `connection_params()`), RC-443/RC-460/RC-461/RC-462, inv 300-305, RC-433 (inv 302, `visual_graph.py`), RC-469,
+  the strict probe (inv 315), RC-306, the jina `server.py`, and the wiki pair.
+- **Failure state:** if the P-RC267 Go plan is not approved, R2 does not start. Nothing in it is on the Phase 8 path.
+
+## 4. Carries per RC (handover list, cross-checked against `commits.tsv`)
+
+| RC | Prod commit | Files | Unit | Notes |
+|---|---|---|---|---|
+| RC-389 (+393/394) | `43ec98994` | 13 (component P) | R1 | |
+| RC-410 | `5166002f3`, `16aaaebdb` (U6 rebuild script, not vendored: `scripts/` is not allowlisted here, so check it) | `task_executor.py`, `vision_rag.py` (carry), `chunk_service.py`, `sections.py`, test | R1 | RC-410 is class A |
+| RC-417 | pending | `page_orientation.py` / `landscape.py` expected | R1 | vision reach traced, section 8 |
+| RC-443 | `4f3484646` | `raptor.py`, `dataset_skill_generator.py`, `task_handler.py`, test | R2 | Re-vendor notes (register 7429-7432): drop the RC-141 `CLOSURE_RESIDUE` line (`test_vendor.py:487`); any lab loader for the skill generator accepts `raise_errors`; three digests move. Lab D. |
+| RC-442 | `4a3dfbe46` | `task_service.py`, `cancel_flag_keeper.py` (new), `task_executor.py`, `redis_conn.py`, 2 tests | R2 | `RedisDB.connection_params()` is in `redis_conn.py`; the cancel-flag tests need `task_service.py` (closure refusal in `dryrun_r1.json` round 1) |
+| RC-460 | `a493df5bb` | `dataset_skill_generator.py`, test | R2 | shares files with RC-443 |
+| RC-461 | `72fd31141` | `task_handler.py`, test | R2 | |
+| RC-462 | `564fd9a15` | `dataset_api_service.py`, 2 tests | R2 | |
+| RC-469 | `404f33dd4` | test only | R2 (or any) | independent |
+| RC-433 / inv 302 | `b3508c03b` | `visual_graph.py`, test | R2 | `visual_graph.py` has RC-267 history |
+| strict probe (inv 315) | pending (RC-464 U1) | `qdrant_conn.py` expected | R2 | `qdrant_conn.py` has RC-267/357 history; section 7 |
+
+## 5. Register triggers that fire
+
+From `triggers.tsv` (37 C-list rows name a re-vendor or a moving file). "Fires" means the named file moves in that
+unit and the trigger's own condition holds at `1e53031e0`.
+
+- **Fire in R1:**
+  - RC-236: `rag/utils/sections.py` moves (RC-410).
+  - RC-130: its trigger is "P-PARSERS touches `pdf_parser.py`", and R1's `pdf_parser.py` re-port is P-PARSERS
+    work.
+
+  Re-check both in R1. RC-294 does not fire: it waits for a prod RC-294 fix, which the delta does not contain.
+- **Fire in R2 (file moves, condition met):**
+  - RC-141 (`dataset_skill_generator.py`);
+  - RC-189 (`document_service.py`);
+  - RC-252, RC-255 and RC-256 (inv 277 `8a8e9c580` is in the delta);
+  - RC-259 (`agent_api`/`canvas`/`chat_model`/`chunk_post_processor` gather sites);
+  - RC-270 (`server.py` past `9d657566c`);
+  - RC-296 (`test_delete_datasets.py`);
+  - RC-307 (`llm_service.py` with RC-255's fix);
+  - RC-308 (`cv_model.py`);
+  - RC-312, RC-313 and RC-314 (`search.py`);
+  - RC-369 / RC-213 (`dialog_service.py` with `59b000647`: **the Go mirror in `think_tag.go` must be in the same
+    unit**, per the trigger);
+  - RC-95, RC-142, RC-302 and RC-327 (test stubs; read each).
+- **Condition not met (prod has not fixed it):** RC-31/107 and RC-359/373 (`search.py` without those fixes), RC-108,
+  RC-133, RC-295, RC-294.
+
+## 6. Lab-owned consumers of changed symbols (R2 inputs; R1 is in section 3)
+
+`lab_sites_py.tsv` lists 88 (file, symbol) pairs with lab sites. R2 must read these before code:
+
+- `vision_index_name` (`harness/gen_fork_settings_golden.py`, `test_canonical_enrich.py`): generation argument.
+- `VISION_DATASET_DEFAULTED_KEYS` / `VISION_PARSER_CONFIG_KEYS` (`canonical_plan.py`).
+- `_effective_vision_parser_config` (`canonical_enrich.py`, `canonical_index.py`, `canonical_plan.py`).
+- `has_canceled` / `TaskService` (`canonical_bootstrap/enrich/index/vg.py`): RC-442's cancel flag.
+- `CommonService.update_by_id` (`canonical_enrich.py`, `canonical_plan.py`).
+- `QdrantConnection` (`canonical_index.py`, `canonical_vg.py`).
+- `run_vision_sidecar` / `cleanup_partial_document_index` (`canonical_index.py`).
+- `build_and_index_vision_groups` / `gc_stale_group_points` (`canonical_enrich.py`).
+- `TaskHandler._run_artifact_enrichment` (`canonical_enrich.py`).
+- `Zhipu4V` (`canonical_enrich.py`).
+- `session_completion` / `_default_sse_idle_timeout` (`canonical_answer.py`).
+- The removed `_vision_schema_settings` / `_apply_vision_store_changes` (`harness/gen_fork_settings_golden.py`).
+
+Golden files that pin an R2 file's digest: `embedding_check_golden.json` and `fork_settings_golden.json`
+(`dataset_api_service.py`), `fork_settings_golden.json` (`document_api.py`, `document_api_service.py`,
+`document_service.py`, `chunk_post_processor.py`, `vision_rag.py`), `plan_enrichment_golden.json` (`vision_rag.py`),
+and 21 `test_vendor.py` rows.
+
+## 7. `search` callers in the lab modes (option (a) precondition, R2)
+
+Full notes: `search_callers.md`, from a read-only trace (AST reach script plus a reverse grep, read by hand). The
+main agent spot-checked `canonical_index.py:533`/`:950`, `visual_graph.py:2218-2229`, `gateway.go:1036-1039` and
+`artifact_enrichment.py:158-173`.
+
+- **Transport.** In index, enrich and vg mode, the fork's `QdrantConnection` talks REST to
+  `gateway_url + "/qdrant"` (`canonical_index.py:607-622`), served by `internal/ingestion/forkindex/gateway.go`.
+  - The existence probe is an unchecked read route (`:649`).
+  - An admitted but missing collection: Qdrant's 200 `exists:false` passes through, a clean False.
+  - A collection that is not admitted: 403 (`:883`, `:913`), recorded as the attempt's refusal.
+  - A failed forward: 502 "qdrant unavailable" (`:1038`).
+- **Index mode:** no vendored `search` runs. The only reachable caller is `DocumentService.delete_chunk_images` via
+  `cleanup_partial_document_index`. Index mode replaces that hook with `keep_partial_index`
+  (`canonical_index.py:533`, installed before the call at `:954`).
+- **Enrich mode, three callers.** Each is guarded by its own `index_exist`, and every collection is admitted in that
+  mode.
+  1. `artifact_enrichment.py:172`. Destructive on empty: GC of every GROUP point, then a stamp.
+  2. `:1891`, GC of stale group points.
+  3. `:1950`, stale member stamps.
+- **VG mode, one caller:** `visual_graph.py:2223`, the leftover check through `Dealer.search`, after the marker
+  delete. It has no guard.
+- **After the strict probe:**
+  - A missing collection is still False, so nothing changes there.
+  - Only a failing probe call inside `search` (502 / Qdrant 5xx) turns an empty result into a raise:
+    - **enrich #1:** no destructive GC and no stamp; Go classifies the run waiting/unavailable
+      (`enrich_failure.go:364-369`);
+    - **#2 and #3:** they raise the same way;
+    - **#4:** the build returns an error and Go wipes the graph rows (`visualgraph.go:262-280`) instead of inserting
+      on an unchecked leftover.
+  - None of these is a new destructive path. Enrich #1 loses one.
+  - A guard that fails is still swallowed by `index_exist` (RC-458, unchanged).
+- **Not traced:** dynamic hops (`getattr`, callbacks, objects whose class the module does not import). The reverse
+  grep is the only cover for those.
+- **R2 consequence:** no Go change is needed for option (a). R2 pins the enrich #1 behaviour (raise, no stamp) and
+  the VG #4 error path.
+
+## 8. RC-417 vision reach (the register says "not traced")
+
+Static call path from a canonical mode, read 2026-12-05:
+
+1. `canonical_index.py:954` `executor.run_vision_sidecar(...)` (when `vision is not None`)
+2. vendored `task_executor.py:1738` `run_vision_sidecar` → `:1779` `build_vision_points`
+3. `:1369` `_build_vision_units` → `:1382` `_render_vision_units` (thread pool)
+4. `:1063` `render_pdf_pages_isolated(..., sideways_dpi=DEEPDOC_RASTER_DPI if measure_frames else None,
+   with_geometry=True)`
+5. `rag/utils/pdf_render_isolated.py:82` `_page_geometry` → `:107` `sideways_line_structure`
+
+So a lab vision index run with a frame parser reaches the detector. Not run at runtime here. Update the RC-417
+entry: "reach traced statically, path above".
+
+## 9. Pending prod commits (rows to diff at the final HEAD)
+
+| Prod unit | Expected files | Unit | Check at re-run |
+|---|---|---|---|
+| RC-464 Unit 1 (inv 315) | **landed `8bcbe8a28`**: `qdrant_conn.py` (+11), `test_qdrant_conn.py`, `test_rc266_multi_kb_stages.py`, 2 new pins (`test_qdrant_strict_probe_inv315.py`, `test_clear_wiki_strict_probe_inv315.py`) | R2 | Confirmed at `55f918263`: only these 5 rows changed; R1's dry run is unchanged (19 paths, introduced `[]`, 299 tests) |
+| RC-417 | `rag/utils/page_orientation.py`, `deepdoc/parser/landscape.py`, a pin (+ a `.pdf` fixture, not vendorable) | R1 | the commit touches no held file; component P stays closed |
+
+## 10. Open for the reviewer
+
+1. Is the R1/R2 split right? The alternative is one unit that waits for P-RC267's Go half, which delays Phase 8.
+2. Is the R1 RC-410 carry as a lab change on two files acceptable, given the RC-269 precedent?
+3. Choose between options (i) and (ii) for RC-417's fixture.
+4. Are the trigger verdicts in section 5 right? RC-236 and RC-130 fire in R1.
+5. R2 waits on its own reviewed P-RC267 Go plan (section 3). Should that plan start now, in parallel with R1?

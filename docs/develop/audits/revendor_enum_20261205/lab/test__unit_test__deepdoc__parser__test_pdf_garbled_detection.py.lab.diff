@@ -1,0 +1,32 @@
+--- /tmp/tmpcp72nswq/base	2026-12-05 18:05:08.912544659 +0000
++++ /tmp/tmpcp72nswq/lab	2026-12-05 18:05:08.912544659 +0000
+@@ -494,7 +494,7 @@
+ 
+ 
+ # ---------------------------------------------------------------------------
+-# Tests for _insert_word_spaces (geometric word-boundary recovery)
++# Tests for _chars_text word spaces (geometric word-boundary recovery)
+ # ---------------------------------------------------------------------------
+ 
+ 
+@@ -509,17 +509,16 @@
+         for ci, ch in enumerate(w):
+             if ci:
+                 x += kern
+-            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w})
++            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w, "top": 0.0, "bottom": 10.0, "height": 10.0})
+             x += char_w
+     return chars
+ 
+ 
+ def _spaced(chars):
+-    _Parser._insert_word_spaces(chars)
+-    return "".join(c["text"] for c in chars)
++    return _Parser._chars_text(chars)
+ 
+ 
+-class TestInsertWordSpaces:
++class TestCharsTextWordSpaces:
+     def test_cyrillic_words_are_split(self):
+         # mean width 5 -> threshold 0.25*5 = 1.25pt; the 2.0pt word gap exceeds it.
+         assert _spaced(_line(["Окниге", "както"])).split() == ["Окниге", "както"]

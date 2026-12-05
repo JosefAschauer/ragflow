@@ -1,0 +1,18 @@
+path	audit	register	entry_commit	fork_head_eq_lab	merge_conflicts	lab_hunk_lines	fork_hunk_lines
+api/apps/services/dataset_api_service.py	fork moved	RC-119,RC-239,RC-247	22bb64331	False	5	149	602
+api/db/services/dialog_service.py	fork moved	RC-139	317a1ee02	False	0	2	17
+deepdoc/parser/epub_parser.py	unported	RC-49	22bb64331	False	0	195	0
+deepdoc/parser/pdf_parser.py	fork moved	RC-128,RC-285,RC-329,RC-344,RC-408	22bb64331	False	3	361	116
+deepdoc/parser/text_provenance.py	unported	RC-128	22bb64331	False	0	175	0
+rag/app/naive.py	fork moved	RC-49	22bb64331	False	0	125	9
+rag/llm/cv_model.py	fork moved	RC-154	22bb64331	False	0	18	14
+rag/svr/task_executor.py	fork moved	RC-49,RC-269	22bb64331	False	0	115	278
+rag/svr/task_executor_refactor/chunk_builder.py	unported	RC-49	22bb64331	False	0	3	0
+rag/svr/task_executor_refactor/task_handler.py	fork moved	RC-49	22bb64331	False	0	4	62
+rag/utils/base64_image.py	unported	RC-49	22bb64331	False	0	34	0
+rag/utils/vision_rag.py	fork moved	RC-247,RC-269	22bb64331	False	1	19	161
+test/unit_test/api/db/services/test_dialog_service_final_answer.py	fork moved	RC-139	c6a22f151	False	1	54	54
+test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py	fork moved	RC-128	22bb64331	False	0	9	14
+test/unit_test/deepdoc/test_epub_images.py	unported	RC-49	22bb64331	False	0	502	0
+test/unit_test/rag/svr/test_task_executor.py	fork moved	RC-49	22bb64331	False	0	291	77
+test/unit_test/rag/utils/test_base64_image.py	unported	RC-49	22bb64331	False	0	80	0

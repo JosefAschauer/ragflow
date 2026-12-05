@@ -1,0 +1,82 @@
+commit	RC	entry_line	lab_class_or_state	lab_port_status	evidence_line
+404f33dd4	RC-469	7753	D	Lab: **D**. The file is vendored (`manifest.json:4816`) but no lab gate runs the copied unit tests	7756
+564fd9a15	RC-462	7653	D	Lab: **D** (2026-12-05). The vendored copy has the same loop	7680
+72fd31141	RC-461	7623	D	Lab: **D** (settled 2026-12-05). The loader is not reached	7649
+a493df5bb	RC-460	7597	D	Lab: **D** (settled 2026-12-05). The vendored dataset_skill_generator.py carries the loop, but no canonical mode reaches the skill generator	7619
+4f3484646	RC-443	7411	D	Lab: **D**. No canonical mode reaches the skill generator	7434
+4f3484646	RC-141	3222	D	Class D: no canonical mode reaches the skill generator (RC-442's lab half); re-vendor must drop CLOSURE_RESIDUE line	3240
+4a3dfbe46	RC-442	7359	D	Lab: **D**, two halves.	7397
+49bc3f72b	RC-438	7286	D	the class stays **D** (invariant 305 split, lab twin check 2026-12-04)	7329
+78280760c	RC-435	7223	D	Lab: **D** (no lab reach, two guards):	7238
+78280760c	RC-436	7255	C	Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins. (secondary: fix cited under invariant 303)	7273
+b3508c03b	RC-433	7166	C	Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of `rag/visual_graph.py`	7189
+e13a7c0a0	none found	-	none found	searched commit hash, "invariant 300"/"invariant 301", "file-commit"/"read error" and "scan and vision": no register entry matches	-
+9bd4b13e3	none found	-	none found	searched commit hash, "invariant 300", "wiki progress"/"progress callback": no register entry matches	-
+16aaaebdb	RC-410	6617	A	Lab: class A (C -> A, 2026-12-04, lab reach re-check). Fix (lab mirror): re-vendor prod 5166002f3 chunk_service.py, task_executor.py, vision_rag.py, sections.py; land before go-live ingest and Phase 8	6704
+5166002f3	RC-410	6617	A	Lab: class A (C -> A, 2026-12-04, lab reach re-check). Fix (lab mirror): re-vendor prod 5166002f3 chunk_service.py, task_executor.py, vision_rag.py, sections.py; land before go-live ingest and Phase 8	6704
+e167b23bc	RC-408	6531	DONE (package P-PARSERS, line 126)	then **DONE in the lab 2026-12-04**: merge `a481822de` (`p-parsers/rc408`), Go binary `20682f601fa5d373`, deployed 10:55Z	6594
+1d9c712e9	RC-344	5809 (sub-bullet 5823)	DONE (package P-PARSERS, line 125-126)	Lab sidecar twin FIXED and DEPLOYED 2026-12-04 (merge `dc630a3e3` of `p-parsers/rc344`)	5890
+a05090c0f	RC-344	5809 (sub-bullet 5823)	DONE (package P-PARSERS, line 125-126)	Lab sidecar twin FIXED and DEPLOYED 2026-12-04 (merge `dc630a3e3` of `p-parsers/rc344`)	5890
+43ec98994	RC-389	6306	C	The lab is still on the unfixed vendor. With a real VLM (qwen3-vl-235b), the page-2 figure of t1-figures.pdf (class C stated at 6326)	6390
+43ec98994	RC-393	6394	C	Lab: the second source rides with the RC-389 re-vendor. (class C stated at 6404)	6421
+43ec98994	RC-394	6422	C	Lab: rides with the RC-389 re-vendor. (class C stated at 6433)	6445
+59b000647	RC-369	6206	C	The lab trigger has fired. Lab actions, in one unit: (class C stated at 6231: "Lab: class C unchanged")	6241
+59b000647	RC-384	6249	C	Lab: the trigger has fired; it lands with RC-369's cv_model.py re-vendor. (class C stated at 6256)	6264
+0b46fcc67	RC-139	3185 (sub-bullet 3194)	DONE (package P-XLANG, line 129)	Lab (P-XLANG U2, 2026-12-01): fixed in the vendored dialog_service.py; summary lines 98-99 and 129 say DONE	3198
+59f92c557	RC-357	6042	B (package P-RC267, line 130)	Lab: class B in P-RC267, unchanged. The port takes RC-267 step 4 together with the RC-357 settings code	6114
+09faf43d6	RC-267	5243 (sub-bullet 5248)	B (package P-RC267, line 130)	Lab: vendor v2 and bind R4/R5 (next).	5305
+6a21c9db9	RC-267	5243 (sub-bullet 5248)	B (package P-RC267, line 130)	Lab: vendor v2 and bind R4/R5 (next). (earlier: "Lab: not vendored yet." at 5296)	5305
+c65a0ec7a	RC-346	5904	none found (no class letter in entry)	Lab: vendored knowledgebase_service.py, dataset_api_service.py, task_handler.py, task_executor.py take the change with the whole-tree vendor update; "lab open"	5931
+9d6823345	RC-267	5243 (sub-bullet 5248)	B (package P-RC267, line 130)	Lab: vendor v2 and bind R4/R5 (next).	5305
+1b6c917a6	RC-306	5655	none found (no class letter in entry)	Lab (2026-11-28): not affected. Go's Fish Audio client bounds every call with a context deadline	5662
+885f5be66	RC-172	4113	none found (no class letter in entry)	Lab: fixed and deployed 2026-11-27	4121
+885f5be66	RC-126	2957	none found (no class letter in entry)	Lab: fixed by `e75cdd144` (F-R, 2026-11-17; rebase L56), in the deployed line by ancestry	2980
+11db0f569	RC-129	3069	none found (no class letter; open in lab)	Lab (2026-11-28): open. A character rule at the join was implemented in the Go port and reverted	3075
+11db0f569	RC-285	5551	none found (no class letter in entry)	Lab: PORTED and DEPLOYED 2026-11-28 with RC-329 (merge `8f4a5ef6d`)	5564
+71044b47b	RC-259	5306 (sub-bullet 5309)	none found (no class letter; lab partial)	Lab 2026-11-28 (merge `ee4d944a8`): partial - gather_settled and the graphrag sites vendored	5369
+32e0cbfe3	RC-259	5306 (sub-bullet 5309)	none found (no class letter; lab partial)	Lab 2026-11-28 (merge `ee4d944a8`): partial - gather_settled and the graphrag sites vendored	5369
+32e0cbfe3	RC-260	5316	none found (no class letter in entry; no reach)	RC-260, RC-261: no reach (Go's DNS check keeps no shared pin; Go's nav delete takes no lease)	5340
+32e0cbfe3	RC-262	5321	none found (no class letter in entry; no reach)	RC-262: Go's verifyProviderModel also reports a cancel as a verification failure; Low, no fix	5341
+32e0cbfe3	RC-263	5323	none found (no class letter in entry)	Lab vendored copy **FIXED 2026-11-28** (deployed 15:35Z, merge `ee4d944a8`)	5351
+32e0cbfe3	RC-264	5328	none found (no class letter in entry)	Lab vendored copy **FIXED 2026-11-28** (deployed 15:35Z, merge `ee4d944a8`)	5351
+32e0cbfe3	RC-265	5333	none found (no class letter in entry)	Lab vendored copy **FIXED 2026-11-28** (deployed 15:35Z, merge `ee4d944a8`)	5358
+32e0cbfe3	RC-127	2990	none found (no class letter in entry)	Lab **FIXED and DEPLOYED 2026-11-28 15:35Z**: vision_pipeline.py, dialog_service.py, think_log.py re-vendored (this is the invariant 271 fix)	3011
+fc9848db9	RC-280	5479	none found (no class letter in entry)	Lab: no reach (no Go writer of `field_map`, RC-183); the RC-183 design takes the correct count	5491
+fc9848db9	RC-278	5458	none found (no class letter in entry)	Lab: no reach (the lab's SDK-tier file has no switch cells)	5465
+fc9848db9	RC-279	5469	none found (no class letter in entry)	Lab: no reach found: `test/testcases/configs.py:48` defines the ...	5475
+fc9848db9	RC-237 (residual R-10)	4818 (R-10 bullet 4857)	none found (no class letter; lab fixed)	Lab **FIXED and DEPLOYED 2026-11-28 15:35Z** (merge `ee4d944a8`, binary `7ffbd6af`)	4865
+b92b6e154	RC-269	5254	none found (no class letter; lab fixed)	Lab **FIXED and DEPLOYED 2026-11-28 15:35Z** (merge `ee4d944a8`): b92b6e154's hunks on the lab bytes	5271
+b92b6e154	RC-266	5246	B (package P-RC267, line 130)	Lab: open, candidates. Lab reach read 2026-11-26: RC-266 reaches (vendored search.py:524)	5257
+b92b6e154	RC-268	5252	none found (no package listed; line 314 lists it under "Not vendored")	RC-268: no reach (the script is not vendored)	5266
+b92b6e154	RC-261	5319	none found (no class letter in entry; no reach)	RC-260, RC-261: no reach (Go's DNS check keeps no shared pin; Go's nav delete takes no lease)	5340
+b92b6e154	RC-284	5543	none found (no class letter in entry)	Lab 2026-11-28: no reach (the sidecar patches `RedisDistributedLock` in both lab users)	5548
+8a8e9c580	RC-252	8382 (sub-bullet 8388)	none found (no class letter in entry)	Lab: open, candidates; each lands through the vendor unless noted	8458
+8a8e9c580	RC-254	8382 (sub-bullet 8394)	none found (no class letter in entry)	Lab: open, candidates; each lands through the vendor unless noted	8458
+8a8e9c580	RC-255	8382 (sub-bullet 8398)	none found (no class letter in entry)	Lab: open, candidates; each lands through the vendor unless noted	8458
+8a8e9c580	RC-256	8382 (sub-bullet 8402)	none found (no class letter in entry)	Lab: open, candidates; each lands through the vendor unless noted	8458
+8a8e9c580	RC-257	8382 (sub-bullet 8405)	none found (no class letter in entry)	Lab: open, candidates; each lands through the vendor unless noted	8458
+8d891d91b	RC-171	4102	none found (no class letter in entry)	Lab: fixed and deployed 2026-11-27	4106
+8d891d91b	RC-172	4113	none found (no class letter in entry)	Lab: fixed and deployed 2026-11-27	4121
+8d891d91b	RC-152	3668	none found (no class letter in entry)	Lab: fixed. The Go user delete had the same gap in owned and joined Files alike; `lab/userdel-keep` (merged	3690
+8d891d91b	RC-126	2957	none found (no class letter in entry)	Lab: fixed by `e75cdd144` (F-R, 2026-11-17; rebase L56)	2980
+8d891d91b	RC-193	8935	none found (no class letter in entry)	Lab: fixed 2026-11-27, merged `b97c6f682` (`998ad6134`, branch `lab/rc193-fix`); deployed 2026-11-28 09:02Z	8940
+d08d96219	RC-248	5441	none found (no class letter; no reach)	Lab: no reach (re-checked 2026-11-27): the lab tree carries neither the HTTP-tier file nor a restful_api tier	5455
+7639b5cf2	RC-247	5398	none found (no class letter in entry)	Lab: **FIXED and DEPLOYED 2026-11-26** (merge `8f4460622`, binary `475d3e532f4dcfc2`)	5433
+41ef6466e	RC-258	8408	DONE	Lab vendor (RC-258): **DONE and DEPLOYED 2026-11-25** with RC-251 (vendor `cea3c1d05`, merge `088ac73e3`)	8452
+c3b07bc96	RC-243	5054	none found (no class letter in entry)	Lab: **FIXED and DEPLOYED 2026-11-23** (merge `8df2853fd`, api/ingestor/admin recreated 15:55Z)	5086
+540a3fffb	RC-239	4925	none found (no class letter in entry)	Lab: **FIXED and DEPLOYED 2026-11-22** (merge `774f04996`, binary `11955eef`)	4950
+563608d33	RC-149	3557	none found (no class letter in entry)	Lab residual fixed 2026-11-16, merged in `ed8fcf9e9` (RC-153 unit 1), deployed 21:12Z	3586
+563608d33	RC-156	3775	none found (no class letter in entry)	Lab: not affected, by reading (main session, 2026-11-16)	3794
+563608d33	RC-157	3801	DONE	Lab DEPLOYED 2026-12-01 23:37Z in Go binary `23c090b5` (earlier: "Lab FIXED 2026-12-01, not deployed (class A)" at 3828)	3835
+3ca662f3a	RC-149	3557	none found (no class letter in entry)	Lab residual fixed 2026-11-16, merged in `ed8fcf9e9` (RC-153 unit 1), deployed 21:12Z	3586
+9d657566c	RC-185	9008	none found (no class letter in entry)	Lab copy fixed in U0b (`eaac42c51`, `_place_model`; pins and mutants X1/X2)	9038
+d68f3aa18	RC-166	4027	none found (entry has no lab line)	No lab status line in entry; fix text: "Root cause fixed in the fork (invariant 237)"	4043
+d68f3aa18	RC-185	9008	none found (no class letter in entry)	Lab copy fixed in U0b (`eaac42c51`, `_place_model`; pins and mutants X1/X2)	9038
+7d4af3d86	none found (inv-236 cited in a non-RC bullet under RC-173 block)	4167	none found	No lab statement; bullet: "U0a ... deployed in production 2026-11-17 12:44Z (fork `7d4af3d86`, invariant 236, operator OK)"	4182
+c05eedf06	RC-146	3370	none found (no class letter in entry)	Lab fix (2026-11-14, merged `e32df0429`, deployed 21:33Z as binary `7317bb77`)	3414
+c05eedf06	RC-147	3430	none found (no class letter in entry)	Lab: fixed and merged `cf7697442` (2026-11-15), deployed 2026-11-15 20:26Z (binary `7d404394`)	3535
+c4ac83413	none found	-	none found	invariant 231 (S-E panel setting): no RC entry cites it; invariant 231 is cited generically at RC-109 (line 173) and in RC-125/RC-127 slice text	-
+6165e7991	RC-125 (INFERRED link: slice S-B B2a / invariant 231 text)	2944	none found (no class letter in entry)	Production status: open (B2a/B2b not deployed). Lab: its Go path ports the invariant 231 builder	2955
+52113c46d	RC-127 (INFERRED link: header names slice S-B B2b-1)	2990	none found (no class letter in entry)	Lab entry line concerns invariant 271 re-vendor: Lab FIXED and DEPLOYED 2026-11-28 15:35Z (not the slice B2b-1 unit)	3011
+1904b91e6	RC-120	2820	none found (no class letter in entry)	Lab: fixed. `fix/rc120-reset-retry` (tip `add97a5b4`) merged `9942d66ea` (2026-11-07)	2865
+1904b91e6	RC-121	2867	none found (no class letter in entry)	Lab: fixed with RC-120 (`fix/rc120-reset-retry`, merged `9942d66ea`)	2877

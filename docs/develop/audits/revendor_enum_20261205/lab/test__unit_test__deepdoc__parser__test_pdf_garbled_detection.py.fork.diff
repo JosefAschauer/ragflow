@@ -1,0 +1,23 @@
+--- /tmp/tmpcp72nswq/base	2026-12-05 18:05:08.912544659 +0000
++++ /tmp/tmpcp72nswq/fork	2026-12-05 18:05:08.912544659 +0000
+@@ -60,9 +60,17 @@
+     "rag.prompts",
+     "rag.prompts.generator",
+ ]
+-for _m in _MOCK_MODULES:
+-    if _m not in sys.modules:
+-        sys.modules[_m] = mock.MagicMock()
++# Fork (RC-344, sol r1 F2): where the real dependencies import (ragflow_test), use them. The stubs replace
++# ``common`` with a MagicMock, which breaks the fork parser's ``from common.constants import ...`` when this file
++# is collected on its own. Only a missing third-party module falls back to the stubs; a broken project import fails.
++try:
++    import deepdoc.parser.pdf_parser  # noqa: F401
++except ModuleNotFoundError as _e:
++    if (_e.name or "").split(".")[0] in ("common", "deepdoc", "rag", "api"):
++        raise
++    for _m in _MOCK_MODULES:
++        if _m not in sys.modules:
++            sys.modules[_m] = mock.MagicMock()
+ 
+ 
+ def _find_project_root(marker="pyproject.toml"):

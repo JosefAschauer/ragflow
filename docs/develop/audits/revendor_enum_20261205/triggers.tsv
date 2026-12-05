@@ -1,0 +1,38 @@
+register_line	id	names_revendor	moving_files_named	trigger
+146	RC-31	True	rag/nlp/search.py	- RC-31: prod fixes RC-31/RC-107/RC-108 (next re-vendor of search.py/generator.py), or a lab smoke shows a continuation page missing from a retrieved package.
+148	RC-33	True		- RC-33: the fork picks batching or a group cap (next re-vendor of dialog_service grounding), or a go-live TCM turn exceeds the paid-call budget.
+153	RC-57	True		- RC-57: a go-live dataset enables artifact_enrichment_enabled with chunk_token_num != 0 or a non-Docling layout, or the next re-vendor of the enrichment code.
+161	RC-95	True		- RC-95: the next change to the vendored test harness, or a re-vendor of those test files.
+169	RC-107	True	rag/nlp/search.py	- RC-107: prod fixes RC-31/RC-107/RC-108 (next re-vendor of search.py/generator.py), or a lab smoke shows a missing continuation.
+171	RC-108	True	api/db/services/vision_pipeline.py	- RC-108: the fork lands a flow-order successor fix (next re-vendor of vision_pipeline.py), or a lab answer shows a wrong appended continuation.
+173	RC-109	True		- RC-109: evidence-unit RFC invariant 231 is re-vendored, or answer revision is enabled on a go-live dialog.
+174	RC-111	True		- RC-111: a follow-up planner prompt hits a context limit in a go-live dialog, or the evidence-unit RFC 4.6 view is re-vendored.
+183	RC-130	False	deepdoc/parser/pdf_parser.py	- RC-130: a lab parse logs the zoomin retry / empty page_images, or P-PARSERS touches pdf_parser.py.
+185	RC-133	True		- RC-133: the operator rules on a fifth approach for RC-132/RC-133, or prod ships a fix (next re-vendor of the answer prompts).
+192	RC-141	True	rag/svr/task_executor_refactor/dataset_skill_generator.py	- RC-141: a skill-generation or RAPTOR task is created in the lab, or the next re-vendor of dataset_skill_generator.py.
+194	RC-142	True		- RC-142: the next change to harness/forktest.sh, or a re-vendor that adds api.apps-dependent pins.
+195	RC-143	True		- RC-143: the next re-vendor or edit of test_dialog_service_chat_tail_round3.py.
+201	RC-161	True		- RC-161: a lab model row or dataset names a ColQwen/ColPali model, or the ST v6 MultiVectorEncoder re-vendor of vision_retrieval_model.py.
+209	RC-173	False	uv.lock	- RC-173: P-DEPLOY (WP13) or any lab image rebuild runs uv sync / uv pip check from the vendor uv.lock.
+221	RC-236	True	rag/utils/sections.py	- RC-236: prod re-opens RC-236 on heading-level evidence (block geometry or parser-stored level), or re-vendors rag/utils/sections.py.
+226	RC-270	True	docker/jina_runtime/server.py	- RC-270: a re-vendor of docker/jina_runtime/server.py past prod 9d657566c.
+228	RC-259	True		- RC-259: an enumeration of the ~74 default-gather sites, or the next re-vendor of agent_api/canvas/chat_model/chunk_post_processor gather_settled sites.
+235	RC-294	True	deepdoc/parser/pdf_parser.py	- RC-294: the RC-129 measured-gap design starts, or prod fixes RC-294 (next re-vendor of pdf_parser.py).
+236	RC-295	True	api/db/services/dialog_service.py	- RC-295: prod fixes the RC-127 sibling readers (next re-vendor of follow_up.py / dialog_service.py).
+237	RC-296	True	test/unit_test/api/apps/services/test_delete_datasets.py	- RC-296: the lab unit suite runs test_delete_datasets.py alone, or the next re-vendor of its stubs.
+239	RC-302	True		- RC-302: the lab unit suite runs these files alone, or the next re-vendor of the stubs.
+243	RC-307	True	api/db/services/vision_pipeline.py	- RC-307: the next re-vendor of vision_pipeline.py/llm_service.py carrying prod's RC-255 fix, or an idle-timeout abort observed on a vision answer.
+245	RC-308	True	rag/llm/cv_model.py	- RC-308: an enrichment VLM call hangs, or the next re-vendor of rag/llm/cv_model.py.
+249	RC-312	True	rag/nlp/search.py	- RC-312: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+250	RC-313	True	rag/nlp/search.py	- RC-313: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+251	RC-314	True	rag/nlp/search.py	- RC-314: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+254	RC-327	True		- RC-327: the lab unit suite runs them in one process after other files, or the next re-vendor of the stubs.
+267	RC-359	True	api/db/services/dialog_service.py	- RC-359: prod fixes hydration (next re-vendor of dialog_service.py/search.py).
+277	RC-369	True	api/db/services/dialog_service.py	- RC-369: prod fixes RC-369/RC-213 (next re-vendor of dialog_service.py; apply the Go mirror in think_tag.go in the same unit), or a lost-first-token answer is observed. FIRED 2026-12-03 (prod D-A live); RC-384 rides with it.
+283	RC-373	True	rag/nlp/search.py	- RC-373: a go-live dialog binds vision datasets with different quantization/oversampling, or prod fixes RC-373 (next re-vendor of search.py).
+291	RC-252	True	rag/llm/chat_model.py	- RC-252: a lab/prod tenant adds a Baidu Yiyan model, or the next re-vendor of chat_model.py brings fork 8a8e9c580.
+293	RC-255	True		- RC-255: a census dialog enables vision hit expansion with multimodal answering off, or the invariant-277 re-vendor (with RC-256/252/254/257).
+295	RC-256	True	rag/llm/cv_model.py	- RC-256: the next re-vendor of cv_model.py carrying prod's 8a8e9c580 fix, or an idle-timeout abort of a vision answer during a CV retry back-off.
+298	RC-213	True	api/db/services/dialog_service.py	- RC-213: prod fixes RC-213/RC-369 (next re-vendor of dialog_service.py), or a missing runaway notice is observed.
+299	RC-219	True	rag/llm/cv_model.py	- RC-219: a lab dataset answers through a streamed CV model (VLM answer goal), or prod ships a CV stream retry (next re-vendor of cv_model.py).
+307	RC-189	True	api/db/services/document_service.py	- RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate.

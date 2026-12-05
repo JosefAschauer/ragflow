@@ -1,0 +1,39 @@
+--- /tmp/tmprbruodjy/base	2026-12-05 18:05:08.856543978 +0000
++++ /tmp/tmprbruodjy/fork	2026-12-05 18:05:08.856543978 +0000
+@@ -67,6 +67,7 @@
+     doc_tokenize_chunks_with_images,
+     tokenize_table,
+     append_context2table_image4pdf,
++    context_section_page_offset,
+     tokenize_chunks_with_images,
+ )  # noqa: F401
+ 
+@@ -176,6 +177,7 @@
+         sections=sections,
+         callback=callback,
+         lang=lang,
++        section_page_offset=context_section_page_offset(pdf_parser, from_page),
+         **kwargs,
+     )
+     return sections, tables, pdf_parser
+@@ -890,6 +892,11 @@
+     def __init__(self):
+         super().__init__()
+ 
++    def context_section_page_offset(self, from_page):
++        # Section tags are window-local 1-based; the context reader's
++        # extract_positions makes them window-local 0-based.
++        return from_page
++
+     def __call__(self, filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, zoomin=3, callback=None, separate_tables_figures=False):
+         start = timer()
+         first_start = start
+@@ -1304,7 +1311,7 @@
+                 sections,
+                 tables,
+                 image_context_size,
+-                section_page_offset=from_page if name == "mineru" else 0,
++                section_page_offset=context_section_page_offset(pdf_parser, from_page),
+             )
+ 
+         # Atomic chunk_token_num==0 (grouping mode) is honored only when the parser that
