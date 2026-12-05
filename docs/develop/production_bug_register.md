@@ -77,9 +77,12 @@ the prod session: stale stubs in three `--noconftest` route unit files), RC-455 
 leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (C, confirmed by the operator 2026-12-05: the vendored answer-path metadata reads are reached; Go residual
 C, Low; 2026-12-04, relayed by the prod session from the r2 reviews of its RC-443 plan), RC-459 (D, 2026-12-04,
 relayed by the prod session from its RC-445 reviews), RC-460 and RC-461 (both D, provisional; 2026-12-05, Neon's
-pre-existing notes from prod's RC-443 diff review, numbered at prod's request). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
-(`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`) on
-2026-12-05; lab classes unchanged.
+pre-existing notes from prod's RC-443 diff review, numbered at prod's request; both settled D and prod-fixed
+2026-12-05), RC-462 (D, `clear_wiki` deletes a source row whose repair failed) and RC-463 (D, skill clustering
+blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/461 work). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+(`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
+(`a493df5bb`) and RC-461 (`72fd31141`) on 2026-12-05 (RC-460/461 not live until the executors restart); lab classes
+unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7579,7 +7582,21 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     suffix, so a failed clustering looks like a normal stop. Whether the stored skill tree is then wrong or only
     shallower is not checked.
   - Production status: open, candidate. Prod verifies it against source before planning.
-  - Lab: **D, provisional**. No canonical mode reaches the skill generator (RC-442's lab half).
+  - **Fixed in prod 2026-12-05** (`a493df5bb`, invariant 312; relayed). Not live until the executors restart (no
+    restart authorised at relay time).
+    - Prod's finding: an exception from `raptor.clustering`, or from the `np.asarray` in the same `try`, was logged
+      and broke the loop uncounted. The tree kept the last finished layer, so no document was lost, but the run
+      ended "skill: built ..." with no note.
+    - Fix: the handler records `clustering_failed_at = level`; the final message gains "; clustering failed at layer
+      N" (guarded by `is not None`), placed before invariant 308's "; M summary failure(s)". Without a clustering
+      error every message is byte-identical.
+    - Pins: D1-D4 in `test_skill_raptor_abort_inv308.py`; mutants Y1-Y9 killed; gate block 312 (prod's figures).
+    - Records: prod `audits/aftermath_cleanup_20261204/plan_rc460_rc461_skill_clustering_and_loader_recovery.md`
+      (U1), `diff_rc460_r1_reviews.md`.
+  - Lab: **D** (settled 2026-12-05). The vendored `dataset_skill_generator.py` carries the loop, but no canonical
+    mode reaches the skill generator (RC-442's lab half: only `TaskHandler.handle` dispatches it, and the bootstrap
+    loads `task_handler` for the TOC step only). The vendored copy takes the fix at the next re-vendor. Go twin:
+    none (Go has no RAPTOR clustering).
 - **RC-461 (fork Python, pre-existing, Low, provisional candidate, possibly not a defect: the chunk loader runs the
   recovery query when the last primary page comes back empty at an offset above 0; the same Neon note, line 31):**
   - Where: prod `task_handler.py` `TaskHandler._load_chunks_for_doc`, read at `4f3484646`. In the `while True`
@@ -7592,7 +7609,44 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     primary query excludes (`:1282`), so they are not yielded twice. Whether the recovery branch is meant to run at
     offset > 0 is for prod to settle; prod reports back if it is not a defect.
   - Production status: open, candidate.
-  - Lab: **D, provisional**. The loader is not reached (RC-457).
+  - **Settled as a defect and fixed in prod 2026-12-05** (`72fd31141`, invariant 313; relayed). Not live until the
+    executors restart.
+    - Prod's finding: the upstream `wiki_doc_page_source` recovery (from 649b631ca) ran on any empty primary page.
+      At an exact multiple of `batch_size` the empty last page started a scan of every available row of the
+      document (⌊rows/1000⌋ + 1 queries). With the skill caller's `raise_errors=True`, a store error on that
+      needless query failed a document whose chunks were all loaded.
+    - Fix: the `if not field_map:` branch starts with `if offset > 0: return`; the first-page recovery is unchanged.
+    - Given up: mixed-document recovery at exact multiples. Prod's evidence it is safe: the stamping writer
+      3b4a96d42 and 649b631ca entered the fork in the same merge (bab0de076), and prod Qdrant (read-only, 11
+      collections, 896,294 points) has `count(must_not IsEmpty(compile_kwd)) == 0`.
+    - Pins: R1-R7 in `test_loader_recovery_offset_inv313.py`; N1-N4 and N6-N9 killed; gate block 313 (prod's
+      figures). Reviews: plan r1 sol REVISE, r2 both APPROVE WITH CHANGES. Records: prod `plan_rc461_r2_reviews.md`,
+      `diff_rc461_r1_reviews.md`.
+  - Lab: **D** (settled 2026-12-05). The loader is not reached (RC-457: the wiki and skill generators run in no
+    canonical mode, and the structure compile is refused, RC-455). The fix arrives with the next re-vendor, not as
+    a port, so prod's request to re-check lab data before porting does not apply now. It applies only if a later
+    unit makes the loader reachable.
+- **RC-462 (fork Python, pre-existing, Low-Medium, candidate: `clear_wiki` ignores a failed mislabel repair and then
+  deletes the `wiki_doc_page_source` bucket, so a source row whose repair failed is deleted with it; found 2026-12-05
+  by sol in prod's RC-461 plan review, relayed; vendored copy read in the lab):**
+  - Where: prod `api/apps/services/dataset_api_service.py` around `:6005-6025`. Its repair loop calls
+    `docStoreConn.update` and does not check the result. On Qdrant `update` returns False on failure
+    (`rag/utils/qdrant_conn.py:2005`, prod's line). The delete loop over `_WIKI_COMPILE_KWDS` then runs.
+  - Effect: data loss on a failure path. An ordinary source chunk that is still mislabeled after a failed repair is
+    deleted with the wiki bucket.
+  - Production status: open, candidate; prod has not planned it.
+  - Lab: **D** (2026-12-05). The vendored copy has the same loop (`vision_sidecar/vendor/api/apps/services/
+    dataset_api_service.py:5788` `clear_wiki`, `docStoreConn.update` at about `:5843`). Its only caller is the
+    vendored `restful_apis/dataset_api.py:917` route. No non-test sidecar module imports `dataset_api_service` or
+    `restful_apis`, and the Go router has no wiki clear route. Go twin: none. Go only reads `wiki_doc_page_source`
+    (`internal/forkquery/labdata/`).
+- **RC-463 (fork Python, pre-existing, Low, candidate: `raptor.clustering` (UMAP + GMM/AHC, CPU-bound) runs
+  synchronously inside the async `run_corpus2skill` and blocks the executor event loop; found 2026-12-05 by the prod
+  session during RC-460, relayed):**
+  - Where: prod `rag/svr/task_executor_refactor/dataset_skill_generator.py:639`.
+  - Effect: a liveness cost while it runs, not a wrong result. Other tasks and heartbeats on the same loop wait.
+  - Production status: open, candidate; prod has not planned it.
+  - Lab: **D** (2026-12-05). No canonical mode reaches the skill generator (RC-442's lab half). Go twin: none.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
