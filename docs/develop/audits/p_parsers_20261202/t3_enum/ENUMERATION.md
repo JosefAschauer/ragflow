@@ -264,6 +264,9 @@ production, pushes, paid runs and backfills. Everything else here is a lead deci
   - **Answered (operator, same day): no.** The 7 DeepDOC chat documents join Phase 8 (30 documents,
     `../phase8_estimate/scope_30_docs.txt`). If they are parsed before T3b serves their chat slot, they index stub
     TOC/extras content and the T3b re-parse pays their figures again (mid $0.2, high $7.5).
+  - **Reversed (operator, 2026-12-05): yes.** The 7 stay in the 30, but are parsed only after T3b serves their
+    chat slot: 5 need mimo, and 2 need production VLLM, so those 2 also wait for P-DEPLOY
+    (`../phase8_estimate/ESTIMATE.md`).
 - **Q-D. Forwarder:**
   - (i) Per paid run: start `chat-cloud-egress` with `CHAT_CLOUD_HOST=openrouter.ai` and stop it after. This needs
     an L28 wording amendment, because L28 names only the TOC chat model (`go_lab_rebase_prompt.md:516-521`).

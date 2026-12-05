@@ -1,5 +1,15 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-05: Phase 8 Q-C reversed to "yes": the 7 chat documents wait for T3b
+
+- **Operator decision (2026-12-05):** the 7 DeepDOC chat documents stay in scope (30), but are parsed only after
+  T3b serves their chat slot, so their figures are paid once and no stub TOC/extras content is indexed. The paid
+  run after the RC-389 re-vendor covers the 23.
+- Chat model of the 7 (`phase8_estimate/p8_chat_model_probe.py`, read-only): 5 resolve to mimo on OpenRouter
+  (dataset `cf42e596`), and 2 (`2522c93e`, `4a23c242`) to production VLLM, so those 2 also wait for P-DEPLOY's
+  production-VLLM decision.
+- RC-458 lab class C confirmed by the operator.
+
 ## 2026-12-04: P-PARSERS Phase 8 figure cost estimate (read-only, nothing spent)
 
 Record: `audits/p_parsers_20261202/phase8_estimate/ESTIMATE.md`.

@@ -12,9 +12,9 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
     none until P-DEPLOY's production-VLLM decision.
 
 ## Next (lab)
-1. **Phase 8 paid run for the 30:** still blocked on the RC-389 re-vendor (waiting on RC-417).
-   - Ordering call for the operator, with the paid-run OK (Q-E): run the 7 after T3b, or accept the double figure
-     cost (mid $0.2, high $7.5). The probe above is the input to that call.
+1. **Phase 8 paid run for the 23:** still blocked on the RC-389 re-vendor (waiting on RC-417).
+   - Operator 2026-12-05: Q-C "yes". The 7 chat documents wait for T3b (and P-DEPLOY for the 2 VLLM ones); ledger
+     2026-12-05.
    - Recommend a dedicated key with a limit; read `usage` and `byok_usage` before and after.
 2. **Reviews:** the next code or diff review goes to agy Neon, with sol in the same turn and a byte-identical brief.
 3. **Register:** RC-442 fix recorded (prod `4a3dfbe46`, not live until the executors restart, operator OK; the
@@ -24,6 +24,10 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
    (register `a8555371c`). RC-443 r3 (`ff1da2bed`) lead → RC-458 (C, provisional): `index_exist` turns store
    errors into False. The lab reaches it on the answer path's doc-meta reads S27/S28 through the gateway. Go
    residual: `skill_indexer.go:465` (C, Low). Acked (`91c70a9d4`, `a1baf9fa7`).
+   2026-12-05: RC-458 C confirmed by the operator; prod fixed RC-141/RC-443 (`4f3484646`, live after the 23:59 UTC
+   restart, so RC-442 is live too), RC-444 (`451bec620`, `dfd365bf9`) and RC-445 (`b2c5cd224`, `4dd389ac8`);
+   RC-459 (D) registered (register `b5744d329`). The re-vendor carries the RC-443 notes (CLOSURE_RESIDUE line,
+   `raise_errors` keyword, three digests).
 4. **Still waiting:** the re-vendor (RC-417); the operator's decisions on the P-PARSERS
    text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
 

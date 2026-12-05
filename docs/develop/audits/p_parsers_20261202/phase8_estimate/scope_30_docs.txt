@@ -24,6 +24,7 @@ ab7cd5ee29cf04ab502b10aff8ffb28c fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 9 0
 ffd71d1b4004a2587d1f663eaa056081 fb3d6b9e7c4811f1b87fb7e4956d8186 18ae692a 1 122 4.0
 # parsed in production: 23 docs, 977 figures
 # the 7 DeepDOC chat documents (toc_extraction or auto_keywords/questions; naive PDFs, active, unparsed in production; probe p8_docs_probe.py 2026-12-04)
+# operator 2026-12-05 (Q-C yes): the 7 are parsed only after T3b serves their chat slot; 2522c93e and 4a23c242 (production VLLM) also wait for P-DEPLOY
 2522c93e0cbb11f19b762d90dc0b382c 466401300be411f19b762d90dc0b382c 18ae692a 1 - 0.4
 4a23c24294cf1a9d6f7e9421f202cbc8 bacba444f77911f0aafaad5783f6bd40 18ae692a 1 - 74.3
 16384fe6c0a511f0b564560545c945d3 cf42e59629c911f0aa400242ac120008 18ae692a 1 - 170.1

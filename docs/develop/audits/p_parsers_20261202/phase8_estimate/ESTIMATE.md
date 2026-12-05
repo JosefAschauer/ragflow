@@ -37,6 +37,9 @@ production has parsed: 977 figures, about $1 (high $3.3; $10 with ×3 attempts; 
       `2522c93e` (extras only) and `4a23c242` (TOC only; its dataset `bacba444` names the same model).
     - So at most the 5 mimo documents can get a real TOC or extras before T3b; the 2 VLLM documents get none until
       P-DEPLOY's production-VLLM decision.
+  - **Reversed (operator, 2026-12-05): Q-C "yes".** The 7 stay in scope, but are parsed only after T3b serves their
+    chat slot (the 2 VLLM documents also wait for P-DEPLOY), so their figures are paid once. The paid run after the
+    re-vendor covers the 23: 977 figures, $0.8 mid, $3.3 high.
 - Still required: the RC-389 re-vendor first (281 of the 977 figures span more than one page), and the paid run's
   own OK under Q-E. This decision sets scope only.
 

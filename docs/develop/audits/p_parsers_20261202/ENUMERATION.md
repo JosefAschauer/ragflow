@@ -322,6 +322,9 @@ field gets a golden on both sides (memory `feedback_cross_boundary_golden`) and 
     about $1; `phase8_estimate/ESTIMATE.md`). The 7,857 gated documents without chunks are out of scope.
   - **Amended (operator, same day): plus the 7 DeepDOC chat documents, 30 in total** (`phase8_estimate/scope_30_docs.txt`;
     about 1,274 figures mid, $1.0 mid, $10.8 high). The 7 are a first parse. Q-C is answered "no".
+  - **Reversed (operator, 2026-12-05): Q-C "yes".** The 7 stay in scope, but are parsed only after T3b serves
+    their chat slot; the 2 production-VLLM documents also wait for P-DEPLOY. The paid run after the re-vendor
+    covers the 23.
 - **`c596fb10c`:** it had no reviewer, and is now superseded. T2 U10 replaces its endpoint rule with the reviewed
   port; its bracket and NFKC gaps were found by the T2 reviews.
 - **Throwaway oracle user `t1-oracle@lab.invalid`:** delete it after the T2 oracle, which reuses it. Deleting it
