@@ -76,7 +76,8 @@ prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the pro
 the prod session: stale stubs in three `--noconftest` route unit files), RC-455 to RC-457 (all D, 2026-12-04,
 leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (C, confirmed by the operator 2026-12-05: the vendored answer-path metadata reads are reached; Go residual
 C, Low; 2026-12-04, relayed by the prod session from the r2 reviews of its RC-443 plan), RC-459 (D, 2026-12-04,
-relayed by the prod session from its RC-445 reviews). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+relayed by the prod session from its RC-445 reviews), RC-460 and RC-461 (both D, provisional; 2026-12-05, Neon's
+pre-existing notes from prod's RC-443 diff review, numbered at prod's request). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; lab classes unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
@@ -7402,10 +7403,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - drop the RC-141 `CLOSURE_RESIDUE` line in `vision_sidecar/test_vendor.py`;
       - any lab loader injected for `dataset_skill_generator.py` must accept `raise_errors`;
       - the vendor digests of `dataset_skill_generator.py`, `raptor.py` and `task_handler.py` move.
-    - Pre-existing notes from prod's Neon review, not registered separately:
-      - E8, a clustering exception, is not counted.
-      - A document with an exact multiple of 64 chunks reaches the recovery query at an offset above 0. Under
-        `raise_errors`, a store error there now fails the document.
+    - Neon's two pre-existing notes from the diff review are registered as RC-460 and RC-461.
   - Lab: **D**. No canonical mode reaches the skill generator (see RC-442's lab half). Go twin: none. Go has no
     skill generator, and Go's RAPTOR returns its abort as an error
     (`internal/ingestion/component/knowledge_compiler/tree/raptor.go:307-308`).
@@ -7558,6 +7556,31 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         (`internal/ingestion/forkrun/visualgraph.go:198-199`, `:420-428`);
       - `has_canceled` is the bootstrap's constant;
       - one build runs per sidecar process, so no other coroutine shares the loop.
+- **RC-460 (fork Python, pre-existing, Low, provisional candidate: a clustering exception in the skill generator ends the
+  tree build uncounted (E8); a note in prod's RC-443 Neon diff review
+  (`audits/aftermath_cleanup_20261204/diff_rc443_neon_r1.md:30`, plan row E8), relayed; prod numbered it on request
+  2026-12-05):**
+  - Where: prod `rag/svr/task_executor_refactor/dataset_skill_generator.py:637-646` (read at `4f3484646`).
+    `raptor.clustering(...)` raising goes to `except Exception: logging.exception(...); break`. It is not added to
+    `cluster_failures`, `doc_failures` or `error_count`.
+  - Effect, provisional: the run keeps the current layer as the top and ends without the "N summary failure(s)"
+    suffix, so a failed clustering looks like a normal stop. Whether the stored skill tree is then wrong or only
+    shallower is not checked.
+  - Production status: open, candidate. Prod verifies it against source before planning.
+  - Lab: **D, provisional**. No canonical mode reaches the skill generator (RC-442's lab half).
+- **RC-461 (fork Python, pre-existing, Low, provisional candidate, possibly not a defect: the chunk loader runs the
+  recovery query when the last primary page comes back empty at an offset above 0; the same Neon note, line 31):**
+  - Where: prod `task_handler.py` `TaskHandler._load_chunks_for_doc`, read at `4f3484646`. In the `while True`
+    pagination (`:1268-1295`), an empty `field_map` enters the recovery branch (`:1296-1357`) on every offset, not
+    only on offset 0. A document whose chunk count is an exact multiple of the batch size reaches the recovery query
+    after its last full page. Neon names 64, the skill path's batch size, which was not read here; the default is
+    500 (`:1225`).
+  - Effect, provisional: one extra recovery query per such document. Under RC-443's `raise_errors=True`, a store
+    error there now fails the document, which matches RC-443's D2b. Recovered rows carry `compile_kwd`, which the
+    primary query excludes (`:1282`), so they are not yielded twice. Whether the recovery branch is meant to run at
+    offset > 0 is for prod to settle; prod reports back if it is not a defect.
+  - Production status: open, candidate.
+  - Lab: **D, provisional**. The loader is not reached (RC-457).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
