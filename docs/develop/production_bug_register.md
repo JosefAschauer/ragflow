@@ -78,7 +78,8 @@ leads relayed by the prod session from its RC-443 plan r2; its "new candidate" t
 C, Low; 2026-12-04, relayed by the prod session from the r2 reviews of its RC-443 plan), RC-459 (D, 2026-12-04,
 relayed by the prod session from its RC-445 reviews), RC-460 and RC-461 (both D, provisional; 2026-12-05, Neon's
 pre-existing notes from prod's RC-443 diff review, numbered at prod's request). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
-(`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; lab classes unchanged.
+(`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`) on
+2026-12-05; lab classes unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7461,6 +7462,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Fix direction (prod): fall back only when `PYTHON_BIN` was unset; an explicit value that cannot run exits 2. Both
     RC-445 reviewers put it in its own unit. Prod plans it.
   - Production status: open, candidate.
+  - **Fixed in prod 2026-12-05** (`78e44c1e5`, invariant 311; relayed).
+    - A non-empty caller `PYTHON_BIN` that cannot run now exits 2 before routing ("ENV: cannot exec
+      PYTHON_BIN=... (set by the caller; no python3 fallback, invariant 311)"). Only an unset or empty value keeps
+      the `python3` fallback for the default venv path. `_can_exec` now uses `command -v --`, so an option-shaped
+      value such as `-v` no longer passes (`scripts/rebase_verify_conflicted.sh:32-51`, read at `78e44c1e5`).
+    - Pins: inv311 U1-U8, FB1-FB3 rebuilt on the unset default, R6 (an empty value runs an executable venv). 34
+      mutants killed; `test/unit_test/scripts` 233 passed; gate blocks 310 and 311 alone 15 and 11 passed (prod's
+      figures, relayed).
+    - sol and Neon reviewed the plan and the diff. Records: prod
+      `audits/aftermath_cleanup_20261204/{plan_rc459_*,diff_rc459_r1_reviews.md}`.
+    - No re-vendor: the lab vendors neither rebase script.
   - Lab: **D** (no lab reach, as for RC-445). The script is not vendored: `vision_sidecar/vendor/scripts/` holds only
     Python scripts.
   - Lab: **D** (no lab reach, the same as RC-439). Twin check: no tracked lab shell script takes a `PYTEST` or
