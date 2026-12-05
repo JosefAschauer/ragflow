@@ -1,4 +1,4 @@
-# P-RC267 Go enumeration 2026-12-05 (r2, after sol r1 REVISE: F1-F9 applied, each verified against code)
+# P-RC267 Go enumeration 2026-12-05 (r3: sol r1 REVISE F1-F9 and sol r2 REVISE R2-1..6 applied; review cap reached, gaps binding on the plan, §11)
 
 Handover `handover_20261205y_lab_next.md`, "Next" item 1. This is an enumeration: no design, no code. It is the
 input to the P-RC267 Go plan, which gates R2 of `revendor_enum_20261205/ENUMERATION.md`.
@@ -75,7 +75,7 @@ What a generation-N name meets at each consumer today:
 | Accepted unchanged: suffix-only predicates, none of which parses an owner | the `HasSuffix(…, "_vision")` rows, except `QueryHybrid` (`query_advanced.go:21-23`), which refuses every `_vision` name, gen 0 included (sol r1 F9a). `docengine.go:107` `TextCollection` treats gN as not text. Pre-existing: a tenant id ending in `_vision` would make its text collection look like vision (`connector.go:26` admits `_`). This does not depend on gN |
 | Drops gen 0 only | `vision.go:232` (`DropVisionCollection`): from the settings route's `runForkVisionSteps` (`fork_vision_settings.go:486`, sol r1 F9b), and via `DropDatasetVision` from dataset delete `crud.go:602` and user delete `admin/user_delete.go:455,471`. `DropDatasetVision` also deletes the dataset's points from the legacy collection (`vision_lifecycle.go:195-200`) |
 | Takes names from a manifest, never derives them | lab-data import `labdata/importer.go:971,993`; its rollback drops only journalled names (`:1339`) |
-| Lab-data tool (sol r1 F6) | export builds the gen-0 name (`selection.go:27`) and fails on an absent collection (`export.go:864`), so a gN dataset cannot be exported. Export reads `SELECT * FROM knowledgebase` (`labdata/statements.go:29,32`), and the import column map fails on any column it neither reads nor drops (`columns.go:168-179`, ✓). An export from a prod table that has `vision_generation` therefore fails until the map names it. Whether prod MySQL has the column today was not probed (prod's ALTER of 2026-11-30 says it does). The importer creates the `knowledgebase` row (`importer.go:654`) |
+| Lab-data tool (sol r1 F6, corrected by sol r2 R2-6) | export builds the gen-0 name (`selection.go:27`) and fails only when that collection is absent (`export.go:859-865`, ✓). Prod keeps old generations until the operator runs the sweep (`sweep_vision_generations.py:18-29`), so a bumped dataset can **silently export stale gen-0 data**. Export reads `SELECT * FROM knowledgebase` (`labdata/statements.go:29,32`). The column map `mapKnowledgebase` runs at **import** (`importer.go:644`, ✓) and fails on any column it neither reads nor drops (`columns.go:168-179`, ✓). So importing a prod table that has `vision_generation` fails until the map names it. Whether prod MySQL has the column today was not probed (prod's ALTER of 2026-11-30 says it does). The importer creates the `knowledgebase` row (`importer.go:654`) |
 
 Corrections to the 12-01 enumeration and rows it left open (each now resolved):
 
@@ -91,8 +91,9 @@ Corrections to the 12-01 enumeration and rows it left open (each now resolved):
     the text name, never a vision name (sol r1 F4f).
   - **Not the only writer outside the tenant lock** (sol r1 F4, the r1 claim was wrong):
     - document purge holds the document's run lease only (`purge.go:129`, via `fork_document.go:434,450`);
-    - the availability toggles and their rollback hold nothing (`document_dataset_update.go:146,217`,
-      `document_parse.go:1019`);
+    - the availability toggles and their rollback hold no tenant lock (`document_dataset_update.go:146,217`,
+      `document_parse.go:1019`). On the PATCH-with-reset path a toggle can run under the reset's run lease
+      (`fork_document_update.go:203-210`; sol r2 R2-4);
     - the lab-data importer creates, upserts and drops collections with no lock (`importer.go:1089,1102,1140,1339`).
   - **Register candidate** (section 9).
 
@@ -113,10 +114,10 @@ Each mode, at the lab bytes and as it changes when R2 vendors prod step 4 (the p
 
 | Mode | Vendored name sites reached today | Prod step 4 reads the generation from | Lab slot that could carry it | Golden pinning the shape |
 |---|---|---|---|---|
-| index | `task_executor.py:1717` (create), `:1822` (insert), via `canonical_index.py:954` | `task_vision_generation(task)` (prod `vision_rag.py:150-157`, ✓), which **raises** when the task dict carries no int stamp; the index writers call it unconditionally (prod `task_executor.py:1702,1798,1828`). Go's `forkTask` sends none, so index fails too (sol r1 F1a) | the task dict. Its key set is open; Go builds it in `forkTask` (`runner.go:1098-1106`). The key `generation` is taken by the parse generation (checked at `canonical_enrich.py:290`); prod's key is `vision_generation` | `go_vision_index_request.json`, `go_toc_index_request.json` (22-key task) |
-| enrich | `artifact_enrichment.py:1767` (group write), `:1884` (GC), via `canonical_enrich.py:992` | two values (sol r1 F1b): the task stamp (prod `artifact_enrichment.py:1778`, `task_handler.py:766-771`) and the dataset read `KnowledgebaseService.get_vision_generation` (`:1550`), which is not adapted, so `deny` | the task dict (open) | `go_enrich_request_lane_unresolvable.json` |
+| index | `task_executor.py:1717` (create), `:1822` (insert), via `canonical_index.py:954` | `task_vision_generation(task)` (prod `vision_rag.py:150-157`, ✓), which **raises** when the task dict carries no int stamp; the index writers call it unconditionally (prod `task_executor.py:1702,1798`; `:1828` is the cancellation cleanup, sol r2 R2-1b). Go's `forkTask` sends none, so index fails too (sol r1 F1a) | the task dict. Its key set is open; Go builds it in `forkTask` (`runner.go:1098-1106`). The key `generation` is taken by the parse generation (checked at `canonical_enrich.py:290`); prod's key is `vision_generation` | `go_vision_index_request.json`, `go_toc_index_request.json` (22-key task) |
+| enrich | `artifact_enrichment.py:1767` (group write), `:1884` (GC), via `canonical_enrich.py:992` | two values (sol r1 F1b): the task stamp (prod `artifact_enrichment.py:1778`; `task_handler.py:766`, ✓) and the live dataset re-check `KnowledgebaseService.get_vision_generation` (prod `task_handler.py:768-771`, ✓), which is not adapted, so `deny`. (r1 cited `artifact_enrichment.py:1550`, which sits in `restitch_group_displays`, script-only; sol r2 R2-1a) | the task dict (open) | `go_enrich_request_lane_unresolvable.json` |
 | vg | `visual_graph.py:1921-1922`, via `canonical_vg.py:455` | `_load_vision_points`. Only `get_by_id` is adapted, so the read is denied | closed sets only: `TASK_FIELDS`/`VisualGraphTask`, `scope` (`canonical_vg.py:22,84,88`), or the `dataset_lookup` row (`:264-274`: id, tenant_id, parser_config) | none (pinned inline in the tests) |
-| query, probe | `search.py:288,291` via `:628,688,782,960`, and `:1291`; `canonical_query.py:682` | `get_vision_generations`: not adapted. ✓ Query mode denies the DB (`canonical_bootstrap.py:768-770`) | two carriers, both closed (sol r1 F2): the sidecar frame `KB_FIELDS`/`FrameKB` (`canonical_query.py:39,344`; `frame.go:96-107`), and the Go registration `[]forkquery.Dataset`, which `FrameKBs` (`route/datasets.go:39`, ✓) returns alongside the frame and which the query and chat paths register (`chat_fork.go:166-186`, `route.go:690-728`). The registry then admits only the gen-0 name (`registry.go:243-247`), so a generation in `FrameKB` alone is still refused at the gateway | `probe_frames.json` (10 KB fields) |
+| query, probe | `search.py:288,291` via `:628,688,782,960`, and `:1291`; `canonical_query.py:682` | `get_vision_generations`: not adapted. ✓ Query mode denies the DB (`canonical_bootstrap.py:768-770`) | two carriers, both closed (sol r1 F2): the sidecar frame `KB_FIELDS`/`FrameKB` (`canonical_query.py:39,344`; `frame.go:96-107`), and the Go registration `[]forkquery.Dataset`. Chat builds both through `FrameKBs` (`route/datasets.go:39`, ✓; `chat_fork.go:166-186`); query builds both slices itself (`route.go:690-722`; sol r2 R2-2). The registry then admits only the gen-0 per-dataset name and the legacy name (`registry.go:243-247`), so a generation in `FrameKB` alone is still refused at the gateway. Query and probe also serve `get_by_ids` through `KbRow` (`canonical_query.py:529-550`, ✓), so `annotate_group_displays` refuses here too (sol r2 R2-1c) | `probe_frames.json` (10 KB fields) |
 | answer | `vision_pipeline.py:3038,5748`; `search.py` via `dialog_service.py:1636` | the same reads, plus `annotate_group_displays`, which reads `kb.vision_generation` (prod `search.py:1313-1316`, ✓) | a live SELECT-only ORM narrowed to the lab schema (`canonical_answer.py:171-208`; a vendored column the lab lacks becomes `MaskedColumn`, `:117`). **But** `annotate_group_displays` reads its rows through `KbRow` (`canonical_query.py:439-449`, ✓), which refuses any field outside `KB_FIELDS`. A real column does not answer that read (sol r1 F1c). `SideEffectDenied` is a `BaseException` (sol r1, not re-read by the main agent), so the surrounding `except Exception` does not swallow it | `answer_tenant_defaults.json`, `answer_dialog_columns.json` |
 | **plan** (missing in 12-01) | none today | **T1 stamp:** `_queue_tasks` makes one strict read `KnowledgebaseService.get_vision_state(kb_id)` (prod `task_service.py:804-810`) and writes `task["vision_generation"]` (`:856`) | the `Knowledgebases(Closed)` adapter answers only `get_by_id` (`canonical_plan.py:249`, bound to `get_kb` at `:193`; sol r1 F9c), so `get_vision_state` resolves to `deny`. The plan request is `REQUEST_FIELDS` (`canonical_plan.py:21`) / Go `visioncanonical/plan.go` (`:28` is its `KBParserConfig` field). The plan result returns page bounds and a digest per range, so no stamp comes back to Go | `plan_enrichment_golden.json` |
 
@@ -125,13 +126,15 @@ vision write or read fails closed until the lab answers it.
 
 - Index and enrich fail on the missing task stamp.
 - Enrich, plan, vg and query also fail on the dataset reads.
-- Answer fails on `KbRow`.
+- Answer, query and probe fail on `KbRow` (`annotate_group_displays`; sol r2 R2-1c).
 
-The design must give each mode its answer: a request slot and its golden, or an adapter method. For answer mode that
-includes the `KB_FIELDS` frame field, because a column alone is not enough.
+The design must give each mode its answer: a request slot and its golden, or an adapter method. For answer, query and
+probe that includes the `KB_FIELDS` frame field, because a column alone is not enough.
 
 SUSPECTED, not traced (sol r1 F1d): text-only retrieval, the probe's pure operations and enrich dry-run may bypass
-these reads.
+these reads. Codex r2 says the probe's pure frames and enrich dry-run do bypass them (R2-1e), and also says answer's
+bulk generation read is missing from its bullet (R2-1d). Neither was re-read; both are binding on the plan to
+confirm.
 
 Lab-owned Python that builds or parses vision names (`trace_wire.md` Q4):
 
@@ -180,8 +183,8 @@ Lab-owned Python that builds or parses vision names (`trace_wire.md` Q4):
   |---|---|---|---|
   | G1 | `forkrun/store.go:54` `SQLStore.CreateLedger` (rows `runner.go:431-435`) | parse range ledger | `--ingestor` |
   | G2 | `forkrun/enrichment.go:254` `EnrichmentRows.Create` | enrichment task row | `--ingestor` |
-  | G3 | `dao/visual_graph_ledger.go:153` `upsertMarkers` (on conflict: named columns) | vg due markers (marker) | `--api` (`fork_routes.go:571`), `--admin`, `--ingestor` (via `BumpPurgeToken`, `purge.go:115`; sol r1 F3c) |
-  | G4 | `visual_graph_ledger.go:194` `BumpPurgeToken` | purge-open row (marker) | `--ingestor`, `--api` (DeleteDatasets), `--admin` (user delete via `Guard.Purge`, `user_delete.go:347`, `purge.go:490-496`; sol r1 F3c) |
+  | G3 | `dao/visual_graph_ledger.go:153` `upsertMarkers` (on conflict: named columns) | vg due markers (marker) | `--api` (`fork_routes.go:571`), `--admin`, `--ingestor` and `--syncer` (via `BumpPurgeToken`, `purge.go:115`; sol r1 F3c, r2 R2-3) |
+  | G4 | `visual_graph_ledger.go:194` `BumpPurgeToken` | purge-open row (marker) | `--ingestor`, `--api` (DeleteDatasets and document delete), `--admin` (user delete via `Guard.Purge`, `user_delete.go:347`, `purge.go:490-496`; sol r1 F3c), `--syncer` (sync prune: `syncer.go:61` → `DeleteStale` → `deleteDocumentFull` → `GuardForkDocuments`/`Purge`, `document_crud.go:217,292-297`; sol r2 R2-3, traced through the code, not run) |
   | G5 | `visual_graph_ledger.go:314` `ArmBuild` (on conflict: do nothing) | vg build row (stamped work) | `--ingestor` (sweep start INFERRED) |
   | G6 | `dao/memory_task.go:56` `MemoryTaskDAO.CreateWithTask` | memory task row (stamped work; prod stamps a literal 0) | `--api` |
   | G7 (sol r1 F3a) | `forkrun/enrichment_marker.go:50-71` `MarkEnrichmentDue` (✓): a whole-struct `Create` of `entity.Task` with an on-conflict update of `chunk_ids`, times, `process_duration`, `progress_msg` | enrichment-due marker (marker) | `--api`: dataset settings save (`fork_vision_settings.go:553`), document settings save (`fork_document_update.go:532`) |
@@ -307,9 +310,11 @@ Which Go code each row set maps to (facts for the plan):
     `:650`).
   - The Go exact-match gates (`visiongateway.go:57`, `gateway.go:899`) and the query scope (`registry.go:247`) are
     admission checks: they compare a name against the one Go built.
-- **Prod's DONE gate compares stamps** (sol r1 F5b). It compares each task's stamp with the dataset's current
-  generation before it settles a document DONE (prod `document_service.py:2000-2033`). The Go completion path is
-  `ingestion/service/ingestion_service.go:981-988` (`completeTask`), which has no generation check. It is a plan
+- **Prod's DONE gate compares stamps** (sol r1 F5b, narrowed by sol r2 R2-5). Before it settles a document DONE,
+  it compares the stamps of the document's **ingestion** tasks (not every task) with the dataset's current generation
+  (prod `document_service.py:2000-2031`). In Go, `completeTask` is called at
+  `ingestion/service/ingestion_service.go:981-988` and defined at `:1014`; it has no generation check. The
+  comparison belongs where Go settles the document DONE. It is a plan
   input, together with the delete list-and-drop.
 - **Go has no parser, so `parse` binds only if Go gains one** (an `owns` check is a parse plus a comparison). The suffix predicates of section 2 classify, but they do not parse.
 - **Ordering fact:** the golden file is an R2-held file, and the Go half gates R2. So the Go binding needs the
@@ -344,7 +349,9 @@ Which Go code each row set maps to (facts for the plan):
 - **New:** the dataset delete and the user delete drop a fork dataset's vision collection without the tenant index
   lock. With no documents they hold nothing (`purge.go:337-339`, `crud.go:602`, `user_delete.go:541-542`); with
   documents they hold only run leases.
-  - The index, enrichment and visual-graph writers and the settings route hold the tenant lock. Document purge, the
+  - The index and enrichment writers and the settings route hold the tenant lock. The visual-graph build holds it
+    too (`forkrun/visualgraph.go:188`). Codex r2 says it never writes the vision collection, so it would not count
+    as a writer (R2-4, not re-read). Document purge, the
     availability toggles and the lab-data importer do not (section 2, sol r1 F4).
   - The 12-01 enumeration recorded the leases, but the empty-list case was not read.
   - A concurrent settings save on the same dataset meets a collection dropped under it.
@@ -373,7 +380,8 @@ Which Go code each row set maps to (facts for the plan):
 - Which task rows get stamped (G1, G2, G5; whether G6 does), and whether `rearmRow` re-stamps (section 4).
 - The delete's list-and-drop of every owned generation (where `owns` binds) and a DONE-gate stamp comparison in
   `completeTask` (section 7).
-- The lab-data tool: the export name, and the import column map for `vision_generation` (section 2).
+- The lab-data tool: the export name (today a bumped dataset exports stale gen-0 data), and the import column map
+  for `vision_generation` (section 2).
 - The cutover: whether the adapters, closed sets and Go slots land before R2 or together with it (section 3).
 - The golden route (section 7).
 - The RC-357 shape in Go: whether the route keeps its "store step before commit under the tenant lock" order, with
@@ -390,6 +398,19 @@ Which Go code each row set maps to (facts for the plan):
   - The main agent re-read the load-bearing lines before applying them (✓ in the text): F1a (`task_vision_generation`
     raises), F1c (`KbRow`), F2 (`FrameKBs`), F3a (`MarkEnrichmentDue`), F4f (`IndexLockKey`), F5a (the golden's
     `ownership` text), F5b (the Go completion path), F6 (`colReader.done`).
-  - All nine were applied.
+  - All nine were applied; sol r2 found F1 applied only in part and F2-F6 with gaps (below).
   - Not re-read: F1d (kept SUSPECTED); F1c's `BaseException` claim.
-- Next: sol r2 on the r2 diff only (the last round under the cap).
+- sol r2 (`sol_r2_findings.md`, on the r1→r2 diff; **review cap reached**): **REVISE**, R2-1..R2-6 (R2-1, R2-3 and
+  R2-6 Medium, the rest Low). All six are text corrections inside existing sections.
+  - The main agent re-read R2-1a/c, R2-3 (the syncer wiring), and R2-6 (export and import) at the pins (✓).
+  - All six were applied in r3 (a docs-only commit, with no third review).
+  - **Binding on the P-RC267 plan (recorded gaps):**
+    - R2-1d (answer's bulk generation read) and R2-1e (the probe's pure frames and enrich dry-run bypass the reads)
+      are Codex-only claims, not re-read;
+    - the visual graph as a non-writer (R2-4) is not re-read;
+    - the plan re-verifies the section 3 and section 4 rows it builds on before code.
+  - Remaining risk:
+    - regressions of this document: none known after r3;
+    - pre-existing in the code: gen-0 names everywhere; no generation-aware boundary or DONE settlement; dataset and
+      user delete outside the tenant lock (section 9); purge, toggles and importer outside it;
+    - not probed: prod's current MySQL/Qdrant state (only the 11-30 deploy record was read).
