@@ -279,7 +279,7 @@ sha256.
 | RC | Lab reach | Where the fix sits |
 |---|---|---|
 | RC-266 | **Reaches.** `canonical_query.py:611,682` → vendored `Dealer.retrieval` → `search.py:524` `parser_config = parser_configs[0]` → `:601` `stages = vision_search_stages(parser_config)`. Go `forkquery` picks no stages (`git grep -i stages internal/forkquery` has one comment hit, `shapes.go:48`), so there is no Go twin | prod `b92b6e154` in `search.py`, a held file (history `6a21c9db9 b92b6e154`): R2's whole-file move |
-| RC-267 | The lab's check-then-write race is closed by the tenant lock and the `settings_generation` fence (register, 2026-11-26). Step 4's lab work is name and schema parity plus the boundary of section 3. The dataset-delete drop without the tenant lock (section 2) is a separate candidate | this package |
+| RC-267 | The register's 2026-11-26 note says the lab's check-then-write race is closed by the tenant lock and the `settings_generation` fence. That note was **not re-verified** against the writers section 2 lists outside the tenant lock (document purge, the availability toggles, the lab-data importer, dataset and user delete). The note rests on the point-adding writers (index, enrichment), which hold the lock. Step 4's lab work is name and schema parity plus the boundary of section 3. The dataset-delete drop without the tenant lock (section 2) is a separate candidate | this package |
 | RC-332 | **Reaches** (✓). `forksettings/dataset.go:337` `if stripProvider(newS) != stripProvider(oldS)` cuts at the first `@` (`:380-383`); `fork_vision_settings.go:460` `modelName(...)` has the same cut (`:471-474`) | Go: this package |
 | RC-333 | **Reaches, premise traced.** The raise to 3 passes the empty `case s.hasGlobal:` (`fork_vision_settings.go:428`); `hasGlobal` checks only the schema (`vision.go:213`). A stage-2 ingest writes no global vector: vendored `task_executor.py:1555` `compute_global = vision_search_stages(...) >= 3`, via `canonical_index.py:954`. The gateway accepts a point without `vision_global` (`visiongateway.go:309-311`) | Go: this package |
 | RC-342 | **Does not reach.** Plan mode's `get_tasks` returns None (`canonical_plan.py:184-191`), so no reuse runs and the fail-open gate (`task_service.py:796`) has nothing to reuse. After R2 the T1 strict read replaces the gate (section 3, plan row) | closes with R2 |
@@ -313,8 +313,8 @@ Which Go code each row set maps to (facts for the plan):
 - **Prod's DONE gate compares stamps** (sol r1 F5b, narrowed by sol r2 R2-5). Before it settles a document DONE,
   it compares the stamps of the document's **ingestion** tasks (not every task) with the dataset's current generation
   (prod `document_service.py:2000-2031`). In Go, `completeTask` is called at
-  `ingestion/service/ingestion_service.go:981-988` and defined at `:1014`; it has no generation check. The
-  comparison belongs where Go settles the document DONE. It is a plan
+  `ingestion/service/ingestion_service.go:981-988` and defined at `:1014`; it has no generation check. Codex
+  r2 says the comparison belongs where Go settles the document DONE. That site was not located (section 10, E3). It is a plan
   input, together with the delete list-and-drop.
 - **Go has no parser, so `parse` binds only if Go gains one** (an `owns` check is a parse plus a comparison). The suffix predicates of section 2 classify, but they do not parse.
 - **Ordering fact:** the golden file is an R2-held file, and the Go half gates R2. So the Go binding needs the
@@ -373,7 +373,7 @@ Which Go code each row set maps to (facts for the plan):
 - The answer per mode (section 3 table):
   - the task stamp for index and enrich;
   - the dataset reads for enrich, plan, vg and query;
-  - the `KB_FIELDS` field for answer;
+  - the `KB_FIELDS` field for answer, query and probe;
   - the plan-mode stamp, which has no return path to Go today.
 - One source for the generation in both query carriers (`FrameKB` and the registered `forkquery.Dataset`), and what
   happens when it changes between registration and the worker read (sol r1 F2).
@@ -390,7 +390,10 @@ Which Go code each row set maps to (facts for the plan):
   - E1: chunk edits leave vision points unchanged; no Go counterpart of prod N7-N9.
   - E2: no Go storage GC of vision collections found.
   - E4: lab counterparts for prod's scripts (sweep, legacy migration, backfills).
-  - E3 is answered by section 4.
+  - E3 is answered only in part: section 4 covers the task-row creators. The run writers and the settle gate (prod
+    R1-R5) are not traced. Where Go settles a fork document's `run` to DONE was not located (a grep over
+    `forkrun/` and `ingestion/service/` for run/status writes found only the task completion at
+    `ingestion_service.go:986`). **Open and binding on the plan.**
 
 ## 11. Review record
 
@@ -403,7 +406,14 @@ Which Go code each row set maps to (facts for the plan):
 - sol r2 (`sol_r2_findings.md`, on the r1→r2 diff; **review cap reached**): **REVISE**, R2-1..R2-6 (R2-1, R2-3 and
   R2-6 Medium, the rest Low). All six are text corrections inside existing sections.
   - The main agent re-read R2-1a/c, R2-3 (the syncer wiring), and R2-6 (export and import) at the pins (✓).
+  - R2-1a was re-read after the commit: prod `rag/svr/task_executor_refactor/artifact_enrichment.py:1533` is
+    `restitch_group_displays`, and `:1550` is its `get_vision_generation`.
   - All six were applied in r3 (a docs-only commit, with no third review).
+  - Post-cap author corrections (r3b, advisor):
+    - §10 `KB_FIELDS` names query and probe too;
+    - E3 is marked open (the DONE settle site was not located);
+    - the DONE-gate placement is attributed to Codex;
+    - §6 RC-267 now says the 11-26 lock claim was not re-verified against the §2 unlocked writers.
   - **Binding on the P-RC267 plan (recorded gaps):**
     - R2-1d (answer's bulk generation read) and R2-1e (the probe's pure frames and enrich dry-run bypass the reads)
       are Codex-only claims, not re-read;
