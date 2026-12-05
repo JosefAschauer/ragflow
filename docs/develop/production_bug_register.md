@@ -7618,7 +7618,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Fix: the `if not field_map:` branch starts with `if offset > 0: return`; the first-page recovery is unchanged.
     - Given up: mixed-document recovery at exact multiples. Prod's evidence it is safe: the stamping writer
       3b4a96d42 and 649b631ca entered the fork in the same merge (bab0de076), and prod Qdrant (read-only, 11
-      collections, 896,294 points) has `count(must_not IsEmpty(compile_kwd)) == 0`.
+      collections, 896,294 points) has `count(must_not IsEmpty(compile_kwd)) == 0`. Positive control (relayed
+      2026-12-05): the same filter on `doc_id` finds 288,845 of 693,047 points, so the zero is real.
     - Pins: R1-R7 in `test_loader_recovery_offset_inv313.py`; N1-N4 and N6-N9 killed; gate block 313 (prod's
       figures). Reviews: plan r1 sol REVISE, r2 both APPROVE WITH CHANGES. Records: prod `plan_rc461_r2_reviews.md`,
       `diff_rc461_r1_reviews.md`.
@@ -7634,7 +7635,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     (`rag/utils/qdrant_conn.py:2005`, prod's line). The delete loop over `_WIKI_COMPILE_KWDS` then runs.
   - Effect: data loss on a failure path. An ordinary source chunk that is still mislabeled after a failed repair is
     deleted with the wiki bucket.
-  - Production status: open, candidate; prod has not planned it.
+  - Production status: open, **confirmed by prod against source** (2026-12-05, relayed): Qdrant `update` returns
+    False on an exception (`rag/utils/qdrant_conn.py:2009-2011`), and `clear_wiki` then deletes the
+    `_WIKI_COMPILE_KWDS` buckets (`dataset_api_service.py:6023-6030`). Prod's next unit.
   - Lab: **D** (2026-12-05). The vendored copy has the same loop (`vision_sidecar/vendor/api/apps/services/
     dataset_api_service.py:5788` `clear_wiki`, `docStoreConn.update` at about `:5843`). Its only caller is the
     vendored `restful_apis/dataset_api.py:917` route. No non-test sidecar module imports `dataset_api_service` or
