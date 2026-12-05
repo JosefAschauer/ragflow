@@ -288,6 +288,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-374: a dialog or request selects agentic reasoning (agent_mode / reasoning level agentic) in go-live.
   - RC-377: a dataset sets pagerank != 0, or P-RC267 touches updateDatasetPagerankChunks / the settings-save error
     suffix.
+  - RC-479: the P-RC267 plan changes the dataset/user delete's vision drop, or a lab/go-live settings save or ingest
+    fails on a vision collection dropped under it.
   - RC-351: a Korean PDF is in a go-live dataset, or P-PARSERS rewrites chars_boxes.go.
   - RC-347: TTS is enabled for go-live chat (the Go tts refusal is lifted), or an iOS client without MediaSource is in
     scope.
@@ -5778,6 +5780,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     a model change that differs only after `@` is not refused.
   - **RC-333:** stage 3→2→3 is allowed on a collection that kept the global vector while the stage-2 points lack it
     (`qdrant_conn.py:1150-1171`, `dataset_api_service.py:412`).
+  - Lab reach re-read 2026-12-05 by call path (`audits/prc267_go_enum_20261205/ENUMERATION.md` §6, lab `377b42f6f`).
+    Both stay class B in P-RC267.
+    - RC-332 **reaches** in Go: `forksettings/dataset.go:337` (`stripProvider`, cut at the first `@`, `:380-383`)
+      and `fork_vision_settings.go:460` (`modelName`, `:471-474`).
+    - RC-333 **reaches**, with the premise traced:
+      - the raise to 3 passes the empty `case s.hasGlobal:` (`fork_vision_settings.go:428`), which checks the schema
+        only;
+      - a stage-2 ingest writes no global vector (vendored `task_executor.py:1555`, via `canonical_index.py:954`);
+      - the gateway accepts such points (`visiongateway.go:309-311`).
   - **RC-334:** a redelivered completed task runs again: collect rejects only `progress<0`
     (`task_executor.py:349-353`) and the ACK comes after execution (`:3555`).
   - **RC-335:** dataset delete drops the vision collection (`dataset_api_service.py:669-672`) before the row-locked
@@ -5813,6 +5824,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - **Production status 2026-11-30: RC-338, RC-339 and RC-342 FIXED, deployed in prod with RC-267 step 4 (merge
     `781ac44d0`, relayed by prod; the lab checked read-only that ragflow_p1 HEAD `108911185` contains it and that the
     later commits change tests and docs only).** Lab: RC-338/339 Go analogues still not analysed; RC-342 not checked.
+    Lab 2026-12-05 (`audits/prc267_go_enum_20261205/ENUMERATION.md` §§4, 6):
+    - RC-342 **does not reach**: plan mode's `get_tasks` returns None (`canonical_plan.py:184-191`), so there is
+      nothing to reuse. After the P-RC267 re-vendor, the T1 strict read replaces the gate.
+    - RC-338/339: the 11-28 Go line numbers are lines in **prod's** Go tree. In the lab:
+      - `kb.go:483,506` are readers;
+      - `document_ingest.go` has no `run` write;
+      - `UpdateDocument` writes only the name (`document_crud.go:145`).
+
+      No lab whole-row writer of `run`/`parser_config` was found.
 - **RC-343..RC-345 (lab Go and vendored, pre-existing, Low, candidates found by the lab RC-329/RC-285 unit,
   2026-11-28; record `audits/rc329_rc285_space_20261128/`). Production status: RC-343 and RC-345 not applicable (Go
   upstream code); RC-344 reaches the fork (below).**
@@ -7928,6 +7948,31 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       no boxes.
     - Trigger: a lab document takes the 648 dpi retry with vision frames on, or the next change to the frame probe.
     - Go twin: none.
+- **RC-479 (lab Go, pre-existing, Low, candidate: vision-collection writers outside the tenant index lock; found
+  2026-12-05 by the P-RC267 Go enumeration and its sol r1/r2 reviews, `audits/prc267_go_enum_20261205/ENUMERATION.md`
+  §§2, 9):**
+  - Where:
+    - **Dataset and user delete.** Dataset delete drops a fork dataset's vision collection, and its points in the legacy
+      collection (`DropDatasetVision`, `vision_lifecycle.go:195-200`), under the documents' run leases only.
+      - With no documents it holds nothing: `GuardForkDocuments` returns an empty guard (`forkrun/purge.go:337-339`),
+        then the drop runs (`service/dataset/crud.go:602`).
+      - User delete has the same shape (`admin/user_delete.go:455,471,541-542,578`).
+    - **Other writers outside the tenant lock:**
+      - document purge holds the run lease only (`purge.go:129`, via `fork_document.go:434,450`);
+      - the availability toggles and their rollback hold no tenant lock (`document_dataset_update.go:146,217`,
+        `document_parse.go:1019`; a toggle can run under a reset's run lease, `fork_document_update.go:203-210`);
+      - the lab-data importer creates, upserts and drops collections with no lock (`labdata/importer.go:1089,1102,
+        1140,1339`).
+    - The index and enrichment writers and the settings route hold `forkindex_ragflow_{t}` (`forkrun/sidecar.go:117`).
+  - Bug: a settings save that plans store steps on the dataset meets a collection dropped under it. A running visual
+    graph build is narrower: the purge-token bump comes before the drop (`crud.go:547-561`), so its next fenced
+    mutation is refused (`forkrun/visualgraph.go:488-505`). The unlocked toggle, purge and importer writes have not
+    been assessed against concurrent index and enrichment writes.
+  - Related: RC-335's Go twin is the delete's drop before the row transaction (`crud.go:602` before `:650`). This
+    entry is the lock dimension of the same drop, plus the other writers.
+  - Production status: n/a (lab Go). Lab: open, candidate. Class **C**.
+    - Trigger: the P-RC267 plan changes the delete's drop (it must list and drop every owned generation, enumeration
+      §7), or a lab or go-live settings save or ingest fails on a collection dropped under it.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
@@ -8233,6 +8278,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - W9 reaches as in prod (`vision_quantization` not in `VISION_DATASET_DEFAULTED_KEYS`; prod D5).
   - Production status: n/a (prod RC-357 covers the fork). Lab: open, candidate. Its fix goes with RC-357 D2/D3/D5 and
     RC-267 step 4 design.
+  - Re-read 2026-12-05 at lab `377b42f6f` against prod's RC-357 code `59f92c557`
+    (`audits/prc267_go_enum_20261205/ENUMERATION.md` §5).
+    - W5, W6, W8 and W9 still reach.
+    - W4 traced: a cancel, timeout or lease lapse aborts the PATCH on the client side, the user sees "not applied",
+      and the tenant lock is released (`slot_lock.go:251-264`). Whether Qdrant applied the PATCH is INFERRED.
+    - Go has no counterpart of D1, C, the strict read-after-write, D3 or D2a. Go PATCHes before the commit
+      (`fork_vision_settings.go:293` before `:296`).
 - **RC-377 (lab Go, pre-existing, Low, candidate: the dataset PageRank store write can fail without a repairable
   error; the lab form of RC-358/R2-1, found 2026-12-01 by the RC-267 step-4 lab enumeration and its sol r1 review):**
   - `updateDatasetPagerankChunks` (`service/dataset/update.go:594-609`) swallows `types.ErrIndexNotFound`, which the
@@ -8242,6 +8294,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - The "nothing else was saved, retry" suffix (`fork_vision_settings.go:302-306`) is also appended to errors raised
     after the commit (`fork_routes.go:745-753`), when the row and record were saved.
   - Production status: RC-358 FIXED in the fork (R2-1). Lab: open, candidate.
+  - Re-read 2026-12-05 (`audits/prc267_go_enum_20261205/ENUMERATION.md` §§5-6, 8). All three parts still reach:
+    - the swallow (`update.go:603-607`);
+    - the retry skip (`fork_routes.go:691`);
+    - the overstated suffix (`fork_vision_settings.go:302-306`, appended after the commit at `fork_routes.go:745-752`).
+
+    The trigger fires if the P-RC267 plan adopts a D3-style response text.
 - **RC-378 (fork test harness, pre-existing, Low, candidate: `test_update_document_name_only.py` cannot import;
   reported 2026-12-01 by the prod session during RC-357 U6):**
   - Both tests in `test/unit_test/api/apps/services/test_update_document_name_only.py` fail on the prod main tree with
