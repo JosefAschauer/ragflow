@@ -1,0 +1,27 @@
+# HEAD 377b42f6f
+internal/engine/qdrant/connector.go:308:	if !strings.HasSuffix(collection, "_vision") || schema.DenseSize <= 0 || schema.LateSize <= 0 || schema.GlobalSize < 0 {
+internal/engine/qdrant/connector.go:384:	if strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/connector.go:406:		if strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/connector.go:471:	if !strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/connector.go:635:	vision := strings.HasSuffix(collection, "_vision")
+internal/engine/qdrant/connector.go:686:	if strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/docengine.go:107:	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, metadataCollectionPrefix) && !strings.HasSuffix(name, "_vision")
+internal/engine/qdrant/query_advanced.go:22:	if strings.HasSuffix(collection, "_vision") || dense.Using != DenseVector || len(dense.Dense) == 0 || sparse.Sparse == nil || sparse.Using != SparseVectorName || len(sparse.Sparse.Indices) != len(sparse.Sparse.Values) {
+internal/engine/qdrant/query_advanced.go:47:	if !strings.HasSuffix(collection, "_vision") || (q.Using != VisionLateVector && q.Using != VisionDenseVector) || len(q.Multi) == 0 {
+internal/engine/qdrant/storage.go:206:	if !strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/storage.go:391:	if !strings.HasSuffix(collection, "_vision") || datasetID == "" {
+internal/engine/qdrant/storage.go:510:	vision := strings.HasSuffix(collection, "_vision")
+internal/engine/qdrant/vision.go:69:	if !strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/vision.go:193:	if !strings.HasSuffix(collection, "_vision") {
+internal/engine/qdrant/vision.go:232:	collection := "ragflow_" + tenantID + "_" + datasetID + "_vision"
+internal/engine/qdrant/vision_lifecycle.go:14:	return "ragflow_" + tenantID + "_" + datasetID + "_vision", "ragflow_" + tenantID + "_vision", nil
+internal/engine/qdrant/vision_lifecycle.go:21:	return "ragflow_" + tenantID + "_vision", nil
+internal/forkquery/labdata/importer.go:1264:		if strings.HasSuffix(collection, "_vision") {
+internal/forkquery/labdata/selection.go:27:	return "ragflow_" + tenantID + "_" + kbID + "_vision"
+internal/forkquery/registry.go:243:		if err := add("ragflow_"+tenant+"_vision", visionCollection); err != nil {
+internal/forkquery/registry.go:247:			if err := add("ragflow_"+tenant+"_"+ds.ID+"_vision", visionCollection); err != nil {
+internal/ingestion/forkindex/enrichment.go:170:	g.visionReadName = a.Collection + "_" + a.KBID + "_vision"
+internal/ingestion/forkindex/visiongateway.go:57:	if a.VisionCollection != a.Collection+"_"+a.KBID+"_vision" || strings.Contains(a.VisionCollection, "/") {
+internal/ingestion/forkindex/visualgraph.go:187:	g.vgVisionReads = map[string]struct{}{a.Collection + "_" + a.KBID + "_vision": {}, a.Collection + "_vision": {}}
+internal/ingestion/forkrun/enrich.go:201:		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: collection + "_" + kbID + "_vision",
+internal/ingestion/forkrun/runner.go:1017:		Collection: collection + "_" + scope.KBID + "_vision",

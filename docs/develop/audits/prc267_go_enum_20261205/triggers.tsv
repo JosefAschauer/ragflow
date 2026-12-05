@@ -1,0 +1,8 @@
+clist	158	RC-71: the next change to forksettings PlanDocumentPatch, or production fixes it.
+clist	193	RC-140: canonical_plan/LOCAL_LAYOUT_PARSERS admits a layout beyond DeepDOC/Docling (P-PARSERS lifts the refusal), or a dataset selects Mistral OCR.
+clist	226	RC-272: a writer other than the validated settings route can store a non-finite vision_search_stages, or a lab row holds one.
+clist	286	RC-373: a go-live dialog binds vision datasets with different quantization/oversampling, or prod fixes RC-373 (next re-vendor of search.py).
+clist	289	RC-377: a dataset sets pagerank != 0, or P-RC267 touches updateDatasetPagerankChunks / the settings-save error suffix.
+body	2814	py:732-740`, inside the unchanged trigger), then the §4 data repair (guarded inventory SELECT, two UPDATEs, count check) on `knowledgebase` with the operator's OK, then one settings save + parse smoke on a repaired KB.
+body	3547	- **RC-148 (dataset delete removes every same-named dataset folder in every tenant; found by the ragflow_p1 session in the RC-146/147 port enumeration, 2026-11-15, read in source; fork code, upstream Python not checked; pre-existing; not known to have triggered; not fixed):** the dataset delete's folder cleanup (`api/apps/services/dataset_api_service.py:563`) runs `FileService.filter_delete([File.source_type == KNOWLEDGEBASE, File.type == "folder", File.name == kb.name])`.
+body	7281	Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
