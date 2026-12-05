@@ -550,3 +550,7 @@ observed deploy and the gN e2e (sol r2 R2-6).
     - the fork-route-only PageRank port and the upstream caller's pin.
   - No finding reverses D1-D7. The remaining risk is unchanged from sol r2, plus the STOPPING-mismatch cell, which
     joins the recorded orphan gap.
+- **Operator approval (2026-12-05):** r3c is approved as written, with the gaps above binding on the diff review.
+  R1 is still blocked (prod RC-417 is not in prod main), and the operator kept §3's default route: U1 onward is
+  written and unit-tested in `/home/jo/rf/ragflow_go-prc267` on a local, uncommitted trial vendor of the step-4
+  files, then rebased onto U0 when R1's vendor commit lands. U0 does not take over R1's files.
