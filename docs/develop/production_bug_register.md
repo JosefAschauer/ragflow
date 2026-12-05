@@ -81,7 +81,8 @@ pre-existing notes from prod's RC-443 diff review, numbered at prod's request; b
 2026-12-05), RC-462 (D, `clear_wiki` deletes a source row whose repair failed) and RC-463 (D, skill clustering
 blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/461 work), RC-464 to RC-469 (all D,
 2026-12-05, relayed by the prod session from its RC-462 work: five `clear_wiki` follow-ups and one prod test
-harness). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+harness), RC-470 to RC-472 (all D, 2026-12-05, relayed by the prod session from its RC-464 enumeration: GraphRAG
+graph replace, wiki REDUCE cache, rerun task-row order). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
@@ -7732,6 +7733,50 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `Document`; from 1904b91e6) and `knowledgebase_service` (from 6a21c9db9; its package init loads `db_models`).
     The fix stubs both, plus `merge_parser_config`. 2 failed → 2 passed; services + restful_apis 735 passed; mutants
     M1/M2 killed (prod's figures). The vendored copy takes it at the re-vendor.
+- **Common facts for RC-470 to RC-472** (all pre-existing, found 2026-12-05 by the prod session from its RC-464
+  enumeration (unit 0b, prod `audits/aftermath_cleanup_20261204/enumeration_rc464_search_callers.md`), verified by
+  prod against source at ragflow_p1 `3628bf181`, relayed; prod line numbers). Production status for all three: open,
+  confirmed in source, not fixed. A strict search probe (RC-458 option (a)) closes none of them. Prod's fourth lead,
+  `doc_metadata_service.py:812` `_drop_empty_metadata_table`, is dead code (no caller), so it is not registered.
+- **RC-470 (upstream Python, pre-existing, severity open (data loss on a swallowed error), candidate: a GraphRAG
+  `get_graph` error replaces the dataset's global graph with one document's graph):**
+  - Where: `rag/graphrag/utils.py:590-607` `get_graph` wraps each row's body (the JSON parse of the "graph" row, or
+    `rebuild_graph` when `removed_kwd != "N"`) in `except Exception: continue` and returns None.
+    `rag/graphrag/general/index.py:1946-1956` `merge_subgraph` reads None as "no graph yet" (`new_graph = subgraph`).
+    `set_graph` (`utils.py:761`) then deletes every `knowledge_graph_kwd` graph/subgraph row of the dataset and
+    writes only this document's graph and subgraph.
+  - Effect: one transient error (a `rebuild_graph` search page, a corrupt row) drops the dataset's global graph and
+    every other document's subgraph checkpoint.
+  - Lab: **D** (2026-12-05). The GraphRAG build is a task type dispatched by `TaskHandler.handle`, which no canonical
+    mode reaches (RC-442's lab half). Index mode imports `rag.graphrag.utils` only to replace its LLM cache
+    functions (`vision_sidecar/canonical_index.py:845-854`, `:893-894`). Go twin: no defect. Go's knowledge-graph
+    products are built per document from the document's own tree, and the dataset-wide graph blob is gone
+    (`internal/ingestion/component/knowledge_compiler/tree/graph.go:194-210`), so there is no read-then-replace.
+- **RC-471 (upstream Python, pre-existing, severity open, candidate: the wiki REDUCE persists an empty or partial MAP
+  load as a cache hit):**
+  - Where: `rag/advanced_rag/knowlege_compile/wiki.py:1492-1508` `_wiki_load_all_map_extracts` catches a failed
+    page with `except Exception: break` and returns what it merged so far (empty if page 1 failed, partial
+    otherwise). `:1822-1833` computes `current_input_hash` before the load; `:1848-1852` persists the result under
+    that real hash. Later runs hit "cache hit (input unchanged)" (`:1828-1830`).
+  - Effect: the empty or partial REDUCE stays until the MAP input changes or `force_rerun`.
+  - Lab: **D** (2026-12-05). No canonical mode reaches the wiki generator (RC-442's lab half). Go twin: no defect
+    found. Go's wiki compiler reduces the MAP extracts of the same run in memory
+    (`internal/ingestion/component/knowledge_compiler/wiki/wiki.go:386`). Go's `input_hash_kwd` is only stamped on
+    written rows (`internal/ingestion/knowledge_compile/writer.go:249-286`), not a skip cache.
+- **RC-472 (upstream Python, pre-existing, severity open, candidate: `_queue_tasks` on a rerun deletes the task rows
+  before a fallible chunk read, so a read failure strands the old chunks with no task row recording their ids):**
+  - Where: `api/db/services/task_service.py:826` `TaskService.filter_delete` removes the document's task rows.
+    Then `:833` `_orphaned_mother_ids` → `settings.retriever.chunk_list` (`retrieve_all` paging) runs before the
+    doc-store delete of the previous chunk ids at `:834`. If `chunk_list` raises, `queue_tasks` (`:676-687`) marks
+    the document FAIL "Could not start parsing" without purging its chunks, and a later run finds no `prev_tasks`.
+  - Effect: old chunks stay in the index. Unverified consequence (prod): a duplicate chunk set after a non-wiping
+    rerun (needs one pin). Today a failed probe makes `chunk_list` return empty, so only orphan mother chunks leak.
+    Under RC-458 option (a) the probe failure raises instead, so (a) has this as a cost.
+  - Lab: **D** (2026-12-05). Plan mode runs the vendored `queue_tasks` with `get_tasks` answering None, so no reuse,
+    `filter_delete` or chunk-id delete runs, and the doc store is denied (`vision_sidecar/canonical_plan.py:183-190`,
+    `:237`). Go twin: no defect. The fork runner reads the ledger and stops on a read error before any purge, then
+    purges the whole document by document id; a purge that fails after it opened leaves a purge-open row that the
+    next run finishes (`internal/ingestion/forkrun/runner.go:399-418`).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
