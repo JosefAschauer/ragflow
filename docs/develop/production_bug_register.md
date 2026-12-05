@@ -83,7 +83,7 @@ blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/
 2026-12-05, relayed by the prod session from its RC-462 work: five `clear_wiki` follow-ups and one prod test
 harness). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
-(`a493df5bb`), RC-461 (`72fd31141`) and RC-462 (`564fd9a15`) on 2026-12-05 (RC-460/461 not live until the
+(`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
@@ -7681,6 +7681,21 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     the bucket, so damaged source chunks are lost. Same root as RC-458.
   - Fix direction (prod): a strict scan at the store layer; `index_exist` has many callers.
   - Lab: **D** (common facts). The `index_exist` half stays RC-458 (C).
+  - Prod's planned direction (2026-12-05, not committed): only the probe inside `QdrantConnection.search` becomes
+    strict; `index_exist` keeps its contract. Lab answer to prod's re-vendor question (2026-12-05, code read; no
+    refusal in the live api/ingestor logs since the 2026-12-04 20:10 recreate):
+    - Query gateway (answer/query modes): a refusal is HTTP 403 + `X-Lab-Refusal`, which the worker transport raises
+      as `GatewayRefused`, a `BaseException` (`vision_sidecar/canonical_query.py:67`, `:470-473`). `index_exist`'s
+      `except Exception` never turns it into False today, and Go fails the response from the refusal ledger
+      (`internal/forkquery/registry.go:10-12`). No refusal is expected in normal operation, so the strict probe
+      changes nothing for refusals there. Only a backend failure (HTTP 502, `gateway.go:107-111`) changes, from an
+      empty result to a raise.
+    - Index gateway (enrich, abstain): Go tolerates refusals the fork swallows (`forkrun/sidecar.go:346-355`), and a
+      foreign collection is refused (`forkindex/gateway.go:912-913`). The vendored enrichment's `search` calls name
+      only the attempt's text collection and the dataset's own vision collection (`artifact_enrichment.py:172`,
+      `:1546-1551`, `:1574`, `:1945-1951`). The gateway admits both (`gateway.go:897-903`, `enrichment.go:170`),
+      and the vision sites check `index_exist` first. The visual-graph modules call no `docStoreConn.search`. Not
+      enumerated: `search` callers on index mode's vendored insert path.
 - **RC-465 (upstream Python, pre-existing, Low, INFERRED race: `clear_wiki`'s offset-paged scan can skip a still-marked
   row, which is then deleted):**
   - Where: the scan pages by offset. A concurrent loader recovery (`task_handler.py:1335-1341`) that strips a marker
@@ -7706,6 +7721,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     module, so "No module named 'api.utils.json_encode'". Observed by prod in `ragflow_test`.
   - Lab: **D**. The file is vendored (`manifest.json:4816`) but no lab gate runs the copied unit tests
     (`vision_sidecar/README.md`, "The copied tests have not all been run").
+  - **Fixed in prod 2026-12-05** (`404f33dd4`, test only, no invariant; relayed). The harness was stale, not the
+    service: two later imports of `document_api_service.py` were never stubbed, `api.db.db_models` (`DB`,
+    `Document`; from 1904b91e6) and `knowledgebase_service` (from 6a21c9db9; its package init loads `db_models`).
+    The fix stubs both, plus `merge_parser_config`. 2 failed → 2 passed; services + restful_apis 735 passed; mutants
+    M1/M2 killed (prod's figures). The vendored copy takes it at the re-vendor.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
