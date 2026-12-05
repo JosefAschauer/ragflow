@@ -334,7 +334,7 @@ So, in the route (U7):
 | RC-342 | no, with R2 | T1 strict read, vendored |
 | RC-357 / RC-376 | yes | D6 (Go) + R2 (vendored D5) |
 | RC-377 | yes | D6 |
-| RC-479 | delete half yes (D7). The toggle race and the importer rollback are **not**: neither is caused or fixed by a generation | the toggle race is a new candidate (RC-480, lab Go, class C), registered in the register commit. The importer rollback stays UNKNOWN, listed under RC-479 |
+| RC-479 | delete half yes (D7). The toggle race and the importer rollback are **not**: neither is caused or fixed by a generation | the toggle race is a second instance of RC-430's lab residual (insert against the lease-free toggles), filed there instead of a new number. The importer rollback stays UNKNOWN, listed under RC-479 |
 | RC-71, RC-272 | fire only if `PlanDocumentPatch` or a `parser_config` writer changes. Neither is planned | recorded as not firing |
 
 ## 3. Units
@@ -355,7 +355,7 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
 | U8 RC-357 | D6: post-commit converge, strict reader, D3 texts, RC-377 suffix | commit → converged mode | deadline or stall: the committed save stands; the D3 text names the unconverged state; a repeat converges | U7 |
 | U9 DONE gate | D7 in `completeOrSettle`: the run's `Output` stamp against the row read `FOR SHARE`; on a mismatch, `ErrVisionGenerationChanged` takes the caller's failure branch and purges the stamped generation | stamp + row → COMPLETED, or FAILED with no completion hooks | lock error: retried by the existing `backoff` (3 tries), then a transient error as today. A mismatch is `backoff.Permanent` (never retried) | U1, U3, U6 |
 | U10 lab-data | export: the name from the row's `vision_generation`; import: `mapKnowledgebase` and the task map read the column; the manifest names carry the generation | rows → manifest | a column it neither reads nor drops fails as today | U1, U2 |
-| U11 records | ledger checkpoint, register (RC-267/332/333/357/376/377/479 status, RC-480 new, the corrected writer list), the rebase prompt and this plan's review record | – | – | all |
+| U11 records | ledger checkpoint, register (RC-267/332/333/357/376/377/479 status, the corrected writer list), the rebase prompt and this plan's review record | – | – | all |
 | U11b gN e2e | **The first step after U12's start**, before U12 is declared done. (sol r1 P7: before `--migrate` the new binary refuses to start, and the lab stack mounts the main checkout's sidecar, so no earlier run is real.) Uses a throwaway dataset (`feedback_lab_ingest_encodes_ok`): ingest an image page at g0, then delete the documents. Change a V7 input (bump to g1) and ingest again. Check that the points are in `…_g1_vision`, that the g0 collection got no new writes, and that a retrieval hits g1. Then delete the dataset; every owned generation is dropped, and the other datasets' collections are untouched. The e2e tier, or a scripted lab run recorded in the ledger | live stack → observed collections | any check fails: delete the throwaway dataset (no other dataset has bumped), then take U12's rollback | U12 |
 | U12 deploy | preflight: 0 RUNNING ingestion tasks, 0 running `artifact_enrichment` task rows, a MySQL backup. Then stop the app, `--migrate`, swap the binary and the sidecar bytes, start; one retrieval smoke per test dataset; log scan | branch → lab live | any step fails: restore the old binary and the main checkout's sidecar bytes. The additive columns stay (the old code ignores them). **The rollback is valid only until the first bump.** Once any dataset is at g ≥ 1, the old code builds g0 names and loses that dataset's vision data. After a bump, the rollback first resets those datasets (delete and re-create) or is not taken | U0-U11, reviews |
 
@@ -398,7 +398,7 @@ observed deploy and the gN e2e (sol r2 R2-6).
 - Go sweep of stale generations (D2a/E4); orphaned drops after a failed post-commit drop (D7).
 - E1 (chunk edits do not touch vision points; Go has no chunk sync of vision points, so there is no generation work)
   and E2 (no Go storage GC of vision collections).
-- RC-480 (toggle race) and RC-479's importer rollback (D8).
+- The toggle race (RC-430's second lab instance) and RC-479's importer rollback (D8).
 - R2-1e's probe `retrieve` frame is covered by U4/U5 (the frame read). Its pure frames need nothing.
 
 ## 6. Review
@@ -445,4 +445,4 @@ observed deploy and the gN e2e (sol r2 R2-6).
   - **Remaining risk:**
     - regressions of the plan text: none known after r3;
     - pre-existing in the code: the gen-0 names everywhere; dataset and user delete dropping before the row
-      transaction (RC-479); the toggle race (RC-480 candidate); the importer rollback gap.
+      transaction (RC-479); the toggle race (RC-430 lab residual); the importer rollback gap.

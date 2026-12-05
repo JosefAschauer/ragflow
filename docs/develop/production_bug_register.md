@@ -130,7 +130,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     2026-12-04) was fixed and deployed on 2026-12-04 (merge `a481822de`, Go binary `20682f60`) and is now DONE. RC-411 (registered 2026-12-04, provisional). RC-418, RC-424 and RC-428 are C against the census (see
     RC-418); they become B here once P-PARSERS plans a Go text-layer unit.
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
-  - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376.
+  - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376, RC-377, and RC-479's delete half (plan r3,
+    2026-12-05: `audits/prc267_go_plan_20261205/PLAN.md` D8).
 - **UNSETTLED:**
   - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
     document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
@@ -7147,6 +7148,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         `pipeline_executor.go:646-658`). Either re-apply the live status to the attempt's points at range
         completion, or have the toggle take the run lease.
       - Code read; not reproduced.
+    - **Second instance (2026-12-05, P-RC267 Go plan, `audits/prc267_go_plan_20261205/trace_lock_and_prod_bump.md`
+      B4): the enrichment group insert against the same lease-free toggles.**
+      - The group gateway requires every group point to carry `available_int = 1` (`forkindex/enrichment.go:216`).
+      - The loader reads only available members (vendored `artifact_enrichment.py:167,1628`).
+      - A toggle that disables the document between the loader read and the group insert therefore leaves the new
+        group points available on a disabled document.
+      - The toggle under the fork PATCH's reset lease (`fork_document_update.go:203-210`) is excluded.
+      - Same fix shape, same class. P-RC267 does not take it: a generation neither causes nor fixes it.
   - Lab: **C, provisional** (2026-12-04, the residual named above; it needs a toggle during a fork parse). It moves
     to A if the go-live review counts disabled-document leakage as release-blocking.
   - Class check 2026-12-05 (A test, read-only): **stays C.**
@@ -7973,6 +7982,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: n/a (lab Go). Lab: open, candidate. Class **C**.
     - Trigger: the P-RC267 plan changes the delete's drop (it must list and drop every owned generation, enumeration
       §7), or a lab or go-live settings save or ingest fails on a collection dropped under it.
+  - **Trigger fired 2026-12-05: the P-RC267 Go plan takes the delete half.** Plan r3: `audits/prc267_go_plan_20261205/
+    PLAN.md` D7/U6. Per-writer verdicts: `trace_lock_and_prod_bump.md` B1-B5.
+    - **Dataset and user delete: UNSAFE, narrow.** A document created after the delete read its list can end DONE
+      with its vision points dropped; the delete then refuses with `ErrDatasetChanged`.
+      - Fix (plan D7): list and drop every owned generation after the row transaction, inside the guard (as prod).
+    - **Document purge: SAFE.** Run lease, purge token, and its deletes commute with the route's steps.
+    - **Toggles:** the group-insert race is filed under RC-430's lab residual (second instance). It is not taken here.
+    - **Lab-data import: SAFE** (absent target, collections before rows). Its rollback is UNKNOWN (check-then-delete
+      with no lock): not taken, operator runbook.
+    - **Visual graph build: not a writer of the vision collection** (it reads only; sol r2 R2-4 confirmed by trace).
+    - **The 2026-11-26 RC-267 note's "every writer of a vision collection holds the tenant lock" is false.** The
+      index, enrichment and settings writers hold it. Delete, purge, toggles and the importer are fenced by run
+      leases, the purge token or target absence, with the gaps above.
+    - Class **B in P-RC267** for the delete half from now on. The rest stays C.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
