@@ -83,7 +83,8 @@ blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/
 2026-12-05, relayed by the prod session from its RC-462 work: five `clear_wiki` follow-ups and one prod test
 harness), RC-470 to RC-472 (all D, 2026-12-05, relayed by the prod session from its RC-464 enumeration: GraphRAG
 graph replace, wiki REDUCE cache, rerun task-row order), RC-473 and RC-474 (both D, 2026-12-05, from the sol
-review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates), RC-475 (D, 2026-12-05,
+the ES-to-OceanBase migrator's checkpoint overwrite, from the lab's 12-04 audit cleanup). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
@@ -7814,6 +7815,23 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     reaches (RC-442's lab half). Go twin: no defect found. Go's incremental merge returns the KNN error
     (`internal/ingestion/knowledge_compile/consumer.go:1022-1024`; `reader.go:551-553` `SearchSimilar` returns
     `eng.Search`'s error) and does not fall through to "no hit".
+- **RC-475 (upstream Python tool, pre-existing, Low, confirmed in source: the ES-to-OceanBase migrator overwrites
+  its "completed" checkpoint when the optional verification raises, and `--resume` then overstates
+  `migrated_documents`; found 2026-12-04 in the lab's operator audit cleanup `7f0301cc4` (handover (k)), registered
+  2026-12-05; code read, not run):**
+  - Where: `tools/es-to-oceanbase-migration/src/es_ob_migration/migrator.py` (byte-identical in ragflow_p1).
+    - `:175` `mark_completed` runs before the optional verification (`:178-181`). An exception in
+      `MigrationVerifier.verify` reaches the generic handler, and `:208-211` `mark_failed` replaces the "completed"
+      status with "failed".
+    - `progress.py:190-195` `can_resume` admits "failed", so `--resume` loads that checkpoint (`migrator.py:125-128`).
+    - `_migrate_data` starts its counter at the saved total (`:248`) and scrolls the index from the start (`:265`),
+      so every re-inserted row is counted again.
+  - Effect: after a verification error the operator sees a failed migration whose resume re-copies everything and
+    reports up to twice the document count. Rows are neither lost nor duplicated (`ob_client.py:346` upserts).
+  - Production status: open, not reached. The tool is a standalone offline CLI; prod's store is Qdrant and no prod
+    process runs it.
+  - Lab: **D** (no reach). No canonical mode, Go mode, compose file or CI job runs the tool (only its own
+    `tests/`). Go twin: none; no Go code migrates ES to OceanBase.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
