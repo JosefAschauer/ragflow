@@ -229,7 +229,9 @@ unit and the trigger's own condition holds at `1e53031e0`.
 
 ## 6. Lab-owned consumers of changed symbols (R2 inputs; R1 is in section 3)
 
-`lab_sites_py.tsv` lists 88 (file, symbol) pairs with lab sites. R2 must read these before code:
+`lab_sites_py.tsv` lists 90 (file, symbol) pairs with lab sites at `55f918263`: 88 at `1e53031e0`, plus RC-464
+U1's `QdrantConnection.search` and `index_exist` (section 7 covers their lab callers). R2 must read these before
+code:
 
 - `vision_index_name` (`harness/gen_fork_settings_golden.py`, `test_canonical_enrich.py`): generation argument.
 - `VISION_DATASET_DEFAULTED_KEYS` / `VISION_PARSER_CONFIG_KEYS` (`canonical_plan.py`).
