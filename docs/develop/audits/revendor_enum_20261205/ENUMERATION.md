@@ -1,4 +1,4 @@
-# Re-vendor enumeration 2026-12-05 (r2, after sol r1)
+# Re-vendor enumeration 2026-12-05 (r2, after sol r1; advisor gaps closed)
 
 Review: sol r1 (gpt-6.2-sol) answered REVISE: the R1/R2 split holds, but F1-F5 had to change. All five were verified
 against code by the main agent and applied in r2 (marked "sol r1 Fn" below). The record is in
@@ -34,9 +34,16 @@ All joins are done in code. Every output sits in this directory.
    retirements and `tests_required`.
    - `dryrun_r1min.json`: unit R1.
    - `dryrun_r1.json`: everything not held, as a counter-check.
-   - `dryrun_all.json`: all files. It was refused; see section 3.
-5. Register triggers: `triggers.tsv`, the C-list lines (register lines 137-307) that name a re-vendor or a
-   moving file.
+   - `dryrun_all.json`: all files. It was refused; the refusal text is recorded in the file (section 3).
+5. `python3 -B gen_joins.py .` → these outputs:
+   - `components.tsv`: the components (union-find);
+   - `split_held.txt` and `split_r1.txt`;
+   - `split_commits.tsv`: the commits with files on both sides of R1 (R1 is `split_r1min.txt` plus the RC-410 carry
+     files);
+   - `triggers.tsv`: the C-list lines, located by the section markers;
+   - `triggers_bodies.tsv`: the entry-body "Trigger" lines.
+6. `python3 -B check_f1_resolution.py lab/deepdoc__parser__pdf_parser.py.merged`: the R1 `pdf_parser.py`
+   acceptance invariants (section 3).
 
 ## 1. Hard facts (verified 2026-12-05 in this session)
 
@@ -97,7 +104,12 @@ the Go half of P-RC267 exists.
 
 **Finding 2: splitting along "has RC-267 history" is not coherent beyond component P.** `split_r1.txt` is the 84
 files without RC-267/357 history, minus 5 closure refusals. The static closure passes on it (`dryrun_r1.json`,
-introduced `[]`), but 15 fork commits would land half (the split-commit list, `dryrun` notes).
+introduced `[]`), but 15 fork commits would land half. That count was taken at `1e53031e0` by an inline join, which
+`gen_joins.py` now replaces.
+
+R1, by contrast, is coherent. `split_commits.tsv` lists 7 commits that touch both R1 and other files, and their R1
+side is always one of the two carry files (`task_executor.py`, `vision_rag.py`). Those take only `5166002f3`'s hunks,
+and `5166002f3` itself is not split.
 
 - **Runtime coupling the static check missed (RC-443).** At HEAD, `dataset_skill_generator.py` calls
   `TaskHandler._load_chunks_for_doc(..., raise_errors=True)`. `task_handler.py` is held, and its lab bytes have no
@@ -113,8 +125,13 @@ Recommendation: two units, below. A third, "everything not held", is rejected fo
 ### R1: the Phase 8 critical path (parsers + RC-410 + RC-417)
 
 - **Input:** component P at prod HEAD; RC-410 (`5166002f3`, `16aaaebdb`); RC-417 once prod commits it.
-- **Files whole (named-file update, `source_head` unchanged):** the 17 files of component P, plus
+- **Files moved by the named-file update** (`source_head` unchanged): the 17 files of component P, plus
   `chunk_service.py` and `sections.py`. `sections.py` has only RC-410 in its history.
+  - Two of the 5 new files do **not** stay whole: `test_rc344_geometric_word_space.py` and
+    `test_text_layer_space_rc129c1.py` become new lab changes (sol r1 F1).
+  - `test_rc410_chunk_order.py` is added as a lab change (sol r1 F2).
+  - So R1 records 5 re-ported lab changes (`pdf_parser.py`, `naive.py`, `test_pdf_garbled_detection.py`,
+    `task_executor.py`, `vision_rag.py`) and 3 new ones (the three tests).
   - Dry run: `dryrun_r1min.json`. 19 paths: 11 updated, 5 new, 3 retired (`pdf_parser.py`, `naive.py`,
     `test_pdf_garbled_detection.py`).
   - Closure: introduced `[]`, resolved `[]`. `missing_local_imports` holds the same two residue entries the manifest
@@ -124,7 +141,7 @@ Recommendation: two units, below. A third, "everything not held", is rejected fo
 
   | File | Lab change today | At fork HEAD | Re-port |
   |---|---|---|---|
-  | `deepdoc/parser/pdf_parser.py` | RC-128, RC-285, RC-329, RC-344, RC-408 | RC-129 c1 (`_keeps_text_layer_space`), RC-344 (`_has_unspaced_script` in `_insert_word_spaces`), RC-408 (`_wrap_separator`), RC-389. No `_chars_text` / `text_provenance` (RC-128) and no RC-329 | Fork HEAD + the RC-128 and RC-329 hunks. (sol r1 F1) The 3 `git merge-file` conflicts are **not** both sides writing the same fix: RC-128 replaces code the fork edited. The lab deletes `_insert_word_spaces`, which the fork edits for RC-344 (`merged:245-360`), and the lab's `_chars_text` replaces the fork's RC-129 c1 char loop (`merged:1118-1156`). Resolve each conflict on the lab side: the lab's RC-285/RC-344 writers live inside `_chars_text` (`pdf_parser.py:890`, register 5881). Only the helper definitions retire to the fork's: they are AST-equal between lab and HEAD (`_keeps_text_layer_space`, `_wrap_separator`, `_UNSPACED_SCRIPT_CHAR`, `_naive_vertical_merge`). Lab pins that must stay green: `test_rc344_gap_guard.py`, `test_rc408_wrap_separator.py`, `test_text_layer_space.py`, `test_rc329_boundary_space.py`. Do not edit `_chars_text`: the RC-343 trigger fires on a lab edit of it. |
+  | `deepdoc/parser/pdf_parser.py` (acceptance: `check_f1_resolution.py` PASS) | RC-128, RC-285, RC-329, RC-344, RC-408 | RC-129 c1 (`_keeps_text_layer_space`), RC-344 (`_has_unspaced_script` in `_insert_word_spaces`), RC-408 (`_wrap_separator`), RC-389. No `_chars_text` / `text_provenance` (RC-128) and no RC-329 | Fork HEAD + the RC-128 and RC-329 hunks. (sol r1 F1) The 3 `git merge-file` conflicts are **not** both sides writing the same fix: RC-128 replaces code the fork edited. The lab deletes `_insert_word_spaces`, which the fork edits for RC-344 (`merged:245-360`), and the lab's `_chars_text` replaces the fork's RC-129 c1 char loop (`merged:1118-1156`). Resolve each conflict on the lab side: the lab's RC-285/RC-344 writers live inside `_chars_text` (`pdf_parser.py:890`, register 5881). Only the helper definitions retire to the fork's: they are AST-equal between lab and HEAD (`_keeps_text_layer_space`, `_wrap_separator`, `_UNSPACED_SCRIPT_CHAR`, `_naive_vertical_merge`). Lab pins that must stay green: `test_rc344_gap_guard.py`, `test_rc408_wrap_separator.py`, `test_text_layer_space.py`, `test_rc329_boundary_space.py`. Do not edit `_chars_text`: the RC-343 trigger fires on a lab edit of it. **Resolution rule, checked in code:** take the lab side of every conflict, then drop the fork-placed copies of `_keeps_text_layer_space` and `_wrap_separator`. Those copies are clean-merged and AST-equal to the lab side's. Acceptance invariants (`check_f1_resolution.py`, PASS on the `55f918263` merge): (a) each of `_keeps_text_layer_space`, `_wrap_separator`, `_has_unspaced_script`, `_naive_vertical_merge` and `_chars_text` is defined once; (b) no `_insert_word_spaces` definition or reference remains; (c) `_chars_text` is AST-equal to the lab bytes'. Also checked: all 18 lines `43ec98994` adds to `pdf_parser.py` (RC-389/W3) are present in the resolution. |
   | `rag/app/naive.py` | RC-49 | RC-389 hunk (9 lines) | Clean merge (0 conflicts) |
   | `test/.../test_pdf_garbled_detection.py` | RC-128 | RC-344 (`a05090c0f`, import guard only) | Clean merge; the lab's `_spaced` cases still target `_chars_text` |
   | `test/.../test_rc344_geometric_word_space.py` (new) | none | RC-344 pins on `_insert_word_spaces` (`:29`) plus an AST check for a `self._insert_word_spaces(chars)` call in `__images__` (`:110-126`) | (sol r1 F1) It fails against the RC-128 lab bytes, which have no `_insert_word_spaces`. Becomes a **new lab change**: the cases re-target the `_chars_text` geometric writer, and the AST check is dropped or re-pointed. Its mutant must still bite. |
@@ -350,7 +367,43 @@ entry: "reach traced statically, path above".
 | RC-464 Unit 1 (inv 315) | **landed `8bcbe8a28`**: `qdrant_conn.py` (+11), `test_qdrant_conn.py`, `test_rc266_multi_kb_stages.py`, 2 new pins (`test_qdrant_strict_probe_inv315.py`, `test_clear_wiki_strict_probe_inv315.py`) | R2 | Confirmed at `55f918263`: only these 5 rows changed; R1's dry run is unchanged (19 paths, introduced `[]`, 299 tests) |
 | RC-417 | Prod plan (relayed 2026-12-05): raster only. `page_orientation.py` keeps the `sideways_line_structure` signature (the 3-tuple, bool first); `landscape.py` only if needed; tests. Untouched: `pdf_parser.py`, `pdf_render_isolated.py`, `task_executor.py`. A `.pdf` fixture, if the pin uses one, cannot be vendored. | R1 | The commit touches no held file, and component P stays closed. The signature's only callers are vendored (`pdf_render_isolated.py:107`, `landscape.py:163`), with no lab-owned caller. **Liveness:** `pdf_render_isolated` spawns a fresh child per render and `vision_sidecar/` is bind-mounted live, so the vendored `page_orientation.py` is live for lab vision frames the moment it changes. R1 changes it only with no ingestion task RUNNING. |
 
-## 10. Open for the reviewer
+## 10. Goldens produced by running R1 code (advisor gap, closed 2026-12-05)
+
+- **Python goldens computed from lab code are recomputed by the lab tests that read them, so the R1 gate catches any
+  drift:**
+  - `figure_verdict_cases.json` and `extras_verdict_cases.json` (generators `harness/gen_figure_verdict.py` and
+    `gen_extras_verdict.py`) are recomputed by `test_canonical_plan.py` and `test_canonical_admit.py`. They come
+    from plan/admit mode, a config decision (`canonical.describes_figures`), not from a parser run.
+  - `go_parse_result_*.json`, `go_vision_index_request.json` and `fork_failure_document.json` are specified wire
+    shapes (`test_canonical.py:108`, `:127`), not parser output.
+- **Retrieval goldens:** `harness/gen_retrieval_goldens.py` imports `rag.nlp.search`, and `search.py` is held. The
+  `rag/nlp/__init__.py` hunks of `43ec98994` change only ingest-side media context (`context_section_page_offset`,
+  `append_context2table_image4pdf`). Retrieval goldens do not move in R1.
+- **Go chunker goldens:** `internal/ingestion/component/chunker/tool-py/capture_golden.py` runs against an upstream
+  Python tree (`PYTHONPATH=$(pwd)`, usage line), not `vision_sidecar/vendor`, so R1 does not touch them.
+- **Go text-layer classes:** `gen_text_layer_space_classes.py` → Go `text_layer_space_classes.json`. Its input
+  `_UNSPACED_SCRIPT_CHAR` is AST-equal between lab and HEAD (sol r1), so it is unchanged.
+- **Order-sensitive consumers of RC-410** (sol r1 F4's open half, closed):
+  - The oracle (`harness/oracle_run.py:93-104`) snapshots the chunk list in the order returned, but
+    `oracle_compare.py` compares point ids as sorted sets (`:56`, `:100`, `:143`), so it does not depend on order.
+  - Go's index handoff (`forkrun/runner.go:978-985`) passes `canonical.Chunks` through as given. That order becomes
+    the parser's creation order, which is deterministic, instead of the upload completion order.
+- **Go twin of RC-389/393/394:** Go's `chunker/title_media_context.go` (`attachTitleMediaContext`) works on line
+  records and does no page-base arithmetic. A grep of `chunker/*.go` for `RC-389|RC-393|RC-394|page_base|PageOffset`
+  finds nothing. Fork-profile PDFs parse in the vendored DeepDOC, so this is not a twin. Grep level only.
+
+## 11. Decisions recorded (lead, with the advisor, 2026-12-05)
+
+- **Split:** accepted. Sol r1 found no runtime coupling of R1 production code to held files.
+- **Q5:** the P-RC267 Go enumeration is the next design unit, started in parallel with R1. R2 is gated on a plan
+  that does not exist yet, and the fired RC-369/RC-384 triggers (Go `think_tag.go` mirror) wait behind it.
+- **RC-417 fixture:** option (i). If prod's vendored RC-417 pin reads the `.pdf`, R1 either records that pin as a
+  lab change that reads the fixture from lab testdata, or excludes it from `tests_required` with the reason written
+  down. It may not fail silently.
+- **Execution:** R1 runs in its own worktree (`/home/jo/rf/ragflow_go-<topic>`, then `codegraph init`). The vendor
+  bytes reach the live bind mount only with no ingestion task RUNNING.
+
+## 12. Open for the reviewer (sol r2)
 
 1. (sol r1: the split holds; no runtime coupling of R1 production code to held files.) Is the R1/R2 split right? The alternative is one unit that waits for P-RC267's Go half, which delays Phase 8.
 2. Is the R1 RC-410 carry as a lab change on two files acceptable, given the RC-269 precedent?

@@ -14,6 +14,7 @@ retire = [p for p in paths if m["files"].get(p, {}).get("lab_change")]
 try:
     new, blobs, rep = vt.plan_update("/home/jo/rf/ragflow_p1", commit, paths, REPO / "vision_sidecar/vendor", m, retire=retire)
 except ValueError as e:
+    json.dump({"refused": str(e).splitlines(), "paths": len(paths), "retire": retire}, open(out, "w"), indent=1)
     print("REFUSED\n" + str(e)); sys.exit(1)
 json.dump(rep, open(out, "w"), indent=1, sort_keys=True)
 print(json.dumps({"paths": len(paths), "retire": retire, "updated": len(rep["updated"]), "new": len(rep["new"]),

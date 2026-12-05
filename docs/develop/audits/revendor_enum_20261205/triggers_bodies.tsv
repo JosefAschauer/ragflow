@@ -21,13 +21,13 @@ line	entry	matched	text
 6961	RC-420	RC-389,RC-417,re-vendor	- Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it with the RC-417 bypass), or the RC-417
 6970	RC-421	RC-410	- Lab: class C, with RC-420's trigger.
 7058	RC-428	RC-410	- Lab: **C**, with RC-418's census reasoning and triggers (same Go DeepDOC path).
-7190	RC-433	RC-389,RC-417,re-vendor	- Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
-7274	RC-436	re-vendor	- Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
-7285	RC-437	re-vendor	unproven. `test_rc261_lock_lease.py` is not vendored: **D** for that test. Trigger: a `forktest.sh` run that
-7920	RC-458	re-vendor	- Trigger: prod's store-layer contract fix, taken at the re-vendor; or a lab outage drill. The loader itself
-8065	RC-395	P-PARSERS	- Production status: n/a (Go only). Lab: class C. Trigger: P-PARSERS T2's metadata replay (it specifies a
-8095	RC-390	re-vendor	- Production status: open, candidate (code reading, not observed). Lab: class C. Trigger: a lab non-stream
-8109	RC-392	re-vendor	- Production status: open, candidate, unreached. Lab: class C. Trigger: a caller of a sync `chat_streamly` twin
-8198	RC-378	re-vendor	- Lab: the file is vendored (`manifest.json`). Class **C**, lab harness: trigger the next re-vendor or change of
-8214	RC-380	re-vendor	settings code. Class **C**: trigger any config setting `prefer_grpc: true`, or production fixing it (then it rides
-8272	RC-383	P-PARSERS	condition that T1 or a named follow-on carries the fix. Otherwise class C, with the trigger "a lab Docling parse
+7190	RC-433	RC-389,RC-417,re-vendor,revendor	- Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
+7275	RC-436	re-vendor	- Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
+7286	RC-437	re-vendor	unproven. `test_rc261_lock_lease.py` is not vendored: **D** for that test. Trigger: a `forktest.sh` run that
+7921	RC-458	re-vendor	- Trigger: prod's store-layer contract fix, taken at the re-vendor; or a lab outage drill. The loader itself
+8066	RC-395	P-PARSERS	- Production status: n/a (Go only). Lab: class C. Trigger: P-PARSERS T2's metadata replay (it specifies a
+8096	RC-390	re-vendor	- Production status: open, candidate (code reading, not observed). Lab: class C. Trigger: a lab non-stream
+8110	RC-392	re-vendor	- Production status: open, candidate, unreached. Lab: class C. Trigger: a caller of a sync `chat_streamly` twin
+8199	RC-378	re-vendor	- Lab: the file is vendored (`manifest.json`). Class **C**, lab harness: trigger the next re-vendor or change of
+8215	RC-380	re-vendor	settings code. Class **C**: trigger any config setting `prefer_grpc: true`, or production fixing it (then it rides
+8273	RC-383	P-PARSERS	condition that T1 or a named follow-on carries the fix. Otherwise class C, with the trigger "a lab Docling parse

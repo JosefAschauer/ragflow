@@ -1,0 +1,21 @@
+{
+ "refused": [
+  "Closure: test/unit_test/api/db/services/test_rc267_u8_settle_gate.py@55f918263bf1c61ad06358e1b6f3a18b47f24479 imports TaskService from api.db.services.document_service, which the vendored api/db/services/document_service.py@55f918263bf1c61ad06358e1b6f3a18b47f24479 does not define",
+  "Closure: test/unit_test/rag/utils/test_rc267_vision_collection_names.py@55f918263bf1c61ad06358e1b6f3a18b47f24479 calls vision_index_name(_T, _KB, 1) from rag/utils/vision_rag.py@55f918263bf1c61ad06358e1b6f3a18b47f24479: too many positional arguments (3 given; parameters tenant_id, kb_id, generation)",
+  "Closure: vendored rag/svr/task_executor_refactor/chunk_builder.py@22bb643314478d4399b6a19b410c611ae38dfbf5 imports merge_vision_indexes_parser_config from rag/svr/task_executor.py, which rag/svr/task_executor.py@55f918263bf1c61ad06358e1b6f3a18b47f24479 no longer defines"
+ ],
+ "paths": 165,
+ "retire": [
+  "api/db/services/dialog_service.py",
+  "deepdoc/parser/pdf_parser.py",
+  "rag/app/naive.py",
+  "rag/llm/cv_model.py",
+  "test/unit_test/api/db/services/test_dialog_service_final_answer.py",
+  "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py",
+  "api/apps/services/dataset_api_service.py",
+  "rag/svr/task_executor.py",
+  "rag/svr/task_executor_refactor/task_handler.py",
+  "rag/utils/vision_rag.py",
+  "test/unit_test/rag/svr/test_task_executor.py"
+ ]
+}

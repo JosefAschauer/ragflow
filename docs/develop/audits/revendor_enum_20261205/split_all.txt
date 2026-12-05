@@ -43,6 +43,7 @@ rag/utils/redis_conn.py
 rag/utils/sections.py
 test/unit_test/api/apps/restful_apis/test_patch_backfill_skip_inv224.py
 test/unit_test/api/apps/services/test_clear_wiki_repair_inv314.py
+test/unit_test/api/apps/services/test_clear_wiki_strict_probe_inv315.py
 test/unit_test/api/apps/services/test_dataset_api_service_create_language.py
 test/unit_test/api/apps/services/test_file_manager_container_rc156.py
 test/unit_test/api/apps/services/test_provider_api_service_provider_rows.py
@@ -85,6 +86,7 @@ test/unit_test/rag/svr/test_rc410_chunk_order.py
 test/unit_test/rag/test_naive_dispatch.py
 test/unit_test/rag/test_rc394_context_page_base.py
 test/unit_test/rag/test_visual_graph.py
+test/unit_test/rag/utils/test_qdrant_strict_probe_inv315.py
 test/unit_test/rag/utils/test_rc261_lock_lease.py
 uv.lock
 api/apps/canvas_app.py
