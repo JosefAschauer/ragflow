@@ -82,7 +82,8 @@ pre-existing notes from prod's RC-443 diff review, numbered at prod's request; b
 blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/461 work), RC-464 to RC-469 (all D,
 2026-12-05, relayed by the prod session from its RC-462 work: five `clear_wiki` follow-ups and one prod test
 harness), RC-470 to RC-472 (all D, 2026-12-05, relayed by the prod session from its RC-464 enumeration: GraphRAG
-graph replace, wiki REDUCE cache, rerun task-row order). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+graph replace, wiki REDUCE cache, rerun task-row order), RC-473 and RC-474 (both D, 2026-12-05, from the sol
+review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
@@ -7777,6 +7778,33 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `:237`). Go twin: no defect. The fork runner reads the ledger and stops on a read error before any purge, then
     purges the whole document by document id; a purge that fails after it opened leaves a purge-open row that the
     next run finishes (`internal/ingestion/forkrun/runner.go:399-418`).
+- **Common facts for RC-473 and RC-474** (pre-existing, found 2026-12-05 by the sol review r1 of prod's RC-464
+  enumeration (unit 0b, "Sol review r1"), verified by prod against source at ragflow_p1 `3ffa4766f`, relayed; prod
+  line numbers). Production status: open, confirmed in source, not fixed; severity open. A strict search probe
+  closes neither, because an existing guard or handler swallows the error.
+- **RC-473 (fork Python, pre-existing, severity open (deletes stored objects on a swallowed error), candidate: the
+  artifact GC treats objects referenced only by vision points as orphans when the vision scan fails):**
+  - Where: `api/db/services/storage_artifact_gc.py:119-142` `collect_vision_image_ids` skips a collection when
+    `index_exist` is False (`:125`; `index_exist` swallows errors, RC-458) and only logs a scan failure (`:136-141`).
+    `collect_referenced_artifacts` (`:146+`) then builds the referenced set without that collection's image ids, so
+    the cleanup deletes objects referenced only by vision points. The text path (`:81`) is unguarded and raises.
+    Entry point: `scripts/storage_artifact_gc.py`.
+  - Lab: **D** (2026-12-05). The module is vendored (`vision_sidecar/vendor/api/db/services/storage_artifact_gc.py`),
+    but no non-vendored sidecar module imports it. The operator script `scripts/storage_artifact_gc.py` is not
+    vendored (`vision_sidecar/vendor/scripts/` has no GC script). Go twin: none found. Go has no reference-set object
+    GC: `grep -i "referenced|unreferenced"` over `internal/` finds only the lab-data export's reference check.
+- **RC-474 (upstream Python, pre-existing, severity open (duplicates on a swallowed error), candidate: the wiki
+  incremental prerequisite loaders return an empty or partial map on error, so entities and pages are duplicated):**
+  - Where: `rag/advanced_rag/knowlege_compile/wiki_incremental.py:428-462` `_load_canonical_entities` returns `{}`
+    when `index_exist` is False and the partial map when a page fails (`except Exception: return results`). The
+    `wiki_page` loader (`:1108-1135`) does the same. With an empty canonical map KNN matching is skipped (`:848`
+    `and existing_canonical`), so every unmatched entity is persisted as a new canonical entity. With an empty page
+    map routing skips KNN (`:2958` `if not existing_pages`), and every affected entity goes to orphan clustering,
+    which creates new pages beside the existing ones. A partial map does the same for what it misses.
+  - Lab: **D** (2026-12-05). `wiki_incremental` is reached only through the wiki generator, which no canonical mode
+    reaches (RC-442's lab half). Go twin: no defect found. Go's incremental merge returns the KNN error
+    (`internal/ingestion/knowledge_compile/consumer.go:1022-1024`; `reader.go:551-553` `SearchSimilar` returns
+    `eng.Search`'s error) and does not fall through to "no hit".
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
