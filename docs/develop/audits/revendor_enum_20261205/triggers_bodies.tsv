@@ -1,0 +1,33 @@
+line	entry	matched	text
+5890	RC-343	P-PARSERS,re-vendor	- Class B, carried by P-PARSERS. Trigger corrected: a lab edit of `_chars_text`, not the next re-vendor.
+6232	RC-369	re-vendor	- Lab: class C unchanged; its trigger ("prod fixes RC-369") is now firing. When the prod fix lands, the lab re-vendors
+6257	RC-384	re-vendor	- Production status: open, candidate. Lab: class C. Trigger: a lab streaming image-model call (answer or chat path)
+6265	RC-384	re-vendor	`tk_count += resp.usage.total_tokens if resp.usage is not None else 0`. Lab: the trigger has fired; it lands with
+6305	RC-388	RC-389	- Production status: n/a (Go only). Lab: class C. Trigger: a store read error is observed refusing a document in the
+6328	RC-389	RC-389	`figure_description` on exactly this behaviour). Trigger: the Phase 8 re-ingest is scheduled (it re-describes the
+6379	RC-389	43ec98994,re-vendor	- **Lab trigger FIRED:** re-vendor the fixed `deepdoc`, `rag/nlp` and `rag/app` files from `43ec98994` (vendor
+6406	RC-393	RC-389	Trigger: the RC-389 fix unit (same figure-context code), or a lab parse with an undecodable figure image.
+6434	RC-394	RC-389	PDF. Production status: open, candidate. Lab: class C, at parity. Trigger: the RC-389 fix unit, or a lab
+6473	RC-399	RC-389	- Lab: class C. Not in reach until the manual or paper parser branch is lifted. Trigger: that lift, or the RC-389
+6480	RC-400	RC-389	admitted, so mixed bases are reachable across documents. Trigger: the RC-389/RC-394 unit, or a
+6514	RC-405	RC-389	- Lab: class C. Not in reach until the manual branch is lifted, together with a MinerU fallback. Trigger: that lift.
+6520	RC-406	table-rotation	- Lab: class C, at parity (the vendored DeepDOC path runs it). Trigger: a real rotated table is checked, or the
+6767	RC-412	P-PARSERS	- Production status: n/a (Go only). Lab: class C. Trigger: a U+001C..1F character observed in lab PDF text, or
+6776	RC-413	P-PARSERS	- Production status: n/a (Go only). Lab: class C. Trigger: the next P-PARSERS parity unit. It either regenerates
+6791	RC-414	RC-410,re-vendor	once RC-410's D1 mirror lands. A fix needs a reading-order signal prod has not designed. Trigger: prod designs
+6800	RC-415	RC-410	- **Lab: class D (settled 2026-12-04, RC-410 lab reach re-check), reopened by its trigger.** No lab path updates a
+6930	RC-418	P-PARSERS	- Triggers: P-PARSERS plans a Go text-layer unit (all three ride along, so B); or Go DeepDOC PDF parsing enters
+6950	RC-419	RC-389,re-vendor	- Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it), or the mark is observed on a real
+6961	RC-420	RC-389,RC-417,re-vendor	- Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it with the RC-417 bypass), or the RC-417
+6970	RC-421	RC-410	- Lab: class C, with RC-420's trigger.
+7058	RC-428	RC-410	- Lab: **C**, with RC-418's census reasoning and triggers (same Go DeepDOC path).
+7190	RC-433	RC-389,RC-417,re-vendor	- Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
+7274	RC-436	re-vendor	- Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
+7285	RC-437	re-vendor	unproven. `test_rc261_lock_lease.py` is not vendored: **D** for that test. Trigger: a `forktest.sh` run that
+7920	RC-458	re-vendor	- Trigger: prod's store-layer contract fix, taken at the re-vendor; or a lab outage drill. The loader itself
+8065	RC-395	P-PARSERS	- Production status: n/a (Go only). Lab: class C. Trigger: P-PARSERS T2's metadata replay (it specifies a
+8095	RC-390	re-vendor	- Production status: open, candidate (code reading, not observed). Lab: class C. Trigger: a lab non-stream
+8109	RC-392	re-vendor	- Production status: open, candidate, unreached. Lab: class C. Trigger: a caller of a sync `chat_streamly` twin
+8198	RC-378	re-vendor	- Lab: the file is vendored (`manifest.json`). Class **C**, lab harness: trigger the next re-vendor or change of
+8214	RC-380	re-vendor	settings code. Class **C**: trigger any config setting `prefer_grpc: true`, or production fixing it (then it rides
+8272	RC-383	P-PARSERS	condition that T1 or a named follow-on carries the fix. Otherwise class C, with the trigger "a lab Docling parse

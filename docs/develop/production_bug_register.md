@@ -7188,7 +7188,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     on every probe after the fix. It does not apply here: lab Qdrant is 1.19.0, and the vendored pin is
     `qdrant-client>=1.18.0` (`vendor/pyproject.toml:104`).
   - Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
-    `rag/visual_graph.py` (the RC-417/RC-389 pass) carries `b3508c03b` and its pins.
+    `rag/visual_graph.py` carries `b3508c03b` and its pins. Re-pointed 2026-12-05: that file has RC-267 history, so
+    it moves in unit R2 of `audits/revendor_enum_20261205/ENUMERATION.md`, not in the RC-417/RC-389 pass (R1).
 - **RC-434 (prod gate script, pre-existing, Low, fixed in prod: `scripts/verify_vision_rebase.sh` honoured an
   operator-set `PYTEST_ADDOPTS`; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: `run_pytest` (ragflow_p1 `scripts/verify_vision_rebase.sh:84-87`, read-only) runs pytest in the caller's
