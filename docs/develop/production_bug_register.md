@@ -86,7 +86,26 @@ graph replace, wiki REDUCE cache, rerun task-row order), RC-473 and RC-474 (both
 review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates), RC-475 (D, 2026-12-05,
 the ES-to-OceanBase migrator's checkpoint overwrite, from the lab's 12-04 audit cleanup), RC-476 (D, 2026-12-05,
 relayed by prod: a gaussdb table-chunk test's stale `db_models` stub), RC-477 and RC-478 (both C, 2026-12-05,
-relayed by prod from its RC-417 work: residual sideways false fires, and dpi parity of the sideways decision).
+relayed by prod from its RC-417 work: residual sideways false fires, and dpi parity of the sideways decision),
+RC-479 (C; its delete half B in P-RC267, 2026-12-05).
+
+Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twin audits
+(`audits/register_c3_relay_20261205/`):
+- **A, provisional:** RC-489, the lab-reached enrichment GC loss.
+- **C:**
+  - RC-490;
+  - RC-493 to RC-495, all lab Go: purge before the row reset, broker delivery exhaustion, storage-probe swallows.
+- **D:**
+  - RC-480, with a C3-F2 Go residual (C);
+  - RC-481, with an upstream-dataset Go residual (C, provisional);
+  - RC-482 (provisional);
+  - RC-483 to RC-486;
+  - RC-487, with a Go residual for (ii) (C);
+  - RC-488, except unit G (C), F45 (RC-489) and F72/F73 (RC-490); units E, F and G2 are provisional;
+  - RC-491 (provisional) and RC-492.
+- RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
+- A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
+  applied before the commit.
 Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
@@ -117,7 +136,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
   text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
   vision page points (see the entry). The fix is fork code: prod fixes it and the lab re-vendors (it can share the
-  RC-389/RC-410 pass). The earlier A entry was
+  RC-389/RC-410 pass).
+  RC-489 (registered A, provisional, 2026-12-05): in canonical enrich, a swallowed probe error empties the GROUP
+  load, and the unconditional GC then deletes every GROUP point of the document. The run reports done and is never
+  retried. Fix route: re-vendor prod's C3-F5 U4 before go-live enrichment (see the entry).
+  The earlier A entry was
   RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
   `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
   A as an explicit exception to the census clause, because any authenticated client could reach it. The lab fixed
@@ -316,6 +339,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     text-layer check (re-vendor it).
   - RC-478: a lab document takes the 648 dpi `__images__` retry with vision frames on, or the next change to the frame
     probe.
+  - RC-480 (Go C3-F2 residual): prod merges a fix for the no-op reset on an unchanged `pipeline_id`.
+  - RC-481 (upstream-dataset Go residual): upstream-kind datasets enter the go-live scope, or a partial index is
+    reported after a delete-reparse.
+  - RC-487 (ii): prod decides its C2 rule.
+  - RC-472 (imported-document Go residual, provisional): the lab-data import is used for a go-live dataset.
+  - RC-488 G: prod's C3-F5 fix is taken at a re-vendor, or a lab store-outage drill.
+  - RC-490: prod confirms F72/F73, or a lab A/B shows a doubled group citation.
+  - RC-493: a fork reset failure is reported, or the next change to the fork reset.
+  - RC-494: a task is stuck after a broker or DB outage, or a NATS outage drill runs before go-live.
+  - RC-495: a MinIO error drill, or go-live of upstream-dataset re-parse, chunk-image edits, chunk delete-all, or
+    document delete with KB-owned files.
 - **D, closed for the lab (evidence per row in `table.md`):**
   - Vendored, no call path from a sidecar mode: RC-7, RC-20, RC-72, RC-73, RC-74, RC-75, RC-77, RC-78, RC-79, RC-80,
     RC-81, RC-82, RC-86, RC-87, RC-88, RC-89, RC-91, RC-92, RC-94, RC-96, RC-150, RC-151, RC-165, RC-176, RC-177,
@@ -7860,6 +7894,38 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `:237`). Go twin: no defect. The fork runner reads the ledger and stops on a read error before any purge, then
     purges the whole document by document id; a purge that fails after it opened leaves a purge-open row that the
     next run finishes (`internal/ingestion/forkrun/runner.go:399-418`).
+  - **Widened 2026-12-05** (prod enumeration closed, ragflow_p1 `fae4357ec`,
+    `audits/aftermath_cleanup_20261204/enumeration_rc472_queue_tasks_rows.md` + `_sol_r1.md`, `_sol_r2.md`; relayed):
+    - The same "FAIL without rows" state with orphaned artifacts also arises without a raise.
+      - `PdfParser.total_page_number` swallows every error and returns None, so the task array is empty, and the
+        "Nothing to parse" FAIL follows `task_service.py:826`.
+      - Text is deleted, but vision points, images and metadata are left untracked, and the counters go to 0.
+      - With `chunk_num <= 0` the GUI reparse dialog hides the delete box and defaults it to false
+        (`reparse-dialog.tsx:54,121-128`), so the next GUI rerun skips the wipe.
+    - The `:834` Qdrant delete can be partial: batches of 256, then a verification scroll that raises.
+    - `:857` `bulk_insert_into_db` commits in atomic batches of 1000. A later batch's raise leaves either RUNNING
+      forever (an unfinished committed row) or DONE over the reused subset.
+    - Reach: `/documents/ingest` with `delete` false or absent (the API default; the admin CLI sends none), and the
+      connector refresh (`duplicate_and_parse`). The parse route, `chunk_api.parse` and the requeue script wipe first.
+    - The pre-`:826` "FAIL with surviving rows" state does not heal itself in general. The settle gate never checks
+      the index, so it can end DONE over an empty index after a reset, or DONE over old content on a connector
+      refresh (see RC-480, RC-486, RC-487).
+    - Prod probe (read-only, 2026-12-05): 0 FAIL documents with no rows and `chunk_num > 0`. Zero-counter leaks are
+      invisible to that count.
+    - Production status: prod fixes it in its own unit (plan next), in the one restart request.
+    - Lab: **D, provisional** for the widening (sol r1 F1).
+      - Plan mode reaches the zero-task verdict but neither the row delete nor the store (R-plan).
+      - The vendored path from `queue_tasks` to `total_page_number` was not traced line by line. The reviewer names
+        `canonical_plan.py:498` → vendored `task_service.py:738`; not re-read by the lead.
+    - Go twin of the widening: none for parsed documents, provisional for imported ones (sol r1 F2).
+      - `ErrNothingToParse` (`forkrun/runner.go:419-429`) follows a full `PurgeDocument` (points, vision points,
+        objects, metadata, ledger), but **only when** a prior ledger row or a purge-open row exists (`:404-418`).
+      - A parsed document always has one: the ledger is created before any output (`:437-440`).
+      - The lab-data importer writes points and a COMPLETED ingestion_task with "no task ledger rows"
+        (`internal/forkquery/labdata/columns.go:57`). A zero-range rerun of an imported document would therefore
+        skip the purge and fail with its imported points untracked.
+      - Whether such a rerun without a wipe is reachable was not traced. Trigger: the lab-data import is used for a
+        go-live dataset (`audits/register_c3_relay_20261205/twin_c3_family.md`, item 8).
 - **Common facts for RC-473 and RC-474** (pre-existing, found 2026-12-05 by the sol review r1 of prod's RC-464
   enumeration (unit 0b, "Sol review r1"), verified by prod against source at ragflow_p1 `3ffa4766f`, relayed; prod
   line numbers). Production status: open, confirmed in source, not fixed; severity open. A strict search probe
@@ -7999,6 +8065,402 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       index, enrichment and settings writers hold it. Delete, purge, toggles and the importer are fenced by run
       leases, the purge token or target absence, with the gaps above.
     - Class **B in P-RC267** for the delete half from now on. The rest stays C.
+- **Common facts for RC-480 to RC-495** (registered 2026-12-05):
+  - Source: relayed by the prod session from its C3 work and its C3-F5 work.
+    - C3: enumeration `enumeration_c3_reset_keeps_rows.md`; plan `plan_c3_reset_deletes_rows.md` with sol r1/r2
+      and astra U6.
+    - C3-F5: enumeration `enumeration_c3f5_guarded_deletes.md`, `13c56c2df`; plan `plan_c3f5_guarded_deletes.md`,
+      "Closure (r3)", `867d1a384` and `9fa4b7a93`.
+    - Prod records are under ragflow_p1 `docs/develop/audits/aftermath_cleanup_20261204/`.
+    - Prod lines are as relayed. Descriptions of the pre-C3 code use the pre-fix revision (for example `13c56c2df`).
+      At `e08592027`, which is the C3 fix itself, the reset is rewritten (its text delete moves to
+      `document_api_service.py:267-268`; sol r1 F8).
+  - Lab reach and Go twins:
+    - Read-only twin audits, kept in `audits/register_c3_relay_20261205/` (`twin_c3_family.md`, `twin_c3f5_class.md`);
+      the lead spot-checked the load-bearing lines.
+    - The vendored tree is an older prod snapshot (for example, the vendored `reset_document_for_reparse` is at
+      `vendor/api/apps/services/document_api_service.py:140`, and the vendor has no `_settle_done_gate`).
+  - Reach shorthand (call paths in `twin_c3_family.md`, "Common lab-reach facts"):
+    - **R-route:** the function's only roots are `api.apps` route handlers, and no canonical mode calls into them.
+      - Answer refuses `api.apps` (`canonical_answer.py:308-309`); that guard is answer's alone.
+      - Validate runs a cut prefix of the vendored `update_document` (`canonical_validate.py:58-75`), which stops
+        before any reset or store write.
+      - Go owns the route, so each entry carries a Go-twin check (sol r1 F5).
+    - **R-settle:** the vendored settle tick, rooted only at `vendor/api/ragflow_server.py:66`.
+    - **R-plan:** plan mode's `get_tasks` answers None, and the doc store is denied (`canonical_plan.py:182-190`,
+      `:237`).
+  - RC-480 to RC-492 are pre-existing prod findings. RC-493 to RC-495 are lab-Go findings of the twin audits.
+- **RC-480 (fork/upstream Python, pre-existing, severity high (DONE over an empty index), confirmed: the document reset
+  keeps the task rows; prod C3):**
+  - Where (prod):
+    - `reset_document_for_reparse` (`document_api_service.py:183-259`; the chunk-method, pipeline or config PATCH)
+      writes UNSTART with progress 0 and wipes text, vision and metadata, but keeps the task rows.
+    - Within one 6 s settle tick (`ragflow_server.py:75`), `_unfinished_docs_query:1151` picks the document up, and
+      the gate accepts stored UNSTART: the document ends DONE over an empty index, with no rerun.
+    - A tick in the middle of the reset makes `_write_reset_fields` refuse: DONE over an empty index with the old
+      config.
+  - Widenings:
+    - **C3-F2:** a PATCH with an unchanged `pipeline_id` (`document_api.py:373`; `""` on a standard-parser document)
+      runs a full reset with an unchanged digest. The next non-wiping parse reuses every prior row
+      (`reuse_prev_task_chunks`), giving DONE over an empty index even after an explicit re-parse.
+      - The GUI default after the reset hides the delete box at `chunk_num` 0 (`reparse-dialog.tsx:54,121-128`).
+      - Saving the chunk-method dialog unchanged on a pipeline document sends the existing `pipeline_id`
+        (`change-parser-dialog.tsx:31`, `use-document-request.ts:597-601`).
+      - Also `PATCH pipeline_id:"X"` followed by a same-method chunk_method PATCH (`document_api_service.py:137`;
+        non-vision documents only).
+  - Production status: prod is fixing it, invariant 317. Branch `c3/reset-deletes-rows` (`e08592027`) is committed,
+    **not merged and not live**, and it joins one restart request with 315, the RC-417 cutover, C3-F5 and RC-472.
+    - The fix: one reset transaction locks the task rows FOR UPDATE, then the document; refuses in-flight ingestion
+      rows; and writes UNSTART together with the row delete.
+    - `_receive_task` returns None on a 0-row receipt.
+    - The computed-RUNNING settle write over a stored UNSTART goes through a new RUNNING gate.
+    - Prod's tests: 13 mutants killed; api 3470 passed, rag/svr 1336 passed.
+  - Lab: **D** (vendored, R-route + R-settle + R-plan).
+    - **Go twin of the core: none.** Prod's reviewer cited `document_parse.go:425-440`, but those lines are the
+      RUNNING/STOPPING refusal and the run-lease take, not an UNSTART write.
+      - Go has no `document.run`; UNSTART is derived when no ingestion_task row exists (`dao/document.go:165,177`).
+      - The Go reset deletes the rows: `resetDocumentTasks` (`document_parse.go:528-563`) supersedes a queued row,
+        `DeleteIfTerminal`s a settled one (`dao/ingestion_task.go:316-325`) and fails on RUNNING/STOPPING.
+      - Go has no settle tick and no `reuse_prev_task_chunks`.
+    - **Go twin of C3-F2: C** (same shape, visible effect).
+      - `forksettings/document.go:557-567` adds `StepReset` whenever `pipeline_id` is in the body.
+      - In Go the result is UNSTART with the index wiped: a re-parse is needed, but no DONE is shown.
+      - Trigger: prod merges a C3-F2 fix (no-op reset on an unchanged `pipeline_id`); port it there.
+    - The Go-native purge-before-row-delete order is RC-493.
+- **RC-481 (fork Python, pre-existing, Medium, confirmed: reset-vs-parse check-then-act on the document PATCH; prod
+  C3 G2):**
+  - Where (prod):
+    - **Pre-commit half:** `update_document` loads `doc` once (`document_api.py:301`), and `reparse_blocked` checks
+      that stale `doc.run` (`document_api_service.py:152`). The reset's UNSTART write is unconditional (`:218`).
+      A concurrent `/documents/ingest` that stamps RUNNING and queues rows in between (`document_api.py:1650-1655`,
+      `:1693`, `:1708`) gets RUNNING overwritten with UNSTART and its stores wiped under live tasks.
+    - **Post-commit half:** a parse started after the reset's UNSTART commit (RUNNING stamp at
+      `document_api.py:1693`, or a connector insert `task_service.py:857` + `begin2parse :867`) can write chunks
+      before the reset's store deletes (`document_api_service.py:227-252`) wipe them. The reset's step 4 then
+      refuses, after the wipe.
+  - Production status: the pre-commit half is closed by C3 (RC-480, not merged). The post-commit half is open.
+  - Lab: **D** for fork datasets (vendored, R-route).
+    - Go twin: none for fork datasets. `CheckReset` re-reads the task under the run lease, which it takes first
+      (`fork_document_update.go:302-320`). A worker cannot reach RUNNING without the same lease
+      (`ingestion_service.go:577-597`). Purges and `commitReset` run on the lease context, and `commitReset`
+      re-checks under a row lock (`:449-470`).
+    - **Go residual, upstream-kind datasets: C, provisional (INFERRED).**
+      - `clearParseResults` deletes the rows (`document_parse.go:465`) before the chunks (`:491-494`).
+      - `POST /ingestion/tasks` (`handler/document.go:1543` → `IngestDocuments`) queues without `lockDocumentParse`.
+      - So a task can start between the two and lose its chunks.
+      - Trigger: upstream-kind datasets enter the go-live scope, or a partial index after a delete-reparse is
+        reported.
+- **RC-482 (fork Python, pre-existing, Low to Medium, confirmed: stale document-status writes outside the task row's
+  lock; prod C3 G3, S2-1, astra U6):**
+  - Where (prod):
+    - (a) `TaskService.update_progress(-1)` on an ingestion task writes `run=FAIL, progress=-1`, conditioned only on
+      `run != CANCEL` (`task_service.py:613-616`, `:629-635`). The same holds for a stale -1 tick. Across a reset,
+      the document ends FAIL over UNSTART with no rows.
+    - (b) **S2-1:** a stale RUNNING over a concurrent purge plus FAIL (Medium).
+      - An ingestion row writes FAIL while a sibling is unfinished.
+      - Settler A reads the rows (it computes RUNNING) and the document (FAIL). The sibling finishes.
+      - Settler B purges the task rows (`document_service.py:1886-1891`) and writes FAIL.
+      - A's plain write (`:1950-1956`, `run != CANCEL`) then lands RUNNING with no rows. That document is never
+        revisited (`:1800-1802`), and `reparse_blocked` refuses RUNNING, so it is stuck until a user cancel.
+      - C3's compare-and-set on the stored run does not close this.
+    - (c) **astra U6:** the receipt's retry-exhaustion branch runs its task UPDATE (progress -1), then writes FAIL to
+      the document by id only (`task_service.py:429-431`). A reset committed in between gives FAIL over UNSTART with
+      no rows. This is not a C3 regression.
+    - (a) and (c) are recoverable: `reparse_blocked` admits FAIL without rows.
+  - Production status: open, not fixed (C3 "Remaining risk").
+  - Lab: **D, provisional** (vendored: (b) is R-settle; (c) is the Python worker's receipt, while canonical modes read
+    tasks only through adapters (`canonical_index.py:589-596`) and R-plan).
+    - For (a), index and bootstrap deny `set_progress` (`canonical_bootstrap.py:607-614,726`; progress goes to
+      `ProgressRecorder`, `canonical_index.py:906`).
+    - The memory and flow callers of `update_progress` were listed, not walked to their roots, hence provisional.
+    - Go twin: none. Status lives on the task row, `markFailed` is a task-id compare-and-set, and Go has no settle
+      tick.
+    - The one separate document write, `markTerminalProgress` (`ingestion_service.go:997`), runs while the task is
+      still RUNNING/STOPPING, under the lease, and every reset refuses that state.
+    - The Go-native opposite of (c) is RC-494.
+- **RC-483 (fork Python, pre-existing, Medium (untracked chunks), confirmed in source: the executor's DoesNotExist
+  rollback is dead):**
+  - Where (prod):
+    - `TaskService.update_chunk_ids` is a plain UPDATE (`task_service.py:493`) and never raises DoesNotExist. So the
+      rollback at `chunk_service.py:500-504` and the legacy `task_executor.py:3112` is dead.
+    - A worker whose ingestion row was deleted keeps inserting text and vision. `credit_task_chunks` then raises
+      LookupError (`:1357`), and `handle_task` acks with no cleanup (dataflow swallows it at
+      `dataflow_service.py:188-191`).
+  - Production status: open, not fixed (C3 plan, Decision 4).
+  - Lab: **D.** Reached, but neutralised.
+    - Path: `canonical_index.py:932-933` → `_update_task_chunk_ids` → the adapter (`:582-585`) → Go
+      `SQLTaskCheckpoint.SetChunkIDs` (`forkindex/sql.go:63-75`).
+    - A missing ledger row answers "task not found". The sidecar raises `SideEffectDenied("gateway_refused")`
+      (`canonical_index.py:283-286`), not DoesNotExist, so the range fails instead of continuing.
+    - `CreditLedger.credit` never raises LookupError (`:341-375`).
+    - A missing row fails first at the checkpoint read (`forkindex/state.go:151-155`), before `SetChunkIDs`.
+    - Go twin: none. Ledger rows are deleted only by `PurgeDocument` under the run lease the worker holds.
+      ingestion_task deleters are status-predicated (`dao/ingestion_task.go:139-163`, `:316-325`).
+- **RC-484 (upstream Python, pre-existing, Medium (document RUNNING forever), confirmed in source: `queue_dataflow`
+  ignores a failed enqueue):**
+  - Where (prod):
+    - `queue_dataflow` (`task_service.py:1013-1057`) deletes the task rows, runs `begin2parse` (RUNNING, `:1043`) and
+      inserts the dataflow row (`:1044`). When `queue_product` fails it returns `(False, "Can't access Redis…")`
+      (`:1054`) instead of raising.
+    - `DocumentService.run` (`document_service.py:2461`), `canvas_app.py:366` and `agent_api.py:1326` discard that
+      return.
+    - The orphan dataflow row is never received. A virtual document is never revisited by the tick (`:1139`).
+      `reparse_blocked` refuses RUNNING; only CANCEL helps.
+  - Production status: open, not in C3 (`plan_c3_reset_deletes_rows.md`, "U2 precondition result", `ee210e8e9`).
+  - Lab: **D** (vendored: no canonical root; callers are `api.apps`, the Python syncer and a script).
+    - Go twin: none. A failed publish runs `settlePublishFailure` → `markFailed` and returns the error
+      (`ingestion_task_service.go:1024-1036`).
+    - No RUNNING is written before the publish. A failed FAILED write leaves CREATED, which a restart re-publishes
+      (`ScheduleCreatedTasks`, `:998`).
+- **RC-485 (fork Python, pre-existing, Low (leaked images), confirmed in source: the reset deletes chunks before
+  `delete_chunk_images` scans them, and swallows its error):**
+  - Where (prod):
+    - `document_api_service.py:267-294`: the reset deletes text and vision chunks before `delete_chunk_images` scans
+      them, so their images leak.
+    - **S9:** the reset only logs a `delete_chunk_images` error (`:290-294`) and reports success.
+    - C3-F5 closure R2-1 (accepted): `delete_chunk_images` deletes the ids it gathered, then re-raises. That is fine
+      in the purge, the reset and the executor. In `rm_chunk` delete_all (`chunk_api.py:1352`), after a raise the
+      rows keep refs to deleted image objects until a retry (`:1353-1363`), which converges.
+  - Production status: open. R2-1's re-raise is in the C3-F5 fix; the scan order is not fixed.
+  - Lab: **D** (vendored: R-route, R-settle; `cleanup_partial_document_index` replaced in index mode,
+    `canonical_index.py:533`).
+    - Go twin, fork datasets: none. The fork purge reads image refs before any delete (`forkrun/purge.go:88-118`) and
+      returns the image-cleanup error.
+    - Go twin, non-fork clear: **partial** (sol r1 F3).
+      - The images of the visible source rows are scanned before those rows are deleted (`document_parse.go:491` →
+        `:494`), and the error is returned.
+      - But `deleteDocumentGeneratedChunks` runs first (`:488`). It deletes `available_int: 0` rows
+        (`wiki_refresh.go:204-208`, mapped to `< 1` by `chunkstore_filter.go:70-74`), so hidden rows are gone before
+        the scan, and their images leak.
+      - That residual, and the storage-probe swallow under the scan, are RC-495.
+- **RC-486 (fork Python, pre-existing, Medium, confirmed by sol: the connector refresh of an existing document has no
+  run-state guard; prod RC-472 candidate C1):**
+  - Where (prod): `file_service.py:1105-1130` → `connector_service.py:584-599`. There is no run-state guard, no
+    RUNNING stamp and no row delete. A changed-hash refresh of a RUNNING or SCHEDULE document deletes its in-flight
+    rows at `_queue_tasks:826`. RC-59 and RC-69 cover only the enrichment flag and the lease window.
+  - Production status: open, not fixed.
+  - Lab: **D.**
+    - Vendored: `duplicate_and_parse` has a single root, the Python syncer (`vendor/rag/svr/sync_data_source.py:284`,
+      under the `__main__` block at `:2424`), which no lab compose file starts.
+    - Go twin: none. `updateSyncDocument` re-syncs through `StartParseDocuments` with RerunWithDelete
+      (`sync_document.go:272-279`), which applies the RUNNING refusal and the fork lease first.
+- **RC-487 (fork Python, pre-existing, Medium, candidate: the connector refresh commits `content_hash` before the
+  parse runs, so a failed or skipped run is never retried; prod RC-472 candidate C2):**
+  - Where (prod):
+    - (i) `file_service.py:1123-1128` writes the hash before the parse is queued. The fingerprint bypass
+      (`sync_data_source.py:424-428`) then skips the document, which stays FAIL or DONE over old content.
+    - (ii) The same skip follows any later run failure.
+    - (iii) The metadata-write `continue` (`connector_service.py:593-595`), and one `run` raise at `:599` (uncaught),
+      skips every later document of the batch with their hashes committed.
+    - Related to RC-68, not the same.
+  - Production status: open, not fixed.
+  - Lab: vendored **D** (as RC-486).
+    - Go: (i) and (iii) **D**. The hash is committed only after a successful enqueue (`AfterEnqueue`,
+      `document_parse.go:189-190`), and per-document errors do not stop the batch (`sync_runner.go:353-358`).
+    - Go: (ii) **C** (same shape). A failed run keeps its committed hash, and the sync skips the document through the
+      fingerprint (`sync_runner.go:409-411`) and the hash match (`sync_document.go:96-101`).
+      `ensureSyncDocumentPostWrite` re-parses only when no task row exists (`:432-440`).
+      - The fingerprint is the committed `content_hash` (`sync_document_id_resolver.go:126-135`; sol r1 F11).
+      - Trigger: prod decides its C2 rule (hash at run success, or sync re-parses FAILED); port it.
+- **RC-488 (upstream + fork Python store layer, pre-existing, High in prod (deletes skipped silently), confirmed in
+  source: a swallowing existence probe makes guarded store deletes skip and report success; prod C3-F5, same root as
+  RC-458's `index_exist` half):**
+  - Where (prod):
+    - `QdrantConnection.index_exist` logs any exception and returns False (`qdrant_conn.py:1413-1418`).
+    - About 29 delete sites in about 28 functions (prod units A, B, C, D, E, F, F2, G, G2) guard on it.
+      - The reset: text delete `document_api_service.py:231-232`; vision delete `document_service.py:146-147`,
+        which skips even with `raise_on_error=True`; metadata `doc_metadata_service.py:727-729`, which returns True.
+      - Others: `dataset_api_service.py:603`, `canvas_app.py:344`, `chunk_api.py:265`, `document_api.py:94` and
+        `agent_api.py:1303`.
+      - The wiki executor resets and the deleted-document cleanup, which become permanent once the run saves its
+        state; the skill sweep; the enrichment GC; and the structure pair emptying.
+    - **B2:** MinIO `obj_exist` and `rm` swallow (`minio_conn.py:168-172`, `:203-216`). This reaches
+      `_delete_image_objects`, the `remove_document` thumbnail rm, and `FileService._remove_verified`, where a probe
+      error certifies the removal.
+    - **Opposite direction** (deletes live data):
+      - F45, the enrichment GC after an empty load (its lab half is RC-489);
+      - F51/F52, the structure publish clear with `replace_all`, and a partial pair replace;
+      - F59, the skill sweep deleting rows of documents whose stream was cut empty;
+      - the scripts F30 (storage GC) and F84 `--requeue`. F84 reads a storage outage as a missing blob, and only
+        MinIO has `obj_missing`.
+    - **H:** Infinity, SereneDB and GaussDB `delete` swallow inside the delete itself (`infinity_conn_base.py:767-772`,
+      `serenedb_conn.py:637-638`, `gaussdb_conn.py:455-462`). Other engines only.
+    - **DI:** on Qdrant, `dataset_api_service.py:682` calls `delete_idx(idxnm, kb_id)` with a non-empty `kb_id`, which
+      returns None and does nothing (`qdrant_conn.py:1387-1388`), unchecked.
+    - **Fact correction (prod, verified live):** on REST, `QdrantConnection.delete` raises on a missing collection,
+      because the 404 text does not match its not_found regex (`qdrant_conn.py:2051-2055`).
+    - Not reached in prod: Unit I (the memory store raises Unsupported on Qdrant).
+  - Production status: prod is fixing the class as its own unit: a raising `index_exist_strict` on every engine, with
+    `index_exist` unchanged. The plan is closed (`867d1a384`, R2-1/R2-3 ruled `9fa4b7a93`); not merged.
+  - Lab, per unit (`twin_c3f5_class.md`):
+    - **Vendored, reached through canonical enrich only:**
+      - G, the enrichment GC: **C.** Stale GROUP points are kept, which affects ranking only. Trigger: prod's fix taken
+        at the re-vendor, or a lab store-outage drill.
+      - F45: **RC-489, A, provisional.**
+      - F72/F73: RC-490.
+      - Path: `canonical_enrich.py:992` → `TaskHandler._run_artifact_enrichment`, over the vendored
+        `QdrantConnection` (`:972`), whose `index_exist` swallows (`vendor/rag/utils/qdrant_conn.py:1320-1325`).
+    - **Vendored, not reached: D** (chains in the audit's "Vendored call chains"):
+      - A, B, B2, C, D (delete half), DI, F2, I and the reset order;
+      - E, F and G2: **D, provisional.** Their Go twins rest on reads the audit marks INFERRED: the nav rebuild and
+        wiki clears, the wiki readers, and "empty load → replace all" in the structure merge (sol r1 F1);
+      - F30: the GC removes through `STORAGE_IMPL.rm` (`storage_artifact_gc.py:301`), and no canonical storage adapter
+        has `rm` (audit row B2);
+      - F84: its only root is the script's `__main__` (`audit_vision_image_refs.py:148`), with the delete behind
+        `--requeue` (`:123-125`);
+      - unit I: the vendored message store is `UnsupportedMessageStoreConnection` (`settings.py:486`, `:495`), and
+        Go's delete-side guards are `memory.go:987-988` (OceanBase/Vastbase only);
+      - H: Qdrant is forced in every store mode;
+      - index mode replaces `cleanup_partial_document_index` (`canonical_index.py:515-533`);
+      - bootstrap closes the executor's `docStoreConn` and `DocMetadataService` (`canonical_bootstrap.py:601-608`);
+      - the forkquery gateway admits no delete (`forkquery/gateway.go:142-158`).
+    - **Go Qdrant twin: none.**
+      - `CollectionExists` returns its errors (`qdrant/vision.go:39-50`).
+      - The Go Qdrant deletes in the chunk, metadata and vision stores probe strictly. They return 0 for an absent
+        collection only on a real `exists=false`, and also when nothing matches (`chunkstore_update.go:33-40`).
+      - The exception is the skill indexer's `exists, _ :=` (`skill_indexer.go:465`), which is RC-458's Go residual
+        (sol r1 F4).
+      - No Go code reads a 404 text as "absent" on a delete.
+      - `ChunkStore.DropChunkStore` maps a 404 to nil only after a true probe (`chunkstore.go:228-233`), which is
+        benign.
+      - The gateway relays Qdrant's 404 unchanged (`gateway.go:1051-1055`), so the vendored delete raises as prod's
+        does.
+    - Go non-Qdrant: Infinity `DeleteChunks` has H's swallow (`infinity/chunk.go:862-866`). **D:** the lab runs
+      `doc_engine: qdrant`. Note it if the engine ever changes.
+    - Go storage twins of B2: RC-495. Skill-indexer swallows: folded into RC-458's Go residual.
+- **RC-489 (fork Python, lab-reached, pre-existing, severity high (deletes live enrichment output and reports done),
+  confirmed by call path: an empty enrichment load drives the GC of every GROUP point of the document; prod C3-F5
+  F45):**
+  - Where (vendored, lab lines):
+    - `canonical_enrich.py:992` → `task_handler.py:778`, the loader.
+    - `artifact_enrichment.py:160-161` returns `[]` when `index_exist` is False. The vendored probe swallows after
+      `_retry` (`qdrant_conn.py:1320-1325`; 2 attempts).
+    - `groups` is empty, so the VLM lane and the writer are skipped.
+    - `keep_gids = {}` (`task_handler.py:888`), and `gc_stale_group_points` (`:889`) runs unconditionally.
+    - If the GC's own probe (`artifact_enrichment.py:1885`) a moment later answers True, every GROUP point of the
+      document is deleted, in both the text and vision collections (`:1897-1910`). `gc_stale_member_stamps` then
+      clears the ex-members' stamps.
+    - The run stamps the version and reports `progress(1.0)`. Nothing on the path checks the chunk or group count.
+  - Go coordinator: the gateway admits the GROUP delete (`enrichment.go:376-387`) and the stamp (W8,
+    `enrichment.go:541-594`).
+    - `ClassifyEnrichment` returns done whenever the stamp equals the expected version, before it reads
+      `call.Refusal`/`call.Backend` (`enrich_failure.go:311-328` vs `:353-370`). A done classification sets no requeue
+      (`enrichment_run.go:205`).
+    - The fork's design re-enriches only on a version change (`task_handler.py:695-702`). So the loss stands until a
+      re-parse or a version bump.
+  - Precondition: the text-collection probe fails on both attempts (or the gateway refuses it) and the GC probe then
+    succeeds. That is a Qdrant or gateway blip during an enrichment run.
+  - **A legitimate empty load exists:** `enrichment_ungrouped_by_config` returns `[]` (`artifact_enrichment.py:157-158`),
+    and there the GC must drop every group. So a fix cannot treat "no groups" as an error; it must tell a probe failure
+    from a real absence.
+  - Production status: covered by prod's C3-F5 fix, unit U4: "a probe error fails the task before its save, commit, GC,
+    sweep or publish" (`plan_c3f5_guarded_deletes.md`, unit A row). Not merged.
+  - Lab: **A, provisional.** It is reached in a live canonical mode, deletes live data, reports success and is never
+    retried. Rarity is not a class criterion, and the deploy log scan (`byte drift|traceback|panic`) would not see it.
+    - Fix route: re-vendor prod's C3-F5 U4 before go-live enrichment. That becomes B in the re-vendor package that
+      takes it. If prod's fix slips, a lab Go guard needs its own design.
+    - The audit's narrower Go signature: text point ids known (`enrich.go:294`), `stats.chunks == 0` and
+      `gc_removed > 0`. It must spare the ungrouped-by-config case. `firstBackend` is sticky
+      (`forkindex/gateway.go:247-252`, `:572-578`), so it is not a safe gate alone.
+  - Precision (sol r1 F9): the GC probes each collection separately (`artifact_enrichment.py:1883-1885`), so "text and
+    vision" holds for each collection whose probe succeeds.
+  - Permanence: `forkrun/enrichment.go:231-233` creates no row when the stored version matches, before the rearm path
+    (`:239-243`), and the sweep kinds (`:578-585`) select no done row.
+- **RC-490 (fork Python, lab-reached, pre-existing, Low (ranking duplicate), suspected in prod, same shape in the
+  vendored copy: the vision twin GROUP survives an enrichment fallback; prod C3-F5 F72/F73):**
+  - Where (vendored):
+    - `task_handler.py:853` → `build_and_index_vision_groups`.
+    - `retrieve_vision_vectors` (`artifact_enrichment.py:1785`) and `get_points_payloads` (`:1796`) return `{}` on a
+      False probe or any read error (`qdrant_conn.py:1373-1400`, `:1476-1506`).
+    - The group then falls back to an ordinary text GROUP with the same gid (`:1805-1807`; `task_handler.py:857-868`).
+    - The vision GROUP of that gid survives: the dedup at `:1841` runs only on the vision branch, and the GC keeps the
+      gid. A genuine fallback (a member that lost its late) does the same.
+  - Production status: SUSPECTED; in prod's C3-F5 scope.
+  - Lab: **C, Low.** Go has no enrichment writer of its own. Trigger: prod confirms it, or a lab A/B shows a doubled
+    group citation.
+- **RC-491 (fork Python, pre-existing, Medium, open in prod: a re-parse route's cleanup that raises after the RUNNING
+  stamp strands the document; prod C3-F5b):**
+  - Where (prod):
+    - The stamp-then-clean routes: `chunk_api.py:370`, `document_api.py:1695`/`:1821`.
+    - A RUNNING → CANCEL compensation leaves an enriched DONE document stuck. Because of `parse_stands`, the settle
+      never purges it, and re-parse refuses CANCEL with rows (`document_api.py:1798-1804`).
+    - CANCEL from `remove_document` with additive rows (`document_service.py:809-812`) behaves the same.
+    - SUSPECTED: the chunk stop admits RUNNING without rows.
+  - Production status: open; prod has a compensation enumeration ahead.
+  - Lab: **D, provisional** (vendored: R-route, R-settle). The `remove_document` and settle roots were not walked to
+    the end (`twin_c3_family.md`, item 9; sol r1 F1).
+    - Go twin: none.
+      - Go clears before it enqueues (`document_parse.go:160-188`), and only the worker moves a task to RUNNING
+        (`ingestion_task_service.go:290-301`).
+      - STOPPED and FAILED rows re-queue in place (`:892-916`).
+      - Enrichment rows never gate a re-parse, and the purge deletes them (`forkrun/purge.go:151-160`).
+    - The one Go way to a refused re-parse is RC-494.
+- **RC-492 (fork Python, pre-existing, Low, SUSPECTED in prod: `rm_chunk` delete_all deletes the images of rows it
+  keeps; prod C3-F5 closure, `9fa4b7a93`):**
+  - Where (prod): `chunk_api.py:1350-1372` runs `delete_chunk_images` over every row of the document, `compile_kwd`
+    rows included. Its row delete then excludes those rows (`must_not exists compile_kwd`).
+    - Visual-graph figure entities carry `img_id` (`rag/visual_graph.py:200`), so the kept compile rows may point at
+      deleted images.
+  - Production status: SUSPECTED, not traced, outside C3-F5's scope.
+  - Lab: **D.** Vendored `rm_chunk` is a DELETE route handler (`chunk_api.py:1328`), R-route.
+    - Go twin: the opposite. `RemoveChunks` (`chunk.go:1366-1426`) deletes every row of the document, compile rows
+      included, and touches no image, so the images leak (RC-495).
+    - The re-parse path scans visible non-compile rows (`document_parse.go:950-952`) and leaves compile rows alone.
+      But it deletes hidden rows before the scan (see RC-485), so their images leak too (RC-495; sol r1 F3).
+- **RC-493 (lab Go, pre-existing, Medium, confirmed in source: the fork reset purges the stores before it deletes the
+  task rows):**
+  - Where:
+    - The PATCH runs `e.guard.Purge()` (`fork_document_update.go:405`), then `resetForkDocument` →
+      `resetDocumentTasks` (`:408`).
+    - The delete-ingest clear runs `forkGuard.Purge()` (`document_parse.go:459`), then `resetDocumentTasks` (`:465`).
+  - Bug: if the row reset fails after the purge, the newest ingestion_task row stays COMPLETED. The displayed status is
+    then COMPLETED over an emptied fork index. The failure cases:
+    - a DB error;
+    - a COMPLETED row whose run log does not settle (`:543-549`);
+    - the 8-round bound (`:562`);
+    - a lost lease.
+  - The error reaches the caller, and a PATCH retry re-plans the reset (parser and pipeline are written last,
+    `commitReset`). Nothing repairs it without a retry. INFERRED: no sweep flags COMPLETED with an empty ledger
+    (`sweepForkPurges` selects FAILED/STOPPED).
+  - Lab: **C.** Trigger: a reset failure report, or the next change to the fork reset (the P-RC267 lifecycle purge
+    touches `Purge`). Fix shape: delete or settle the rows before `Guard.Purge`, under the same lease.
+  - Source: `twin_c3_family.md`, item 1.
+- **RC-494 (lab Go, pre-existing, Medium, candidate, provisional (INFERRED: no reconciler found): an ingestion task
+  whose broker deliveries run out stays SCHEDULED, RUNNING or STOPPING with no message):**
+  - Where:
+    - The NATS consumer has `MaxDeliver: 16` (`internal/engine/nats/nats.go:281`). Nacks follow DB or lease-check
+      errors (`ingestion_service.go:579-616`). After 16 deliveries the broker stops.
+    - `ScheduleCreatedTasks` re-publishes only CREATED rows, and only at startup (`ingestion_task_service.go:998`).
+    - A RUNNING row blocks every reset, re-parse and remove (`dao/ingestion_task.go:141-163`;
+      `document_parse.go:425-432`).
+    - `RequestStop` moves it to STOPPING (`ingestion_task_service.go:415-426`), and only a worker or a redelivery
+      finalises STOPPING (`:302-318`). So the document stays stuck.
+  - This is the Go-native opposite of RC-482 (c): Go writes nothing when its retries run out.
+  - Lab: **C, provisional.** Trigger: a task observed stuck after a broker or DB outage, or a NATS outage drill before go-live. Fix
+    shape: a terminal write on the last delivery (`NumDelivered >= MaxDeliver`), or a stale-row reconciler.
+  - Source: `twin_c3_family.md`, items 3(c) and 9.
+- **RC-495 (lab Go, pre-existing, Low (orphaned objects), confirmed in source: storage-probe swallows and log-only
+  removes on Go deletion paths; the Go twins of RC-488 B2):**
+  - Where:
+    - `MinioStorage.ObjExist` returns false on any stat error (`storage/minio.go:217-235`; S3 `s3base.go:185-197`).
+      `Remove` already tolerates a missing object (`minio.go:201-214`), so the guards are redundant.
+      - It guards the remove in `deleteDocumentChunkImages` (`document_parse.go:954-959`, upstream-dataset re-parse)
+        and in `removeChunkImage` (`chunk.go:2062-2065`, from `UpdateChunk`).
+      - A stat error skips the remove, and both return nil: the object leaks.
+    - `cleanupFileReferences` (`document_crud.go:655-661`) logs a failed blob remove and reports the document delete
+      as successful.
+    - Opposite direction: `storeChunkImage` (`chunk.go:1962`) reads a stat error as "no prior image". An append then
+      overwrites the old image, and `restoreChunkImage` (`:2030-2033`) removes it on a refused index write.
+    - Upload location loops (`document_upload.go:91`, `:419`) pick an occupied key on a stat error, and `Put`
+      overwrites it.
+    - `RemoveChunks` delete_all (`chunk.go:1366-1426`) removes no image objects (RC-492's twin).
+    - The re-parse deletes hidden (`available_int < 1`) rows through `deleteDocumentGeneratedChunks` (`:488`) before
+      the image scan, so their images leak (RC-485).
+  - Strict `ObjectExists` is already used on dataset delete, linked-file repair, file folders and the fork purge.
+  - Lab: **C, Low.** Trigger: a MinIO error drill, or go-live of upstream-dataset re-parse, chunk-image edits, chunk
+    delete-all or document delete with KB-owned files. Fix shape: drop the `ObjExist` guards (or use `ObjectExists`),
+    and return the blob-remove error or record the orphan.
+  - Source: `twin_c3f5_class.md`, rows B2 and RM.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
@@ -8027,6 +8489,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `exists, _ :=`, any engine; reached from `handler/skill_search.go:237`) treats an error as "absent", skips the
       drop and goes on to create the index. `:182`, `:271` and `:920` drop or only log the error, but are gated to
       Infinity, which the lab does not run.
+      - Widened 2026-12-05 (`audits/register_c3_relay_20261205/twin_c3f5_class.md`, row F2):
+        - `ReindexAll` only warns on a failed drop (`:467-469`);
+        - `deleteSkillByName` swallows every delete error at Debug (`:404-406`), and its callers (`:194`, `:303`,
+          `:419`) only log;
+        - `:927-929` only warns (Infinity branch);
+        - `skill_space.go:251` and `:607` only log; `:284` logs and returns the error (sol r1 F6).
+        - Provisional (INFERRED): the feature cannot write on the lab's Qdrant, because `IndexDocument` and
+          `DeleteDocument` are unsupported there (`qdrant/docengine.go:88-93`).
+        - Trigger for this Go residual: the skill index is enabled for a go-live dataset, or the next change to
+          `skill_indexer.go`.
+  - **The guarded-delete class (prod C3-F5) is RC-488**, with the same root as this entry's `index_exist` half. Its
+    lab-reached GC loss is RC-489 (A, provisional).
     - Vendored Python, reached: **C, provisional.**
       - The answer mode installs the vendored `QdrantConnection` through the Go gateway
         (`canonical_answer.py:340-346`). The abstain, enrich and index modes do the same (`canonical_abstain.py:321`,
