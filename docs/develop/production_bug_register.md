@@ -85,7 +85,9 @@ harness), RC-470 to RC-472 (all D, 2026-12-05, relayed by the prod session from 
 graph replace, wiki REDUCE cache, rerun task-row order), RC-473 and RC-474 (both D, 2026-12-05, from the sol
 review of the same enumeration: artifact GC vision orphans, wiki incremental duplicates), RC-475 (D, 2026-12-05,
 the ES-to-OceanBase migrator's checkpoint overwrite, from the lab's 12-04 audit cleanup), RC-476 (D, 2026-12-05,
-relayed by prod: a gaussdb table-chunk test's stale `db_models` stub). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+relayed by prod: a gaussdb table-chunk test's stale `db_models` stub), RC-477 and RC-478 (both C, 2026-12-05,
+relayed by prod from its RC-417 work: residual sideways false fires, and dpi parity of the sideways decision).
+Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
 (`a493df5bb`), RC-461 (`72fd31141`), RC-462 (`564fd9a15`) and RC-469 (`404f33dd4`, test only) on 2026-12-05 (RC-460/461 not live until the
 executors restart, RC-462 until the API server restarts); lab classes unchanged.
@@ -306,6 +308,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-195: the operator rules on OP4 (refuse vs skip), or file-manager use appears in go-live.
   - RC-197: a client uploads several files with 255-rune colliding names, or the next change to file_upload.go.
   - RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate.
+  - RC-477 (provisional): the R1 fixture re-runs or a lab parse show a residual sideways fire, or prod designs the
+    text-layer check (re-vendor it).
+  - RC-478: a lab document takes the 648 dpi `__images__` retry with vision frames on, or the next change to the frame
+    probe.
 - **D, closed for the lab (evidence per row in `table.md`):**
   - Vendored, no call path from a sidecar mode: RC-7, RC-20, RC-72, RC-73, RC-74, RC-75, RC-77, RC-78, RC-79, RC-80,
     RC-81, RC-82, RC-86, RC-87, RC-88, RC-89, RC-91, RC-92, RC-94, RC-96, RC-150, RC-151, RC-165, RC-176, RC-177,
@@ -7877,6 +7883,42 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate, test only.
   - Lab: **D**. The vendored copy is byte-identical to prod `55f918263` (`manifest.json` lists it), but no lab gate
     runs the copied unit tests (`vision_sidecar/README.md`, "The copied tests have not all been run"). Go twin: none.
+- **RC-477 (fork + lab vendored, pre-existing, severity open (silent text loss on the pages it hits), candidate: after
+  the RC-417 fix the sideways detector still turns about 0.6% of upright text pages; found 2026-12-05 by the prod
+  session's RC-417 eval, relayed; prod figures, not measured by the lab):**
+  - Where: `rag/utils/page_orientation.py` `sideways_line_structure`.
+    - Prod's RC-417 plan r2 keeps the old rule (`row_var < col_var`) and adds a per-raster veto (`tv_col > tv_row`,
+      the ink-profile total variation per ink pixel).
+    - On 80 prod PDFs (about 1,900 sampled pages), false fires on upright text pages fall from 76 to 6 (dev) and from
+      86 to 5 (held-out). The 3 real sideways pages stay detected.
+    - The residue needs the text layer to settle: chars at both `pdf_parser` call sites and in the render child.
+      That is not in RC-417.
+  - Production status: open, candidate (prod eval; plan `audits/aftermath_cleanup_20261204/plan_rc417_sideways_detector.md`).
+  - Lab: class **C (provisional)**.
+    - Reach: the same vendored path as RC-417. Static trace in `audits/revendor_enum_20261205/ENUMERATION.md`
+      section 8 (vision frames), plus the DeepDOC parse via `landscape.upright_sideways_raster`.
+    - The lab takes RC-417 in re-vendor unit R1. The residue's prevalence is prod's, an order of magnitude under
+      RC-417's 5%.
+    - Trigger: the R1 fixture re-runs (RC-389 T1, RC-408 with RC-417) or a lab parse shows a residual fire, or prod
+      designs the text-layer check (re-vendor it).
+    - Go twin: none; Go DeepDOC does not run this detector for fork-profile PDFs.
+- **RC-478 (fork + lab vendored, pre-existing, Low, candidate: invariant 208's sideways decision can differ between
+  the parse and the vision frame probe, because the parse retries at three times the zoom; found 2026-12-05 by the prod
+  session during RC-417, relayed; read in lab source, not observed):**
+  - Where (lab vendored lines; prod `pdf_parser.py:1852`):
+    - `deepdoc/parser/pdf_parser.py:2015-2016`: when the first pass finds no boxes and `zoomin < 9`, `__images__`
+      re-renders at `zoomin * 3` (648 dpi from the default 3).
+    - `:1881-1882`: `upright_sideways_raster` decides on that raster.
+    - The frame probe decides at `DEEPDOC_RASTER_DPI` = 216 (`rag/utils/vision_frame.py:27`,
+      `pdf_render_isolated.py:107`).
+  - Effect, if the two decisions differ: a page turned in the parse but framed unturned, or the reverse. That is
+    invariant 208's parity. Nothing affected was observed.
+  - Production status: open, candidate.
+  - Lab: class **C**.
+    - Reach: the vendored parse and frame path (enumeration section 8), only on a document whose first pass yields
+      no boxes.
+    - Trigger: a lab document takes the 648 dpi retry with vision frames on, or the next change to the frame probe.
+    - Go twin: none.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
