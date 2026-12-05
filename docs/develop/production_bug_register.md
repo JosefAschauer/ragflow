@@ -74,8 +74,10 @@ prod session from its cancel scan), RC-444 (D) and RC-445 (D) (2026-12-04, relay
 RC-439 fix), RC-446 to RC-452 (all D; RC-450 (b) carries a Go-twin residual, C, Low) (2026-12-04, relayed by the
 prod session from its RC-442 plan r3), RC-453 (D, 2026-12-04, relayed by the prod session: sweep-only test failures), RC-454 (D, 2026-12-04, relayed by
 the prod session: stale stubs in three `--noconftest` route unit files), RC-455 to RC-457 (all D, 2026-12-04,
-leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (C, provisional: the vendored answer-path metadata reads are reached; Go residual C, Low; 2026-12-04,
-relayed by the prod session from the r2 reviews of its RC-443 plan).
+leads relayed by the prod session from its RC-443 plan r2; its "new candidate" there is RC-141, updated), RC-458 (C, confirmed by the operator 2026-12-05: the vendored answer-path metadata reads are reached; Go residual
+C, Low; 2026-12-04, relayed by the prod session from the r2 reviews of its RC-443 plan), RC-459 (D, 2026-12-04,
+relayed by the prod session from its RC-445 reviews). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+(`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; lab classes unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -3226,6 +3228,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `4e4bdce99`, so the mismatch is there. `vision_sidecar/test_vendor.py` `CLOSURE_RESIDUE` pins it ("keyword
     clustering_threshold is not a parameter"), so the re-vendor that takes prod's fix must drop that residue line.
     Class D: no canonical mode reaches the skill generator (RC-442's lab half).
+  - **Fixed in prod 2026-12-04** (`4f3484646`, with RC-443, invariant 308; live after the 23:59 UTC executor restart):
+    `run_corpus2skill` builds `Raptor` with `threshold=0.1`. Re-vendor: drop the `CLOSURE_RESIDUE` line (see
+    RC-443).
 - **RC-142 (`api.apps` import order; lab fork-test runner `--lab-services`, 2026-11-14; fork code; pre-existing;
   not fixed):** `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import
   `_resolve_kb_embedding_model_config` from `chunk_api`, whose route decorators use `manager` (`chunk_api.py:312`),
@@ -7353,10 +7358,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `RedisDB.connection_params()`, a pure extraction from `__open__` that the keeper's own client reads; the
       shared `REDIS_CONN` client is not used by the keeper. Prod reports 36 pin cases (stable over 5 runs), 27/27
       code mutants and 14/14 gate-AST mutants killed, and two diff-review rounds (sol and Neon).
-      - **Not live:** the executors need a restart (operator OK). Until then a lazy `from rag.svr.task_executor
-        import …` (`task_handler.py:876`, `:1114`, `artifact_enrichment.py`) loads the bind-mounted new file
-        against the old in-memory `task_service`: ImportError on the next task. Prod has run no task since 16:35.
-        Time-sensitive; flagged to the operator by prod.
+      - **Live since 2026-12-04 23:59 UTC:** prod restarted the executors with the operator's OK, together with
+        RC-443. Before the restart, a lazy `from rag.svr.task_executor import …` would have loaded the new file
+        against the old in-memory `task_service`. No task ran in that window.
+      - Side observation (prod, relayed): a pytest run of `test_cancel_flag_keeper*.py` in `ragflow_test` (PID 20287)
+        had hung for about 3 h, and the restart ended it. A hang in those pins under some ordering is possible. Not
+        reproduced, and not registered: the pins are not vendored in the lab.
       - Lab: the vendored `redis_conn.py` takes the extraction at the next re-vendor; no lab behaviour change
         (class D unchanged).
   - Lab: **D**, two halves.
@@ -7381,6 +7388,24 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Effect: a run in which every summary fails ends at `progress(1.0, "no doc summaries produced")` (`:595`) as a
     success.
   - Production status: open, candidate. It is its own unit in prod's plan.
+  - **Fixed in prod 2026-12-04** (`4f3484646`, invariant 308, with RC-141; live after the 23:59 UTC executor restart;
+    relayed). Records: prod audit "RC-443 / RC-141 / invariant 308" and
+    `audits/aftermath_cleanup_20261204/diff_rc443_{sol,neon}_r1.md`, `diff_rc443_r2_reviews.md`.
+    - `RaptorAbortError(RuntimeError)` and an `error_count`. Both summary handlers re-raise the abort and
+      `TaskCanceledException`. Phases 1 and 2 run on `gather_settled`.
+    - Zero leaves after failures raises, so the task ends at -1. The post-Phase-1 cancel gate now comes before that
+      verdict, so a cancel is not counted as a failure.
+    - A layer with a missing bucket summary keeps the current layer. The final message adds "; N summary failure(s)".
+    - `TaskHandler._load_chunks_for_doc(raise_errors=False)`; the skill path opts in. RC-457 stays open for the wiki
+      and structure-compile callers, and RC-458 for the store layer.
+    - Re-vendor needs:
+      - drop the RC-141 `CLOSURE_RESIDUE` line in `vision_sidecar/test_vendor.py`;
+      - any lab loader injected for `dataset_skill_generator.py` must accept `raise_errors`;
+      - the vendor digests of `dataset_skill_generator.py`, `raptor.py` and `task_handler.py` move.
+    - Pre-existing notes from prod's Neon review, not registered separately:
+      - E8, a clustering exception, is not counted.
+      - A document with an exact multiple of 64 chunks reaches the recovery query at an offset above 0. Under
+        `raise_errors`, a store error there now fails the document.
   - Lab: **D**. No canonical mode reaches the skill generator (see RC-442's lab half). Go twin: none. Go has no
     skill generator, and Go's RAPTOR returns its abort as an error
     (`internal/ingestion/component/knowledge_compiler/tree/raptor.go:307-308`).
@@ -7393,6 +7418,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Probe (prod): `bash -n good bad` gives rc 0; `bash -n bad good` gives rc 2.
   - Fix shape: one `bash -n` per file.
   - Production status: open, candidate. Prod fixes it.
+  - **Fixed in prod 2026-12-04** (`451bec620`, invariant 309; wording corrected in `dfd365bf9`; relayed).
+    - The parse step runs `bash -n "$parse_file"` once per file over the same six scripts. A failure prints
+      `FAIL: rebase tooling does not parse: <file> (invariant 309, RC-444)`.
+    - Pins: `test/unit_test/scripts/test_rebase_tooling.py` `*_inv309`. HEAD fails 13 of 14; mutants X1-X10 are
+      killed. The scripts suite: 210 passed. Gate block 309 runs both pins.
+    - Recorded limits (sol, not fixed): an `if` that wraps the step outside both cut anchors would skip it with the
+      pins green; the structural pin strips full-line comments.
+    - `dfd365bf9`: inside the gate, the repo copy of the targeted gate is parsed, and it runs only on unguarded
+      paths, where no pytest starts. Its pytest path runs only as a fixture copy inside the invariant 306 pins.
   - Lab: **D** (no lab reach). The script is not vendored (see RC-439's lab entry: only four named operator scripts,
     no shell script under `vision_sidecar/vendor/scripts/`). Twin check: no tracked lab file runs `bash -n` or
     `sh -n` (`git grep`, 2026-12-04).
@@ -7406,6 +7440,31 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Evidence: code read only (`$PYTEST` unquoted at `:74`). Not run through a fixture (prod note, relayed
     2026-12-04).
   - Production status: open, candidate (recorded, unguarded). Prod fixes it.
+  - **Fixed in prod 2026-12-04** (`b2c5cd224`, invariant 310; record corrections in `4dd389ac8`; relayed).
+    - Any caller-set `PYTEST`, empty included, now ends the run right after the invariant 306 unset: it prints
+      "ENV: PYTEST is set ..." and exits 2.
+    - pytest runs as the array `PYTEST_CMD=("$PYTHON_BIN" -m pytest)`
+      (`scripts/rebase_verify_conflicted.sh:32-33`, read at `4dd389ac8`), with the `python3` fallback unchanged
+      (RC-459).
+    - Pins: `test_rebase_tooling.py` `*_inv310` (F1-F5, R1-R5, FB1-FB3, one structural pin). Mutants X1-X16 (18
+      variants) are killed. `test/unit_test/scripts`: 224 passed. Gate block 310 alone: exit 0.
+    - A real-path run in `ragflow_test`: `PYTEST=` gave rc 2; the default run on `llm_service.py` gave 23 passed and
+      PASS.
+    - Records: prod `audits/aftermath_cleanup_20261204/{plan_rc445_*,diff_rc445_r1_reviews.md}` and the audit entry
+      "RC-445 / invariant 310".
+- **RC-459 (prod tooling, pre-existing, Low, candidate: an explicit `PYTHON_BIN` that cannot run is silently replaced
+  by `python3` from PATH; found 2026-12-04 by the prod session's RC-445 reviews, relayed; code read in prod):**
+  - Where: ragflow_p1 `scripts/rebase_verify_conflicted.sh:32-42` (read at `4dd389ac8`). If `$PYTHON_BIN` is neither
+    executable nor on PATH, and `python3` imports pytest, the script runs `python3 -m pytest` with no message. It
+    does this whether `PYTHON_BIN` was set by the caller or is the default venv path. RC-445's pin FB1 pins it as
+    preserved behaviour.
+  - Effect: an operator who asks for one interpreter silently gets another, so the pins run against a different
+    environment.
+  - Fix direction (prod): fall back only when `PYTHON_BIN` was unset; an explicit value that cannot run exits 2. Both
+    RC-445 reviewers put it in its own unit. Prod plans it.
+  - Production status: open, candidate.
+  - Lab: **D** (no lab reach, as for RC-445). The script is not vendored: `vision_sidecar/vendor/scripts/` holds only
+    Python scripts.
   - Lab: **D** (no lab reach, the same as RC-439). Twin check: no tracked lab shell script takes a `PYTEST` or
     `PYTHON_BIN` override, and `vision_sidecar/harness/forktest.sh` has none (`git grep`, 2026-12-04).
 - **Common lab half of RC-446 to RC-451 (Python side; lab reach checked 2026-12-04).** The fork's task executor,
@@ -7515,8 +7574,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate. Not fixed in RC-443, which records it as remaining risk for the operator.
     The fix needs a store-layer contract: `index_exist` raises on error, or answers in three states. sol rated it
     BLOCKER for RC-443; Neon rated it CHANGE and out of scope.
-  - Lab: **C, provisional** (2026-12-04; settled the same day from UNSETTLED by the vendored-Python trace below),
-    three halves.
+  - Lab: **C** (the operator confirmed C, 2026-12-05; on 2026-12-04 the vendored-Python trace below had moved it from
+    UNSETTLED to C, provisional), three halves.
     - Go store: no twin at the probe. The Qdrant `CollectionExists` returns transport errors, and treats an answer
       with no `exists` flag as an error (`internal/engine/qdrant/vision.go:39-50`). `ChunkStore` and `DocEngine`
       pass the error through (`qdrant/chunkstore.go:210-216`, `qdrant/docengine.go:122-128`, whose comment names
