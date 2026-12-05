@@ -6881,8 +6881,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       document.
     - Fix: prod fixes the fork code (the prod session owns the fix order), and the lab re-vendors it, possibly in the
       RC-389/RC-410 pass.
-    - Scheduled 2026-12-05: at the lab's request prod takes RC-417 as its next unit after the RC-464/RC-472
-      strict-probe commit, ahead of RC-463. Deliverables: the source commit plus the `rc408_wraps.pdf` pin. U6 (the
+    - Scheduled 2026-12-05: at the lab's request prod takes RC-417 as its next unit after the RC-464 strict-probe
+      commit (Unit 1), ahead of RC-472 and RC-463. Deliverables: the source commit plus the `rc408_wraps.pdf` pin. U6 (the
       page-point order rebuild, paused PARTIAL) does not gate it (relayed).
     - This fixture could not judge the RC-408 fork-side runtime check. A second fixture with a 475 pt column, which
       the detector leaves upright (row_var 22072 > col_var 3286), closed it on 2026-12-04 (`rc408_lab/runtime2/`).
@@ -7124,12 +7124,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     to A if the go-live review counts disabled-document leakage as release-blocking.
   - Class check 2026-12-05 (A test, read-only): **stays C.**
     - Census use: the census does not measure document toggles, so prod was probed (READ ONLY session, under
-      `timeout`): of the live datasets' documents, status 1 = 9,965 (244 with chunks), status 0 = 1,276 (0 with
-      chunks; 1,207 updated in the last 90 days). Prod disables documents, but no disabled document holds chunks,
-      so a toggle of a parsed or parsing document has no observed use.
-    - Not worse than prod: the lab gateway answers the insert-time status read live (`forkindex/state.go:214-235`,
-      `serveDocumentStatus`), as prod's per-insert read does, and prod's toggle takes no lock either (this entry).
-      The read-then-write window is the same on both sides.
+      `timeout`; `audits/rc429_430_reach_20261204/rc430_doc_status_probe.py`, output `…_output.txt`): of the live
+      datasets' documents, status 1 = 9,965 (244 with chunks), status 0 = 1,276 (0 with chunks; 1,207 updated in
+      the last 90 days). Prod disables documents, but no disabled document holds chunks. The probe is a snapshot:
+      it cannot see a toggle that was later reverted.
+    - Not worse than prod: the lab gateway answers the insert-time status read live
+      (`internal/ingestion/forkindex/state.go:214-235`, `serveDocumentStatus`), as prod's per-insert read does.
+      Prod's toggle (`api/apps/restful_apis/document_api.py:2170` `batch_update_document_status`, read 2026-12-05)
+      writes the document status, then `apply_document_availability_to_stores` (`:2259`), with no lock and
+      no parse check. The read-then-write window is the same on both sides.
     - Re-check trigger: a census refresh that shows disabled documents with chunks, or a package that changes the
       Go status writers.
 - **RC-431 (lab Go + fork insert, pre-existing, Low, candidate: a chunk delete during a fork parse can be undone for
@@ -7722,9 +7725,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     operator. Four further leads are unverified; prod will send them as RC entries once verified.
   - **Decision 2026-12-05 (operator, relayed by prod): option (a).** In `QdrantConnection.search` only the probe at
     `:1614` becomes strict, so a `collection_exists` exception propagates; `index_exist` itself is unchanged. A
-    missing collection still answers False (prod fact), so new tenants are unaffected. RC-472's reorder lands in the
-    same commit. Plan: prod `audits/aftermath_cleanup_20261204/plan_rc464_strict_probe.md` (invariant 315). Not
-    committed or live yet. Lab: unchanged, D; the lab takes the fix at the re-vendor (see RC-458).
+    missing collection still answers False (prod fact), so new tenants are unaffected. Plan: prod
+    `audits/aftermath_cleanup_20261204/plan_rc464_strict_probe.md` (invariant 315). Not committed or live yet.
+    Correction (prod, same day): RC-472's reorder is **not** in this commit (sol r1 rejected it); RC-472 is its own
+    unit. Prod order: RC-464 Unit 1, RC-417, RC-472, then one restart request (no restart until RC-472 lands or the
+    operator accepts the widening). Lab: unchanged, D; the lab takes the fix at the re-vendor (see RC-458).
 - **RC-465 (upstream Python, pre-existing, Low, INFERRED race: `clear_wiki`'s offset-paged scan can skip a still-marked
   row, which is then deleted):**
   - Where: the scan pages by offset. A concurrent loader recovery (`task_handler.py:1335-1341`) that strips a marker
@@ -7794,7 +7799,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Effect: old chunks stay in the index. Unverified consequence (prod): a duplicate chunk set after a non-wiping
     rerun (needs one pin). Today a failed probe makes `chunk_list` return empty, so only orphan mother chunks leak.
     Under RC-458 option (a) the probe failure raises instead, so (a) has this as a cost. The operator chose (a)
-    on 2026-12-05; prod fixes this reorder in the same commit (prod plan `plan_rc464_strict_probe.md`, inv 315).
+    on 2026-12-05. Prod's sol r1 rejected folding the reorder into the RC-464 commit: keeping the task rows after a
+    failed read breaks `queue_tasks`' F-L-8 contract (`task_service.py:667-675`, a FAIL document without rows gets
+    no settle run), and the reparse guards (`document_api.py:1651-1655`, `:1800-1807`) then refuse a retry until
+    the settle loop reconciles. Prod confirmed the duplicate consequence: the single-document run route wipes only
+    when `delete=true` (`document_api.py:1694-1696`; the bulk route always wipes, `:1821-1822`), so a rerun with
+    `delete=false` can add chunks beside the old ones. RC-472 is now prod's own unit (enumeration, plan, strong
+    review), after RC-417 (relayed 2026-12-05).
   - Lab: **D** (2026-12-05). Plan mode runs the vendored `queue_tasks` with `get_tasks` answering None, so no reuse,
     `filter_delete` or chunk-id delete runs, and the doc store is denied (`vision_sidecar/canonical_plan.py:183-190`,
     `:237`). Go twin: no defect. The fork runner reads the ledger and stops on a read error before any purge, then
@@ -7888,7 +7899,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - Trigger: prod's store-layer contract fix, taken at the re-vendor; or a lab outage drill. The loader itself
         is not reached (RC-457).
   - Contract decision 2026-12-05 (operator): RC-464 option (a), a strict probe inside `QdrantConnection.search`
-    only; `index_exist` keeps its swallow, so the S27 `get_flatted_meta_by_kbs` skip above is not closed by it.
+    only; `index_exist` keeps its swallow, so the S27 `get_flatted_meta_by_kbs` skip above is not closed by it
+    (RC-472's reorder is a separate prod unit, see RC-464).
     Prod fix pending (RC-464 entry). At the re-vendor, re-check this half: a backend failure on the answer
     gateway's `search` then raises instead of returning empty.
 - **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
