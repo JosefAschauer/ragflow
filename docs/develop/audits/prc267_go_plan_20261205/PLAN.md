@@ -1,4 +1,4 @@
-# P-RC267 Go plan 2026-12-05 (r1, before review)
+# P-RC267 Go plan 2026-12-05 (r1b: advisor corrections applied; before sol review)
 
 Handover `handover_20261205z_lab_next.md`, "Next" item 1. This plan answers the open items of
 `prc267_go_enum_20261205/ENUMERATION.md` §10 and the binding gaps of §11. It adds no code. R2 of
@@ -117,8 +117,24 @@ So, in the route (U7):
   - an S2 sparse change (old mode not `off`) is refused: the lab wipe goes. **Behaviour change:** today the lab wipes
     and allows the change;
   - quantization converges after the commit (D6);
-  - stages raised to 3 on a collection without the global vector is refused (RC-333: the check reads the
-    collection's schema, not the `hasGlobal` shortcut on an empty `case`).
+  - stages raised from below 3 to 3 is refused when the current generation holds points (RC-333). Today the empty
+    `case s.hasGlobal:` (`fork_vision_settings.go:428`) lets 3→2→3 through on a collection whose schema still has
+    the global vector while the stage-2 points lack it (vendored `task_executor.py:1555`). The schema does not
+    prove the points carry the vector. Prod's rule 5 (`trace_lock_and_prod_bump.md` A1 row 5) refuses only when the
+    collection lacks the vector. Prod's fix for RC-333 itself is **not** in `55f918263` (the register lists RC-333 as
+    open in prod too), so the lab rule is stricter than prod's. Relay it to prod as the lab's fix for RC-333 (U11).
+    With 0 points the change bumps, and the next ingest creates gN with the global vector.
+
+**Lab-only route state a bump replaces (U7):**
+
+- **The vision record** in `fork_dataset_profile`: a bump clears it, as the drop does today (`steps.record = nil`).
+  The first gN ingest records the new settings. A record that is not cleared would compare the next run against
+  the old generation's settings.
+- **The `chunkZero` compare** in `applyInTx` (`:516`) was the drop's guard. It goes, replaced by the exact count of
+  the current generation under the tenant lock plus the compare-and-set on `vision_generation`.
+- **The two passes** (refusals under the lock, then the commit) stay. The store-step list (`forkVisionSteps.drop`,
+  `wipe`, `quantize`), `runForkVisionSteps` and `ran()` go, because no store step runs before the commit any more.
+  The plan step keeps only the count and the refusals.
 
 **The relation to `settings_generation`:**
 
@@ -189,6 +205,10 @@ So, in the route (U7):
   `vision_sidecar/vendor/test/...`, hashed in `manifest.json`.
 - The Go test reads that path relative to the repo, as `forksettings/golden_test.go:22` reads its own golden. After
   R2 there is exactly one byte source and no lab copy to keep in sync.
+- Verified that the unit tier sees the path:
+  - `docker/go-lab-test.sh:25` mounts the whole repo read-only at `/src`;
+  - `forksettings/visual_graph_keys_test.go:43-73` already reads files under `vision_sidecar/vendor/`;
+  - `vision_sidecar/vendor/test/unit_test/rag/utils/` exists and is not gitignored.
 - **Lost alternatives:**
   - a lab copy under `testdata/`: two sources, plus a sha pin and a removal step;
   - a targeted pre-R2 vendor: unnecessary, since the Go code lands on the R2 branch anyway.
@@ -198,6 +218,11 @@ So, in the route (U7):
 - The quantization PATCH moves out of the locked pre-commit steps.
 - The route commits the row (and the bump, if any). Then a converge loop runs: a strict state read, the stall rule,
   and a PATCH followed by another read, inside a bounded deadline of 10 s.
+- **Trigger:** prod's `_save_then_submit_converge` (`dataset_api_service.py:806-825`) submits the converge after
+  **every** committed save (rows ≥ 1, no refusal), not only after a diff. Go does the same for every committed
+  update of a fork dataset whose stored vision is on. A resend of unchanged values therefore converges an
+  unconverged collection. With no sweep in this package, the route is the only repair path. Today's
+  `decideForkVision` early return (`:179-182`) still decides the bump, but no longer the converge.
 - It answers with prod's D3 texts and never rolls back a committed save.
 - The strict reader is ported: both vectors, the collection-level fallback, `mismatch` is read and then written,
   and only an absent collection counts as absent.
@@ -207,26 +232,47 @@ So, in the route (U7):
 - **RC-377 is taken:** the error suffix "the vision store steps already ran …" goes with the pre-commit steps. Errors
   after the commit (`fork_routes.go:745-752`) answer with D3's committed-save text.
 - **No Go sweep (D2a/E4) in this package.** The generations a bump leaves behind are empty when it happens (the bump
-  requires 0 points). A late writer is excluded by the fence. Recorded as a gap, not taken.
+  requires 0 points). A writer whose lease lapsed (W4, the case D7's gate exists for) can still add points to an old
+  generation. The cost is a storage leak and stale points that no search reads (searches name only the current
+  generation). The dataset delete's list-and-drop (D7) removes every owned generation. Recorded as a gap, not
+  taken.
 
 ### D7. Delete and DONE gate
 
 - **Delete (closes RC-479's delete half, B1/B2).**
   - Dataset delete and user delete list the tenant's collections and drop every generation that `owns` the dataset
     (golden O rows).
-  - This happens **after** the row transaction commits, as in prod. Before it, the legacy points are deleted by a
-    `kb_id` filter, as today.
+  - This happens **after** the row transaction commits, as in prod, and still inside the fork guard: the guard is
+    released by a `defer` for the whole of `deleteDataset` (`crud.go:546`). Before it, the legacy points are
+    deleted by a `kb_id` filter, as today.
   - A drop error after the commit is logged and reported. The collection is then an orphan that the next delete of
     the same id would not see: recorded as a gap, the same as prod's (prod leaves it to the sweep).
-- **DONE gate (U9).** `completeTask`, for a fork document only, runs `MarkCompleted` in a transaction:
-  1. `SELECT … FOR SHARE` on the `knowledgebase` row by primary key;
-  2. read the run's G1 ledger stamps;
-  3. COMPLETED only if every stamp equals the current `vision_generation`;
-  4. otherwise the task goes to FAILED with prod's text "the dataset's vision settings changed during this parse;
-     re-parse", and the document's points are purged through the existing purge.
-
-  D1's fence makes this nearly unreachable. It covers the W4 lease-lapse window, as prod's settle gate does.
-  EXPLAIN-check the locking read on lab MySQL (`feedback_locking_read_design_checks`).
+- **DONE gate (U9).** The gate does **not** select `task` rows.
+  - **What it compares:** the fork run returns its snapshot stamp in `forkrun.Output` (next to `SettingsGeneration`,
+    `runner.go:445`), and the ingestor passes it to `completeTask`. This avoids every selector problem: the G3, G4
+    and G7 marker rows share the `task` table at stamp 0.
+  - **Which runs it covers:** each fork run reads its own snapshot at start.
+    - A redelivered or resumed run finds the prior ledger, purges the prior output (`runner.go:414-417`) and writes
+      a new ledger with its own snapshot.
+    - So the stamp always belongs to the run whose points are being settled.
+    - The writer list that reaches `completeTask` for a fork document is the fork parse task alone. Enrichment
+      settles separately, behind its own fence (`enrich.go:327`). U9 re-verifies this list with CodeGraph callers of
+      `completeTask` before the code.
+  - **The check:** `completeOrSettle` runs `MarkCompleted` in a transaction:
+    1. `SELECT vision_generation … FOR SHARE` on the `knowledgebase` row by primary key;
+    2. COMPLETED only if the stamp equals the current value.
+  - **On a mismatch:**
+    - the task goes to FAILED with prod's text "the dataset's vision settings changed during this parse; re-parse";
+    - `completeTask` returns a distinct error (`ErrVisionGenerationChanged`), so the caller at
+      `ingestion_service.go:981-988` takes its failure branch. It does not log "Task completed", and it does not
+      publish the compile or enrichment events;
+    - the document's points are purged in the **stamped** generation plus legacy. The lifecycle purge of U6 takes
+      an explicit generation; the normal purge passes the current one.
+  - D1's fence makes this nearly unreachable. It covers the W4 lease-lapse window, as prod's settle gate does.
+    EXPLAIN-check the locking read on lab MySQL (`feedback_locking_read_design_checks`).
+- **Prior-run purge at run start:** current generation plus legacy. A bump requires 0 points in the current
+  generation, so a prior run's points can sit in an older generation only after a gate failure. That case already
+  purged them in its stamped generation.
 
 ### D8. RC dispositions
 
@@ -249,21 +295,31 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
 
 | Unit | Job | Input → output | Failure state | Needs |
 |---|---|---|---|---|
-| U0 | R2 vendor pass (its own unit list; the re-vendor enumeration §3). `task_executor.py` keeps `merge_vision_indexes_parser_config` for `chunk_builder.py` | prod HEAD → vendored bytes, manifest | the vendor tool refuses: stop, nothing below starts | plan approval |
+| U0 | R2 vendor pass (its own unit list; the re-vendor enumeration §3). `task_executor.py` keeps `merge_vision_indexes_parser_config` for `chunk_builder.py`. **Exit check:** re-verify this plan's §1 slot rows and the D3 table against the prod HEAD actually vendored (this plan binds to `55f918263`). A changed row returns the plan to review before U1 | prod HEAD → vendored bytes, manifest, slot re-check | the vendor tool refuses, or a slot row changed: stop, nothing below starts | plan approval; R1's vendor commit merged (see the order note) |
 | U1 schema | `VisionGeneration int64 \`gorm:"column:vision_generation;not null;default:0"\`` on `entity.Knowledgebase` and `entity.Task`. An explicit `migrateVisionGeneration` (ADD, NULL→0 + MODIFY, SET DEFAULT, as prod's helpers) next to `migrateForkSettingsGeneration`, and a start-time `require…` that refuses an unmigrated DB | entities → columns | migrate error: exit ≠ 0. Server start refuses when the column is missing | U0 |
 | U2 name codec | one Go package (`internal/engine/qdrant` naming file): `VisionName(t, kb, gen)`, `ParseVisionName`, `Owns`. All 11 builders (enumeration §2 / `impact.md`) call it; the copies are deleted. The golden test binds E, R, P, X and O rows from the vendored path (D5) | golden → functions | a refused encode returns an error; callers fail closed | U0 |
 | U3 snapshot + stamps | the run-start read (D2 rule). Stamps on G1, G2 and G5; G6 is 0. `rearmRow` re-stamps. `forkTask` key. Pass the value to every name site of the run (runner `:1017`, enrich `:201`, the gateways `visiongateway.go:57`, `enrichment.go:170`, `visualgraph.go:187`) | rows → stamps, names | a read error fails the run before the ledger write; nothing is stamped with a guess | U1, U2 |
-| U4 boundary | the D3 slots: Go request structs and goldens (`go_vision_index_request.json`, `go_toc_index_request.json`, the enrich, plan and probe frame goldens); sidecar `canonical_plan.py`, `canonical_vg.py`, `canonical_enrich.py`, `canonical_query.py` (`KB_FIELDS`); cross-boundary golden on both sides (`feedback_cross_boundary_golden`) | slots → accepted reads | a missing key is refused by name on both sides (no default) | U3 |
+| U4 boundary | The D3 slots:<ul><li>Go request structs and goldens: `go_vision_index_request.json`, `go_toc_index_request.json`, and the enrich, plan and probe frame goldens.</li><li>Sidecar: `canonical_plan.py`, `canonical_vg.py`, `canonical_enrich.py`, `canonical_query.py` (`KB_FIELDS`).</li><li>A cross-boundary golden on both sides (`feedback_cross_boundary_golden`).</li><li>**Lab-owned Python name sites** (enumeration §3, `trace_wire.md` Q4): after R2 a `kb_id` without a generation raises (golden R1), so each passes an explicit generation or, for a fixture, carries a gN case. The sites:<ul><li>harness `gen_fork_settings_golden.py:321`, `f_h_acceptance.py:212`, `gen_retrieval_goldens.py`, `q1_fake_gateway.py`, the `q1e_*` drivers;</li><li>tests `test_canonical_enrich.py:1209`, `test_canonical_{index,index_vision,query,vg}`, `test_prodbug_qdrant_write`, `test_q1e*`;</li><li>fixtures `probe_retrieve_goldens.json`, `recorded_requests.json`, `rc247_stages3_requests.json`, `vision_qdrant_bodies.json`, `fork_settings_golden.json`.</li></ul></li></ul> | slots → accepted reads | a missing key is refused by name on both sides (no default); a harness site left unchanged fails its suite loudly | U3 |
 | U5 query | `forkquery.Dataset.VisionGeneration`, `FrameKB`, registry admission (`registry.go:243-247`) from one read (D3). The `labdata/selection.go:27` export name moves with U10 | dataset rows → names | read error: the query fails as a DB error does | U2, U4 |
-| U6 lifecycle | purge, image ids, availability and point deletes (`vision_lifecycle.go:125,156,210`, `DropDatasetVision`) take the current generation plus legacy. The delete list-and-drop after the row transaction (D7) needs a new `ListCollections` on the qdrant client | dataset row → names | drop error after the commit: logged and reported (D7 gap). An absent current collection is skipped as today | U2 |
+| U6 lifecycle | purge, image ids, availability and point deletes (`vision_lifecycle.go:125,156,210`, `DropDatasetVision`) take an explicit generation plus legacy. The callers pass the current one; U9's gate failure passes the stamp. The delete list-and-drop after the row transaction (D7) needs a new `ListCollections` on the qdrant client | dataset row → names | drop error after the commit: logged and reported (D7 gap). An absent current collection is skipped as today | U2 |
 | U7 route bump | D1 in `fork_vision_settings.go`: delete the drop, the stage drop and the wipe; add the bump rule, S2, RC-332 and RC-333; compare-and-set `UPDATE knowledgebase SET vision_generation = vision_generation + 1 WHERE id = ? AND vision_generation = ?` inside `applyInTx`, with `settings_generation++` in the same transaction | request → row (+ bump) | count error, lock or compare-and-set failure: refuse, roll back, nothing saved | U1, U2 |
 | U8 RC-357 | D6: post-commit converge, strict reader, D3 texts, RC-377 suffix | commit → converged mode | deadline or stall: the committed save stands; the D3 text names the unconverged state; a repeat converges | U7 |
-| U9 DONE gate | D7 in `completeTask` | ledger stamps + row → COMPLETED or FAILED | lock error: retried by the existing `backoff` (3 tries), then a transient error as today | U1, U3 |
+| U9 DONE gate | D7 in `completeOrSettle`: the run's `Output` stamp against the row read `FOR SHARE`; on a mismatch, `ErrVisionGenerationChanged` takes the caller's failure branch and purges the stamped generation | stamp + row → COMPLETED, or FAILED with no completion hooks | lock error: retried by the existing `backoff` (3 tries), then a transient error as today | U1, U3, U6 |
 | U10 lab-data | export: the name from the row's `vision_generation`; import: `mapKnowledgebase` and the task map read the column; the manifest names carry the generation | rows → manifest | a column it neither reads nor drops fails as today | U1, U2 |
 | U11 records | ledger checkpoint, register (RC-267/332/333/357/376/377/479 status, RC-480 new, the corrected writer list), the rebase prompt and this plan's review record | – | – | all |
-| U12 deploy | preflight: 0 RUNNING ingestion tasks, 0 running `artifact_enrichment` task rows, a MySQL backup. Then stop the app, `--migrate`, swap the binary and the sidecar bytes, start; one retrieval smoke per test dataset; log scan | branch → lab live | any step fails: restore the old binary and the main checkout's sidecar bytes. The additive columns stay (the old code ignores them) | U0-U11, reviews |
+| U11b gN e2e | **Before the deploy**, on the worktree binary against the lab stack, with a throwaway dataset (`feedback_lab_ingest_encodes_ok`): ingest an image page at g0, then delete the documents. Change a V7 input (bump to g1) and ingest again. Check that the points are in `…_g1_vision`, that the g0 collection got no new writes, and that a retrieval hits g1. Then delete the dataset; every owned generation is dropped, and the other datasets' collections are untouched. The e2e tier, or a scripted lab run recorded in the ledger | binary → observed collections | any check fails: back to the owning unit; no deploy | U1-U10 |
+| U12 deploy | preflight: 0 RUNNING ingestion tasks, 0 running `artifact_enrichment` task rows, a MySQL backup. Then stop the app, `--migrate`, swap the binary and the sidecar bytes, start; one retrieval smoke per test dataset; log scan | branch → lab live | any step fails: restore the old binary and the main checkout's sidecar bytes. The additive columns stay (the old code ignores them). **The rollback is valid only until the first bump.** Once any dataset is at g ≥ 1, the old code builds g0 names and loses that dataset's vision data. After a bump, the rollback first resets those datasets (delete and re-create) or is not taken | U0-U11b, reviews |
 
-**Order:** U0 → U1 → U2 → {U3 → U4 → U5}, U6, U7 → U8, U9, U10 → U11 → U12.
+**Order:** U0 → U1 → U2 → {U3 → U4 → U5}, U6, U7 → U8, U9, U10 → U11b → U11 → U12.
+
+**U0 against R1:**
+
+- R1 (parsers, RC-410, RC-417) is blocked on prod's RC-417 source commit. U0 is the `--all` pass over the rest of
+  the delta, and the re-vendor enumeration orders R1 first.
+- U0 starts only after R1's vendor commit is merged. If R1 stays blocked when this plan is approved, the operator
+  decides whether U0 may absorb R1's files (an R1 re-plan), not this plan.
+- Until then the P-RC267 units can be written and unit-tested in the worktree on top of a **local, uncommitted**
+  trial vendor of the step-4 files. They are rebased onto U0 when it lands.
 
 - U6, U7 and U10 need only U1 and U2, but they share no file with U3-U5. One implementer (`feedback_lead_implementer_
   pipelining`) works through them in this order. Parallel editing is not planned because U3, U5 and U6 meet in
@@ -279,9 +335,9 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
 | U4 | each slot: present → used; absent → refused by name (Go and sidecar). The cross-boundary golden is byte-equal on both sides |
 | U5 | a multi-KB query with mixed generations (each dataset its own name); the registry refuses another generation; a bump between registration and the worker read leaves an empty result for that dataset, not an error |
 | U6 | purge, toggle and image ids at gN; delete drops g0..gN of its own dataset only, after the commit; a refused row delete drops nothing |
-| U7 | each V7 input on 0 points bumps (with `settings_generation` + 1, the invariant); with points: model refused (full id, RC-332), S2 refused, off→on allowed, stage raise without global refused (RC-333); compare-and-set lost → refused; an active run → refused |
-| U8 | converge: equal → no PATCH; differing → PATCH then read; stall → UNCONVERGED text; deadline → committed text; strict reader rows (both vectors, collection level, mismatch) |
-| U9 | equal stamps → COMPLETED; a bump between the last write and completion → FAILED with the text and the purge; a non-fork document is untouched; EXPLAIN shows primary-key equality |
+| U7 | <ul><li>each V7 input on 0 points bumps, with `settings_generation` + 1 (the invariant), and clears the record;</li><li>with points:<ul><li>a model change is refused (full id, RC-332);</li><li>an S2 change is refused;</li><li>off→on is allowed;</li><li>a stage raise to 3 is refused whatever the schema (RC-333: the 3→2→3 cell on a schema with the global vector);</li></ul></li><li>a lost compare-and-set is refused;</li><li>an active run is refused;</li><li>no store write runs before the commit (a spy)</li></ul> |
+| U8 | <ul><li>equal → no PATCH;</li><li>differing → PATCH, then read;</li><li>an unchanged resend over an unconverged collection → converges;</li><li>stall → UNCONVERGED text;</li><li>deadline → committed text;</li><li>strict reader rows (both vectors, collection level, mismatch)</li></ul> |
+| U9 | <ul><li>an equal stamp → COMPLETED;</li><li>a bump between the last write and completion → FAILED with the text, the stamped generation purged, and no compile or enrichment event published (a spy);</li><li>a redelivered run carries its own new stamp;</li><li>a non-fork document is untouched;</li><li>EXPLAIN shows primary-key equality</li></ul> |
 | U10 | export of a gN dataset ships gN; import maps the column; a prod table with the column imports |
 
 ## 5. Not taken (recorded gaps)
