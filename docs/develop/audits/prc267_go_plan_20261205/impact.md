@@ -130,4 +130,11 @@ Commands run from /home/jo/rf/ragflow_go (read-only):
 - Reads (`sed -n`) of: name_sites.txt, vision_lifecycle.go, vision.go, selection.go, registry.go:225-260, enrichment.go:215-330, enrichment_marker.go:40-90, visual_graph_ledger.go:120-330, dao/task.go, dao/kb.go:105-175, dao/fork_profile.go, entity/{dataset,task,fork_profile}.go, dao/database.go:235-590, dao/migration.go:466-502 and :1425-1520, labdata/columns.go:165-260, route/store.go:100-125, forkrun/runner.go:425-445 and :1090-1125.
 - Mode derivation: `cmd/ragflow_server.go` dispatch lines 599-800 and package import lists of `internal/syncer` and `internal/admin`.
 
+### r3c additions (neon r3, 2026-12-05)
+
+- `Ingestor.runDocumentTask` (func field, `ingestion_service.go:148`): 1 production assignment (`:237`), 1 call (`:944`), 63 references in `internal/ingestion/service/*_test.go`. So r3c keeps its signature and adds a pending slot `pendingVisionStamp` beside `pendingEnrichment` (`fork_enrichment.go:45`). The clear sites are `ingestion_service.go:944-946` and `:981-984`, plus the new mismatch branch.
+- `DatasetService.updateDatasetPagerankChunks` (`update.go:594`): 2 callers, `updateForkDatasetPass` (`fork_routes.go:746`) and `UpdateDataset` (`update.go:519`). The RC-377 port changes only the fork caller.
+- `IngestionTaskService.MarkCompleted` / `transition` / `emitLifecycleEvent` (`ingestion_task_service.go:584-598`, `:842-863`, `:172`): the new `MarkCompletedIfGeneration` sits beside them. `GetByIDForUpdate(ctx, tx, …)` and `UpdateStatusIfCurrent(ctx, db, …)` (`dao/ingestion_task.go:64`) take a transaction handle.
+- `install_kb_adapters` (`canonical_query.py:529`): `kb_get_by_ids` raises for an id outside the frame (`:539`); the new `get_vision_generations` does not.
+
 Not done: Serena `find_referencing_symbols` (MCP schema deferred, not loaded); CodeGraph impact for `MarkVisualGraphDue`, `SetVisionSettings`, `route.Knowledgebase`; no runtime verification of mode reach.
