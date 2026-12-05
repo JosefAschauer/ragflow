@@ -7122,6 +7122,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - Code read; not reproduced.
   - Lab: **C, provisional** (2026-12-04, the residual named above; it needs a toggle during a fork parse). It moves
     to A if the go-live review counts disabled-document leakage as release-blocking.
+  - Class check 2026-12-05 (A test, read-only): **stays C.**
+    - Census use: the census does not measure document toggles, so prod was probed (READ ONLY session, under
+      `timeout`): of the live datasets' documents, status 1 = 9,965 (244 with chunks), status 0 = 1,276 (0 with
+      chunks; 1,207 updated in the last 90 days). Prod disables documents, but no disabled document holds chunks,
+      so a toggle of a parsed or parsing document has no observed use.
+    - Not worse than prod: the lab gateway answers the insert-time status read live (`forkindex/state.go:214-235`,
+      `serveDocumentStatus`), as prod's per-insert read does, and prod's toggle takes no lock either (this entry).
+      The read-then-write window is the same on both sides.
+    - Re-check trigger: a census refresh that shows disabled documents with chunks, or a package that changes the
+      Go status writers.
 - **RC-431 (lab Go + fork insert, pre-existing, Low, candidate: a chunk delete during a fork parse can be undone for
   a while by the fork insert's upsert retry; found 2026-12-04 by the RC-429/430 reach review, sol r1 F1; code read):**
   - Where:
@@ -7147,7 +7157,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       dropped anyway.
     - The recheck then refuses the delete, but the drop cannot be rolled back.
   - Production status: n/a (Go only).
-  - Lab: **C, provisional** (it needs an upload and a parse start inside the delete's window).
+  - Lab: **C, provisional** (it needs an upload and a parse start inside the delete's window). Re-checked
+    2026-12-05 with RC-430: stays C; no unit now. Trigger: any package that changes `deleteDataset` (it then rides
+    along as B: move `DropDatasetVision` after the late-document recheck, or lease the late documents).
 - **RC-433 (fork + lab vendored, pre-existing, Low, fixed in prod (not live): the visual graph's collection probe
   swallowed read errors; found and fixed 2026-12-04 by the prod session (aftermath P1), relayed; lab reach by call
   path):**
