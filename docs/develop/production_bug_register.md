@@ -79,10 +79,12 @@ C, Low; 2026-12-04, relayed by the prod session from the r2 reviews of its RC-44
 relayed by the prod session from its RC-445 reviews), RC-460 and RC-461 (both D, provisional; 2026-12-05, Neon's
 pre-existing notes from prod's RC-443 diff review, numbered at prod's request; both settled D and prod-fixed
 2026-12-05), RC-462 (D, `clear_wiki` deletes a source row whose repair failed) and RC-463 (D, skill clustering
-blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/461 work). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
+blocks the event loop) (2026-12-05, relayed by the prod session from its RC-460/461 work), RC-464 to RC-469 (all D,
+2026-12-05, relayed by the prod session from its RC-462 work: five `clear_wiki` follow-ups and one prod test
+harness). Prod fixed RC-141 and RC-443 (`4f3484646`), RC-444
 (`451bec620`) and RC-445 (`b2c5cd224`) on 2026-12-04, and RC-442 went live; prod fixed RC-459 (`78e44c1e5`), RC-460
-(`a493df5bb`) and RC-461 (`72fd31141`) on 2026-12-05 (RC-460/461 not live until the executors restart); lab classes
-unchanged.
+(`a493df5bb`), RC-461 (`72fd31141`) and RC-462 (`564fd9a15`) on 2026-12-05 (RC-460/461 not live until the
+executors restart, RC-462 until the API server restarts); lab classes unchanged.
 RC-429 moved C → D on 2026-12-04 (`audits/rc429_430_reach_20261204/`: gateway guards, no canonical caller); RC-430
 stays C, provisional, now with a named lab residual (the insert against the status toggle, see the entry).
 RC-418 stays C, now settled (2026-12-04): the RC-411 enumeration located its mechanism, and the census gives its
@@ -7638,6 +7640,22 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, **confirmed by prod against source** (2026-12-05, relayed): Qdrant `update` returns
     False on an exception (`rag/utils/qdrant_conn.py:2009-2011`), and `clear_wiki` then deletes the
     `_WIKI_COMPILE_KWDS` buckets (`dataset_api_service.py:6023-6030`). Prod's next unit.
+  - **Fixed in prod 2026-12-05** (`564fd9a15`, invariant 314; relayed). Not live: `clear_wiki` runs in the API
+    server, and no restart was authorised.
+    - The repair loop binds each `docStoreConn.update` result and counts the falsy ones. On any failure it returns
+      the existing `(False, "Failed to repair legacy Wiki state before clearing")` before any bucket or page-history
+      delete. Every row is still attempted on falsy returns; a raised `update` aborts at once (the existing except).
+    - Pins: K1-K9 in `test/unit_test/api/apps/services/test_clear_wiki_repair_inv314.py` (K1, K2, K7, K8 failed at
+      HEAD). Mutants Z1-Z7 and Z9-Z12 killed. Gate block 314 is an AST check; G1-G11 rejected (prod's figures).
+    - Reviews: plan two rounds (sol and Neon), diff one. Records: prod
+      `audits/aftermath_cleanup_20261204/plan_rc462_clear_wiki_repair_return.md` (+ `_r1_reviews.md`), audit entry
+      "RC-462 / invariant 314".
+    - Lab: the code is upstream (649b631ca) and arrives with the next re-vendor of `dataset_api_service.py`. Prod's
+      route question checked: the Go router has no `DELETE /datasets/:dataset_id/artifacts`
+      (`internal/router/router.go:386-394` serves only HEAD, GET and PUT), so class D stands.
+    - Recorded only (prod, no change proposed): the loader's twin site (`task_handler.py:1336-1350`) also ignores
+      `update`'s False. It deletes nothing, but it can leave a mixed document whose marked row later loads omit
+      (invariant 313's R5). Lab: not reached (RC-457).
   - Lab: **D** (2026-12-05). The vendored copy has the same loop (`vision_sidecar/vendor/api/apps/services/
     dataset_api_service.py:5788` `clear_wiki`, `docStoreConn.update` at about `:5843`). Its only caller is the
     vendored `restful_apis/dataset_api.py:917` route. No non-test sidecar module imports `dataset_api_service` or
@@ -7650,6 +7668,44 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Effect: a liveness cost while it runs, not a wrong result. Other tasks and heartbeats on the same loop wait.
   - Production status: open, candidate; prod has not planned it.
   - Lab: **D** (2026-12-05). No canonical mode reaches the skill generator (RC-442's lab half). Go twin: none.
+- **Common facts for RC-464 to RC-469** (all pre-existing, found 2026-12-05 by the prod session during RC-462,
+  relayed; prod line numbers; none fixed). Prod reach of RC-464 to RC-468 is latent: prod Qdrant holds 0
+  `compile_kwd` payloads (2026-12-05). Lab reach for RC-464 to RC-468: `clear_wiki` is not reached. The vendored
+  copy's only caller is the vendored `restful_apis/dataset_api.py:917` route; no non-test sidecar module imports
+  `dataset_api_service`, and the Go router has no DELETE artifacts route (RC-462). The fixes arrive with the
+  re-vendor.
+- **RC-464 (upstream Python, pre-existing, Medium (latent in prod), candidate: `clear_wiki`'s scan reads a store
+  error as "nothing to repair", then deletes the `wiki_doc_page_source` bucket):**
+  - Where: `QdrantConnection.index_exist` (`rag/utils/qdrant_conn.py:1408-1413`) turns any exception into False,
+    and `search` then returns `_empty_response` (`:1614`, `:1626-1627`). `clear_wiki` repairs nothing and deletes
+    the bucket, so damaged source chunks are lost. Same root as RC-458.
+  - Fix direction (prod): a strict scan at the store layer; `index_exist` has many callers.
+  - Lab: **D** (common facts). The `index_exist` half stays RC-458 (C).
+- **RC-465 (upstream Python, pre-existing, Low, INFERRED race: `clear_wiki`'s offset-paged scan can skip a still-marked
+  row, which is then deleted):**
+  - Where: the scan pages by offset. A concurrent loader recovery (`task_handler.py:1335-1341`) that strips a marker
+    on an earlier page shifts the offsets, so a still-marked row is never scanned.
+  - Lab: **D** (common facts; the loader is not reached either, RC-457).
+- **RC-466 (upstream Python, pre-existing, High for a SereneDB deployment, not reached in prod: `clear_wiki` on
+  SereneDB deletes the whole dataset):**
+  - Where: `compile_kwd` is not a column (`rag/utils/serenedb_conn.py:87-125`), and `_get_filters` skips non-column
+    keys (`:310-337`). `delete({"compile_kwd": kwd})` becomes a delete by `kb_id` alone (`:633-650`), and the repair
+    `update` is a no-op that returns True (`:607-623`).
+  - Lab: **D** (common facts). Go twin: no defect. Go's SereneDB engine refuses unrecognized filter keys on update
+    and delete (`internal/engine/serenedb/chunk.go:316-317`, `:391-392`).
+- **RC-467 (upstream Python, pre-existing, Low, connector limitation: GaussDB cannot remove `compile_kwd`):**
+  - Where: `update` raises "unsupported remove target" (`rag/utils/gaussdb_conn.py:1010-1018`) and returns False.
+    With RC-462's fix the clear refuses while damaged rows exist, which is safe.
+  - Lab: **D** (common facts).
+- **RC-468 (upstream Python, pre-existing, Low: `clear_wiki`'s delete loop calls `settings.docStoreConn.delete`
+  synchronously in the async route, blocking the API event loop):**
+  - Where: `dataset_api_service.py:6040ff` (no `thread_pool_exec`). Same class as RC-463.
+  - Lab: **D** (common facts).
+- **RC-469 (prod tests, pre-existing, Low: `test_update_document_name_only.py` fails even alone (2 failed)):**
+  - Where: `test/unit_test/api/apps/services/test_update_document_name_only.py:86` replaces `api.utils` with a stub
+    module, so "No module named 'api.utils.json_encode'". Observed by prod in `ragflow_test`.
+  - Lab: **D**. The file is vendored (`manifest.json:4816`) but no lab gate runs the copied unit tests
+    (`vision_sidecar/README.md`, "The copied tests have not all been run").
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
