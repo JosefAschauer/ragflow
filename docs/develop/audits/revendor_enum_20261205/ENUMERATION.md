@@ -307,7 +307,7 @@ entry: "reach traced statically, path above".
 | Prod unit | Expected files | Unit | Check at re-run |
 |---|---|---|---|
 | RC-464 Unit 1 (inv 315) | **landed `8bcbe8a28`**: `qdrant_conn.py` (+11), `test_qdrant_conn.py`, `test_rc266_multi_kb_stages.py`, 2 new pins (`test_qdrant_strict_probe_inv315.py`, `test_clear_wiki_strict_probe_inv315.py`) | R2 | Confirmed at `55f918263`: only these 5 rows changed; R1's dry run is unchanged (19 paths, introduced `[]`, 299 tests) |
-| RC-417 | `rag/utils/page_orientation.py`, `deepdoc/parser/landscape.py`, a pin (+ a `.pdf` fixture, not vendorable) | R1 | the commit touches no held file; component P stays closed |
+| RC-417 | Prod plan (relayed 2026-12-05): raster only. `page_orientation.py` keeps the `sideways_line_structure` signature (the 3-tuple, bool first); `landscape.py` only if needed; tests. Untouched: `pdf_parser.py`, `pdf_render_isolated.py`, `task_executor.py`. A `.pdf` fixture, if the pin uses one, cannot be vendored. | R1 | The commit touches no held file, and component P stays closed. The signature's only callers are vendored (`pdf_render_isolated.py:107`, `landscape.py:163`), with no lab-owned caller. **Liveness:** `pdf_render_isolated` spawns a fresh child per render and `vision_sidecar/` is bind-mounted live, so the vendored `page_orientation.py` is live for lab vision frames the moment it changes. R1 changes it only with no ingestion task RUNNING. |
 
 ## 10. Open for the reviewer
 
