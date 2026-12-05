@@ -102,7 +102,8 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
   - RC-483 to RC-486;
   - RC-487, with a Go residual for (ii) (C);
   - RC-488, except unit G (C), F45 (RC-489) and F72/F73 (RC-490); units E, F and G2 are provisional;
-  - RC-491 (provisional) and RC-492.
+  - RC-491 (provisional) and RC-492;
+  - RC-496 (registered later the same day from prod's C3-F5 U3 relay: the image scan stops at an image-free page).
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8222,8 +8223,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       in the purge, the reset and the executor. In `rm_chunk` delete_all (`chunk_api.py:1352`), after a raise the
       rows keep refs to deleted image objects until a retry (`:1353-1363`), which converges.
   - Production status: open. R2-1's re-raise is in the C3-F5 fix; the scan order is not fixed.
-    - Prod relay 2026-12-05: R2-1 is in C3-F5 Phase A U3 (S8), which is implemented on the worktree with 23/23
-      mutants killed. It is under sol review and not committed, and nothing of C3/C3-F5 is merged into prod main.
+    - Prod relay 2026-12-05: R2-1 is in C3-F5 Phase A U3, committed on `c3f5/guarded-deletes` (`8da920188`), not
+      merged and not restarted. It was amended to **R2-1a** (advisor ruling on a valid sol U3 r1 finding):
+      - U3 r1 wrapped the whole image-id scan in one try. A probe or scan failure in the generation vision collection
+        skipped the legacy scan, and the purge and executor cleanup still deleted the legacy vision points through the
+        lenient Phase B probe, so their images leaked beyond recovery.
+      - R2-1a probes and scans each collection (text, generation vision, legacy vision) on its own and keeps the ids
+        of earlier pages. It deletes every gathered id, then raises the first error. A cleanup failure is logged and
+        never masks that error, and a text failure no longer skips the vision scans.
+      - Accepted residue: `rm_chunk` delete_all can leave vision points, not only text rows, referring to deleted
+        images until the retry, which converges.
+      - Pre-existing residue: a failing collection's own images leak if its point delete then succeeds.
+    - The scan's stop rule is a separate defect: RC-496.
   - Lab: **D** (vendored: R-route, R-settle; `cleanup_partial_document_index` replaced in index mode,
     `canonical_index.py:533`).
     - Go twin, fork datasets: none. The fork purge reads image refs before any delete (`forkrun/purge.go:88-118`) and
@@ -8295,8 +8306,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: prod is fixing the class as its own unit: a raising `index_exist_strict` on every engine, with
     `index_exist` unchanged. The plan is closed (`867d1a384`, R2-1/R2-3 ruled `9fa4b7a93`); not merged.
     - Prod relay 2026-12-05:
-      - Phase A U0 is committed on `c3f5/guarded-deletes` (`73a32b6b2`). U3 (the API non-route sites) is
-        implemented on the worktree, with 23/23 mutants killed, under sol review, and not committed.
+      - Phase A U0 (`73a32b6b2`) and U3, the API non-route sites (`8da920188`, 23/23 mutants killed), are
+        committed on `c3f5/guarded-deletes`. They are not merged and nothing is restarted. U3 amends R2-1 to R2-1a
+        (see RC-485).
+      - Cosmetic, recorded only: in U3's S11, when the vision-region delete returns False, `rm_chunk`'s error result
+        drops the duplicate-id messages.
       - U4 (the executor sites, F45) is next. It keeps the rule that a real absence in
         `enrichment_ungrouped_by_config` still drops every group, and only a probe failure fails the task.
       - Nothing is in prod main. Everything is held for one operator-approved restart: 315, the RC-417 cutover,
@@ -8472,6 +8486,33 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     delete-all or document delete with KB-owned files. Fix shape: drop the `ObjExist` guards (or use `ObjectExists`),
     and return the blob-remove error or record the orphan.
   - Source: `twin_c3f5_class.md`, rows B2 and RM.
+- **RC-496 (fork Python, pre-existing, Low (leaked images), confirmed in source by reading, not reproduced: the
+  `delete_chunk_images` scan stops at the first page that has no image fields; relayed by prod from its C3-F5 U3
+  work on 2026-12-05):**
+  - Where (prod): `QdrantConnection.get_fields` (`rag/utils/qdrant_conn.py:2094-2116` on `c3f5/guarded-deletes`)
+    leaves out a hit whose
+    `img_id` and `display_img_id` are both absent or None; empty strings survive. The scan loop in
+    `delete_chunk_images` (`document_service.py:868-885` on the branch) ends on `if not fields: break` (`:881-882`).
+    A full page of 1000 image-free chunks therefore ends the scan, so images on later pages leak while the call
+    reports success. On the branch one loop scans the text, generation vision and legacy vision collections, so the
+    stop affects all three. The stop rule predates U3: before it (`8da920188^`) the text and vision loops were
+    separate, each with the same break (sol r1 F3).
+  - Fix shape (prod): stop on an empty raw page, not an empty projection.
+  - Production status: open, not in C3-F5.
+  - Lab: **D.**
+    - Vendored: the same code (`vendor/rag/utils/qdrant_conn.py:1981-2003`; scan loops at
+      `vendor/api/db/services/document_service.py:791-825`). Its callers are `reset_document_for_reparse` (R-route),
+      `rm_chunk` (route), `_purge_document_chunks` (R-settle) and `cleanup_partial_document_index` (replaced in index
+      mode). All four are not reached: `twin_c3f5_class.md`, "Vendored call chains", and RC-485.
+    - Go twin: none.
+      - The non-fork clear stops on an empty raw page (`document_parse.go:945`) or on `Total` (`:963`). Its request
+        has no text or vector query, so the Qdrant `ChunkStore.Search` routes it to `list`
+        (`qdrant/chunkstore_search.go:266-268`, `:333-369`), which makes every point a row (sol r1 F1, F2).
+      - The fork purge reads text image refs in one `Search` with no projection stop (`forkrun/purge.go:255-271`).
+        On fork datasets that `Search` is `qdrant.DocEngine.Search` (`docengine.go:351-417`), which follows the
+        scroll cursor and appends one row per point (sol r1 F4). It reads vision ids through a cursor scroll that
+        ends on `next_page_offset == nil` (`qdrant/vision_lifecycle.go:31-59`, `:155-176`).
+  - Review: sol r1 APPROVE WITH CHANGES, F1-F4 applied (`audits/register_c3_relay_20261205/rc496_sol_r1.md`).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
