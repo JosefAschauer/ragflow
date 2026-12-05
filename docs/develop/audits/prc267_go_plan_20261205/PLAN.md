@@ -1,4 +1,4 @@
-# P-RC267 Go plan 2026-12-05 (r2: sol r1 REVISE P1-P11 applied; round 2 pending)
+# P-RC267 Go plan 2026-12-05 (r3: sol r2 findings applied post-cap, unreviewed; gaps in §7)
 
 Handover `handover_20261205z_lab_next.md`, "Next" item 1. This plan answers the open items of
 `prc267_go_enum_20261205/ENUMERATION.md` §10 and the binding gaps of §11. It adds no code. R2 of
@@ -140,7 +140,8 @@ So, in the route (U7):
   or vision is off before and after with model and sparse unchanged, means no read, no bump, no refusal.
 - **The two passes** (refusals under the lock, then the commit) stay. The store-step list (`forkVisionSteps.drop`,
   `wipe`, `quantize`), `runForkVisionSteps` and `ran()` go, because no store step runs before the commit any more.
-  The plan step keeps only the count and the refusals.
+  The plan step keeps the count, the refusals and the record decision (`fork_vision_settings.go:453-464`; sol r2
+  R2-7).
 
 **The relation to `settings_generation`:**
 
@@ -174,12 +175,15 @@ So, in the route (U7):
 - **Every reader and refresher of the fenced settings generation reads `vision_generation` in the same statement.**
   (sol r1 P3) These are:
   - the run-start profile read (`runner.go:300`);
-  - the enrichment attempt start;
+  - the enrichment backfill's profile read (`enrichment.go:901`). It also sends the value in its plan request
+    (`:942`) and writes it into the G2 verdict (`Rows.Create` → `rearmRow`, `:953-955`; sol r2 R2-1);
   - the enrichment `Finish` requeue (`enrichment_run.go:206`);
   - the hold release (`enrichment_hold.go:50`);
   - the `VisualGraphInput` read.
 
-  The verdict JSON that carries the fenced settings generation carries `vision_generation` too. The stamps on G2 and
+  The verdict JSON that carries the fenced settings generation carries `vision_generation` too. **An enrichment
+  attempt makes no read of its own.** It takes both values from the verdict (`enrich.go:206`), and that verdict is
+  enrich's single name source. The D3 row below says "the verdict", not an attempt read. The stamps on G2 and
   G5 (including `ArmBuild`/`writeBuild` re-arm) are the value of that same read. No name is ever taken from a row
   stamp: names come from the snapshot.
 
@@ -188,7 +192,7 @@ So, in the route (U7):
 | Mode | Value source | Slot | Sidecar side |
 |---|---|---|---|
 | index | the run's snapshot read (D2) | `forkTask` key `vision_generation` (open set) | none: the vendored `task_vision_generation(task)` reads it |
-| enrich | the attempt's snapshot read, under the same rule | task dict key `vision_generation`, plus a scope field for the live re-check | `canonical_enrich.py` adapts `KnowledgebaseService.get_vision_generation` to answer from the scope. This is a stated reduction: Go's fence under the tenant lock is the real re-check (D1), so the adapter returns the value Go read at attempt start |
+| enrich | the G2 verdict (written by the backfill, `Finish` requeue or hold release from one D2 read) | task dict key `vision_generation`, plus a scope field for the live re-check | `canonical_enrich.py` adapts `KnowledgebaseService.get_vision_generation` to answer from the scope. This is a stated reduction: Go's fence under the tenant lock is the real re-check (D1), so the adapter returns the value Go read at attempt start |
 | plan | the run's snapshot read, taken before the plan call | plan `REQUEST_FIELDS`/`scope` gains `vision_generation`; Go `visioncanonical/plan.go` sends it | `Knowledgebases(Closed)` gains `get_vision_state`, answered from the request. No return path is needed: Go stamps the ledger rows itself with the value it sent |
 | vg | KB-run start (prod N14) | vg `scope` gains `vision_generation` | `canonical_vg.py` adapts `get_vision_generation` from the scope |
 | query, probe, answer | the route's dataset read | `KB_FIELDS` and `FrameKB` gain `vision_generation`; `forkquery.Dataset` gains it too | `install_kb_adapters` (`canonical_query.py:529`, shared by query, probe and answer) gains `get_vision_generations` answered from the frame rows, as `get_by_ids` is. Without it the vendored `_vision_collection_names` (prod `search.py:294`) hits the SQL denial in query and probe (sol r1 P2). Answer then reads the same frame value, so all three agree with Go's registration (P4). The real column (D2) still serves answer's other ORM reads of `knowledgebase` |
@@ -284,8 +288,16 @@ So, in the route (U7):
   - **The stamp's path** (sol r1 P11): `runTask` takes the stamp from the fork run's `Output` and calls
     `completeTask(ctx, taskID, stamp *int32)`. Non-fork tasks pass nil, and no gate runs for them. A fork run that
     returns no stamp is an error before completion (pinned).
-  - **The check:** `completeOrSettle` runs the locking read and the `MarkCompleted` compare-and-set in **one**
-    transaction:
+  - **The check** (sol r2 R2-2): `MarkCompleted` cannot be reused as it is. It uses the global `dao.DB`, returns nil
+    for a task that is already FAILED (`ingestion_task_service.go:589-590`), and emits its "completed" event inline.
+    U9 adds a transaction-scoped variant, `MarkCompletedIfGeneration(tx, taskID, kbID, stamp)`:
+    - it emits its lifecycle event only **after** the commit;
+    - a task found FAILED by **this** gate is distinguished from one already terminal, so a retry after the FAILED
+      commit returns `ErrVisionGenerationChanged`, not nil. Concretely, the gate's FAILED write carries the gate
+      message, and the variant reads it back.
+
+    The stamp's plumbing: `runDocumentTask` returns `(Output, error)` instead of `error`, so `runTask` gets the
+    stamp. The steps inside the transaction:
     1. `SELECT vision_generation … FOR SHARE` on the `knowledgebase` row by primary key;
     2. COMPLETED only if the stamp equals the current value.
   - **The retry** (sol r1 P1): the mismatch is returned as `backoff.Permanent(ErrVisionGenerationChanged)`.
@@ -293,6 +305,9 @@ So, in the route (U7):
     `settleToTerminal` with nil. The caller would then log "Task completed" and publish the events.
   - **On a mismatch:**
     - the task goes to FAILED with prod's text "the dataset's vision settings changed during this parse; re-parse";
+    - the gate writes a FAIL pipeline log with prod's "re-parse" text (`recordTerminalPipelineLog`), as the
+      `markFailed` branch does. The `completeTask` error branch at `ingestion_service.go:981-984` writes none, and
+      the message is acked, so no redelivery would fill it in (sol r2 R2-3);
     - `completeTask` returns a distinct error (`ErrVisionGenerationChanged`), so the caller at
       `ingestion_service.go:981-988` takes its failure branch. It does not log "Task completed", and it does not
       publish the compile or enrichment events. The branch clears `pendingCompileEvents` as well as the pending
@@ -344,7 +359,11 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
 | U11b gN e2e | **The first step after U12's start**, before U12 is declared done. (sol r1 P7: before `--migrate` the new binary refuses to start, and the lab stack mounts the main checkout's sidecar, so no earlier run is real.) Uses a throwaway dataset (`feedback_lab_ingest_encodes_ok`): ingest an image page at g0, then delete the documents. Change a V7 input (bump to g1) and ingest again. Check that the points are in `…_g1_vision`, that the g0 collection got no new writes, and that a retrieval hits g1. Then delete the dataset; every owned generation is dropped, and the other datasets' collections are untouched. The e2e tier, or a scripted lab run recorded in the ledger | live stack → observed collections | any check fails: delete the throwaway dataset (no other dataset has bumped), then take U12's rollback | U12 |
 | U12 deploy | preflight: 0 RUNNING ingestion tasks, 0 running `artifact_enrichment` task rows, a MySQL backup. Then stop the app, `--migrate`, swap the binary and the sidecar bytes, start; one retrieval smoke per test dataset; log scan | branch → lab live | any step fails: restore the old binary and the main checkout's sidecar bytes. The additive columns stay (the old code ignores them). **The rollback is valid only until the first bump.** Once any dataset is at g ≥ 1, the old code builds g0 names and loses that dataset's vision data. After a bump, the rollback first resets those datasets (delete and re-create) or is not taken | U0-U11, reviews |
 
-**Order:** U0 → U1 → U2 → {U3 → U4 → U5}, U6, U7 → U8, U9, U10 → U11 → U12 → U11b.
+**Order:** U0 → U1 → U2 → {U3 → U4 → U5}, U6, U7 → U8, U9, U10 → U12 → U11b → U11. The records follow the
+observed deploy and the gN e2e (sol r2 R2-6).
+
+- **U11b's rollback precondition:** before taking it, `SELECT id FROM knowledgebase WHERE vision_generation > 0`
+  must list only the throwaway dataset. Any other row makes the rollback unavailable (U12).
 
 **U0 against R1:**
 
@@ -363,15 +382,15 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
 
 | Unit | Cells |
 |---|---|
-| U1 | migrate on a DB without the column, with a NULL-able column, and with a wrong default. A start without the column refuses |
+| U1 | migrate on a DB without the column, with a NULL-able column, and with a wrong default; after each, and after a second migrate, `SHOW CREATE TABLE` shows `int NOT NULL DEFAULT '0'` (sol r2 R2-8). A start without the column refuses |
 | U2 | every golden row against the codec, including R4 and R5 (empty `kb_id`). A builder that bypasses the codec is caught by a grep test over `"_vision"` literals outside the codec |
 | U3 | the stamp equals the dataset value for G1, G2 and G5; G6 is 0; `rearmRow`, `Finish` requeue, hold release and `ArmBuild` re-arm re-stamp from the same read. A straddling read is impossible (one statement). A read error stops the run before the ledger |
 | U4 | each slot: present → used; absent → refused by name (Go and sidecar). The cross-boundary golden is byte-equal on both sides |
-| U5 | a multi-KB query with mixed generations (each dataset its own name); the registry refuses another generation; a bump between registration and the worker read leaves an empty result for that dataset, not an error |
+| U5 | <ul><li>a multi-KB request with mixed generations, each dataset under its own name, in query, probe and answer;</li><li>the registry refuses another generation;</li><li>a bump between registration and the worker read, in each of the three modes, searches the old generation's empty or absent collection plus the dataset's legacy points, and raises no error (sol r2 R2-5);</li><li>`get_vision_generations` for an id absent from the frame omits it, as prod does (not a raise; sol r2 R2-9)</li></ul> |
 | U6 | purge, toggle and image ids at gN; delete drops g0..gN of its own dataset only, after the commit; a refused row delete drops nothing |
-| U7 | <ul><li>each V7 input on 0 points bumps, with `settings_generation` + 1 (the invariant), and clears the record;</li><li>with points:<ul><li>a model change is refused (full id, RC-332);</li><li>an S2 change is refused;</li><li>off→on is allowed;</li><li>a stage raise to 3 is refused whatever the schema (RC-333: the 3→2→3 cell on a schema with the global vector);</li></ul></li><li>the counts include the dataset's legacy points (a `kb_id` filter); points of another dataset in the legacy collection do not count;</li><li>step 0: vision off before and after, with model and sparse unchanged → no read, no bump;</li><li>an in-place change with points writes the record;</li><li>a lost compare-and-set is refused;</li><li>an active run is refused;</li><li>no store write runs before the commit (a spy)</li></ul> |
+| U7 | <ul><li>each V7 input on 0 current points bumps (step 0 excepted), with `settings_generation` + 1 (the invariant), and clears the record;</li><li>0 current points plus the dataset's legacy points: a model or S2 change is refused, any other V7 change bumps (sol r2 R2-4);</li><li>with points:<ul><li>a model change is refused (full id, RC-332);</li><li>an S2 change is refused;</li><li>off→on is allowed;</li><li>a stage raise to 3 is refused whatever the schema (RC-333: the 3→2→3 cell on a schema with the global vector);</li></ul></li><li>the counts include the dataset's legacy points (a `kb_id` filter); points of another dataset in the legacy collection do not count;</li><li>step 0: vision off before and after, with model and sparse unchanged → no read, no bump;</li><li>an in-place change with points writes the record, and a following parse passes the record comparison (sol r2 R2-7);</li><li>a lost compare-and-set is refused;</li><li>an active run is refused;</li><li>no store write runs before the commit (a spy)</li></ul> |
 | U8 | <ul><li>equal → no PATCH;</li><li>differing → PATCH, then read;</li><li>an unchanged resend over an unconverged collection → converges;</li><li>stall → UNCONVERGED text;</li><li>deadline → committed text;</li><li>strict reader rows (both vectors, collection level, mismatch)</li></ul> |
-| U9 | <ul><li>an equal stamp → COMPLETED;</li><li>a bump between the last write and completion → FAILED with the text, the stamped generation purged, and no compile or enrichment event published (a spy);</li><li>the retry path: a mismatch on try 1 is not retried, and no "Task completed" log or event appears (`backoff.Permanent`);</li><li>a fork run that returns no stamp → error before completion;</li><li>non-fork tasks (nil stamp) → no gate;</li><li>`pendingCompileEvents` cleared on the gate failure;</li><li>a redelivered run carries its own new stamp;</li><li>a non-fork document is untouched;</li><li>EXPLAIN shows primary-key equality</li></ul> |
+| U9 | <ul><li>an equal stamp → COMPLETED;</li><li>a bump between the last write and completion → FAILED with the text, the stamped generation purged, and no compile or enrichment event published (a spy);</li><li>the retry path: a mismatch on try 1 is not retried, and no "Task completed" log or event appears (`backoff.Permanent`);</li><li>a fork run that returns no stamp → error before completion;</li><li>non-fork tasks (nil stamp) → no gate;</li><li>`pendingCompileEvents` cleared on the gate failure;</li><li>a transient error after the gate's FAILED commit → the retry returns `ErrVisionGenerationChanged`, not nil, and emits no "completed" event;</li><li>the "completed" event fires only after the commit;</li><li>the gate's FAIL pipeline log carries the re-parse text (sol r2 R2-2, R2-3);</li><li>a redelivered run carries its own new stamp;</li><li>a non-fork document is untouched;</li><li>EXPLAIN shows primary-key equality</li></ul> |
 | U10 | export of a gN dataset ships gN; import maps the column; a prod table with the column imports |
 
 ## 5. Not taken (recorded gaps)
@@ -409,3 +428,21 @@ Every unit runs in the worktree, on top of the R2 vendor commit, with its pins w
       dispatched at `ingestion_service.go:559`);
     - the lock order: the route locks the `knowledgebase` row `FOR UPDATE` before the profile, and no
       `ingestion_task` row.
+- **sol r2** (`sol_r2_findings.md`, on the r1b→r2 diff; **review cap reached**).
+  - **Verdicts:** Codex REVISE (two Highs); the reviewer agent SHIP WITH FIXES. The agent lowered R2-2 to Medium
+    because it could not reproduce the race: the `FOR SHARE` lock holds while the compare-and-set commits.
+  - **No finding reverses a decision.** R2-1..R2-3 are Medium specification completions; R2-4..R2-9 are Low pin, order
+    and text edits.
+  - The lead re-read R2-1 (`enrichment.go:901,942-955`; `enrich.go:206`) and R2-2 (`MarkCompleted` returns nil on a
+    FAILED task and emits inline, `ingestion_task_service.go:584-597`).
+  - **All nine are applied in r3, unreviewed, marked "(sol r2 R2-n)".**
+- **Binding on the implementation (recorded gaps; the operator decides between going ahead with them and another
+  round):**
+  - The r3 corrections were not reviewed. The diff review must check:
+    - U9's `MarkCompletedIfGeneration`: event after commit, retry after the FAILED commit, FAIL pipeline log;
+    - the backfill's wiring of the generation into its plan request and verdict.
+  - The astra pass on U7, U8 and U9 (§6) is the second check of these.
+  - **Remaining risk:**
+    - regressions of the plan text: none known after r3;
+    - pre-existing in the code: the gen-0 names everywhere; dataset and user delete dropping before the row
+      transaction (RC-479); the toggle race (RC-480 candidate); the importer rollback gap.
