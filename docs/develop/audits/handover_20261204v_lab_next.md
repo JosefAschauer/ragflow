@@ -28,6 +28,9 @@ Supersedes `handover_20261204u_lab_next.md`. Its open items carry forward, excep
    restart, so RC-442 is live too), RC-444 (`451bec620`, `dfd365bf9`) and RC-445 (`b2c5cd224`, `4dd389ac8`);
    RC-459 (D) registered (register `b5744d329`). The re-vendor carries the RC-443 notes (CLOSURE_RESIDUE line,
    `raise_errors` keyword, three digests).
+   RC-460 (E8 uncounted) and RC-461 (loader recovery query at offset > 0), both D provisional, numbered at prod's
+   request (`cb1a2dabc`); prod verifies both against source and plans RC-459 next (invariant 311). The operator's
+   "approved" (2026-12-05) covered prod's executor restarts, done 23:59 UTC.
 4. **Still waiting:** the re-vendor (RC-417); the operator's decisions on the P-PARSERS
    text-layer unit, the RC-430/432 unit, the oracle user and the migrator question.
 
