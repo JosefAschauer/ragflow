@@ -326,7 +326,10 @@ ids (neon r3 F5). Without it the vendored `_vision_collection_names` (prod `sear
       `pendingEnrichment` (`fork_enrichment.go:45`).
     - `runTask` takes the stamp from the slot and calls `completeTask(ctx, taskID, kbID, stamp *int32)`, with
       `kbID = task.DatasetID`. Non-fork tasks have no entry (nil), and no gate runs for them.
-    - A fork run that leaves no entry is an error before completion (pinned).
+    - A fork run that leaves no entry is an error before completion (pinned). At `runTask`, a fork task with no
+      entry looks the same as a non-fork task, so the enforcement sits in the fork path. `runForkDocument` returns
+      an error when its `Output` carries no stamp or the slot cannot be set, before `runDocumentTask` returns nil.
+      `runTask` therefore never sees a successful fork run without a stamp.
     - Every branch that clears `pendingEnrichment` clears the slot too: the failure branch (`:944-946`) and the
       completion-failure branch (`:981-984`). So does the mismatch branch below. `impact.md` gains the slot.
   - **The check** (sol r2 R2-2; neon r3 F1): `MarkCompleted` cannot be reused. It uses the global `dao.DB`, returns
