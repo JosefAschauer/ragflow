@@ -288,9 +288,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     (next re-vendor of search.py).
   - RC-374: a dialog or request selects agentic reasoning (agent_mode / reasoning level agentic) in go-live.
   - RC-377: a dataset sets pagerank != 0, or P-RC267 touches updateDatasetPagerankChunks / the settings-save error
-    suffix.
+    suffix. **Fired 2026-12-05:** the P-RC267 Go plan takes it (D6/U8); now B in P-RC267.
   - RC-479: the P-RC267 plan changes the dataset/user delete's vision drop, or a lab/go-live settings save or ingest
-    fails on a vision collection dropped under it.
+    fails on a vision collection dropped under it. **Fired 2026-12-05** for the delete half (now B in P-RC267); the
+    rest stays here (see the entry).
   - RC-351: a Korean PDF is in a go-live dataset, or P-PARSERS rewrites chars_boxes.go.
   - RC-347: TTS is enabled for go-live chat (the Go tts refusal is lifted), or an iOS client without MediaSource is in
     scope.
@@ -5269,7 +5270,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     conflict guard does not compare stages; after RC-247 harmless per collection). RC-267 does not reach the lab's
     stage step or empty-dataset drop: the settings route holds the tenant index lock exclusively from before planning
     until the save, and every writer of a vision collection holds it (index calls, enrichment group writer, visual
-    graph lease), which closes the count-then-drop race. A run admitted before the save read its config and settings
+    graph lease), which closes the count-then-drop race. **[Corrected 2026-12-05: false as stated. Delete, purge,
+    toggles and the lab-data importer write without the tenant lock, and the visual graph build only reads. See
+    RC-479's per-writer verdicts.]** A run admitted before the save read its config and settings
     generation from the same profile row (`forkrun/runner.go:411`, `:453`); the save bumps the generation in its
     transaction (`applyInTx`), and every index call re-checks the generation under the tenant lock before any write
     (`forkrun/sidecar.go:294-299`; enrichment `enrich.go:327`, visual graph `visualgraph.go:190`), so such a run fails
@@ -8323,6 +8326,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - the overstated suffix (`fork_vision_settings.go:302-306`, appended after the commit at `fork_routes.go:745-752`).
 
     The trigger fires if the P-RC267 plan adopts a D3-style response text.
+  - **Trigger fired 2026-12-05:** the P-RC267 Go plan r3b (`audits/prc267_go_plan_20261205/PLAN.md` D6/U8) takes
+    all three parts:
+    - the suffix goes with the pre-commit store steps;
+    - the swallow and the retry skip are fixed by porting prod's as-built F-E (the PageRank store write after the
+      save, with a write-back on failure).
+
+    Class **B in P-RC267**.
 - **RC-378 (fork test harness, pre-existing, Low, candidate: `test_update_document_name_only.py` cannot import;
   reported 2026-12-01 by the prod session during RC-357 U6):**
   - Both tests in `test/unit_test/api/apps/services/test_update_document_name_only.py` fail on the prod main tree with
