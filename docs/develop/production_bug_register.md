@@ -7696,6 +7696,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `:1546-1551`, `:1574`, `:1945-1951`). The gateway admits both (`gateway.go:897-903`, `enrichment.go:170`),
       and the vision sites check `index_exist` first. The visual-graph modules call no `docStoreConn.search`. Not
       enumerated: `search` callers on index mode's vendored insert path.
+  - Update 2026-12-05 (relayed): prod's enumeration of `search` callers (prod
+    `audits/aftermath_cleanup_20261204/enumeration_rc464_search_callers.md`, `515b432f6`, corrected `db85e270c`; not
+    reviewed) classifies 155 sites: 32 destructive when a scan comes back empty, 38 that would error instead of
+    degrading, and 76 where a handler gives the same result either way. The strict probe is now only option (a) of RC-458's contract decision, not a settled
+    fix: `Dealer.search` has no guard, so prod chat would error for the whole of an outage. That needs the
+    operator. Four further leads are unverified; prod will send them as RC entries once verified.
 - **RC-465 (upstream Python, pre-existing, Low, INFERRED race: `clear_wiki`'s offset-paged scan can skip a still-marked
   row, which is then deleted):**
   - Where: the scan pages by offset. A concurrent loader recovery (`task_handler.py:1335-1341`) that strips a marker
