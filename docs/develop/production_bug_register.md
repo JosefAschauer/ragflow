@@ -8222,6 +8222,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       in the purge, the reset and the executor. In `rm_chunk` delete_all (`chunk_api.py:1352`), after a raise the
       rows keep refs to deleted image objects until a retry (`:1353-1363`), which converges.
   - Production status: open. R2-1's re-raise is in the C3-F5 fix; the scan order is not fixed.
+    - Prod relay 2026-12-05: R2-1 is in C3-F5 Phase A U3 (S8), which is implemented on the worktree with 23/23
+      mutants killed. It is under sol review and not committed, and nothing of C3/C3-F5 is merged into prod main.
   - Lab: **D** (vendored: R-route, R-settle; `cleanup_partial_document_index` replaced in index mode,
     `canonical_index.py:533`).
     - Go twin, fork datasets: none. The fork purge reads image refs before any delete (`forkrun/purge.go:88-118`) and
@@ -8292,6 +8294,15 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Not reached in prod: Unit I (the memory store raises Unsupported on Qdrant).
   - Production status: prod is fixing the class as its own unit: a raising `index_exist_strict` on every engine, with
     `index_exist` unchanged. The plan is closed (`867d1a384`, R2-1/R2-3 ruled `9fa4b7a93`); not merged.
+    - Prod relay 2026-12-05:
+      - Phase A U0 is committed on `c3f5/guarded-deletes` (`73a32b6b2`). U3 (the API non-route sites) is
+        implemented on the worktree, with 23/23 mutants killed, under sol review, and not committed.
+      - U4 (the executor sites, F45) is next. It keeps the rule that a real absence in
+        `enrichment_ungrouped_by_config` still drops every group, and only a probe failure fails the task.
+      - Nothing is in prod main. Everything is held for one operator-approved restart: 315, the RC-417 cutover,
+        C3, C3-F5 Phase A and RC-472.
+      - **B2, partial:** U3's S8 makes `_delete_image_objects` collect per-id failures and raise once at the end.
+        The MinIO `obj_missing`-after-`rm` half stays in B2/U5, so the new raise does almost nothing on prod until U5.
   - Lab, per unit (`twin_c3f5_class.md`):
     - **Vendored, reached through canonical enrich only:**
       - G, the enrichment GC: **C.** Stale GROUP points are kept, which affects ranking only. Trigger: prod's fix taken
