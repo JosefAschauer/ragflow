@@ -1,4 +1,4 @@
-# P-RC267 U3 design: run snapshot and stamps (2026-12-06, r1)
+# P-RC267 U3 design: run snapshot and stamps (2026-12-06, r2: sol r1 F1-F9 applied, `u3_sol_r1_findings.md`)
 
 This design implements PLAN.md (r3c, operator-approved 2026-12-05) §2 D2/D3, §3 row U3 and §4 row U3. It was
 written at `prc267/go` `57ad77b26` (U1 + U2). §2 lists its clarifications against PLAN; they are binding on U4
@@ -35,7 +35,7 @@ gM; each has a mutant that takes the KB field instead. The single exception is a
 
 | # | Site | Today | U3 |
 |---|---|---|---|
-| R1 | run start `Runner.Run` (`forkrun/runner.go:300`) | `Store.Profile` | `Store.ProfileSnapshot` |
+| R1 | run start `Runner.Run` (`forkrun/runner.go:303`) | `Store.Profile` | `Store.ProfileSnapshot` |
 | R2 | backfill `EnrichmentBackfill.Queue` (`forkrun/enrichment.go:901`) | `Store.Profile` | `Store.ProfileSnapshot` |
 | R3 | `Runner.VisualGraphInput` (`forkrun/visualgraph.go:102`) | `Store.Profile` | `Store.ProfileSnapshot` |
 | R4 | `EnrichmentRows.Finish` requeue (`forkrun/enrichment_run.go:206`) | `settingsGenerationOf(docID)` | `generationsOf(docID)` |
@@ -60,7 +60,7 @@ gM; each has a mutant that takes the KB field instead. The single exception is a
     row is the error `dataset %s has no fork profile`, pinned. A missing knowledgebase row gives the same error.
   - `ForkProfileDAO.SettingsGeneration` stays for the fences' `CurrentGeneration` (D1: no second fence).
 - **`Store.Profile` is unchanged.** Its readers name no collection:
-  - `PrepareEnrich` (`enrich.go:110`);
+  - `PrepareEnrich` (`enrich.go:112`);
   - the admission store (`admit.go:69,235`);
   - `forkeval/abstain` (`command.go:28,160`).
 
@@ -72,8 +72,9 @@ gM; each has a mutant that takes the KB field instead. The single exception is a
     not created" warning and creates no row (pinned).
 - **`EnrichmentVerdict.VisionGeneration int32 \`json:"vision_generation"\`.**
 - **`VisualGraphInput.VisionGeneration int32`**, from R3.
-- **`VisionGeneration int32`** on `IndexAttempt`, `EnrichAttempt`, the forkrun visual-graph attempt, `AbstainExportAttempt` and
-  `forkindex.Attempt` (`json:"vision_generation"`). Every `forkindex.Attempt{…}` builder copies it.
+- **`VisionGeneration int32`** on `IndexAttempt`, `EnrichAttempt`, `AbstainExportAttempt` and
+  `forkindex.Attempt` (`json:"vision_generation"`). Every `forkindex.Attempt{…}` builder copies it; the visual-graph
+  build builds its `forkindex.Attempt` directly from `VisualGraphInput` (`visualgraph.go:195`) (sol F6).
   - **The abstain A/B attempt** (`abstain.go:71`, `Abstain: true`, no `Enrichment`, no `Vision`) reaches no name site
     and carries 0.
   - **`tools/golabforkindex` configs** accept an optional `"vision_generation"`; absent means 0. The tool's README or
@@ -93,13 +94,14 @@ gM; each has a mutant that takes the KB field instead. The single exception is a
 
 - `forkeval/abstain` `exportDocument` (`command.go:285`) builds an `AbstainExportAttempt` whose dry-run enrichment
   gateway names the vision collection.
-- It has no settings fence, lease or lock (`abstain.go:49-52`), so the D2 pairing rule does not apply. Its one dataset
-  read is `readKB`.
+- It has no settings fence or run lease (`abstain.go:49-52`); the command takes `TryLockArtifact` (`command.go:167`),
+  not the tenant lock. So the D2 pairing rule does not apply. Its one dataset read is `readKB` (sol F7).
 - U3 fills `AbstainExportAttempt.VisionGeneration` from that read's `kb.VisionGeneration`. This is the one stated
   exception to the KB-field rule above, and it is pinned.
-- The sidecar side of abstain is not in D3. `canonical_abstain.py:313-346` passes the real `KnowledgebaseService` to
-  the vendored export. **Binding on U4:** after the trial vendor reaches the step-4 Python, check how abstain export
-  resolves the generation on the sidecar side, and add a slot if the read is denied there.
+- The sidecar side of abstain is not in D3. sol F7 read the trial tree: the vendored export reads only the text index
+  (`canonical_abstain.py:318-331`, `artifact_enrichment.py:136-204`; `vision_index_name` sits only at `:1546`, `:1767`,
+  `:1884`, which export never reaches), so no sidecar slot is needed. **Binding on U4:** re-check this against the
+  committed step-4 vendor; add a slot only if export then reaches a generation read.
 
 **Untouched by U3.** These stay at 0, as PLAN assigns them:
 
@@ -112,17 +114,17 @@ gM; each has a mutant that takes the KB field instead. The single exception is a
 
 | Row | Writer | Value |
 |---|---|---|
-| G1 ledger | `Runner.run`: the `entity.Task` literal at `runner.go:441-445`, written by `Store.CreateLedger` | R1 |
+| G1 ledger | `Runner.run`: the `entity.Task` literal at `runner.go:437-438`, written by `Store.CreateLedger` (`:440`) | R1 |
 | G2 create | `EnrichmentRows.Create` (`enrichment.go:254`) | `v.VisionGeneration` |
 | G2 re-arm | `rearmRow` update map (`enrichment.go:322-323`) | `v.VisionGeneration` |
 | G2 requeue | `Finish` update map (`enrichment_run.go:227`), only when `t.Requeue` | R4, also written into the verdict |
 | G2 release | the release's update map (`enrichment_hold.go:95-96`) | R5, also written into the verdict |
-| G5 vg build | `dao.ArmBuild` (new parameter `visionGeneration int32`): the create (`visual_graph_ledger.go:323`) and the re-arm `writeBuild` set map (`:348`). Caller `fork_visual_graph.go:397` passes `in.VisionGeneration` | R3 |
+| G5 vg build | `dao.ArmBuild` (new parameter `visionGeneration int32`): the create (`visual_graph_ledger.go:313-314`) and the re-arm `writeBuild` set map (`:348`). Caller `fork_visual_graph.go:397` passes `in.VisionGeneration` | R3 |
 | G6 memory | none: the column default writes 0, as prod does | 0 |
 
 - The exhausted write (`:342`) and `EndBuild` do not touch the column.
 - **G2 verdict sources:**
-  - the parse run, from `*out.VisionGeneration` in `createEnrichmentRow`;
+  - the parse run, from `*out.VisionGeneration` in `createEnrichmentRow` (verdict `fork_enrichment.go:33`, Create `:35`);
   - the backfill, from R2;
   - the requeue, from R4;
   - the release, from R5.
@@ -147,6 +149,9 @@ from 4 to 5. It adds a comment clause in the existing style and re-records the `
   - Rows written before the deploy carry no key. No bump exists before U7, which ships in the same deploy (D4), so
     such a row is at g0.
   - `DecodeEnrichmentVerdict` keeps its rules and gains a comment that says this.
+  - **Binding on U10** (sol F9): C3 holds only while no `task` row with an enrichment verdict is imported. The importer
+    writes `ingestion_task` only today (`labdata/importer.go:706-721`); if U10 ever imports `task` rows, it must write
+    the verdict's `vision_generation` explicitly.
 - **C4: the `forkTask` key `vision_generation` moves to U4 (binding on U4).**
   - PLAN's U3 row names it. But `forkTask` output is bound byte for byte by four cross-boundary goldens, all read by
     sidecar tests: `go_vision_index_request.json`, `go_toc_index_request.json`, `go_parse_request_image.json` and
@@ -160,8 +165,11 @@ from 4 to 5. It adds a comment clause in the existing style and re-records the `
     needs), and re-records the goldens once.
   - **U3 changes no golden.** U3 does change the request JSON in one place: the `vision_generation` key on
     `forkindex.Attempt`, which is Go-internal except for the tool config.
-- **G1: abstain export (§1)** is a name site that PLAN does not list. Its Go side is in U3, and its sidecar check is
+- **G1: abstain export (§1)** is a name site that PLAN does not list. Its Go side is in U3, and its sidecar re-check is
   binding on U4.
+- **PLAN amendment (sol F4):** C1 and C4 move work between the U3 and U4 rows of the operator-approved r3c. They change
+  no decision (D1-D7). The lead records them in PLAN §7 as a unit reassignment, with U4's obligations, so U3's exit
+  check reads PLAN §7, not only the U3 row.
 
 ## 3. Failure states
 
@@ -185,16 +193,17 @@ from 4 to 5. It adds a comment clause in the existing style and re-records the `
 | P7 | `Finish` requeue: verdict and column carry R4's vision value, with the settings value from the same read; non-requeue finishes leave the column alone | unit |
 | P8 | hold release: as P7, from R5 | unit |
 | P9 | G5: `ArmBuild` create and re-arm write the parameter; the exhausted write and `EndBuild` leave it | unit (dao) |
+| P9b | G5 handoff (sol F1): a service pin through `newVGFixture` with the dataset at N≠0 and a KB decoy: the build row's column equals N after the create **and** after a re-arm, so `snapshot` passes `in.VisionGeneration`, not 0 or the KB field | unit (service) |
 | P10 | G6 is 0 (an existing pin named, or a new one) | unit |
 | P11 | an R1 read error: no plan call, no ledger row | unit |
-| P12 | index at gN: `visionAttempt` names gN; the gateway refuses a gM name in `initVision`; KB decoy gM | unit |
-| P13 | enrich: verdict gN, live snapshot and KB struct at gM. `visionCollection`, `initVision`'s expected name and `visionReadName` are all gN; `PrepareEnrich` makes no `ProfileSnapshot` call (a counting fake) | unit |
-| P14 | vg: the read set is `{gN name, legacy}` from `in.VisionGeneration`; KB decoy gM | unit |
+| P12 | index at gN, N≠0 (sol F2): `visionAttempt` names gN, the gateway **accepts** the gN name and refuses both gM and g0 in `initVision` (so a hard-coded 0 and a field dropped in the `sidecar.go:512` copy both fail); KB decoy gM | unit |
+| P13 | enrich: verdict gN, live snapshot and KB struct at gM. `visionCollection`, `initVision`'s expected name and `visionReadName` are all gN, with N≠0: gN accepted, gM and g0 refused (sol F2); `PrepareEnrich` makes no `ProfileSnapshot` call (a counting fake) | unit |
+| P14 | vg at N≠0: the read set is `{gN name, legacy}` from `in.VisionGeneration`; gM and g0 are not in it; KB decoy gM | unit |
 | P15 | abstain export: `visionReadName` uses `kb.VisionGeneration` from `readKB` | unit |
 | P16 | a pre-U3 verdict blob (no key) decodes to 0 (C3) | unit |
-| P17 | `Output.VisionGeneration` is non-nil on every `Output` that `run` returns | unit |
+| P17 | a real `Run` at N≠0 with a KB decoy at gM returns `*Output.VisionGeneration == N` (sol F1), on every `Output` `run` returns | unit |
 | P18 | the rules digest at version 5 | existing pin |
-| P19 | `golabforkindex`: a config with `vision_generation` decodes; one without decodes to 0 | unit, if the tool has tests; otherwise recorded |
+| P19 | `forkindex.Attempt` JSON (sol F8): a `DisallowUnknownFields` decode of an object with `vision_generation` fills it; one without gives 0 | unit (forkindex) |
 
 ## 5. Done criteria
 
@@ -203,6 +212,10 @@ from 4 to 5. It adds a comment clause in the existing style and re-records the `
   168-`ok` baseline.
 - The MySQL integration run passes for P1, P2 and the three existing `enrichment_*_integration_test.go` that reach
   `generationsOf`.
+- **Fixtures (sol F3):** the INNER JOIN makes a profile without a `knowledgebase` row read as "no fork profile". The
+  requeue and release fixtures seed none today (`enrichment_test.go:320-338` `sweepDB`,
+  `enrichment_mysql_integration_test.go:23-46`, and every other fixture that reaches R1-R5). They gain the
+  `knowledgebase` row. One explicit pin keeps the absent-row case: R4 with a profile but no KB row returns the error.
 - The all-tags compile check (`-tags cgo,static,integration,manual,e2e,linux -run XXX_none`) shows no new failure.
   The only known failure is RC-497's candidate, `ingestion/task/pipeline_e2e_test.go:75,99`.
 - The build in `build-u2adm/bin-prc267` links with LLD 20, and every mode's help runs.

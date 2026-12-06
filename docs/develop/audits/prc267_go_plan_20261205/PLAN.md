@@ -554,3 +554,20 @@ observed deploy and the gN e2e (sol r2 R2-6).
   R1 is still blocked (prod RC-417 is not in prod main), and the operator kept §3's default route: U1 onward is
   written and unit-tested in `/home/jo/rf/ragflow_go-prc267` on a local, uncommitted trial vendor of the step-4
   files, then rebased onto U0 when R1's vendor commit lands. U0 does not take over R1's files.
+- **U3 design amendment (lead, 2026-12-06; `u3_design.md` r2, sol `u3_sol_r1_findings.md` APPROVE WITH CHANGES,
+  F1-F9 applied).** It reassigns work between units and changes no decision D1-D7. The U3 and U4 rows above are
+  read with it:
+  - **C1:** the plan request's `vision_generation` moves from U3 to U4, for the run and the backfill. So does the U3
+    pin "a gN backfill sends gN in its plan request". The plan `scope` is a closed set, so the key can only go with
+    U4's sidecar slot.
+  - **C4:** the `forkTask` key moves from U3 to U4, with the four goldens that bind `forkTask` output
+    (`go_vision_index_request.json`, `go_toc_index_request.json`, `go_parse_request_image.json`,
+    `go_parse_request_extras.json`) and the open-set check of every task-dict reader (parse, admit, index, enrich).
+    U4 decides whether the key goes on every `forkTask` output or only on the index and enrich dicts.
+  - **G1:** the abstain export (`forkeval/abstain`, dry-run enrichment gateway) is a name site this plan did not list.
+    Its Go side is in U3. U4 re-checks, against the committed step-4 vendor, that the sidecar export reads no
+    generation.
+  - **C3:** an enrichment verdict without the key decodes to g0. This binds U10: if U10 ever imports `task` rows,
+    it must write the verdict's generation.
+  - The other two clarifications are internal to U3: C2 adds a separate `ProfileSnapshot` read beside `Profile`, and
+    the no-`Knowledgebase.VisionGeneration`-read rule comes with decoy pins.
