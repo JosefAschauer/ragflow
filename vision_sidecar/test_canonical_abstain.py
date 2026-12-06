@@ -331,10 +331,14 @@ class Conn:
     def __init__(self, spec):
         self.rows = spec["chunks"]
         self.exists = spec.get("collection", True)
+        self.probe_fails = spec.get("probe_fails", False)
         self.calls = []
 
-    def index_exist(self, name, kb=None):
-        self.calls.append(["index_exist", name, kb])
+    def index_exist_strict(self, name, kb=None):
+        # Invariant 318: the export's loader probes with the raising existence read.
+        self.calls.append(["index_exist_strict", name, kb])
+        if self.probe_fails:
+            raise ConnectionError("probe failed")
         return self.exists and name == "ragflow_tenant"
 
     def search(self, fields, highlight, condition, match, order_by, offset, limit, index, kbs):
@@ -467,8 +471,10 @@ class LabExportTests(unittest.TestCase):
             export_spec("pdf", rows),
             # AX-24: the same configs on a non-PDF → ungrouped by config: no read, no candidate.
             export_spec("docx", rows, request={"name": "fixture.docx"}),
-            # AX-17: the text collection is absent → [] through index_exist, no search.
+            # AX-17: the text collection is absent → [] through index_exist_strict, no search.
             export_spec("no_collection", rows, collection=False),
+            # Invariant 318: the strict probe raises → the export fails, no search and no records.
+            export_spec("probe_failure", rows, probe_fails=True),
         ], ports=[])
 
     def test_records_are_the_forks_with_the_s11_fix(self):
@@ -510,7 +516,14 @@ class LabExportTests(unittest.TestCase):
         run = self.runs["no_collection"]
         self.assertNotIn("error", run, run.get("error"))
         self.assertEqual(run["result"]["records"], [])
-        self.assertEqual(run["calls"], [["index_exist", "ragflow_tenant", "kb"]])
+        self.assertEqual(run["calls"], [["index_exist_strict", "ragflow_tenant", "kb"]])
+
+    def test_a_failed_strict_probe_fails_the_export_with_no_records(self):
+        run = self.runs["probe_failure"]
+        self.assertNotIn("result", run)
+        self.assertEqual(run["error"][:2], ["ConnectionError", "probe failed"])
+        self.assertTrue(run["error"][2].startswith("runtime_failure:ConnectionError:"), run["error"])
+        self.assertEqual(run["calls"], [["index_exist_strict", "ragflow_tenant", "kb"]])
 
 
 PNG = None

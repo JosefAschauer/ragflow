@@ -33,7 +33,7 @@ def vendored_check():
 class CopyDriftTests(unittest.TestCase):
     """The copy lives outside the vendor tree, so the manifest's lab_change record (vendored files only) cannot hold
     it: this digest is its record (RouteCopyDriftTests pattern). Digest = sha256 of ast.get_source_segment of the
-    vendored check_embedding (dataset_api_service.py:1852-2074 at fork 22bb64331)."""
+    vendored check_embedding (dataset_api_service.py:2122-2344 at fork de13f98db)."""
 
     REVIEWED = "5dd85b99e831be4f2901d8f6f030f72d6fbc38e154fe88ef659a2b536ac46517"
 

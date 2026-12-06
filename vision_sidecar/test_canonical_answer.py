@@ -745,9 +745,10 @@ def run(name):
         request.update(temperature=0.7, top_p=0.5, top_p_enabled=False)
     if cell == "legacy":
         request["legacy"] = "true"
-    if cell in ("pass_all", "no_store", "llm_override"):
+    if cell in ("pass_all", "no_store", "llm_override", "client_tools", "client_session"):
         request.update({"pass_all": {"pass_all_history": "on"}, "no_store": {"store_history": "no"},
-                        "llm_override": {"llm_id": "other"}}[cell])
+                        "llm_override": {"llm_id": "other"}, "client_tools": {"tools": []},
+                        "client_session": {"toolcall_session": None}}[cell])
     turn = {"chat_id": "d", "session_id": "s", "message_id": "m1", "request": request, "dialog_columns": columns,
             "conversation": {"id": "s", "dialog_id": "d", "name": "n", "user_id": "u",
                              "message": history + [{"role": "user", "content": "q1", "id": "m1"}], "reference": reference}}
@@ -778,6 +779,7 @@ class RunTurnTests(unittest.TestCase):
 
     CELLS = ("stream", "follow_up", "non_stream", "generation", "legacy", "dialog_missing", "error_before_yield",
              "error_after_yield", "empty_llm", "empty_llm_missing", "pass_all", "no_store", "llm_override",
+             "client_tools", "client_session",
              "columns", "columns_non_stream", "columns_undecodable")
     results: dict = {}
 
@@ -851,7 +853,8 @@ class RunTurnTests(unittest.TestCase):
 
     def test_refused_shapes_never_run(self):
         for cell, code in (("pass_all", "pass_all_history"), ("no_store", "no_store_history"),
-                           ("llm_override", "chat_model_override")):
+                           ("llm_override", "chat_model_override"), ("client_tools", "client_tools"),
+                           ("client_session", "client_tools")):
             with self.subTest(cell=cell):
                 result = self.run_cell(cell)
                 self.assertEqual(result["boundary"], code)
@@ -2188,17 +2191,17 @@ class RouteCopyDriftTests(unittest.TestCase):
     ROUTE = "api/apps/restful_apis/chat_api.py"
     API_UTILS = "api/utils/api_utils.py"
     REVIEWED = {
-        # chat_api.py:1650-1872 (decorators :1648-1649); run_turn, with _format_answer and _iter_sse_payloads inside it.
+        # chat_api.py:1700-1926 (decorators :1698-1699); run_turn, with _format_answer and _iter_sse_payloads inside it.
         # inv-199a: the producer's liveness_reporter and the relay's per-dialog idle bound are the lab lines around
         # run_turn's stream branch (Frames.reporting writes `bound` and installs the reporter); Go's forkRelay is the
         # relay (silence check on its keepalive clock).
-        (ROUTE, "session_completion"): "ba63150bcdf2c1061ce2706e102a4083a69b7356e48518aa38e93bb86ead66d1",
-        # chat_api.py:110-137 and :140-144 -> canonical_answer's copies (inv-199a)
-        (ROUTE, "_default_sse_idle_timeout"): "19d0762940d28e535f202663d1693c6fff5bfaf952d488979d7760b605ad786b",
+        (ROUTE, "session_completion"): "fc38f32dc5d1bf0b4730d903948c934cb754ab28a918f2d25fc4a83d036d7106",
+        # chat_api.py:111-141 and :144-148 -> canonical_answer's copies (inv-199a)
+        (ROUTE, "_default_sse_idle_timeout"): "ddf6f16d53a33f0bbec8b54aa36b21b86b28d0461d269f342d1af4931938a943",
         (ROUTE, "_sse_idle_timeout_for"): "4076885990e2180ac75795f2399c30cec49dea4260bb81d121bec1f84c8959f7",
-        # chat_api.py:468-476
+        # chat_api.py:476-484
         (ROUTE, "_get_bool_request_flag"): "858be4b0e3133b2700aa4fd844ab08e1711a98268762e242ea3c04a348a65db5",
-        # chat_api.py:67-96
+        # chat_api.py:68-97
         (ROUTE, "_sanitize_json_floats"): "80b5c43a7f0a6088e057440f1a4cca8147b3604e53f5a9f80baa87a615966885",
         # api_utils.py:138-155 -> canonical_answer.error_body (inv-177: structured 401 only)
         (API_UTILS, "server_error_response"): "e7d5d15f0a7a3589d77fd7c5c7a5d6331eb41efc0458acb7a50f3d20f76de4d2",

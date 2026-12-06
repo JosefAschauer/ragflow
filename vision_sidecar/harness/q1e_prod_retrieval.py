@@ -584,7 +584,7 @@ VENDORED_ASSERTIONS = (
     ("usage", "api/db/services/llm_service.py", 266, '            TenantLLMService.increase_usage_by_id(self.model_config["id"], used_tokens)'),
     ("usage", "api/db/services/llm_service.py", 349, '        if self.model_config.get("id") and not TenantLLMService.increase_usage_by_id(self.model_config["id"], used_tokens):'),
     ("usage", "api/db/services/llm_service.py", 368, '        if self.model_config.get("id") and not TenantLLMService.increase_usage_by_id(self.model_config["id"], used_tokens):'),
-    ("usage", "api/db/services/llm_service.py", 416, '        if self.model_config.get("id") and not TenantLLMService.increase_usage_by_id(self.model_config["id"], used_tokens):'),
+    ("usage", "api/db/services/llm_service.py", 421, '        if self.model_config.get("id") and not TenantLLMService.increase_usage_by_id(self.model_config["id"], used_tokens):'),
     ("Langfuse", "api/db/services/langfuse_service.py", None, "    def filter_by_tenant(cls, tenant_id):"),
     ("Langfuse", "api/db/services/tenant_llm_service.py", None, "        langfuse_keys = TenantLangfuseService.filter_by_tenant(tenant_id=tenant_id)"),
     ("models", "api/db/services/tenant_llm_service.py", None, "        self.mdl = TenantLLMService.model_instance(model_config, lang=lang, **kwargs)"),

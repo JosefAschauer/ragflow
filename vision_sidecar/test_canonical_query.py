@@ -1266,12 +1266,15 @@ class QueryWorkerTests(unittest.TestCase):
                 self.assertEqual(len(hits), 1, "a refusal is never retried")
                 self.assert_golden("T1 text, one dataset", self.ask([fg.KB1]))
 
-    def test_backend_failure_at_a_swallow_site_stays_fork_behaviour(self):
-        # Not a refusal: a persistent 500 on the text collection's exists is swallowed as in the fork
-        # (inventory T1: code 0, no chunks).
+    def test_backend_failure_at_the_text_exists_raises_as_in_the_fork(self):
+        # Not a refusal: RC-464 (invariant 315) makes search's existence check strict, so a persistent 500 on the
+        # text collection's exists is the fork's exception, not "no chunks" (qdrant_conn.py:1624-1626).
         answer = self.ask([fg.KB1], injections=[{"kind": "exists", "collection_kind": "text", "status": 500, "times": 99}])
-        self.assertTrue(answer["ok"], answer)
-        self.assertEqual((answer["ranks"]["total"], answer["ranks"]["chunks"]), (0, []))
+        self.assertFalse(answer["ok"], answer)
+        self.assertEqual(answer["error"]["type"], "qdrant_client.http.exceptions.UnexpectedResponse", answer)
+        self.assertIn("500", answer["error"]["str"])
+
+    def test_backend_failure_at_a_swallow_site_stays_fork_behaviour(self):
         # Q1-vg: a persistent 500 on the relation scroll (S24) is swallowed into "genuine vision hits only"
         # (search.py:708-710): the answer is VG0's world minus nothing but the neighbours.
         answer = self.ask([fg.KBV], vision=True, cfg=self.VG,

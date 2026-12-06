@@ -185,7 +185,9 @@ the verdict (`test_fork_embedding_check.py`), with `emb_mdl = LLMBundle(kb.tenan
 - Refusal marker: HTTP 403 with header `X-Lab-Refusal: <code>`. The worker's httpx transport turns it into
   `GatewayRefused(BaseException)`, which the fork's `except Exception` swallow sites cannot catch; it is not
   retried. Any other status is an ordinary error and keeps the fork's retry and swallow behaviour (for example a
-  500 on a text collection's `exists` answers code 0 with no chunks, as the fork does). Go also keeps its own
+  500 on the visual-graph relation scroll leaves only the genuine vision hits). A 500 on a text collection's
+  `exists` is not swallowed: the fork's `search` probes strictly (RC-464, invariant 315), so the answer is the
+  fork's exception. Go also keeps its own
   per-token refusal ledger.
 
 ## Settings contract (no `init_settings()`)

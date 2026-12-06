@@ -388,7 +388,7 @@ class AnswerWorker:
                 kind, values, retire = "boundary", _boundary_values(error), False
             except Exception as error:
                 # run_turn's lines before its `try` (pop_generation_config, ...): the route's outer try answers them
-                # with server_error_response (chat_api.py:1871-1872); nothing ran yet.
+                # with server_error_response (chat_api.py:1925-1926); nothing ran yet.
                 body, status = error_body(error)
                 kind, values, retire = "error", {"phase": "setup", "data": body, "http_status": status,
                                                  "persist": None}, False
@@ -460,7 +460,7 @@ class bound:
 
 # ---------------------------------------------------------------- the route copy (§3.3)
 def _get_bool_request_flag(req, *names, default=False):
-    """Reviewed copy of chat_api.py:468-476 (the route module cannot be imported: api.apps)."""
+    """Reviewed copy of chat_api.py:476-484 (the route module cannot be imported: api.apps)."""
     for name in names:
         if name not in req:
             continue
@@ -472,7 +472,7 @@ def _get_bool_request_flag(req, *names, default=False):
 
 
 def _sanitize_json_floats(obj):
-    """Reviewed copy of chat_api.py:67-96: NaN/Infinity become None."""
+    """Reviewed copy of chat_api.py:68-97: NaN/Infinity become None."""
     try:
         if math.isnan(obj) or math.isinf(obj):
             return None
@@ -494,7 +494,7 @@ def _sse_keepalive_interval():
 
 
 def _default_sse_idle_timeout(llm_setting=None):
-    """Reviewed copy of chat_api.py:110-137: the longest a live stream producer may stay silent, one unit of
+    """Reviewed copy of chat_api.py:111-141: the longest a live stream producer may stay silent, one unit of
     silent work (a provider attempt or a grounding request) plus one keepalive interval; 0 when the dialog's
     grounding timeout is unbounded."""
     from rag.utils.vision_rag import vision_grounding_request_timeout_seconds
@@ -510,7 +510,7 @@ def _default_sse_idle_timeout(llm_setting=None):
 
 
 def _sse_idle_timeout_for(llm_setting):
-    """Reviewed copy of chat_api.py:140-144: the operator override wins."""
+    """Reviewed copy of chat_api.py:144-148: the operator override wins."""
     if os.environ.get("SSE_IDLE_TIMEOUT_SECONDS"):
         return float(os.environ["SSE_IDLE_TIMEOUT_SECONDS"])
     return _default_sse_idle_timeout(llm_setting)
@@ -558,7 +558,7 @@ def persist_of(conv):
 
 
 async def run_turn(modules, turn, emit, reporting=None):
-    """One turn: the lines of session_completion (chat_api.py:1648-1872) §3.3 lists, in the fork's order; its digest
+    """One turn: the lines of session_completion (chat_api.py:1698-1926) §3.3 lists, in the fork's order; its digest
     is pinned (test_canonical_answer.RouteCopyDriftTests).
 
     `turn` = {"chat_id", "session_id", "message_id", "conversation", "request", "dialog_columns"};
@@ -576,6 +576,10 @@ async def run_turn(modules, turn, emit, reporting=None):
     req = deepcopy(turn["request"])
     if not isinstance(req, dict):
         raise BoundaryError("request")
+    # RC-258 (invariant 260): the route refuses a client's tools first; Go refuses the same keys (chat_fork.go).
+    from api.utils.chat_request_refusals import refused_client_chat_keys
+    if refused_client_chat_keys(req):
+        raise BoundaryError("client_tools")
     pass_all = _get_bool_request_flag(req, "pass_all_history_messages", "pass_all_history", default=False)
     store = _get_bool_request_flag(req, "store_history_messages", "store_history", default=True)
     # Go refuses both shapes before any write (§6); the worker never serves them.

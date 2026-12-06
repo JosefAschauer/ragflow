@@ -138,8 +138,8 @@ encode, write), so a report from a worker thread and an event from the loop neve
 - `persist` is the shadow state the fork's stream `finally` would save: `conversation.message[-1]` and
   `conversation.reference[-1]`, null without an assistant message.
 - `boundary`: request validation, an adapter or boundary denial (`SideEffectDenied`: `model_endpoint`,
-  `kb_scope`, …), `run_turn`'s own refusals before its first await (`pass_all_history`, `no_store_history`,
-  `chat_model_override`, `conversation`, `request`), an event or a terminal frame that does not encode. `detail` is
+  `kb_scope`, …), `run_turn`'s own refusals before its first await (`client_tools`, `pass_all_history`,
+  `no_store_history`, `chat_model_override`, `conversation`, `request`), an event or a terminal frame that does not encode. `detail` is
   present only for `schema_divergent` and names the masked column (`<table>.<column>`, `[a-z_]+\.[a-z_]+`).
 - A terminal frame that does not encode (for example `persist` over 64 MiB) is replaced by `boundary` with the
   encode code, keeping its `retire` value. Never `fatal`.
