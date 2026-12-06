@@ -1,5 +1,21 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-B (`update --all` at fork `de13f98db`) landed on `u0/revendor` (sol r1 REVISE → r2 APPROVE WITH CHANGES, applied)
+
+- Commits `57ca88bd9` (recipe, merges, records), `ab9f14455` (r1 fixes), `9e30ccf8e` (r2 fixes), `e7dde84b8`
+  (the vendor run). Record: `u0_revendor_20261206/u0_recipe.py` and `u0b/` in that branch. Not merged; U0 never
+  reaches this branch before U12 (PLAN D4).
+- The merges match DESIGN §2.2. Three files retire to the fork blob. Five are re-ported with new records:
+  `dataset_api_service.py` (RC-119), `task_handler.py`, `task_executor.py`, `test_task_executor.py` (RC-49; the test
+  also RC-267) and `cv_model.py` (RC-154). `test_rc410_chunk_order.py` is retired unmoved, and the two §2.4 keys
+  are accepted.
+- Checks:
+  - `verify`: true, 1452 files, `source_head` `de13f98db`. The real result equals the staged scratch-copy run.
+  - forktest `test_task_executor.py` on the staged copy: 94 passed.
+  - `test_vendor.py`: pin 21a (closure residue) passes. The source_head, per-file-commit and lab-change pins
+    fail until U0-P re-pins them.
+- Next: U0-P / U0-X (handover `audits/handover_20261206k_lab_next.md`).
+
 ## 2026-12-06: U0-T (`vendor_tool.py` decisions) implemented and reviewed (sol r1 APPROVE WITH CHANGES, applied)
 
 - Branch `u0/revendor`, commits `864b2bba7` and `24b8ab5ad`; record `u0_revendor_20261206/U0T.md` in that branch.
