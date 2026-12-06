@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-G (RC-369 D-A Go mirror) landed on `u0/revendor` (design and code sol r1 APPROVE WITH CHANGES, applied)
+
+- Commits on `u0/revendor`: `ddfc12973` (code, pins, rebase prompt L100 amended + L106), `12169f1a9` (code-review
+  record). Record `u0_revendor_20261206/u0g_design.md`. Not merged (PLAN D4).
+- `NextThinkDelta` treats every chunk as a delta. The cumulative-prefix check and `lastModelFull` are gone, as is
+  the reasoning-tag bookkeeping that existed only for that check.
+- Pins C1 (`The`,`There` → `TheThere`) and C2 (`1`,`1` → `11`) cover 12 cells: the unit, the chat sequence on both
+  plain paths, and the Ask/AsyncChat/AsyncChatSolo finals. All 12 fail under the restored-prefix mutant. The
+  `internal/service` unit run is green.
+- Register queue additions: RC-369's lab status (Go mirror landed on `u0/revendor`, live only after U12). Also
+  design F3, pre-existing: Go comments credit the deferred `</think>` and the partial-tag carry to the fork, which
+  has neither (`think_tag.go:62-65,305-313`, `chat_pipeline.go:5092-5093`).
+- Next: handover `audits/handover_20261206m_lab_next.md`.
+
 ## 2026-12-06: U0-P (class-(b) re-pins) landed on `u0/revendor` (sol r1 APPROVE WITH CHANGES, applied); U0-G producer list reviewed
 
 - Commits on `u0/revendor`: `a5dd3cb07` (re-pins), `4b5196361` (sol r1 fixes), `8946b2f4c` (U0-G producer list r2).
