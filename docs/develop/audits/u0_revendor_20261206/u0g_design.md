@@ -50,9 +50,12 @@ the Google reasoning duplicate (register item).
     queue, not this unit.
 - `bash docker/go-lab-test.sh ./internal/service/` (build-u2adm, under the unit lock): `ok ragflow/internal/service`.
 - Mutant M1 = `think_tag.go` at `915b30d2b` (the prefix check and the reasoning-tag appends restored), overlaid
-  read-only. 14 new cells, each run on M1 and on the change:
+  read-only. 12 new cells, each run on M1 and on the change:
   - unit C1, C2;
   - chat sequence C1, C2 on AsyncChat and on AsyncChatSolo;
   - finals C1, C2 for Ask, AsyncChat and AsyncChatSolo.
 
-  All 14 PASS on the change and FAIL on M1. P8 PASSes on both, as predicted.
+  All 12 PASS on the change and FAIL on M1. The existing P8 cell (AsyncChat and AsyncChatSolo) PASSes on both, as
+  predicted.
+- sol code r1 (`review_sol_u0g_code_r1.md`): APPROVE WITH CHANGES; F1 (cell count 14 → 12) applied. N1: RC-369's
+  lab status moves in the register edit (lab is the only writer), not on this branch.
