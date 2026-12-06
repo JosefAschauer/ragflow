@@ -1,4 +1,4 @@
-# U0 (the R2 `--all` re-vendor) at fork `de13f98db`: delta record and unit design (r1, unreviewed)
+# U0 (the R2 `--all` re-vendor) at fork `de13f98db`: delta record and unit design (r2: sol r1 REVISE, all 12 findings applied; r2 unreviewed)
 
 Inputs: `../revendor_enum_20261205/ENUMERATION.md` §R2 (reviewed at `55f918263`, sol r2 at its cap), P-RC267
 `../prc267_go_plan_20261205/PLAN.md` §3 U0 (operator-approved r3c), `u4_design.md` §1.2-§1.4 (the trial on the
@@ -74,7 +74,7 @@ Each unit is one job; each failure state stops the units after it.
 | U0-T | `vendor_tool.py` change (§2.1) with pins and mutants; own sol review | tool → `--all` that can land | a pin it cannot hold: U0 stops; no hand-made manifest | review of this document |
 | U0-B | The `--all` update at `de13f98db` with the §2.2 re-ports and §2.3 retire, recorded in one tool run | prod blob → vendored bytes, manifest (`source_head` = `de13f98db`) | the tool refuses: stop, record the refusal, decide by this document's review | U0-T, U0-R |
 | U0-P | Class-(b) re-pins (§3) | stale digests and copies → re-pinned | a re-pin that hides a behaviour change: stop, register it | U0-B |
-| U0-G | RC-369 Go mirror (§4) | Go `NextThinkDelta` → D-A | pin fails after the change | U0-B |
+| U0-G | RC-369 Go mirror (§4) | Go `NextThinkDelta` → D-A | pin fails after the change | its own design review; designed in parallel (it reads no vendored output, sol r1 #12), lands on `u0/revendor` |
 | U0-X | Gate (§5) and the record | before/after failure ids | a new failure id not classed: stop | all |
 
 ## 2. Vendor changes
@@ -82,29 +82,42 @@ Each unit is one job; each failure state stops the units after it.
 ### 2.1 U0-T: `vendor_tool.py`, three narrow additions
 
 1. **`--re-port PATH=FILE` (update).** The entry moves to the commit like a retire. `lab_change.fork_sha256` becomes
-   the fork blob at the commit, and the landed bytes are FILE's. The reason, register and plan come from the existing
-   lab record, or from a spec when the file had none. **Closure runs over the landed bytes**, so refusal 1 disappears
-   because it is not there, not because it is accepted. This replaces R1's two-step for U0 and later passes; a path
-   cannot be both `--retire-lab-change` and `--re-port`.
-2. **Retire of an unmoved lab change** (`--retire-lab-change` when the fork blob equals `fork_sha256`). Allowed only
-   when named explicitly, and reported under `retired`. The `"nothing to retire"` refusal stays for a path that
-   carries no lab change.
-3. **`--accept-closure KEY` (repeatable), exact.** KEY is the violation key the refusal prints (`key_text`). The tool
-   still computes the violation, and an accepted one lands in the residue, so `test_vendor.py`
-   `CLOSURE_RESIDUE` (pin 21a, `:544-566`) records it as a reviewed edit. Any other refusal still refuses. An accepted
-   key that does not occur is itself a refusal, so a stale acceptance cannot linger.
+   the fork blob at the commit, and the landed bytes are FILE's. **Closure runs over the landed bytes**, so refusal 1
+   disappears because it is not there, not because it is accepted. This replaces R1's two-step for U0 and later passes.
+   - **Metadata is required, never carried** (sol r1 #4): every `--re-port` takes a reviewed `{reason, register, plan}`
+     record (a spec file; the same shape `record_lab_changes` checks). After the fork-side merge
+     `dataset_api_service.py` keeps only its RC-119 change, so a carried RC-239/RC-247 record would be false; likewise
+     `task_executor.py`'s RC-410 hunks become fork bytes. U0-B's spec is reviewed with §2.2's merge output.
+   - Refused: a path that is both `--retire-lab-change` and `--re-port`; a path the update does not take (the analogue
+     of `:971-972` and `main`'s `:1123-1124`); a path that is not vendored; FILE equal to the fork blob (that is a
+     retire); a missing or empty record.
+   - The re-ported path is reported in its own bucket and counted in `changed`, so `tests_required` covers it.
+2. **`--retire-unmoved-lab-change PATH`, a separate opt-in flag** (sol r1 #3). Every retire is already named, so
+   relaxing `--retire-lab-change` would delete the `"nothing to retire"` refusal (`:988-991`) for every caller and
+   invert pin 6b (`test_vendor.py:905-908`). The new flag accepts only a lab change whose fork blob still equals
+   `fork_sha256`, and it refuses anything else. `--retire-lab-change` and pin 6b are unchanged.
+3. **`--accept-closure KEY=COUNT` (repeatable), exact** (sol r1 #1, #2). Today a refusal prints `closure_message`
+   prose (`:910-927`, raised at `:1042-1044`), never the key. So:
+   - each refusal also prints its `key_text` and excess count;
+   - an acceptance waives exactly that key at exactly that count, and the violation lands in the residue, so
+     `test_vendor.py` `CLOSURE_RESIDUE` (pin 21a, `:544-566`) records it as a reviewed edit;
+   - a different count, or an accepted key that does not occur, refuses;
+   - **`module` keys are never acceptable.** `:1030-1036` demands them on every update when the fork supplies the
+     module (review r1 F6), and an acceptance would undo that.
    - Rejected alternative: change the checker's semantics (skip `hasattr`-guarded attributes and calls inside
      `pytest.raises(TypeError)`). It would reach every future update and every vendored file, and it is a broader
      guard change than two reviewed keys.
-- **Writers reached:** `plan_update` and `update` (CLI and `dryrun.py`/`recipe.py` callers, which pass no new
-  arguments and keep today's behaviour). `record_lab_changes` is unchanged.
+- **Writers reached** (sol r1 impact): `plan_update` (only caller: `update`; literal callers: the two dry runs);
+  `update` (`main`, the `test_vendor.py` helpers `:751-754`, prc267 `u4_trial_vendor/recipe.py:76`). They pass no
+  new argument and keep today's behaviour. `record_lab_changes` is unchanged.
 - **Pins** (`test_vendor.py`, miniature trees): one per cell, each mutation-checked.
   - re-port: closure over landed bytes (a refusal the fork blob would cause does not fire); `fork_sha256` and commit
-    move; metadata kept; re-port and retire on one path refused; re-port of a path that is not a lab change and
-    carries no spec refused.
-  - unmoved retire: allowed when named; still refused for a plain entry.
-  - accept: an accepted key lands and is in `residue`; an unaccepted refusal still refuses; an accepted key that does
-    not occur refuses.
+    move; the record is the supplied one; each refusal of item 1; the path is in `changed` and `tests_required`.
+  - unmoved retire: allowed for an unmoved lab change; refused for a moved one and for a plain entry; pin 6b still
+    holds for `--retire-lab-change`.
+  - accept: an accepted key at its count lands and is in `residue`; a different count refuses; an unaccepted refusal
+    still refuses; an accepted key that does not occur refuses; a `module` key refuses; the refusal text carries
+    `key_text` and the count.
 
 ### 2.2 U0-B: the eight decisions
 
@@ -119,6 +132,9 @@ lab bytes, theirs = the fork blob at `de13f98db`):
 | `task_handler.py` | re-port | **changed since the trial:** `e59340677` (inv 318) |
 | `cv_model.py`, `task_executor.py`, `test_task_executor.py` | re-port | `task_executor.py` keeps `merge_vision_indexes_parser_config` and R1's RC-410 hunks become fork hunks |
 
+- Re-checked by the reviewer (sol r1, `git merge-file` with the `fork_sha256` blob as base): `dataset_api_service.py`
+  still has 5 conflicts and keeps only the RC-119 change; `task_handler.py` and `task_executor.py` merge cleanly;
+  `vision_rag.py` and `dialog_service.py` resolve to exactly the fork blob.
 - A merge whose result now differs from the trial's expectation (a new conflict, or a retire that no longer equals
   the fork blob) is recorded here and re-reviewed before U0-B applies.
 - The re-ported bytes are written by the script; nothing is edited by hand.
@@ -128,14 +144,16 @@ lab bytes, theirs = the fork blob at `de13f98db`):
 R1 recorded three new lab changes. Each is re-decided once their held neighbours move:
 
 - `test_rc410_chunk_order.py`: patches `KnowledgebaseService.get_by_id` only because `knowledgebase_service.py`
-  and `vision_rag.py` were held (R1 §2). After U0 they are at `de13f98db`, and `vision_rag.py`'s resync reads
-  `get_vision_state` / `get_vision_generation`. **Retire** (§2.1 item 2).
+  and `document_service.py` were held (R1 §2). After U0 they are at `de13f98db`, and the fork's
+  `document_service.py` calls `get_vision_state` / `get_vision_generation` (fork `:281`, `:309`, `:363`; sol r1 #9;
+  fork `vision_rag.py` does not). **Retire** (§2.1 item 2, `--retire-unmoved-lab-change`).
 - `test_rc344_geometric_word_space.py`, `test_text_layer_space_rc129c1.py`: they adapt to the lab's `pdf_parser.py`
   (`_chars_text`, RC-128), which U0 does not move. **Keep.**
 
 ### 2.4 Accepted closure keys
 
-Exactly refusals 2 and 3 (§0), printed keys in `dryrun_all_de13.json`. Both go into `CLOSURE_RESIDUE` with the
+Exactly refusals 2 and 3 (§0), each at count 1 (the reviewer's reconstruction introduces exactly these two keys,
+once each). The keys are read from U0-T's refusal output, not from `dryrun_all_de13.json`, which holds prose. Both go into `CLOSURE_RESIDUE` with the
 reason "checker false positive, `ENUMERATION.md` §3 R2 / sol r2 F6".
 
 ## 3. U0-P: class-(b) re-pins (`u4_design.md` §1.4)
@@ -145,10 +163,11 @@ Owned by U0. Each re-pin names the vendored change that moved it.
 | Module | What moves | Rule |
 |---|---|---|
 | `test_vendor` | per-file commits, lab changes, closure residue, `source_head` | recorded from the U0-B output, never by hand |
-| `test_canonical_plan` `test_enrichment_golden_sources_are_the_vendored_files` | `vision_rag.py` digest in `plan_enrichment_golden.json` | regenerate with its generator |
+| `test_canonical_plan` `test_enrichment_golden_sources_are_the_vendored_files` | `vision_rag.py` digest in `plan_enrichment_golden.json` | the golden has no generator (sol r1 #8). First check that `plan()` output on its cases still equals the golden (`test_canonical_plan.py:230-232` compares only sources); only then refresh the digest |
 | `test_fork_embedding_check` | `dataset_api_service.py` digest | regenerate |
 | `test_canonical_answer` `RouteCopyDriftTests` | the reviewed route copy (`session_completion` vs `_sanitize_json_floats`) | re-copy, and diff the copied functions in the record |
 | `test_q1e_prod` | `llm_service.py:416` text | re-point to the moved text; a semantic change is registered, not re-pinned |
+| `test_canonical_abstain` | the test double `Conn` has only `index_exist` (`test_canonical_abstain.py:330-336`); the export's loader now calls `index_exist_strict` (inv 318), so it raises `AttributeError` | give the double `index_exist_strict` with the same recorded calls; the same fix is binding on `prc267/go`'s `test_canonical_enrich` double (`:1285`) at the rebase (sol r1 #6) |
 | `test_canonical_query` RC-464 swallow-site cell | strict probe (inv 315) | re-baseline as ruled after U4 (`b254a7e9f`) |
 
 - Not U0's: `test_canonical_validate`'s route drift and `test_fork_settings_golden` (U7/U8), the
@@ -162,21 +181,40 @@ The register's RC-369 entry (`production_bug_register.md:6311-6353`): the lab tr
 (`internal/service/think_tag.go`) treats every chunk as a delta; the cumulative-prefix check and its
 `last_model_full` state go. Pins: the `The`/`There` and `1`/`1` cells (prod C1, C2), each mutation-checked. The
 RC-384 cv `Base` tail rides with `cv_model.py` (vendored). U0-G is a Go unit with its own design paragraph and
-sol review before code. CodeGraph impact on `NextThinkDelta` first.
+sol review before code. CodeGraph impact on `NextThinkDelta` first. Its design lists every producer that feeds
+`StreamThinkTagDelta` (`think_tag.go:390`), because the register records the prefix check as load-bearing for a
+cumulative error tail (C5); the mirror is safe only if no Go producer yields cumulative text (sol r1 #12).
 
 ## 5. U0-X: gate
 
-- **Before/after failure-id diff,** not a green suite. "Before" = `spike/go-qdrant-rc1` `411318905` (the deployed
-  vendor); "after" = `u0/revendor`. Sidecar: the 47 `vision_sidecar/test_*.py` modules, one process each, in the lab
-  image with `-v <worktree>/vision_sidecar:/sidecar:ro` (README "Lab-runtime test suite"). Go: package unit tests
-  through `docker/go-lab-test.sh`. Also `vendor_tool.py verify` and `provenance`, `pyright --project
-  vision_sidecar/pyrightconfig.lab.json`, the `tests_required` set of the update.
-- Every new failure id is classed: (a) a U4 slot (passes after the `prc267/go` rebase), (b) a U0 re-pin (must pass on
-  `u0/revendor`), (c) U7/U8 (listed), or (d) unexplained (stop).
+- **Before/after diff of collected and executed ids,** not a green suite (sol r1 #7). "Before" =
+  `spike/go-qdrant-rc1` `411318905` (the deployed vendor); "after" = `u0/revendor`.
+  - Sidecar: the module list is **discovered** on both sides (`vision_sidecar/test_*.py`: 48 at `411318905`; r1 said
+    47), one process each, in the lab image with `-v <worktree>/vision_sidecar:/sidecar:ro` (README "Lab-runtime test
+    suite"). Each module records collected, executed, failed and errored counts, so an id that vanishes or a setup
+    error is visible, not only a new failure.
+  - Go: package unit tests through `docker/go-lab-test.sh`. Also `vendor_tool.py verify` and `provenance`, `pyright
+    --project vision_sidecar/pyrightconfig.lab.json`, and the update's `tests_required` set, with its known
+    missing-fixture failures listed by id.
+- Every new or vanished id is classed:
+  - (a) a U4 slot: listed by id, cleared by the `prc267/go` rebase;
+  - (b) a U0 re-pin (§3): must pass on `u0/revendor`;
+  - (c) U7/U8: listed by id and binding on those units, because the U1-U4 rebase does not clear them;
+  - (d) unexplained: stop.
 - **Exit check (PLAN §3 U0):** U0-S's verdicts. A CHANGED row returns PLAN to review before U1.
 - **Fired register triggers** (`ENUMERATION.md` §5 "R2"): each one is re-read at `de13f98db` and answered in the
   record (re-run, re-check, or "does not fire, because …"). RC-433's re-point and the RC-417 backfill pin
   (`test_backfill_turned_at_parse_inv316.py`, in `tests_required`) are among them.
+- **Triggers that fire from the 10 new commits** (not in `ENUMERATION.md` §5, written at `55f918263`; sol r1 #5):
+  - **RC-489** (A, provisional; register `:178-180`, entry `:8504`): this C3-F5 U4 re-vendor is its fix route. The
+    record shows the strict raise before the stamp (`ClassifyEnrichment` Backend → WaitUnavailable,
+    `enrich_failure.go:364-369`) and moves the entry's lab status.
+  - **RC-488 G** (C; `:8468-8472`): trigger "prod's fix taken at the re-vendor". Re-decide G with the vendored GC.
+  - **RC-498** (C; entry `:8673`): a recorded decision.
+  - RC-493 does **not** fire: its trigger is a change to the Go fork reset; prod's inv 317 is only its reference
+    shape (the reviewer corrected Codex here).
+- Twin audits cited for the 10 commits: `twin_c3f5_class.md`, `wiki_twin.md`, `u6_store_twin.md`,
+  `twin_c3_family.md`.
 
 ### 5.1 U0-S result (read-only half, `slot_recheck.md`, 2026-12-06)
 
@@ -213,7 +251,12 @@ sol review before code. CodeGraph impact on `NextThinkDelta` first.
   `build_vision_points` (`task_executor.py:1354`) → `_build_vision_units` → render child → `_page_geometry` →
   `sideways_line_structure`. The lead checked that hop at `de13f98db`. The RC-417 register line gets "reach traced"
   in U0-X's register edit, as `ENUMERATION.md` §8 asked.
-- The open items in the "Not traced" list stay recorded gaps. None of them is a C3/C3-F5 write to a Go-owned table.
+- **Row 1 wording** (sol r1 #10): `ClassifyEnrichment` returns done on a stamp match before it reads Backend
+  (`enrich_failure.go:313` vs `:364`). The verdict holds because the strict raise comes before the stamp.
+- **Abstain export** ("Not traced" item 4, closed by sol r1 #6): `canonical_abstain.py:321-324` reaches the strict
+  probe; Go aborts the export on any sidecar failure before `WriteArtifactRecords` (`command.go:188-207`). No Go
+  change; the test double needs the §3 re-pin.
+- The other open items in the "Not traced" list stay recorded gaps. None of them is a C3/C3-F5 write to a Go-owned table.
 
 ## 6. Not taken
 
@@ -221,7 +264,16 @@ sol review before code. CodeGraph impact on `NextThinkDelta` first.
 - RC-472: not in prod HEAD.
 - Running U0 in `ragflow_go-prc267`.
 
-## 7. Review
+## 7. Review record
+
+- **sol r1** (gpt-6.2-sol retry run, exit 0; the first run died on ECONNREFUSED): **REVISE**, 12 findings, all on
+  the document; the route holds (`review_sol_design_r1.md`). The lead re-checked #3 (pin 6b at
+  `test_vendor.py:905-908`), #5 (RC-489 fix route, RC-488 G trigger), #6 (`Conn` lacks `index_exist_strict`), #7
+  (48 modules at `411318905`) and #8 (no generator for the enrichment golden) in code. All 12 are applied in r2.
+- Answers: Q1 the tool change is needed and narrow after #1-4/#11; Q2 the decisions hold; Q3 the reach trace
+  suffices with #5, #6, #10; Q4 RC-369 belongs in U0; Q5 the gate was insufficient (#7).
+
+## 8. Review questions (r1)
 
 Sol (TIER regular for this record; U0-T's tool diff is a guard change: sol, with the writer list of §2.1).
 Questions:
