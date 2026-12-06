@@ -2,7 +2,10 @@
 
 "Before" = the main checkout `/home/jo/rf/ragflow_go` at `cf699841a`, whose `vision_sidecar/` and `internal/` equal
 `411318905` (`git diff --stat 411318905 HEAD -- vision_sidecar internal` is empty; only `AGENTS.md` is modified, outside
-both). "After" = `u0/revendor` at `12169f1a9`. Scripts and raw outputs: `u0x/` beside this file.
+both). "After" = `u0/revendor` at `12169f1a9`. The run scripts, file lists, parsers and per-id outcomes
+(`suite_*.json`, `ft_*.json`; the latter cover the batches) are kept in `u0x/` beside this file. The raw logs stayed
+in the session scratchpad and are not kept. `CANONICAL.md`'s anchor sweep (`u0x_anchor_sweep.md`) changes line
+numbers only, and no test or code reads that file, so the after tree's test bytes are `12169f1a9`'s.
 
 ## 0. Expected before the run (written before any result was read)
 
