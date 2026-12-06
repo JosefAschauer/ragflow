@@ -299,18 +299,39 @@ rtk proxy python3 -B vision_sidecar/vendor_tool.py audit --source /path/to/fork 
 rtk proxy python3 -B vision_sidecar/vendor_tool.py update --source /path/to/fork --commit C --path p [--path q ...] [--retire-lab-change p]
 # whole tree to C: the only way source_head moves
 rtk proxy python3 -B vision_sidecar/vendor_tool.py update --source /path/to/fork --commit C --all
+# decisions (repeatable, each with --path or --all; one decision per path)
+#   --re-port p=FILE --re-port-records records.json   # records.json: {"p": {"reason": ..., "register": [...], "plan": ...}}
+#   --retire-unmoved-lab-change p
+#   --accept-closure 'KEY=COUNT'
 ```
 
 `update` refuses a commit that does not descend from the base, a file that would
-move backward or sideways, and a lab change the fork moved at `C` unless
-`--retire-lab-change` names it (a lab change the fork left alone keeps its lab bytes
-and moves its `commit`; naming it for retirement is refused). Before writing it
-checks the **static-import closure** of the tree at mixed commits (modules, imported
-names in both directions, attribute chains, literal `load_prompt` names and call
-shapes by Python's binding rules) and refuses every violation the update
-introduces; the violations the vendored tree already has are the residue, pinned as
-`CLOSURE_RESIDUE` in `test_vendor.py` and reported, not refused. Every refusal
-leaves vendor and manifest byte-identical.
+move backward or sideways, and a lab change the fork moved at `C` unless a decision
+names it. There are three decisions:
+
+- `--retire-lab-change` lands the fork blob.
+- `--re-port p=FILE` lands FILE's bytes as a lab change. Its `fork_sha256` is the fork blob at `C`, and its record
+  is the reviewed one from `--re-port-records`, never the old one. FILE must differ from the fork blob, and it gets
+  the same metadata review a fork blob gets.
+- A lab change the fork left alone keeps its lab bytes and moves its `commit`. Naming it with
+  `--retire-lab-change` is refused; `--retire-unmoved-lab-change` lands the fork blob instead.
+
+Retired and re-ported paths count as changed for `tests_required`.
+
+Before writing, `update` checks the **static-import closure** of the tree that would land:
+modules, imported names in both directions, attribute chains, literal `load_prompt` names, and call shapes by
+Python's binding rules. It refuses every violation the update introduces, and each refusal line ends with
+`[key: KEY=COUNT]`. The violations the vendored tree already has are the residue, pinned as `CLOSURE_RESIDUE` in
+`test_vendor.py` and reported, not refused.
+
+`--accept-closure 'KEY=COUNT'` waives a reviewed false positive:
+
+- It applies only at exactly the introduced count.
+- The violation joins the residue and `CLOSURE_RESIDUE`.
+- A count that differs, or a key the update does not introduce, refuses.
+- A `module` key is never accepted.
+
+Every refusal leaves vendor and manifest byte-identical.
 
 An update is complete only with its recorded test run: every file of the output's
 `tests_required`, named files with pytest, on a writable scratch copy of the vendor

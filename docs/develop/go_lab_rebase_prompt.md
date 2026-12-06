@@ -69,8 +69,14 @@ runtime.
     and every entry's commit is the base or a descendant. `vendor_tool update --path p` moves only the named files;
     `--all` is the only way the base moves. A lab change whose fork blob at the commit still equals `fork_sha256`
     keeps its lab bytes; one the fork moved is refused unless `--retire-lab-change <path>` records the operator
-    decision (the blanket `--allow-lab-change` is gone). The static-import closure refuses whatever an update adds to
-    the residue pinned as `CLOSURE_RESIDUE`. `provenance --source` checks every entry against its own commit; an
+    decision (the blanket `--allow-lab-change` is gone). Two more decisions, one per path (U0 design
+    `audits/u0_revendor_20261206/DESIGN.md` §2.1):
+    - `--re-port <path>=<file>` lands the reviewed merge bytes as a lab change over the fork blob at the commit, under
+      the record `--re-port-records` supplies. Closure runs over the landed bytes.
+    - `--retire-unmoved-lab-change <path>` replaces a lab change the fork did not move by the fork blob.
+    The static-import closure refuses whatever an update adds to the residue pinned as `CLOSURE_RESIDUE`. Each refusal
+    ends with `[key: KEY=COUNT]`. `--accept-closure KEY=COUNT` waives a reviewed false positive at exactly that
+    count, and the key joins `CLOSURE_RESIDUE`; a `module` key is never accepted. `provenance --source` checks every entry against its own commit; an
     update is complete only with its recorded `harness/forktest.sh` run of the output's `tests_required`.
   - `test_vendor.py` pins the exact set and the fork digests.
   - The Q1-e production harness runs an oracle tree with exactly these files restored to their fork blobs

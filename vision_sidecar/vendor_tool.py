@@ -939,14 +939,19 @@ def tests_required(graph, changed):
     return sorted(tests)
 
 
-def plan_update(source, commit, paths, root, manifest, all_files=False, retire=()):
+def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(), retire_unmoved=(), re_port=None,
+                accept=None):
     """Check everything and return (new manifest, {path: blob}, report) without writing to the vendor (§3.1).
 
-    Only the named paths change (every allowlisted file of the commit under `all_files`). Blobs come only
-    from the committed tree of `commit` (git show), never the working tree, each checked against the tree's
-    blob id. A lab change whose fork blob at the commit still equals its fork_sha256 keeps the lab bytes; one
-    the fork moved needs `retire`. `source_head` moves only under `all_files`. The closure of the scratch
-    tree may add no violation to the closure of the current tree."""
+    Only the named paths change (every allowlisted file of the commit under `all_files`). Fork blobs come
+    only from the committed tree of `commit` (git show), never the working tree, each checked against the
+    tree's blob id. A lab change whose fork blob at the commit still equals its fork_sha256 keeps the lab
+    bytes unless `retire_unmoved` names it; one the fork moved needs `retire` or `re_port`. `re_port` maps a
+    vendored path to (bytes, {reason, register, plan}): those bytes land as a lab change over the fork blob
+    at the commit, under the supplied record. `source_head` moves only under `all_files`. The closure of
+    the tree that lands may add no violation to the closure of the current tree, except one `accept` names
+    by its key text at exactly its introduced count (never a `module` key)."""
+    re_port, accept = dict(re_port or {}), dict(accept or {})
     verify(root, manifest)
     base = manifest["source_head"]
     head = resolve_commit(source, commit)
@@ -967,11 +972,27 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
         for name in paths:
             if not safe_name(name):
                 raise ValueError("Not allowlisted: " + name)
-    retire = sorted(set(retire))
-    if set(retire) - set(paths):
-        raise ValueError("--retire-lab-change names a path the update does not take: " + repr(sorted(set(retire) - set(paths))))
+    retire, unmoved = sorted(set(retire)), sorted(set(retire_unmoved))
+    decisions = (("--retire-lab-change", retire), ("--retire-unmoved-lab-change", unmoved), ("--re-port", sorted(re_port)))
+    for flag, names in decisions:
+        if set(names) - set(paths):
+            raise ValueError("%s names a path the update does not take: %r" % (flag, sorted(set(names) - set(paths))))
+    twice = sorted(n for n, c in Counter(n for _, names in decisions for n in names).items() if c > 1)
+    if twice:
+        raise ValueError("One decision per path: %r is named by more than one of --retire-lab-change, "
+                         "--retire-unmoved-lab-change, --re-port" % twice)
+    for name, (data, record) in sorted(re_port.items()):
+        if name not in manifest["files"]:
+            raise ValueError("--re-port names a path that is not vendored: " + name)
+        check_lab_change_record(name, record)
+        review_metadata(name, data)
+    for text, count in sorted(accept.items()):
+        if text.split(" ", 1)[0] == "module":
+            raise ValueError("A module closure key is never accepted: " + text)
+        if type(count) is not int or count < 1:
+            raise ValueError("--accept-closure needs a positive count: %s=%r" % (text, count))
     files = json.loads(json.dumps(manifest["files"]))
-    blobs, updated, added, retired, unchanged = {}, [], [], [], []
+    blobs, updated, added, retired, unchanged, re_ported = {}, [], [], [], [], []
     for name in paths:
         entry = files.get(name)
         if entry is not None and entry["commit"] != head and not is_ancestor(source, entry["commit"], head):
@@ -980,7 +1001,17 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
         blob = committed_blob(source, head, name, tree, modes)
         digest = sha(blob)
         plain = {"commit": head, "sha256": digest, "bytes": len(blob)}
-        if entry is None:
+        if name in re_port:
+            data, record = re_port[name]
+            if data == blob:
+                raise ValueError("--re-port %s: the file equals the fork blob at %s; that is a retire" % (name, head))
+            # the supplied record replaces any earlier one; the fork side is the blob at this commit
+            files[name] = {"commit": head, "sha256": sha(data), "bytes": len(data),
+                           "lab_change": {"fork_sha256": digest, "plan": record["plan"], "reason": record["reason"],
+                                          "register": list(record["register"])}}
+            blobs[name] = data
+            re_ported.append(name)
+        elif entry is None:
             files[name] = plain
             blobs[name] = blob
             added.append(name)
@@ -989,7 +1020,11 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
                 if name in retire:
                     raise ValueError("nothing to retire: the fork blob of %s at %s still equals the recorded fork_sha256"
                                      % (name, head))
-                if entry["commit"] == head:
+                if name in unmoved:
+                    files[name] = plain
+                    blobs[name] = blob
+                    retired.append(name)
+                elif entry["commit"] == head:
                     unchanged.append(name)
                 else:
                     entry["commit"] = head
@@ -998,6 +1033,9 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
                 files[name] = plain
                 blobs[name] = blob
                 retired.append(name)
+            elif name in unmoved:
+                raise ValueError("--retire-unmoved-lab-change %s: the fork moved it at %s; that retire is "
+                                 "--retire-lab-change" % (name, head))
             else:
                 raise ValueError("Lab-changed file needs an explicit decision: %s (register %s): the fork moved it at %s; "
                                  "re-run with --retire-lab-change %s to replace the lab bytes by the fork blob at %s"
@@ -1014,7 +1052,10 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
     for name in retire:
         if name not in retired:
             raise ValueError("nothing to retire: %s carries no lab change" % name)
-    changed = sorted(set(updated) | set(added) | set(retired))
+    for name in unmoved:
+        if name not in retired:
+            raise ValueError("--retire-unmoved-lab-change %s: it carries no lab change" % name)
+    changed = sorted(set(updated) | set(added) | set(retired) | set(re_ported))
     before = closure(root, sorted(manifest["files"]))
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp) / "vendor"
@@ -1024,7 +1065,7 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
         deps = dependencies(scratch, sorted(files))
         after = closure(scratch, sorted(files))
     commits = {n: e["commit"] for n, e in files.items()}
-    introduced, refusals = [], []
+    introduced, refusals, accepted, seen = [], [], [], set()
     for key in sorted(after.violations):
         excess = after.violations[key] - before.violations.get(key, 0)
         if key[0] == "module":
@@ -1038,8 +1079,20 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
             present = None
         if excess <= 0:
             continue
+        text = key_text(key)
         introduced.append(key_text(key, excess))
-        refusals.append(closure_message(key, commits, changed, head, present, after.examples.get(key, ("", ""))))
+        if text in accept:  # never a module key: refused above
+            seen.add(text)
+            if accept[text] == excess:
+                accepted.append(key_text(key, excess))
+                continue
+            refusals.append("Closure: --accept-closure %s=%d does not match the introduced count [key: %s=%d]"
+                            % (text, accept[text], text, excess))
+            continue
+        refusals.append("%s [key: %s=%d]" % (closure_message(key, commits, changed, head, present,
+                                                             after.examples.get(key, ("", ""))), text, excess))
+    for text in sorted(set(accept) - seen):
+        refusals.append("Closure: --accept-closure %s=%d names no violation this update introduces" % (text, accept[text]))
     if refusals:
         raise ValueError("\n".join(refusals))
     resolved = [key_text(k, before.violations[k] - after.violations.get(k, 0)) for k in sorted(before.violations)
@@ -1047,17 +1100,19 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
     new = dict(manifest)
     new.update({"format": FORMAT, "source_head": head if all_files else base, "files": files, "dependencies": deps})
     report = {"source_head": new["source_head"], "updated": sorted(updated), "new": sorted(added),
-              "retired": sorted(retired), "unchanged": sorted(unchanged),
+              "retired": sorted(retired), "re_ported": sorted(re_ported), "unchanged": sorted(unchanged),
               "missing_local_imports": deps["missing_local_imports"],
-              "closure": {"introduced": introduced, "resolved": resolved,
+              "closure": {"introduced": introduced, "accepted": accepted, "resolved": resolved,
                           "residue": [key_text(k, c) for k, c in sorted(after.violations.items())], **after.record()},
               "tests_required": tests_required(after.imports_of(), changed)}
     return new, blobs, report
 
 
-def update(source, commit, paths, root, manifest_path, all_files=False, retire=()):
+def update(source, commit, paths, root, manifest_path, all_files=False, retire=(), retire_unmoved=(), re_port=None,
+           accept=None):
     manifest = load_manifest(manifest_path)
-    new, blobs, report = plan_update(source, commit, paths, root, manifest, all_files, retire)
+    new, blobs, report = plan_update(source, commit, paths, root, manifest, all_files, retire, retire_unmoved, re_port,
+                                     accept)
     if blobs or new != manifest:
         for name, blob in blobs.items():
             replace_file(root / name, blob)
@@ -1068,6 +1123,11 @@ def update(source, commit, paths, root, manifest_path, all_files=False, retire=(
 
 
 LAB_CHANGE_KEYS = ("fork_sha256", "plan", "reason", "register")
+
+
+def check_lab_change_record(name, info):
+    if set(info) != {"reason", "register", "plan"} or not info["reason"] or not info["register"]:
+        raise ValueError("A lab change needs reason, register and plan: " + name)
 
 
 def record_lab_changes(root, manifest, changes):
@@ -1081,8 +1141,7 @@ def record_lab_changes(root, manifest, changes):
     for name, info in changes.items():
         if name not in new["files"]:
             raise ValueError("Not a vendored file: " + name)
-        if set(info) != {"reason", "register", "plan"} or not info["reason"] or not info["register"]:
-            raise ValueError("A lab change needs reason, register and plan: " + name)
+        check_lab_change_record(name, info)
         entry = new["files"][name]
         fork = entry.get("lab_change", {}).get("fork_sha256", entry["sha256"])
         blob = regular(root, name).read_bytes()
@@ -1103,6 +1162,14 @@ def main():
     parser.add_argument("--all", action="store_true", help="update: every allowlisted file of the commit (moves source_head)")
     parser.add_argument("--retire-lab-change", action="append", default=[], metavar="PATH",
                         help="update: replace this lab-changed file by the fork blob at --commit (an operator decision)")
+    parser.add_argument("--retire-unmoved-lab-change", action="append", default=[], metavar="PATH",
+                        help="update: replace this lab change, whose fork blob did not move, by the fork blob at --commit")
+    parser.add_argument("--re-port", action="append", default=[], metavar="PATH=FILE",
+                        help="update: land FILE's bytes as a lab change over the fork blob of PATH at --commit")
+    parser.add_argument("--re-port-records", type=Path, metavar="JSON",
+                        help="update: {PATH: {reason, register, plan}}, one reviewed record per --re-port PATH")
+    parser.add_argument("--accept-closure", action="append", default=[], metavar="KEY=COUNT",
+                        help="update: accept this reviewed closure violation at exactly this introduced count")
     parser.add_argument("--manifest", type=Path, default=BASE / "manifest.json")
     args = parser.parse_args()
     if args.action == "audit":
@@ -1120,10 +1187,32 @@ def main():
     elif args.action == "update":
         if args.source is None or not args.commit or not (args.path or args.all) or (args.path and args.all):
             parser.error("update requires --source, --commit and either --path (repeatable) or --all")
-        if set(args.retire_lab_change) - set(args.path) and not args.all:
-            parser.error("--retire-lab-change names a path not given as --path")
+        re_port = {}
+        for item in args.re_port:
+            name, sep, file = item.partition("=")
+            if not sep or not name or not file:
+                parser.error("--re-port takes PATH=FILE")
+            if name in re_port:
+                parser.error("--re-port names %s twice" % name)
+            re_port[name] = file
+        records = json.loads(args.re_port_records.read_text()) if args.re_port_records else {}
+        if not isinstance(records, dict) or set(records) != set(re_port):
+            parser.error("--re-port-records must hold exactly one record per --re-port PATH")
+        accept = {}
+        for item in args.accept_closure:
+            text, sep, count = item.rpartition("=")
+            if not sep or not text or not count.isdigit():
+                parser.error("--accept-closure takes KEY=COUNT")
+            if text in accept:
+                parser.error("--accept-closure names %s twice" % text)
+            accept[text] = int(count)
+        for flag, names in (("--retire-lab-change", args.retire_lab_change),
+                            ("--retire-unmoved-lab-change", args.retire_unmoved_lab_change), ("--re-port", re_port)):
+            if set(names) - set(args.path) and not args.all:
+                parser.error("%s names a path not given as --path" % flag)
+        re_port = {name: (Path(file).read_bytes(), records[name]) for name, file in re_port.items()}
         print(json.dumps(update(args.source, args.commit, args.path, BASE / "vendor", args.manifest,
-                                args.all, args.retire_lab_change)))
+                                args.all, args.retire_lab_change, args.retire_unmoved_lab_change, re_port, accept)))
     elif args.action == "provenance":
         if args.source is None:
             parser.error("provenance requires --source")
