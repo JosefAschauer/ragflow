@@ -3,6 +3,7 @@ package forkrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -166,6 +167,67 @@ func TestProcessSidecarEnrichAdmitsTheAttemptsGeneration(t *testing.T) {
 	}
 }
 
+// TestProcessSidecarEnrichWithoutAVisionCollectionReadsItsGeneration pins
+// P13's handoff when the vision collection does not exist yet: the gateway
+// built from an attempt at N admits the gN existence probe and refuses gM
+// and g0.
+func TestProcessSidecarEnrichWithoutAVisionCollectionReadsItsGeneration(t *testing.T) {
+	gN, gM, g0 := generationNamesOf(t, "t1", "kb1")
+	q := &enrichQdrant{pages: map[string][][]map[string]any{"ragflow_t1": {{textPoint("aaaaaaaaaaaaaaa1", nil)}}}}
+	var written []string
+	request, attempt := enrichRequestAttempt(&written)
+	attempt.VisionCollection, attempt.VisionGeneration = gN, snapshotGeneration
+	mode := fmt.Sprintf("probe:%s=%d;%s=%d;%s=%d", gN, http.StatusOK, gM, http.StatusForbidden, g0, http.StatusForbidden)
+	call, err := enrichProcess(t, mode, q).Enrich(context.Background(), request, attempt)
+	if err != nil || call.Err != nil || call.Stamp != "7" {
+		t.Fatalf("call %+v, %v; want gN admitted and gM, g0 refused", call, err)
+	}
+}
+
+// TestProcessSidecarEnrichRefusesAnotherGenerationsCollection pins P13's
+// refusal on an enrichment attempt: at N, an existing gM or g0 vision
+// collection is refused by the gateway before the call.
+func TestProcessSidecarEnrichRefusesAnotherGenerationsCollection(t *testing.T) {
+	_, gM, g0 := generationNamesOf(t, "t1", "kb1")
+	for _, name := range []string{gM, g0} {
+		q := &enrichQdrant{visionExists: true, pages: map[string][][]map[string]any{
+			"ragflow_t1": {{textPoint("aaaaaaaaaaaaaaa1", nil)}},
+			name:         {{textPoint("bbbbbbbbbbbbbbb1", nil)}}}}
+		var written []string
+		request, attempt := enrichRequestAttempt(&written)
+		attempt.VisionCollection, attempt.VisionGeneration = name, snapshotGeneration
+		attempt.Recorded = func(context.Context) (map[string]string, error) {
+			return map[string]string{"vision_quantization": "", "vision_sparse_mode": "off", "vision_sparse_model_id": "",
+				"vision_retrieval_id": "jina@default@HuggingFace"}, nil
+		}
+		call, err := enrichProcess(t, "stamp", q).Enrich(context.Background(), request, attempt)
+		var setup *SetupError
+		if !errors.As(err, &setup) || setup.Code != CodeGateway ||
+			!strings.Contains(err.Error(), "not the dataset's vision collection of this attempt") || len(written) != 0 {
+			t.Fatalf("%s: call %+v, %v, written %v; want the gateway's refusal", name, call, err, written)
+		}
+	}
+}
+
+// TestRunWithoutVisionStampsTheSnapshotsVisionGeneration pins P3's vision-off
+// cell: a run whose plan has no vision, at N, still writes N on every ledger
+// row.
+func TestRunWithoutVisionStampsTheSnapshotsVisionGeneration(t *testing.T) {
+	sidecar := &fakeSidecar{plan: twoRanges(), canonical: recordedDocling(t)}
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1}, visionGeneration: snapshotGeneration}
+	if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), decoyInput(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.ledger) != 2 {
+		t.Fatalf("ledger %+v", store.ledger)
+	}
+	for _, row := range store.ledger {
+		if row.VisionGeneration != snapshotGeneration {
+			t.Fatalf("ledger row %s stamp %d; want %d", row.ID, row.VisionGeneration, snapshotGeneration)
+		}
+	}
+}
+
 // TestVisualGraphInputCarriesTheSnapshotsVisionGeneration pins P14's input
 // half: the input's vision generation is the snapshot's N, not the KB
 // struct's M.
@@ -246,11 +308,15 @@ type snapshotStore struct {
 	SQLStore
 	generation int32
 	err        error
+	absent     bool // the read finds no row
 }
 
 func (s snapshotStore) ProfileSnapshot(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, int32, error) {
 	if s.err != nil {
 		return nil, 0, s.err
+	}
+	if s.absent {
+		return nil, 0, nil
 	}
 	profile, err := s.Profile(ctx, kbID)
 	return profile, s.generation, err
@@ -358,21 +424,72 @@ func TestEnrichmentFinishRequeueStampsTheLiveGenerations(t *testing.T) {
 
 // TestEnrichmentFinishRequeueWithoutAKnowledgebaseRow pins the absent-row
 // cell of R4 (design §5): a profile without a knowledgebase row is the
-// no-profile error, before any write.
+// no-profile error, before any write: the claimed row's progress, message,
+// verdict and stamp are unchanged, and no hold record of the row's keys (one
+// of them new) is created.
 func TestEnrichmentFinishRequeueWithoutAKnowledgebaseRow(t *testing.T) {
 	db := sweepDB(t, common.COMPLETED)
 	if err := db.Where("id = ?", "kb1").Delete(&entity.Knowledgebase{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	rows := EnrichmentRows{DB: db}
-	queuedRow(t, db, "doc-1", "row", EnrichmentVerdict{SettingsGeneration: 3})
+	queuedRow(t, db, "doc-1", "row", EnrichmentVerdict{SettingsGeneration: 3, Resources: append(BaseEnrichmentKeys().Declared(), "lane-r4")})
+	setStamp(t, db, "row", decoyGeneration)
 	row, v := claim(t, rows, "row", EnrichmentClaimed)
+	before, _ := enrichmentRow(t, db, "row")
+	holds := func() []entity.ForkResourceHold {
+		var all []entity.ForkResourceHold
+		if err := db.Order("resource").Find(&all).Error; err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	held := holds()
+	for _, h := range held {
+		if h.Resource == "lane-r4" {
+			t.Fatalf("hold lane-r4 exists before the finish")
+		}
+	}
 	applied, err := rows.Finish(context.Background(), row, v, EnrichmentTerminal{Requeue: true, Message: "re-queued"})
 	if applied || err == nil || err.Error() != "dataset kb1 has no fork profile" {
-		t.Fatalf("finish %v, %v; want the no-profile error", applied, err)
+		t.Errorf("finish %v, %v; want the no-profile error", applied, err)
 	}
-	if stored, _ := enrichmentRow(t, db, "row"); stored.Progress != 0.01 {
-		t.Fatalf("row progress %v; want the claimed row unchanged", stored.Progress)
+	after, _ := enrichmentRow(t, db, "row")
+	if after.Progress != 0.01 || after.Progress != before.Progress || stringValue(after.ChunkIDs) != stringValue(before.ChunkIDs) ||
+		stringValue(after.ProgressMsg) != stringValue(before.ProgressMsg) || stampOf(t, db, "row") != decoyGeneration {
+		t.Errorf("row %+v; want the claimed row unchanged from %+v", after, before)
+	}
+	if got := holds(); !reflect.DeepEqual(got, held) {
+		t.Errorf("holds %+v; want them unchanged from %+v", got, held)
+	}
+}
+
+// TestEnrichmentFinishWithoutRequeueLeavesTheStamp pins F4's finish half: a
+// waiting and a failed finish (no requeue) leave the vision_generation column
+// (seeded apart from the verdict's generation and the live one, so a write
+// of either shows).
+func TestEnrichmentFinishWithoutRequeueLeavesTheStamp(t *testing.T) {
+	for name, terminal := range map[string]EnrichmentTerminal{
+		"waiting": waitingOnStore(1),
+		"failed":  {Progress: -1, Cause: EnrichmentFailed, Code: "x", Message: "failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := sweepDB(t, common.COMPLETED)
+			setKBGeneration(t, db, snapshotGeneration)
+			rows := EnrichmentRows{DB: db}
+			queuedRow(t, db, "doc-1", "row", EnrichmentVerdict{SettingsGeneration: 3})
+			setStamp(t, db, "row", decoyGeneration)
+			row, v := claim(t, rows, "row", EnrichmentClaimed)
+			if applied, err := rows.Finish(context.Background(), row, v, terminal); err != nil || !applied {
+				t.Fatalf("finish %v %v", applied, err)
+			}
+			if stored, _ := enrichmentRow(t, db, "row"); stored.Progress != -1 {
+				t.Fatalf("row progress %v; want the %s terminal", stored.Progress, name)
+			}
+			if got := stampOf(t, db, "row"); got != decoyGeneration {
+				t.Fatalf("%s row stamp %d; want %d (left)", name, got, decoyGeneration)
+			}
+		})
 	}
 }
 
@@ -416,11 +533,32 @@ func TestEnrichmentBackfillSnapshotReadErrorWritesNothing(t *testing.T) {
 	}
 }
 
+// TestEnrichmentBackfillSnapshotWithoutARowWritesNothing pins R2's no-row
+// cell (design §3): a snapshot read that finds no row is the no-fork-profile
+// setup error; the backfill plans nothing and creates and publishes no row.
+func TestEnrichmentBackfillSnapshotWithoutARowWritesNothing(t *testing.T) {
+	db, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, markerOn)
+	backfill.Store = snapshotStore{SQLStore: backfill.Store.(SQLStore), generation: snapshotGeneration, absent: true}
+	outcome, id, err := backfill.Queue(context.Background(), "doc-1", "rev-1")
+	var setup *SetupError
+	if !errors.As(err, &setup) || setup.Code != CodeNoForkProfile || outcome != "" || id != "" {
+		t.Errorf("queue %q %q %v; want the no-fork-profile setup error", outcome, id, err)
+	}
+	var rows int64
+	if err := db.Model(&entity.Task{}).Where("task_type = ?", EnrichmentTaskType).Count(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 || len(publisher.messages) != 0 || len(planner.calls) != 0 {
+		t.Fatalf("rows %d, messages %d, plans %d; want none", rows, len(publisher.messages), len(planner.calls))
+	}
+}
+
 // TestEnrichmentReleaseGenerationsReadErrorWritesNothing pins R5 (design §3):
 // a release whose generations read fails (the knowledgebase row is gone)
-// returns the error before any write: the row, its verdict and stamp, and the
-// hold whose trial slot it would take are unchanged, and nothing is
-// published.
+// returns the error before any task-row write or publish: the row, its
+// verdict and stamp, and the hold whose trial slot it would take are
+// unchanged, and nothing is published. (ensureHolds' upsert of closed
+// records precedes the read; that order predates U3 and is intended.)
 func TestEnrichmentReleaseGenerationsReadErrorWritesNothing(t *testing.T) {
 	db := sweepDB(t, common.COMPLETED)
 	now := time.Unix(10_000, 0)

@@ -579,3 +579,19 @@ func TestVisualGraphArmStampsTheVisionGeneration(t *testing.T) {
 		t.Fatalf("stamp after the exhausted write %d; want 5 (left)", got)
 	}
 }
+
+// TestVisualGraphFailedEndLeavesTheVisionGeneration pins F4's build half: a
+// failed EndBuild leaves the build row's vision_generation.
+func TestVisualGraphFailedEndLeavesTheVisionGeneration(t *testing.T) {
+	ctx := t.Context()
+	db := vgLedgerDB(t)
+	if err := ArmBuild(ctx, db, "kb-1", "", 1, "owner", 3); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := EndBuild(ctx, db, "kb-1", "owner", VisualGraphEndedFailed, -1); err != nil || ended != VisualGraphEndedFailed {
+		t.Fatalf("end %q, %v; want failed", ended, err)
+	}
+	if row, _ := vgBuild(t, db, "kb-1"); row.VisionGeneration != 3 || row.Progress != -1 {
+		t.Fatalf("failed build row stamp %d, progress %v; want 3 (left) and -1", row.VisionGeneration, row.Progress)
+	}
+}

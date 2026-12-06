@@ -508,6 +508,19 @@ func TestForkEnrichHelperProcess(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
+	// "probe:<name>=<status>;..." first reads each name's vision collection
+	// existence through the gateway and exits with probe_mismatch unless every
+	// answer has its status, then runs as "stamp".
+	if spec, ok := strings.CutPrefix(mode, "probe:"); ok {
+		for _, pair := range strings.Split(spec, ";") {
+			name, want, _ := strings.Cut(pair, "=")
+			if got := do(http.MethodGet, "/qdrant/collections/"+name+"/exists", ""); fmt.Sprint(got) != want {
+				fmt.Fprintf(os.Stderr, "canonical: probe_mismatch %s %d\n", name, got)
+				os.Exit(1)
+			}
+		}
+		mode = "stamp"
+	}
 	switch mode {
 	case "stamp":
 		if do(http.MethodPut, "/enrichment/version", `{"version":"7"}`) != http.StatusOK {
