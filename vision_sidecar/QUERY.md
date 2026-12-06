@@ -132,7 +132,7 @@ for a fallback; both sides pin it.
 
 ### embedding_check (parent → worker)
 
-The fork's embedding check (`check_embedding`, `dataset_api_service.py:1797-2019`) on fork-profile datasets
+The fork's embedding check (`check_embedding`, `dataset_api_service.py:2122-2344`) on fork-profile datasets
 (F-SET-4 v2, `docs/develop/audits/vision_critical_path_20261018/r35_3b/fset4_design_v2.md`). Go runs every step up
 to and including the sampler (access, the dataset row, `embd_id`, availability, the owner's model resolution,
 `int(check_num)`, one scroll of the dataset's available ids and a by-id read per sampled offset) and sends the

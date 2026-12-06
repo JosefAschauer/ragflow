@@ -161,7 +161,7 @@ class VendorTests(unittest.TestCase):
                 self.assertNotIn("lab_change", entry, name)
 
     # The static-import closure residue of the base tree (design §4.1, pin 21a): violations the fork carries at
-    # 22bb643, as (rule, importer, importee, name, detail) -> count. RC-140: ensure_mistral_ocr_from_env (2 sites);
+    # the base, as (rule, importer, importee, name, detail) -> count. RC-140: ensure_mistral_ocr_from_env (2 sites);
     # RC-141: the skill generator's RAPTOR constructor keywords; the graphrag smoke scripts and a wiki test import
     # names their importees no longer define; the two missing_local_imports gaps (counted per import site). The call
     # key carries the violation and the names involved, never the importee's parameter list (review r1 F1).

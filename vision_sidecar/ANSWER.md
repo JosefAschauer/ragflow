@@ -96,18 +96,18 @@ route; the turn ends with a `boundary` frame of that code at the failed event's 
 
 ### Liveness frames (inv-199a: the fork's per-unit silence bound)
 
-The fork's stream relay (`chat_api.py:178-237`) cuts a producer that stays silent longer than the dialog's bound and
+The fork's stream relay (`chat_api.py:182-232`) cuts a producer that stays silent longer than the dialog's bound and
 counts the producer's liveness reports (`common/liveness.py`) as activity. Go is the relay here; the worker tells it
 the bound and relays the reports. One lock in `Frames` serialises every frame write (closed check, throttle, seq,
 encode, write), so a report from a worker thread and an event from the loop never interleave.
 
 | frame | when |
 |---|---|
-| `{"type": "bound", "request_id", "seq", "idle_timeout", "keepalive_interval"}` | stream turns only, once, after setup (the dialog found and its generation config merged, `stream` read), before the first `async_chat` iteration: the fork's producer start (`chat_api.py:1824`, `:1855`) |
+| `{"type": "bound", "request_id", "seq", "idle_timeout", "keepalive_interval"}` | stream turns only, once, after setup (the dialog found and its generation config merged, `stream` read), before the first `async_chat` iteration: the fork's producer start (`chat_api.py:1878`, `:1909`) |
 | `{"type": "alive", "request_id", "seq"}` | stream turns only, after `bound`: a liveness report of the turn's work, at most once per second |
 | `{"type": "draining", "request_id", "seq", "kind", <the terminal's values>}` | every non-retiring turn (`final`, `error` phase "setup", a bare `boundary`), before the drain |
 
-- `idle_timeout` is `_sse_idle_timeout_for(dia.llm_setting)` (reviewed copies of `chat_api.py:110-144`,
+- `idle_timeout` is `_sse_idle_timeout_for(dia.llm_setting)` (reviewed copies of `chat_api.py:111-148`,
   `SSE_IDLE_TIMEOUT_SECONDS` overriding, 0 = never cut): seconds ≥ 0; a negative, NaN or infinite value is sent as
   0 (the fork's relay never cuts on them). `keepalive_interval` is `SSE_KEEPALIVE_INTERVAL_SECONDS` (15 by
   default). Both read the worker's environment, which `isolate()` sets to the fixed isolation environment: the
@@ -161,8 +161,9 @@ encode, write), so a report from a worker thread and an event from the loop neve
   str(e), "reference": []}}`, `http_status` null, `persist` = the shadow state.
 - Dialog missing: the route answers `get_data_error_result(message="Chat not found!")` without an exception →
   `error` phase "setup", `data` `{"code": 102, "message": "Chat not found!"}`, `http_status` 200.
-- An exception of `run_turn`'s lines before its `try` (inside the route's outer `try`, for example
-  `pop_generation_config`) → `error` phase "setup" with the `server_error_response` body.
+- An exception of `run_turn`'s lines before its `try` (for example `pop_generation_config`, `chat_api.py:1722`,
+  before the route's `try` at `:1724`; the app's `errorhandler(Exception)` answers it) → `error` phase "setup" with
+  the `server_error_response` body.
 - `str(e)` / `repr(e)` that raise become `"<unrepresentable>"`.
 - Non-stream success: Go answers `{"code": 0, "message": "success", "data": final.data}` (the route's
   `get_json_result`).

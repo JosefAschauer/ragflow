@@ -387,8 +387,9 @@ class AnswerWorker:
                 # Exception in TurnError).
                 kind, values, retire = "boundary", _boundary_values(error), False
             except Exception as error:
-                # run_turn's lines before its `try` (pop_generation_config, ...): the route's outer try answers them
-                # with server_error_response (chat_api.py:1925-1926); nothing ran yet.
+                # run_turn's lines before its `try` (pop_generation_config, ...): the route lets them escape
+                # (chat_api.py:1722, before the try at :1724) and the app's errorhandler answers them with
+                # server_error_response (api/apps/__init__.py:70); nothing ran yet.
                 body, status = error_body(error)
                 kind, values, retire = "error", {"phase": "setup", "data": body, "http_status": status,
                                                  "persist": None}, False
@@ -488,7 +489,7 @@ def _sanitize_json_floats(obj):
 
 
 def _sse_keepalive_interval():
-    """chat_api.py:109 (_SSE_KEEPALIVE_INTERVAL_SECONDS), read when a turn needs it: the route reads it at import,
+    """chat_api.py:110 (_SSE_KEEPALIVE_INTERVAL_SECONDS), read when a turn needs it: the route reads it at import,
     the worker after isolate() has set its environment."""
     return float(os.environ.get("SSE_KEEPALIVE_INTERVAL_SECONDS", "15"))
 
@@ -516,7 +517,7 @@ def _sse_idle_timeout_for(llm_setting):
     return _default_sse_idle_timeout(llm_setting)
 
 
-# chat_api.py:156 (_LIVENESS_REPORT_MIN_INTERVAL_SECONDS): an `alive` frame at most this often.
+# chat_api.py:160 (_LIVENESS_REPORT_MIN_INTERVAL_SECONDS): an `alive` frame at most this often.
 ALIVE_MIN_INTERVAL = 1.0
 
 
@@ -532,7 +533,7 @@ class TurnError(Exception):
 
 
 class SetupAnswer(Exception):
-    """The route's own answer during setup without an exception: `body` is what it returns (chat_api.py:1682-1683,
+    """The route's own answer during setup without an exception: `body` is what it returns (chat_api.py:1737-1738,
     "Chat not found!" through get_data_error_result), HTTP 200."""
 
     def __init__(self, body):
@@ -606,7 +607,7 @@ async def run_turn(modules, turn, emit, reporting=None):
             raise SetupAnswer(get_data_error_result(message="Chat not found!"))
         # Lab line (RC-250): the columns Go's refusals read are the ones it checked, from the frame.
         apply_dialog_columns(modules["db_models"].Dialog, dia, turn["dialog_columns"])
-        # store, not pass_all (chat_api.py:1698-1707), on the stored history that already holds the question.
+        # store, not pass_all (chat_api.py:1749-1762), on the stored history that already holds the question.
         msg = []
         for m in conv.message:
             if m["role"] == "system":
@@ -647,7 +648,7 @@ async def run_turn(modules, turn, emit, reporting=None):
 
     if stream_mode:
         # Lab lines (inv-199a): the fork's stream producer runs under the dialog's silence bound and reports
-        # liveness (chat_api.py:1824, :1855); `reporting` writes the bound frame and installs the turn's reporter.
+        # liveness (chat_api.py:1878, :1909); `reporting` writes the bound frame and installs the turn's reporter.
         with reporting(dia.llm_setting) if reporting is not None else nullcontext():
             try:
                 if legacy:
@@ -772,7 +773,7 @@ def error_body(e):
 
 
 def stream_error_body(e):
-    """The stream generator's error payload (chat_api.py:1833-1841)."""
+    """The stream generator's error payload (chat_api.py:1888-1892)."""
     text = _rendered(str, e)
     return {"code": 500, "message": text, "data": {"answer": "**ERROR**: " + text, "reference": []}}
 

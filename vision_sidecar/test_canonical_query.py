@@ -1276,7 +1276,7 @@ class QueryWorkerTests(unittest.TestCase):
 
     def test_backend_failure_at_a_swallow_site_stays_fork_behaviour(self):
         # Q1-vg: a persistent 500 on the relation scroll (S24) is swallowed into "genuine vision hits only"
-        # (search.py:708-710): the answer is VG0's world minus nothing but the neighbours.
+        # (search.py:849-851): the answer is VG0's world minus nothing but the neighbours.
         answer = self.ask([fg.KBV], vision=True, cfg=self.VG,
                           injections=[{"kind": "scroll", "collection_kind": "text", "status": 500, "times": 2}])
         self.assertTrue(answer["ok"], answer)

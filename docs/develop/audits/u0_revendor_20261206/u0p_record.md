@@ -54,20 +54,30 @@ The pinned digests were recomputed over the vendored files at `411318905` and at
 - Pins: `RunTurnTests.test_refused_shapes_never_run` gains `client_tools` (`tools: []`) and `client_session`
   (`toolcall_session: null`, the "any value" half). Mutant (the boundary disabled in a scratch copy): both new cells
   fail, and the three existing cells still pass.
-- The line references in `canonical_answer.py` and the test were already stale before U0 (`:1648-1872` against
-  `:1694-1916`); they now name the U0 lines.
+- The line references in `canonical_answer.py`, `ANSWER.md`, `QUERY.md`, the tests and `CANONICAL.md`'s two
+  re-ported anchors were already stale before U0 (for example `:1648-1872` against `:1694-1916`). After sol r1 F1
+  they name the U0 lines. Other `CANONICAL.md` line anchors into moved vendored files were not swept (§7).
+- `RunTurnTests` also gains `client_tools_first` (sol r1 F5): `tools` together with `pass_all_history` and
+  `llm_id` answers `client_tools`, which pins the fork's position (`chat_api.py:1703-1706`, before every other
+  request check). Mutant (the check moved after `chat_model_override`): only this cell fails, with
+  `'pass_all_history' != 'client_tools'`.
+- sol r1 F2: the setup-error wording was wrong before U0. `pop_generation_config` (`chat_api.py:1722`) runs before
+  the route's `try` (`:1724`), so the app's `errorhandler(Exception)` answers it (`api/apps/__init__.py:70`). The
+  body is the same; `canonical_answer.py` and `ANSWER.md` now say so.
 
 ## 4. Deviation: the enrichment golden digest stays red on `u0/revendor`
 
 DESIGN §3 allows the `plan_enrichment_golden.json` source digest to be refreshed only after
 `test_enrichment_verdict_equals_the_forks_functions` (`test_canonical_plan.py:986`) passes. On `u0/revendor` it
-cannot: all 17 subtests error with `SideEffectDenied` at the vendored `task_service.py:814`
+cannot: all 16 golden-case subtests error with `SideEffectDenied` at the vendored `task_service.py:814`
 (`KnowledgebaseService.get_vision_state`), which `u4_design.md` §1.4 classes (a) S-PLAN, D-U4-2. The slot lands
 on `prc267/go`.
 
 - The digest is **not** refreshed here. Neither the test nor the plan adapter is changed to make `:986` runnable.
-- **Binding on the `prc267/go` rebase onto U0 (handover item 6):** run `:986` there first; refresh the
-  `rag/utils/vision_rag.py` digest in `plan_enrichment_golden.json` only if it passes.
+- **Binding on the `prc267/go` rebase onto U0:** run `:986` there first, then refresh the
+  `rag/utils/vision_rag.py` digest in `plan_enrichment_golden.json` only if it passes. The 06k handover's rebase
+  item does not state this condition. The next handover and the ledger checkpoint carry it, and DESIGN §3
+  classes the id for the U0-X gate (sol u0p r1 F3, F4).
 - Supporting evidence only (it does not replace the precondition): the half of `:986` that needs no plan slot
   (the fork's `is_artifact_enrichment_enabled_for_doc`, `expected_artifact_enrichment_version`,
   `artifact_enrichment_vlm_model_for_doc` and `is_vision_enabled_for_doc` on each case's raw configs) was run in
@@ -92,3 +102,11 @@ on `prc267/go`.
 
 - The `prc267/go` `test_canonical_enrich` double (`:1285`) needs the same `index_exist_strict` answer at the rebase
   (DESIGN §3, sol r1 #6).
+
+## 7. Review
+
+- **sol r1** (`review_sol_u0p_r1.md`): **APPROVE WITH CHANGES**, five Low findings and no hidden behaviour change.
+  F1 (stale line references), F3 (the gate's class list, now DESIGN §3), F4 (record wording) and the optional F2
+  and F5 are applied in the fix commit. After it, the answer, query and vendor modules were re-run (§5).
+- Remaining gap, outside this diff and not a regression: `CANONICAL.md` holds further line anchors into files
+  U0 moved. A line-anchor sweep belongs to the U0-X record or a docs unit.

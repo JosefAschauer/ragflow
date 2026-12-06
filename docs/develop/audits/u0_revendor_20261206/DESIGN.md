@@ -176,6 +176,15 @@ Owned by U0. Each re-pin names the vendored change that moved it.
 | `test_canonical_abstain` | the test double `Conn` has only `index_exist` (`test_canonical_abstain.py:330-336`); the export's loader now calls `index_exist_strict` (inv 318), so it raises `AttributeError` | give the double `index_exist_strict`, recorded under its own name, and re-pin `:513` to `["index_exist_strict", …]` so the record shows which probe ran (sol r2 N5). Add one cell: the strict probe raises → the export reports a sidecar failure and writes no records (the Go abort is pinned generically, `command_test.go:400`). The same fix is binding on `prc267/go`'s `test_canonical_enrich` double (`:1285`) at the rebase (sol r1 #6) |
 | `test_canonical_query` RC-464 swallow-site cell | strict probe (inv 315) | re-baseline as ruled after U4 (`b254a7e9f`) |
 
+- **U0-P result (2026-12-06, `u0p_record.md`; amendment after sol u0p r1 F3, read by the U0-X gate):** two class-(b)
+  ids stay red on `u0/revendor`, and both are classed here:
+  - `test_canonical_plan` `PlanBoundaryTests.test_enrichment_golden_sources_are_the_vendored_files`: (b) blocked
+    by (a). Its precondition `:986` needs the S-PLAN slot (D-U4-2). It is refreshed on the `prc267/go` rebase,
+    after `:986` passes there (`u0p_record.md` §4).
+  - `test_canonical_query` `test_backend_failure_at_a_swallow_site_stays_fork_behaviour`: its RC-464 text half
+    moved to the new id `test_backend_failure_at_the_text_exists_raises_as_in_the_fork`, which is class (b) and
+    passes. The old id keeps only the relation-scroll half, whose vision ask is class (a) S-QRY (it answers
+    `side_effect_denied` until the rebase).
 - Not U0's: `test_canonical_validate`'s route drift and `test_fork_settings_golden` (U7/U8), the
   `VISION_DATASET_DEFAULTED_KEYS` cell (RC-357, U8), and every class-(a) slot row (U4, on `prc267/go`). They are
   expected to fail on `u0/revendor` alone. Class (a) passes after the `prc267/go` rebase (U1-U4); the U7/U8 rows pass

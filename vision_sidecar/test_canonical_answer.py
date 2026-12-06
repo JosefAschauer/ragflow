@@ -745,10 +745,12 @@ def run(name):
         request.update(temperature=0.7, top_p=0.5, top_p_enabled=False)
     if cell == "legacy":
         request["legacy"] = "true"
-    if cell in ("pass_all", "no_store", "llm_override", "client_tools", "client_session"):
+    if cell in ("pass_all", "no_store", "llm_override", "client_tools", "client_session", "client_tools_first"):
         request.update({"pass_all": {"pass_all_history": "on"}, "no_store": {"store_history": "no"},
                         "llm_override": {"llm_id": "other"}, "client_tools": {"tools": []},
-                        "client_session": {"toolcall_session": None}}[cell])
+                        "client_session": {"toolcall_session": None},
+                        # the fork refuses client tools before every other request check (chat_api.py:1703-1706)
+                        "client_tools_first": {"tools": [], "pass_all_history": "on", "llm_id": "other"}}[cell])
     turn = {"chat_id": "d", "session_id": "s", "message_id": "m1", "request": request, "dialog_columns": columns,
             "conversation": {"id": "s", "dialog_id": "d", "name": "n", "user_id": "u",
                              "message": history + [{"role": "user", "content": "q1", "id": "m1"}], "reference": reference}}
@@ -779,7 +781,7 @@ class RunTurnTests(unittest.TestCase):
 
     CELLS = ("stream", "follow_up", "non_stream", "generation", "legacy", "dialog_missing", "error_before_yield",
              "error_after_yield", "empty_llm", "empty_llm_missing", "pass_all", "no_store", "llm_override",
-             "client_tools", "client_session",
+             "client_tools", "client_session", "client_tools_first",
              "columns", "columns_non_stream", "columns_undecodable")
     results: dict = {}
 
@@ -854,7 +856,7 @@ class RunTurnTests(unittest.TestCase):
     def test_refused_shapes_never_run(self):
         for cell, code in (("pass_all", "pass_all_history"), ("no_store", "no_store_history"),
                            ("llm_override", "chat_model_override"), ("client_tools", "client_tools"),
-                           ("client_session", "client_tools")):
+                           ("client_session", "client_tools"), ("client_tools_first", "client_tools")):
             with self.subTest(cell=cell):
                 result = self.run_cell(cell)
                 self.assertEqual(result["boundary"], code)
