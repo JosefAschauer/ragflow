@@ -8765,7 +8765,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       already there) and moves both routes to it. That needs its own reviewed unit before go-live.
     - **Lab Go half FIXED on 2026-12-06 and deployed to the lab the same day** (partial close). Binary `4c606ffb`,
       03:07Z; record `audits/rc507_go_fix_20261206/deploy/README.md`. The ledger's P1 batch-budget check passed on
-      the lab MinIO: one full 1000-`Remove` reparse page took 0.66 s against the 30 s budget.
+      the lab MinIO: a 1590-chunk reparse cleanup took 1.03 s against the 30 s budget per 1000-`Remove` page.
       - Commits: fix `aa788abe1` on `rc507/go`, merged as `1c6a6d7bd`. Rebase rule L104.
       - Records: `audits/rc507_go_fix_20261206/`. The design r3 took two sol rounds; the diff review r1 answered
         SHIP WITH FIXES, with only F1 (L104 wording) applied and F2-F5 recorded as gaps.

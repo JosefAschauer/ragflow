@@ -71,9 +71,13 @@ DeleteObject timestamp.
 
 - 1590 `s3.DeleteObject`, all 204; no other S3 call on the prefix in the window except one `HeadObject` and one
   `GetObject` (the source read of the following parse).
-- **Page 1: 1000 removals**, wall 04:53:28.882 to 04:53:29.538Z = **0.656 s** (0.66 ms per `Remove`), against the
-  30 s `cleanupBatchTimeout`: about 45x headroom. Server-side p50 0.44 ms, p95 0.65 ms, max 2.24 ms.
-- Page 2: 590 removals, wall 04:53:29.538 to 04:53:29.914Z = 0.376 s; p50 0.42 ms, max 1.42 ms.
+- **All 1590 removals: wall 04:53:28.882 to 04:53:29.914Z = 1.032 s** (0.65 ms per `Remove`). The page boundary is
+  not visible in the trace: the largest gap between consecutive removals is 2.5 ms, so the second `Search` hides
+  in the normal spacing. The split into a 1000 page and a 590 page follows from the code (`pageSize` 1000, a fresh
+  30 s `cleanupBatchTimeout` per page), not from the trace. Even if all 1590 had run under one batch context, they
+  took 1.03 s against 30 s.
+- By that split: the first 1000 removals took 0.656 s (server-side p50 0.44 ms, p95 0.65 ms, max 2.24 ms), and the
+  last 590 took 0.376 s (p50 0.42 ms, max 1.42 ms).
 - After the clear: 1 object left under `ragflow-go/662cd296…/` (the source PDF).
 
 **Verdict P1: PASS on the lab MinIO.** A full 1000-`Remove` page finishes in well under 1 s. The ledger's risk (a
@@ -82,7 +86,8 @@ store slower than about 30 ms per `Remove`) stays a property of slower stores, n
 ## Cleanup and dataset delete (05:26:09Z)
 
 - The parse after reparse 3 COMPLETED at 05:25:59Z. `t1_lab.py delete-datasets`: 200, `success_count` 1.
-- Trace for the dataset delete: 1591 `s3.DeleteObject` (1590 chunk objects + the source), all 204. Afterwards 0
+- Trace for the dataset delete: 1591 `s3.DeleteObject` (1590 chunk objects + the source), all 204, in 1.547 s wall
+  (the last call, the source, came 274 ms after the chunk objects). Afterwards 0
   objects under `ragflow-go/662cd296…/`, 0 Qdrant points for the document, 0 `document` rows, 0 live datasets of the
   oracle tenant.
 - `t1_lab.py teardown`: the three instances and providers dropped (all 200/0); oracle tenant defaults NULL; 0
@@ -99,8 +104,29 @@ store slower than about 30 ms per `Remove`) stays a property of slower stores, n
   author's first wrong document-update route; the rest are the known startup warnings.
 - Credential fields in the kept logs read `<redacted>`.
 
+## Paid-model evidence
+
+The throwaway's fork config carried `graphrag.use_graphrag: true` and `raptor.use_raptor: true` (the fork naive
+defaults). Neither ran:
+- The kept api, ingestor and admin logs have no `graphrag|raptor|openrouter|chat-stub|image2text|figure` line
+  outside the startup config line.
+- There are 0 `task` rows for the document.
+- The chat stub and the answer-chat egress logged 0 lines since 03:06:52Z.
+- The kb row was hard-deleted with the dataset, so its `graphrag_task_id` and `raptor_task_id` could no longer be
+  read.
+
+## Trace evidence and lab leftovers
+
+- `trace_deleteobject.jsonl`: every `DeleteObject` row on the dataset prefix (time, server ms, status). The order is
+  reparse 1 (rows 1-491), reparse 2 (492-982), reparse 3 (983-2572), then the dataset delete (2573-4163).
+- The MinIO `mc` alias `lab`, holding the root credentials and set up for the trace, was removed afterwards. The
+  four `mc admin trace` processes in the container were killed: three unfiltered or filtered probes and the main
+  trace. `docker top` now shows only `minio server`.
+
 ## Not verified
 
+- The single-document delete routes (`DELETE /api/v1/datasets/{id}/documents`, `DELETE /api/v1/documents/:id`)
+  were not run; only the dataset delete was. Whether they reach the same object cleanup was not traced.
 - A store slower than the lab MinIO (the ledger's 30 ms per `Remove` risk); credentials without list permission
   (the lab uses root); the enterprise `*_ee.go` callers.
 - The fail-closed branches themselves (a probe error) are pinned by unit tests only; the live run took the success

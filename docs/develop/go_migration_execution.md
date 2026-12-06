@@ -17,14 +17,18 @@ Record: `audits/rc507_go_fix_20261206/deploy/README.md`.
     image models and the local Jina.
   - The document's `chunk_token_num` was set to 128, which gave 1590 chunks. The reparse went through
     `POST /api/v1/documents/ingest` `{"run": "1", "delete": true}`.
-  - MinIO trace: page 1 made 1000 `DeleteObject` calls in 0.66 s, about 0.66 ms per `Remove`, against the 30 s
-    budget. Page 2 made 590 calls in 0.38 s. All returned 204, and only the source was left.
+  - MinIO trace: all 1590 `DeleteObject` calls took 1.03 s, about 0.65 ms per `Remove`, against the 30 s
+    budget. The first 1000 took 0.66 s. The page boundary comes from the code, since no gap shows in the trace.
+    All returned 204, and only the source was left.
+  - Graphrag and raptor are on in the fork defaults, but neither ran: no task rows, no log lines, and no traffic to
+    the stub or the egress.
   - The dataset delete removed 1591 objects, leaving 0 objects and 0 points. Model setup is torn down.
 - **Not verified:**
   - a store slower than about 30 ms per `Remove`;
   - credentials without list permission;
   - the enterprise `*_ee.go` callers;
-  - the live fail-closed error branches, which are pinned by unit tests only.
+  - the live fail-closed error branches, which are pinned by unit tests only;
+  - the single-document delete routes, since only the dataset delete was run.
 - **Open:** RC-507 remainder (C, provisional); RC-511.
 
 ## 2026-12-06: RC-507 Go half and RC-510 merged (existence probes fail closed); not deployed
