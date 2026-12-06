@@ -214,19 +214,32 @@ class ESConnectionBase(DocStoreConnection):
             self.logger.exception("ESConnection.deleteIdx error %s" % index_name)
 
     def index_exist(self, index_name: str, dataset_id: str = None) -> bool:
+        return self._index_exist_impl(index_name, swallow=True)
+
+    def index_exist_strict(self, index_name: str, dataset_id: str = None) -> bool:
+        """Invariant 318 (C3-F5): same retries and logs as ``index_exist``; a failed check raises. ``Index.exists``
+        returns an ``elastic_transport.HeadApiResponse`` (falsy on 404, but not ``False``); this returns a real bool."""
+        return bool(self._index_exist_impl(index_name, swallow=False))
+
+    def _index_exist_impl(self, index_name: str, *, swallow: bool) -> bool:
         s = Index(index_name, self.es)
+        last_error = None
         for i in range(ATTEMPT_TIME):
             try:
                 return s.exists()
-            except ConnectionTimeout:
+            except ConnectionTimeout as e:
+                last_error = e
                 self.logger.exception("ES request timeout")
                 time.sleep(3)
                 self._connect()
                 continue
             except Exception as e:
+                last_error = e
                 self.logger.exception(e)
                 break
-        return False
+        if swallow:
+            return False
+        raise RuntimeError(f"ES index_exist failed for {index_name}") from last_error
 
     """
     CRUD operations

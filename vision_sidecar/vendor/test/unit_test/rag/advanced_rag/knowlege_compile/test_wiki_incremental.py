@@ -697,6 +697,62 @@ async def test_mode_a_incremental_creates_low_claim_concept():
 
 
 @pytest.mark.asyncio
+async def test_mode_a_cancel_at_a_page_report_still_records_doc_page_source():
+    """Aftermath P1 (invariant 300): the cancel raised by the page report leaves the run, and the page already
+    written keeps its doc_page_source row (a rerun sees the page unchanged and would not write it)."""
+    deltas = [
+        {
+            "entity_name": "brand new concept",
+            "entity_type": "concept",
+            "action": "create",
+            "additions": [{"statement": "Single new claim", "source_doc_id": "d_new"}],
+            "claims": [{"statement": "Single new claim", "source_doc_id": "d_new"}],
+            "retractions": [],
+            "retained_source_doc_ids": ["d_new"],
+            "has_delta": True,
+        },
+    ]
+
+    def callback(_prog, msg):
+        if "pages completed" in msg:
+            raise _wiki.TaskCanceledException("cancelled")
+
+    with (
+        _stub_commit_service(),
+        patch(
+            "rag.advanced_rag.knowlege_compile.wiki_incremental._wiki_refine_page",
+            new_callable=AsyncMock,
+            return_value={"page_id": "concept/brand-new-concept"},
+        ),
+        patch(
+            "rag.advanced_rag.knowlege_compile.wiki_incremental._wiki_load_doc_page_source",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch(
+            "rag.advanced_rag.knowlege_compile.wiki_incremental._wiki_update_doc_page_source",
+            new_callable=AsyncMock,
+        ) as update_dps,
+    ):
+        with pytest.raises(_wiki.TaskCanceledException):
+            await _wiki._wiki_mode_a_run(
+                deltas=deltas,
+                existing_pages={},
+                chat_mdl=MockChatModel(),
+                embd_mdl=MockEmbeddingModel(),
+                tenant_id="t1",
+                kb_id="kb1",
+                incremental=True,
+                callback=callback,
+                canonical_claims={"brand new concept": deltas[0]["claims"]},
+            )
+
+    assert update_dps.await_count == 1
+    assert update_dps.await_args.args[2] == "d_new"
+    assert len(update_dps.await_args.args[3]) == 1
+
+
+@pytest.mark.asyncio
 async def test_mode_a_claimless_entity_uses_its_source_chunk():
     delta = {
         "entity_name": "关羽",

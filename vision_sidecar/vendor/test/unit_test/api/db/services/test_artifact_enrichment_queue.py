@@ -23,7 +23,7 @@ from types import SimpleNamespace
 warnings.filterwarnings("ignore")
 
 
-def _install_queue_harness(monkeypatch, kb_parser_config, tasks, locks=()):
+def _install_queue_harness(monkeypatch, kb_parser_config, tasks, locks=(), vision_generation=0):
     """Wire DocumentService._maybe_queue_artifact_enrichment against in-memory
     state. ``locks`` = Redis keys currently held. Returns (inserted, queued) capture lists."""
     from api.db.services import document_service
@@ -35,7 +35,7 @@ def _install_queue_harness(monkeypatch, kb_parser_config, tasks, locks=()):
 
     monkeypatch.setattr(
         document_service.KnowledgebaseService, "get_by_id",
-        lambda _id: (True, SimpleNamespace(parser_config=kb_parser_config)),
+        lambda _id: (True, SimpleNamespace(parser_config=kb_parser_config, vision_generation=vision_generation)),
     )
     monkeypatch.setattr(task_service.TaskService, "query", staticmethod(lambda **_k: list(tasks)))
     monkeypatch.setattr(document_service, "bulk_insert_into_db", lambda _model, rows, _replace: inserted.extend(rows))
@@ -81,6 +81,16 @@ def test_gate_on_queues_one_common_stream_task(monkeypatch):
     assert msg["doc_id"] == "doc-1"
     assert msg["progress"] == 0.0
     assert "doc_ids" not in msg  # per-document, not KB fan-out
+
+
+def test_rc267_enrichment_task_carries_the_generation_of_the_row_it_decided_on(monkeypatch):
+    """RC-267 T3: the stamp comes from the dataset row the gate read (its settings and its generation together)."""
+    from api.db.services.document_service import DocumentService
+
+    doc = SimpleNamespace(id="doc-1", kb_id="kb-1", parser_config={}, artifact_enrichment_version=None)
+    inserted, _queued = _install_queue_harness(monkeypatch, kb_parser_config={"artifact_enrichment_enabled": True}, tasks=[], vision_generation=5)
+    DocumentService._maybe_queue_artifact_enrichment({"id": "doc-1", "priority": 0}, doc)
+    assert inserted[0]["vision_generation"] == 5
 
 
 def test_gate_on_skips_when_version_already_current(monkeypatch):

@@ -1911,6 +1911,7 @@ def test_tc_cfg_313_base_connection_uses_shared_gaussdb_conn_by_default(monkeypa
         ("create_idx", ("ragflow_tenant", "kb1", 4)),
         ("delete_idx", ("ragflow_tenant", "kb1")),
         ("index_exist", ("ragflow_tenant", "kb1")),
+        ("index_exist_strict", ("ragflow_tenant", "kb1")),
         (
             "search",
             ([], [], {}, [], OrderByExpr(), 0, 10, "ragflow_tenant", ["kb1"]),

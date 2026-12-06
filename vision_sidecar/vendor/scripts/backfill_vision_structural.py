@@ -74,7 +74,9 @@ ABSENT = "absent"
 FAILURES = frozenset({"crop_not_loaded", "region_differs", "unexplained_delete", "group_would_fall_back",
                       "chunk_without_page", "render_failed", "document_gone", "dataset_gone", "source_gone",
                       "write_failed", "lease_lost", "rollback_refused", "locked", "changed_since_scan",
-                      "delete_failed"})
+                      "delete_failed",
+                      # RC-267 (sol r1 F-B): a per-dataset collection that is not the dataset's current generation.
+                      "not_the_datasets_current_generation"})
 
 
 class LeaseLost(RuntimeError):
@@ -219,9 +221,11 @@ def document_source(doc_id: str, storage):
 
 
 def writer_task(doc, kb) -> dict:
+    # RC-267 (V9, invariant 291): the plan records the dataset's generation; the shared writer names its collection
+    # from this stamp, and apply compares it with a strict re-read before writing.
     return {"type": doc.type, "parser_id": doc.parser_id, "parser_config": doc.parser_config,
             "kb_parser_config": kb.parser_config, "doc_id": doc.id, "kb_id": doc.kb_id, "tenant_id": kb.tenant_id,
-            "name": doc.name, "language": kb.language}
+            "name": doc.name, "language": kb.language, "vision_generation": int(kb.vision_generation)}
 
 
 def chunk_first_page(chunk: dict, te) -> int | None:
@@ -255,6 +259,13 @@ def plan_document(doc_id: str, collection: str, *, conn, storage, te, ae) -> dic
     if str(doc.run) != TaskStatus.DONE.value:
         return {"doc_id": doc_id, "reason": "not_done"}
     task = writer_task(doc, kb)
+    from rag.utils.vision_rag import parse_vision_collection_name, vision_index_name
+
+    if collection != vision_index_name(kb.tenant_id, doc.kb_id, generation=task["vision_generation"]):
+        # The legacy tenant-wide collection is not this writer's (apply asserts the per-dataset name): skipped, not a
+        # failure. Any other name is an older generation (or another dataset's): a failure (sol r1 F-B).
+        legacy = parse_vision_collection_name(collection)["kind"] == "legacy"
+        return {"doc_id": doc_id, "reason": "legacy_collection" if legacy else "not_the_datasets_current_generation"}
     client = conn.client
     stored = [p.payload for p in _scroll(client, collection, doc_id)]
     page_points = [p for p in stored if p.get("vision_scope_kwd") == "page"]
@@ -487,15 +498,20 @@ def apply_document(plan: dict, *, conn, storage, log: JsonlLog, backup_dir: Path
     from common.constants import TaskStatus
     from rag.svr.task_executor import vision_index_name
 
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
     doc_id, kb_id, task = plan["doc_id"], plan["kb_id"], plan["task"]
     collection = plan["collection"]
-    assert collection == vision_index_name(task["tenant_id"], kb_id)
+    assert collection == vision_index_name(task["tenant_id"], kb_id, generation=task["vision_generation"])
     lock = lock_factory(doc_id, kb_id)
     if not lock.acquire():
         return "locked"
     try:
         doc = load_document(doc_id)
         if doc is None or str(doc.run) != TaskStatus.DONE.value:
+            return "changed_since_scan"
+        # RC-267 (V9): a strict re-read; a bump since the plan means the planned collection is no longer read.
+        if KnowledgebaseService.get_vision_generation(kb_id) != task["vision_generation"]:
             return "changed_since_scan"
 
         vision_model, sparse_model = runtime(task)
@@ -939,7 +955,11 @@ def main(argv: list[str] | None = None) -> int:
             models[task["kb_id"]] = asyncio.run(task_executor.resolve_vision_runtime(task))
         return models[task["kb_id"]]
 
-    collections = args.collection or sorted(c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision"))
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    # RC-267: only the legacy collections and each dataset's current generation (older ones are the sweep's).
+    collections = args.collection or sorted(KnowledgebaseService.current_vision_collections(
+        [c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision")]))
     log = None
     if args.apply:
         log_path = args.log or str(ROOT_DIR / "logs" / f"backfill_vision_structural_{time.strftime('%Y%m%dT%H%M%S')}.jsonl")

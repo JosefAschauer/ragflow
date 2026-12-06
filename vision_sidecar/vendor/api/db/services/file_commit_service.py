@@ -21,14 +21,241 @@ import json
 import logging
 from typing import Optional
 
+from peewee import ModelInsert, OperationalError
+
 from api.db.db_models import DB, FileCommit, FileCommitItem, File, User
 from api.db.services.common_service import CommonService
 from api.db.services.file_service import FileService
 from common import settings
+from common.constants import RetCode
 from common.misc_utils import get_uuid
 from common.time_utils import current_timestamp, datetime_format
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------
+# RC-149: commit authorisation (plan: docs/develop/audits/rc149_file_commit_authz/plan.md)
+# ---------------------------------------------------------------------
+# create_commit writes File rows (location/size on add/modify, name on rename). It authorises the folder and every
+# row-writing target on FOR UPDATE-locked rows before any plain read inside the transaction and before any write:
+# folder.tenant_id == caller (R1), target.tenant_id == folder.tenant_id (R3, which implies the predicate's owner
+# branch), each target's parent chain reaches the folder through folders of the folder's tenant (RC-193), and kind rules
+# (R4). Delete is history-only.
+
+_COMMIT_OPERATIONS = ("add", "modify", "delete", "rename")
+_ROW_WRITING_OPERATIONS = ("add", "modify", "rename")
+_LOCAL_SOURCE_TYPES = ("", "local")
+_MAX_MESSAGE = 512
+_MAX_FILE_ID = 32
+_MAX_NAME = 255
+
+_MSG_DENIED = "File or folder not found."
+_MSG_NOT_FOLDER = "A commit needs a folder."
+_MSG_FOLDER_TARGET = "A folder cannot be changed by a commit."
+_MSG_NOT_LOCAL = "Only uploaded files can be changed by a commit."
+_MSG_LIVE_DELETE = "Delete the file in the file manager first."
+_MSG_RENAME = "Invalid rename target."
+_MSG_REQUEST = "Invalid commit request."
+_MSG_CHANGED = "The folder changed during the commit. Retry."
+_MSG_BUSY = "The folder is busy. Retry."
+_LOCK_CONFLICT_CODES = (1213, 1205)
+
+
+class CommitRefused(Exception):
+    """A commit refused before any write. ``code`` is a RetCode value; ``message`` is fixed text (no ids)."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _denied():
+    return CommitRefused(RetCode.DATA_ERROR, _MSG_DENIED)
+
+
+def _normalize_commit_request(message, file_changes):
+    """U1: validate the request shape, pure. Returns a list of normalised change dicts."""
+    if not isinstance(message, str) or len(message) > _MAX_MESSAGE:
+        raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+    if not isinstance(file_changes, list):
+        raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+    changes, seen = [], set()
+    for change in file_changes:
+        if not isinstance(change, dict):
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+        op = change.get("operation", "modify")
+        if op not in _COMMIT_OPERATIONS:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+        file_id = change.get("file_id")
+        if not isinstance(file_id, str) or not file_id or len(file_id) > _MAX_FILE_ID:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+        if file_id in seen:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+        seen.add(file_id)
+        normalised = dict(change)
+        normalised["operation"] = op
+        if op in ("add", "modify"):
+            content = change.get("content", "")
+            if not isinstance(content, str):
+                raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+            normalised["content"] = content
+        elif op == "rename":
+            old_name = change.get("old_name", "")
+            if not isinstance(old_name, str) or len(old_name) > _MAX_NAME:
+                raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+            new_name = change.get("new_name")
+            if not isinstance(new_name, str) or not new_name or len(new_name) > _MAX_NAME:
+                raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_RENAME)
+            normalised["old_name"] = old_name
+        changes.append(normalised)
+    return changes
+
+
+def _walk_to_folder(target_id, folder_id, get):
+    """Follow ``parent_id`` from ``target_id`` until ``folder_id``. Returns the ids passed on the way (the folder
+    included), or ``None`` when the chain ends elsewhere: a missing row, a self-parented row that is not the folder, or
+    a cycle. The visited set ends every walk; ``get`` returns a row or ``None``."""
+    if target_id == folder_id:
+        return []
+    current = get(target_id)
+    if current is None:
+        return None
+    seen, chain = {target_id}, []
+    while True:
+        parent_id = current.parent_id
+        if parent_id == folder_id:
+            chain.append(folder_id)
+            return chain
+        if not parent_id or parent_id in seen:
+            return None
+        seen.add(parent_id)
+        current = get(parent_id)
+        if current is None:
+            return None
+        chain.append(parent_id)
+
+
+def _read_file_row(file_id):
+    return File.select().where(File.id == file_id).first()
+
+
+def _lock_file_row(file_id):
+    return File.select().where(File.id == file_id).for_update().first()
+
+
+def _phase_a(folder_id, caller, changes):
+    """Unlocked discovery (before the transaction): the canonical folder id, the lock set and the live-delete set. A
+    caller who does not own the folder is denied here and never takes a lock.
+
+    ``File.id`` compares under the database collation (case-insensitive in production), so a request may name a row by
+    a case variant of its id. Every id that resolves to a row is replaced by the row's own id: the lock order is then
+    one canonical order for every request (no case-variant deadlock cycle), the duplicate rule sees one id per row, and
+    the tree keys and storage bucket use the stored ids. Ids without a row (history-only deletes) are kept as sent."""
+    folder = _read_file_row(folder_id)
+    if folder is None or folder.tenant_id != caller:
+        raise _denied()
+    folder_id = folder.id
+    lock_ids, live_deletes, seen = {folder_id}, set(), set()
+    for change in changes:
+        row = _read_file_row(change["file_id"])
+        if row is not None:
+            change["file_id"] = row.id
+        file_id = change["file_id"]
+        if file_id in seen:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_REQUEST)
+        seen.add(file_id)
+        if change["operation"] in _ROW_WRITING_OPERATIONS:
+            chain = _walk_to_folder(file_id, folder_id, _read_file_row) if row is not None else None
+            if chain is None:
+                raise _denied()
+            lock_ids.add(file_id)
+            lock_ids.update(chain)
+        elif row is not None and _walk_to_folder(file_id, folder_id, _read_file_row) is not None:
+            live_deletes.add(file_id)
+    return folder_id, sorted(lock_ids), live_deletes
+
+
+def _phase_b(folder_id, caller, changes, lock_ids):
+    """First statements of the transaction: lock every row in ascending id order, re-walk on the locked rows only,
+    then decide C1-C5. Returns the locked rows by id."""
+    locked = {}
+    try:
+        for file_id in lock_ids:
+            locked[file_id] = _lock_file_row(file_id)
+    except OperationalError as e:
+        if getattr(e, "args", ()) and e.args[0] in _LOCK_CONFLICT_CODES:
+            raise CommitRefused(RetCode.OPERATING_ERROR, _MSG_BUSY) from e
+        raise
+    folder = locked.get(folder_id)
+    if folder is None:
+        raise CommitRefused(RetCode.OPERATING_ERROR, _MSG_CHANGED)
+    targets = sorted(c["file_id"] for c in changes if c["operation"] in _ROW_WRITING_OPERATIONS)
+    chains = {}
+    for file_id in targets:
+        chains[file_id] = None if locked.get(file_id) is None else _walk_to_folder(file_id, folder_id, locked.get)
+        if chains[file_id] is None:
+            raise CommitRefused(RetCode.OPERATING_ERROR, _MSG_CHANGED)
+    # C1, C2: one denial for every authorisation failure, before any kind answer.
+    if folder.tenant_id != caller:
+        raise _denied()
+    for file_id in targets:
+        if locked[file_id].tenant_id != folder.tenant_id:
+            raise _denied()
+        # RC-193: every row strictly between the target and the folder is a folder of the folder's tenant, read from
+        # the rows locked above (no query). Its source_type is not judged; the folder's own ancestors are not walked.
+        for ancestor_id in chains[file_id]:
+            if ancestor_id == folder_id:
+                continue
+            ancestor = locked[ancestor_id]
+            if ancestor.tenant_id != folder.tenant_id or ancestor.type != "folder":
+                raise _denied()
+    # C3-C5: kind, only about rows of the caller's own tenant.
+    if folder.type != "folder":
+        raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_NOT_FOLDER)
+    for file_id in targets:
+        if locked[file_id].type == "folder":
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_FOLDER_TARGET)
+    for file_id in targets:
+        if (locked[file_id].source_type or "") not in _LOCAL_SOURCE_TYPES:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_NOT_LOCAL)
+    return locked
+
+
+def _parse_tree_state(raw):
+    """Previous tree: invalid JSON and valid JSON that is not a mapping both reset to an empty tree."""
+    if not raw:
+        return {}
+    try:
+        tree = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return tree if isinstance(tree, dict) else {}
+
+
+def _check_deletes_and_renames(changes, tree_state, live_deletes, locked):
+    """After the locks: delete rules (history-only) and rename rules."""
+    for change in changes:
+        if change["operation"] != "delete":
+            continue
+        file_id = change["file_id"]
+        if not isinstance(tree_state.get(file_id), dict):
+            raise _denied()
+        if file_id in live_deletes:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_LIVE_DELETE)
+    targets = set()
+    for change in changes:
+        if change["operation"] != "rename":
+            continue
+        row = locked[change["file_id"]]
+        key = (row.parent_id, change["new_name"])
+        if key in targets:
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_RENAME)
+        targets.add(key)
+        siblings = File.select().where((File.parent_id == row.parent_id) & (File.id != row.id) & (File.name == change["new_name"]))
+        if any(s.name == change["new_name"] for s in siblings):
+            raise CommitRefused(RetCode.ARGUMENT_ERROR, _MSG_RENAME)
 
 
 # ---------------------------------------------------------------------
@@ -192,24 +419,25 @@ def _collect_all_files_under(folder_id):
     """Recursively collect all non-folder files under a folder (including sub-folders).
 
     Returns a dict of {file_id: File_model_instance}.
+
+    A read error propagates: a partial inventory would hide the modifications and
+    additions under the unread folder from the uncommitted-changes list (aftermath P1).
     """
     results = {}
-    try:
-        # Direct file children (non-folder) of this folder
-        for f in File.select().where(
-            File.parent_id == folder_id,
-            File.id != folder_id,
-            File.type != "folder",
-        ):
-            results[f.id] = f
-        # Sub-folders — recurse
-        for sub in File.select().where(
-            File.parent_id == folder_id,
-            File.type == "folder",
-        ):
-            results.update(_collect_all_files_under(sub.id))
-    except Exception:
-        pass
+    # Direct file children (non-folder) of this folder
+    for f in File.select().where(
+        File.parent_id == folder_id,
+        File.id != folder_id,
+        File.type != "folder",
+    ):
+        results[f.id] = f
+    # Sub-folders — recurse
+    for sub in File.select().where(
+        File.parent_id == folder_id,
+        File.id != folder_id,  # RC-157: a self-parented root is not its own sub-folder
+        File.type == "folder",
+    ):
+        results.update(_collect_all_files_under(sub.id))
     return results
 
 
@@ -232,176 +460,143 @@ class FileCommitService(CommonService):
         Returns:
             The created FileCommit instance
         """
+        # RC-149 U1: request shape, before any database access.
+        file_changes = _normalize_commit_request(message, file_changes)
         commit_id = get_uuid()
-        now_ts = current_timestamp()
-        now_dt = datetime_format(date_time=datetime.datetime.now())
 
-        with DB.atomic():
-            # 1. Get the latest (chain head) commit for this folder
-            latest_commit = cls._get_latest_commit(folder_id)
+        with DB.connection_context():
+            # RC-149 U2 phase A: unlocked discovery; a non-owner is denied before any lock.
+            folder_id, lock_ids, live_deletes = _phase_a(folder_id, author_id, file_changes)
 
-            # 2. Begin creating the commit record
-            commit_data = {
-                "id": commit_id,
-                "folder_id": folder_id,
-                "parent_id": latest_commit.id if latest_commit else None,
-                "message": message,
-                "author_id": author_id,
-                "file_count": len(file_changes),
-                "create_time": now_ts,
-                "create_date": now_dt,
-                "update_time": now_ts,
-                "update_date": now_dt,
-            }
+            with DB.atomic():
+                # RC-149 U2 phase B + U3: the locking reads are the first statements of the transaction. No plain read
+                # may come before the last lock (REPEATABLE READ fixes the snapshot at the first plain read).
+                locked = _phase_b(folder_id, author_id, file_changes, lock_ids)
 
-            # 3. Insert commit record
-            FileCommit(**commit_data).save(force_insert=True)
+                # 1. Chain head, read strictly: a swallowed error here would start a new root (RC-158).
+                latest_commit = cls.model.select().where(cls.model.folder_id == folder_id).order_by(cls.model.create_time.desc()).first()
 
-            # 4. Build new tree state and process each file change
-            tree_state = {}
-            if latest_commit and latest_commit.tree_state:
-                try:
-                    tree_state = json.loads(latest_commit.tree_state)
-                except (json.JSONDecodeError, TypeError):
-                    tree_state = {}
+                # 2. Previous tree (invalid JSON and non-mapping JSON reset to {}), legacy parent_id backfill.
+                tree_state = _parse_tree_state(latest_commit.tree_state if latest_commit else None)
+                for fid, entry in tree_state.items():
+                    if isinstance(entry, dict) and "parent_id" not in entry:
+                        pid = _get_file_parent_id(fid)
+                        if pid:
+                            entry["parent_id"] = pid
 
-            # 4a. Backfill parent_id for existing entries that lack it
-            for fid, entry in tree_state.items():
-                if isinstance(entry, dict) and "parent_id" not in entry:
-                    pid = _get_file_parent_id(fid)
-                    if pid:
-                        entry["parent_id"] = pid
+                _check_deletes_and_renames(file_changes, tree_state, live_deletes, locked)
 
-            storage_impl = settings.STORAGE_IMPL
-
-            for change in file_changes:
-                op = change.get("operation", "modify")
-                file_id = change.get("file_id", "")
-                commit_item_id = get_uuid()
-
-                item = {
-                    "id": commit_item_id,
-                    "commit_id": commit_id,
-                    "file_id": file_id,
-                    "operation": op,
+                # 3. Timestamp after the locks and the head read, strictly above the head: under the folder lock the
+                # chain's create_time is increasing, so the head lookup returns this commit (RC-158). Written through
+                # ModelInsert because BaseModel.insert would overwrite create_time with the clock.
+                now_ts = current_timestamp()
+                if latest_commit is not None and latest_commit.create_time is not None:
+                    now_ts = max(now_ts, latest_commit.create_time + 1)
+                now_dt = datetime_format(date_time=datetime.datetime.fromtimestamp(now_ts / 1000))
+                commit_data = {
+                    "id": commit_id,
+                    "folder_id": folder_id,
+                    "parent_id": latest_commit.id if latest_commit else None,
+                    "message": message,
+                    "author_id": author_id,
+                    "file_count": len(file_changes),
                     "create_time": now_ts,
                     "create_date": now_dt,
                     "update_time": now_ts,
                     "update_date": now_dt,
                 }
+                ModelInsert(FileCommit, commit_data).execute()
 
-                if op == "add":
-                    content = change.get("content", "")
-                    content_bytes = content.encode("utf-8") if isinstance(content, str) else content
-                    content_hash = hashlib.sha256(content_bytes).hexdigest()
-                    obj_key = f".objects/{content_hash}"
-
-                    # Store blob via content-addressable storage
-                    if storage_impl:
-                        storage_impl.put(folder_id, obj_key, content_bytes)
-
-                    item["new_hash"] = content_hash
-                    item["new_location"] = obj_key
-
-                    # Update file record in DB
-                    File.update(
-                        {
-                            "location": obj_key,
-                            "size": len(content_bytes),
-                            "update_time": current_timestamp(),
-                        }
-                    ).where(File.id == file_id).execute()
-
-                    # Update tree state
-                    file_parent = _get_file_parent_id(file_id)
-                    tree_state[file_id] = {
-                        "hash": content_hash,
-                        "location": obj_key,
-                        "name": change.get("file_name", ""),
-                        "size": len(content_bytes),
-                        "status": "1",
-                        "parent_id": file_parent,
-                    }
-
-                elif op == "modify":
-                    content = change.get("content", "")
-                    content_bytes = content.encode("utf-8") if isinstance(content, str) else content
-                    content_hash = hashlib.sha256(content_bytes).hexdigest()
-                    obj_key = f".objects/{content_hash}"
-
-                    # Record old hash
-                    old_entry = tree_state.get(file_id, {})
-                    old_hash = old_entry.get("hash", "")
-                    old_location = old_entry.get("location", "")
-
-                    if old_hash:
-                        item["old_hash"] = old_hash
-                        item["old_location"] = old_location
-
-                    # Store new blob
-                    if storage_impl:
-                        storage_impl.put(folder_id, obj_key, content_bytes)
-
-                    item["new_hash"] = content_hash
-                    item["new_location"] = obj_key
-
-                    # Update file record
-                    File.update(
-                        {
-                            "location": obj_key,
-                            "size": len(content_bytes),
-                            "update_time": current_timestamp(),
-                        }
-                    ).where(File.id == file_id).execute()
-
-                    # Update tree state
-                    file_parent = _get_file_parent_id(file_id)
-                    tree_state[file_id] = {
-                        "hash": content_hash,
-                        "location": obj_key,
-                        "name": change.get("file_name", tree_state.get(file_id, {}).get("name", "")),
-                        "size": len(content_bytes),
-                        "status": "1",
-                        "parent_id": file_parent,
-                    }
-
-                elif op == "delete":
-                    old_entry = tree_state.get(file_id, {})
-                    old_hash = old_entry.get("hash", "")
-                    old_location = old_entry.get("location", "")
-                    if old_hash:
-                        item["old_hash"] = old_hash
-                        item["old_location"] = old_location
-
-                    # Soft-delete the file record
-                    File.update(status="0", update_time=current_timestamp()).where(File.id == file_id).execute()
-
-                    # Remove from tree state (mark deleted)
-                    if file_id in tree_state:
-                        tree_state[file_id]["status"] = "0"
-
-                elif op == "rename":
-                    old_name = change.get("old_name", "")
-                    new_name = change.get("new_name", "")
-                    item["old_name"] = old_name
-                    item["new_name"] = new_name
-
-                    # Update the file record name
-                    File.update(name=new_name, update_time=current_timestamp()).where(File.id == file_id).execute()
-
-                    # Update tree state
-                    if file_id in tree_state:
-                        tree_state[file_id]["name"] = new_name
-
-                # Insert commit item
-                FileCommitItem(**item).save(force_insert=True)
-
-            # 5. Save the tree state snapshot
-            tree_json = json.dumps(tree_state, ensure_ascii=False)
-            cls.model.update(tree_state=tree_json).where(cls.model.id == commit_id).execute()
+                cls._apply_changes(commit_id, folder_id, file_changes, tree_state, now_ts, now_dt)
 
         _, commit = cls.get_by_id(commit_id)
         return commit
+
+    @classmethod
+    def _apply_changes(cls, commit_id, folder_id, file_changes, tree_state, now_ts, now_dt):
+        """The per-change loop of create_commit, run inside its transaction after every RC-149 check passed."""
+        storage_impl = settings.STORAGE_IMPL
+
+        for change in file_changes:
+            op = change["operation"]
+            file_id = change["file_id"]
+            commit_item_id = get_uuid()
+
+            item = {
+                "id": commit_item_id,
+                "commit_id": commit_id,
+                "file_id": file_id,
+                "operation": op,
+                "create_time": now_ts,
+                "create_date": now_dt,
+                "update_time": now_ts,
+                "update_date": now_dt,
+            }
+            previous = tree_state.get(file_id)
+            old_entry = previous if isinstance(previous, dict) else {}
+
+            if op in ("add", "modify"):
+                content_bytes = change["content"].encode("utf-8")
+                content_hash = hashlib.sha256(content_bytes).hexdigest()
+                obj_key = f".objects/{content_hash}"
+
+                if op == "modify" and old_entry.get("hash", ""):
+                    item["old_hash"] = old_entry.get("hash", "")
+                    item["old_location"] = old_entry.get("location", "")
+
+                # Store blob via content-addressable storage
+                if storage_impl:
+                    storage_impl.put(folder_id, obj_key, content_bytes)
+
+                item["new_hash"] = content_hash
+                item["new_location"] = obj_key
+
+                # Update file record in DB
+                File.update(
+                    {
+                        "location": obj_key,
+                        "size": len(content_bytes),
+                        "update_time": current_timestamp(),
+                    }
+                ).where(File.id == file_id).execute()
+
+                # Update tree state
+                default_name = "" if op == "add" else old_entry.get("name", "")
+                tree_state[file_id] = {
+                    "hash": content_hash,
+                    "location": obj_key,
+                    "name": change.get("file_name", default_name),
+                    "size": len(content_bytes),
+                    "status": "1",
+                    "parent_id": _get_file_parent_id(file_id),
+                }
+
+            elif op == "delete":
+                # RC-149: history-only. The id is a mapping entry of the previous tree and not a live file of this
+                # folder (checked before any write); no File row is written.
+                if old_entry.get("hash", ""):
+                    item["old_hash"] = old_entry.get("hash", "")
+                    item["old_location"] = old_entry.get("location", "")
+                tree_state[file_id]["status"] = "0"
+
+            elif op == "rename":
+                new_name = change["new_name"]
+                item["old_name"] = change["old_name"]
+                item["new_name"] = new_name
+
+                # Update the file record name
+                File.update(name=new_name, update_time=current_timestamp()).where(File.id == file_id).execute()
+
+                # Update tree state
+                if isinstance(previous, dict):
+                    previous["name"] = new_name
+
+            # Insert commit item
+            FileCommitItem(**item).save(force_insert=True)
+
+        # Save the tree state snapshot
+        tree_json = json.dumps(tree_state, ensure_ascii=False)
+        cls.model.update(tree_state=tree_json).where(cls.model.id == commit_id).execute()
 
     @classmethod
     def _get_latest_commit(cls, folder_id):

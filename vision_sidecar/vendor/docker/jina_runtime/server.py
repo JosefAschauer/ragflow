@@ -19,6 +19,8 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import socket
+import time
 from io import BytesIO
 from typing import Any, Iterable
 
@@ -29,10 +31,14 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from PIL import Image
-from transformers import AutoModel
+
+from jina_v4_native import load_jina_v4
 
 
 LOGGER = logging.getLogger("jina-runtime")
+# Which runtime answers /health: the equivalence gate refuses to compare a runtime with itself.
+LOADER = "jina_v4_native"
+INSTANCE = f"{socket.gethostname()}:{os.getpid()}:{time.time_ns()}"
 
 # Set when the model could not be restored to its configured device after a CPU
 # fallback. The process is then serving from an unknown device, so `/health` must
@@ -78,32 +84,24 @@ def _resolve_dtype(dtype_name: str) -> torch.dtype:
 
 DTYPE = _resolve_dtype(DTYPE_NAME)
 
-MODEL_KWARGS: dict[str, Any] = {"trust_remote_code": True}
-# Pass the dtype on EVERY device. Skipping it on CPU left the checkpoint's own
-# bfloat16 in place, and jina-v4's modeling code ends with `result.numpy()` —
-# numpy has no bfloat16, so every CPU request died with "Got unsupported
-# ScalarType BFloat16". The default above already resolves to float32 on CPU,
-# so this only makes the intended dtype actually take effect.
-MODEL_KWARGS["dtype"] = DTYPE
-if MODEL_REVISION:
-    MODEL_KWARGS["revision"] = MODEL_REVISION
-attn_implementation = os.getenv("HF_RUNTIME_ATTN_IMPLEMENTATION", "").strip()
-if attn_implementation:
-    MODEL_KWARGS["attn_implementation"] = attn_implementation
-device_map = os.getenv("HF_RUNTIME_DEVICE_MAP", "").strip()
-if device_map:
-    MODEL_KWARGS["device_map"] = device_map
+# HF_RUNTIME_CPU_FALLBACK=0 answers a GPU OOM with 503 instead of moving the model to the CPU as float32
+# (about 15 GB of host memory); the lab instance runs with it off.
+CPU_FALLBACK = os.getenv("HF_RUNTIME_CPU_FALLBACK", "1").strip() != "0"
+# The native loader runs sdpa unless told otherwise; flash-attn is not installed in this image.
+ATTN_IMPLEMENTATION = os.getenv("HF_RUNTIME_ATTN_IMPLEMENTATION", "").strip() or "sdpa"
 
 LOGGER.info(
-    "Loading %s on %s (%s)%s",
+    "Loading %s on %s (%s) revision=%s attn=%s",
     MODEL_NAME,
     DEVICE,
     DTYPE_NAME,
-    f" revision={MODEL_REVISION}" if MODEL_REVISION else "",
+    MODEL_REVISION,
+    ATTN_IMPLEMENTATION,
 )
-MODEL = AutoModel.from_pretrained(MODEL_NAME, **MODEL_KWARGS)
-if not device_map:
-    MODEL = MODEL.to(DEVICE)
+# Pass the dtype on every device: the CPU default resolves to float32, and numpy has no bfloat16.
+# An unset HF_RUNTIME_REVISION raises RevisionMissing here, before anything is fetched.
+MODEL = load_jina_v4(MODEL_NAME, MODEL_REVISION, dtype=DTYPE, attn_implementation=ATTN_IMPLEMENTATION)
+MODEL = MODEL.to(DEVICE)
 MODEL.eval()
 LOGGER.info("Model loaded")
 
@@ -253,6 +251,15 @@ def _to_numpy(item: Any) -> np.ndarray:
     return np.asarray(item, dtype=np.float32)
 
 
+def _place_model(device: str, dtype: torch.dtype) -> None:
+    """Move the model and cast its parameters only. Buffers keep the dtype they were loaded with: the rotary
+    inv_freq buffers are fp32, and MODEL.to(device, dtype=bfloat16) would round them to bf16 for every later
+    request, which rounds the vision positions and shifts every page vector (RC-185)."""
+    MODEL.to(device)
+    for parameter in MODEL.parameters():
+        parameter.data = parameter.data.to(dtype)
+
+
 def _encode_with_cpu_fallback(run):
     """Run an encode, falling back to the CPU when it does not fit in VRAM.
 
@@ -290,15 +297,18 @@ def _encode_with_cpu_fallback(run):
     except torch.OutOfMemoryError:
         if not DEVICE.startswith("cuda"):
             raise
+        if not CPU_FALLBACK:
+            torch.cuda.empty_cache()
+            raise HTTPException(status_code=503, detail="encode did not fit in VRAM; CPU fallback disabled")
         LOGGER.warning("encode did not fit in VRAM; retrying this input on the CPU", exc_info=True)
         torch.cuda.empty_cache()
         global RUNTIME_FAULT
         try:
-            MODEL.to("cpu", dtype=torch.float32)
+            _place_model("cpu", torch.float32)
             return run()
         finally:
             try:
-                MODEL.to(DEVICE, dtype=DTYPE)
+                _place_model(DEVICE, DTYPE)
                 torch.cuda.empty_cache()
             except Exception:
                 RUNTIME_FAULT = (
@@ -360,6 +370,8 @@ async def health():
         "device": DEVICE,
         "dtype": DTYPE_NAME,
         "batch_size": MAX_BATCH_SIZE,
+        "loader": LOADER,
+        "instance": INSTANCE,
     }
     if RUNTIME_FAULT is not None:
         # `device` above is what was CONFIGURED; say plainly that it is no longer

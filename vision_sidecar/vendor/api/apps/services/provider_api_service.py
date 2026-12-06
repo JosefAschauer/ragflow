@@ -21,6 +21,7 @@ from contextlib import aclosing
 from urllib.parse import urlparse, urlunparse
 
 from common.constants import LLMType, ActiveStatusEnum, ModelVerifyStatusEnum
+from common.misc_utils import cancel_and_wait
 from common.settings import FACTORY_LLM_INFOS
 from api.db.db_models import DB
 from api.db.joint_services.tenant_model_service import resolve_model_config, delete_models_by_instance_ids, delete_instances_by_provider_ids
@@ -875,19 +876,46 @@ async def _run_verification(label: str, coro, timeout_seconds: int):
     Run a verification coroutine with timeout and uniform error handling.
 
     Returns (True, result) on success, or (False, error_message) on failure.
+
+    RC-262: a cancel aimed at the caller propagates as CancelledError. The probe
+    runs as a child task and the caller waits with ``asyncio.wait``, which raises
+    CancelledError only for a cancel of the caller itself; a CancelledError the
+    probe raised on its own shows as a cancelled child and stays a failure tuple.
     """
+    probe = asyncio.ensure_future(coro)
     try:
-        result = await asyncio.wait_for(coro, timeout=timeout_seconds)
-        return True, result
-    except asyncio.TimeoutError:
-        logging.exception("Timeout accessing %s", label)
-        return False, f"\nTimeout accessing {label}."
+        if timeout_seconds is not None and timeout_seconds <= 0:
+            done = set()  # an expired deadline never starts the probe (as asyncio.wait_for)
+        else:
+            done, _ = await asyncio.wait({probe}, timeout=timeout_seconds)
     except asyncio.CancelledError:
-        logging.exception("Verification cancelled for %s", label)
+        await _settle_cancelled_probe(label, probe)
+        raise
+    if not done:
+        await _settle_cancelled_probe(label, probe)
+        logging.error("Timeout accessing %s", label)
+        return False, f"\nTimeout accessing {label}."
+    if probe.cancelled():
+        logging.error("Verification cancelled for %s", label)
         return False, f"\n{label} verification aborted."
-    except Exception as e:
-        logging.exception("Fail to access %s", label)
-        return False, f"\nFail to access {label}.{str(e)}"
+    exc = probe.exception()
+    if isinstance(exc, asyncio.TimeoutError):
+        logging.error("Timeout accessing %s", label, exc_info=exc)
+        return False, f"\nTimeout accessing {label}."
+    if exc is not None:
+        logging.error("Fail to access %s", label, exc_info=exc)
+        return False, f"\nFail to access {label}.{str(exc)}"
+    return True, probe.result()
+
+
+async def _settle_cancelled_probe(label: str, probe) -> None:
+    """Cancel the probe and wait for it; a cancel aimed at the caller during the wait propagates."""
+    try:
+        await cancel_and_wait(probe)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logging.exception("%s raised while its verification was being cancelled", label)
 
 
 async def verify_api_key(provider_id_or_name: str, api_key: str | dict, base_url: str = None, region: str = None, model_info: list[dict] = None):

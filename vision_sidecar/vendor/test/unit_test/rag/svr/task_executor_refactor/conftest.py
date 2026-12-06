@@ -537,8 +537,11 @@ def make_task_context(**overrides):
     ctx.recording_context = MagicMock()
     ctx.write_interceptor = None
 
-    # Raw task dict — derive from context attributes
-    ctx.raw_task = MagicMock()
+    # Raw task dict — derive from context attributes. RC-267: get_task's dict carries the task's vision_generation
+    # stamp (the executor writers refuse a task without one); generation 0 = today's collection names.
+    ctx.raw_task = {"id": ctx.id, "tenant_id": ctx.tenant_id, "kb_id": ctx.kb_id, "doc_id": ctx.doc_id,
+                    "name": ctx.name, "language": ctx.language, "parser_config": ctx.parser_config,
+                    "kb_parser_config": ctx.kb_parser_config, "vision_generation": 0}
 
     # Limiters — all use AsyncMockLimiter so services that acquire them work
     limiter = AsyncMockLimiter()

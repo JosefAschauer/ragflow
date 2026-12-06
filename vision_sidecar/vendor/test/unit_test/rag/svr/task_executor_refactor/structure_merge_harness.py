@@ -59,6 +59,8 @@ class FakeStore:
     def index_exist(self, *_a):
         return True
 
+    index_exist_strict = index_exist  # invariant 318: the merger's probes are strict
+
     def search(self, fields, _hl, cond, _m, order_by, offset, limit, index, kbs):
         self.calls.append(("search", cond, tuple(f for f, _ in (getattr(order_by, "fields", None) or []))))
         self._maybe_fail("search", cond)

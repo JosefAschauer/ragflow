@@ -100,7 +100,7 @@ def _load_agent_api_for_rerun(monkeypatch, *, documents_info, accessible):
     )
     _stub(monkeypatch, "api.db.services.doc_metadata_service", DocMetadataService=SimpleNamespace(delete_document_metadata=lambda *_a, **_k: True))
     _stub(monkeypatch, "api.db.services.file_service", FileService=SimpleNamespace())
-    _stub(monkeypatch, "api.db.services.knowledgebase_service", KnowledgebaseService=SimpleNamespace())
+    _stub(monkeypatch, "api.db.services.knowledgebase_service", KnowledgebaseService=SimpleNamespace(get_vision_generation=lambda _kb_id: 0))
 
     def _update_log(*_a, **_k):
         destructive_calls["update_log"] = True

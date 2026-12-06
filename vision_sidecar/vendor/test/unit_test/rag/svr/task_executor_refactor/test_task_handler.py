@@ -34,6 +34,15 @@ import pytest
 from common.constants import ARTIFACT_ENRICHMENT_ANALYSIS_VERSION
 from rag.svr.task_executor_refactor.task_handler import TaskHandler
 
+
+@pytest.fixture(autouse=True)
+def _gc_probe_stub():
+    """Invariant 318 (C3-F5 R2-4): the handler takes the GC's strict probes itself before the GC calls. These tests
+    replace both GC functions, so the probe map is a stub here; the wiring is pinned in
+    test_executor_guarded_probes_u4_inv318.py."""
+    with patch("rag.svr.task_executor_refactor.task_handler.probe_group_gc_indexes", return_value={}) as probe:
+        yield probe
+
 # Reuse shared helpers from conftest
 from test.unit_test.rag.svr.task_executor_refactor.conftest import (
     patch_embedding_binding,
@@ -51,6 +60,13 @@ def _isolate_tenant_model_lookup():
         "rag.svr.task_executor_refactor.task_handler.get_model_config_by_id",
         side_effect=LookupError("Tenant Model not found"),
     ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _dataset_at_generation_zero():
+    """RC-267: the enrichment run reads the dataset's vision generation strictly; the mock task is stamped 0."""
+    with patch("rag.svr.task_executor_refactor.task_handler.KnowledgebaseService.get_vision_generation", return_value=0):
         yield
 
 
@@ -206,6 +222,54 @@ class TestTaskHandlerHandle:
         assert ctx.progress_cb.call_args[0][0] == 1.0
         handler._run_standard_chunking.assert_not_called()
         handler._bind_embedding_model.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("moved_at", ["start", "before_gc"])
+    async def test_rc267_a_generation_change_stops_enrichment_before_writes_and_gc(self, moved_at):
+        """RC-267 N18/N19: the task is stamped 0. When the dataset is at another generation the run stops before the
+        GROUP writers (start) or after them but before the GC (before_gc), never stamps the version, ends at -1."""
+        ctx = make_task_context(task_type="artifact_enrichment", doc_id="doc_1")
+        handler = TaskHandler(ctx=ctx)
+        reads = iter([1] if moved_at == "start" else [0, 1])
+        gc = AsyncMock(return_value=set())
+        ordinary = AsyncMock(return_value=0)
+        done_doc = SimpleNamespace(id="doc_1", run="3")
+        groups = [{"artifact_group_id": "g1", "member_ids": ["c1"]}]
+        with patch("rag.svr.task_executor_refactor.task_handler.KnowledgebaseService.get_vision_generation", side_effect=lambda _kb: next(reads)), \
+             patch("rag.svr.task_executor_refactor.task_handler.DocumentService") as mock_ds, \
+             patch("rag.svr.task_executor_refactor.task_handler.load_ordered_chunks_for_enrichment", new=AsyncMock(return_value=[{"id": "c1"}])), \
+             patch("rag.svr.task_executor_refactor.task_handler.discover_artifact_groups", return_value=(groups, {})), \
+             patch("rag.svr.task_executor_refactor.task_handler.build_and_index_ordinary_groups", new=ordinary), \
+             patch("rag.svr.task_executor_refactor.task_handler.gc_stale_group_points", new=gc), \
+             patch("rag.svr.task_executor_refactor.task_handler.gc_stale_member_stamps", new=AsyncMock(return_value=0)), \
+             patch("rag.svr.task_executor_refactor.task_handler.RedisDistributedLock") as mock_lock:
+            mock_lock.return_value.acquire.return_value = True
+            mock_ds.get_by_id.return_value = (True, done_doc)
+            handler._bind_embedding_model = AsyncMock(return_value=(MagicMock(), 8))
+            await handler._run_artifact_enrichment()
+        gc.assert_not_called()
+        assert ordinary.called is (moved_at == "before_gc")
+        mock_ds.update_by_id.assert_not_called()
+        assert ctx.progress_cb.call_args.kwargs.get("prog") == -1
+        assert "vision settings changed" in ctx.progress_cb.call_args.kwargs.get("msg")
+
+    @pytest.mark.asyncio
+    async def test_rc267_gc_receives_the_tasks_stamp(self):
+        ctx = make_task_context(task_type="artifact_enrichment", doc_id="doc_1")
+        ctx.raw_task["vision_generation"] = 6
+        handler = TaskHandler(ctx=ctx)
+        gc = AsyncMock(return_value=set())
+        with patch("rag.svr.task_executor_refactor.task_handler.KnowledgebaseService.get_vision_generation", return_value=6), \
+             patch("rag.svr.task_executor_refactor.task_handler.DocumentService") as mock_ds, \
+             patch("rag.svr.task_executor_refactor.task_handler.load_ordered_chunks_for_enrichment", new=AsyncMock(return_value=[])), \
+             patch("rag.svr.task_executor_refactor.task_handler.gc_stale_group_points", new=gc), \
+             patch("rag.svr.task_executor_refactor.task_handler.gc_stale_member_stamps", new=AsyncMock(return_value=0)), \
+             patch("rag.svr.task_executor_refactor.task_handler.RedisDistributedLock") as mock_lock:
+            mock_lock.return_value.acquire.return_value = True
+            mock_ds.get_by_id.return_value = (True, SimpleNamespace(id="doc_1", run="3"))
+            mock_ds.update_by_id.return_value = 1
+            await handler._run_artifact_enrichment()
+        assert gc.call_args.kwargs["vision_generation"] == 6
 
     @pytest.mark.asyncio
     async def test_artifact_enrichment_does_not_stamp_a_reparsed_doc(self):

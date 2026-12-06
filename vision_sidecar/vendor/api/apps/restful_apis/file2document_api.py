@@ -28,7 +28,7 @@ from api.db.services.file_service import FileService
 from api.apps import login_required, current_user
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.utils.api_utils import get_data_error_result, get_json_result, get_request_json, server_error_response, validate_request
-from common.constants import RetCode
+from common.constants import FileSource, RetCode
 from common.misc_utils import get_uuid
 from api.db import FileType
 from api.db.services.document_service import DocumentService
@@ -43,6 +43,19 @@ def _convert_files(file_ids, kb_ids, user_id, mode):
     for id in file_ids:
         e, file = FileService.get_by_id(id)
         if not e:
+            continue
+
+        # RC-146 (U1): a dataset file is linked as a dataset copy with its own File row, before the replace loop, so
+        # replace mode never removes its owner document. LOCAL files keep the shared-row path below.
+        if file.source_type == FileSource.KNOWLEDGEBASE and file.type != FileType.FOLDER.value:
+            for kb_id in kb_ids:
+                e, kb = KnowledgebaseService.get_by_id(kb_id)
+                if not e:
+                    continue
+                try:
+                    FileService.link_dataset_file(file, kb, user_id)
+                except Exception:  # noqa: BLE001 - one failed target must not abort the rest of the batch
+                    logger.exception("RC-146 link raised: file=%s target=%s", file.id, kb_id)
             continue
 
         existing_kb_ids = set()
@@ -71,7 +84,10 @@ def _convert_files(file_ids, kb_ids, user_id, mode):
             if not e:
                 continue
             filename = duplicate_name(DocumentService.query, name=file.name, kb_id=kb.id)
-            doc = DocumentService.insert(
+            # RC-171: the Document and its mapping are written under the File's row lock, in one transaction, so a
+            # file delete either sees this link and keeps the File or commits first and this link writes nothing.
+            doc = FileService.link_local_file(
+                id,
                 {
                     "id": get_uuid(),
                     "kb_id": kb.id,
@@ -84,15 +100,11 @@ def _convert_files(file_ids, kb_ids, user_id, mode):
                     "suffix": Path(filename).suffix.lstrip("."),
                     "location": file.location,
                     "size": file.size,
-                }
+                },
             )
-            File2DocumentService.insert(
-                {
-                    "id": get_uuid(),
-                    "file_id": id,
-                    "document_id": doc.id,
-                }
-            )
+            if doc is None:
+                logger.warning("RC-171 link skipped: file_id=%s was deleted before the link to kb_id=%s", id, kb_id)
+                break
 
 
 @manager.route("/files/link-to-datasets", methods=["POST"])  # noqa: F821

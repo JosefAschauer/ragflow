@@ -159,6 +159,10 @@ def test_c1_unit_enumeration_passes_the_documents_with_page_images(monkeypatch):
 
 @pytest.mark.parametrize("caller", ["_prompt_image_ids"])
 def test_c1_callers_pass_the_documents_with_page_images(monkeypatch, caller):
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    # RC-267: the frame read names each dataset's current vision generation.
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generations", classmethod(lambda cls, ids: {k: 0 for k in ids}))
     seen = {}
 
     async def fetch(*_a, **_kw):

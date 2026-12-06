@@ -219,6 +219,13 @@ class DocStoreConnection(ABC):
         """
         raise NotImplementedError("Not implemented")
 
+    def index_exist_strict(self, index_name: str, dataset_id: str) -> bool:
+        """Invariant 318 (C3-F5): the existence check that raises. True if present, False only if the store reports
+        the index absent; any failed check raises, so a caller cannot read an unreachable store as "no rows" and skip
+        a delete. ``index_exist`` keeps its swallow. Not abstract on purpose: subclasses built with ``object.__new__``
+        in tests must stay constructible; a coverage pin asserts every concrete engine overrides it."""
+        raise NotImplementedError(f"{type(self).__name__}.index_exist_strict is not implemented")
+
     """
     CRUD operations
     """

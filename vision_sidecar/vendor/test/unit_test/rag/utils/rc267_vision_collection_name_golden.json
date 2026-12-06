@@ -1,0 +1,447 @@
+{
+  "contract": "RC-267 vision collection names (per-dataset generation)",
+  "version": 2,
+  "design": "docs/develop/audits/prodbug_round4_20261025/rc267_vision_collection_fence_20261128.md, Design v2, 'Name format'",
+  "rules": {
+    "legacy": "ragflow_{tenant_id}_vision; never generated",
+    "per_kb_generation_0": "ragflow_{tenant_id}_{kb_id}_vision (today's name)",
+    "per_kb_generation_n": "ragflow_{tenant_id}_{kb_id}_g{N}_vision for N >= 1, ASCII decimal, no sign, no leading zero",
+    "id_shape": "tenant_id and kb_id are exactly 32 lowercase hex characters (uuid hex)",
+    "generation_range": [
+      0,
+      2147483647
+    ],
+    "generation_range_source": "the INT NOT NULL DEFAULT 0 columns of the design's V6/N-B; a name whose generation is above the maximum is a reject, not an owned name",
+    "generation_column": "knowledgebase.vision_generation and task.vision_generation, INT NOT NULL DEFAULT 0 (signed 32-bit)",
+    "per_kb_pattern": "^ragflow_([0-9a-f]{32})_([0-9a-f]{32})(?:_g([1-9][0-9]*))?_vision$",
+    "legacy_pattern": "^ragflow_([0-9a-f]{32})_vision$",
+    "match": "a pattern must match the whole string: Python re.fullmatch, Go regexp (RE2) anchored with ^...$; Python re.match with $ admits a trailing newline and is wrong here",
+    "ownership": "owns(tenant_id, kb_id, name) means the whole collection belongs to that dataset and may be dropped whole: the name parses as per_kb (generation in range) with exactly that tenant_id and kb_id. The legacy collection is owned by no dataset; a dataset's points in it are deleted only by a kb_id filter, never by a drop",
+    "encode_refused": "the per-dataset form requires a generation (no default 0) and refuses one outside generation_range",
+    "open": [],
+    "decided": [
+      "step 4 (2026-11-30): the encoder does NOT check the id shape (generation 0 stays byte-equal to the name before RC-267 for every caller); the parser is the strict side and accepts only 32-character lowercase hex ids",
+      "step 4 (2026-11-30): an empty kb_id is refused: without a generation (R4) and with one (R5); only kb_id absent (null) names the legacy collection"
+    ]
+  },
+  "bound_values": {
+    "fork-today": "asserted against the fork's vision_index_name since step 3",
+    "step4": "asserted against the fork's vision_index_name since RC-267 step 4"
+  },
+  "encode": [
+    {
+      "id": "E1-legacy",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": null,
+      "generation": null,
+      "name": "ragflow_0123456789abcdef0123456789abcdef_vision",
+      "bound": "fork-today"
+    },
+    {
+      "id": "E2-gen0",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": 0,
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+      "bound": "fork-today"
+    },
+    {
+      "id": "E3-gen1",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": 1,
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+      "bound": "step4"
+    },
+    {
+      "id": "E4-gen10",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": 10,
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g10_vision",
+      "bound": "step4"
+    },
+    {
+      "id": "E5-gen-max",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": 2147483647,
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2147483647_vision",
+      "bound": "step4"
+    }
+  ],
+  "encode_refused": [
+    {
+      "id": "R1-kb-without-generation",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": "absent",
+      "bound": "step4"
+    },
+    {
+      "id": "R2-negative-generation",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": -1,
+      "bound": "step4"
+    },
+    {
+      "id": "R3-generation-above-max",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "generation": 2147483648,
+      "bound": "step4"
+    },
+    {
+      "id": "R4-empty-kb-without-generation",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "",
+      "generation": "absent",
+      "bound": "step4"
+    },
+    {
+      "id": "R5-empty-kb-with-generation",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "",
+      "generation": 0,
+      "bound": "step4"
+    }
+  ],
+  "parse": [
+    {
+      "id": "P1-legacy",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_vision",
+      "result": {
+        "kind": "legacy",
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "id": "P2-gen0",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "per_kb",
+        "tenant_id": "0123456789abcdef0123456789abcdef",
+        "kb_id": "fedcba9876543210fedcba9876543210",
+        "generation": 0
+      }
+    },
+    {
+      "id": "P3-gen1",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+      "result": {
+        "kind": "per_kb",
+        "tenant_id": "0123456789abcdef0123456789abcdef",
+        "kb_id": "fedcba9876543210fedcba9876543210",
+        "generation": 1
+      }
+    },
+    {
+      "id": "P4-gen10",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g10_vision",
+      "result": {
+        "kind": "per_kb",
+        "tenant_id": "0123456789abcdef0123456789abcdef",
+        "kb_id": "fedcba9876543210fedcba9876543210",
+        "generation": 10
+      }
+    },
+    {
+      "id": "P5-gen-max",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2147483647_vision",
+      "result": {
+        "kind": "per_kb",
+        "tenant_id": "0123456789abcdef0123456789abcdef",
+        "kb_id": "fedcba9876543210fedcba9876543210",
+        "generation": 2147483647
+      }
+    },
+    {
+      "id": "X1-explicit-g0",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g0_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "generation 0 has no _g segment"
+    },
+    {
+      "id": "X2-leading-zero",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g01_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "decimal without leading zero"
+    },
+    {
+      "id": "X3-empty-generation",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "generation digits required after _g"
+    },
+    {
+      "id": "X4-signed-generation",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g-1_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "digits only"
+    },
+    {
+      "id": "X5-plus-generation",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g+1_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "digits only"
+    },
+    {
+      "id": "X6-non-ascii-digit",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g\uff11_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ASCII digits only (fullwidth one)"
+    },
+    {
+      "id": "X7-uppercase-tenant",
+      "name": "ragflow_0123456789ABCDEF0123456789ABCDEF_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are lowercase hex"
+    },
+    {
+      "id": "X8-uppercase-kb",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_FEDCBA9876543210FEDCBA9876543210_g1_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are lowercase hex"
+    },
+    {
+      "id": "X9-short-kb",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba987654321_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are exactly 32 hex"
+    },
+    {
+      "id": "X10-long-kb",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba98765432100_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are exactly 32 hex"
+    },
+    {
+      "id": "X11-suffix-not-last",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision_g1",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "_vision is always last"
+    },
+    {
+      "id": "X12-text-collection",
+      "name": "ragflow_0123456789abcdef0123456789abcdef",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "text index, not vision"
+    },
+    {
+      "id": "X13-doc-meta",
+      "name": "ragflow_doc_meta_0123456789abcdef0123456789abcdef",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "document metadata index, not vision"
+    },
+    {
+      "id": "X14-trailing-newline",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision\n",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "full match of the whole string"
+    },
+    {
+      "id": "X15-trailing-newline-legacy",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_vision\n",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "full match of the whole string"
+    },
+    {
+      "id": "X16-leading-space",
+      "name": " ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "full match of the whole string"
+    },
+    {
+      "id": "X17-wrong-prefix",
+      "name": "rf_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "prefix is ragflow_"
+    },
+    {
+      "id": "X18-double-generation",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_g2_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "one generation segment at most"
+    },
+    {
+      "id": "X19-legacy-with-generation",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_g1_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "the legacy name is never generated"
+    },
+    {
+      "id": "X20-generation-above-max",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2147483648_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "generation above the INT column maximum"
+    },
+    {
+      "id": "X21-generation-beyond-int64",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g99999999999999999999_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "generation above the INT column maximum"
+    },
+    {
+      "id": "X22-non-hex-kb",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba987654321z_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are hex"
+    },
+    {
+      "id": "X23-non-hex-tenant",
+      "name": "ragflow_0123456789abcdef0123456789abcdez_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are hex"
+    },
+    {
+      "id": "X24-short-tenant",
+      "name": "ragflow_0123456789abcdef0123456789abcde_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are exactly 32 hex"
+    },
+    {
+      "id": "X25-long-tenant",
+      "name": "ragflow_0123456789abcdef0123456789abcdef0_fedcba9876543210fedcba9876543210_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are exactly 32 hex"
+    },
+    {
+      "id": "X26-non-hex-legacy-tenant",
+      "name": "ragflow_0123456789abcdef0123456789abcdez_vision",
+      "result": {
+        "kind": "reject"
+      },
+      "why": "ids are hex"
+    }
+  ],
+  "owns": [
+    {
+      "id": "O1-gen0",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+      "owns": true
+    },
+    {
+      "id": "O2-gen1",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+      "owns": true
+    },
+    {
+      "id": "O3-gen-max",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2147483647_vision",
+      "owns": true
+    },
+    {
+      "id": "O4-other-tenant",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_00000000000000000000000000000001_fedcba9876543210fedcba9876543210_g1_vision",
+      "owns": false
+    },
+    {
+      "id": "O5-other-kb",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_ffffffffffffffffffffffffffffffff_vision",
+      "owns": false
+    },
+    {
+      "id": "O6-legacy",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_vision",
+      "owns": false
+    },
+    {
+      "id": "O7-explicit-g0",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g0_vision",
+      "owns": false
+    },
+    {
+      "id": "O8-leading-zero",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g01_vision",
+      "owns": false
+    },
+    {
+      "id": "O9-text-collection",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef",
+      "owns": false
+    },
+    {
+      "id": "O10-trailing-newline",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision\n",
+      "owns": false
+    },
+    {
+      "id": "O11-generation-above-max",
+      "tenant_id": "0123456789abcdef0123456789abcdef",
+      "kb_id": "fedcba9876543210fedcba9876543210",
+      "name": "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2147483648_vision",
+      "owns": false
+    }
+  ]
+}

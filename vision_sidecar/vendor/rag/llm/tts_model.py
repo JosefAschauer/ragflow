@@ -143,6 +143,10 @@ class HTTPBasedTTS(Base):
 
 class FishAudioTTS(Base):
     _FACTORY_NAME = "Fish Audio"
+    # Fork (RC-306): httpx applies a scalar timeout to connect, write, pool and EACH read, not to the whole stream,
+    # so a provider that keeps sending audio is never cut, while one that stalls fails instead of holding the worker
+    # thread and the connection forever (it had no timeout before). Same bound as the HTTP siblings (``timeout=60``).
+    _STREAM_TIMEOUT = 60
 
     def __init__(self, key, model_name, base_url="https://api.fish.audio/v1/tts"):
         if not base_url:
@@ -171,7 +175,7 @@ class FishAudioTTS(Base):
                     url=self.base_url,
                     content=ormsgpack.packb(request, option=ormsgpack.OPT_SERIALIZE_PYDANTIC),
                     headers=self.headers,
-                    timeout=None,
+                    timeout=self._STREAM_TIMEOUT,
                 ) as response:
                     if response.status_code == HTTPStatus.OK:
                         for chunk in response.iter_bytes():

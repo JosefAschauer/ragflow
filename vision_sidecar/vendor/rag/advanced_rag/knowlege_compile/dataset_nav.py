@@ -35,6 +35,7 @@ from typing import Any
 import xxhash
 
 from common.misc_utils import thread_pool_exec
+from rag.utils.lock_lease import RenewingLockLease
 from rag.utils.redis_conn import RedisDistributedLock
 
 from ._common import encode as _encode
@@ -916,7 +917,7 @@ async def upsert_dataset_nav_doc(
         logging.exception("dataset_nav: lock acquire failed for kb=%s", kb_id)
         return
 
-    try:
+    async def place_under_lock():
         # 3. Check and replace the existing nav_doc while holding the same
         # lock as placement. Otherwise concurrent updates can both observe
         # the old row and race while deleting/rebuilding its parent cluster.
@@ -1051,6 +1052,11 @@ async def upsert_dataset_nav_doc(
             )
             await _store_upsert(tenant_id, kb_id, nav_doc_row)
 
+    try:
+        # RC-261: placement calls the chat and embedding models under the lock and can outlast the
+        # 30 s lease. The lease is renewed while it runs; a lost lease stops the placement (logged below).
+        async with RenewingLockLease(lock, f"the navigation tree lock of dataset {kb_id}"):
+            await place_under_lock()
     except Exception:
         logging.exception(
             "dataset_nav: upsert failed for kb=%s doc=%s",
@@ -1128,7 +1134,8 @@ async def remove_dataset_nav_doc(
         return
 
     try:
-        await _remove_dataset_nav_doc_locked(tenant_id, kb_id, doc_id)
+        async with RenewingLockLease(lock, f"the navigation tree lock of dataset {kb_id}"):  # RC-261
+            await _remove_dataset_nav_doc_locked(tenant_id, kb_id, doc_id)
     except Exception:
         logging.exception(
             "dataset_nav: remove failed for kb=%s doc=%s",

@@ -635,10 +635,10 @@ def _load_qdrant_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "qdrant_client", fake_qdrant_client)
 
     module_name = "test_qdrant_conn_under_test"
-    sys.modules.pop(module_name, None)
     spec = importlib.util.spec_from_file_location(module_name, MODULE_PATH)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
+    # Registered through monkeypatch so teardown restores sys.modules (sol, invariant 315 diff review).
+    monkeypatch.setitem(sys.modules, module_name, module)
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
@@ -722,6 +722,37 @@ def test_insert_get_update_and_delete_document(monkeypatch):
 
     assert conn.delete({"id": "doc-1"}, "ragflow_tenant", "kb-1") == 1
     assert conn.get("doc-1", "ragflow_tenant", ["kb-1"]) is None
+
+
+def test_aftermath_insert_that_succeeds_on_retry_reports_no_error(monkeypatch):
+    """Invariant 303: a write stored on a later attempt answers ``[]``, not the earlier attempt's error."""
+    module = _load_qdrant_module(monkeypatch)
+    monkeypatch.setattr(module.time, "sleep", lambda *_args: None)
+    conn = module.QdrantConnection()
+    conn.create_idx("ragflow_tenant", "kb-1", 3)
+    real_upsert = conn.client.upsert
+    attempts = []
+
+    def flaky_upsert(**kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("transient upsert failure")
+        return real_upsert(**kwargs)
+
+    monkeypatch.setattr(conn.client, "upsert", flaky_upsert)
+    assert conn.insert([_make_doc("doc-1", [1.0, 0.0, 0.0])], "ragflow_tenant", "kb-1") == []
+    assert len(attempts) == 2
+    assert conn.get("doc-1", "ragflow_tenant", ["kb-1"])["id"] == "doc-1"
+
+
+def test_aftermath_insert_that_fails_every_attempt_reports_the_error(monkeypatch):
+    module = _load_qdrant_module(monkeypatch)
+    monkeypatch.setattr(module.time, "sleep", lambda *_args: None)
+    conn = module.QdrantConnection()
+    conn.create_idx("ragflow_tenant", "kb-1", 3)
+    monkeypatch.setattr(conn.client, "upsert", lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("upsert down")))
+    errors = conn.insert([_make_doc("doc-1", [1.0, 0.0, 0.0])], "ragflow_tenant", "kb-1")
+    assert errors and "upsert down" in errors[0]
 
 
 def test_delete_propagates_transport_failure(monkeypatch):
@@ -1949,25 +1980,27 @@ def test_create_vision_idx_keeps_only_existing_visual_sparse_schema(monkeypatch)
 def test_set_vision_quantization_in_place_update(monkeypatch):
     """In-place quantization toggle on an existing collection (no re-embed):
     int8/binary set a per-named-vector quantization diff + on_disk; 'none' disables
-    (Disabled) + on_disk False; reversible. Missing collection -> False, no update."""
+    (Disabled) + on_disk False; reversible. RC-357 (S2): one update_collection call per
+    write, no existence pre-check (the converge step reads strictly), returns None, and a
+    failed call raises after that one attempt (no retry)."""
     module = _load_qdrant_module(monkeypatch)
     models = module.models
     from rag.utils.qdrant_conn import VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME
 
     conn = module.QdrantConnection()
-    monkeypatch.setattr(conn, "index_exist", lambda *a, **k: True)
+    monkeypatch.setattr(conn, "index_exist", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no pre-check")))
 
-    captured = {}
+    captured = []
 
     def _fake_update(**kwargs):
-        captured.clear()
-        captured.update(kwargs)
+        captured.append(kwargs)
 
     monkeypatch.setattr(conn.client, "update_collection", _fake_update)
 
     # int8 -> both named multivectors get a diff, on_disk True, scalar quant
-    assert conn.set_vision_quantization("vis", "int8") is True
-    vc = captured["vectors_config"]
+    assert conn.set_vision_quantization("vis", "int8") is None
+    assert len(captured) == 1
+    vc = captured[-1]["vectors_config"]
     assert set(vc.keys()) == {VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME}
     for d in vc.values():
         assert d.on_disk is True
@@ -1975,15 +2008,20 @@ def test_set_vision_quantization_in_place_update(monkeypatch):
 
     # none -> Disabled, on_disk False (reverse direction works)
     conn.set_vision_quantization("vis", "none")
-    for d in captured["vectors_config"].values():
+    assert len(captured) == 2
+    for d in captured[-1]["vectors_config"].values():
         assert d.on_disk is False
         assert d.quantization_config == models.Disabled.DISABLED
 
-    # missing collection -> returns False, no update_collection call
-    monkeypatch.setattr(conn, "index_exist", lambda *a, **k: False)
-    captured.clear()
-    assert conn.set_vision_quantization("vis", "int8") is False
-    assert captured == {}
+    # a failed call raises after one attempt
+    def _failing_update(**kwargs):
+        captured.append(kwargs)
+        raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(conn.client, "update_collection", _failing_update)
+    with pytest.raises(RuntimeError, match="qdrant down"):
+        conn.set_vision_quantization("vis", "int8")
+    assert len(captured) == 3
 
 
 @pytest.mark.p2

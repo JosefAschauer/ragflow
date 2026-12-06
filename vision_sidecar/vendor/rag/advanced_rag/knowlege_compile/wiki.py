@@ -41,7 +41,8 @@ import re
 import uuid
 from typing import Callable, Optional
 from urllib.parse import urlsplit
-from common.misc_utils import thread_pool_exec
+from common.exceptions import TaskCanceledException
+from common.misc_utils import gather_settled, thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.prompts.generator import gen_json, message_fit_in
 from rag.utils.doc_store_replace import replace_rows
@@ -74,6 +75,20 @@ def _chunk_hash(content: str) -> str:
     """
     body = (content or "") + "|" + _WIKI_PIPELINE_REV
     return _xxhash.xxh64(body.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _wiki_progress(callback, prog, msg: str) -> None:
+    """Report wiki progress. A cancel raised by the callback (``set_progress`` raises
+    ``TaskCanceledException`` on a cancelled task) propagates and stops the stage; any
+    other callback failure is logged and the stage goes on."""
+    if not callback:
+        return
+    try:
+        callback(prog, msg)
+    except TaskCanceledException:
+        raise
+    except Exception:
+        logging.exception("wiki progress callback failed: %s", msg)
 
 
 # Tiny parser_config helpers shared with the structure pipeline. Pulled in
@@ -1160,6 +1175,8 @@ async def _wiki_extract_one_batch(
                     (batch_idx + 1) / max(1, total_batches),
                     f"[ERROR] Wiki MAP batch {batch_idx + 1}/{total_batches} timed out after {llm_timeout}s ({len(packed)} chunks).",
                 )
+            except TaskCanceledException:
+                raise
             except Exception:
                 logging.debug("wiki_map: timeout progress callback failed", exc_info=True)
         return None
@@ -1171,6 +1188,8 @@ async def _wiki_extract_one_batch(
                     (batch_idx + 1) / max(1, total_batches),
                     f"[ERROR] Wiki MAP batch {batch_idx + 1}/{total_batches} failed ({len(packed)} chunks).",
                 )
+            except TaskCanceledException:
+                raise
             except Exception:
                 logging.debug("wiki_map: failure progress callback failed", exc_info=True)
         return None
@@ -1243,6 +1262,8 @@ async def _wiki_process_batch(
                     (batch_idx + 1) / max(1, total_batches),
                     f"Wiki MAP {batch_idx + 1}/{total_batches}: {n_items} items from {len(packed)} chunks",
                 )
+            except TaskCanceledException:
+                raise
             except Exception:
                 logging.debug("wiki_map: progress callback failed", exc_info=True)
         return merged
@@ -1805,20 +1826,12 @@ async def wiki_reduce_from_extracts(
         if cached_pair is not None:
             cached, stored_hash = cached_pair
             if stored_hash and stored_hash == current_input_hash:
-                if callback:
-                    try:
-                        callback(1.0, "wiki REDUCE: cache hit (input unchanged)")
-                    except Exception:
-                        pass
+                _wiki_progress(callback, 1.0, "wiki REDUCE: cache hit (input unchanged)")
                 return cached
             # Cache present but stale (no hash, or hash mismatch). Fall
             # through to a full re-reduce and write a fresh stamp.
 
-    if callback:
-        try:
-            callback(0.05, "wiki REDUCE: loading MAP extracts")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.05, "wiki REDUCE: loading MAP extracts")
 
     raw = await _wiki_load_all_map_extracts(tenant_id, kb_id)
     raw_entities = raw.get("entities") or []
@@ -1838,11 +1851,7 @@ async def wiki_reduce_from_extracts(
         await _wiki_persist_reduce(empty, tenant_id, kb_id, input_hash=current_input_hash, source_doc_ids=reduce_source_doc_ids)
         return empty
 
-    if callback:
-        try:
-            callback(0.25, "wiki REDUCE: dedup (exact + embedding + LLM)")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.25, "wiki REDUCE: dedup (exact + embedding + LLM)")
 
     # Entities: full three-phase dedup keyed by (normalized name, type).
     canonical_entities = await _bulk_dedup_items(
@@ -1889,11 +1898,7 @@ async def wiki_reduce_from_extracts(
         "topics": list(raw.get("topics") or []),
     }
 
-    if callback:
-        try:
-            callback(0.9, "wiki REDUCE: persisting result")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.9, "wiki REDUCE: persisting result")
     await _wiki_persist_reduce(reduced, tenant_id, kb_id, input_hash=current_input_hash, source_doc_ids=reduce_source_doc_ids)
 
     logging.info(
@@ -1906,11 +1911,7 @@ async def wiki_reduce_from_extracts(
         len(reduced["topics"]),
     )
 
-    if callback:
-        try:
-            callback(1.0, "wiki REDUCE: done")
-        except Exception:
-            pass
+    _wiki_progress(callback, 1.0, "wiki REDUCE: done")
 
     return reduced
 
@@ -2699,18 +2700,10 @@ async def wiki_plan_from_reduction(
         if cached_pair is not None:
             cached, stored_hash = cached_pair
             if stored_hash and stored_hash == current_reduce_hash:
-                if callback:
-                    try:
-                        callback(1.0, "wiki PLAN: cache hit (REDUCE unchanged)")
-                    except Exception:
-                        pass
+                _wiki_progress(callback, 1.0, "wiki PLAN: cache hit (REDUCE unchanged)")
                 return cached
 
-    if callback:
-        try:
-            callback(0.05, "wiki PLAN: loading REDUCE result")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.05, "wiki PLAN: loading REDUCE result")
 
     reduced = await _wiki_load_reduce_result(tenant_id, kb_id)
     if reduced is None:
@@ -2761,11 +2754,7 @@ async def wiki_plan_from_reduction(
         await _wiki_persist_plan(empty, tenant_id, kb_id, input_hash=current_reduce_hash, source_doc_ids=plan_source_doc_ids)
         return empty
 
-    if callback:
-        try:
-            callback(0.25, "wiki PLAN: KB reconciliation")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.25, "wiki PLAN: KB reconciliation")
 
     reconciliation = await _wiki_reconcile_with_kb(
         canonical_entities=canonical_entities,
@@ -2779,10 +2768,7 @@ async def wiki_plan_from_reduction(
 
     if callback:
         n_maybe = sum(1 for v in reconciliation.values() if v.get("action") == "MAYBE")
-        try:
-            callback(0.55, f"wiki PLAN: resolving {n_maybe} MAYBE items")
-        except Exception:
-            pass
+        _wiki_progress(callback, 0.55, f"wiki PLAN: resolving {n_maybe} MAYBE items")
 
     await _wiki_resolve_maybe_items(
         reconciliation,
@@ -2791,11 +2777,7 @@ async def wiki_plan_from_reduction(
         llm_timeout=llm_timeout,
     )
 
-    if callback:
-        try:
-            callback(0.75, "wiki PLAN: planning LLM call")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.75, "wiki PLAN: planning LLM call")
 
     target = _wiki_target_page_count(total_items)
     plan = await _wiki_planning_call(
@@ -2818,11 +2800,7 @@ async def wiki_plan_from_reduction(
     plan["_topics"] = raw_topics
     plan["_reconciliation"] = reconciliation
 
-    if callback:
-        try:
-            callback(0.9, "wiki PLAN: persisting plan")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.9, "wiki PLAN: persisting plan")
     await _wiki_persist_plan(plan, tenant_id, kb_id, input_hash=current_reduce_hash, source_doc_ids=plan_source_doc_ids)
 
     logging.info(
@@ -2834,11 +2812,7 @@ async def wiki_plan_from_reduction(
         sum(1 for v in reconciliation.values() if v.get("action") == "CREATE"),
     )
 
-    if callback:
-        try:
-            callback(1.0, "wiki PLAN: done")
-        except Exception:
-            pass
+    _wiki_progress(callback, 1.0, "wiki PLAN: done")
 
     return plan
 
@@ -3860,11 +3834,7 @@ async def wiki_refine_from_plan(
     if chat_mdl is None:
         return []
 
-    if callback:
-        try:
-            callback(0.02, "wiki REFINE: loading plan")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.02, "wiki REFINE: loading plan")
 
     plan_pair = await _wiki_load_plan_resume(tenant_id, kb_id)
     if plan_pair is None:
@@ -3965,11 +3935,7 @@ async def wiki_refine_from_plan(
     pending = [p for p in pages_spec if p.get("slug") not in cached]
     total = max(1, len(pending))
 
-    if callback:
-        try:
-            callback(0.1, f"wiki REFINE: writing {len(pending)} page(s) (cached={len(cached)})")
-        except Exception:
-            pass
+    _wiki_progress(callback, 0.1, f"wiki REFINE: writing {len(pending)} page(s) (cached={len(cached)})")
 
     semaphore = asyncio.Semaphore(max_workers) if max_workers and max_workers > 0 else None
     completed = 0
@@ -4102,20 +4068,13 @@ async def wiki_refine_from_plan(
                     done = completed
                 if done % report_every == 0 or done == total:
                     progress = 0.1 + 0.85 * (done / total)
-                    try:
-                        callback(progress, f"wiki REFINE: {done}/{total} pages completed")
-                    except Exception:
-                        logging.exception("wiki REFINE progress callback failed")
+                    _wiki_progress(callback, progress, f"wiki REFINE: {done}/{total} pages completed")
 
     tasks = [asyncio.create_task(_write_one(p)) for p in pending]
     if tasks:
-        try:
-            new_pages = await asyncio.gather(*tasks, return_exceptions=False)
-        except Exception:
-            for t in tasks:
-                t.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            raise
+        # RC-259: a cancel (a pipeline component timeout) or a failing writer returns only after
+        # every writer ended, so no draft encode or insert runs on under a finished refine.
+        new_pages = await gather_settled(*tasks)
     else:
         new_pages = []
 
@@ -4170,11 +4129,7 @@ async def wiki_refine_from_plan(
         sum(1 for p in new_pages if p),
     )
 
-    if callback:
-        try:
-            callback(1.0, "wiki REFINE: done")
-        except Exception:
-            pass
+    _wiki_progress(callback, 1.0, "wiki REFINE: done")
 
     return results
 

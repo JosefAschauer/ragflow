@@ -26,7 +26,6 @@ from api.db.services.conversation_service import ConversationService
 from api.db.services.dialog_service import DialogService
 from api.db.services.document_service import DocumentService
 from api.db.services.doc_metadata_service import DocMetadataService
-from api.db.services.file2document_service import File2DocumentService
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.langfuse_service import TenantLangfuseService
 from api.db.services.file_service import FileService
@@ -125,7 +124,9 @@ def create_new_user(user_info: dict, copy_default_models: bool = True) -> dict:
         # rollback
         try:
             metadata_index_name = DocMetadataService._get_doc_meta_index_name(user_id)
-            settings.docStoreConn.delete_idx(metadata_index_name, "")
+            # Invariant 318 (C3-F5, S6): False is a failed drop (None is absent); the rollback goes on either way.
+            if settings.docStoreConn.delete_idx(metadata_index_name, "") is False:
+                logging.error("Rollback: metadata table %s of tenant %s was not dropped", metadata_index_name, user_id)
         except Exception as e:
             logging.exception(e)
         try:
@@ -192,13 +193,13 @@ def delete_user_data(user_id: str) -> dict:
                     done_msg += f"- Deleted {doc_delete_res} document records.\n"
                     task_delete_res = TaskService.delete_by_doc_ids([i["id"] for i in doc_ids])
                     done_msg += f"- Deleted {task_delete_res} task records.\n"
-                file_ids = FileService.get_all_file_ids_by_tenant_id(usr.id)
-                if file_ids:
-                    file_delete_res = FileService.delete_by_ids([f["id"] for f in file_ids])
-                    done_msg += f"- Deleted {file_delete_res} file records.\n"
-                if doc_ids or file_ids:
-                    file2doc_delete_res = File2DocumentService.delete_by_document_ids_or_file_ids([i["id"] for i in doc_ids], [f["id"] for f in file_ids])
-                    done_msg += f"- Deleted {file2doc_delete_res} document-file relation records.\n"
+                # RC-152: mappings go by document id; a File another tenant's surviving document still maps is kept
+                # with that mapping (deleting every File of the tenant and its mappings by file id broke that document).
+                file_delete_res, file2doc_delete_res, files_kept = FileService.release_files_of_deleted_tenant(usr.id, [i["id"] for i in doc_ids])
+                done_msg += f"- Deleted {file_delete_res} file records.\n"
+                if files_kept:
+                    done_msg += f"- Kept {files_kept} file records in this step: a document outside the deleted datasets still uses them.\n"
+                done_msg += f"- Deleted {file2doc_delete_res} document-file relation records.\n"
                 # step1.1.3 delete chunk in es
                 r = settings.docStoreConn.delete({"kb_id": kb_ids}, search.index_name(tenant_id), kb_ids)
                 done_msg += f"- Deleted {r} chunk records.\n"
@@ -223,8 +224,12 @@ def delete_user_data(user_id: str) -> dict:
             done_msg += f"- Deleted {langfuse_delete_res} langfuse records.\n"
             try:
                 metadata_index_name = DocMetadataService._get_doc_meta_index_name(tenant_id)
-                settings.docStoreConn.delete_idx(metadata_index_name, "")
-                done_msg += f"- Deleted metadata table {metadata_index_name}.\n"
+                # Invariant 318 (C3-F5, S13): False is a failed drop (None is absent).
+                if settings.docStoreConn.delete_idx(metadata_index_name, "") is False:
+                    logging.warning(f"Metadata table {metadata_index_name} of tenant {tenant_id} was not dropped")
+                    done_msg += "- Warning: Failed to delete metadata table (continuing).\n"
+                else:
+                    done_msg += f"- Deleted metadata table {metadata_index_name}.\n"
             except Exception as e:
                 logging.warning(f"Failed to delete metadata table for tenant {tenant_id}: {e}")
                 done_msg += "- Warning: Failed to delete metadata table (continuing).\n"
@@ -248,19 +253,12 @@ def delete_user_data(user_id: str) -> dict:
                 done_msg += "Start to delete data in joined tenants.\n"
                 created_documents = DocumentService.get_all_docs_by_creator_id(usr.id)
                 if created_documents:
-                    # step2.1.1 delete files
-                    doc_file_info = File2DocumentService.get_by_document_ids([d["id"] for d in created_documents])
-                    created_files = FileService.get_by_ids([f["file_id"] for f in doc_file_info])
-                    if created_files:
-                        # step2.1.1.1 delete file in storage
-                        for f in created_files:
-                            settings.STORAGE_IMPL.rm(f.parent_id, f.location)
-                        done_msg += f"- Deleted {len(created_files)} uploaded file.\n"
-                        # step2.1.1.2 delete file record
-                        file_delete_res = FileService.delete_by_ids([f.id for f in created_files])
+                    # step2.1.1 + 2.1.2 delete files and document-file relations (RC-147: only what no surviving
+                    # document still uses)
+                    removed_files, file_delete_res, file2doc_delete_res = FileService.release_files_of_deleted_user_documents([d["id"] for d in created_documents])
+                    if removed_files:
+                        done_msg += f"- Deleted {removed_files} uploaded file.\n"
                         done_msg += f"- Deleted {file_delete_res} file records.\n"
-                    # step2.1.2 delete document-file relation record
-                    file2doc_delete_res = File2DocumentService.delete_by_document_ids_or_file_ids([d["id"] for d in created_documents], [f.id for f in created_files])
                     done_msg += f"- Deleted {file2doc_delete_res} document-file relation records.\n"
                     # step2.1.3 delete chunks
                     doc_groups = group_by(created_documents, "tenant_id")
@@ -293,6 +291,11 @@ def delete_user_data(user_id: str) -> dict:
                     # step2.1.6 update dataset doc&chunk&token cnt
                     for kb_id, doc_num in kb_doc_info.items():
                         KnowledgebaseService.decrease_document_num_in_delete(kb_id, doc_num)
+                        # RC-280: a shared dataset that keeps living loses its table map with the last holder.
+                        try:
+                            DocumentService.drop_field_map_without_holder(kb_id)
+                        except Exception:
+                            logging.exception("RC-280: field_map cleanup failed for dataset %s", kb_id)
 
             # step2.2 delete relation
             user_tenant_delete_res = UserTenantService.delete_by_ids([t["id"] for t in tenants])

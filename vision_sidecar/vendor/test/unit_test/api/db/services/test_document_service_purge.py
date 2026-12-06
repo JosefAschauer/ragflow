@@ -66,11 +66,16 @@ def test_purge_document_chunks_invalidates_task_reuse(monkeypatch):
     from api.db.services.task_service import TaskService
     from common import settings
 
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
     deleted_filters = []
     images = []
     vision = []
     text = []
-    monkeypatch.setattr(DocumentService, "delete_chunk_images", lambda doc, tenant_id: images.append((doc.id, tenant_id)))
+    # RC-267: the purge acts on the dataset's current generation (plus legacy).
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 3))
+    monkeypatch.setattr(DocumentService, "delete_chunk_images",
+                        lambda doc, tenant_id, *, generation: images.append((doc.id, tenant_id, generation)))
     monkeypatch.setattr(
         DocumentService,
         "delete_vision_points_by_doc_id",
@@ -93,9 +98,9 @@ def test_purge_document_chunks_invalidates_task_reuse(monkeypatch):
     doc = SimpleNamespace(id="doc-1", kb_id="kb-1")
     DocumentService._purge_document_chunks(doc, "tenant-1")
 
-    assert images == [("doc-1", "tenant-1")]
+    assert images == [("doc-1", "tenant-1", 3)]
     assert text == [(({"doc_id": "doc-1"}, "ragflow_tenant-1", "kb-1"), {})]
-    assert vision == [(("doc-1", "tenant-1", "kb-1"), {"raise_on_error": True})]
+    assert vision == [(("doc-1", "tenant-1", "kb-1"), {"raise_on_error": True, "generation": 3})]
     assert len(deleted_filters) == 1, "FAIL purge must drop the doc's task rows exactly once (reuse invalidation)"
     assert metadata_deletes == [("doc-1", "kb-1", "tenant-1")]
 
@@ -106,8 +111,11 @@ def test_purge_document_chunks_retains_task_rows_when_qdrant_cleanup_fails(monke
     from api.db.services.task_service import TaskService
     from common import settings
 
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
     deleted_filters = []
-    monkeypatch.setattr(DocumentService, "delete_chunk_images", lambda _doc, _tid: None)
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 0))
+    monkeypatch.setattr(DocumentService, "delete_chunk_images", lambda _doc, _tid, *, generation: None)
     monkeypatch.setattr(DocumentService, "delete_vision_points_by_doc_id", lambda *_a, **_k: None)
     monkeypatch.setattr(DocumentService, "detach_document_qdrant_ownership", lambda *_a, **_k: True)
     monkeypatch.setattr(
@@ -140,7 +148,7 @@ def test_detach_document_qdrant_ownership_covers_all_derived_provenance(monkeypa
 
     class _Store:
         @staticmethod
-        def index_exist(_index, _kb):
+        def index_exist_strict(_index, _kb):  # invariant 318 (C3-F5, F28)
             return True
 
         @staticmethod
@@ -386,6 +394,9 @@ def _install_settle_harness(monkeypatch, doc, tsks):
     monkeypatch.setattr(DocumentService, "_maybe_queue_artifact_enrichment", lambda row, doc: None)
     monkeypatch.setattr(document_service, "get_queue_length", lambda _priority: 0)
     monkeypatch.setattr(DocumentService, "reset_chunk_counts", lambda *_args, **_kwargs: True)
+    # RC-267: the transition into DONE goes through the settle gate (pinned in test_rc267_u8_settle_gate.py); here
+    # it matches and its write is recorded like any other.
+    monkeypatch.setattr(DocumentService, "_settle_into_done", lambda gated_doc, stored_run, info, immediate=False: updates.append(info) or True)
     return updates
 
 

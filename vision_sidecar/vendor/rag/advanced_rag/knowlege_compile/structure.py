@@ -1894,6 +1894,20 @@ async def _struct_merge_doc_storage_group(old_doc: dict, incoming_docs: list[dic
     return separate, merged
 
 
+async def _struct_store_insert(rows: list[dict], index: str, kb_id: str, what: str) -> None:
+    """Write structure rows; raise when the store does not take them.
+
+    Used by the structure merge batch (invariant 303) and by the tree-row and graph JSON writers (invariant 305).
+    ``docStoreConn.insert`` answers a refused write with a list of error strings instead of raising (Qdrant and
+    Elasticsearch alike; ``[]`` means stored). An adapter exception propagates unchanged.
+    """
+    from common import settings
+
+    errors = await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+    if errors:
+        raise RuntimeError(f"structure store: store refused the {what} write ({len(errors)} error(s) for {len(rows)} row(s)): {list(errors)[:3]}")
+
+
 async def _struct_doc_storage_dedup_batch(
     docs: list[dict],
     chat_mdl,
@@ -2126,18 +2140,16 @@ async def _struct_doc_storage_dedup_batch(
         batch = writes[start : start + _ES_DEDUP_INSERT_BATCH_SIZE]
         if not batch:
             continue
-        try:
-            await thread_pool_exec(settings.docStoreConn.insert, batch, index, kb_id)
-            updated_in_batch = sum(1 for doc in batch if any(doc is job.get("rebuilt") for job in updated_jobs))
-            updated += updated_in_batch
-            inserted += len(batch) - updated_in_batch
-            for job in updated_jobs:
-                if job.get("rebuilt") not in batch:
-                    continue
-                if job["old_doc"].get("knowledge_graph_kwd") == "entity":
-                    successful_entity_aliases.update(job.get("entity_aliases") or {})
-        except Exception:
-            logging.exception("merge_compiled_structures: bulk insert failed for %d docs", len(batch))
+        # Invariant 303: a refused or failed write raises here, before any alias is published.
+        await _struct_store_insert(batch, index, kb_id, "merged structure")
+        updated_in_batch = sum(1 for doc in batch if any(doc is job.get("rebuilt") for job in updated_jobs))
+        updated += updated_in_batch
+        inserted += len(batch) - updated_in_batch
+        for job in updated_jobs:
+            if job.get("rebuilt") not in batch:
+                continue
+            if job["old_doc"].get("knowledge_graph_kwd") == "entity":
+                successful_entity_aliases.update(job.get("entity_aliases") or {})
 
     # Only publish aliases after the canonical entity writes have completed.
     entity_aliases.update(successful_entity_aliases)
@@ -2213,11 +2225,11 @@ async def _struct_doc_storage_dedup_batch(
                 vectors = await _struct_embed(embd_mdl, [_struct_payload_description(payload) for _, payload in batch])
                 rewritten = [_struct_rebuild_doc_storage_doc(payload, base, vector, base.get("source_chunk_ids") or [], preserve_id=True) for (base, payload), vector in zip(batch, vectors)]
                 if rewritten:
-                    await thread_pool_exec(settings.docStoreConn.insert, rewritten, index, kb_id)
+                    await _struct_store_insert(rewritten, index, kb_id, "stored relation rewrite")
                     existing_relation_updates += len(rewritten)
         rewritten_inserts = [await _struct_rewrite_relation_doc(doc, entity_aliases, embd_mdl) if doc.get("knowledge_graph_kwd") == "relation" else doc for doc in inserts]
         if rewritten_inserts != inserts:
-            await thread_pool_exec(settings.docStoreConn.insert, rewritten_inserts, index, kb_id)
+            await _struct_store_insert(rewritten_inserts, index, kb_id, "new relation rewrite")
         for job in merged_jobs:
             if job["old_doc"].get("knowledge_graph_kwd") != "relation":
                 continue
@@ -2226,7 +2238,7 @@ async def _struct_doc_storage_dedup_batch(
             vector = await _struct_reembed_payload(job["payload"], embd_mdl)
             if vector is not None:
                 rewritten = _struct_rebuild_doc_storage_doc(job["payload"], job["old_doc"], vector, job["chunk_ids"], preserve_id=True)
-                await thread_pool_exec(settings.docStoreConn.insert, [rewritten], index, kb_id)
+                await _struct_store_insert([rewritten], index, kb_id, "merged relation rewrite")
     return inserted, updated + existing_relation_updates
 
 
@@ -2641,16 +2653,20 @@ async def _struct_upsert_graph_json(
     if compilation_template_id:
         row["compilation_template_ids"] = [compilation_template_id]
     old = await thread_pool_exec(settings.docStoreConn.get, row_id, index, [kb_id])
+    # Invariant 305: a refused write raises. ``update`` answers a failure (or a row that vanished since the
+    # ``get``) with ``False``; ``insert`` with an error list (checked in ``_struct_store_insert``).
     if old:
-        await thread_pool_exec(
+        updated = await thread_pool_exec(
             settings.docStoreConn.update,
             {"id": row_id},
             {k: v for k, v in row.items() if k != "id"},
             index,
             kb_id,
         )
+        if not updated:
+            raise RuntimeError(f"structure store: store refused the graph JSON update (row {row_id})")
     else:
-        await thread_pool_exec(settings.docStoreConn.insert, [row], index, kb_id)
+        await _struct_store_insert([row], index, kb_id, "graph JSON")
 
 
 async def _struct_upsert_tree_graph_rows(
@@ -2709,7 +2725,9 @@ async def _struct_upsert_tree_graph_rows(
     }
     await thread_pool_exec(settings.docStoreConn.delete, delete_condition, index, kb_id)
     if rows:
-        await thread_pool_exec(settings.docStoreConn.insert, rows, index, kb_id)
+        # Invariant 305: a refused insert raises. The delete above is not undone, so the template is left with
+        # missing or partial tree rows; the caller logs it and still writes the graph JSON.
+        await _struct_store_insert(rows, index, kb_id, "tree row")
 
 
 async def rebuild_structure_graph_json(
@@ -3095,8 +3113,13 @@ async def merge_compiled_structures(
         2. **ES dedup**: for each surviving doc, KNN-search ES with the same
            filter via ``MatchDenseExpr`` (top1, similarity ≥ threshold). On a
            hit + LLM duplicate verdict, the existing ES doc is replaced
-           **by its old id** (`settings.docStoreConn.update`). Otherwise the
-           doc is inserted as new.
+           **by its old id** (an ``insert`` of the rebuilt row with the
+           preserved id). Otherwise the doc is inserted as new.
+
+    Raises (invariant 303): ``RuntimeError`` when the store refuses a merge
+    write, an adapter or embedding exception from the write phase, and
+    ``TaskCanceledException`` on cancel. Rows stored before the failure stay
+    (there is no rollback); the flush fails instead of reporting zero counts.
 
     Args:
         docs: list of ES-ready dicts from ``compile_structure_from_text``.
@@ -3205,9 +3228,8 @@ async def merge_compiled_structures(
             cancel_check=cancel_check,
             merge_scope=merge_scope,
         )
-    except Exception:
-        logging.exception("merge_compiled_structures: batched ES dedup failed")
-        inserted = updated = 0
+    # Invariant 303: no ``except`` here. A failed merge write (or a cancel) propagates and fails the flush; it is
+    # never reported as ``inserted = updated = 0`` over rows that were partly stored.
     finally:
         if merge_lock is not None:
             try:

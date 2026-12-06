@@ -56,7 +56,7 @@ def _harness(monkeypatch, enqueue):
         assert field == "id"
         return int(rows.pop(value, None) is not None)
 
-    monkeypatch.setattr(document_service.KnowledgebaseService, "get_by_id", lambda _id: (True, SimpleNamespace(parser_config={"artifact_enrichment_enabled": True})))
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_by_id", lambda _id: (True, SimpleNamespace(parser_config={"artifact_enrichment_enabled": True}, vision_generation=0)))
     monkeypatch.setattr(document_service, "bulk_insert_into_db", _insert)
     monkeypatch.setattr(document_service, "Task", SimpleNamespace(id=_Id()))
     monkeypatch.setattr(task_service.TaskService, "query", staticmethod(lambda **_k: [SimpleNamespace(**r) for r in rows.values()]))

@@ -329,6 +329,11 @@ class OBConnectionBase(DocStoreConnection):
         table_name = self.get_table_name(index_name, dataset_id) if dataset_id else index_name
         return self._check_table_exists_cached(table_name)
 
+    def index_exist_strict(self, index_name: str, dataset_id: str = None) -> bool:
+        """Invariant 318 (C3-F5): OceanBase's ``index_exist`` already raises on a failed check, so it is the strict
+        probe. A chunk table missing its indexes or columns reads as absent; kept as is."""
+        return self.index_exist(index_name, dataset_id)
+
     """
     Table operations - helper methods
     """

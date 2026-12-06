@@ -158,9 +158,14 @@ def test_the_dataset_update_propagates_after_persistence():
     # which is why the call passes the baseline by keyword).
     previous_args = [ast.unparse(kw.value) for kw in calls[0].keywords if kw.arg == "previous_parser_config"]
     assert previous_args, "update_dataset does not pass the pre-update config for change detection"
-    assert previous_args[0].startswith("kb."), (
-        f"change detection compares against {previous_args[0]!r} rather than the pre-update dataset config"
-    )
+    baseline = previous_args[0]
+    if baseline == "previous_parser_config":
+        # RC-267: the pre-update config is the row-locked one the save merged onto (unlocked `kb.` as fallback).
+        assigns = [ast.unparse(n.value) for n in ast.walk(func) if isinstance(n, ast.Assign)
+                   and any(getattr(t, "id", "") == "previous_parser_config" for t in n.targets)]
+        assert assigns == ["locked_state.get('old_parser_config', kb.parser_config or {})"], assigns
+    else:
+        assert baseline.startswith("kb."), f"change detection compares against {baseline!r} rather than the pre-update dataset config"
 
 
 def test_an_unrelated_dataset_update_does_not_rewrite_unparsed_documents():

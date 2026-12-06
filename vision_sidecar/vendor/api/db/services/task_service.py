@@ -247,6 +247,9 @@ class TaskService(CommonService):
             Knowledgebase.tenant_embd_id,
             Knowledgebase.pagerank,
             Knowledgebase.parser_config.alias("kb_parser_config"),
+            # RC-267 (invariant 291): the task's stamp and the dataset's current generation.
+            cls.model.vision_generation,
+            Knowledgebase.vision_generation.alias("kb_vision_generation"),
             Tenant.img2txt_id,
             Tenant.asr_id,
             Tenant.llm_id,
@@ -269,6 +272,24 @@ class TaskService(CommonService):
         for row in rows:
             row.update({"doc_progress": 0, "doc_run": None, "name": "", "type": "", "location": "", "size": 0})
         return rows
+
+    @classmethod
+    @DB.connection_context()
+    def receive_generation_state(cls, task_id):
+        """RC-267 (N-C): ``(progress, task stamp, dataset generation)`` for the executor's receive check, by one
+        strict, side-effect-free select (a database error propagates; ``get_by_id`` would swallow it and the receipt
+        write of ``get_task`` must not run first). ``None`` when the task, its document or its dataset is gone."""
+        row = (
+            cls.model.select(cls.model.progress, cls.model.vision_generation, Knowledgebase.vision_generation.alias("kb_vision_generation"))
+            .join(Document, on=(cls.model.doc_id == Document.id))
+            .join(Knowledgebase, on=(Document.kb_id == Knowledgebase.id))
+            .where(cls.model.id == task_id)
+            .dicts()
+            .first()
+        )
+        if row is None:
+            return None
+        return float(row["progress"] or 0), int(row["vision_generation"]), int(row["kb_vision_generation"])
 
     @classmethod
     @DB.connection_context()
@@ -309,6 +330,10 @@ class TaskService(CommonService):
             Knowledgebase.tenant_embd_id,
             Knowledgebase.pagerank,
             Knowledgebase.parser_config.alias("kb_parser_config"),
+            # RC-267 (invariant 291): the task's stamp (the executor names its vision collection from it) and the
+            # dataset's current generation.
+            cls.model.vision_generation,
+            Knowledgebase.vision_generation.alias("kb_vision_generation"),
             Tenant.img2txt_id,
             Tenant.asr_id,
             Tenant.llm_id,
@@ -374,11 +399,18 @@ class TaskService(CommonService):
             msg = "\nERROR: Task is abandoned after 3 times attempts."
             prog = -1
 
-        cls.model.update(
+        received = cls.model.update(
             progress_msg=cls.model.progress_msg + msg,
             progress=prog,
             retry_count=doc["retry_count"] + 1,
         ).where(cls.model.id == doc["id"]).execute()
+        # C3 (invariant 317): a reset may delete the row between the hydration above and this receipt. MySQL counts
+        # changed rows, so 0 alone does not mean gone: re-read. A row gone before this receipt is not received, and
+        # never writes FAIL onto the reset document through the abandon branch below; the caller takes its "unknown
+        # task" path. A reset committing after a receipt UPDATE that landed is not covered (pre-existing, G3 class).
+        if not received and not cls.model.select(cls.model.id).where(cls.model.id == doc["id"]).exists():
+            logging.info("Task %s was deleted before its receipt (document %s reset); not received", doc["id"], doc.get("doc_id"))
+            return None
 
         if docs[0]["retry_count"] >= 3:
             # Abandon the TASK either way, but never write the failure onto the
@@ -776,6 +808,14 @@ def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str 
         task["progress"] = 0.0
         task["priority"] = priority
 
+    # RC-267 (T1, invariant 291): one strict read of the dataset gives the tasks' vision_generation stamp and the
+    # reuse gate's settings. A failed read or a gone row refuses the queue (no guessed stamp; the reuse gate no
+    # longer fails open, C-7).
+    kb_state = KnowledgebaseService.get_vision_state(doc["kb_id"])
+    if kb_state is None:
+        raise LookupError(f"dataset {doc['kb_id']} not found")
+    kb_parser_config, vision_generation = kb_state
+
     prev_tasks = TaskService.get_tasks(doc["id"])
     if prev_tasks:
         # Vision-enabled docs NEVER reuse prior task rows (all-or-nothing:
@@ -786,14 +826,7 @@ def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str 
         # while the index holds only the re-executed window — observed live
         # 2026-07-02: DONE, chunk_num=685, but 19 text points covering pages
         # 265-276 of a ~540-page book. Non-vision docs keep upstream reuse.
-        vision_doc = False
-        try:
-            ok_kb, kb = KnowledgebaseService.get_by_id(doc.get("kb_id"))
-            vision_doc = is_vision_enabled_for_doc(
-                doc.get("parser_config"), kb.parser_config if ok_kb else None
-            )
-        except Exception:
-            logging.exception("queue_tasks: vision reuse-gate check failed; defaulting to reuse")
+        vision_doc = is_vision_enabled_for_doc(doc.get("parser_config"), kb_parser_config)
         if not vision_doc:
             for task in parse_task_array:
                 reuse_prev_task_chunks(task, prev_tasks, chunking_config)
@@ -825,6 +858,9 @@ def _queue_tasks(doc: dict, bucket: str, name: str, priority: int, user_id: str 
         )
         return
 
+    # Every dict carries the stamp: bulk_insert_into_db builds its column list from the first dict's keys.
+    for task in parse_task_array:
+        task["vision_generation"] = vision_generation
     bulk_insert_into_db(Task, parse_task_array, True)
     if state is not None:
         state["rows_inserted"] = True
@@ -961,9 +997,19 @@ def cancel_non_ingestion_tasks_of(doc_id):
             logging.exception(e)
 
 
+# The lifetime every Python cancel writer gives the flag: `RedisDB.set`'s default `exp` (pinned equal). The executor's
+# CancelFlagKeeper re-arms a held task's flag to this TTL so it outlives any phase without a cancel check (invariant 307).
+CANCEL_FLAG_TTL_SECONDS = 3600
+
+
+def cancel_flag_key(task_id) -> str:
+    """The Redis key a cancel writer sets and `has_canceled` reads."""
+    return f"{task_id}-cancel"
+
+
 def has_canceled(task_id):
     try:
-        if REDIS_CONN.get(f"{task_id}-cancel"):
+        if REDIS_CONN.get(cancel_flag_key(task_id)):
             logging.info(f"Task: {task_id} has been canceled")
             return True
     except Exception as e:
@@ -991,12 +1037,20 @@ def queue_dataflow(
         priority=priority,
         begin_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     )
+    kb_id = None
     if doc_id not in [CANVAS_DEBUG_DOC_ID, GRAPH_RAPTOR_FAKE_DOC_ID]:
+        # RC-267 (T2, invariant 291): stamp the dataset's vision_generation, read strictly BEFORE any change: a
+        # failed read or a gone row refuses the queue. Canvas debug has no dataset and keeps the default 0.
+        kb_id = DocumentService.get_knowledgebase_id(doc_id)
+        vision_generation = KnowledgebaseService.get_vision_generation(kb_id) if kb_id else None
+        if vision_generation is None:
+            raise LookupError(f"dataset of document {doc_id} not found")
+        task["vision_generation"] = vision_generation
         TaskService.model.delete().where(TaskService.model.doc_id == doc_id).execute()
         DocumentService.begin2parse(doc_id)
     bulk_insert_into_db(model=Task, data_source=[task], replace_on_conflict=True)
 
-    task["kb_id"] = DocumentService.get_knowledgebase_id(doc_id)
+    task["kb_id"] = kb_id if kb_id is not None else DocumentService.get_knowledgebase_id(doc_id)
     task["tenant_id"] = tenant_id
     task["dataflow_id"] = flow_id
     task["file"] = file

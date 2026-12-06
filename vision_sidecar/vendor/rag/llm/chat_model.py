@@ -35,7 +35,7 @@ from openai import AsyncOpenAI, OpenAI
 from enum import StrEnum
 
 from common.aimlapi_utils import attribution_headers
-from common.misc_utils import thread_pool_exec
+from common.misc_utils import gather_settled, thread_pool_exec
 from common.liveness import report_liveness
 from common.llm_call_kind import trace_record
 from common.llm_request_context import current_llm_user
@@ -983,7 +983,7 @@ class Base(ABC):
                             return tc, name, {}, None, e
 
                     logging.info(f"Response tool_calls={response.choices[0].message.tool_calls}")
-                    results = await asyncio.gather(*[_exec_tool(tc) for tc in response.choices[0].message.tool_calls])
+                    results = await gather_settled(*[_exec_tool(tc) for tc in response.choices[0].message.tool_calls])  # RC-259: no tool call outlives the batch
                     report_liveness()  # RC-243 (invariant 258): the round's tool batch is one unit of silent work
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:
@@ -1172,7 +1172,7 @@ class Base(ABC):
                         yield "</think>"
                     # A tool's effects cannot be taken back: no retry may run it again (invariant 243).
                     call["committed"] = call["committed"] or bool(tcs)
-                    results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
+                    results = await gather_settled(*[_exec_tool(tc) for tc in tcs])  # RC-259: no tool call outlives the batch
 
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:
@@ -2013,8 +2013,12 @@ class BaiduYiyanChat(Base):
                 result_text = ""
                 total_tokens = 0
                 for resp in response:
+                    # RC-252: the stream drains in this worker thread (to_thread copies the producer's context), so
+                    # each provider chunk reports here; the caller sees nothing until the drain ends.
+                    report_liveness()
                     resp = resp.body
-                    result_text = resp["result"]
+                    # RC-252: a stream chunk's `result` is a delta (qianfan's own client appends it); keep every one.
+                    result_text += resp["result"]
                     total_tokens = total_token_count_from_response(resp)
                 return result_text, total_tokens, None
             except Exception as e:
@@ -3023,7 +3027,7 @@ class LiteLLMBase(ABC):
                             return tc, name, {}, None, e
 
                     logging.info(f"Response tool_calls={message.tool_calls}")
-                    results = await asyncio.gather(*[_exec_tool(tc) for tc in message.tool_calls])
+                    results = await gather_settled(*[_exec_tool(tc) for tc in message.tool_calls])  # RC-259: no tool call outlives the batch
                     report_liveness()  # RC-243 (invariant 258): the round's tool batch is one unit of silent work
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:
@@ -3229,7 +3233,7 @@ class LiteLLMBase(ABC):
                         yield "</think>"
                     # A tool's effects cannot be taken back: no retry may run it again (invariant 243).
                     call["committed"] = call["committed"] or bool(tcs)
-                    results = await asyncio.gather(*[_exec_tool(tc) for tc in tcs])
+                    results = await gather_settled(*[_exec_tool(tc) for tc in tcs])  # RC-259: no tool call outlives the batch
 
                     terminal_answer = _terminal_tool_answer(self, results)
                     if terminal_answer is not None:

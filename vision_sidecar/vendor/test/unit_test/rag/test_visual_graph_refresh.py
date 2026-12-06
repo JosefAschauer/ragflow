@@ -224,11 +224,11 @@ class _FakeClient:
         self._page_size = page_size
 
     def collection_exists(self, name):
-        return name == vision_index_name(TENANT, KB)
+        return name == vision_index_name(TENANT, KB, generation=0)
 
     def scroll(self, *, collection_name, limit, with_payload, with_vectors, scroll_filter=None, offset=None):
         self.scrolls.append(collection_name)
-        if collection_name == vision_index_name(TENANT, KB):
+        if collection_name == vision_index_name(TENANT, KB, generation=0):
             # Routed through `_project` like every other scroll, and the store
             # point id is kept DISTINCT from the payload `id` — production treats
             # them as two namespaces (`_qdrant_id = point.id`, mapped back to the
@@ -298,8 +298,12 @@ def _install(monkeypatch, rows, aligned, considered=7, on_align=None, align_skip
     from common import settings
     from rag import visual_graph
 
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
     client = _FakeClient(rows)
     conn = _FakeConn(client)
+    # RC-267: the dataset is at generation 0, so its collection keeps the name the fake client serves.
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 0))
     monkeypatch.setattr(settings, "DOC_ENGINE_QDRANT", True, raising=False)
     monkeypatch.setattr(settings, "docStoreConn", conn, raising=False)
 

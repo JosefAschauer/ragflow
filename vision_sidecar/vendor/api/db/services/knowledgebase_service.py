@@ -13,6 +13,7 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
+import copy
 import json
 import logging
 from datetime import datetime
@@ -21,10 +22,10 @@ from peewee import JOIN, fn
 
 from api.constants import DATASET_NAME_LIMIT
 from api.db import TenantPermission
-from api.db.db_models import DB, Document, Knowledgebase, User, UserCanvas
+from api.db.db_models import DB, Document, Knowledgebase, Tenant, User, UserCanvas
 from api.db.joint_services.tenant_model_service import get_composite_model_name_by_ids
 from api.db.services import duplicate_name
-from api.db.services.common_service import CommonService
+from api.db.services.common_service import CommonService, retry_db_operation, retry_deadlock_operation
 from api.db.services.user_service import TenantService
 from api.utils.api_utils import get_data_error_result, get_parser_config
 from common.constants import StatusEnum
@@ -94,6 +95,12 @@ def validate_dataset_embedding_models(kbs):
         if len(embd_nms) > 1:
             return f"Datasets use different embedding models: {[kb.embd_id for kb in kbs]}"
     return None
+
+
+class GenerationMoved(Exception):
+    """RC-267: the vision generation bump's compare-and-set matched no row; the transaction rolls back."""
+
+    MESSAGE = "The dataset's settings changed concurrently; nothing was saved. Retry."
 
 
 class KnowledgebaseService(CommonService):
@@ -409,14 +416,151 @@ class KnowledgebaseService(CommonService):
 
     @classmethod
     @DB.connection_context()
+    def get_vision_generation(cls, kb_id):
+        """RC-267 (invariant 291): the dataset's current ``vision_generation``, read strictly: a database error
+        propagates (never a silent 0), and ``None`` means the row is gone. Not for use inside an open transaction
+        (the connection context closes on exit); a transaction reads the column in its own locked select."""
+        row = cls.model.select(cls.model.vision_generation).where(cls.model.id == kb_id).first()
+        return None if row is None else int(row.vision_generation)
+
+    @classmethod
+    @DB.connection_context()
+    def get_vision_state(cls, kb_id):
+        """RC-267: ``(parser_config, vision_generation)`` of the dataset in one strict select (errors propagate),
+        ``None`` when the row is gone. For a task-row creator: the stamp and the settings it decides on come from
+        the same read."""
+        row = cls.model.select(cls.model.parser_config, cls.model.vision_generation).where(cls.model.id == kb_id).first()
+        return None if row is None else (row.parser_config or {}, int(row.vision_generation))
+
+    @classmethod
+    def lock_dataset_for_update(cls, kb_id):
+        """RC-267: inside a transaction, the dataset row FOR UPDATE (primary key) with the columns a settings save
+        decides on. ``None``: no such row."""
+        return (cls.model.select(cls.model.id, cls.model.name, cls.model.tenant_id, cls.model.parser_config, cls.model.vision_generation)
+                .where(cls.model.id == kb_id).for_update().first())
+
+    @classmethod
+    def write_locked_dataset(cls, kb_id, data, bump_from=None):
+        """RC-267 (invariant 291): the row write of a settings save, inside the caller's transaction after
+        ``lock_dataset_for_update``. ``bump_from``: the generation read under the lock; the write then also sets
+        ``vision_generation = vision_generation + 1``, conditional on it (compare-and-set). Returns the row count."""
+        if bump_from is None:
+            return cls.update_by_id_in_transaction(kb_id, data)
+        data = dict(data)
+        data["update_time"] = current_timestamp()
+        data["update_date"] = datetime_format(datetime.now())
+        prepare_update = getattr(DB, "prepare_update_by_id", None)
+        if prepare_update is not None:
+            data = prepare_update(cls.model, kb_id, data)
+        data[cls.model.vision_generation] = cls.model.vision_generation + 1
+        return cls.model.update(data).where((cls.model.id == kb_id) & (cls.model.vision_generation == bump_from)).execute()
+
+    @classmethod
+    def update_dataset_locked(cls, kb_id, data, prepare):
+        """RC-267: the row write of a settings save without a name change, decided on the locked row. ``prepare(row)``
+        (called under the dataset row lock) returns ``(data, refusal, bump_from)``. Returns ``(rows, refusal, row)``;
+        a refusal or a compare-and-set miss writes nothing (the transaction rolls back)."""
+        if DB.in_transaction():
+            raise RuntimeError("a dataset settings save must be the outermost transaction")
+        try:
+            with DB.connection_context():
+                with DB.atomic():
+                    row = cls.lock_dataset_for_update(kb_id)
+                    if row is None:
+                        return 0, None, None
+                    data, refusal, bump_from = prepare(row, dict(data))
+                    if refusal:
+                        return 0, refusal, row
+                    rows = cls.write_locked_dataset(kb_id, data, bump_from=bump_from)
+                    if bump_from is not None and rows != 1:
+                        raise GenerationMoved()
+                    return rows, None, row
+        except GenerationMoved:
+            return 0, GenerationMoved.MESSAGE, None
+
+    @classmethod
+    def current_vision_collections(cls, names):
+        """RC-267: of the vision collection ``names`` (an operator script's ``*_vision`` listing), the ones a writer may
+        still touch: every legacy tenant-wide name, and each per-dataset name whose generation is its dataset's current
+        one (one strict select). An older generation or a gone dataset is the sweep's; anything unparseable is left out."""
+        from rag.utils.vision_rag import parse_vision_collection_name
+
+        parsed = {name: parse_vision_collection_name(name) for name in names}
+        current = cls.get_vision_generations([p["kb_id"] for p in parsed.values() if p["kind"] == "per_kb"])
+        return [name for name, p in parsed.items()
+                if p["kind"] == "legacy" or (p["kind"] == "per_kb" and current.get(p["kb_id"]) == p["generation"])]
+
+    @classmethod
+    @DB.connection_context()
+    def get_vision_generations(cls, kb_ids):
+        """RC-267: ``{kb_id: vision_generation}`` for the rows that exist, one strict select (errors propagate)."""
+        ids = list(dict.fromkeys(k for k in (kb_ids or []) if k))
+        if not ids:
+            return {}
+        return {row.id: int(row.vision_generation) for row in cls.model.select(cls.model.id, cls.model.vision_generation).where(cls.model.id.in_(ids))}
+
+    @classmethod
+    def patch_parser_config(cls, kb_id, mutate):
+        """RC-346 (D-D): change ``parser_config`` on the row-locked current value, so a save that commits between a
+        caller's earlier read and this write is kept.
+
+        ``mutate(config) -> dict | None`` gets a deep copy of the locked config (a falsy stored value reads as ``{}``)
+        and returns the new config, or ``None`` for "no change" (nothing is written). It must be pure and idempotent
+        up to list order: a retry after a lost commit reply runs it again on a fresh read.
+
+        Returns ``(rows, config)``: ``(0, None)`` when the row is missing, ``(0, config)`` when nothing changed,
+        ``(rows_written, new)`` after a write. ``config`` is always a copy, never the stored object.
+
+        Must be the outermost transaction of the calling thread (a savepoint, a connection-context exit under an open
+        transaction and a retry inside an aborted outer transaction are all wrong): refused with ``RuntimeError``
+        before any connection is touched. Record: docs/develop/audits/prodbug_round4_20261025/dd_parser_config_patch_20261129.md."""
+        if DB.in_transaction():
+            raise RuntimeError("patch_parser_config must not run inside an open transaction")
+        return cls._patch_parser_config_locked(kb_id, mutate)
+
+    @classmethod
+    @retry_db_operation
+    @DB.connection_context()
+    def _patch_parser_config_locked(cls, kb_id, mutate):
+        return cls._patch_parser_config_txn(kb_id, mutate)
+
+    @classmethod
+    def _patch_parser_config_txn(cls, kb_id, mutate):
+        with DB.atomic():
+            row = Knowledgebase.select(Knowledgebase.id, Knowledgebase.parser_config).where(Knowledgebase.id == kb_id).for_update().first()
+            if row is None:
+                return 0, None
+            stored = row.parser_config or {}
+            if not isinstance(stored, dict):
+                raise TypeError(f"dataset({kb_id}) parser_config is not a JSON object: {type(stored).__name__}")
+            current = copy.deepcopy(stored)
+            new = mutate(copy.deepcopy(current))
+            if new is None:
+                return 0, current
+            rows = cls.update_by_id_in_transaction(kb_id, {"parser_config": new})
+            return rows, copy.deepcopy(new)
+
+    @classmethod
+    def enable_parser_config_section(cls, kb_id, section, flag, defaults):
+        """RC-346: the RAPTOR/GraphRAG task start. ``defaults`` (``{section: {...}}``) is applied only when the
+        row-locked config does not already have ``config[section][flag]`` true, so a concurrent save of that section
+        (a custom prompt, say) is not replaced by the defaults. Returns ``patch_parser_config``'s ``(rows, config)``."""
+
+        def _enable(locked):
+            if (locked.get(section) or {}).get(flag, False):
+                return None
+            locked.update(copy.deepcopy(defaults))
+            return locked
+
+        return cls.patch_parser_config(kb_id, _enable)
+
+    @classmethod
     def update_parser_config(cls, id, config):
         # Update parser configuration for a dataset
         # Args:
         #     id: Knowledge base ID
         #     config: New parser configuration
-        e, m = cls.get_by_id(id)
-        if not e:
-            raise LookupError(f"dataset({id}) not found.")
+        # RC-346: merged on the row-locked current config (patch_parser_config), not on an unlocked earlier read.
 
         def dfs_update(old, new):
             # Deep update of nested configuration
@@ -431,18 +575,26 @@ class KnowledgebaseService(CommonService):
                 else:
                     old[k] = v
 
-        dfs_update(m.parser_config, config)
-        cls.update_by_id(id, {"parser_config": m.parser_config})
+        def _merge(locked):
+            dfs_update(locked, copy.deepcopy(config))
+            return locked
 
-    @classmethod
-    @DB.connection_context()
-    def delete_field_map(cls, id):
-        e, m = cls.get_by_id(id)
-        if not e:
+        _rows, merged = cls.patch_parser_config(id, _merge)
+        if merged is None:
             raise LookupError(f"dataset({id}) not found.")
 
-        m.parser_config.pop("field_map", None)
-        cls.update_by_id(id, {"parser_config": m.parser_config})
+    @classmethod
+    def delete_field_map(cls, id):
+        # RC-346: popped on the row-locked current config (patch_parser_config).
+        def _pop(locked):
+            if "field_map" not in locked:
+                return None
+            locked.pop("field_map")
+            return locked
+
+        _rows, config = cls.patch_parser_config(id, _pop)
+        if config is None:
+            raise LookupError(f"dataset({id}) not found.")
 
     @classmethod
     @DB.connection_context()
@@ -532,6 +684,57 @@ class KnowledgebaseService(CommonService):
             payload["parser_config"]["llm_id"] = _t.llm_id
 
         return True, payload
+
+    # ------------------------------------------------------------------------------------------------------------
+    # RC-172 G-1: a dataset name is unique per tenant because both writers of the name (create, rename) check and
+    # write under the tenant's row lock (``SELECT ... FROM tenant WHERE id = ? FOR UPDATE``, primary key). The tenant
+    # row is the outermost lock: it is taken before the knowledgebase row, and no transaction that holds a
+    # Knowledgebase, Document or File lock asks for it. The name check is a plain read and comes after the lock, so
+    # its REPEATABLE READ snapshot contains every name the previous holder committed.
+    # ------------------------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def lock_tenant_for_dataset_names(tenant_id) -> bool:
+        """Inside a transaction, before any plain read: lock the tenant row. ``False``: no such tenant (a locking
+        read that finds no row serialises nothing, so the caller must not write a name)."""
+        return Tenant.select(Tenant.id).where(Tenant.id == tenant_id).for_update().first() is not None
+
+    @classmethod
+    def dataset_name_taken_query(cls, tenant_id, name, exclude_id=None):
+        """Another valid dataset of the tenant has this name. The database compares the name (its collation is case-
+        and accent-insensitive on MySQL), so a rename excludes its own row by id, never by name. Plain read."""
+        cond = (cls.model.tenant_id == tenant_id) & (cls.model.name == name) & (cls.model.status == StatusEnum.VALID.value)
+        if exclude_id is not None:
+            cond = cond & (cls.model.id != exclude_id)
+        return cls.model.select(cls.model.id).where(cond)
+
+    @classmethod
+    @DB.connection_context()
+    def dataset_name_taken(cls, tenant_id, name, exclude_id=None) -> bool:
+        """The unlocked form of the name check, for a refusal before any store step."""
+        return cls.dataset_name_taken_query(tenant_id, name, exclude_id).exists()
+
+    @classmethod
+    @retry_deadlock_operation()
+    def save_with_unique_name(cls, payload: dict, requested_name: str | None = None):
+        """RC-172 G-1: insert a dataset row under the tenant's row lock, with the name chosen there.
+
+        ``requested_name`` is the validated name the caller asked for (``payload["name"]`` when omitted); the suffix
+        rule of ``create_with_name`` runs again on it under the lock, so two concurrent creates never get one name and
+        the result is the name an unraced create would get. Returns ``(True, name)`` or ``(False, message)``. Retried
+        only when the database aborted the transaction as a deadlock victim (it is rolled back then)."""
+        tenant_id = payload["tenant_id"]
+        with DB.connection_context():
+            with DB.atomic():
+                if not cls.lock_tenant_for_dataset_names(tenant_id):
+                    return False, "Tenant not found"
+                name = duplicate_name(
+                    lambda **kw: cls.dataset_name_taken_query(kw["tenant_id"], kw["name"]).exists(),
+                    name=requested_name or payload["name"],
+                    tenant_id=tenant_id,
+                )
+                cls.model(**{**payload, "name": name}).save(force_insert=True)
+        return True, name
 
     @classmethod
     @DB.connection_context()

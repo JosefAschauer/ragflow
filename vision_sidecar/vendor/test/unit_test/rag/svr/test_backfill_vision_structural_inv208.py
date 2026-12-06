@@ -200,13 +200,18 @@ def env(monkeypatch):
     monkeypatch.setattr(task_executor.settings, "STORAGE_IMPL", storage)
     monkeypatch.setattr(task_executor.settings, "docStoreConn", conn)
     monkeypatch.setattr(deepdoc.parser.PdfParser, "total_page_number", staticmethod(page_count), raising=False)
-    return types.SimpleNamespace(storage=storage, conn=conn, sources={})
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    state = types.SimpleNamespace(storage=storage, conn=conn, sources={}, generation=0)
+    # RC-267: apply re-reads the dataset's generation strictly; a test bumps it through env.generation.
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb: state.generation))
+    return state
 
 
 def _doc(*, run=TaskStatus.DONE.value, status="1"):
     doc = types.SimpleNamespace(id="doc", kb_id="kb", type="pdf", parser_id="naive", name="source.pdf", run=run,
                                 status=status, parser_config={"layout_recognize": "DeepDOC", "vision_search_stages": 3})
-    kb = types.SimpleNamespace(tenant_id="tenant", parser_config={}, language="English")
+    kb = types.SimpleNamespace(tenant_id="tenant", parser_config={}, language="English", vision_generation=0)  # RC-267
     return doc, kb
 
 
@@ -440,6 +445,34 @@ def test_changed_since_scan_and_locked(env, monkeypatch, tmp_path):
     assert _apply(env, plan, tmp_path, lock=_Lock(free=False)) == "locked"
     env.conn.client.update_vectors(_COL, points=[models.PointVectors(id=_SID(_struct_id()), vector={"vision_dense": [0.0, 1.0]})])
     assert _apply(env, plan, tmp_path) == "changed_since_scan", "a vector-only change counts too"
+
+
+# RC-267 (V9, invariant 291): the plan records the generation; apply re-reads it strictly before any write.
+def test_rc267_a_generation_bump_since_the_plan_writes_nothing(env, monkeypatch, tmp_path):
+    _ingest(env, monkeypatch, _pdf())
+    plan = _plan(env)
+    assert plan["task"]["vision_generation"] == 0 and plan["recut"]
+
+    def stored():
+        (point,) = env.conn.client.retrieve(_COL, ids=[_SID(_struct_id())], with_payload=True, with_vectors=True)
+        return point.payload, point.vector
+
+    before = stored()
+    env.generation = 1
+    assert _apply(env, plan, tmp_path) == "changed_since_scan"
+    assert stored() == before
+
+
+def test_rc267_a_collection_that_is_not_the_current_generation_is_not_planned(env, monkeypatch):
+    doc, kb = _doc()
+    kb.vision_generation = 2  # the scanned collection (_COL, generation 0) is an older generation
+    monkeypatch.setattr(b2, "document_source", lambda doc_id, storage: (doc, kb, b"%PDF", ""))
+    assert _plan(env)["reason"] == "not_the_datasets_current_generation"
+    # sol r1 F-B: an older generation makes the run exit 1; the legacy collection is skipped, not a failure.
+    assert "not_the_datasets_current_generation" in b2.FAILURES and "legacy_collection" not in b2.FAILURES
+    legacy = b2.plan_document("doc", "ragflow_0123456789abcdef0123456789abcdef_vision", conn=env.conn, storage=env.storage,
+                              te=task_executor, ae=artifact_enrichment)
+    assert legacy["reason"] == "legacy_collection"
 
 
 def _with_everything(env, monkeypatch):

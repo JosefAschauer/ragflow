@@ -111,15 +111,76 @@ _TOOLKIT_MIN_VERSION = "0.2.0"
 _TOOLKIT_MAX_VERSION = "0.3.0"  # exclusive
 
 
-def vision_index_name(tenant_id: str, kb_id: str = None) -> str:
+# RC-267 (invariant 291): the per-dataset collection carries the dataset's ``vision_generation``. The contract is the
+# golden ``test/unit_test/rag/utils/rc267_vision_collection_name_golden.json`` (shared with the lab).
+VISION_GENERATION_MAX = 2147483647  # the INT NOT NULL DEFAULT 0 columns
+_PER_KB_VISION_RE = re.compile(r"^ragflow_([0-9a-f]{32})_([0-9a-f]{32})(?:_g([1-9][0-9]*))?_vision$")
+_LEGACY_VISION_RE = re.compile(r"^ragflow_([0-9a-f]{32})_vision$")
+
+
+def _checked_generation(generation) -> int:
+    if isinstance(generation, bool) or not isinstance(generation, int):
+        raise ValueError(f"vision generation must be an int, got {type(generation).__name__}")
+    if not 0 <= generation <= VISION_GENERATION_MAX:
+        raise ValueError(f"vision generation {generation} outside 0..{VISION_GENERATION_MAX}")
+    return generation
+
+
+def vision_index_name(tenant_id: str, kb_id: str = None, *, generation: int = None) -> str:
     """Return the Qdrant vision collection name.
 
-    When *kb_id* is provided the name is per-dataset (isolated HNSW graph).
-    When omitted the legacy tenant-wide name is returned for backward compat.
+    ``vision_index_name(t)`` (``kb_id`` None) is the legacy tenant-wide name ``ragflow_{t}_vision``, never generated.
+    The per-dataset name is ``ragflow_{t}_{kb}_vision`` for generation 0 (the name before RC-267) and
+    ``ragflow_{t}_{kb}_g{N}_vision`` for N >= 1. Fail closed: a ``kb_id`` (``""`` included) without a generation
+    raises ``ValueError`` (golden R1), as does ``kb_id == ""`` with one, and a generation outside 0..2147483647. The
+    ids are not checked for shape here; the parser is the strict side.
     """
-    if kb_id:
+    if kb_id is None:
+        return f"ragflow_{tenant_id}{VISION_COLLECTION_SUFFIX}"
+    if generation is None:
+        raise ValueError("a per-dataset vision collection name needs the dataset's vision generation")
+    if kb_id == "":
+        raise ValueError("a per-dataset vision collection needs a dataset id")
+    generation = _checked_generation(generation)
+    if generation == 0:
         return f"ragflow_{tenant_id}_{kb_id}{VISION_COLLECTION_SUFFIX}"
-    return f"ragflow_{tenant_id}{VISION_COLLECTION_SUFFIX}"
+    return f"ragflow_{tenant_id}_{kb_id}_g{generation}{VISION_COLLECTION_SUFFIX}"
+
+
+def task_vision_generation(task) -> int:
+    """RC-267 (invariant 291): the task row's ``vision_generation`` stamp (selected by ``TaskService.get_task``).
+    Executor writers name their collection from it, never from the dataset's current value. A task dict without a
+    stamp is refused, never read as 0: a guessed generation could write into another generation's collection."""
+    generation = task.get("vision_generation") if isinstance(task, dict) else None
+    if isinstance(generation, bool) or not isinstance(generation, int):
+        raise RuntimeError(f"task {task.get('id') if isinstance(task, dict) else task!r} carries no vision_generation stamp")
+    return generation
+
+
+def parse_vision_collection_name(name: str) -> dict:
+    """Classify a collection name (whole-string match): ``{"kind": "per_kb", "tenant_id", "kb_id", "generation"}``,
+    ``{"kind": "legacy", "tenant_id"}`` or ``{"kind": "reject"}`` (anything else, a generation above the maximum
+    included). Accepts only 32-character lowercase hex ids."""
+    if not isinstance(name, str):
+        return {"kind": "reject"}
+    m = _PER_KB_VISION_RE.fullmatch(name)
+    if m:
+        digits = m.group(3)
+        # Bound the digit count before int(): a name is untrusted input.
+        if digits is not None and (len(digits) > len(str(VISION_GENERATION_MAX)) or int(digits) > VISION_GENERATION_MAX):
+            return {"kind": "reject"}
+        return {"kind": "per_kb", "tenant_id": m.group(1), "kb_id": m.group(2), "generation": int(digits or 0)}
+    m = _LEGACY_VISION_RE.fullmatch(name)
+    if m:
+        return {"kind": "legacy", "tenant_id": m.group(1)}
+    return {"kind": "reject"}
+
+
+def owned_by(name: str, tenant_id: str, kb_id: str) -> bool:
+    """True when the whole collection ``name`` belongs to dataset ``(tenant_id, kb_id)`` and may be dropped whole:
+    a per-dataset name of any generation with exactly those ids. The legacy collection is owned by no dataset."""
+    parsed = parse_vision_collection_name(name)
+    return parsed["kind"] == "per_kb" and parsed["tenant_id"] == tenant_id and parsed["kb_id"] == kb_id
 
 
 def is_vision_enabled(parser_config: dict | None) -> bool:
@@ -326,8 +387,10 @@ VISION_PARSER_CONFIG_KEYS = frozenset(
 # RC-269: the keys a reader outside the parse takes from the DATASET with a default (the query: stages and
 # toolkit; the settings route: stages). A dataset without a value means that default at ingest too, never
 # the document snapshot's value: the parse would write vectors for stages the query and the settings route
-# do not see. A subset of the list above.
-VISION_DATASET_DEFAULTED_KEYS = frozenset({"vision_search_stages", "vision_use_toolkit"})
+# do not see. A subset of the list above. RC-357 (D5, invariant 292): ``vision_quantization`` too; the route and
+# retrieval read it from the dataset row with the default ``none``, so the create-time writer must not take the
+# document snapshot's mode.
+VISION_DATASET_DEFAULTED_KEYS = frozenset({"vision_search_stages", "vision_use_toolkit", "vision_quantization"})
 
 
 def vision_token_pool(parser_config: dict | None) -> str:
@@ -489,6 +552,32 @@ def vision_grounding_topk(llm_setting: dict | None) -> int:
         # allowed (contract: no untunable hard caps).
         return max(1, int(val))
     return VISION_GROUNDING_TOPK_DEFAULT
+
+
+# Pages one stitched section panel glues together (invariant 231 slice S-E, RFC §10). It sizes one panel and never
+# limits how much evidence passes. No production reader until the U-S panel presentation ships; the harness's U-S arm
+# reads it through this resolver.
+VISION_SECTION_PANEL_MAX_PAGES_DEFAULT = 3
+
+
+def vision_section_panel_max_pages(llm_setting: dict | None) -> int:
+    """Per-dialog pages per section panel: an integer >= 1.
+
+    A missing, null, boolean, non-numeric, non-integral or non-finite value, and any value below 1, uses the default;
+    a string of ASCII digits only ("5"; not "5_0", " 5 " or other scripts' digits) parses.
+    """
+    val = (llm_setting or {}).get("vision_section_panel_max_pages")
+    if isinstance(val, bool):
+        pages = None
+    elif isinstance(val, int):
+        pages = val
+    elif isinstance(val, float) and val.is_integer():
+        pages = int(val)
+    elif isinstance(val, str) and val.isascii() and val.isdigit():
+        pages = int(val)
+    else:
+        pages = None
+    return pages if pages is not None and pages >= 1 else VISION_SECTION_PANEL_MAX_PAGES_DEFAULT
 
 
 # 0 = unlimited (provider default). The GUI default is 2048 so a runaway

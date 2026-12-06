@@ -64,6 +64,8 @@ class _FakeStore:
     def index_exist(self, _idx, _kb):
         return self._exists
 
+    index_exist_strict = index_exist  # invariant 318
+
     def search(self, _fields, _hl, _cond, _sel, _order, offset, _size, _idx, _kbs):
         if self._raise:
             raise RuntimeError("transient store failure")
@@ -720,7 +722,7 @@ class _FakeVisionModel:
 
 def _vision_task():
     return {"doc_id": "d1", "kb_id": "kb1", "tenant_id": "t1", "language": "English",
-            "name": "doc.pdf", "parser_config": {}, "kb_parser_config": {}}
+            "name": "doc.pdf", "parser_config": {}, "kb_parser_config": {}, "vision_generation": 0}
 
 
 @pytest.fixture
@@ -730,10 +732,47 @@ def _vision_env(monkeypatch):
 
     monkeypatch.setattr(te, "_effective_vision_parser_config", lambda _t: {})  # stages default 2 -> no global
     monkeypatch.setattr(ae.search, "index_name", lambda _t: "txt")
-    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k: "vidx")
+    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k, *, generation: "vidx" if generation == 0 else f"vidx_g{generation}")
     store = _VisionStore()
     monkeypatch.setattr(settings, "docStoreConn", store)
     return store
+
+
+@pytest.mark.asyncio
+async def test_rc267_vision_writer_uses_the_tasks_stamped_generation(_vision_env):
+    groups = [{"artifact_group_id": "g1", "artifact_group_kind": "table",
+               "member_ids": ["m0"], "member_keys": ["m0"], "artifact_group_n": 1, "artifact_group_ord": 0}]
+    await ae.build_and_index_vision_groups(
+        task={**_vision_task(), "vision_generation": 3}, groups=groups, chunk_by_id={"m0": _visual_chunk("m0")},
+        vision_model=_FakeVisionModel(),
+    )
+    assert [vindex for _p, vindex, _kb in _vision_env.inserted] == ["vidx_g3"]
+
+
+@pytest.mark.asyncio
+async def test_rc267_vision_writer_refuses_a_task_without_a_stamp(_vision_env):
+    task = _vision_task()
+    del task["vision_generation"]
+    with pytest.raises(RuntimeError, match="no vision_generation stamp"):
+        await ae.build_and_index_vision_groups(task=task, groups=[], chunk_by_id={}, vision_model=_FakeVisionModel())
+
+
+@pytest.mark.asyncio
+async def test_rc267_a_generation_change_stops_before_any_text_index_change(_vision_env):
+    """N18: the check runs after the GROUP insert (old generation, swept later) and BEFORE the text twin delete and
+    the member stamps, which live in the shared text index."""
+    groups = [{"artifact_group_id": "g1", "artifact_group_kind": "table",
+               "member_ids": ["m0"], "member_keys": ["m0"], "artifact_group_n": 1, "artifact_group_ord": 0}]
+
+    def _moved_on():
+        raise RuntimeError("generation moved")
+
+    with pytest.raises(RuntimeError, match="generation moved"):
+        await ae.build_and_index_vision_groups(
+            task=_vision_task(), groups=groups, chunk_by_id={"m0": _visual_chunk("m0")}, vision_model=_FakeVisionModel(),
+            generation_check=_moved_on,
+        )
+    assert _vision_env.deleted == [] and _vision_env.stamps == []
 
 
 @pytest.mark.asyncio
@@ -760,7 +799,7 @@ async def test_vision_writer_falls_back_when_late_missing(monkeypatch):
 
     monkeypatch.setattr(te, "_effective_vision_parser_config", lambda _t: {})
     monkeypatch.setattr(ae.search, "index_name", lambda _t: "txt")
-    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k: "vidx")
+    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k, *, generation: "vidx" if generation == 0 else f"vidx_g{generation}")
     store = _VisionStore(lates_present=False)
     monkeypatch.setattr(settings, "docStoreConn", store)
     groups = [{"artifact_group_id": "g1", "artifact_group_kind": "table",
@@ -945,6 +984,8 @@ class _RestitchStore:
     def index_exist(self, index_nm, kb_id):
         return index_nm in self.groups
 
+    index_exist_strict = index_exist  # invariant 318
+
     def search(self, fields, _h, cond, *_a):
         idx = _a[-2]
         if "id" in cond:
@@ -961,7 +1002,11 @@ class _RestitchStore:
 
 @pytest.mark.asyncio
 async def test_restitch_updates_only_outdated_panels_and_keeps_the_old_object(monkeypatch):
+    from api.db.services.knowledgebase_service import KnowledgebaseService
     from common import settings
+
+    # RC-267: the dataset is at vision generation 0 (the store fake serves today's name).
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 0))
 
     async def _pass(fn, *a, **k):
         return fn(*a, **k)
@@ -1104,6 +1149,9 @@ class _GCStore:
         self.searched = []
 
     def index_exist(self, idx, kb):
+        raise AssertionError("invariant 318: the GC probes with index_exist_strict")
+
+    def index_exist_strict(self, idx, kb):
         return idx in self.existing
 
     def search(self, fields, hl, cond, match, order, off, lim, idx, kbs):
@@ -1130,7 +1178,7 @@ def _gc_env(monkeypatch):
 
     monkeypatch.setattr(ae, "thread_pool_exec", _pass)
     monkeypatch.setattr(ae.search, "index_name", lambda _t: "idx")
-    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k: "vidx")
+    monkeypatch.setattr(ae, "vision_index_name", lambda _t, _k, *, generation: "vidx" if generation == 0 else f"vidx_g{generation}")
 
     def _make(store):
         monkeypatch.setattr(settings, "docStoreConn", store)
@@ -1140,12 +1188,21 @@ def _gc_env(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_rc267_gc_sweeps_the_stamped_generation(_gc_env):
+    store = _gc_env(_GCStore({"idx": [], "vidx_g2": [("gv_old", "gv_old", "kb1", "d1")], "vidx": [("gv0", "gv0", "kb1", "d1")]},
+                             existing=("idx", "vidx", "vidx_g2")))
+    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=2, keep_gids=set())
+    assert removed == {"gv_old"}
+    assert {idx for _c, idx, _kb in store.deletes} == {"vidx_g2"}
+
+
+@pytest.mark.asyncio
 async def test_gc_deletes_only_stale_groups_by_id_on_both_indexes(_gc_env):
     store = _gc_env(_GCStore({
         "idx": [("g_old", "g_old", "kb1", "d1"), ("g_new", "g_new", "kb1", "d1")],
         "vidx": [("gv_old", "gv_old", "kb1", "d1"), ("gv_new", "gv_new", "kb1", "d1")],
     }))
-    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids={"g_new", "gv_new"})
+    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids={"g_new", "gv_new"})
     assert removed == {"g_old", "gv_old"}  # the CONFIRMED-removed gid set; fresh kept
     by_index = {idx: cond for cond, idx, _kb in store.deletes}
     assert by_index["idx"] == {"id": ["g_old"], "doc_id": ["d1"]}    # delete-by-id, doc-scoped
@@ -1158,7 +1215,7 @@ async def test_gc_deletes_only_stale_groups_by_id_on_both_indexes(_gc_env):
 @pytest.mark.asyncio
 async def test_gc_empty_keep_deletes_every_group(_gc_env):
     store = _gc_env(_GCStore({"idx": [("g_a", "g_a", "kb1", "d1"), ("g_b", "g_b", "kb1", "d1")], "vidx": []}))
-    await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids=set())
+    await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids=set())
     assert store.deletes[0][0] == {"id": ["g_a", "g_b"], "doc_id": ["d1"]}  # all groups stale
 
 
@@ -1166,21 +1223,21 @@ async def test_gc_empty_keep_deletes_every_group(_gc_env):
 async def test_gc_provenance_never_deletes_cross_doc_group(_gc_env):
     # get_fields does not filter kb/doc; a cross-(kb,doc) row must NOT be deleted.
     store = _gc_env(_GCStore({"idx": [("g_x", "g_x", "kb1", "OTHER"), ("g_y", "g_y", "kbOTHER", "d1")], "vidx": []}))
-    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids=set())
+    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids=set())
     assert removed == set() and store.deletes == []  # neither cross-doc nor cross-kb touched
 
 
 @pytest.mark.asyncio
 async def test_gc_nothing_stale_issues_no_delete(_gc_env):
     store = _gc_env(_GCStore({"idx": [("g", "g", "kb1", "d1")], "vidx": []}))
-    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids={"g"})
+    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids={"g"})
     assert removed == set() and store.deletes == []
 
 
 @pytest.mark.asyncio
 async def test_gc_skips_nonexistent_index(_gc_env):
     store = _gc_env(_GCStore({"idx": [("g_old", "g_old", "kb1", "d1")]}, existing=("idx",)))  # vidx absent
-    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids=set())
+    removed = await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids=set())
     assert removed == {"g_old"} and [idx for _c, idx, _k in store.deletes] == ["idx"]
 
 
@@ -1188,7 +1245,7 @@ async def test_gc_skips_nonexistent_index(_gc_env):
 async def test_gc_failure_propagates(_gc_env):
     _gc_env(_GCStore({"idx": [("g_old", "g_old", "kb1", "d1")]}, delete_raises=True))
     with pytest.raises(RuntimeError):
-        await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", keep_gids=set())
+        await ae.gc_stale_group_points(tenant_id="t1", kb_id="kb1", doc_id="d1", vision_generation=0, keep_gids=set())
 
 
 # ---- §5e-2 ex-member stamp cleanup (clear stale artifact_group_id on chunks whose GROUP was
@@ -1204,6 +1261,9 @@ class _MemberStampStore:
         self.searched = []
 
     def index_exist(self, idx, kb):
+        raise AssertionError("invariant 318: the member-stamp GC probes with index_exist_strict")
+
+    def index_exist_strict(self, idx, kb):
         return idx in self.existing
 
     def search(self, fields, hl, cond, match, order, off, lim, idx, kbs):
@@ -1778,7 +1838,7 @@ async def test_ordinary_group_writer_checks_cancel_before_each_group(monkeypatch
 @pytest.mark.asyncio
 async def test_vision_group_writer_checks_cancel_before_each_group(monkeypatch):
     monkeypatch.setattr(ae, "_member_region_candidates", lambda *a: pytest.fail("worked past a cancel"))
-    task = {"doc_id": "d", "kb_id": "kb", "tenant_id": "t", "name": "x", "parser_config": {}, "kb_parser_config": {}}
+    task = {"doc_id": "d", "kb_id": "kb", "tenant_id": "t", "name": "x", "parser_config": {}, "kb_parser_config": {}, "vision_generation": 0}
     with pytest.raises(_Canceled):
         await ae.build_and_index_vision_groups(
             task=task, groups=[_GROUP], chunk_by_id={}, vision_model=None, cancel_check=_raise_canceled)

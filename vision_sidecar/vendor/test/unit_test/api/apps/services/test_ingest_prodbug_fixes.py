@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 
 # ---- F-L-4: a file delete keeps the file while its document is still settling ----
 
-def _file_stubs(monkeypatch, removed_ok):
+def _file_stubs(monkeypatch, removed_ok, row_deleted=lambda: True):
     calls = []
     file = SimpleNamespace(id="f1", tenant_id="t1", parent_id="folder", location="blob", type="pdf", source_type="", name="a.pdf")
     folder = SimpleNamespace(id="folder", tenant_id="t1", parent_id="root", location=None, type="folder", source_type="", name="dir")
@@ -42,8 +42,9 @@ def _file_stubs(monkeypatch, removed_ok):
     monkeypatch.setattr(fas.FileService, "list_all_files_by_parent_id", lambda pid: [file] if pid == "folder" else [])
     monkeypatch.setattr(fas.FileService, "delete", lambda f: calls.append(("delete_row", f.id)))
     monkeypatch.setattr(fas, "check_file_team_permission", lambda f, uid: True)
-    monkeypatch.setattr(fas.File2DocumentService, "get_by_file_id", lambda fid: [SimpleNamespace(document_id="d1")])
-    monkeypatch.setattr(fas.File2DocumentService, "delete_by_file_id", lambda fid: calls.append(("unlink", fid)))
+    monkeypatch.setattr(fas.File2DocumentService, "get_by_file_id", lambda fid: [SimpleNamespace(id="m1", document_id="d1")])
+    # RC-171: the mappings read above and the File row go in one row transaction.
+    monkeypatch.setattr(fas.FileService, "delete_file_row_unless_linked", lambda fid, mapping_ids: calls.append(("delete_rows", fid, tuple(mapping_ids))) or row_deleted())
     monkeypatch.setattr(fas.DocumentService, "get_by_id", lambda did: (True, SimpleNamespace(id=did)))
     monkeypatch.setattr(fas.DocumentService, "get_tenant_id", lambda did: "t1")
     monkeypatch.setattr(fas.DocumentService, "remove_document", lambda doc, tid: removed_ok)
@@ -89,8 +90,24 @@ def test_a_settled_document_deletes_everything(monkeypatch):
     calls = _file_stubs(monkeypatch, removed_ok=True)
     ok, _ = asyncio.run(fas.delete_files("t1", ["folder"]))
     assert ok is True
-    assert ("rm_blob", "blob") in calls and ("unlink", "f1") in calls and ("delete_row", "f1") in calls
-    assert ("delete_row", "folder") in calls and ("rm_bucket", "folder") in calls
+    # RC-171: the rows (only the mappings read, then the File) go before the object.
+    assert calls == [("delete_rows", "f1", ("m1",)), ("rm_blob", "blob"), ("delete_row", "folder"), ("rm_bucket", "folder")]
+
+
+def _raise_database_error():
+    raise RuntimeError("deadlock")
+
+
+@pytest.mark.parametrize("row_deleted, expected", [(lambda: False, "was linked to a dataset during the delete"), (_raise_database_error, "Failed to delete file record f1")])
+@pytest.mark.parametrize("target", ["f1", "folder"])
+def test_rc171_a_file_whose_row_step_did_not_delete_keeps_object_folder_and_bucket(monkeypatch, target, row_deleted, expected):
+    """L3/L4: a link committed during the delete (the row step answers False), or the row step raised: the object is
+    not removed, and the parent folder row and its bucket stay."""
+    calls = _file_stubs(monkeypatch, removed_ok=True, row_deleted=row_deleted)
+    ok, result = asyncio.run(fas.delete_files("t1", [target]))
+    assert ok is False and result["success_count"] == 0
+    assert any(expected in e for e in result["errors"])
+    assert calls == [("delete_rows", "f1", ("m1",))]
 
 
 def test_dataset_delete_keeps_a_dataset_whose_document_is_settling(monkeypatch):
@@ -122,8 +139,10 @@ def _toggle_stubs(monkeypatch, text_ok=True, vision_ok=True):
     monkeypatch.setattr(das.DocumentService, "update_by_id", lambda did, info: writes.append(("sql", info)) or True)
     monkeypatch.setattr(das.settings, "docStoreConn",
                         SimpleNamespace(update=lambda cond, value, idx, kb: writes.append(("text", cond, value)) or text_ok), raising=False)
+    # RC-267: the vision toggle names the dataset's current generation (read strictly by the caller).
+    monkeypatch.setattr(das.KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 4))
     monkeypatch.setattr(das.DocumentService, "update_vision_doc_availability",
-                        lambda did, tid, kb, status: writes.append(("vision", status)) or vision_ok)
+                        lambda did, tid, kb, status, *, generation: writes.append(("vision", status)) or (generation == 4 and vision_ok))
     return writes
 
 

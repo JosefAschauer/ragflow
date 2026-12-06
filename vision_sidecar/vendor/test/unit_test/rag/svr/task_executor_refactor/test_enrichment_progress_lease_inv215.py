@@ -103,6 +103,12 @@ def redis(monkeypatch):
     return fake
 
 
+@pytest.fixture(autouse=True)
+def _dataset_at_generation_zero(monkeypatch):
+    # RC-267: the enrichment run reads the dataset's vision generation strictly; the mock task is stamped 0.
+    monkeypatch.setattr(th.KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 0))
+
+
 def _done_doc():
     return SimpleNamespace(id="doc_1", run="3", process_begin_at="gen-1", artifact_enrichment_version="")
 
@@ -177,6 +183,7 @@ async def _full_run(ctx, lane, writer):
             patch(f"{_TH}.discover_abstain_candidates", return_value=[{"member_ids": ["c1", "c2"]}]), \
             patch(f"{_TH}.adjudicate_abstain_candidates", new=lane), \
             patch(f"{_TH}.build_and_index_ordinary_groups", new=writer), \
+            patch(f"{_TH}.probe_group_gc_indexes", return_value={}), \
             patch(f"{_TH}.gc_stale_group_points", new=AsyncMock(return_value=set())), \
             patch(f"{_TH}.gc_stale_member_stamps", new=AsyncMock(return_value=0)), \
             patch(f"{_TH}.reembed_heading_prefixes_for_doc", new=AsyncMock(return_value=(0, 0, 0))), \

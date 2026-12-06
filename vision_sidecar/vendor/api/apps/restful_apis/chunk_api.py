@@ -269,6 +269,7 @@ def _delete_document_indexes_for_reparse(doc_id: str, tenant_id: str, kb_id: str
         tenant_id,
         kb_id,
         raise_on_error=True,
+        generation=KnowledgebaseService.get_vision_generation(kb_id),
     )
 
 
@@ -1347,13 +1348,21 @@ async def rm_chunk(tenant_id, dataset_id, document_id):
     if not chunk_ids:
         if req.get("delete_all") is True:
             doc = docs[0]
-            DocumentService.delete_chunk_images(doc, dataset_tenant_id)
+            generation = KnowledgebaseService.get_vision_generation(dataset_id)
+            # Invariant 318 (C3-F5, D14): an image cleanup failure is an error result before any row delete; a retry
+            # rescans and converges.
+            try:
+                DocumentService.delete_chunk_images(doc, dataset_tenant_id, generation=generation)
+            except Exception:
+                logging.exception("Failed to delete chunk images for document %s", document_id)
+                return get_error_data_result(message="Chunk image cleanup failure")
             try:
                 DocumentService.delete_vision_points_by_doc_id(
                     document_id,
                     dataset_tenant_id,
                     dataset_id,
                     raise_on_error=True,
+                    generation=generation,
                 )
             except Exception:
                 logging.exception("Failed to delete vision points for document %s", document_id)
@@ -1380,11 +1389,16 @@ async def rm_chunk(tenant_id, dataset_id, document_id):
         if len(unique_chunk_ids) == 0:
             return get_result(message=f"deleted {chunk_number} chunks")
         return get_error_data_result(message=f"rm_chunk deleted chunks {chunk_number}, expect {len(unique_chunk_ids)}")
-    DocumentService.delete_vision_regions_by_chunk_ids(
+    # Invariant 318 (C3-F5, S11): a vision region left behind is reported; the text chunks are already deleted.
+    if not DocumentService.delete_vision_regions_by_chunk_ids(
         dataset_tenant_id,
         dataset_id,
         unique_chunk_ids,
-    )
+        generation=KnowledgebaseService.get_vision_generation(dataset_id),
+    ):
+        return get_error_data_result(
+            message=f"deleted {chunk_number} chunks, but their vision regions were not all removed; see the server log"
+        )
     if duplicate_messages:
         return get_result(
             message=f"Partially deleted {chunk_number} chunks with {len(duplicate_messages)} errors",
@@ -1490,7 +1504,7 @@ async def update_chunk(tenant_id, dataset_id, document_id, chunk_id):
     if not DocumentService.sync_vision_points_to_chunk(dataset_tenant_id, doc, chunk_id):
         return get_error_data_result(message="Vision index updating failure")
     if "available_int" in d and not DocumentService.update_vision_regions_availability(
-        dataset_tenant_id, doc.kb_id, [chunk_id], d["available_int"]
+        dataset_tenant_id, doc.kb_id, [chunk_id], d["available_int"], generation=KnowledgebaseService.get_vision_generation(doc.kb_id)
     ):
         return get_error_data_result(message="Vision index updating failure")
     return get_result()
@@ -1539,7 +1553,7 @@ async def switch_chunks(tenant_id, dataset_id, document_id):
             # A chunk's vision regions follow its availability, or a disabled
             # chunk keeps answering through vision retrieval (invariant 12).
             if not DocumentService.update_vision_regions_availability(
-                dataset_tenant_id, doc.kb_id, req["chunk_ids"], available_int
+                dataset_tenant_id, doc.kb_id, req["chunk_ids"], available_int, generation=KnowledgebaseService.get_vision_generation(doc.kb_id)
             ):
                 return get_error_data_result(message="Vision index updating failure")
             return get_result(data=True)

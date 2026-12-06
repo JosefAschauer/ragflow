@@ -219,7 +219,7 @@ def _refresh_harness(monkeypatch):
     monkeypatch.setattr(svc, "get_root_folder", classmethod(lambda cls, _u: {"id": "root"}))
     monkeypatch.setattr(svc, "init_knowledgebase_docs", classmethod(lambda cls, _p, _u: None))
     monkeypatch.setattr(svc, "get_kb_folder", classmethod(lambda cls, _u: {"id": "kb-root"}))
-    monkeypatch.setattr(svc, "new_a_file_from_kb", classmethod(lambda cls, _t, _n, _p: {"id": "kb-folder"}))
+    monkeypatch.setattr(svc, "dataset_folder", classmethod(lambda cls, _kb_id, _p: {"id": "kb-folder"}))
     monkeypatch.setattr(file_service.DocumentService, "get_by_id", lambda doc_id: (True, docs[doc_id]))
     monkeypatch.setattr(file_service.DocumentService, "stop_additive_runs_for_reparse",
                         lambda doc: stopped.append(doc.id) or doc.id != "d-refused")
@@ -252,6 +252,17 @@ def test_connector_refresh_without_reparse_stops_nothing(monkeypatch):
     assert err == [] and stopped == []
     assert puts == ["d-refused.pdf", "d-ok.pdf", "d-same.pdf"]
     assert docs["d-refused"].content_hash == "new"
+
+
+def test_rc267_a_refresh_writes_only_size_and_hash(monkeypatch):
+    """RC-267 (R5): the refresh never writes the whole row back (a stale `run` would overwrite a concurrent change)."""
+    from api.db.services import file_service
+
+    upload, _docs, _stopped, _puts, _updates = _refresh_harness(monkeypatch)
+    written = []
+    monkeypatch.setattr(file_service.DocumentService, "update_by_id", lambda doc_id, data: written.append((doc_id, dict(data))))
+    upload(reparse=False)
+    assert written and all(set(data) == {"size", "content_hash"} for _id, data in written)
 
 
 @pytest.mark.parametrize("auto_parse,reparse", [(True, True), ("1", True), (False, False), ("0", False), (None, False)])
@@ -363,6 +374,33 @@ def test_document_patch_runs_step_a_after_its_guard_only_when_it_resets():
     # The PATCH is the only caller of the reset; step A there would come after the PATCH's own writes.
     reset, _ = _site("api/apps/services/document_api_service.py", ["reset_document_for_reparse"])
     assert _calls(reset, STEP_A) == []
+
+
+def test_the_reset_runs_step_b_split_around_its_transaction():
+    # C3 (invariant 317): the reset is a step-B site through the split helpers. The lease flag (Redis) comes
+    # before the transaction; the task rows are deleted inside it, with the UNSTART write; no bare or legacy step B.
+    reset, _ = _site("api/apps/services/document_api_service.py", ["reset_document_for_reparse"])
+    first_write, parents = _site("api/apps/services/document_api_service.py", ["_reset_run_and_delete_rows"])
+    (flag,) = _calls(reset, "flag_lease_holder_for_reparse")
+    (txn_call,) = _calls(reset, "_reset_run_and_delete_rows")
+    assert flag.lineno < txn_call.lineno
+    (delete,) = _calls(first_write, "delete_task_rows_in_transaction")
+    (unstart,) = _calls(first_write, "update_by_id_in_transaction")
+    node = delete
+    while not isinstance(node, ast.With):
+        node = parents[node]
+    assert ast.unparse(node.items[0].context_expr) == "DB.atomic()"
+    assert unstart.lineno < delete.lineno and node.lineno < unstart.lineno
+    for func in (reset, first_write):
+        assert _calls(func, "filter_delete") == [] and _calls(func, STEP_B) == []
+
+
+def test_step_b_keeps_flagging_before_its_delete_through_the_split_helper():
+    # C3: delete_tasks_for_reparse (the other six sites) is the flag helper followed by the bare delete.
+    func, _ = _site("api/db/services/document_service.py", ["DocumentService", STEP_B])
+    (flag,) = _calls(func, "flag_lease_holder_for_reparse")
+    (delete,) = _calls(func, "filter_delete")
+    assert flag.lineno < delete.lineno
 
 
 def test_connector_refresh_stops_only_changed_content():

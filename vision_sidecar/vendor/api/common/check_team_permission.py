@@ -37,6 +37,12 @@ def check_kb_team_permission(kb: dict | Knowledgebase, other: str) -> bool:
     return any(tenant["tenant_id"] == kb_tenant_id for tenant in joined_tenants)
 
 
+def owns_file_row(file: File, user_id: str) -> bool:
+    """RC-156: the caller's own row. File-manager writes that create or move entries need a container the caller
+    owns; the share branch of ``check_file_team_permission`` never grants a folder (no writer links one)."""
+    return file is not None and file.tenant_id == user_id
+
+
 def check_file_team_permission(file: dict | File, other: str) -> bool:
     file = file.to_dict() if isinstance(file, File) else file
 

@@ -45,6 +45,8 @@ class _Store:
     def index_exist(self, *_a):
         return True
 
+    index_exist_strict = index_exist  # invariant 318
+
     def insert(self, rows, index, kb_id):
         self.inserted.extend(rows)
         return list(self.insert_answer)
@@ -186,9 +188,10 @@ def test_c4_wiki_persist_extracts_clean_logs_nothing(patch_store, caplog):
 def test_c5a_wiki_reset_deletes_the_refine_failure_markers(patch_store):
     store = patch_store(_Store())
     asyncio.run(dwg._wiki_reset_all_wiki_state("t1", "kb1"))
-    (condition,) = store.deleted
-    assert set(condition) == {"compile_kwd"}
-    assert "wiki_refine_failure" in condition["compile_kwd"]
+    # Invariant 318 (C3-F5 U4): the data kinds go first, the change markers in a second delete.
+    data, markers = store.deleted
+    assert set(data) == set(markers) == {"compile_kwd"}
+    assert "wiki_refine_failure" in data["compile_kwd"]
 
 
 # ---- C8 -----------------------------------------------------------------------------------------------------------

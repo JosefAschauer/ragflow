@@ -463,6 +463,8 @@ class Compiler(ProcessBase, LLM):
 
             await rewrite_duplicate_tree_names(tree, pooled_chat_mdl)
             after_graph = raptor_tree_to_graph(tree)
+            # Invariant 305: the tree rows and the graph JSON are written in separate ``try`` blocks. Navigation
+            # reads both and merges them, so a refused tree-row write must not also leave the graph JSON stale.
             try:
                 await _struct_upsert_tree_graph_rows(
                     after_graph,
@@ -473,6 +475,9 @@ class Compiler(ProcessBase, LLM):
                     embedding_model,
                     compilation_template_id=template_id,
                 )
+            except Exception:
+                logging.exception("Compiler: tree-template %s tree rows upsert failed for doc %s", template_id, doc_id)
+            try:
                 await _struct_upsert_graph_json(
                     after_graph,
                     tenant_id,

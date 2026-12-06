@@ -82,3 +82,18 @@ def test_progress_zero_running_doc_with_failed_tasks_is_resynced(sqlite_db):
 
     ids = {d["id"] for d in DocumentService._unfinished_docs_query()}
     assert "limbo0" in ids, "the progress==0 all-tasks-failed limbo must also be re-synced"
+
+
+def test_a_reset_document_leaves_the_settle_set(sqlite_db):
+    # C3 pin 1 (invariant 317): the reset deletes its task rows with the UNSTART write, so no settle pass picks the
+    # reset document up and finishes it DONE over the wiped stores. Contrast: before C3 the rows stayed, and the
+    # UNSTART document was in the settle set.
+    from api.db.services.document_service import DocumentService
+
+    _mk_doc(id="reset", run=TaskStatus.UNSTART.value, progress=0)
+    _mk_doc(id="kept", run=TaskStatus.UNSTART.value, progress=0)
+    _mk_task("kept", 1, 0)
+
+    ids = {d["id"] for d in DocumentService._unfinished_docs_query()}
+    assert "reset" not in ids
+    assert "kept" in ids

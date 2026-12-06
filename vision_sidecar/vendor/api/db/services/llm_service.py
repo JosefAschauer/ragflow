@@ -397,7 +397,12 @@ class LLMBundle(LLM4Tenant):
                 trace_context=self.trace_context, as_type="generation", name="describe_with_prompt", metadata={"model": self.model_config["llm_name"], "prompt": prompt}
             )
 
-        txt, used_tokens = self.mdl.describe_with_prompt(image, prompt)
+        try:
+            txt, used_tokens = self.mdl.describe_with_prompt(image, prompt)
+        finally:
+            # RC-255: one describe call is one unit of silent work (expand_vision_hits makes them one after another in
+            # thread_pool_exec workers, which copy the producer's context); it reports on return and on raise.
+            report_liveness()
         logging.info("LLMBundle.describe_with_prompt used_tokens: %d", used_tokens)
 
         if self.langfuse:
@@ -503,14 +508,20 @@ class LLMBundle(LLM4Tenant):
         if self.langfuse:
             generation = self._start_langfuse_observation(trace_context=self.trace_context, as_type="generation", name="tts", input={"text": text})
 
-        for chunk in self.mdl.tts(text):
-            if isinstance(chunk, int):
-                # codeql[py/clear-text-logging-sensitive-data] False positive:
-                # llm_name is a model identifier (e.g. "tts-1"), not a
-                # credential. The token count is non-sensitive.
-                logging.info("LLMBundle.tts used_tokens: {}, model_name: {}".format(chunk, self.model_config["llm_name"]))
-                return
-            yield chunk
+        # RC-254: a spoken answer is one provider call per sentence in one worker thread (`_tts_async`, which copies
+        # the producer's context); audio received is progress, and each call reports when it ends.
+        try:
+            for chunk in self.mdl.tts(text):
+                if isinstance(chunk, int):
+                    # codeql[py/clear-text-logging-sensitive-data] False positive:
+                    # llm_name is a model identifier (e.g. "tts-1"), not a
+                    # credential. The token count is non-sensitive.
+                    logging.info("LLMBundle.tts used_tokens: {}, model_name: {}".format(chunk, self.model_config["llm_name"]))
+                    return
+                report_liveness()
+                yield chunk
+        finally:
+            report_liveness()
 
         if self.langfuse:
             generation.end()
@@ -621,7 +632,8 @@ class LLMBundle(LLM4Tenant):
         return queue
 
     # Invariant 199: one non-stream call (a grounding request, a non-stream answer, a verifier call) is a unit of
-    # silent work for a streaming chat producer.
+    # silent work for a streaming chat producer. A provider stream read inside it reports per chunk, and tool rounds
+    # per reply and tool batch (RC-243, invariant 258; rag/llm/chat_model.py).
     @reports_liveness
     async def async_chat(self, system: str, history: list, gen_conf: dict = {}, **kwargs):
         stop_on_repetition = kwargs.pop("stop_on_repetition", False)

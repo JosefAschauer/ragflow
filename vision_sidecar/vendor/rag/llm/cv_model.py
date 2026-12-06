@@ -33,6 +33,7 @@ from openai import OpenAI, AsyncOpenAI
 from openai.lib.azure import AzureOpenAI, AsyncAzureOpenAI
 
 from common.aimlapi_utils import attribution_headers
+from common.liveness import report_liveness
 from common.token_utils import num_tokens_from_string, total_token_count_from_response
 from rag.nlp import is_english
 from rag.prompts.generator import vision_llm_describe_prompt
@@ -324,7 +325,9 @@ class Base(ABC):
                 if delay is None:
                     raise error
                 logging.warning("%s: %s — retrying in %.1fs (attempt %d/%d)", self.model_name, error, delay, attempt + 1, self.max_retries)
+                report_liveness()  # RC-256: the failed attempt and its back-off are two units of silent work
                 await asyncio.sleep(delay)
+                report_liveness()
         except Exception as e:
             note_chat_error(e)
             return "**ERROR**: " + str(e), 0
@@ -347,8 +350,10 @@ class Base(ABC):
                 if resp.choices[0].finish_reason == "length":
                     ans += "...\nFor the content length reason, it stopped, continue?" if is_english([ans]) else "······\n由于长度的原因，回答被截断了，要继续吗？"
                 if resp.choices[0].finish_reason == "stop":
-                    tk_count += resp.usage.total_tokens
+                    # RC-384: a stop chunk may carry content and no usage.
+                    tk_count += resp.usage.total_tokens if resp.usage is not None else 0
                 yield ans
+                ans = ""  # RC-369: the error tail carries only text not yet yielded
         except Exception as e:
             yield ans + "\n**ERROR**: " + str(e)
 
@@ -687,6 +692,7 @@ class Zhipu4V(GptV4):
                 if resp.choices[0].finish_reason == "stop":
                     tk_count = total_token_count_from_response(resp)
                 yield ans
+                ans = ""  # RC-369: the error tail carries only text not yet yielded
         except Exception as e:
             yield ans + "\n**ERROR**: " + str(e)
 
@@ -990,6 +996,7 @@ class OllamaCV(Base):
                     yield resp.get("prompt_eval_count", 0) + resp.get("eval_count", 0)
                 ans = resp["message"]["content"]
                 yield ans
+                ans = ""  # RC-369: the error tail carries only text not yet yielded
         except Exception as e:
             yield ans + "\n**ERROR**: " + str(e)
         yield 0
@@ -1154,7 +1161,6 @@ class GeminiCV(Base):
             return "**ERROR**: " + str(e), 0
 
     async def async_chat_streamly(self, system, history, gen_conf, images=None, **kwargs):
-        ans = ""
         response = None
         try:
             from google.genai import types
@@ -1175,12 +1181,12 @@ class GeminiCV(Base):
 
             async for chunk in response_stream:
                 if chunk.text:
-                    ans += chunk.text
                     yield chunk.text
             logging.info("[GeminiCV] chat_streamly completed")
         except Exception as e:
             logging.warning(f"[GeminiCV] chat_streamly error: {e}")
-            yield ans + "\n**ERROR**: " + str(e)
+            # RC-369: every chunk was yielded as it came, so the tail is the error alone.
+            yield "\n**ERROR**: " + str(e)
 
         yield total_token_count_from_response(response)
 

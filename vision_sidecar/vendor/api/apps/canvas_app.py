@@ -348,16 +348,16 @@ async def rerun():
             current_user.id,
             doc["kb_id"],
             raise_on_error=True,
+            generation=KnowledgebaseService.get_vision_generation(doc["kb_id"]),
         )
         if DocMetadataService.delete_document_metadata(doc["id"], doc["kb_id"], current_user.id) is False:
             raise RuntimeError("metadata cleanup failed")
     except Exception:
         return get_data_error_result(message="Vision document cleanup failure")
-    doc["progress_msg"] = ""
-    doc["chunk_num"] = 0
-    doc["token_num"] = 0
     DocumentService.clear_chunk_num_when_rerun(doc["id"])
-    DocumentService.update_by_id(doc["id"], doc)
+    # RC-267 (R3): write only the keys the rerun changes; writing back the whole row read above could restore a
+    # stale `run` (DONE included) over a concurrent change.
+    DocumentService.update_by_id(doc["id"], {"progress_msg": "", "chunk_num": 0, "token_num": 0})
     DocumentService.delete_tasks_for_reparse(doc)
 
     dsl = req["dsl"]

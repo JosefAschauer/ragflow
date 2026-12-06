@@ -4951,7 +4951,6 @@ async def _tts_async(tts_mdl, text):
 class _ThinkStreamState:
     def __init__(self) -> None:
         self.full_text = ""
-        self.last_model_full = ""
         self.in_think = False
         self.answer_buffer = ""
 
@@ -5022,19 +5021,13 @@ async def _think_delta_events(stream_iter, min_tokens: int):
         state.answer_buffer = ""
         return out
 
+    # RC-369 (invariant 294): every chunk is a delta. Producers never repeat text they already sent (a stream error
+    # tail carries only unsent text plus the error), so a chunk that happens to start with the text so far is new.
     async for chunk in stream_iter:
         if not chunk:
             continue
-        if chunk.startswith(state.last_model_full):
-            new_part = chunk[len(state.last_model_full) :]
-            state.last_model_full = chunk
-        else:
-            new_part = chunk
-            state.last_model_full += chunk
-        if not new_part:
-            continue
-        state.full_text += new_part
-        pending = new_part
+        state.full_text += chunk
+        pending = chunk
 
         while pending:
             open_idx = pending.find("<think>")

@@ -41,12 +41,11 @@ from common import settings  # noqa: E402
 
 def iter_refs(collection: str, kb_id: str | None):
     """Yield (doc_id, img_id) from a qdrant collection, streaming."""
-    client = settings.docStoreConn.client
-    try:
-        if not client.collection_exists(collection):
-            return
-    except Exception:
+    # Invariant 318 (C3-F5 U6, F84): a failed probe raises and aborts the audit before `--requeue` purges anything. A
+    # swallowed probe read an unreachable collection as absent, so its damaged documents went unreported.
+    if not settings.docStoreConn.index_exist_strict(collection, kb_id):
         return
+    client = settings.docStoreConn.client
     offset = None
     while True:
         points, offset = client.scroll(
@@ -75,15 +74,24 @@ def main():
     args = parser.parse_args()
 
     settings.init_settings()
+    # Invariant 318 (C3-F5 U6, sol F4): the scan reads Qdrant's client directly. On another engine every name can probe
+    # absent, which would print a clean audit, so refuse instead.
+    if not getattr(settings, "DOC_ENGINE_QDRANT", False):
+        raise SystemExit("audit_vision_image_refs.py supports only the Qdrant doc engine")
 
     from api.db.services.document_service import DocumentService
+    from api.db.services.knowledgebase_service import KnowledgebaseService
     from rag.nlp import search
     from rag.utils.base64_image import parse_storage_composite_id
     from rag.utils.vision_rag import vision_index_name
 
+    # RC-267 (invariant 291): the dataset's current generation, read strictly.
+    generation = KnowledgebaseService.get_vision_generation(args.kb)
+    if generation is None:
+        raise SystemExit(f"dataset {args.kb} not found")
     collections_to_scan = [
         search.index_name(args.tenant),
-        vision_index_name(args.tenant, args.kb),
+        vision_index_name(args.tenant, args.kb, generation=generation),
         vision_index_name(args.tenant),
     ]
 
@@ -132,15 +140,20 @@ def main():
         if not found:
             print(f"skip {doc_id}: document row missing")
             continue
+        # RC-267 (sol r1 F-H): the generation is read before any write, so a read error leaves the document untouched.
+        doc_generation = KnowledgebaseService.get_vision_generation(doc.kb_id)
         # RC-59 (invariant 219): stop the additive runs before any document or index change.
         if not DocumentService.stop_additive_runs_for_reparse(doc):
             print(f"skip {doc_id}: could not stop its enrichment run; retry")
             continue
         DocumentService.update_by_id(doc_id, {"run": str(TaskStatus.RUNNING.value), "progress": 0, "progress_msg": "", "chunk_num": 0, "token_num": 0})
+        # sol r2 R2-3: read again once the document is RUNNING (a settings save now refuses a bump), so the purge
+        # names the generation that stays current.
+        doc_generation = KnowledgebaseService.get_vision_generation(doc.kb_id)
         DocumentService.delete_tasks_for_reparse(doc)
         if settings.docStoreConn.index_exist(search.index_name(args.tenant), doc.kb_id):
             settings.docStoreConn.delete({"doc_id": doc_id}, search.index_name(args.tenant), doc.kb_id)
-        DocumentService.delete_vision_points_by_doc_id(doc_id, args.tenant, doc.kb_id, raise_on_error=True)
+        DocumentService.delete_vision_points_by_doc_id(doc_id, args.tenant, doc.kb_id, raise_on_error=True, generation=doc_generation)
         DocumentService.run(args.tenant, doc.to_dict(), {})
         print(f"requeued {doc_id} {doc.name[:50]}")
 

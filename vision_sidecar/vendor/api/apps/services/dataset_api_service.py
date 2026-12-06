@@ -13,14 +13,20 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
+import asyncio
+import copy
 import json
 import logging
 import os
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import uuid4
 
-from api.db.db_models import Connector2Kb, Document, File, SyncLogs
+from api.db.db_models import Connector2Kb, Document, SyncLogs
 from api.db.joint_services.tenant_model_service import (
     get_composite_model_name_by_ids,
     get_model_config_by_id,
@@ -40,7 +46,7 @@ from api.db.services.user_service import TenantService, UserService
 from api.utils.api_utils import deep_merge, get_parser_config, remap_dictionary_keys, verify_embedding_availability
 from api.utils.tenant_utils import ensure_tenant_model_id_for_params
 from common import settings
-from common.constants import PAGERANK_FLD, FileSource, LLMType, RetCode, StatusEnum, TaskStatus
+from common.constants import PAGERANK_FLD, LLMType, RetCode, TaskStatus
 from common.misc_utils import thread_pool_exec, thread_pool_exec_long_time
 from rag.advanced_rag.knowlege_compile.wiki import WIKI_PAGE_COMPILE_KWD
 from rag.graphrag.checkpoints import advance_checkpoint_generation, graphrag_write_lock_key
@@ -362,17 +368,30 @@ def _auto_metadata_parser_fields(auto_meta: dict) -> dict:
     return {key: auto_meta[key] for key in ("metadata", "built_in_metadata") if auto_meta.get(key) is not None}
 
 
-def _vision_schema_settings(cfg: dict) -> tuple:
-    """The settings a dataset's per-KB vision collection is built for."""
-    from rag.utils.vision_rag import vision_quantization
+def _vision_schema_inputs(cfg: dict) -> dict:
+    """RC-267 (V7): the exact settings a vision writer builds its collection and points from. A change of any of them
+    on a dataset whose current generation holds no points is a generation bump."""
+    from rag.utils.vision_rag import vision_quantization, vision_search_stages
 
-    return (
-        bool(cfg.get("enable_vision_rag")),
-        str(cfg.get("vision_retrieval_id") or "").split("@")[0],
-        vision_quantization(cfg),
-        cfg.get("vision_sparse_mode", "off"),
-        cfg.get("vision_sparse_model_id", ""),
-    )
+    return {
+        "enable": bool(cfg.get("enable_vision_rag")),
+        "model": str(cfg.get("vision_retrieval_id") or ""),
+        "quantization": vision_quantization(cfg),
+        "sparse": (cfg.get("vision_sparse_mode") or "off", cfg.get("vision_sparse_model_id") or ""),
+        "stages": _effective_vision_stages(cfg, vision_search_stages),
+    }
+
+
+# RC-267 (V5/N-E): the Qdrant calls a settings save makes under the dataset row lock run in this long-lived executor
+# and are awaited with a wall-clock deadline far below the 50 s lock-wait timeout. Never a `with ThreadPoolExecutor()`
+# block: its exit would wait for a stalled call. A call past the deadline is abandoned (a read; RC-357: no write runs
+# here any more); the save is refused and the transaction rolls back.
+_VISION_STORE_DEADLINE_S = 10.0
+_VISION_STORE_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rc267-vision-store")
+
+
+def _within_vision_deadline(deadline: float, fn, *args):
+    return _VISION_STORE_EXECUTOR.submit(fn, *args).result(timeout=max(0.0, deadline - time.monotonic()))
 
 
 _VISION_PARSE_ACTIVE = "Vision settings cannot change while a document of this dataset is being parsed; retry when the parse has finished."
@@ -383,134 +402,100 @@ def _effective_vision_stages(cfg: dict, vision_search_stages) -> int:
     return vision_search_stages(cfg) if cfg.get("enable_vision_rag") else 2
 
 
-def _reset_empty_vision_collection(store, collection: str) -> str | None:
-    """Drop an empty per-KB vision collection; a refusal message, or None (RC-247 N1).
+def _dataset_parse_active(dataset_id: str) -> bool:
+    """A document of the dataset is RUNNING or SCHEDULE. A plain read for use inside the save's transaction (no
+    connection context): the operator-facing refusal of a bump, as before RC-267."""
+    return Document.select(Document.id).where(
+        (Document.kb_id == dataset_id) & (Document.run.in_([TaskStatus.RUNNING.value, TaskStatus.SCHEDULE.value]))
+    ).exists()
 
-    Existence is read strictly, so a read error refuses instead of reading as "absent". A collection
-    proved absent needs no drop. An existing one must be dropped (True); anything else refuses."""
+
+def _vision_off_change_is_inert(old: dict, new: dict) -> bool:
+    """sol r1 F-C / r2 R2-2: with vision off before and after, a quantization or stages change needs no decision (it is
+    collection-level, checked again at the enable: RC-357, the converge step after the enable save brings the
+    collection to the row's quantization). A model or sparse change does: re-enabled later, old and new would both name
+    the new model, so its refusal on a non-empty collection must happen now."""
+    if old["enable"] or new["enable"]:
+        return False
+    return old["model"] == new["model"] and old["sparse"] == new["sparse"]
+
+
+def _vision_change_decision(old_cfg: dict, new_cfg: dict, *, current_points: int, legacy_points: int, has_global) -> tuple[str, str | None]:
+    """RC-267 (invariant 291): what a settings save does to the dataset's vision store, decided on counts read under
+    the dataset row lock. ``("none" | "bump" | "in_place" | "refuse", message)``.
+
+    - no V7 input changed: none;
+    - a model change (the full ``vision_retrieval_id``, P-1) while the dataset has points (current generation plus its
+      legacy points): refused, as today's non-empty refusal;
+    - S2/N-F: a sparse (mode, model) change while the OLD mode is not off and the dataset has points: refused; off -> on
+      is allowed (no sparse vector exists to mix vocabularies with);
+    - the current generation holds no points (or is absent): a bump, whatever changed (V4: never on a non-empty one);
+    - otherwise in place, except a change to 3 stages on a collection without the global vector (RC-247 D-1)."""
+    old, new = _vision_schema_inputs(old_cfg), _vision_schema_inputs(new_cfg)
+    if old == new or _vision_off_change_is_inert(old, new):
+        return "none", None
+    points = int(current_points) + int(legacy_points)
+    if old["model"] != new["model"] and points:
+        return "refuse", (f"Cannot change vision retrieval model from '{old['model']}' to '{new['model']}' while the dataset holds "
+                          f"{points} vision point(s). Delete all documents first or create a new dataset.")
+    if old["sparse"] != new["sparse"] and old["sparse"][0] != "off" and points:
+        return "refuse", (f"Vision sparse settings cannot change from {old['sparse']} to {new['sparse']} while the dataset holds "
+                          f"{points} vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents "
+                          "first or create a new dataset.")
+    if not current_points:
+        return "bump", None
+    if old["stages"] < 3 <= new["stages"] and not has_global:
+        return "refuse", ("Vision search stages cannot change to 3: the dataset's vision collection was built without the "
+                          f"global vector and holds {current_points} point(s), and Qdrant cannot add a vector to an existing "
+                          "collection. Empty the collection first (delete the dataset's documents; points left without a "
+                          "document need an operator cleanup), or create a new dataset with 3 stages.")
+    return "in_place", None
+
+
+def _vision_save_decision(store, owner_tenant_id: str, dataset_id: str, generation: int, old_cfg: dict, new_cfg: dict) -> tuple[str | None, bool]:
+    """RC-267 (invariant 291): runs under the dataset row lock (``prepare`` of the settings save). Returns
+    ``(refusal, bump)``. Reads the current generation's exact point count and the dataset's legacy points, ONE
+    count each, within one wall-clock deadline (V5/N-E); only a 404 is "absent". RC-357 (invariant 292): it writes no
+    store state; a quantization change on a non-empty collection is converged after the commit
+    (``_save_then_submit_converge``). The F-SET-17 reset, the stage reset and the sparse wipe are gone: a bump replaces
+    them. ``parse_active`` stays the operator-facing refusal of a bump; correctness does not depend on it."""
+    from rag.utils.vision_rag import vision_token_pool
+
+    old_inputs, new_inputs = _vision_schema_inputs(old_cfg), _vision_schema_inputs(new_cfg)
+    if old_inputs == new_inputs or _vision_off_change_is_inert(old_inputs, new_inputs):
+        if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
+            logging.info("Vision token pool changed for dataset %s: applies to newly indexed documents only.", dataset_id)
+        return None, False
+    if not hasattr(store, "count_points_exact"):
+        return None, False  # not a Qdrant store: no vision collections
+    current = vision_index_name(owner_tenant_id, dataset_id, generation=generation)
+    deadline = time.monotonic() + _VISION_STORE_DEADLINE_S
     try:
-        if store.vision_collection_state(collection) is None:
-            return None
-        dropped = store.drop_vision_idx_if_empty(collection)
+        current_future = _VISION_STORE_EXECUTOR.submit(store.count_points_exact, current)
+        legacy_future = _VISION_STORE_EXECUTOR.submit(store.count_points_exact, vision_index_name(owner_tenant_id), dataset_id)
+        current_points = current_future.result(timeout=max(0.0, deadline - time.monotonic()))
+        legacy_points = legacy_future.result(timeout=max(0.0, deadline - time.monotonic()))
+        has_global = None
+        old_stages, new_stages = _vision_schema_inputs(old_cfg)["stages"], _vision_schema_inputs(new_cfg)["stages"]
+        if current_points and old_stages < 3 <= new_stages:
+            has_global = _within_vision_deadline(deadline, store.collection_has_vision_global, current)
+    except FutureTimeoutError:
+        return (f"Vision settings were not applied: the dataset's vision collections could not be read within "
+                f"{_VISION_STORE_DEADLINE_S:g} s. Retry."), False
     except Exception as exc:
-        return f"Vision settings were not applied: the dataset's vision collection {collection} could not be reset ({exc})."
-    if dropped is not True:
-        return f"Vision settings were not applied: the dataset's vision collection {collection} could not be reset (it was not dropped)."
-    return None
+        return f"Vision settings were not applied: the dataset's vision collections could not be read ({exc}).", False
 
-
-def _vision_stage_change_refusal(store, collection: str, parse_active) -> str | None:
-    """A change to 3 vision search stages (RC-247 D-1, the U2 table); a refusal message, or None."""
-    try:
-        state = store.vision_collection_state(collection)
-    except Exception as exc:
-        return f"Vision search stages were not changed: the dataset's vision collection {collection} could not be read ({exc})."
-    if state is None:
-        # The next ingest creates the collection with the global vector, unless a parse
-        # admitted under the old settings creates it first.
-        return _VISION_PARSE_ACTIVE if parse_active() else None
-    if state["global_vector"]:
-        return None
-    if state["points"]:
-        return (f"Vision search stages cannot change to 3: the dataset's vision collection {collection} was built "
-                f"without the global vector and holds {state['points']} point(s), and Qdrant cannot add a vector to an "
-                "existing collection. Empty the collection first (delete the dataset's documents; points left without "
-                "a document need an operator cleanup), or create a new dataset with 3 stages.")
-    if parse_active():
-        return _VISION_PARSE_ACTIVE
-    return _reset_empty_vision_collection(store, collection)
-
-
-def _apply_vision_store_changes(tenant_id: str, dataset_id: str, kb, old_cfg: dict, new_cfg: dict) -> str | None:
-    """Apply a dataset's vision-setting change to its collections; an error refuses the update.
-
-    Fork (F-SET-9/16/17): runs after every refusal of update_dataset, and a failed store
-    step refuses the update instead of saving the new settings over unchanged vectors.
-    """
-    from rag.utils.vision_rag import vision_quantization, vision_search_stages, vision_token_pool
-
-    store = settings.docStoreConn
-    # RC-247 D-4 (invariant 262): the collections are the OWNER's, as the executor writes them
-    # (Knowledgebase.tenant_id). The caller may be a team member with another tenant id.
-    owner_tenant_id = kb.tenant_id
-    per_kb_collection = vision_index_name(owner_tenant_id, dataset_id)
-    old_vision = bool(old_cfg.get("enable_vision_rag", False))
-    new_vision = bool(new_cfg.get("enable_vision_rag", False))
-
-    def parse_active() -> bool:
-        return bool(DocumentService.query(kb_id=dataset_id, run=TaskStatus.RUNNING) or
-                    DocumentService.query(kb_id=dataset_id, run=TaskStatus.SCHEDULE))
-
-    # F-SET-17: an empty dataset whose vision settings change gets a fresh per-KB
-    # collection at its next ingest. A collection left from earlier settings (another
-    # model's dimensions, quantization or sparse space) would otherwise be reused.
-    # Only this dataset's own collection, never the legacy tenant-wide one.
-    if new_vision and kb.chunk_num == 0 and _vision_schema_settings(old_cfg) != _vision_schema_settings(new_cfg) \
-            and hasattr(store, "drop_vision_idx_if_empty"):
-        # chunk_num stays 0 during a first ingest, which creates the collection just before
-        # writing its points: never reset it under a running parse.
-        if parse_active():
-            return _VISION_PARSE_ACTIVE
-        refusal = _reset_empty_vision_collection(store, per_kb_collection)
-        if refusal:
-            return refusal
-        logging.info("Vision settings changed on empty dataset %s: per-KB collection %s reset", dataset_id, per_kb_collection)
-        return None
-
-    # RC-247 D-1 (invariant 262): the global vector is part of the collection's schema, and Qdrant
-    # cannot add a named vector to an existing collection. A change to 3 stages is allowed only when
-    # the next ingest can write it. Gated on new_vision, compared on the EFFECTIVE stages (2 while
-    # vision is off), so turning vision on at 3 stages is checked like a 2 -> 3 change.
-    if new_vision and _effective_vision_stages(old_cfg, vision_search_stages) < 3 <= _effective_vision_stages(new_cfg, vision_search_stages) \
-            and hasattr(store, "vision_collection_state"):
-        refusal = _vision_stage_change_refusal(store, per_kb_collection, parse_active)
-        if refusal:
-            return refusal
-
-    if not old_vision:
-        return None
-
-    # Apply a vision quantization change IN PLACE: Qdrant rebuilds the quantized index
-    # from the stored full-precision vectors, so no re-embedding is needed. Quantization
-    # is collection-level, so only this KB's own per-KB collection is touched, never the
-    # shared legacy tenant-wide one; legacy-only KBs adopt it on re-ingest.
-    old_quant = vision_quantization(old_cfg)
-    new_quant = vision_quantization(new_cfg)
-    if new_quant != old_quant and hasattr(store, "set_vision_quantization"):
-        try:
-            applied = bool(store.set_vision_quantization(per_kb_collection, new_quant))
-        except Exception as exc:
-            logging.exception("Failed to apply vision quantization '%s' for dataset %s in %s", new_quant, dataset_id, per_kb_collection)
-            return f"Vision quantization '{new_quant}' was not applied to {per_kb_collection} ({exc})."
-        logging.info("Vision quantization changed for dataset %s (%s -> %s): per-KB in-place update applied=%s", dataset_id, old_quant, new_quant, applied)
-
-    # Wipe sparse vectors when the sparse model changes (different vocab sizes are
-    # incompatible). Last, because it cannot be undone: a reversible step that fails
-    # above refuses the update before any vector is lost.
-    old_sparse_key = (old_cfg.get("vision_sparse_mode", "off"), old_cfg.get("vision_sparse_model_id", ""))
-    new_sparse_key = (
-        new_cfg.get("vision_sparse_mode", old_sparse_key[0]),
-        new_cfg.get("vision_sparse_model_id", old_sparse_key[1]),
-    )
-    if new_sparse_key != old_sparse_key:
-        cleared = 0
-        for collection_name in (per_kb_collection, vision_index_name(owner_tenant_id)):
-            try:
-                cleared += int(store.delete_sparse_vectors_by_kb(collection_name, dataset_id) or 0)
-            except Exception as exc:
-                logging.exception("Failed to clear sparse vectors for dataset %s in %s", dataset_id, collection_name)
-                return (f"Vision sparse settings were not applied: clearing the old sparse vectors in {collection_name} "
-                        f"failed ({exc}); {cleared} sparse vector(s) were already cleared, retry to finish.")
-        logging.info("Sparse model changed for dataset %s (%s -> %s): cleared %d sparse vectors", dataset_id, old_sparse_key, new_sparse_key, cleared)
-
-    # Token pooling changes what is WRITTEN at ingest time and cannot be applied
-    # retroactively: it only affects newly indexed documents.
-    if vision_token_pool(new_cfg) != vision_token_pool(old_cfg):
-        logging.info(
-            "Vision token pool changed for dataset %s (%s -> %s): applies to newly indexed documents only; re-ingest existing docs to take effect.",
-            dataset_id, vision_token_pool(old_cfg), vision_token_pool(new_cfg),
-        )
-    return None
+    decision, message = _vision_change_decision(old_cfg, new_cfg, current_points=current_points, legacy_points=legacy_points, has_global=has_global)
+    if decision == "refuse":
+        return message, False
+    if decision == "bump":
+        if _dataset_parse_active(dataset_id):
+            return _VISION_PARSE_ACTIVE, False
+        logging.info("Vision settings of dataset %s changed with an empty generation %s: generation bump", dataset_id, generation)
+        return None, True
+    # In place: no bump, no refusal. RC-357 (invariant 292): no store write under the row lock; the converge step
+    # submitted after the commit brings the collection's quantization to the saved row.
+    return None, False
 
 
 def _merge_parser_config(stored: dict | None, incoming: dict) -> dict:
@@ -553,6 +538,7 @@ async def create_dataset(tenant_id: str, req: dict):
     req.update(ext_fields)
     req = ensure_tenant_model_id_for_params(tenant_id, req)
 
+    requested_name = req.get("name")
     e, create_dict = KnowledgebaseService.create_with_name(name=req.pop("name", None), tenant_id=tenant_id, parser_id=req.pop("parser_id", None), **req)
 
     if not e:
@@ -576,13 +562,51 @@ async def create_dataset(tenant_id: str, req: dict):
     if vision_err:
         return False, vision_err
 
-    if not KnowledgebaseService.save(**create_dict):
-        return False, "Failed to save dataset"
+    # RC-172 G-1: the row is inserted under the tenant's row lock and the name's suffix is decided there, from the
+    # requested name (the one create_with_name chose above was read without a lock).
+    saved, saved_name = KnowledgebaseService.save_with_unique_name(create_dict, requested_name.strip())
+    if not saved:
+        return False, saved_name or "Failed to save dataset"
     ok, k = KnowledgebaseService.get_by_id(create_dict["id"])
     if not ok:
         return False, "Dataset created failed"
     response_data = remap_dictionary_keys(k.to_dict())
     return True, response_data
+
+
+def _drop_dataset_vision_collections(tenant_id: str, kb_id: str) -> list[str]:
+    """RC-267 (invariant 291; N3, V8, V11): after the dataset row was deleted, drop every per-dataset vision
+    collection it owns (any generation: list first, then ``owned_by``), and remove its points from the legacy
+    tenant-wide collection by a ``kb_id`` filter. Returns error messages for the caller's report; a collection left
+    behind (listing or drop failure) is removed by ``scripts/sweep_vision_generations.py`` (its row is gone)."""
+    if not getattr(settings, "DOC_ENGINE_QDRANT", False):
+        return []
+    from rag.utils.vision_rag import owned_by, vision_index_name
+
+    errors = []
+    try:
+        names = settings.docStoreConn.list_collection_names()
+    except Exception as e:
+        logging.exception("delete_datasets: listing vision collections of dataset %s failed", kb_id)
+        errors.append(f"Vision collections of dataset {kb_id} could not be listed ({e}); the generation sweep removes them")
+        names = []
+    for name in sorted(n for n in names if owned_by(n, tenant_id, kb_id)):
+        try:
+            if settings.docStoreConn.drop_vision_collection(name) is not True:
+                errors.append(f"Vision collection {name} of dataset {kb_id} was not dropped; the generation sweep removes it")
+        except Exception as e:
+            logging.exception("delete_datasets: dropping vision collection %s failed", name)
+            errors.append(f"Vision collection {name} of dataset {kb_id} was not dropped ({e}); the generation sweep removes it")
+    # Legacy tenant-wide collection: never dropped; this dataset's points only, by filter.
+    legacy_v = vision_index_name(tenant_id)
+    # Invariant 318 (C3-F5, F7/S1): a failed probe or delete is reported, not logged away.
+    try:
+        if settings.docStoreConn.index_exist_strict(legacy_v, kb_id):
+            settings.docStoreConn.delete({"kb_id": kb_id}, legacy_v, kb_id)
+    except Exception as e:
+        logging.exception("delete_datasets: removing dataset %s from legacy vision collection %s failed", kb_id, legacy_v)
+        errors.append(f"Vision points of dataset {kb_id} in the shared collection {legacy_v} were not removed ({e})")
+    return errors
 
 
 def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = False):
@@ -629,15 +653,7 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
                 settling = True
                 errors.append(f"Document '{doc.id}' of dataset '{kb_id}' {DocumentService.removal_failure_reason(doc.id)}")
                 continue
-            f2d = File2DocumentService.get_by_document_id(doc.id)
-            if f2d:
-                FileService.filter_delete(
-                    [
-                        File.source_type == FileSource.KNOWLEDGEBASE,
-                        File.id == f2d[0].file_id,
-                    ]
-                )
-            else:
+            if not File2DocumentService.get_by_document_id(doc.id):
                 # Normal uploads create a File2Document row via FileService.add_file_from_kb.
                 # A missing row usually means stale/partial data (e.g. link removed earlier,
                 # failed post-insert file linkage, or legacy rows). Deletion still proceeds.
@@ -646,13 +662,19 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
                     doc.id,
                     kb_id,
                 )
-            File2DocumentService.delete_by_document_id(doc.id)
+            # RC-147 (U2): the File row goes only when no other document still maps to it. Dataset delete removes
+            # no source object (fork behaviour, unchanged), hence remove_object=False.
+            FileService.release_document_file(doc.id, kb_id, remove_object=False)
         if settling:
             # Fork (F-L-4): a document's workers are still settling (invariant 170). Dropping
             # the indexes and the dataset now would orphan its row and its in-flight writes;
             # keep the dataset so a retry finishes the delete.
             continue
-        FileService.filter_delete([File.source_type == FileSource.KNOWLEDGEBASE, File.type == "folder", File.name == kb.name])
+        # RC-172: a document that arrived after the loop above read its list (an upload or a sync in flight) stops
+        # the delete before anything of the dataset is dropped; the locked check below is the barrier.
+        if DocumentService.query(kb_id=kb_id):
+            errors.append(f"Dataset '{kb_id}' received a document during the delete; retry the delete")
+            continue
 
         # Drop index for this dataset
         try:
@@ -660,29 +682,23 @@ def _delete_datasets_sync(tenant_id: str, ids: list = None, delete_all: bool = F
 
             idxnm = search.index_name(kb.tenant_id)
             settings.docStoreConn.delete_idx(idxnm, kb_id)
-            # Clean up vision collections
-            from rag.utils.vision_rag import vision_index_name
-
-            # Per-KB collection: drop entirely (dedicated to this KB)
-            per_kb_v = vision_index_name(kb.tenant_id, kb_id)
-            try:
-                if settings.docStoreConn.index_exist(per_kb_v, ""):
-                    settings.docStoreConn.delete_idx(per_kb_v, "")
-            except Exception:
-                logging.exception("delete_datasets: dropping vision collection %s failed", per_kb_v)
-            # Legacy tenant-wide collection: delete this KB's points only
-            legacy_v = vision_index_name(kb.tenant_id)
-            try:
-                if settings.docStoreConn.index_exist(legacy_v, kb_id):
-                    settings.docStoreConn.delete({"kb_id": kb_id}, legacy_v, kb_id)
-            except Exception:
-                logging.exception("delete_datasets: removing dataset %s from legacy vision collection %s failed", kb_id, legacy_v)
         except Exception as e:
             errors.append(f"Failed to drop index for dataset {kb_id}: {e}")
 
-        if not KnowledgebaseService.delete_by_id(kb_id):
+        # RC-172: the dataset's folders and its row go in one transaction under the knowledgebase row lock, and only
+        # when no document is left. Every document inserter updates that row in its own transaction, so a document
+        # either is seen here (the delete is refused, the document is intact) or finds the dataset gone and rolls back.
+        # RC-148: the folders are the dataset's own (its tenant), not every folder of that name.
+        row_state = FileService.delete_dataset_rows(kb_id)
+        if row_state == "changed":
+            errors.append(f"Dataset '{kb_id}' received a document during the delete; retry the delete")
+            continue
+        if row_state != "deleted":
             errors.append(f"Delete dataset error for {kb_id}")
             continue
+
+        # RC-267 (N3, V8): the vision collections go only now that the row is gone, every generation of them.
+        errors.extend(_drop_dataset_vision_collections(kb.tenant_id, kb_id))
 
         # Unwire the data sources only once the dataset is really gone, so a
         # failed deletion above leaves a dataset that is still linked and still
@@ -773,6 +789,94 @@ def get_ingestion_summary(dataset_id: str, tenant_id: str):
     }
 
 
+# RC-357 (invariant 292): the settings route awaits the converge step at most this long, counted from its submit.
+_VISION_CONVERGE_DEADLINE_S = 10.0
+# The quantization reader's value for a collection-level config (vision_quantization_converge.COLLECTION_LEVEL; the
+# converge module is imported lazily, so the value is restated here).
+_VISION_COLLECTION_LEVEL = "unknown-collection-level"
+
+
+@dataclass(frozen=True)
+class _ConvergeHandle:
+    """A submitted converge step (``future``), or a submit that raised (``future`` None, ``error``)."""
+
+    future: object
+    submitted_at: float
+    error: str | None = None
+
+
+def _save_then_submit_converge(writer, *args, **kwargs):
+    """RC-357 (invariant 292, plan S4): runs in the ``thread_pool_exec`` worker. Calls the row writer (the rename
+    writer's own deadlock retries run inside the call, so only the final attempt is seen here); when the result
+    committed (rows >= 1, no refusal) it submits the converge step C from this thread. A cancel of the request reaches
+    the route only after the started worker ended, so it cannot skip C. Returns ``(result, handle | None)``. A writer
+    that raises submits nothing (W3, R2-4): the save is reported as the database error; a resend converges."""
+    result = writer(*args, **kwargs)
+    rows, refusal = result[0], result[1]
+    if refusal or not rows:
+        return result, None
+    dataset_id = args[0]
+    submitted_at = time.monotonic()
+    try:
+        from api.db.services.vision_quantization_converge import submit_vision_converge
+
+        future = submit_vision_converge(dataset_id)
+    except Exception as exc:
+        logging.exception("RC-357: the vision quantization converge of dataset %s could not be submitted", dataset_id)
+        return result, _ConvergeHandle(None, submitted_at, str(exc))
+    return result, _ConvergeHandle(future, submitted_at)
+
+
+def _converge_failure_text(mode: str, reason: str, read: str | None) -> str:
+    text = f"The settings were saved, but the vision collection's quantization could not be confirmed as '{mode}' ({reason})."
+    if read == _VISION_COLLECTION_LEVEL:
+        return text  # a resend never heals it; the reason names the operator fix
+    return f"{text} Save again to apply it."
+
+
+async def _converge_response_text(handle: _ConvergeHandle | None, saved_parser_config: dict) -> str | None:
+    """RC-357 (D3, plan S5): None when no converge step ran or it ended CONVERGED; else the response text. Waits until
+    the deadline counted from the submit with ``asyncio.wait`` and never cancels the converge step (R2-3): a step
+    past the deadline keeps running in its pool and logs its end state."""
+    if handle is None:
+        return None
+    future, outcome, error = handle.future, None, handle.error
+    if future is not None and not future.done():
+        remaining = max(0.0, handle.submitted_at + _VISION_CONVERGE_DEADLINE_S - time.monotonic())
+        wrapped = asyncio.wrap_future(future)
+        await asyncio.wait({wrapped}, timeout=remaining)
+        if wrapped.done() and not wrapped.cancelled():
+            wrapped.exception()  # sol r1 R4: retrieved here; the outcome is read from the pool future below
+    # astra A1: done() is read ONCE; a C that ends between two reads would otherwise be neither "continues" nor read.
+    finished = future is not None and future.done()
+    if finished:
+        try:
+            outcome = future.result(timeout=0)
+        except Exception as exc:
+            error = str(exc)
+        if outcome is not None and outcome.state == "CONVERGED":
+            return None
+    from rag.utils.vision_rag import vision_quantization
+
+    mode = vision_quantization(saved_parser_config)
+    if future is not None and not finished:
+        return (f"The settings were saved; the vision collection's quantization change to '{mode}' was not confirmed "
+                f"within {_VISION_CONVERGE_DEADLINE_S:g} s and continues in the background.")
+    if outcome is None:
+        return _converge_failure_text(mode, error, None)
+    return _converge_failure_text(outcome.mode or mode, outcome.reason, outcome.read)
+
+
+async def _post_commit_result(result: tuple, handle: _ConvergeHandle | None, saved_parser_config: dict) -> tuple:
+    """RC-357: every return after a committed save. Awaits the converge step (bounded) and appends its text when it did
+    not end CONVERGED: a success becomes ``(False, text)``; a failure keeps its own message first."""
+    text = await _converge_response_text(handle, saved_parser_config)
+    if text is None:
+        return result
+    ok, payload = result
+    return (False, text) if ok else (False, f"{payload} {text}")
+
+
 async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
     """
     Update a dataset.
@@ -840,9 +944,14 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
                     cfg["enable_children"] = False
                     cfg["parent_child"] = {"use_parent_child": False, "children_delimiter": delim}
 
-        req["parser_config"] = _merge_parser_config(
-            kb.parser_config, req["parser_config"]
-        )
+        # RC-267: the request is merged again onto the row-locked config at the save (P1/P2: a D-D patch that
+        # commits in between is kept); this unlocked merge drives the refusals below.
+        incoming_parser_config = copy.deepcopy(req["parser_config"])
+
+        def config_builder(stored, _incoming=incoming_parser_config):
+            return _merge_parser_config(stored, copy.deepcopy(_incoming))
+
+        req["parser_config"] = config_builder(kb.parser_config)
 
     # Guard: block vision RAG toggle when dataset has chunks
     if "parser_config" in req and isinstance(req.get("parser_config"), dict):
@@ -850,14 +959,12 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
         old_vision = bool((kb.parser_config or {}).get("enable_vision_rag", False))
         if kb.chunk_num != 0 and new_vision != old_vision:
             return False, (f"Cannot {'enable' if new_vision else 'disable'} vision RAG when the dataset already contains {kb.chunk_num} chunk(s). Delete all documents first or create a new dataset.")
-        # Guard: block vision model change when vision dataset has chunks
+        # Guard: block vision model change when vision dataset has chunks. RC-267 (P-1, V7): the FULL id is compared
+        # (the provider suffix names another model instance whose vectors need not match).
         if kb.chunk_num != 0 and old_vision:
-            def _strip_provider(value):
-                return value.split("@")[0]
-
             new_vid = req["parser_config"].get("vision_retrieval_id", "")
             old_vid = (kb.parser_config or {}).get("vision_retrieval_id", "")
-            if new_vid and old_vid and _strip_provider(new_vid) != _strip_provider(old_vid):
+            if new_vid and old_vid and new_vid != old_vid:
                 return False, (
                     f"Cannot change vision retrieval model from '{old_vid}' to '{new_vid}' "
                     f"when the dataset already contains {kb.chunk_num} chunk(s). "
@@ -865,8 +972,10 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
                 )
 
         # Fork (F-SET-9): the vision store steps run after every refusal below
-        # (_apply_vision_store_changes), so a refused update changes nothing.
+        # (RC-267: _vision_save_decision, under the row lock of the save), so a refused update changes nothing.
 
+    if "parser_config" not in req or not isinstance(req.get("parser_config"), dict) or not req.get("parser_config"):
+        config_builder = None
     if (chunk_method := req.get("parser_id")) and chunk_method != kb.parser_id:
         if not req.get("parser_config"):
             # Defaults for the new chunk method — but carry the dataset's VISION
@@ -881,8 +990,11 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
 
             carried = set(VISION_PARSER_CONFIG_KEYS) | METHOD_INDEPENDENT_FORK_KEYS
             defaults = get_parser_config(chunk_method, None) or {}
-            preserved = {k: v for k, v in (kb.parser_config or {}).items() if k in carried}
-            req["parser_config"] = {**defaults, **preserved}
+
+            def config_builder(stored, _defaults=defaults, _carried=carried):
+                return {**copy.deepcopy(_defaults), **{k: copy.deepcopy(v) for k, v in (stored or {}).items() if k in _carried}}
+
+            req["parser_config"] = config_builder(kb.parser_config)
     elif "parser_config" in req and not req["parser_config"]:
         del req["parser_config"]
 
@@ -898,10 +1010,16 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
         if vision_err:
             return False, vision_err
 
-    if "name" in req and req["name"].lower() != kb.name.lower():
-        exists = KnowledgebaseService.get_or_none(name=req["name"], tenant_id=kb.tenant_id, status=StatusEnum.VALID.value)
-        if exists:
-            return False, f"Dataset name '{req['name']}' already exists"
+    # RC-172 G-1: unlocked form of the check the row transaction repeats under the tenant's row lock. The database
+    # compares the name, so the dataset's own row is excluded by id (its collation equates more than lower()).
+    if "name" in req and req["name"] != kb.name and KnowledgebaseService.dataset_name_taken(kb.tenant_id, req["name"], exclude_id=kb.id):
+        return False, f"Dataset name '{req['name']}' already exists"
+
+    # RC-126: the dataset's file-manager folders are renamed with the name (below, in the row transaction). A folder
+    # that already has the new name and is not this dataset's (a leftover) refuses the update here, before any store
+    # step; the transaction checks again on the locked row.
+    if "name" in req and req["name"] != kb.name and FileService.dataset_folder_name_taken(kb.tenant_id, kb.name, req["name"]):
+        return False, f"Dataset folder name '{req['name']}' already exists"
 
     if "embd_id" in req:
         if not req["embd_id"]:
@@ -930,35 +1048,79 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
     if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":
         return False, "'pagerank' can only be set when doc_engine is elasticsearch"
 
-    # Every refusal is above this line; the store steps follow, then the row write.
-    if isinstance(req.get("parser_config"), dict):
-        store_err = _apply_vision_store_changes(tenant_id, dataset_id, kb, kb.parser_config or {}, req["parser_config"])
-        if store_err:
-            return False, store_err
+    # Every unlocked refusal is above this line. RC-267 (invariant 291): the vision decision (refusal, bump or in
+    # place) and the parser_config are decided again on the row-locked config inside the row write's transaction.
+    locked_state = {}
 
-    if pagerank_changed:
-        if req["pagerank"] > 0:
-            from rag.nlp import search
+    def prepare(row, data):
+        # RC-357 (sol r1 R1): the locked row's config is what this save leaves in place when it carries no
+        # parser_config; the converge response names its mode, not the unlocked read's.
+        locked_state["new_parser_config"] = row.parser_config or {}
+        if config_builder is None or not isinstance(data.get("parser_config"), dict):
+            return data, None, None
+        old_cfg = row.parser_config or {}
+        data["parser_config"] = config_builder(old_cfg)
+        # RC-247 D-4 (invariant 262): the collections are the OWNER's (Knowledgebase.tenant_id), as the executor
+        # writes them; the caller may be a team member with another tenant id.
+        refusal, bump = _vision_save_decision(settings.docStoreConn, row.tenant_id, dataset_id, int(row.vision_generation), old_cfg, data["parser_config"])
+        if refusal:
+            return data, refusal, None
+        locked_state["old_parser_config"] = old_cfg
+        locked_state["new_parser_config"] = data["parser_config"]
+        return data, None, (int(row.vision_generation) if bump else None)
 
-            settings.docStoreConn.update({"kb_id": kb.id}, {PAGERANK_FLD: req["pagerank"]}, search.index_name(kb.tenant_id), kb.id)
-        else:
-            # Elasticsearch requires PAGERANK_FLD be non-zero!
-            from rag.nlp import search
-
-            settings.docStoreConn.update({"exists": PAGERANK_FLD}, {"remove": PAGERANK_FLD}, search.index_name(kb.tenant_id), kb.id)
     req.pop("parse_type", None)
 
-    if not KnowledgebaseService.update_by_id(kb.id, req):
+    # RC-357 (invariant 292): both row writers run through _save_then_submit_converge, which submits the converge step
+    # from the writer's thread right after a committed save; the route awaits it (bounded) at every return below.
+    if "name" in req:
+        # RC-126: the name write and the rename of the dataset's folders are one transaction, decided on the locked
+        # row's name (a request that carries the name can race another rename).
+        # RC-267: off the event loop: the save holds the row lock while its bounded Qdrant reads run.
+        (updated, folder_refusal), converge = await thread_pool_exec(_save_then_submit_converge, FileService.update_dataset_and_rename_folders, kb.id, req, prepare=prepare)
+        if folder_refusal:
+            return False, folder_refusal
+    else:
+        (updated, refusal, _row), converge = await thread_pool_exec(_save_then_submit_converge, KnowledgebaseService.update_dataset_locked, kb.id, req, prepare)
+        if refusal:
+            return False, refusal
+    if not updated:
         return False, "Update dataset error.(Database error)"
+
+    def saved_parser_config():
+        return locked_state.get("new_parser_config", kb.parser_config or {})
+
+    # RC-267 (sol r1 F-E): the chunks' PageRank changes only after the row save succeeded; the vision refusals now
+    # run inside that save, so a refused update must change no store (F-SET-9).
+    if pagerank_changed:
+        from rag.nlp import search
+
+        try:
+            if req["pagerank"] > 0:
+                applied = settings.docStoreConn.update({"kb_id": kb.id}, {PAGERANK_FLD: req["pagerank"]}, search.index_name(kb.tenant_id), kb.id)
+            else:
+                # Elasticsearch requires PAGERANK_FLD be non-zero!
+                applied = settings.docStoreConn.update({"exists": PAGERANK_FLD}, {"remove": PAGERANK_FLD}, search.index_name(kb.tenant_id), kb.id)
+            error = "the store refused the update" if applied is False else None
+        except Exception as exc:
+            error = str(exc)
+        if error:
+            # sol r2 R2-1: the row was saved first; put its PageRank back so the same request, retried, reaches the
+            # chunks again (the change is detected against the saved row).
+            KnowledgebaseService.update_by_id(kb.id, {"pagerank": kb.pagerank})
+            return await _post_commit_result(
+                (False, f"PageRank {req['pagerank']} was not applied to the dataset's chunks ({error}); the other settings were saved. Retry."),
+                converge, saved_parser_config())
 
     ok, k = KnowledgebaseService.get_by_id(kb.id)
     if not ok:
-        return False, "Dataset updated failed"
+        return await _post_commit_result((False, "Dataset updated failed"), converge, saved_parser_config())
 
     # Keywords on purpose: `k` (reloaded) vs `kb` (pre-update) has been
     # misread twice in review — the change-detection baseline MUST be the
-    # pre-update row, and positional args hide which is which.
-    _propagate_vision_settings_to_unparsed_documents(kb.id, k.parser_config or {}, previous_parser_config=kb.parser_config or {})
+    # pre-update row, and positional args hide which is which. RC-267: the pre-update config is the row-locked one.
+    previous_parser_config = locked_state.get("old_parser_config", kb.parser_config or {})
+    _propagate_vision_settings_to_unparsed_documents(kb.id, k.parser_config or {}, previous_parser_config=previous_parser_config)
 
     # Link connectors to the dataset
     errors = Connector2KbService.link_connectors(kb.id, [conn for conn in connectors], tenant_id)
@@ -967,7 +1129,7 @@ async def update_dataset(tenant_id: str, dataset_id: str, req: dict):
 
     response_data = remap_dictionary_keys(k.to_dict())
     response_data["connectors"] = connectors
-    return True, response_data
+    return await _post_commit_result((True, response_data), converge, saved_parser_config())
 
 
 def list_datasets(tenant_id: str, args: dict):
@@ -1406,11 +1568,14 @@ async def update_auto_metadata(dataset_id: str, tenant_id: str, cfg: dict):
     if kb is None:
         return False, f"User '{tenant_id}' lacks permission for dataset '{dataset_id}'"
 
-    parser_cfg = kb.parser_config or {}
-    parser_cfg["metadata"] = cfg.get("metadata")
-    parser_cfg["built_in_metadata"] = cfg.get("built_in_metadata")
+    # RC-346: the two keys are set on the row-locked current config, off the event loop.
+    def _set_metadata(locked):
+        locked["metadata"] = cfg.get("metadata")
+        locked["built_in_metadata"] = cfg.get("built_in_metadata")
+        return locked
 
-    if not KnowledgebaseService.update_by_id(kb.id, {"parser_config": parser_cfg}):
+    rows, _config = await thread_pool_exec(KnowledgebaseService.patch_parser_config, kb.id, _set_metadata)
+    if not rows:
         return False, "Update auto-metadata error.(Database error)"
 
     return True, cfg
@@ -2382,6 +2547,20 @@ def _compiled_index_or_none(tenant_id: str, kb_id: str):
     if not settings.docStoreConn.index_exist(index_nm, kb_id):
         return None
     return index_nm, _rag_search
+
+
+def _compiled_index_for_delete(tenant_id: str, kb_id: str):
+    """Invariant 318 (C3-F5, F9): the delete sites' guard. Like ``_compiled_index_or_none``, but a failed existence
+    check raises instead of reading as "no index", so a delete never reports success with nothing deleted."""
+    from rag.nlp import search as _rag_search
+
+    index_nm = _rag_search.index_name(tenant_id)
+    if not settings.docStoreConn.index_exist_strict(index_nm, kb_id):
+        return None
+    return index_nm, _rag_search
+
+
+_INDEX_CHECK_FAILED = "Failed to check the dataset index; nothing was deleted."
 
 
 def _wiki_index_or_none(tenant_id: str, kb_id: str):
@@ -3835,7 +4014,11 @@ async def delete_skills(dataset_id: str, tenant_id: str):
         return False, "no authorization"
     _, kb = KnowledgebaseService.get_by_id(dataset_id)
 
-    pack = _skill_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("delete_skills: index check failed for kb=%s", dataset_id)
+        return False, _INDEX_CHECK_FAILED
     if pack is None:
         return True, {"deleted": 0}
     index_nm, _ = pack
@@ -3927,7 +4110,11 @@ async def delete_skill(dataset_id: str, tenant_id: str, skill_kwd: str):
         return False, "no authorization"
     _, kb = KnowledgebaseService.get_by_id(dataset_id)
 
-    pack = _skill_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("delete_skill: index check failed for kb=%s", dataset_id)
+        return False, _INDEX_CHECK_FAILED
     if pack is None:
         return True, {"deleted": 0}
     index_nm, _ = pack
@@ -4296,7 +4483,11 @@ async def delete_nav(dataset_id: str, tenant_id: str):
         return False, "no authorization"
     _, kb = KnowledgebaseService.get_by_id(dataset_id)
 
-    pack = _compiled_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("delete_nav: index check failed for kb=%s", dataset_id)
+        return False, _INDEX_CHECK_FAILED
     if pack is None:
         return True, {"deleted": 0}
     index_nm, _ = pack
@@ -4330,7 +4521,11 @@ async def delete_nav_node(dataset_id: str, tenant_id: str, name: str):
         return False, "no authorization"
     _, kb = KnowledgebaseService.get_by_id(dataset_id)
 
-    pack = _compiled_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("delete_nav_node: index check failed for kb=%s", dataset_id)
+        return False, _INDEX_CHECK_FAILED
     if pack is None:
         return True, {"deleted": 0}
     index_nm, _ = pack
@@ -4342,6 +4537,7 @@ async def delete_nav_node(dataset_id: str, tenant_id: str, name: str):
         _nav_lock_key,
         _remove_dataset_nav_doc_locked,
     )
+    from rag.utils.lock_lease import LockLeaseLost, RenewingLockLease
     from rag.utils.redis_conn import RedisDistributedLock
 
     async def search_rows(condition):
@@ -4370,7 +4566,7 @@ async def delete_nav_node(dataset_id: str, tenant_id: str, name: str):
         logging.exception("delete_nav_node: lock acquire failed for kb=%s", dataset_id)
         return False, "Failed to acquire the navigation tree lock."
 
-    try:
+    async def delete_under_lock():
         # ES requires the keyword subfield for exact node-name matching. Infinity
         # has a scalar varchar name field, while parent_kwd is exact-matchable.
         name_field = "name.keyword" if settings.DOC_ENGINE.lower() in {"elasticsearch", "opensearch"} else "name"
@@ -4420,6 +4616,15 @@ async def delete_nav_node(dataset_id: str, tenant_id: str, name: str):
             deleted += int(deleted_rows or 0)
 
         return True, {"deleted": deleted}
+
+    try:
+        # RC-261: a subtree delete can outlast the 30 s lease. The lease is renewed while it runs; a lost
+        # lease stops the delete at its next step (another holder may be rebuilding the tree).
+        async with RenewingLockLease(lock, f"the navigation tree lock of dataset {dataset_id}"):
+            return await delete_under_lock()
+    except LockLeaseLost:
+        logging.exception("delete_nav_node: lock lost for kb=%s name=%s", dataset_id, name)
+        return False, "The navigation tree lock was lost while the node was being deleted; the deletion was stopped and may be incomplete. Retry."
     except Exception:
         logging.exception("delete_nav_node: deletion failed for kb=%s name=%s", dataset_id, name)
         return False, "Failed to delete the navigation node."
@@ -4582,7 +4787,11 @@ async def generate_nav(
     # ``deleted`` reports the number of *clusters* removed (not nav_doc leaves),
     # since that is the meaningful unit for the navigation tree.
     deleted = 0
-    pack = _compiled_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("generate_nav: index check failed for kb=%s", dataset_id)
+        return False, "Failed to check the dataset index; the navigation tree was not rebuilt."
     if pack is not None:
         index_nm, _ = pack
         try:
@@ -5801,7 +6010,11 @@ async def clear_wiki(dataset_id: str, tenant_id: str):
         return False, "no authorization"
     _, kb = KnowledgebaseService.get_by_id(dataset_id)
 
-    pack = _wiki_index_or_none(kb.tenant_id, dataset_id)
+    try:
+        pack = _compiled_index_for_delete(kb.tenant_id, dataset_id)
+    except Exception:
+        logging.exception("clear_wiki: index check failed for kb=%s", dataset_id)
+        return False, _INDEX_CHECK_FAILED
     if pack is None:
         return True, {"deleted": {}}
     index_nm, _ = pack
@@ -5838,20 +6051,35 @@ async def clear_wiki(dataset_id: str, tenant_id: str):
             if len(rows) < page_size:
                 break
             offset += page_size
+        repaired = 0
+        unrepaired = 0
         for row_id in damaged_row_ids:
-            await thread_pool_exec(
+            ok = await thread_pool_exec(
                 settings.docStoreConn.update,
                 {"id": row_id},
                 {"remove": "compile_kwd"},
                 index_nm,
                 dataset_id,
             )
-        if damaged_row_ids:
+            # RC-462 (invariant 314): a backend reports a failed update as False. The row keeps its marker, and the
+            # bucket delete below would delete the source chunk, so nothing is deleted.
+            if ok:
+                repaired += 1
+            else:
+                unrepaired += 1
+        if repaired:
             logging.warning(
                 "clear_wiki: repaired %d source chunk(s) mislabeled as wiki_doc_page_source kb=%s",
-                len(damaged_row_ids),
+                repaired,
                 dataset_id,
             )
+        if unrepaired:
+            logging.error(
+                "clear_wiki: %d mislabeled source chunk(s) not repaired, nothing deleted kb=%s",
+                unrepaired,
+                dataset_id,
+            )
+            return False, "Failed to repair legacy Wiki state before clearing"
     except Exception:
         logging.exception("clear_wiki: failed to repair mislabeled source chunks kb=%s", dataset_id)
         return False, "Failed to repair legacy Wiki state before clearing"

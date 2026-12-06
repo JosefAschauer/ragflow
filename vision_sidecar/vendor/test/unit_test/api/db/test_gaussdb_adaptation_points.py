@@ -108,6 +108,8 @@ def test_gaussdb_migration_adds_compatible_fields_before_relaxing_columns(monkey
     monkeypatch.setattr(db_models, "migrate_add_unique_email", lambda _migrator: None)
     monkeypatch.setattr(db_models, "migrate_model_type_names", lambda: None)
     monkeypatch.setattr(db_models, "ensure_model_indexes", lambda _migrator: None)
+    # RC-267: the vision_generation columns go through their own explicit ALTER helper.
+    monkeypatch.setattr(db_models, "ensure_int_column_not_null_default_zero", lambda table, column, dry_run=False: events.append(("ensure", table, column)) or [])
 
     db_models.migrate_db()
 

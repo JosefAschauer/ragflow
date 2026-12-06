@@ -25,13 +25,13 @@ from io import BytesIO
 from time import monotonic
 
 import xxhash
-from peewee import fn, Case, JOIN
+from peewee import fn, Case, JOIN, InterfaceError, OperationalError
 
 from api.constants import IMG_BASE64_PREFIX, FILE_NAME_LEN_LIMIT
 from api.db import KB_LEVEL_FAN_OUT_TASK_TYPES, PIPELINE_SPECIAL_PROGRESS_FREEZE_TASK_TYPES, STRUCTURE_MERGE_TASK_TYPES, FileType, UserTenantRole, CanvasCategory
 from api.db.db_models import DB, Document, Knowledgebase, Task, Tenant, UserTenant, File2Document, File, UserCanvas, User
 from api.db.db_utils import bulk_insert_into_db
-from api.db.services.common_service import CommonService, retry_deadlock_operation
+from api.db.services.common_service import CommonService, retry_db_operation, retry_deadlock_operation
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.db.services.doc_metadata_service import DocMetadataService
 
@@ -40,12 +40,47 @@ from common.constants import ARTIFACT_ENRICHMENT_TASK_TYPE, LLMType, ParserType,
 from common.doc_store.doc_store_base import OrderByExpr
 from common.misc_utils import get_uuid
 from common.string_utils import row_has_evidence_text
-from common.time_utils import current_timestamp, get_format_time
+from common.time_utils import current_timestamp, datetime_format, get_format_time
 from rag.utils.chunk_identity import parse_chunk_id
 from rag.utils.sparse_vector import attach_sparse_vector
 from rag.nlp import rag_tokenizer, search
 from rag.utils.vision_rag import VISION_SOURCE_CHUNK_IDS_FIELD, vision_index_name, is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key, artifact_enrichment_vlm_decisions_key
 from rag.utils.redis_conn import REDIS_CONN
+
+
+def merge_parser_config(stored: dict, config: dict | None, remove_keys=None) -> dict:
+    """``update_parser_config``'s merge, with no database access (RC-120, invariant 232): ``config`` merged into
+    ``stored`` (adds and overwrites only; ``stored`` is changed and returned), then ``remove_keys`` deleted.
+
+    The reset's locked tail merges over the locked row with it; ``update_parser_config`` is
+    ``@DB.connection_context()`` and cannot run inside that transaction.
+    """
+    config = config or {}
+
+    def dfs_update(old, new):
+        for k, v in new.items():
+            if k not in old:
+                old[k] = v
+                continue
+            if isinstance(v, dict) and isinstance(old[k], dict):
+                dfs_update(old[k], v)
+            else:
+                old[k] = v
+
+    dfs_update(stored, config)
+    # Fork (F-SET-13): only an explicitly cleared `raptor` deletes the stored one. A
+    # partial write that simply carries no raptor (vision propagation, metadata,
+    # method defaults) used to delete the dataset owner's RAPTOR settings.
+    if "raptor" in config and not config["raptor"] and stored.get("raptor"):
+        del stored["raptor"]
+    for key in remove_keys or ():
+        stored.pop(key, None)
+    return stored
+
+
+class SettleGateLockError(RuntimeError):
+    """RC-267: the settle gate of a virtual document still hit a lock error after its in-place retries
+    (``update_progress_immediately``); raised to that caller instead of leaving the document unsettled silently."""
 
 
 class DocumentService(CommonService):
@@ -63,9 +98,15 @@ class DocumentService(CommonService):
         }
 
     @classmethod
-    def _vision_collection_names(cls, tenant_id: str, kb_id: str) -> list[str]:
-        names = [vision_index_name(tenant_id, kb_id), vision_index_name(tenant_id)]
-        return list(dict.fromkeys(name for name in names if name))
+    def _vision_collection_names(cls, tenant_id: str, kb_id: str, *, generation) -> list[str]:
+        """RC-267 (invariant 291): the per-dataset collection of ``generation`` plus the legacy tenant-wide one.
+        The caller names the generation: the dataset's current one (API readers, the settle purge) or the task's
+        stamp (the executor's own cleanup). ``None`` means the dataset row is gone: legacy only (the sweep drops every
+        per-dataset generation of a gone dataset)."""
+        legacy = vision_index_name(tenant_id)
+        if generation is None or not kb_id:
+            return [legacy]
+        return list(dict.fromkeys([vision_index_name(tenant_id, kb_id, generation=generation), legacy]))
 
     @staticmethod
     def _split_image_id(image_id: str | None):
@@ -78,6 +119,9 @@ class DocumentService(CommonService):
 
     @classmethod
     def _delete_image_objects(cls, image_ids: list[str]):
+        # Invariant 318 (C3-F5, S8): every id is attempted, then any failure raises, so a caller cannot report a
+        # leaked image as deleted. A backend whose obj_exist / rm swallow errors stays silent here (B2, unit U5).
+        failures = []
         for image_id in image_ids:
             bucket, obj_name = cls._split_image_id(image_id)
             if not bucket or not obj_name:
@@ -87,6 +131,9 @@ class DocumentService(CommonService):
                     settings.STORAGE_IMPL.rm(bucket, obj_name)
             except Exception as e:
                 logging.warning(f"Failed to delete image object {image_id}: {e}")
+                failures.append(f"{image_id}: {e}")
+        if failures:
+            raise RuntimeError(f"{len(failures)} image object(s) were not deleted: {'; '.join(failures)}")
 
     @classmethod
     def delete_vision_points_by_doc_id(
@@ -95,12 +142,14 @@ class DocumentService(CommonService):
         tenant_id: str,
         kb_id: str,
         raise_on_error: bool = False,
+        *,
+        generation,
     ) -> int:
         if not getattr(settings, "DOC_ENGINE_QDRANT", False):
             return 0
         deleted = 0
         errors = []
-        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id, generation=generation):
             if not settings.docStoreConn.index_exist(collection_name, kb_id):
                 continue
             try:
@@ -120,11 +169,11 @@ class DocumentService(CommonService):
         return deleted
 
     @classmethod
-    def update_vision_doc_availability(cls, doc_id: str, tenant_id: str, kb_id: str, available_int: int) -> bool:
+    def update_vision_doc_availability(cls, doc_id: str, tenant_id: str, kb_id: str, available_int: int, *, generation) -> bool:
         if not getattr(settings, "DOC_ENGINE_QDRANT", False):
             return True
         all_succeeded = True
-        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id, generation=generation):
             if not settings.docStoreConn.index_exist(collection_name, kb_id):
                 continue
             try:
@@ -151,15 +200,16 @@ class DocumentService(CommonService):
         return all_succeeded
 
     @classmethod
-    def delete_vision_regions_by_chunk_ids(cls, tenant_id: str, kb_id: str, chunk_ids: list[str]) -> bool:
+    def delete_vision_regions_by_chunk_ids(cls, tenant_id: str, kb_id: str, chunk_ids: list[str], *, generation) -> bool:
         if not getattr(settings, "DOC_ENGINE_QDRANT", False) or not chunk_ids:
             return True
         condition = {VISION_SOURCE_CHUNK_IDS_FIELD: list(dict.fromkeys(chunk_ids))}
         all_succeeded = True
-        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
-            if not settings.docStoreConn.index_exist(collection_name, kb_id):
-                continue
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id, generation=generation):
             try:
+                # Invariant 318 (C3-F5, F22): a failed probe is a failed collection; the siblings still run.
+                if not settings.docStoreConn.index_exist_strict(collection_name, kb_id):
+                    continue
                 current_deleted = settings.docStoreConn.delete(condition, collection_name, kb_id)
                 if current_deleted == 0 and collection_name == vision_index_name(tenant_id):
                     settings.docStoreConn.delete(condition, collection_name, None)
@@ -177,12 +227,14 @@ class DocumentService(CommonService):
         kb_id: str,
         chunk_ids: list[str],
         available_int: int,
+        *,
+        generation,
     ) -> bool:
         if not getattr(settings, "DOC_ENGINE_QDRANT", False) or not chunk_ids:
             return True
         condition = {VISION_SOURCE_CHUNK_IDS_FIELD: list(dict.fromkeys(chunk_ids))}
         all_succeeded = True
-        for collection_name in cls._vision_collection_names(tenant_id, kb_id):
+        for collection_name in cls._vision_collection_names(tenant_id, kb_id, generation=generation):
             if not settings.docStoreConn.index_exist(collection_name, kb_id):
                 continue
             try:
@@ -251,10 +303,13 @@ class DocumentService(CommonService):
         )
         from rag.utils.vision_sparse import get_vision_sparse_model
 
+        # RC-267 (invariant 291, N9; sol r1 F-G): the dataset's settings and its current generation come from ONE strict
+        # read (a failed read must not fall back to the document snapshot's sparse model); the generation is compared
+        # again before every vector write.
+        state = KnowledgebaseService.get_vision_state(doc.kb_id)
+        kb_parser_config, generation = state if state is not None else ({}, None)
         # The dataset's vision settings win over the document snapshot, as at ingestion.
         parser_config = dict(doc.parser_config or {})
-        ok, kb = KnowledgebaseService.get_by_id(doc.kb_id)
-        kb_parser_config = (kb.parser_config or {}) if ok and kb else {}
         for key in VISION_PARSER_CONFIG_KEYS:
             if kb_parser_config.get(key) is not None:
                 parser_config[key] = kb_parser_config[key]
@@ -270,7 +325,7 @@ class DocumentService(CommonService):
         text_index = search.index_name(tenant_id)
         fields = ["id", VISION_SCOPE_FIELD, VISION_REGION_CHUNK_ID_FIELD, VISION_SOURCE_CHUNK_IDS_FIELD]
         all_succeeded = True
-        for collection_name in cls._vision_collection_names(tenant_id, doc.kb_id):
+        for collection_name in cls._vision_collection_names(tenant_id, doc.kb_id, generation=generation):
             if not settings.docStoreConn.index_exist(collection_name, doc.kb_id):
                 continue
             legacy = collection_name == vision_index_name(tenant_id)
@@ -299,10 +354,16 @@ class DocumentService(CommonService):
                         new_value = {"content_with_weight": text, "content_ltks": rag_tokenizer.tokenize(text)}
                     if not text:
                         continue  # nothing to derive from: keep what ingestion wrote
-                    if sparse_model is not None:
+                    # RC-267 (V10): the legacy collection gets the text only, no sparse vector: the dataset's sparse
+                    # settings name the current generation's vocabulary, not the legacy one's.
+                    if sparse_model is not None and not legacy:
                         sparse_vectors, _ = sparse_model.encode([combine_sparse_text([doc.name, text])])
                         if sparse_vectors:
                             attach_sparse_vector(new_value, sparse_vectors[0])
+                    if not legacy and KnowledgebaseService.get_vision_generation(doc.kb_id) != generation:
+                        logging.warning(f"Vision resync for chunk {chunk_id}: the dataset's vision settings changed during the update; refused")
+                        all_succeeded = False
+                        break
                     updated = settings.docStoreConn.update({"id": point_id}, new_value, collection_name, doc.kb_id)
                     if not updated and legacy:
                         updated = settings.docStoreConn.update({"id": point_id}, new_value, collection_name, None)
@@ -723,10 +784,18 @@ class DocumentService(CommonService):
     @classmethod
     @DB.connection_context()
     def insert(cls, doc):
-        if not cls.save(**doc):
-            raise RuntimeError("Database error (Document)!")
-        if not KnowledgebaseService.atomic_increase_doc_num_by_id(doc["kb_id"]):
-            raise RuntimeError("Database error (Knowledgebase)!")
+        # RC-172: one transaction, model-level statements (a service method's connection context cannot close inside
+        # it). A dataset that is gone rolls the Document back; it used to stay as a row without a dataset.
+        with DB.atomic():
+            if not cls.model(**doc).save(force_insert=True):
+                raise RuntimeError("Database error (Document)!")
+            counted = (
+                Knowledgebase.update(doc_num=Knowledgebase.doc_num + 1, update_time=current_timestamp(), update_date=datetime_format(datetime.now()))
+                .where(Knowledgebase.id == doc["kb_id"])
+                .execute()
+            )
+            if counted != 1:
+                raise RuntimeError("Database error (Knowledgebase)!")
         return Document(**doc)
 
     @classmethod
@@ -788,41 +857,44 @@ class DocumentService(CommonService):
 
     @classmethod
     @DB.connection_context()
-    def delete_chunk_images(cls, doc, tenant_id):
+    def delete_chunk_images(cls, doc, tenant_id, *, generation):
         image_ids = []
-        page = 0
         page_size = 1000
-        chunk_index_name = search.index_name(tenant_id)
-        if settings.docStoreConn.index_exist(chunk_index_name, doc.kb_id):
-            while True:
-                chunks = settings.docStoreConn.search(["img_id", "display_img_id"], [], {"doc_id": doc.id}, [], OrderByExpr(), page * page_size, page_size, chunk_index_name, [doc.kb_id])
-                fields = settings.docStoreConn.get_fields(chunks, ["img_id", "display_img_id"])
-                if not fields:
-                    break
-                image_ids.extend(v.get("img_id", "") for v in fields.values() if v.get("img_id"))
-                image_ids.extend(v.get("display_img_id", "") for v in fields.values() if v.get("display_img_id"))
-                page += 1
-
+        # Invariant 318 (C3-F5, F25/F26/S10): the probes raise and a failed scan raises, so an unreachable store is
+        # not read as "no images". R2-1 (amended after sol U3 r1): each collection is probed and scanned on its own, so
+        # a failure in one still lets its siblings be scanned (the callers' later point and text deletes would make
+        # their ids unfindable). Every gathered id is deleted, then the first failure is raised; a cleanup failure is
+        # logged and never replaces it.
+        collections = [search.index_name(tenant_id)]
         if getattr(settings, "DOC_ENGINE_QDRANT", False):
-            # Search both per-KB and legacy tenant-wide vision collections
-            for v_index in [vision_index_name(tenant_id, doc.kb_id), vision_index_name(tenant_id)]:
-                if not settings.docStoreConn.index_exist(v_index, doc.kb_id):
+            # Search both per-KB (the caller's generation, RC-267) and legacy tenant-wide vision collections
+            collections.extend(cls._vision_collection_names(tenant_id, doc.kb_id, generation=generation))
+        scan_errors = []
+        for index_name in collections:
+            try:
+                if not settings.docStoreConn.index_exist_strict(index_name, doc.kb_id):
                     continue
                 page = 0
                 while True:
-                    try:
-                        vision_chunks = settings.docStoreConn.search(["img_id", "display_img_id"], [], {"doc_id": doc.id}, [], OrderByExpr(), page * page_size, page_size, v_index, [doc.kb_id])
-                        fields = settings.docStoreConn.get_fields(vision_chunks, ["img_id", "display_img_id"])
-                    except Exception as e:
-                        logging.warning(f"Failed to search vision chunks for image cleanup: {e}")
-                        break
+                    chunks = settings.docStoreConn.search(["img_id", "display_img_id"], [], {"doc_id": doc.id}, [], OrderByExpr(), page * page_size, page_size, index_name, [doc.kb_id])
+                    fields = settings.docStoreConn.get_fields(chunks, ["img_id", "display_img_id"])
                     if not fields:
                         break
                     image_ids.extend(v.get("img_id", "") for v in fields.values() if v.get("img_id"))
                     image_ids.extend(v.get("display_img_id", "") for v in fields.values() if v.get("display_img_id"))
                     page += 1
+            except Exception as e:
+                logging.warning(f"Image-id scan of {index_name} for document {doc.id} failed: {e}")
+                scan_errors.append(e)
 
-        cls._delete_image_objects(list(dict.fromkeys(image_ids)))
+        if not scan_errors:
+            cls._delete_image_objects(list(dict.fromkeys(image_ids)))
+            return
+        try:
+            cls._delete_image_objects(list(dict.fromkeys(image_ids)))
+        except Exception as cleanup_error:
+            logging.warning(f"Image cleanup after a failed scan of document {doc.id} also failed: {cleanup_error}")
+        raise scan_errors[0]
 
     @classmethod
     def remove_wiki_products(cls, doc, tenant_id):
@@ -960,7 +1032,8 @@ class DocumentService(CommonService):
 
         remove_dataset_nav_doc_sync(tenant_id, doc.kb_id, doc.id)
         index = search.index_name(tenant_id)
-        if not settings.docStoreConn.index_exist(index, doc.kb_id):
+        # Invariant 318 (C3-F5, F28): a failed probe raises, so the purge's cleanup_ok turns False (S12).
+        if not settings.docStoreConn.index_exist_strict(index, doc.kb_id):
             return True
 
         for owner_field in ("source_doc_ids", "source_id", "doc_ids_kwd"):
@@ -1193,6 +1266,7 @@ class DocumentService(CommonService):
                 cls.model.select(
                     cls.model.id,
                     cls.model.kb_id,
+                    cls.model.parser_id,
                     cls.model.token_num,
                     cls.model.chunk_num,
                 )
@@ -1210,7 +1284,46 @@ class DocumentService(CommonService):
                 chunk_num=Knowledgebase.chunk_num - doc.chunk_num,
                 doc_num=Knowledgebase.doc_num - 1,
             ).where(Knowledgebase.id == doc.kb_id).execute()
+            # RC-280: the table map goes with its last holder, decided in this transaction (every deleter of a
+            # document row comes through here), after the counter update has locked the dataset row.
+            if doc.parser_id == ParserType.TABLE.value:
+                cls._drop_field_map_without_holder(doc.kb_id)
         return True
+
+    @classmethod
+    def _drop_field_map_without_holder(cls, kb_id, exclude_doc_id=None) -> bool:
+        """Drop the dataset's ``parser_config.field_map`` when no table document holds it (RC-280).
+
+        A holder is a table document that is DONE, or RUNNING (it may have published its columns already and
+        does not publish them again). Runs inside the caller's transaction: the dataset row is locked first, so
+        the count is the transaction's first plain read and sees every delete committed before the lock (two
+        concurrent deletes of the last two holders: the second one drops the map). Returns True if it dropped
+        the map."""
+        kb = Knowledgebase.select(Knowledgebase.id, Knowledgebase.parser_config).where(Knowledgebase.id == kb_id).for_update().get_or_none()
+        if kb is None or not isinstance(kb.parser_config, dict) or "field_map" not in kb.parser_config:
+            return False
+        holders = cls.model.select().where(
+            (cls.model.kb_id == kb_id),
+            (cls.model.parser_id == ParserType.TABLE.value),
+            (cls.model.run.in_([TaskStatus.DONE.value, TaskStatus.RUNNING.value])),
+        )
+        if exclude_doc_id:
+            holders = holders.where(cls.model.id != exclude_doc_id)
+        if holders.count():
+            return False
+        parser_config = dict(kb.parser_config)
+        parser_config.pop("field_map")
+        Knowledgebase.update(parser_config=parser_config).where(Knowledgebase.id == kb_id).execute()
+        return True
+
+    @classmethod
+    @retry_deadlock_operation()
+    @DB.connection_context()
+    def drop_field_map_without_holder(cls, kb_id, exclude_doc_id=None) -> bool:
+        """``_drop_field_map_without_holder`` in its own transaction (RC-280): the run reset, and deleters that
+        remove document rows without ``delete_document_and_update_kb_counts``."""
+        with DB.atomic():
+            return cls._drop_field_map_without_holder(kb_id, exclude_doc_id)
 
     @classmethod
     @retry_deadlock_operation()
@@ -1295,6 +1408,31 @@ class DocumentService(CommonService):
             .execute()
         )
         return num
+
+    @classmethod
+    @DB.connection_context()
+    def key_named_by_other_document(cls, kb_id, key, exclude_ids=()):
+        """RC-146/147 (U0): does another document of ``kb_id`` resolve its source to ``(kb_id, key)``?
+
+        Counts a document naming ``key`` unless it is LOCAL-linked: ``get_storage_address`` resolves a LOCAL File
+        (empty ``source_type``) to ``(file.parent_id, file.location)``, never the dataset key; every other source type
+        falls through to ``(doc.kb_id, doc.location)`` and counts. A document with no mapping, or with a mapping to a
+        missing File, counts (fail safe: its object is kept). ``key == ""`` (virtual document) is never named.
+        Raises on a query error; callers keep the object or refuse."""
+        if not key:
+            return False
+        query = (
+            cls.model.select(cls.model.id, File.id.alias("file_id"), File.source_type)
+            .join(File2Document, JOIN.LEFT_OUTER, on=(File2Document.document_id == cls.model.id))
+            .join(File, JOIN.LEFT_OUTER, on=(File.id == File2Document.file_id))
+            .where(cls.model.kb_id == kb_id, cls.model.location == key)
+        )
+        if exclude_ids:
+            query = query.where(cls.model.id.not_in(list(exclude_ids)))
+        for row in query.dicts():
+            if row["file_id"] is None or row["source_type"]:
+                return True
+        return False
 
     @classmethod
     @DB.connection_context()
@@ -1429,30 +1567,10 @@ class DocumentService(CommonService):
         """
         if not config and not remove_keys:
             return
-        config = config or {}
         e, d = cls.get_by_id(id)
         if not e:
             raise LookupError(f"Document({id}) not found.")
-
-        def dfs_update(old, new):
-            for k, v in new.items():
-                if k not in old:
-                    old[k] = v
-                    continue
-                if isinstance(v, dict) and isinstance(old[k], dict):
-                    dfs_update(old[k], v)
-                else:
-                    old[k] = v
-
-        dfs_update(d.parser_config, config)
-        # Fork (F-SET-13): only an explicitly cleared `raptor` deletes the stored one. A
-        # partial write that simply carries no raptor (vision propagation, metadata,
-        # method defaults) used to delete the dataset owner's RAPTOR settings.
-        if "raptor" in config and not config["raptor"] and d.parser_config.get("raptor"):
-            del d.parser_config["raptor"]
-        for key in remove_keys or ():
-            d.parser_config.pop(key, None)
-        cls.update_by_id(id, {"parser_config": d.parser_config})
+        cls.update_by_id(id, {"parser_config": merge_parser_config(d.parser_config, config, remove_keys)})
 
     @classmethod
     @DB.connection_context()
@@ -1547,12 +1665,10 @@ class DocumentService(CommonService):
         return stopped
 
     @classmethod
-    def delete_tasks_for_reparse(cls, doc):
-        """RC-59 (invariant 219), step B: deletes the document's task rows for a re-parse after flagging the
-        enrichment lease holder again (a run that took the lease after step A). The flag is best effort: a
-        Redis failure is logged and the rows are deleted anyway."""
-        from api.db.services.task_service import TaskService
-
+    def flag_lease_holder_for_reparse(cls, doc):
+        """RC-59 (invariant 219), the Redis half of step B: flags the enrichment lease holder again (a run that
+        took the lease after step A). Best effort: a Redis failure is logged and the caller deletes the rows anyway.
+        C3 (invariant 317): the reset calls it before its transaction, then deletes the rows inside it."""
         doc_id, kb_id = (doc["id"], doc["kb_id"]) if isinstance(doc, dict) else (doc.id, doc.kb_id)
         try:
             lease_task_id = cls._enrichment_lease_task_id(doc_id, kb_id)
@@ -1560,6 +1676,25 @@ class DocumentService(CommonService):
                 logging.warning("RC-59: could not flag enrichment run %s of document %s", lease_task_id, doc_id)
         except Exception:
             logging.warning("RC-59: could not read the enrichment lease of document %s", doc_id, exc_info=True)
+
+    @staticmethod
+    def delete_task_rows_in_transaction(task_ids):
+        """C3 (invariant 317), the row half of step B inside the caller's open transaction: a bare DELETE, no
+        connection context (closing one inside a transaction raises). ``task_ids`` are the rows the caller read
+        FOR UPDATE; that read's gap lock makes them every row of the document."""
+        if not task_ids:
+            return 0
+        return Task.delete().where(Task.id.in_(list(task_ids))).execute()
+
+    @classmethod
+    def delete_tasks_for_reparse(cls, doc):
+        """RC-59 (invariant 219), step B: deletes the document's task rows for a re-parse after flagging the
+        enrichment lease holder again (a run that took the lease after step A). The flag is best effort: a
+        Redis failure is logged and the rows are deleted anyway."""
+        from api.db.services.task_service import TaskService
+
+        doc_id = doc["id"] if isinstance(doc, dict) else doc.id
+        cls.flag_lease_holder_for_reparse(doc)
         TaskService.filter_delete([Task.doc_id == doc_id])
 
     @staticmethod
@@ -1598,8 +1733,18 @@ class DocumentService(CommonService):
         except Exception as e:
             cleanup_ok = False
             logging.warning(f"Failed-doc cleanup: derived Qdrant ownership for {doc.id}: {e}")
+        # RC-267 (invariant 291): the purge acts on the dataset's current generation plus legacy; a stale task's
+        # points in an older generation are the sweep's. A failed read skips both vision steps (cleanup_ok False).
+        vision_generation_known = True
         try:
-            cls.delete_chunk_images(doc, tenant_id)
+            vision_generation = KnowledgebaseService.get_vision_generation(doc.kb_id)
+        except Exception as e:
+            vision_generation_known = False
+            cleanup_ok = False
+            logging.warning(f"Failed-doc cleanup: vision generation of dataset {doc.kb_id} for {doc.id}: {e}")
+        try:
+            if vision_generation_known:
+                cls.delete_chunk_images(doc, tenant_id, generation=vision_generation)
         except Exception as e:
             cleanup_ok = False
             logging.warning(f"Failed-doc cleanup: images for {doc.id}: {e}")
@@ -1609,7 +1754,8 @@ class DocumentService(CommonService):
             cleanup_ok = False
             logging.warning(f"Failed-doc cleanup: text chunks for {doc.id}: {e}")
         try:
-            cls.delete_vision_points_by_doc_id(doc.id, tenant_id, doc.kb_id, raise_on_error=True)
+            if vision_generation_known:
+                cls.delete_vision_points_by_doc_id(doc.id, tenant_id, doc.kb_id, raise_on_error=True, generation=vision_generation)
         except Exception as e:
             cleanup_ok = False
             logging.warning(f"Failed-doc cleanup: vision points for {doc.id}: {e}")
@@ -1668,11 +1814,13 @@ class DocumentService(CommonService):
         if not docs:
             return
 
-        cls._sync_progress(docs)
+        cls._sync_progress(docs, immediate=True)
 
     @classmethod
     @DB.connection_context()
-    def _sync_progress(cls, docs: list[dict]):
+    def _sync_progress(cls, docs: list[dict], immediate: bool = False):
+        """``immediate``: the executor-side settle (``update_progress_immediately``); the settle gate then retries a
+        lock error in place and, for a virtual document (never revisited by the periodic loop), raises it."""
         from api.db.services.task_service import TaskService, is_document_ingestion_task
 
         for d in docs:
@@ -1817,12 +1965,33 @@ class DocumentService(CommonService):
                     info["progress_msg"] = "%d tasks are ahead in the queue..." % queue_ahead
                 info["update_time"] = current_timestamp()
                 info["update_date"] = get_format_time()
-                update_condition = cls.model.id == d["id"]
-                if cancelled:
-                    update_condition &= cls.model.run == TaskStatus.CANCEL.value
+                stored_run = doc.run
+                if status == TaskStatus.DONE.value and stored_run != TaskStatus.DONE.value:
+                    # RC-267 (invariant 291; N-A, V2, V3): the transition into DONE goes through the settle gate.
+                    if not cls._settle_into_done(doc, stored_run, info, immediate=immediate):
+                        continue
+                elif status == TaskStatus.DONE.value:
+                    # Revisit of a DONE document (additive rows): write only if it is still DONE, so a re-parse that
+                    # flipped it to RUNNING since the read above is never overwritten (N-A, narrowed).
+                    if not cls.model.update(info).where((cls.model.id == d["id"]) & (cls.model.run == TaskStatus.DONE.value)).execute():
+                        continue
+                elif status == TaskStatus.RUNNING.value and stored_run == TaskStatus.UNSTART.value:
+                    # C3 (invariant 317): a stored UNSTART cannot tell a reset that committed after the row read above
+                    # from a connector window; the RUNNING gate re-reads the rows under the document lock.
+                    if not cls._settle_into_running(doc, info, immediate=immediate):
+                        continue
                 else:
-                    update_condition &= (cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value)
-                cls.model.update(info).where(update_condition).execute()
+                    update_condition = cls.model.id == d["id"]
+                    if cancelled:
+                        update_condition &= cls.model.run == TaskStatus.CANCEL.value
+                    else:
+                        update_condition &= (cls.model.run.is_null(True)) | (cls.model.run != TaskStatus.CANCEL.value)
+                    if status == TaskStatus.RUNNING.value and stored_run != TaskStatus.FAIL.value:
+                        # C3 (invariant 317): a stale RUNNING never lands over a reset that committed after the
+                        # document read (the reset only writes UNSTART). Not for FAIL: a concurrent purge writes FAIL
+                        # without the reset (pre-existing, G3), and the CAS cannot tell it apart.
+                        update_condition &= cls.model.run.is_null(True) if stored_run is None else (cls.model.run == stored_run)
+                    cls.model.update(info).where(update_condition).execute()
                 if finished and not bad and not cancelled:
                     # Batch-tail visual-graph auto-run (opt-in per KB). Fully
                     # exception-proofed: this settle loop is a hot invariant
@@ -1834,9 +2003,153 @@ class DocumentService(CommonService):
                     # settle-to-DONE moment. Idempotent via the version +
                     # in-flight skip-queue guards inside the helper.
                     cls._maybe_queue_artifact_enrichment(d, doc)
+            except SettleGateLockError:
+                raise
             except Exception as e:
                 if str(e).find("'0'") < 0:
                     logging.exception("fetch task exception")
+
+    # ---- RC-267 settle gate (invariant 291) -----------------------------------------------------------------------
+
+    @staticmethod
+    def _computes_done(tasks) -> bool:
+        """Whether a non-cancelled document's task rows settle it DONE, by the same rules as ``_sync_progress``:
+        every settle row (artifact enrichment excluded) finished, and either none failed or every ingestion row
+        completed with an additive row present (RC-45: a failed additive row does not fail the parse)."""
+        from api.db.services.task_service import is_document_ingestion_task
+
+        settle = [t for t in tasks if (t.task_type or "").lower() != ARTIFACT_ENRICHMENT_TASK_TYPE]
+        if not settle or any(0 <= t.progress < 1 for t in settle):
+            return False
+        if not any(t.progress == -1 for t in settle):
+            return True
+        ingestion = [t for t in settle if is_document_ingestion_task(t.task_type)]
+        return bool(ingestion) and all((t.progress or 0) >= 1 for t in ingestion) and len(tasks) != len(ingestion)
+
+    @classmethod
+    def _gate_lock_document(cls, doc_id):
+        # Primary-key equality: a record lock, no gap lock (V3: document first, as reset_chunk_counts and
+        # credit_task_chunks take it).
+        return cls.model.select(cls.model.id, cls.model.kb_id, cls.model.run).where(cls.model.id == doc_id).for_update().first()
+
+    @classmethod
+    def _gate_share_dataset(cls, kb_id):
+        # FOR SHARE on the primary key: two settlers share it; the bump's FOR UPDATE waits for both and is waited on.
+        return Knowledgebase.select(Knowledgebase.id, Knowledgebase.vision_generation).where(Knowledgebase.id == kb_id).for_update("FOR SHARE").first()
+
+    @classmethod
+    def _gate_task_rows(cls, doc_id):
+        # The first plain read after the locks: its REPEATABLE READ snapshot starts here, after both locks were taken.
+        return list(Task.select(Task.id, Task.task_type, Task.progress, Task.vision_generation).where(Task.doc_id == doc_id))
+
+    @classmethod
+    def _settle_done_gate(cls, doc_id, stored_run, info):
+        """One transaction: the document row FOR UPDATE, then its dataset row FOR SHARE; re-read ``run`` and the task
+        rows under them (N-A); DONE only if they still settle DONE and every ingestion task's stamp equals the
+        dataset's generation; the write is conditional on the ``run`` read. Writes nothing else (the FAIL purge and the
+        counters stay outside). Returns ``("done", None)``, ``("changed", None)`` (nothing written: a newer state
+        wins, the next settle cycle decides) or ``("stale", (stamps, generation))``."""
+        from api.db.services.task_service import is_document_ingestion_task
+
+        if DB.in_transaction():
+            raise RuntimeError("the settle gate must be the outermost transaction")
+        with DB.atomic():
+            row = cls._gate_lock_document(doc_id)
+            if row is None or row.run != stored_run:
+                return "changed", None
+            kb = cls._gate_share_dataset(row.kb_id)
+            if kb is None:
+                return "changed", None
+            tasks = cls._gate_task_rows(doc_id)
+            if not cls._computes_done(tasks):
+                return "changed", None
+            generation = int(kb.vision_generation)
+            stamps = sorted({int(t.vision_generation) for t in tasks if is_document_ingestion_task(t.task_type)})
+            if any(stamp != generation for stamp in stamps):
+                return "stale", (stamps, generation)
+            run_matches = cls.model.run.is_null(True) if stored_run is None else (cls.model.run == stored_run)
+            written = cls.model.update(info).where((cls.model.id == doc_id) & run_matches).execute()
+            return ("done" if written else "changed"), None
+
+    @classmethod
+    def _settle_into_done(cls, doc, stored_run, info, immediate=False) -> bool:
+        """The transition into DONE through ``_settle_done_gate``. True only when the DONE write matched (the caller
+        then runs the DONE hooks). A stale stamp ends the document FAIL through the existing purge (current generation
+        plus legacy), outside the gate's transaction. A deadlock or lock-wait timeout inside the gate rolls back and is
+        retried by the next settle cycle; on the executor-side settle (``immediate``) it is retried in place first and,
+        for a virtual document, which the periodic loop never revisits, raised as ``SettleGateLockError``."""
+        gate = retry_db_operation(cls._settle_done_gate) if immediate else cls._settle_done_gate
+        try:
+            outcome, detail = gate(doc.id, stored_run, info)
+        except (OperationalError, InterfaceError) as e:
+            if immediate and getattr(doc, "type", None) == FileType.VIRTUAL.value:
+                raise SettleGateLockError(f"settle gate of virtual document {doc.id} failed after retries: {e}") from e
+            logging.warning("settle gate of document %s rolled back (%s); the next settle cycle retries", doc.id, e)
+            return False
+        if outcome == "stale":
+            stamps, generation = detail
+            cls._fail_stale_generation(doc, stored_run, info, stamps, generation)
+            return False
+        return outcome == "done"
+
+    @classmethod
+    def _settle_into_running(cls, doc, info, immediate=False) -> bool:
+        """C3 (invariant 317): the RUNNING write over a stored UNSTART, through ``_settle_running_gate``. True only when
+        it matched. Lock errors are handled as in ``_settle_into_done``: rolled back and left to the next settle cycle,
+        retried in place on the executor-side settle and, for a virtual document, raised as ``SettleGateLockError``."""
+        gate = retry_db_operation(cls._settle_running_gate) if immediate else cls._settle_running_gate
+        try:
+            return gate(doc.id, info)
+        except (OperationalError, InterfaceError) as e:
+            if immediate and getattr(doc, "type", None) == FileType.VIRTUAL.value:
+                raise SettleGateLockError(f"running gate of virtual document {doc.id} failed after retries: {e}") from e
+            logging.warning("running gate of document %s rolled back (%s); the next settle cycle retries", doc.id, e)
+            return False
+
+    @classmethod
+    def _settle_running_gate(cls, doc_id, info) -> bool:
+        """One transaction: the document row FOR UPDATE, ``run`` still UNSTART, then the task rows (plain read, its
+        snapshot taken after the lock); RUNNING only while a settle row (artifact enrichment excluded) still exists,
+        conditional on ``run == UNSTART``. A reset that committed after the settle's row read deleted the rows, so
+        nothing is written and the reset document stays UNSTART. Takes no task-row lock (no cycle with the reset)."""
+        if DB.in_transaction():
+            raise RuntimeError("the running gate must be the outermost transaction")
+        with DB.atomic():
+            row = cls._gate_lock_document(doc_id)
+            if row is None or row.run != TaskStatus.UNSTART.value:
+                return False
+            if not any((t.task_type or "").lower() != ARTIFACT_ENRICHMENT_TASK_TYPE for t in cls._gate_task_rows(doc_id)):
+                return False
+            written = cls.model.update(info).where((cls.model.id == doc_id) & (cls.model.run == TaskStatus.UNSTART.value)).execute()
+            return bool(written)
+
+    @classmethod
+    def _fail_stale_generation(cls, doc, stored_run, info, stamps, generation):
+        """A parse whose tasks were stamped with an older vision generation than its dataset's ends FAIL: its points
+        are in a collection nothing reads. Purged like any failed parse (current generation plus legacy; the stale
+        generation is the sweep's); the write is conditional on the ``run`` read, so a newer parse is never failed."""
+        purged = False
+        try:
+            ok_kb, kb = KnowledgebaseService.get_by_id(doc.kb_id)
+            if ok_kb:
+                purged = cls._purge_document_chunks(doc, kb.tenant_id)
+        except Exception as e:
+            logging.exception(f"Stale-generation cleanup error for {doc.id}: {e}")
+        reason = (f"{datetime.now().strftime('%H:%M:%S')} The dataset's vision settings changed during this parse "
+                  f"(vision generation {', '.join(str(s) for s in stamps)} -> {generation}); re-parse the document.")
+        fail_info = {k: v for k, v in info.items() if k in ("process_duration", "update_time", "update_date")}
+        fail_info.update(run=TaskStatus.FAIL.value, progress=-1,
+                         progress_msg=cls._cap_progress_msg("\n".join(m for m in (info.get("progress_msg"), reason) if m)))
+        if purged:
+            try:
+                cls.reset_chunk_counts(doc.id, 0, 0)
+            except Exception:
+                logging.exception("Stale-generation cleanup: knowledge base counters for %s were not adjusted", doc.id)
+                fail_info["chunk_num"] = 0
+                fail_info["token_num"] = 0
+        run_matches = cls.model.run.is_null(True) if stored_run is None else (cls.model.run == stored_run)
+        cls.model.update(fail_info).where((cls.model.id == doc.id) & run_matches).execute()
+        logging.warning("document %s: tasks stamped vision generation %s, dataset at %s: FAIL", doc.id, stamps, generation)
 
     @classmethod
     def _maybe_queue_visual_graph(cls, doc_row: dict):
@@ -1952,6 +2265,8 @@ class DocumentService(CommonService):
                 "digest": hasher.hexdigest(),
                 "progress_msg": datetime.now().strftime("%H:%M:%S") + " created task " + ARTIFACT_ENRICHMENT_TASK_TYPE,
                 "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                # RC-267 (T3, invariant 291): the generation of the dataset row the gate above decided on.
+                "vision_generation": int(kb.vision_generation),
             }
             bulk_insert_into_db(Task, [task], True)
             # RC-48 (invariant 217): a row left at 0.0 without a message would block skip #2 forever,
@@ -2202,10 +2517,14 @@ class DocumentService(CommonService):
             if not kb_id:
                 return
             if kb_id not in kb_table_num_map:
-                count = DocumentService.count_by_kb_id(kb_id=kb_id, keywords="", run_status=[TaskStatus.DONE], types=[])
-                kb_table_num_map[kb_id] = count
-                if kb_table_num_map[kb_id] <= 0:
-                    KnowledgebaseService.delete_field_map(kb_id)
+                from api.db.services.task_service import TaskService
+
+                # RC-280: a fresh map unless another table document still holds it (once per dataset and batch:
+                # a later document of the batch would see the earlier ones RUNNING with their new columns). This
+                # document holds it too while it keeps a completed task row with chunks: queue_tasks may reuse it
+                # (reuse_prev_task_chunks), and a reused task does not publish its columns again.
+                reusable = any((task.progress or 0) >= 1 and task.chunk_ids for task in TaskService.query(doc_id=doc.get("id")))
+                kb_table_num_map[kb_id] = DocumentService.drop_field_map_without_holder(kb_id, exclude_doc_id=None if reusable else doc.get("id"))
         try:
             if doc.get("pipeline_id", ""):
                 queue_dataflow(tenant_id, flow_id=doc["pipeline_id"], task_id=get_uuid(), doc_id=doc["id"], user_id=llm_user_id)
@@ -2256,6 +2575,12 @@ def queue_raptor_o_graphrag_tasks(sample_doc, ty, priority, fake_doc_id="", doc_
         hasher.update(str(task.get(field, "")).encode("utf-8"))
     hasher.update(ty.encode("utf-8"))
     task["digest"] = hasher.hexdigest()
+    # RC-267 (T4, invariant 291): stamped from a strict dataset read. The KB-level readers use the dataset's
+    # current generation, so for them the stamp is informational; a failed read refuses the queue.
+    vision_generation = KnowledgebaseService.get_vision_generation(sample_doc["kb_id"])
+    if vision_generation is None:
+        raise LookupError(f"Knowledge base {sample_doc['kb_id']} not found")
+    task["vision_generation"] = vision_generation
     bulk_insert_into_db(Task, [task], True)
 
     task["doc_ids"] = doc_ids
@@ -2305,6 +2630,11 @@ def queue_per_doc_raptor_task(doc, priority):
         hasher.update(str(task[field]).encode("utf-8"))
     hasher.update(b"raptor")
     task["digest"] = hasher.hexdigest()
+    # RC-267 (T5): stamped like T4 (kept, not deleted: an upstream merge would bring the old body back unstamped).
+    vision_generation = KnowledgebaseService.get_vision_generation(doc["kb_id"])
+    if vision_generation is None:
+        raise LookupError(f"Knowledge base {doc['kb_id']} not found")
+    task["vision_generation"] = vision_generation
     bulk_insert_into_db(Task, [task], True)
 
     # Redis message carries ``doc_ids`` for downstream consumers

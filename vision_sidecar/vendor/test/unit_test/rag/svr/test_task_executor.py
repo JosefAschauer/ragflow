@@ -213,8 +213,8 @@ async def test_do_handle_task_aborts_when_vision_indexing_fails(monkeypatch):
     async def _fake_build_vision_points(*_args, **_kwargs):
         raise RuntimeError("vision boom")
 
-    async def _fake_cleanup_partial_document_index(tenant_id, dataset_id, doc_id):
-        cleanup_calls.append((tenant_id, dataset_id, doc_id))
+    async def _fake_cleanup_partial_document_index(tenant_id, dataset_id, doc_id, *, vision_generation):
+        cleanup_calls.append((tenant_id, dataset_id, doc_id, vision_generation))
 
     def _fake_set_progress(_task_id, _from_page, _to_page, prog=None, msg=""):
         progress_events.append((prog, msg))
@@ -264,12 +264,14 @@ async def test_do_handle_task_aborts_when_vision_indexing_fails(monkeypatch):
         "pagerank": 0,
         "type": "pdf",
         "location": "doc.pdf",
+        "vision_generation": 5,
     }
 
     with pytest.raises(RuntimeError, match="vision boom"):
         await task_executor.do_handle_task(task)
 
-    assert cleanup_calls == [("tenant-1", "kb-1", "doc-1")]
+    # RC-267 (N17): the executor's own cleanup acts on the task's stamped vision generation.
+    assert cleanup_calls == [("tenant-1", "kb-1", "doc-1", 5)]
     assert any(msg == "Vision indexing failed: vision boom" for _prog, msg in progress_events)
 
 
@@ -413,8 +415,9 @@ async def test_cleanup_partial_document_index_leaves_task_rows_for_settle_purge(
     from api.db.services.task_service import TaskService
 
     deleted_filters = []
-    monkeypatch.setattr(task_executor.DocumentService, "delete_chunk_images", lambda _doc, _tid: None)
-    monkeypatch.setattr(task_executor.DocumentService, "delete_vision_points_by_doc_id", lambda *_a, **_k: None)
+    stamped = []
+    monkeypatch.setattr(task_executor.DocumentService, "delete_chunk_images", lambda _doc, _tid, *, generation: stamped.append(("images", generation)))
+    monkeypatch.setattr(task_executor.DocumentService, "delete_vision_points_by_doc_id", lambda *_a, **k: stamped.append(("points", k["generation"])))
     monkeypatch.setattr(task_executor.DocMetadataService, "delete_document_metadata", lambda *_a, **_k: True)
     monkeypatch.setattr(
         task_executor.settings,
@@ -424,9 +427,11 @@ async def test_cleanup_partial_document_index_leaves_task_rows_for_settle_purge(
     )
     monkeypatch.setattr(TaskService, "filter_delete", lambda filters: deleted_filters.append(filters))
 
-    await task_executor.cleanup_partial_document_index("tenant-1", "kb-1", "doc-1")
+    await task_executor.cleanup_partial_document_index("tenant-1", "kb-1", "doc-1", vision_generation=4)
 
     assert deleted_filters == [], "mid-flight cleanup must NOT drop task rows — the settle purge needs them to fire"
+    # RC-267 (N17): both vision deletes name the task's stamp, not the dataset's current generation.
+    assert stamped == [("images", 4), ("points", 4)]
 
 
 def test_hard_ingestion_failure_cancels_siblings_without_writing_their_terminal_state(monkeypatch):
@@ -846,7 +851,7 @@ async def test_actual_sidecar_retains_unknown_prose_on_native_pages(monkeypatch,
     if unknown_pages is not None:
         unknown["page_num_int"] = unknown_pages
     chunks.append(unknown)
-    task = {"id": "task", "doc_id": "doc", "name": "source.pdf", "kb_id": "kb", "tenant_id": "tenant",
+    task = {"id": "task", "doc_id": "doc", "name": "source.pdf", "kb_id": "kb", "tenant_id": "tenant", "vision_generation": 0,
             "type": task_executor.FileType.PDF.value,
             "parser_config": {"vision_adaptive_scope": adaptive, "vision_search_stages": 2}}
     await task_executor.run_vision_sidecar(task, b"source", chunks, lambda *a, **k: None,
@@ -985,7 +990,7 @@ async def test_full_vision_builder_preserves_owned_companions_without_parent_lea
               "page_num_int": [1], "position_int": [(1, 150, 350, 120, 350)], **companions,
               "source_blocks_json": json.dumps([{"id": "caption", "layout": "caption", "text": "Child OCR",
                                                    "positions": [[1, 170, 310, 150, 180]]}])}
-    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
+    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf", "vision_generation": 0,
             "type": task_executor.FileType.PDF.value, "parser_config": {"vision_search_stages": 2}}
     model = types.SimpleNamespace(pool_multivector_toolkit=lambda vector, **_: np.mean(vector, axis=0))
     points = await task_executor.build_vision_points(task, b"source bytes", [canonical, parent], model, None)
@@ -1064,7 +1069,7 @@ async def test_only_a_page_point_stores_its_encoder_image_size_inv206(monkeypatc
               # In points; the 144-dpi render (2 px per point) holds it inside the 300 x 500 page.
               "source_blocks_json": json.dumps([{"id": "caption", "layout": "caption", "text": "Child OCR",
                                                    "positions": [[1, 60, 120, 100, 130]]}])}
-    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf",
+    task = {"id": "task", "doc_id": "doc", "kb_id": "kb", "tenant_id": "tenant", "name": "source.pdf", "vision_generation": 0,
             "type": task_executor.FileType.PDF.value, "parser_config": {"vision_search_stages": 2}}
     model = types.SimpleNamespace(pool_multivector_toolkit=lambda vector, **_: np.mean(vector, axis=0))
     points = await task_executor.build_vision_points(task, b"source bytes", [region, parent], model, None)
@@ -1121,10 +1126,62 @@ async def test_a_disabled_documents_vision_points_are_stored_unavailable(monkeyp
     monkeypatch.setattr(task_executor.gc, "collect", lambda: 0)
     monkeypatch.setattr(task_executor, "_document_disabled", lambda doc_id: disabled)
     monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace(insert=lambda points, *_: inserted.extend(points)))
-    task = {"id": "task", "doc_id": "d", "type": "pdf", "parser_config": {}}
+    task = {"id": "task", "doc_id": "d", "type": "pdf", "parser_config": {}, "vision_generation": 0}
     await task_executor.run_vision_sidecar(task, b"pdf", [], lambda *a, **k: None,
         task_tenant_id="t", task_dataset_id="kb", task_doc_id="d", inserted_text_chunks=False)
     assert [p["available_int"] for p in inserted] == [expected, expected]
+
+
+def _sidecar_env(monkeypatch, inserted):
+    async def runtime(_task):
+        return object(), None
+
+    async def build(*args):
+        return [{"id": "p1", "available_int": 1}]
+
+    async def execute(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr(task_executor, "resolve_vision_runtime", runtime)
+    monkeypatch.setattr(task_executor, "build_vision_points", build)
+    monkeypatch.setattr(task_executor, "thread_pool_exec", execute)
+    monkeypatch.setattr(task_executor, "has_canceled", lambda *_: False)
+    monkeypatch.setattr(task_executor.gc, "collect", lambda: 0)
+    monkeypatch.setattr(task_executor.settings, "docStoreConn", types.SimpleNamespace(insert=lambda points, index, kb: inserted.append(index)))
+
+
+async def test_rc267_the_sidecar_inserts_into_the_tasks_stamped_generation(monkeypatch):
+    """RC-267 N16: the dataset may be at a newer generation; this task writes only the collection of its stamp."""
+    inserted = []
+    _sidecar_env(monkeypatch, inserted)
+    task = {"id": "task", "doc_id": "d", "type": "pdf", "parser_config": {}, "vision_generation": 3}
+    await task_executor.run_vision_sidecar(task, b"pdf", [], lambda *a, **k: None,
+        task_tenant_id="t", task_dataset_id="kb", task_doc_id="d", inserted_text_chunks=False)
+    assert inserted == ["ragflow_t_kb_g3_vision"]
+
+
+async def test_rc267_a_task_without_a_stamp_inserts_nothing(monkeypatch):
+    inserted = []
+    _sidecar_env(monkeypatch, inserted)
+    task = {"id": "task", "doc_id": "d", "type": "pdf", "parser_config": {}}
+    with pytest.raises(RuntimeError, match="no vision_generation stamp"):
+        await task_executor.run_vision_sidecar(task, b"pdf", [], lambda *a, **k: None,
+            task_tenant_id="t", task_dataset_id="kb", task_doc_id="d", inserted_text_chunks=False)
+    assert inserted == []
+
+
+def test_rc267_the_collection_create_names_the_tasks_stamp():
+    """N15: the one create_vision_idx call names vision_index_name(..., generation=task_vision_generation(task))."""
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(task_executor._encode_vision_units))
+    creates = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "create_vision_idx"]
+    assert len(creates) == 1
+    name_call = creates[0].args[0]
+    assert ast.unparse(name_call.func) == "vision_index_name"
+    (kw,) = [k for k in name_call.keywords if k.arg == "generation"]
+    assert ast.unparse(kw.value) == "task_vision_generation(task)"
 
 
 def test_document_disabled_reads_the_status(monkeypatch):
@@ -1281,7 +1338,7 @@ async def test_p10a_a_skipped_region_image_is_counted(monkeypatch):
 
 def _epub_vision_task():
     return {"id": "task", "doc_id": "doc", "kb_id": "kb", "name": "book.epub", "type": "doc",
-            "parser_config": {"vision_adaptive_scope": True}}
+            "parser_config": {"vision_adaptive_scope": True}, "vision_generation": 0}
 
 
 class _VisionModel:

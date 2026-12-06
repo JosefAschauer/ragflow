@@ -400,8 +400,11 @@ async def _wiki_delete_deleted_doc_state(
         return
 
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: a failed probe raises. The caller commits the map state after this cleanup, and the commit
+    # drops the deleted documents for good, so every failure below must reach the caller before that commit.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return
+    errors: list[Exception] = []
 
     # MAP extraction versions are historical cache entries and deliberately
     # survive document deletion.  The committed active-state snapshot decides
@@ -418,11 +421,12 @@ async def _wiki_delete_deleted_doc_state(
             index,
             kb_id,
         )
-    except Exception:
+    except Exception as e:
         logging.exception(
             "wiki: failed to delete doc_page_source rows for removed docs in kb=%s",
             kb_id,
         )
+        errors.append(e)
 
     # 2. Derived KB-scoped rows: reference-counted self-healing backstop for
     # the eager delete-time cleanup (DocumentService.remove_wiki_products).
@@ -457,8 +461,9 @@ async def _wiki_delete_deleted_doc_state(
             )
             field_map = settings.docStoreConn.get_fields(res, select_fields) or {}
         except Exception:
+            # A failed scan is not "no derived rows" (invariant 318).
             logging.exception("wiki: failed to scan derived rows for removed docs in kb=%s", kb_id)
-            return
+            raise
         if not field_map:
             break
         for row_id, row in field_map.items():
@@ -494,9 +499,12 @@ async def _wiki_delete_deleted_doc_state(
             )
             if not isinstance(deleted_count, int) or deleted_count != len(batch_ids):
                 failed_delete_row_ids.update(batch_ids)
-        except Exception:
+        except Exception as e:
+            # Raised after the history and shrink loops (invariant 318). A short count above is not an error: the
+            # store's delete raises when a matching row survives, so the missing rows were already gone.
             logging.exception("wiki: failed to drop orphaned derived rows in kb=%s", kb_id)
             failed_delete_row_ids.update(batch_ids)
+            errors.append(e)
 
     if page_history_to_delete:
         from api.db.services.file_commit_service import FileCommitService
@@ -516,15 +524,23 @@ async def _wiki_delete_deleted_doc_state(
     # Shrink rows still owned by surviving docs to just those docs.
     for row_id, remaining in to_shrink:
         try:
-            await thread_pool_exec(
+            updated = await thread_pool_exec(
                 settings.docStoreConn.update,
                 {"id": row_id},
                 {"source_doc_ids": remaining},
                 index,
                 kb_id,
             )
-        except Exception:
+            # Qdrant's update returns False on any failure instead of raising, and also when the row is gone. A gone
+            # row is not in the next run's scan, so raising on False converges.
+            if updated is False:
+                raise RuntimeError(f"store refused the source_doc_ids shrink of row {row_id}")
+        except Exception as e:
             logging.exception("wiki: failed to shrink source_doc_ids for row=%s in kb=%s", row_id, kb_id)
+            errors.append(e)
+
+    if errors:
+        raise RuntimeError(f"wiki: cleanup for {len(deleted)} deleted doc(s) in kb={kb_id} failed {len(errors)} time(s)") from errors[0]
 
     logging.info(
         "wiki: ref-counted cleanup for %d deleted doc(s) in kb=%s (dropped=%d, shrunk=%d)",
@@ -549,7 +565,9 @@ async def _wiki_load_mode(tenant_id: str, kb_id: str) -> str | None:
     from common.doc_store.doc_store_base import OrderByExpr
 
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: a failed probe or read raises. A None here skips the mode-change reset, and the run then saves
+    # the new mode, so the reset would never be redone.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return None
     try:
         res = await thread_pool_exec(
@@ -574,6 +592,7 @@ async def _wiki_load_mode(tenant_id: str, kb_id: str) -> str | None:
                 return val
     except Exception:
         logging.exception("wiki: failed to load mode meta for kb=%s", kb_id)
+        raise
     return None
 
 
@@ -582,7 +601,8 @@ async def _wiki_load_embedding_fingerprint(tenant_id: str, kb_id: str) -> str | 
     from common.doc_store.doc_store_base import OrderByExpr
 
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: as in _wiki_load_mode, a failed probe or read raises.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return None
     try:
         res = await thread_pool_exec(
@@ -605,6 +625,7 @@ async def _wiki_load_embedding_fingerprint(tenant_id: str, kb_id: str) -> str | 
             return str(value).strip() or None
     except Exception:
         logging.exception("wiki: failed to load embedding model meta for kb=%s", kb_id)
+        raise
     return None
 
 
@@ -651,9 +672,10 @@ async def _wiki_reset_all_wiki_state(tenant_id: str, kb_id: str) -> None:
     from a clean slate."""
 
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: a failed probe or delete raises, before the caller saves the new mode.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return
-    all_kwds = [
+    data_kwds = [
         "wiki_canonical_entity",
         "wiki_page",
         "wiki_entity",
@@ -665,22 +687,28 @@ async def _wiki_reset_all_wiki_state(tenant_id: str, kb_id: str) -> None:
         "wiki_reduce_result",
         "wiki_page_draft",
         "wiki_doc_page_source",
-        WIKI_MAP_STATE_COMPILE_KWD,
-        WIKI_MAP_STATE_META_COMPILE_KWD,
-        "wiki_mode_meta",
         # Invariant 228: stored on Qdrant now, so a reset must not leave them for the next run to read.
         "wiki_refine_failure",
     ]
-    # Delete in one bulk call using compile_kwd IN filter.
+    # The rows that make the next run detect the change (the active map state gives is_incremental, the mode meta
+    # gives the old mode and embedding) go LAST, in their own delete: a store deletes in batches, so a failure part
+    # way through one bulk delete could drop them while old pages survive, and the retry would skip this reset.
+    marker_kwds = [
+        WIKI_MAP_STATE_COMPILE_KWD,
+        WIKI_MAP_STATE_META_COMPILE_KWD,
+        "wiki_mode_meta",
+    ]
     try:
-        await thread_pool_exec(
-            settings.docStoreConn.delete,
-            {"compile_kwd": all_kwds},
-            index,
-            kb_id,
-        )
+        for kwds in (data_kwds, marker_kwds):
+            await thread_pool_exec(
+                settings.docStoreConn.delete,
+                {"compile_kwd": kwds},
+                index,
+                kb_id,
+            )
     except Exception:
         logging.exception("wiki: failed to reset all wiki state for kb=%s", kb_id)
+        raise
 
 
 # ----- persistence ---------------------------------------------------

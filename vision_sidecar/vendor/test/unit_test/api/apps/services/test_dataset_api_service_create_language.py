@@ -75,7 +75,7 @@ def _load_create_dataset_module(monkeypatch):
         "api.db.services.knowledgebase_service",
         KnowledgebaseService=SimpleNamespace(
             create_with_name=create_with_name,
-            save=MagicMock(return_value=True),
+            save_with_unique_name=MagicMock(return_value=(True, "kb")),
             get_by_id=MagicMock(return_value=(True, created_kb)),
         ),
         validate_dataset_embedding_models=lambda kbs: None,

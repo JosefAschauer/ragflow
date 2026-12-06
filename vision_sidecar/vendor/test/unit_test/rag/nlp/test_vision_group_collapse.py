@@ -53,7 +53,10 @@ class _CapturingStore:
 
 
 @pytest.mark.asyncio
-async def test_late_interaction_and_sparse_searches_exclude_group_points():
+async def test_late_interaction_and_sparse_searches_exclude_group_points(monkeypatch):
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generations", classmethod(lambda cls, ids: {k: 0 for k in ids}))
     dealer = Dealer.__new__(Dealer)
     dealer.dataStore = _CapturingStore()
     bundle = SimpleNamespace(encode_visual_query=lambda _q: ([[0.1, 0.2]], None))

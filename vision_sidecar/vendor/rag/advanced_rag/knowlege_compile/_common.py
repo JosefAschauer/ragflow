@@ -44,6 +44,7 @@ from typing import Any, Awaitable, Callable, Iterable, Optional
 
 import xxhash
 
+from common.exceptions import TaskCanceledException
 from common.misc_utils import thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.nlp import rag_tokenizer
@@ -603,6 +604,8 @@ async def run_chunked_pipeline(
     if callback:
         try:
             callback(1.0, f"{log_prefix}: {total} batch(es) complete")
+        except TaskCanceledException:
+            raise
         except Exception:
             logging.debug("%s: completion callback failed", log_prefix, exc_info=True)
 

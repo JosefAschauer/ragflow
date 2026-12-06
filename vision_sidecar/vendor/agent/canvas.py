@@ -649,7 +649,11 @@ class Canvas(Graph):
                 tasks.append(asyncio.create_task(_invoke_one(cpn, task_fn, call_kwargs, use_async)))
 
             if tasks:
-                await asyncio.gather(*tasks)
+                # RC-259: Canvas.close() shuts the MCP sessions the components' tool calls use;
+                # the batch returns only after every component task has ended.
+                from common.misc_utils import gather_settled
+
+                await gather_settled(*tasks)
 
         def _node_finished(cpn_obj):
             outputs = cpn_obj.output()

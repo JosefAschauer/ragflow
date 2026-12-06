@@ -122,20 +122,26 @@ class RedisDB:
         cls.lua_delete_if_equal = client.register_script(cls.LUA_DELETE_IF_EQUAL_SCRIPT)
         cls.lua_token_bucket = client.register_script(cls.LUA_TOKEN_BUCKET_SCRIPT)
 
+    def connection_params(self) -> dict:
+        """The client parameters from this instance's config: one source for `__open__` and for a separately owned
+        client (the cancel-flag keeper, invariant 307). Reads only `self.config`; raises on a malformed host."""
+        conn_params = {
+            "host": self.config["host"].split(":")[0],
+            "port": int(self.config.get("host", ":6379").split(":")[1]),
+            "db": int(self.config.get("db", 1)),
+            "decode_responses": True,
+        }
+        username = self.config.get("username")
+        if username:
+            conn_params["username"] = username
+        password = self.config.get("password")
+        if password:
+            conn_params["password"] = password
+        return conn_params
+
     def __open__(self):
         try:
-            conn_params = {
-                "host": self.config["host"].split(":")[0],
-                "port": int(self.config.get("host", ":6379").split(":")[1]),
-                "db": int(self.config.get("db", 1)),
-                "decode_responses": True,
-            }
-            username = self.config.get("username")
-            if username:
-                conn_params["username"] = username
-            password = self.config.get("password")
-            if password:
-                conn_params["password"] = password
+            conn_params = self.connection_params()
 
             self.REDIS = redis.StrictRedis(**conn_params)
 

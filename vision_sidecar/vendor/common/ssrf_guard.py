@@ -36,7 +36,10 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _tl = threading.local()
-_global_dns_pins: dict[str, str] = {}
+# hostname -> {holder token: ip}, in entry order. One entry per live
+# ``pin_dns_global`` holder, so a holder that leaves removes only its own pin
+# (RC-260).
+_global_dns_pins: dict[str, dict[object, str]] = {}
 _global_pin_lock = threading.Lock()
 _orig_getaddrinfo = socket.getaddrinfo
 
@@ -50,7 +53,9 @@ def _getaddrinfo_with_pins(host, port, *args, **kwargs):
         return [(family, socket.SOCK_STREAM, 6, "", (ip, port or 0))]
     # Process-global pins (async callers whose DNS resolves in executor threads)
     with _global_pin_lock:
-        ip = _global_dns_pins.get(host)
+        holders = _global_dns_pins.get(host)
+        # The newest live holder's address serves every lookup of the host.
+        ip = next(reversed(holders.values())) if holders else None
     if ip is not None:
         family = socket.AF_INET6 if ":" in ip else socket.AF_INET
         return [(family, socket.SOCK_STREAM, 6, "", (ip, port or 0))]
@@ -81,14 +86,26 @@ def pin_dns_global(hostname: str, ip: str):
 
     Use for async callers (e.g. asyncio-based crawlers) where DNS resolution
     may happen in thread-pool executor threads rather than the calling thread.
+
+    Each holder owns its own pin (RC-260): leaving removes only that holder's
+    entry, so a concurrent holder of the same hostname keeps resolving to a
+    pinned address until it leaves too. While several holders are live, every
+    lookup of the hostname in the process (a new request's validation included)
+    gets the newest live holder's address; each of them was validated for this
+    hostname by its holder.
     """
+    holder = object()
     with _global_pin_lock:
-        _global_dns_pins[hostname] = ip
+        _global_dns_pins.setdefault(hostname, {})[holder] = ip
     try:
         yield
     finally:
         with _global_pin_lock:
-            _global_dns_pins.pop(hostname, None)
+            holders = _global_dns_pins.get(hostname)
+            if holders is not None:
+                holders.pop(holder, None)
+                if not holders:
+                    del _global_dns_pins[hostname]
 
 
 _DEFAULT_ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})

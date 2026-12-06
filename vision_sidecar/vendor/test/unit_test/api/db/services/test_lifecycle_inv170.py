@@ -151,7 +151,8 @@ def _queue_harness(monkeypatch, pages=20, prev_tasks=None, queue_ok=lambda messa
     monkeypatch.setattr(task_service.DocumentService, "get_chunking_config", lambda *_args: {"tenant_id": "t-1", "kb_id": "kb-1"})
     monkeypatch.setattr(task_service.TaskService, "get_tasks", lambda *_args: prev_tasks)
     monkeypatch.setattr(task_service.TaskService, "filter_delete", lambda *_args: None)
-    monkeypatch.setattr(task_service.KnowledgebaseService, "get_by_id", lambda *_args: (False, None))
+    # RC-267 (T1): the one strict dataset read: a non-vision dataset (reuse allowed) at vision generation 0.
+    monkeypatch.setattr(task_service.KnowledgebaseService, "get_vision_state", classmethod(lambda cls, _kb: ({}, 0)))
     monkeypatch.setattr(task_service.DocumentService, "update_by_id", lambda doc_id, info: record.updates.append((doc_id, info)))
     monkeypatch.setattr(task_service.DocumentService, "reset_chunk_counts", lambda *args: record.resets.append(args))
     monkeypatch.setattr(task_service, "bulk_insert_into_db", lambda _model, tasks, _replace: record.inserted.extend(tasks))

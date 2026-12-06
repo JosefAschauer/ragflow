@@ -55,6 +55,7 @@ from api.utils.api_utils import (
     server_error_response,
     validate_request,
 )
+from api.utils.chat_request_refusals import refused_client_chat_keys, refused_client_chat_keys_message
 from api.utils.pagination_utils import validate_rest_api_ids, validate_rest_api_page, validate_rest_api_page_size, DEFAULT_PAGE, DEFAULT_PAGE_SIZE
 from common.constants import LLMType, RetCode, StatusEnum
 from common import settings
@@ -117,7 +118,10 @@ def _default_sse_idle_timeout(llm_setting: dict | None = None) -> float:
     Invariant 199: the producer reports liveness after every unit of silent work
     (an LLM bundle call, each failed provider attempt and its back-off, a
     retrieval; `common/liveness.py`), and the relay counts a report as activity.
-    So the bound covers ONE unit. The units with a ceiling are a provider
+    So the bound covers ONE unit. A stream read inside a non-stream call (the
+    guarded answer attempt, the qwq branch) reports per decoded chunk, and tool
+    rounds report per reply and per tool batch (RC-243, invariant 258), so
+    there the unit is the gap between reports. The units with a ceiling are a provider
     attempt (the chat clients' `LLM_TIMEOUT_SECONDS`; their SDK retries are off)
     and a grounding request (the dialog's wall-clock grounder timeout, which also
     covers a CV client's own retries). Verifier calls are bundle calls whose
@@ -281,6 +285,8 @@ _DEFAULT_LLM_SETTING = {
     "vision_grounding_parallel_batches": 1,
     "vision_grounding_max_completion_tokens": 2048,
     "vision_grounding_request_timeout_seconds": 600,
+    # Invariant 231 slice S-E (RFC §10): pages per stitched section panel; no production reader until U-S ships.
+    "vision_section_panel_max_pages": 3,
     "answer_faithfulness_check": True,
     "conversation_memory_context_size": 8000,
 }
@@ -1694,6 +1700,10 @@ async def recommendation():
 async def session_completion(chat_id_in_arg=""):
     """Handle chat completion requests, streaming or non-streaming, scoped to the authenticated user."""
     req = await get_request_json()
+    # RC-258 (invariant 260): async_chat binds tools from **req; refuse client tools before any side effect.
+    refused_keys = refused_client_chat_keys(req)
+    if refused_keys:
+        return get_data_error_result(message=refused_client_chat_keys_message(refused_keys))
     normalized, error = _normalize_completion_messages(req)
     if error:
         return error

@@ -247,7 +247,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.rollback:
         return 1 if rollback(conn, args.rollback)["refused"] else 0
-    collections = args.collection or sorted(c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision"))
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    # RC-267: only the legacy collections and each dataset's current generation (older ones are the sweep's).
+    listed = args.collection or [c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision")]
+    collections = sorted(KnowledgebaseService.current_vision_collections(listed))
+    if args.collection and set(collections) != set(args.collection):  # sol r1 F-I: an explicit old generation refuses
+        raise SystemExit(f"--collection names no dataset's current vision collection: {sorted(set(args.collection) - set(collections))}")
     log = None
     if args.apply:
         log_path = args.log or str(ROOT_DIR / "logs" / f"backfill_vision_page_sizes_{time.strftime('%Y%m%dT%H%M%S')}.jsonl")

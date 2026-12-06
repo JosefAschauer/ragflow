@@ -2754,8 +2754,8 @@ def test_rc26_faithfulness_verify_repair_and_revise_send_no_penalties():
 
 @pytest.mark.p2
 def test_rc139_budget_render_takes_the_delivery_question_under_cross_languages(monkeypatch):
-    """RC-139 (lab, P-XLANG U2): with cross_languages on, the evidence-budget render of the grounded answer template
-    (empty evidence) gets the question the delivery render gets, the question as asked, not the translation.
+    """RC-139: with cross_languages on, the evidence-budget render of the grounded answer template (empty evidence)
+    gets the question the delivery render gets, the question as asked, not the translation.
     Control: the translation reached the grounding prompt. Mutation: the budget render's `question=question_text`
     → it gets the translation → fails."""
     asked = "What do the images say?"

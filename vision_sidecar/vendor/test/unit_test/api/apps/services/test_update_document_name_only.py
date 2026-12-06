@@ -54,7 +54,13 @@ def _load_update_document_name_only_module(monkeypatch, *, file_lookup):
             get_tenant_id=lambda doc_id: "tenant-1",
             get_by_id=lambda doc_id: (True, doc),
         ),
+        merge_parser_config=lambda *_args, **_kwargs: {},
     )
+    # RC-469: document_api_service imports DB/Document since 1904b91e6 (reset retry) and KnowledgebaseService since
+    # 6a21c9db9 (vision generations), Task and is_document_ingestion_task since C3 (invariant 317, the reset's first
+    # write); the rename path uses none of them.
+    _stub(monkeypatch, "api.db.db_models", DB=SimpleNamespace(), Document=SimpleNamespace(), Task=SimpleNamespace())
+    _stub(monkeypatch, "api.db.services.knowledgebase_service", KnowledgebaseService=SimpleNamespace())
     _stub(
         monkeypatch,
         "api.db.services.file2document_service",
@@ -81,7 +87,8 @@ def _load_update_document_name_only_module(monkeypatch, *, file_lookup):
     )
     # Fork service boundary document_api_service imports (reparse counter release).
     _stub(monkeypatch, "api.db.services.document_counter_service", release_reparse_counters=lambda *_args, **_kwargs: None)
-    _stub(monkeypatch, "api.db.services.task_service", TaskService=SimpleNamespace())
+    _stub(monkeypatch, "api.db.services.task_service", TaskService=SimpleNamespace(),
+          is_document_ingestion_task=lambda _task_type: True)
     _stub(monkeypatch, "api.utils.validation_utils", UpdateDocumentReq=object)
     _stub(monkeypatch, "api.utils", validation_utils=sys.modules["api.utils.validation_utils"])
     # common.constants is pure: start from the REAL attributes (api/db/__init__.py needs

@@ -23,7 +23,8 @@ import numpy as np
 
 from common import settings
 from common.doc_store.doc_store_base import MatchDenseExpr, OrderByExpr
-from common.misc_utils import thread_pool_exec
+from common.exceptions import TaskCanceledException
+from common.misc_utils import gather_settled, thread_pool_exec
 from rag.prompts.generator import message_fit_in
 from rag.nlp import search
 from rag.utils.doc_store_replace import replace_rows
@@ -428,9 +429,12 @@ async def _load_canonical_entities(
     tenant_id: str,
     kb_id: str,
 ) -> dict[str, dict]:
-    """Load all canonical entity rows. Returns {entity_name: row}."""
+    """Load all canonical entity rows. Returns {entity_name: row}.
+
+    Invariant 318: a failed probe or page search raises. An empty or partial result would read as "no canonical
+    entity", so their deletes would be skipped and the run would commit as if they were done."""
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return {}
     results: dict[str, dict] = {}
     offset = 0
@@ -458,7 +462,7 @@ async def _load_canonical_entities(
             )
         except Exception:
             logging.exception("wiki: failed to load canonical entities for kb=%s", kb_id)
-            return results
+            raise
         for row in field_map.values():
             name = row.get("entity_kwd", "")
             if isinstance(name, list):
@@ -603,6 +607,31 @@ async def _update_canonical_entity(
         index,
         kb_id,
     )
+
+
+async def _persist_changed_canonical_entities(tenant_id: str, kb_id: str, changed_items: list[tuple[str, dict]]) -> None:
+    """Update the changed canonical rows, CANONICAL_PERSIST_CONCURRENT at a time.
+
+    RC-259: when one update fails, the others (running or queued) still complete, as before,
+    but this returns (and the task is marked failed) only after all of them ended.
+    """
+    persist_sem = asyncio.Semaphore(CANONICAL_PERSIST_CONCURRENT)
+
+    async def _update_changed(item: tuple[str, dict]) -> None:
+        cname, centry = item
+        async with persist_sem:
+            await _update_canonical_entity(
+                tenant_id,
+                kb_id,
+                cname,
+                centry["type"],
+                centry.get("aliases", []),
+                centry.get("source_doc_ids", []),
+                centry["claim_count"],
+                source_chunk_ids=centry.get("source_chunk_ids", []),
+            )
+
+    await gather_settled(*(_update_changed(item) for item in changed_items), cancel_on_error=False)
 
 
 async def _delete_canonical_entity(
@@ -778,6 +807,8 @@ async def _wiki_match_entities(
         if progress:
             try:
                 progress(f"Entity Matching: {msg}")
+            except TaskCanceledException:
+                raise
             except Exception:
                 logging.exception("wiki: entity matching progress callback failed")
 
@@ -1079,9 +1110,12 @@ async def _search_existing_pages(
     kb_id: str,
     select_fields: list[str],
 ) -> dict[str, dict]:
-    """Load all wiki_page rows in this KB."""
+    """Load all wiki_page rows in this KB.
+
+    Invariant 318: a failed probe or page search raises. A partial result sends existing pages down the create
+    branch, drops their delete deltas, and makes FINALIZE strip live links as dead."""
     index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return {}
 
     results: dict[str, dict] = {}
@@ -1104,7 +1138,7 @@ async def _search_existing_pages(
             field_map = settings.docStoreConn.get_fields(res, select_fields) or {}
         except Exception:
             logging.exception("wiki: failed to load existing pages for kb=%s", kb_id)
-            return results
+            raise
         for row_id, row in field_map.items():
             # Keep the storage document id.  FINALIZE must update by id so
             # markdown values go through the document update fast path and
@@ -3486,8 +3520,10 @@ async def wiki_compile_incremental(
         if callback:
             try:
                 callback(0.5, msg)
+            except TaskCanceledException:
+                raise
             except Exception:
-                pass
+                logging.exception("wiki: progress callback failed")
 
     invalidated_chunk_ids = set(chunk_delta.get("changed_chunk_ids") or set()) | set(chunk_delta.get("deleted_chunk_ids") or set())
     delta_current_chunk_ids = set(chunk_delta.get("new_chunk_ids") or set()) | set(chunk_delta.get("changed_chunk_ids") or set())
@@ -3680,23 +3716,7 @@ async def wiki_compile_incremental(
             new_items.append((cname, centry, _entity_to_query_text(centry)))
 
     if changed_items:
-        persist_sem = asyncio.Semaphore(CANONICAL_PERSIST_CONCURRENT)
-
-        async def _update_changed(item: tuple[str, dict]) -> None:
-            cname, centry = item
-            async with persist_sem:
-                await _update_canonical_entity(
-                    tenant_id,
-                    kb_id,
-                    cname,
-                    centry["type"],
-                    centry.get("aliases", []),
-                    centry.get("source_doc_ids", []),
-                    centry["claim_count"],
-                    source_chunk_ids=centry.get("source_chunk_ids", []),
-                )
-
-        await asyncio.gather(*(_update_changed(item) for item in changed_items))
+        await _persist_changed_canonical_entities(tenant_id, kb_id, changed_items)
 
     if new_items and embd_mdl:
         batch_texts = [t for _, _, t in new_items]
@@ -3961,8 +3981,10 @@ async def _wiki_mode_a_run(
         if callback:
             try:
                 callback(0.7, f"wiki REFINE A: {msg}")
+            except TaskCanceledException:
+                raise
             except Exception:
-                pass
+                logging.exception("wiki REFINE A: progress callback failed")
 
     # Map names to existing page IDs
     name_to_page: dict[str, str] = {}
@@ -4160,32 +4182,34 @@ async def _wiki_mode_a_run(
                 )
                 summary["errors"].append(f"REFINE_FAILED:{pid}")
 
-    tasks = [_refine_one(pid, entry) for pid, entry in page_deltas.items()]
-    if tasks:
-        _progress(f"{len(tasks)} pages ...")
-        await _wiki_run_refine_tasks(tasks, _progress)
-    _wiki_log_stats("TOPIC", "selection_summary", mode="A", **topic_selection_stats)
-
-    for did, pids in doc_updates.items():
-        try:
-            existing_dps = (await _wiki_load_doc_page_source(tenant_id, kb_id, did)) or {}
-            existing_pids = existing_dps.get("page_ids", [])
-            for pid in pids:
-                if pid not in existing_pids:
-                    existing_pids.append(pid)
-            # Collect entity names for this doc from precomputed doc_to_entities
-            doc_entity_names = (doc_to_entities or {}).get(did, []) or existing_dps.get("entity_names")
-            await _wiki_update_doc_page_source(
-                tenant_id,
-                kb_id,
-                did,
-                existing_pids,
-                entity_names=doc_entity_names,
-                chunk_hashes=existing_dps.get("source_chunk_hashes"),
-                map_checksum=existing_dps.get("map_checksum"),
-            )
-        except Exception:
-            logging.exception("wiki A: doc_page_source update failed for doc %s", did)
+    # Aftermath P1 (invariant 300): a cancel raised by a page report must still record the doc_page_source rows
+    # of the pages already written; a rerun sees them unchanged and would not repair them.
+    try:
+        if page_deltas:
+            _progress(f"{len(page_deltas)} pages ...")
+            await _wiki_run_refine_tasks([_refine_one(pid, entry) for pid, entry in page_deltas.items()], _progress)
+        _wiki_log_stats("TOPIC", "selection_summary", mode="A", **topic_selection_stats)
+    finally:
+        for did, pids in doc_updates.items():
+            try:
+                existing_dps = (await _wiki_load_doc_page_source(tenant_id, kb_id, did)) or {}
+                existing_pids = existing_dps.get("page_ids", [])
+                for pid in pids:
+                    if pid not in existing_pids:
+                        existing_pids.append(pid)
+                # Collect entity names for this doc from precomputed doc_to_entities
+                doc_entity_names = (doc_to_entities or {}).get(did, []) or existing_dps.get("entity_names")
+                await _wiki_update_doc_page_source(
+                    tenant_id,
+                    kb_id,
+                    did,
+                    existing_pids,
+                    entity_names=doc_entity_names,
+                    chunk_hashes=existing_dps.get("source_chunk_hashes"),
+                    map_checksum=existing_dps.get("map_checksum"),
+                )
+            except Exception:
+                logging.exception("wiki A: doc_page_source update failed for doc %s", did)
 
     _progress(f"done: +{summary['pages_created']} ~{summary['pages_modified']} -{summary['pages_deleted']}")
     return summary
@@ -4273,8 +4297,10 @@ async def _wiki_mode_b_run(
         if callback:
             try:
                 callback(0.7, f"wiki REFINE B: {msg}")
+            except TaskCanceledException:
+                raise
             except Exception:
-                pass
+                logging.exception("wiki REFINE B: progress callback failed")
 
     # Convert deltas to entity dicts that Page Router can process
     affected_entities = [
@@ -4522,33 +4548,35 @@ async def _wiki_mode_b_run(
                 )
                 summary["errors"].append(f"REFINE_FAILED:{page_id}")
 
-    tasks = [_refine_one(pid, ents) for pid, ents in assignments.items()]
-    if tasks:
-        _progress(f"{len(tasks)} pages ...")
-        await _wiki_run_refine_tasks(tasks, _progress)
-    _wiki_log_stats("TOPIC", "selection_summary", mode="B", **topic_selection_stats)
-
-    # Apply doc_page_source updates serially (no race), preserving metadata
-    for did in set(doc_updates) | set(doc_removals):
-        try:
-            existing_dps = (await _wiki_load_doc_page_source(tenant_id, kb_id, did)) or {}
-            existing_pids = existing_dps.get("page_ids", [])
-            removed_pids = set(doc_removals.get(did, []))
-            existing_pids = [pid for pid in existing_pids if pid not in removed_pids]
-            for pid in doc_updates.get(did, []):
-                if pid not in existing_pids:
-                    existing_pids.append(pid)
-            await _wiki_update_doc_page_source(
-                tenant_id,
-                kb_id,
-                did,
-                existing_pids,
-                entity_names=(doc_to_entities or {}).get(did, []) or existing_dps.get("entity_names"),
-                chunk_hashes=existing_dps.get("source_chunk_hashes"),
-                map_checksum=existing_dps.get("map_checksum"),
-            )
-        except Exception:
-            logging.exception("wiki B: doc_page_source update failed for doc %s", did)
+    # Aftermath P1 (invariant 300): as in Mode A, the deferred doc_page_source writes run even when a page report
+    # raises a cancel, so the pages already written keep their source rows.
+    try:
+        if assignments:
+            _progress(f"{len(assignments)} pages ...")
+            await _wiki_run_refine_tasks([_refine_one(pid, ents) for pid, ents in assignments.items()], _progress)
+        _wiki_log_stats("TOPIC", "selection_summary", mode="B", **topic_selection_stats)
+    finally:
+        # Apply doc_page_source updates serially (no race), preserving metadata
+        for did in set(doc_updates) | set(doc_removals):
+            try:
+                existing_dps = (await _wiki_load_doc_page_source(tenant_id, kb_id, did)) or {}
+                existing_pids = existing_dps.get("page_ids", [])
+                removed_pids = set(doc_removals.get(did, []))
+                existing_pids = [pid for pid in existing_pids if pid not in removed_pids]
+                for pid in doc_updates.get(did, []):
+                    if pid not in existing_pids:
+                        existing_pids.append(pid)
+                await _wiki_update_doc_page_source(
+                    tenant_id,
+                    kb_id,
+                    did,
+                    existing_pids,
+                    entity_names=(doc_to_entities or {}).get(did, []) or existing_dps.get("entity_names"),
+                    chunk_hashes=existing_dps.get("source_chunk_hashes"),
+                    map_checksum=existing_dps.get("map_checksum"),
+                )
+            except Exception:
+                logging.exception("wiki B: doc_page_source update failed for doc %s", did)
 
     _progress(f"done: +{summary['pages_created']} ~{summary['pages_modified']} -{summary['pages_deleted']}")
     return summary

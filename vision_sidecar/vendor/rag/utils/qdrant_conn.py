@@ -1086,6 +1086,12 @@ class QdrantConnection(DocStoreConnection):
             "collections": len(collections),
         }
 
+    def list_collection_names(self) -> list[str]:
+        """RC-267: every collection name, strictly (an error propagates; a dataset delete or the generation sweep
+        must not read a failed listing as "nothing to drop")."""
+        info = self._retry(self.client.get_collections)
+        return [self._get_attr(c, "name") for c in (self._get_attr(info, "collections") or [])]
+
     def get_cluster_stats(self):
         stats = self.health()
         stats["cluster_name"] = "qdrant"
@@ -1152,25 +1158,24 @@ class QdrantConnection(DocStoreConnection):
         When ``global_vector_size > 0``, also verifies the global single-dense vector exists.
         Fork (F-SET-17): when sizes are given, a collection of another vision model's
         dimensions does not match (it was silently reused before)."""
-        try:
-            info = self.client.get_collection(index_name)
-            vectors = self._get_attr(info, "config", "params", "vectors")
-            if not isinstance(vectors, dict):
-                return False
-            for name, wanted_size in ((VISION_DENSE_VECTOR_NAME, dense_vector_size), (VISION_LATE_VECTOR_NAME, late_vector_size)):
-                vec_cfg = vectors.get(name)
-                if vec_cfg is None:
-                    return False
-                mv_cfg = self._get_attr(vec_cfg, "multivector_config")
-                if mv_cfg is None:
-                    return False
-                if wanted_size and self._get_attr(vec_cfg, "size") != wanted_size:
-                    return False
-            if global_vector_size > 0 and VISION_GLOBAL_VECTOR_NAME not in vectors:
-                return False
-            return True
-        except Exception:
+        # A read error propagates (aftermath P1): reported as False it failed the document as a "stale
+        # schema" with advice to drop the collection.
+        info = self.client.get_collection(index_name)
+        vectors = self._get_attr(info, "config", "params", "vectors")
+        if not isinstance(vectors, dict):
             return False
+        for name, wanted_size in ((VISION_DENSE_VECTOR_NAME, dense_vector_size), (VISION_LATE_VECTOR_NAME, late_vector_size)):
+            vec_cfg = vectors.get(name)
+            if vec_cfg is None:
+                return False
+            mv_cfg = self._get_attr(vec_cfg, "multivector_config")
+            if mv_cfg is None:
+                return False
+            if wanted_size and self._get_attr(vec_cfg, "size") != wanted_size:
+                return False
+        if global_vector_size > 0 and VISION_GLOBAL_VECTOR_NAME not in vectors:
+            return False
+        return True
 
     def create_vision_idx(self, index_name: str, dense_vector_size: int, late_vector_size: int, global_vector_size: int = 0, quantization: str = "none"):
         if self.index_exist(index_name, ""):
@@ -1198,29 +1203,81 @@ class QdrantConnection(DocStoreConnection):
             self.ensure_filter_indexes(index_name)  # invariant 200
         return created
 
-    def set_vision_quantization(self, index_name: str, mode: str) -> bool:
+    def set_vision_quantization(self, index_name: str, mode: str) -> None:
         """Change vision multivector quantization on an EXISTING collection in place.
 
         Qdrant rebuilds the quantized index from the stored full-precision vectors,
         so NO re-embedding / re-ingestion is needed. Fully reversible
         (none<->int8<->binary): the originals are always retained for rescore, so
-        going back to 'none' just disables the quantized index. Returns False if the
-        collection does not exist yet (the mode is then honored at create time).
+        going back to 'none' just disables the quantized index.
+
+        RC-357 (invariant 292, S2): ONE ``update_collection`` call, no existence pre-check and no retry; an error
+        (a 404 included) propagates. The only caller is the converge step, which strict-reads the collection after
+        every write (``vision_quantization_state``); a retried write would only add a delayed duplicate.
         """
-        if not self.index_exist(index_name, ""):
-            return False
         quant = self._vision_quantization_config(mode)
         quant_diff = quant if quant is not None else models.Disabled.DISABLED
         diff = models.VectorParamsDiff(quantization_config=quant_diff, on_disk=mode != "none")
-        self._retry(
-            self.client.update_collection,
+        self.client.update_collection(
             collection_name=index_name,
             vectors_config={
                 VISION_DENSE_VECTOR_NAME: diff,
                 VISION_LATE_VECTOR_NAME: diff,
             },
         )
-        return True
+
+    @classmethod
+    def _vision_quantization_mode(cls, quant) -> str | None:
+        """RC-357: the mode a vector's quantization config names, or None for a config this code does not write
+        (product, a non-int8 scalar, a multi-bit binary). Fields this code does not set (quantile, always_ram) are not
+        compared: the mode is what the dataset row names."""
+        if quant is None:
+            return "none"
+        scalar = cls._get_attr(quant, "scalar")
+        if scalar is not None:
+            scalar_type = cls._get_attr(scalar, "type")
+            return "int8" if getattr(scalar_type, "value", scalar_type) == "int8" else None
+        binary = cls._get_attr(quant, "binary")
+        if binary is not None:
+            encoding = cls._get_attr(binary, "encoding")
+            return "binary" if getattr(encoding, "value", encoding) in (None, "one_bit") else None
+        return None
+
+    def vision_quantization_state(self, index_name: str) -> str | None:
+        """RC-357 (invariant 292): strict read of a vision collection's quantization mode, for the converge step.
+
+        ONE ``get_collection`` call. ``None`` only on a 404 (the collection does not exist); any other error raises
+        (never read as absent). Per vector (``vision_dense``, ``vision_late``) the EFFECTIVE config is the vector's own,
+        else the collection-level one; a vector whose effective config is a non-null collection-level config makes the
+        result ``"unknown-collection-level"`` (a per-vector write cannot fix it). ``on_disk`` (``None`` read as false)
+        must equal ``mode != "none"``. Both vectors agree and match -> that mode; otherwise ``"mismatch"``, which equals
+        no row mode, so the converge step writes."""
+        from qdrant_client.http.exceptions import UnexpectedResponse
+
+        try:
+            info = self.client.get_collection(collection_name=index_name)
+        except UnexpectedResponse as error:
+            if error.status_code == 404:
+                return None
+            raise
+        vectors = self._get_attr(info, "config", "params", "vectors")
+        collection_quant = self._get_attr(info, "config", "quantization_config")
+        if not isinstance(vectors, dict):
+            return "mismatch"
+        own = {}
+        for name in (VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME):
+            if name not in vectors:
+                return "mismatch"
+            own[name] = self._get_attr(vectors[name], "quantization_config")
+            if own[name] is None and collection_quant is not None:
+                return "unknown-collection-level"
+        modes = set()
+        for name in (VISION_DENSE_VECTOR_NAME, VISION_LATE_VECTOR_NAME):
+            mode = self._vision_quantization_mode(own[name])
+            if mode is None or bool(self._get_attr(vectors[name], "on_disk")) != (mode != "none"):
+                return "mismatch"
+            modes.add(mode)
+        return modes.pop() if len(modes) == 1 else "mismatch"
 
     def vision_collection_state(self, index_name: str) -> dict | None:
         """Strict read of a vision collection (RC-247, invariant 262): None when it does not exist, else
@@ -1233,6 +1290,37 @@ class QdrantConnection(DocStoreConnection):
         has_global = self._retry(self.collection_has_vision_global, index_name)
         count = self._retry(self.client.count, collection_name=index_name, exact=True).count
         return {"global_vector": bool(has_global), "points": int(count or 0)}
+
+    def count_points_exact(self, collection_name: str, kb_id: str | None = None) -> int:
+        """RC-267 (V5/N-E): ONE exact count, no retry (the caller bounds it by a wall-clock deadline under the dataset
+        row lock). ``kb_id`` filters by the payload field (the legacy tenant-wide collection). Only a 404 means "absent"
+        (0); every other error propagates and refuses the caller's change."""
+        from qdrant_client.http.exceptions import UnexpectedResponse
+
+        count_filter = None
+        if kb_id is not None:
+            count_filter = models.Filter(must=[models.FieldCondition(key="kb_id", match=models.MatchValue(value=str(kb_id)))])
+        try:
+            return int(self.client.count(collection_name=collection_name, count_filter=count_filter, exact=True).count or 0)
+        except UnexpectedResponse as error:
+            if error.status_code == 404:
+                return 0
+            raise
+
+    def drop_vision_collection(self, collection_name: str) -> bool:
+        """RC-267 (sol r1 F-A): drop one per-dataset vision collection strictly. A 404 on the delete means "already
+        gone"; any other error propagates; the result is confirmed by a strict existence read (an error raises, never
+        "absent"). ``True`` only when the collection is gone."""
+        from qdrant_client.http.exceptions import UnexpectedResponse
+
+        if not self._is_vision_index(collection_name):
+            raise ValueError(f"{collection_name} is not a vision collection")
+        try:
+            self.client.delete_collection(collection_name=collection_name)
+        except UnexpectedResponse as error:
+            if error.status_code != 404:
+                raise
+        return not bool(self.client.collection_exists(collection_name=collection_name))
 
     def collection_has_vision_global(self, collection_name: str) -> bool:
         """Whether a collection's schema holds the 3-stage global vector. Read on every call, never cached: a
@@ -1308,7 +1396,8 @@ class QdrantConnection(DocStoreConnection):
                 self._retry(self.client.delete_collection, collection_name=index_name)
             migrator.clear_state_after_collection_delete()
             return True
-        if not self.index_exist(index_name, dataset_id):
+        # Invariant 318 (C3-F5, F71): a failed probe raises; None means the collection is genuinely absent.
+        if not self.index_exist_strict(index_name, dataset_id):
             return
         try:
             self._retry(self.client.delete_collection, collection_name=index_name)
@@ -1317,9 +1406,18 @@ class QdrantConnection(DocStoreConnection):
             self.logger.exception("QdrantConnection.delete_idx error %s" % index_name)
             return False
 
+    def _collection_exists_strict(self, index_name: str) -> bool:
+        """Invariant 315 (RC-464): the existence check that raises. A missing collection is False; a failed check
+        (both retry attempts) raises, so a caller cannot read an unreachable store as "no rows"."""
+        return bool(self._retry(self.client.collection_exists, collection_name=index_name))
+
+    def index_exist_strict(self, index_name: str, dataset_id: str = None) -> bool:
+        """Invariant 318 (C3-F5): the raising probe for guarded deletes."""
+        return self._collection_exists_strict(index_name)
+
     def index_exist(self, index_name: str, dataset_id: str = None) -> bool:
         try:
-            return bool(self._retry(self.client.collection_exists, collection_name=index_name))
+            return self._collection_exists_strict(index_name)
         except Exception as error:
             self.logger.exception(error)
             return False
@@ -1523,7 +1621,9 @@ class QdrantConnection(DocStoreConnection):
         assert isinstance(index_names, list) and len(index_names) > 0
         assert "_id" not in condition
 
-        existing_indexes = [index_name for index_name in index_names if self.index_exist(index_name, "")]
+        # Invariant 315 (RC-464): a failed existence check raises here. Through the swallowing index_exist it read as
+        # "no collection", so an outage returned an empty result that scan-then-delete callers acted on.
+        existing_indexes = [index_name for index_name in index_names if self._collection_exists_strict(index_name)]
         lexical_expr = next(
             (
                 expr
@@ -1758,7 +1858,8 @@ class QdrantConnection(DocStoreConnection):
                 # cross-backend refresh contract, but keep inserts synchronous
                 # even when bulk callers request refresh=False.
                 self.client.upsert(collection_name=index_name, points=points, wait=True)
-                return res
+                # Invariant 303: stored, so no error, even after a failed earlier attempt.
+                return []
             except Exception as error:
                 res = [str(error)]
                 self.logger.warning("QdrantConnection.insert got exception: " + str(error))
@@ -1962,6 +2063,18 @@ class QdrantConnection(DocStoreConnection):
         if isinstance(res["hits"]["total"], dict):
             return res["hits"]["total"].get("value", 0)
         return res["hits"]["total"]
+
+    def merge_search_results(self, results: list[dict], limit: int) -> dict:
+        """One response from several ``search`` responses that one scorer ranked (RC-266): every hit by its
+        own score, cut to ``limit``, as ``search`` merges the collections of one call. The sort is stable,
+        so equal scores keep the order of ``results``."""
+        hits = sorted((hit for res in results for hit in res["hits"]["hits"]), key=lambda hit: hit.get("_score", 0.0), reverse=True)
+        return {
+            "hits": {
+                "total": {"value": sum(self.get_total(res) for res in results), "relation": "gte", "scope": "candidate_window"},
+                "hits": hits[:limit] if limit > 0 else [],
+            }
+        }
 
     def get_scores(self, res) -> dict[str, float]:
         return {h["_id"]: h["_score"] for h in res["hits"]["hits"]}

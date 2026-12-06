@@ -128,8 +128,8 @@ def _stub_folder_lookups(monkeypatch):
     monkeypatch.setattr(FileService, "get_kb_folder", classmethod(lambda cls, _uid: {"id": "kb-root"}))
     monkeypatch.setattr(
         FileService,
-        "new_a_file_from_kb",
-        classmethod(lambda cls, _tenant_id, _name, _parent_id: {"id": "kb-folder"}),
+        "dataset_folder",
+        classmethod(lambda cls, _kb_id, _parent_id: {"id": "kb-folder"}),
     )
 
 
@@ -199,14 +199,14 @@ def test_upload_document_inherits_vision_ingestion_parser_config(monkeypatch):
     monkeypatch.setattr(FileService, "get_kb_folder", classmethod(lambda cls, _uid: {"id": "kb-root"}))
     monkeypatch.setattr(
         FileService,
-        "new_a_file_from_kb",
-        classmethod(lambda cls, _tenant_id, _name, _parent_id: {"id": "kb-folder"}),
+        "dataset_folder",
+        classmethod(lambda cls, _kb_id, _parent_id: {"id": "kb-folder"}),
     )
     monkeypatch.setattr(file_service_module.DocumentService, "get_by_id", lambda _doc_id: (False, None))
     monkeypatch.setattr(file_service_module.DocumentService, "check_doc_health", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(file_service_module.DocumentService, "query", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(file_service_module.DocumentService, "insert", lambda doc: inserted_docs.append(doc))
-    monkeypatch.setattr(file_service_module.FileService, "add_file_from_kb", classmethod(lambda cls, *_args, **_kwargs: None))
+    # RC-172: the Document, its File and the mapping are written by one transaction helper.
+    monkeypatch.setattr(file_service_module.FileService, "insert_document_with_file", classmethod(lambda cls, doc, *_args, **_kwargs: inserted_docs.append(doc)))
     monkeypatch.setattr(file_service_module, "duplicate_name", lambda _query, name, kb_id: name)
     monkeypatch.setattr(file_service_module, "read_potential_broken_pdf", lambda blob: blob)
     monkeypatch.setattr(file_service_module, "thumbnail_img", lambda *_args, **_kwargs: None)
@@ -229,6 +229,47 @@ def test_upload_document_inherits_vision_ingestion_parser_config(monkeypatch):
     assert parser_config["vision_retrieval_id"] == "colqwen2.5-v0.2"
     assert parser_config is not kb_parser_config
     assert storage_puts
+
+
+def _upload_seams(monkeypatch, folder):
+    """RC-126 G-3: the seams of a new-file upload; returns ``(resolved, inserted, storage)``."""
+    resolved, inserted, storage = [], [], _DummyStorage()
+    monkeypatch.setattr(FileService, "get_root_folder", classmethod(lambda cls, _uid: {"id": "root"}))
+    monkeypatch.setattr(FileService, "init_knowledgebase_docs", classmethod(lambda cls, _pf_id, _uid: None))
+    monkeypatch.setattr(FileService, "get_kb_folder", classmethod(lambda cls, _uid: {"id": "kb-root"}))
+    monkeypatch.setattr(FileService, "dataset_folder", classmethod(lambda cls, kb_id, container_id: resolved.append((kb_id, container_id)) or folder))
+
+    def by_name(cls, *args, **_kwargs):
+        raise AssertionError(f"the dataset folder was resolved by name: {args}")
+
+    monkeypatch.setattr(FileService, "new_a_file_from_kb", classmethod(by_name))
+    monkeypatch.setattr(file_service_module.DocumentService, "get_by_id", lambda _doc_id: (False, None))
+    monkeypatch.setattr(file_service_module.DocumentService, "check_doc_health", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(file_service_module.DocumentService, "query", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(FileService, "insert_document_with_file", classmethod(lambda cls, doc, folder_id, tenant_id: inserted.append((doc["name"], folder_id, tenant_id))))
+    monkeypatch.setattr(file_service_module, "duplicate_name", lambda _query, name, kb_id: name)
+    monkeypatch.setattr(file_service_module, "read_potential_broken_pdf", lambda blob: blob)
+    monkeypatch.setattr(file_service_module, "thumbnail_img", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(file_service_module.settings, "STORAGE_IMPL", storage)
+    return resolved, inserted, storage
+
+
+def test_upload_document_resolves_the_dataset_folder_by_dataset_id_under_its_lock(monkeypatch):
+    # RC-126 G-3: the caller's copy still carries the name from before a rename; the folder comes from the id.
+    kb = _target_kb()
+    resolved, inserted, _storage = _upload_seams(monkeypatch, {"id": "kb-folder"})
+    err, files = _unwrapped_upload_document()(FileService, kb, [_NewUploadFile(filename="a.pdf")], "user-1")
+    assert err == [] and len(files) == 1
+    assert resolved == [("kb-target", "kb-root")]
+    assert inserted == [("a.pdf", "kb-folder", "tenant-1")]
+
+
+def test_upload_document_into_a_deleted_dataset_reports_each_file_and_stores_nothing(monkeypatch):
+    kb = _target_kb()
+    _resolved, inserted, storage = _upload_seams(monkeypatch, None)
+    err, files = _unwrapped_upload_document()(FileService, kb, [_NewUploadFile(filename="a.pdf"), _NewUploadFile(filename="b.pdf")], "user-1")
+    assert err == ["a.pdf: Database error (Knowledgebase)!", "b.pdf: Database error (Knowledgebase)!"]
+    assert files == [] and inserted == [] and storage.written == {}
 
 
 @pytest.mark.p2
@@ -291,10 +332,22 @@ def test_upload_document_reclaims_document_stranded_by_deleted_kb(monkeypatch):
         "filter_delete",
         classmethod(lambda cls, _filters: files_deleted.append("file-1") or 1),
     )
+    # RC-147 (release_document_file): the stranded document's own knowledgebase File, mapped by nothing else, and no
+    # other document naming its key -> File row and object go, as before.
+    monkeypatch.setattr(
+        FileService,
+        "get_by_id",
+        classmethod(lambda cls, file_id: (True, SimpleNamespace(id=file_id, source_type="knowledgebase"))),
+    )
+    monkeypatch.setattr(file_service_module.File2DocumentService, "get_by_file_id", classmethod(lambda cls, _file_id: []))
+    monkeypatch.setattr(
+        file_service_module.DocumentService,
+        "key_named_by_other_document",
+        classmethod(lambda cls, _kb_id, _key, _exclude=(): False),
+    )
     monkeypatch.setattr(file_service_module.DocumentService, "check_doc_health", classmethod(lambda cls, _tid, _name: None))
     monkeypatch.setattr(file_service_module.DocumentService, "query", classmethod(lambda cls, **_kwargs: []))
-    monkeypatch.setattr(file_service_module.DocumentService, "insert", classmethod(lambda cls, doc: inserted.append(doc)))
-    monkeypatch.setattr(FileService, "add_file_from_kb", classmethod(lambda cls, _doc, _folder_id, _tenant_id: None))
+    monkeypatch.setattr(FileService, "insert_document_with_file", classmethod(lambda cls, doc, _folder_id, _tenant_id: inserted.append(doc)))
     monkeypatch.setattr(file_service_module, "thumbnail_img", lambda _name, _blob: None)
     monkeypatch.setattr(file_service_module.settings, "STORAGE_IMPL", storage)
 

@@ -543,11 +543,14 @@ class VendorTests(unittest.TestCase):
     # RC-141: the skill generator's RAPTOR constructor keywords; the graphrag smoke scripts and a wiki test import
     # names their importees no longer define; the two missing_local_imports gaps (counted per import site). The call
     # key carries the violation and the names involved, never the importee's parameter list (review r1 F1).
-    # Any change is a reviewed edit here.
+    # Any change is a reviewed edit here. U0 (fork de13f98db): the RAPTOR keyword is resolved; the two accepted
+    # keys are checker false positives, ENUMERATION.md §3 R2 / sol r2 F6 (a hasattr-guarded attribute; a positional
+    # call under pytest.raises(TypeError)).
     CLOSURE_RESIDUE = {
-        ("call", "rag/svr/task_executor_refactor/dataset_skill_generator.py", "rag/advanced_rag/knowlege_compile/raptor.py",
-         "RecursiveAbstractiveProcessing4TreeOrganizedRetrieval",
-         "keyword clustering_threshold is not a parameter"): 1,
+        ("attribute", "test/unit_test/api/db/services/test_rc267_u8_settle_gate.py", "api/db/services/document_service.py",
+         "TaskService", ""): 1,
+        ("call", "test/unit_test/rag/utils/test_rc267_vision_collection_names.py", "rag/utils/vision_rag.py",
+         "vision_index_name", "too many positional arguments (3 given)"): 1,
         ("module", "deepdoc/vision/layout_recognizer.py", "deepdoc.vision.dla_cli", "", ""): 1,
         ("module", "rag/llm/chat_model.py", "rag.svr.jina_server", "", ""): 2,  # two import sites (review r1 F6)
         ("name", "rag/app/naive.py", "api/db/joint_services/tenant_model_service.py", "ensure_mistral_ocr_from_env", ""): 1,

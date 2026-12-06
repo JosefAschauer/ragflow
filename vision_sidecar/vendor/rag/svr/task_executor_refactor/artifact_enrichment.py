@@ -45,6 +45,7 @@ from rag.utils.vision_rag import (
     VISION_SCOPE_GROUP,
     VISION_SOURCE_CHUNK_IDS_FIELD,
     is_toolkit_available,
+    task_vision_generation,
     vision_index_name,
     vision_pool_max_rows,
     vision_pool_strategy,
@@ -157,7 +158,9 @@ async def load_ordered_chunks_for_enrichment(tenant_id, kb_id, doc_id, parser_co
     if enrichment_ungrouped_by_config(parser_config):
         return []
     index_nm = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index_nm, kb_id):
+    # Invariant 318: a failed probe raises. Read as "no index", it would ungroup the doc and the GC would then
+    # delete every GROUP point it has.
+    if not settings.docStoreConn.index_exist_strict(index_nm, kb_id):
         return []
 
     order_by = OrderByExpr()
@@ -1543,7 +1546,13 @@ async def restitch_group_displays(*, tenant_id: str, kb_id: str, doc_id: str, co
     fields = ["id", "artifact_group_id", "kb_id", "doc_id", "display_img_id", VISION_SOURCE_CHUNK_IDS_FIELD]
     text_index = search.index_name(tenant_id)
     stats = {"current": 0, "restitched": 0, "ocr_only": 0, "kept_old": 0}
-    for index_nm in (text_index, vision_index_name(tenant_id, kb_id)):
+    # RC-267 (invariant 291): the dataset's current generation, read strictly (payload-only writes below).
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    generation = await thread_pool_exec(KnowledgebaseService.get_vision_generation, kb_id)
+    if generation is None:
+        raise RuntimeError(f"artifact_enrichment: dataset {kb_id} not found")
+    for index_nm in (text_index, vision_index_name(tenant_id, kb_id, generation=generation)):
         if not settings.docStoreConn.index_exist(index_nm, kb_id):
             continue
         points, offset, page = {}, 0, 1000
@@ -1742,7 +1751,7 @@ def pool_group_vectors(member_lates: list, vision_model, parser_config: dict) ->
     return vectors
 
 
-async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_model, cancel_check=None) -> tuple[int, list]:
+async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_model, cancel_check=None, generation_check=None) -> tuple[int, list]:
     """Mint VISION-authoritative tier1 GROUP points (RFC §5, F1 late pool) for a
     vision-ON doc. Returns ``(vision_written, ordinary_fallback_groups)``: a group
     whose members yield no region id, or where ANY derived region id has no stored
@@ -1754,6 +1763,10 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
     = ``pool_multivector_toolkit(group_late, ...)`` over group_late, with the KB's
     own strategy/model. Vision point → the vision index; the text twin (same
     artifact_group_id) is DELETED so RRF cannot double-count the parent.
+
+    RC-267 (N18, invariant 291): the vision index is the task's stamped generation; ``generation_check`` (raises
+    when the dataset moved on) runs after each GROUP insert and before its text-index changes (twin delete, member
+    stamps), so no text change pairs with a GROUP point that a newer generation does not hold.
     """
     import numpy as np
 
@@ -1764,7 +1777,7 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
     tenant_id = task["tenant_id"]
     language = task.get("language") or "English"
     pc = _effective_vision_parser_config(task)
-    vindex = vision_index_name(tenant_id, kb_id)
+    vindex = vision_index_name(tenant_id, kb_id, generation=task_vision_generation(task))
     text_index = search.index_name(tenant_id)
     eng = is_english([task.get("name") or ""])
 
@@ -1836,6 +1849,8 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
         errs = await thread_pool_exec(settings.docStoreConn.insert, [point], vindex, kb_id)
         if errs:
             raise RuntimeError(f"artifact_enrichment: failed to insert vision GROUP {gid}: {errs}")
+        if generation_check:
+            generation_check()
         # Dual-index dedup: drop any text twin of this artifact_group_id so RRF
         # (keyed doc_id::group::gid) cannot merge two branches for one parent.
         await thread_pool_exec(settings.docStoreConn.delete, {"id": gid}, text_index, kb_id)
@@ -1852,7 +1867,17 @@ async def build_and_index_vision_groups(*, task, groups, chunk_by_id, vision_mod
     return vision_written, fallback
 
 
-async def gc_stale_group_points(*, tenant_id, kb_id, doc_id, keep_gids) -> set:
+def probe_group_gc_indexes(*, tenant_id, kb_id, vision_generation) -> dict[str, bool]:
+    """Invariant 318 (C3-F5 R2-4): one strict existence probe per index the Remint GC touches, the text index and
+    the stamped vision collection, all taken BEFORE the first GROUP delete. A failed probe raises here, while
+    nothing is deleted yet. A probe failing between ``gc_stale_group_points``'s deletes and
+    ``gc_stale_member_stamps`` would lose the removed gid set, and their member stamps would never be cleared.
+    Returns ``{index_name: exists}``, passed as ``present=`` to both GC functions."""
+    names = (search.index_name(tenant_id), vision_index_name(tenant_id, kb_id, generation=vision_generation))
+    return {index_nm: bool(settings.docStoreConn.index_exist_strict(index_nm, kb_id)) for index_nm in names}
+
+
+async def gc_stale_group_points(*, tenant_id, kb_id, doc_id, keep_gids, vision_generation, present=None) -> set:
     """RFC §5 Remint GC (required). ``artifact_group_id`` is a hash of ordered members, so
     a re-parse with changed membership (A+B → A+B+C) mints a NEW GROUP point and leaves the
     OLD one stored — a stale parent that still ranks and double-chips. Delete every tier1
@@ -1876,13 +1901,21 @@ async def gc_stale_group_points(*, tenant_id, kb_id, doc_id, keep_gids) -> set:
     with a stale keep set. Returns the SET of artifact_group_ids actually removed — the
     authoritative "confirmed removed" contract the ex-member stamp cleanup (§5e-2) consumes (a
     member stamp is cleared only for a gid PROVEN deleted here, never merely "not in keep").
+
+    RC-267 (N19): ``vision_generation`` is the enrichment task's stamp, the collection its writer used; the caller
+    checks it against the dataset before calling.
+
+    Invariant 318: ``present`` is ``probe_group_gc_indexes``'s map. Without it, both indexes are probed strictly
+    here, before the first delete, so a failed vision probe cannot follow a text delete.
     """
     keep = {str(g) for g in (keep_gids or []) if g}
     fields = ["id", "artifact_group_id", "kb_id", "doc_id"]
     page = 1000
     removed: set[str] = set()
-    for index_nm in (search.index_name(tenant_id), vision_index_name(tenant_id, kb_id)):
-        if not settings.docStoreConn.index_exist(index_nm, kb_id):
+    if present is None:
+        present = probe_group_gc_indexes(tenant_id=tenant_id, kb_id=kb_id, vision_generation=vision_generation)
+    for index_nm in (search.index_name(tenant_id), vision_index_name(tenant_id, kb_id, generation=vision_generation)):
+        if not present[index_nm]:
             continue
         stale_pts: list[str] = []
         stale_gids: list[str] = []
@@ -1912,7 +1945,7 @@ async def gc_stale_group_points(*, tenant_id, kb_id, doc_id, keep_gids) -> set:
     return removed
 
 
-async def gc_stale_member_stamps(*, tenant_id, kb_id, doc_id, removed_gids) -> int:
+async def gc_stale_member_stamps(*, tenant_id, kb_id, doc_id, removed_gids, present=None) -> int:
     """RFC §5 Remint GC, "rewrite child artifact_group_id" (§5e-2). After the GROUP points of a
     reminted doc are deleted (``gc_stale_group_points`` → ``removed_gids``), a chunk that WAS a
     member of one of those GROUPs still carries its stale ``artifact_group_id``/
@@ -1931,12 +1964,16 @@ async def gc_stale_member_stamps(*, tenant_id, kb_id, doc_id, removed_gids) -> i
     skipped — nothing to clean there, and §6-3a fetch-miss remains the ranking backstop. MUST run
     under the caller's single-flight lock + parse-generation guard (the only writer of
     ``artifact_group_id`` is the enrichment path, so no concurrent reparent within the run).
-    Returns the count of stamps cleared."""
+    Returns the count of stamps cleared.
+
+    Invariant 318: ``present`` is the probe map taken before ``gc_stale_group_points``'s deletes, so no probe runs
+    here after them. Without it (a direct call), the text index is probed strictly."""
     removed = [str(g) for g in (removed_gids or []) if g]
     if not removed:
         return 0
     text_index = search.index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(text_index, kb_id):
+    exists = present[text_index] if present is not None else settings.docStoreConn.index_exist_strict(text_index, kb_id)
+    if not exists:
         return 0
     fields = ["id", "artifact_group_id", "kb_id", "doc_id"]
     page = 1000

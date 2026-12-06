@@ -427,7 +427,7 @@ from api.db.services.task_service import (
     credit_doc_chunking_task,
     is_doc_chunking_aborted,
 )
-from common.misc_utils import thread_pool_exec
+from common.misc_utils import gather_settled, thread_pool_exec
 from common.token_utils import num_tokens_from_string
 
 # ----- tunables ------------------------------------------------------
@@ -1283,9 +1283,13 @@ async def run_document_post_chunking_if_last(
     if original_progress_cb is not None:
         ctx._progress_cb = cap_done_progress(original_progress_cb)
     try:
-        await asyncio.gather(
+        # RC-259: the frames above reset the progress clamp and the chunking counter and let
+        # the task go terminal (eligible for the purge); both writers have ended by then. A
+        # failing sibling does not cancel the other (as before); a task cancel cancels both.
+        await gather_settled(
             run_document_structure_compile(handler, embedding_model),
             _maybe_run_raptor(),
+            cancel_on_error=False,
         )
     finally:
         if original_progress_cb is not None:

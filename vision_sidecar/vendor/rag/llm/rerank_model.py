@@ -28,6 +28,7 @@ import numpy as np
 import requests
 from yarl import URL
 
+from common.liveness import report_liveness
 from common.log_utils import log_exception
 from common.token_utils import num_tokens_from_string, truncate, total_token_count_from_response, usage_from_response
 from rag.llm.mws_utils import mws_api_url, require_mws_token
@@ -1156,6 +1157,8 @@ class HuggingfaceRerank(Base):
                     scores[o["index"] + i] = o["score"]
             except Exception as e:
                 exc = e
+            finally:
+                report_liveness()  # RC-257: each batch request is one unit of silent work inside retrieval
 
         if exc:
             raise exc

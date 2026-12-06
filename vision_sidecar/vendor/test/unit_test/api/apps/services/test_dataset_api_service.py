@@ -91,8 +91,22 @@ def _load_dataset_api_service_module(monkeypatch):
         get_or_none=lambda **_kwargs: None,
         update_by_id=lambda *_args, **_kwargs: True,
         get_by_id=lambda *_args, **_kwargs: (False, None),
+        bumps=[],
     )
+    fake_knowledgebase_service.KnowledgebaseService.update_dataset_locked = _locked_save(fake_knowledgebase_service.KnowledgebaseService)
     fake_knowledgebase_service.validate_dataset_embedding_models = lambda *_args, **_kwargs: (True, None)
+
+    # RC-357: after a committed save the route imports the converge module lazily (inside the writer's thread).
+    # api.db.services is a stubbed package here, so the module is a stub: no converge step runs in this harness.
+    fake_converge = types.ModuleType("api.db.services.vision_quantization_converge")
+    def _converged(_dataset_id):
+        from concurrent.futures import Future
+
+        future = Future()
+        future.set_result(SimpleNamespace(state="CONVERGED", mode=None, read=None, reason="stub"))
+        return future
+
+    fake_converge.submit_vision_converge = _converged
 
     fake_connector_service = types.ModuleType("api.db.services.connector_service")
     fake_connector_service.Connector2KbService = SimpleNamespace(link_connectors=lambda *_args, **_kwargs: [])
@@ -138,7 +152,10 @@ def _load_dataset_api_service_module(monkeypatch):
     fake_misc_utils.thread_pool_exec_long_time = _thread_pool_exec
 
     fake_vision_rag = types.ModuleType("rag.utils.vision_rag")
-    fake_vision_rag.vision_index_name = lambda tenant_id, kb_id=None: f"ragflow_{tenant_id}_{kb_id}_vision" if kb_id else f"ragflow_{tenant_id}_vision"
+    # RC-267: the per-dataset name carries the generation (keyword), as the real producer's golden rows.
+    fake_vision_rag.vision_index_name = lambda tenant_id, kb_id=None, *, generation=None: (
+        (f"ragflow_{tenant_id}_{kb_id}_g{generation}_vision" if generation else f"ragflow_{tenant_id}_{kb_id}_vision")
+        if kb_id else f"ragflow_{tenant_id}_vision")
     # F16: update_dataset's vision-quantization hook resolves these from vision_rag.
     fake_vision_rag.vision_quantization = lambda parser_config=None: "none"
     fake_vision_rag.vision_token_pool = lambda parser_config=None: "none"
@@ -201,6 +218,7 @@ def _load_dataset_api_service_module(monkeypatch):
         ("api.db.services.file2document_service", fake_file2document_service),
         ("api.db.services.file_service", fake_file_service),
         ("api.db.services.knowledgebase_service", fake_knowledgebase_service),
+        ("api.db.services.vision_quantization_converge", fake_converge),
         ("api.db.services.connector_service", fake_connector_service),
         ("api.db.services.task_service", fake_task_service),
         ("api.db.services.user_service", fake_user_service),
@@ -231,7 +249,31 @@ def _load_dataset_api_service_module(monkeypatch):
     sys.modules[module_name] = module
     assert spec.loader is not None
     spec.loader.exec_module(module)
+    # RC-267: no Document model behind the stub; a test of the bump refusal under a running parse patches this.
+    module._dataset_parse_active = lambda _dataset_id: False
     return module
+
+
+def _locked_save(kb_service):
+    """RC-267: the fake ``KnowledgebaseService.update_dataset_locked``, with production's contract: ``prepare`` runs on
+    the "locked" row (``get_or_none``'s dataset, generation from its ``vision_generation`` or 0), a refusal writes
+    nothing, the write goes through ``update_by_id`` (looked up at call time, as tests patch it) and a bump is recorded
+    in ``kb_service.bumps``."""
+
+    def update_dataset_locked(kb_id, data, prepare):
+        kb = kb_service.get_or_none(id=kb_id)
+        if kb is None:
+            return 0, None, None
+        row = SimpleNamespace(id=kb_id, name=getattr(kb, "name", ""), tenant_id=getattr(kb, "tenant_id", ""),
+                              parser_config=getattr(kb, "parser_config", None), vision_generation=getattr(kb, "vision_generation", 0))
+        data, refusal, bump_from = prepare(row, dict(data))
+        if refusal:
+            return 0, refusal, row
+        if bump_from is not None:
+            kb_service.bumps.append((kb_id, bump_from))
+        return kb_service.update_by_id(kb_id, data), None, row
+
+    return update_dataset_locked
 
 
 def test_vision_selection_resolves_uuid_with_tenant_and_model_type(monkeypatch):
@@ -299,7 +341,7 @@ async def test_create_dataset_persists_parser_extension_runtime_fields(monkeypat
         captured.update(kwargs)
         return True, {
             "id": "kb-1",
-            "name": kwargs["name"],
+            "name": kwargs["name"] + "(1)",  # the candidate of the unlocked suffix rule
             "embd_id": "embedding@test",
             "parser_config": kwargs["parser_config"],
         }
@@ -312,8 +354,9 @@ async def test_create_dataset_persists_parser_extension_runtime_fields(monkeypat
     )
     monkeypatch.setattr(
         dataset_api_service.KnowledgebaseService,
-        "save",
-        lambda **_kwargs: True,
+        "save_with_unique_name",
+        # RC-172 G-1: the row is saved under the tenant lock, with the requested name for the suffix rule.
+        lambda payload, name=None: captured.update(saved=(payload["id"], name)) or (True, name),
         raising=False,
     )
     monkeypatch.setattr(
@@ -345,6 +388,7 @@ async def test_create_dataset_persists_parser_extension_runtime_fields(monkeypat
     )
 
     assert ok is True
+    assert captured["saved"] == ("kb-1", "context-window-create")
     assert captured["parser_config"]["image_context_size"] == 384
     assert captured["parser_config"]["table_context_size"] == 384
     assert "ext" not in captured["parser_config"]
@@ -1070,14 +1114,20 @@ def test_live_graph_wipe_continues_when_post_fence_cancel_marker_fails(monkeypat
 
 @pytest.mark.p2
 @pytest.mark.asyncio
-async def test_update_dataset_clears_sparse_vectors_in_per_kb_and_legacy_collections(monkeypatch):
+async def test_update_dataset_sparse_change_on_an_empty_dataset_is_a_bump_and_wipes_nothing(monkeypatch):
+    """RC-267 (N-F, V14): the route's sparse wipe is gone; on a dataset with 0 points a sparse change is a
+    generation bump (the next writer creates the new generation with the new vocabulary)."""
     dataset_api_service = _load_dataset_api_service_module(monkeypatch)
     calls = []
 
     class _DocStoreConn:
         def delete_sparse_vectors_by_kb(self, index_name, kb_id):
-            calls.append((index_name, kb_id))
+            calls.append(("wipe", index_name, kb_id))
             return 1
+
+        def count_points_exact(self, collection, kb_id=None):
+            calls.append(("count", collection, kb_id))
+            return 0
 
     kb = SimpleNamespace(
         id="kb-1",
@@ -1132,10 +1182,8 @@ async def test_update_dataset_clears_sparse_vectors_in_per_kb_and_legacy_collect
 
     assert ok is True
     assert result["id"] == "kb-1"
-    assert calls == [
-        ("ragflow_tenant-1_kb-1_vision", "kb-1"),
-        ("ragflow_tenant-1_vision", "kb-1"),
-    ]
+    assert sorted(calls) == [("count", "ragflow_tenant-1_kb-1_vision", None), ("count", "ragflow_tenant-1_vision", "kb-1")]
+    assert dataset_api_service.KnowledgebaseService.bumps == [("kb-1", 0)]
 
 
 def test_wiping_the_text_graph_leaves_the_visual_graph_alone(monkeypatch):
@@ -1499,3 +1547,44 @@ def test_every_dropped_parser_config_field_is_classified(monkeypatch):
         "unclassified": sorted(dropped - carried - reset_by_design),
         "stale": sorted((carried | reset_by_design) - dropped),
     }
+
+
+def _load_api_test_configs(monkeypatch):
+    # configs.py calls pytest.exit at import without these, which would end this whole session.
+    for name in ("ZHIPU_AI_API_KEY", "SILICONFLOW_API_KEY"):
+        monkeypatch.setenv(name, "unit-test")
+    path = Path(__file__).resolve().parents[5] / "test/testcases/configs.py"
+    spec = importlib.util.spec_from_file_location("_rc248_api_test_configs", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# RC-248: the API-tier switch tests (test_http_api and restful_api test_update/test_datasets) expect
+# `with_fork_method_defaults` from test/testcases/configs.py. Tie it to the real helper and the real
+# switch branch, with the two environment-driven keys set to values no default carries.
+@pytest.mark.asyncio
+async def test_api_tier_switch_expectation_matches_the_server(monkeypatch):
+    monkeypatch.setenv("VISION_SPARSE_MODE", "rc248-mode")
+    monkeypatch.setenv("VISION_SPARSE_MODEL", "rc248-model")
+    from api.utils.api_utils import get_parser_config as real_defaults
+
+    configs = _load_api_test_configs(monkeypatch)
+    # The dataset was created under another environment, so a carried value differs from a re-defaulted one.
+    fresh = {
+        **real_defaults("naive", None),
+        "llm_id": "chat@x",
+        "vision_sparse_mode": "stored-mode",
+        "vision_sparse_model_id": "stored-model",
+    }
+    stored = await _rc239_switch(monkeypatch, fresh, {"parser_id": "qa"}, real_defaults)
+    upstream_qa = {
+        "raptor": {"use_raptor": False},
+        "graphrag": {"use_graphrag": False},
+        "image_context_size": 0,
+        "table_context_size": 0,
+    }
+
+    assert real_defaults("qa", None)["vision_sparse_mode"] == "rc248-mode"
+    assert stored["vision_sparse_mode"] == "stored-mode"
+    assert stored == configs.with_fork_method_defaults(upstream_qa, fresh)

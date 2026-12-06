@@ -41,7 +41,14 @@ def _artifact_gc_lock_key(tenant_id: str, kb_id: str) -> str:
 
 
 def _vision_collection_names(tenant_id: str, kb_id: str) -> list[str]:
-    return list(dict.fromkeys([vision_index_name(tenant_id, kb_id), vision_index_name(tenant_id)]))
+    # RC-267 (invariant 291): the dataset's current generation (strict read; an error stops the report) plus
+    # legacy. Images referenced only by an older generation become collectable: nothing reads that generation.
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    generation = KnowledgebaseService.get_vision_generation(kb_id)
+    if generation is None:
+        return [vision_index_name(tenant_id)]
+    return list(dict.fromkeys([vision_index_name(tenant_id, kb_id, generation=generation), vision_index_name(tenant_id)]))
 
 
 def _normalize_image_id(image_id: str | None) -> tuple[str, str] | None:
@@ -65,12 +72,16 @@ def _page_img_ids(index_name: str, kb_id: str, query: dict, *, tenant_id: str) -
     """Scan a doc-store index for canonical and display image references.
 
     Returns an empty list when the index is empty. Pages through results in
-    `ARTIFACT_GC_PAGE_SIZE` chunks, capped at `ARTIFACT_GC_MAX_PAGES` pages
-    with a WARNING when the cap is hit. doc_id is included so callers can
+    `ARTIFACT_GC_PAGE_SIZE` chunks. doc_id is included so callers can
     map dangling references back to the documents that need re-ingestion.
+
+    Invariant 318 (C3-F5 U6, F30): the list must be complete, because `--apply` deletes every stored object it does
+    not name. The scan ends on a page with no hits, not on a page whose hits carry none of the fields (graph rows have
+    no doc_id or image, and `get_fields` drops them). Reaching `ARTIFACT_GC_MAX_PAGES` full pages raises instead of
+    returning a partial list.
     """
     pairs: list[tuple[str, str]] = []
-    for page in range(ARTIFACT_GC_MAX_PAGES):
+    for page in range(ARTIFACT_GC_MAX_PAGES + 1):
         chunks = settings.docStoreConn.search(
             ["doc_id", "img_id", "display_img_id"],
             [],
@@ -82,22 +93,21 @@ def _page_img_ids(index_name: str, kb_id: str, query: dict, *, tenant_id: str) -
             index_name,
             [kb_id],
         )
-        fields = settings.docStoreConn.get_fields(chunks, ["doc_id", "img_id", "display_img_id"])
-        if not fields:
+        if not settings.docStoreConn.get_doc_ids(chunks):
             return pairs
+        if page == ARTIFACT_GC_MAX_PAGES:
+            raise RuntimeError(
+                f"Artifact GC img_id scan of index={index_name} kb={kb_id} has more than "
+                f"{ARTIFACT_GC_MAX_PAGES} pages of {ARTIFACT_GC_PAGE_SIZE} rows; the reference list would be partial, "
+                "so nothing is reported or deleted"
+            )
+        fields = settings.docStoreConn.get_fields(chunks, ["doc_id", "img_id", "display_img_id"])
         for value in fields.values():
             doc_id = value.get("doc_id", "") or ""
             for field in ("img_id", "display_img_id"):
                 if value.get(field):
                     pairs.append((doc_id, value[field]))
-    logging.warning(
-        "Artifact GC img_id scan hit page limit (%s) for index=%s kb=%s query=%s",
-        ARTIFACT_GC_MAX_PAGES,
-        index_name,
-        kb_id,
-        query,
-    )
-    return pairs
+    raise AssertionError("unreachable: the loop returns or raises")
 
 
 def collect_text_chunk_image_ids(tenant_id: str, kb_id: str) -> list[tuple[str, str]]:
@@ -115,24 +125,18 @@ def collect_vision_image_ids(tenant_id: str, kb_id: str) -> list[tuple[str, str]
 
     pairs: list[tuple[str, str]] = []
     for collection_name in _vision_collection_names(tenant_id, kb_id):
-        if not settings.docStoreConn.index_exist(collection_name, kb_id):
+        # Invariant 318 (C3-F5 U6, F30): a failed probe or scan raises. A skipped collection would leave its images
+        # out of the reference list, and `--apply` would delete them as orphans.
+        if not settings.docStoreConn.index_exist_strict(collection_name, kb_id):
             continue
-        try:
-            pairs.extend(
-                _page_img_ids(
-                    collection_name,
-                    kb_id,
-                    {"kb_id": kb_id},
-                    tenant_id=tenant_id,
-                )
-            )
-        except Exception as exc:
-            logging.warning(
-                "Artifact GC failed to scan vision collection %s for kb %s: %s",
+        pairs.extend(
+            _page_img_ids(
                 collection_name,
                 kb_id,
-                exc,
+                {"kb_id": kb_id},
+                tenant_id=tenant_id,
             )
+        )
     return pairs
 
 

@@ -41,14 +41,21 @@ if str(ROOT_DIR) not in sys.path:
 
 from PIL import Image  # noqa: E402
 
-from rag.utils.vision_frame import FRAME_PARSERS, VISION_FRAME_FIELD, page_frame_support  # noqa: E402
+from rag.utils.page_orientation import sideways_line_structure  # noqa: E402
+from rag.utils.vision_frame import DEEPDOC_RASTER_DPI, FRAME_PARSERS, VISION_FRAME_FIELD, page_frame_support  # noqa: E402
+
+# Invariant 316 (RC-417): until it, a page was called sideways on ink variance alone, and DeepDoc turned it before
+# OCR, so its stored positions are in the turned raster. The current test may call the same page upright and admit
+# it; a frame for the unturned render would then not fit those positions. Only a reparse rebuilds them.
+TURNED_AT_PARSE = "variance_sideways_at_parse (RC-417: reparse)"
+VARIANCE_PROBE_FAILED = "variance_probe_failed"
 
 _SCROLL_FIELDS = ["id", "kb_id", "doc_id", "img_id", "page_num_int", "source_pdf_sha256", VISION_FRAME_FIELD]
 _DEFAULT_RENDER_WINDOW = 12  # the ingest's default ``task_page_size``: pages per render child, memory only
 # Something broke, as opposed to a page the writer itself would not frame: listed per point and the run exits 1.
 FAILURES = frozenset({
     "render_failed", "page_not_rendered", "frame_not_composed", "malformed_img_id", "unreadable_object",
-    "missing_object", "document_gone", "dataset_gone", "source_gone",
+    "missing_object", "document_gone", "dataset_gone", "source_gone", "variance_probe_failed",
 })
 
 
@@ -187,13 +194,50 @@ def frames_for_document(binary: bytes, task: dict, payloads: list[dict], stored_
                 results |= {p["id"]: (None, f"render_failed ({exc})") for p in by_page[page]}
             continue
         images = {page_no: image for page_no, image, _doc_type, _text in units}
+        turned = turned_at_parse(binary, [p for p in group if images.get(p) is not None
+                                          and not page_frame_support(geometry.get(p), parser)])
         for page in group:
             image = images.get(page)
+            if page in turned:
+                results |= {p["id"]: (None, turned[page]) for p in by_page[page]}
+                continue
             for payload in by_page[page]:
                 results[payload["id"]] = _frame_for_point(payload, image, geometry.get(page), parser, parser_config,
                                                           scale, stored_object, te=te,
                                                           snapshot_config=task.get("parser_config") or {})
     return results
+
+
+def turned_at_parse(binary: bytes, pages: list[int]) -> dict[int, str]:
+    """``{page: refusal reason}`` for the 1-based ``pages`` the pre-316 test may have turned at parse time.
+
+    The pre-316 test called a raster sideways when its column-ink variance exceeded its row-ink variance. It is replayed
+    on the frame probe's raster (``pdf_render_isolated._page_geometry``: DeepDoc's dpi, antialiased). A page whose
+    measurement fails is refused too: without it the parse-time orientation is unknown.
+    """
+    if not pages:
+        return {}
+    import pdfplumber
+
+    log = logging.getLogger("vision_frame_backfill")
+    refused = {}
+    try:
+        with pdfplumber.open(io.BytesIO(binary)) as pdf:
+            for page in pages:
+                try:
+                    raster = pdf.pages[page - 1].to_image(resolution=DEEPDOC_RASTER_DPI, antialias=True).annotated
+                    _sideways, row_var, col_var = sideways_line_structure(raster)
+                except Exception:
+                    log.exception("turned_at_parse: page %d", page)
+                    refused[page] = VARIANCE_PROBE_FAILED
+                    continue
+                if row_var < col_var:
+                    refused[page] = TURNED_AT_PARSE
+    except Exception:
+        # Opening or closing the PDF failed: no page's measurement is trusted.
+        log.exception("turned_at_parse: the PDF")
+        return dict.fromkeys(pages, VARIANCE_PROBE_FAILED)
+    return refused
 
 
 def _frame_for_point(payload, image, geometry, parser, parser_config, scale, stored_object, *, te, snapshot_config=None):
@@ -473,7 +517,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if rollback(conn, args.rollback)["refused"] else 0
     from rag.svr import task_executor
 
-    collections = args.collection or sorted(c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision"))
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    # RC-267: only the legacy collections and each dataset's current generation (older ones are the sweep's).
+    listed = args.collection or [c.name for c in conn.client.get_collections().collections if c.name.endswith("_vision")]
+    collections = sorted(KnowledgebaseService.current_vision_collections(listed))
+    if args.collection and set(collections) != set(args.collection):  # sol r1 F-I: an explicit old generation refuses
+        raise SystemExit(f"--collection names no dataset's current vision collection: {sorted(set(args.collection) - set(collections))}")
     log = None
     if args.apply:
         log_path = args.log or str(ROOT_DIR / "logs" / f"backfill_vision_frames_{time.strftime('%Y%m%dT%H%M%S')}.jsonl")

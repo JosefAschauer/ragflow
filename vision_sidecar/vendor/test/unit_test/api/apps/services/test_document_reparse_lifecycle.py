@@ -38,11 +38,14 @@ def test_reparse_refuses_terminal_document_while_cleanup_task_rows_remain(monkey
         "query",
         lambda **_kwargs: [SimpleNamespace(id="old-page-task")],
     )
-    monkeypatch.setattr(
-        document_api_service.DocumentService,
-        "update_by_id",
-        lambda *args, **kwargs: updates.append((args, kwargs)),
-    )
+    # C3 (invariant 317): the reset's first write is update_by_id_in_transaction plus the row delete, after the
+    # lease flag; none of them may run for a refused reset.
+    for name in ("update_by_id", "update_by_id_in_transaction", "delete_task_rows_in_transaction", "flag_lease_holder_for_reparse"):
+        monkeypatch.setattr(
+            document_api_service.DocumentService,
+            name,
+            lambda *args, _name=name, **kwargs: updates.append((_name, args, kwargs)),
+        )
 
     result = document_api_service.reset_document_for_reparse(doc, "tenant-1")
 

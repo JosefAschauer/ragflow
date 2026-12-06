@@ -390,7 +390,8 @@ async def queue_save_to_memory_task(memory_ids: list[str], message_dict: dict):
     """
 
     def new_task(_memory_id: str, _source_id: int):
-        return {"id": get_uuid(), "doc_id": _memory_id, "task_type": "memory", "progress": 0.0, "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "digest": str(_source_id)}
+        # RC-267 (T6): a memory has no dataset, so no vision generation (0, excluded from the receive check).
+        return {"id": get_uuid(), "doc_id": _memory_id, "task_type": "memory", "progress": 0.0, "begin_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "digest": str(_source_id), "vision_generation": 0}
 
     not_found_memory = []
     failed_memory = []

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from api.db.services import storage_artifact_gc as gc_module
 
 
@@ -60,8 +62,15 @@ class _FakeDocStore:
         }
         return {key: mapping[key] for key in res}
 
-    def index_exist(self, index_name, kb_id):
+    def get_doc_ids(self, res):
+        return list(res)
+
+    # Invariant 318 (C3-F5 U6): the GC probes strictly; the swallowing probe must not be called.
+    def index_exist_strict(self, index_name, kb_id):
         return index_name == "vision-index"
+
+    def index_exist(self, index_name, kb_id):
+        raise AssertionError("storage GC must probe with index_exist_strict")
 
 
 def test_collect_kb_artifact_gc_report_reports_orphans_and_global_references(monkeypatch):
@@ -179,15 +188,25 @@ def test_collect_kb_artifact_gc_report_does_not_mark_fresh_reingest_objects_dang
         def get_fields(self, res, fields):
             return {"text-1": {"doc_id": "doc-fresh", "img_id": "kb1-fresh.jpg"}}
 
-        def index_exist(self, index_name, kb_id):
+        def get_doc_ids(self, res):
+            return list(res)
+
+        def index_exist_strict(self, index_name, kb_id):
             return False
+
+        def index_exist(self, index_name, kb_id):
+            raise AssertionError("storage GC must probe with index_exist_strict")
 
     fake_storage_entries = [
         {"bucket": "kb1", "key": "fresh.jpg", "last_modified_ts": now_ts - 60, "size": 11, "etag": "a"},
     ]
 
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
     monkeypatch.setattr(gc_module, "RedisDistributedLock", lambda *args, **kwargs: fake_lock)
     monkeypatch.setattr(gc_module.search, "index_name", lambda tenant_id: "text-index")
+    # RC-267: the dataset is at vision generation 0.
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb_id: 0))
     monkeypatch.setattr(gc_module.settings, "docStoreConn", FreshDocStore())
     monkeypatch.setattr(
         gc_module.settings,
@@ -336,34 +355,183 @@ def test_collect_kb_artifact_gc_report_raises_when_lock_is_busy(monkeypatch):
         raise AssertionError("Expected lock busy RuntimeError")
 
 
-def test_page_img_ids_stops_at_guard_and_logs_warning(monkeypatch, caplog):
-    class EndlessDocStore:
-        def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
-            return [f"row-{offset}"]
+class _PagedDocStore:
+    """Serves `pages` (a list of hit-id lists) by offset; `fields_by_id` maps a hit to its fields (a hit missing from
+    it carries none of the requested fields, as Qdrant `get_fields` drops it)."""
 
-        def get_fields(self, res, fields):
-            return {res[0]: {"doc_id": f"doc-{res[0]}", "img_id": f"kb1-{res[0]}.jpg"}}
+    def __init__(self, pages, fields_by_id):
+        self.pages = pages
+        self.fields_by_id = fields_by_id
+        self.offsets = []
 
-    monkeypatch.setattr(gc_module.settings, "docStoreConn", EndlessDocStore())
+    def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
+        self.offsets.append(offset)
+        page = offset // limit
+        return list(self.pages[page]) if page < len(self.pages) else []
+
+    def get_doc_ids(self, res):
+        return list(res)
+
+    def get_fields(self, res, fields):
+        return {hit: self.fields_by_id[hit] for hit in res if hit in self.fields_by_id}
+
+
+def _row_fields(hit):
+    return {"doc_id": f"doc-{hit}", "img_id": f"kb1-{hit}.jpg"}
+
+
+def test_page_img_ids_raises_at_the_page_cap_inv318(monkeypatch):
+    """Invariant 318 (C3-F5 U6, F30): a scan past the cap raises instead of returning a partial list."""
+    pages = [[f"row-{n}"] for n in range(4)]
+    store = _PagedDocStore(pages, {hit: _row_fields(hit) for page in pages for hit in page})
+    monkeypatch.setattr(gc_module.settings, "docStoreConn", store)
     monkeypatch.setattr(gc_module, "ARTIFACT_GC_MAX_PAGES", 3)
 
-    with caplog.at_level("WARNING"):
-        pairs = gc_module._page_img_ids("text-index", "kb1", {"kb_id": "kb1"}, tenant_id="tenant-1")
+    with pytest.raises(RuntimeError, match="more than 3 pages"):
+        gc_module._page_img_ids("text-index", "kb1", {"kb_id": "kb1"}, tenant_id="tenant-1")
 
-    # _page_img_ids now returns (doc_id, img_id) tuples so callers can map
-    # dangling refs back to the documents that need re-ingestion.
-    assert pairs == [
-        ("doc-row-0", "kb1-row-0.jpg"),
-        ("doc-row-1000", "kb1-row-1000.jpg"),
-        ("doc-row-2000", "kb1-row-2000.jpg"),
-    ]
-    assert "hit page limit" in caplog.text
+
+def test_page_img_ids_exactly_at_the_page_cap_completes_inv318(monkeypatch):
+    """Exactly ARTIFACT_GC_MAX_PAGES full pages, then an empty page: complete, no false abort."""
+    pages = [[f"row-{n}"] for n in range(3)]
+    store = _PagedDocStore(pages, {hit: _row_fields(hit) for page in pages for hit in page})
+    monkeypatch.setattr(gc_module.settings, "docStoreConn", store)
+    monkeypatch.setattr(gc_module, "ARTIFACT_GC_MAX_PAGES", 3)
+
+    pairs = gc_module._page_img_ids("text-index", "kb1", {"kb_id": "kb1"}, tenant_id="tenant-1")
+
+    assert pairs == [("doc-row-0", "kb1-row-0.jpg"), ("doc-row-1", "kb1-row-1.jpg"), ("doc-row-2", "kb1-row-2.jpg")]
+
+
+def test_page_img_ids_reads_past_a_page_of_field_less_hits_inv318(monkeypatch):
+    """A full page of hits that carry no doc_id or image (graph rows) is not the end of the scan."""
+    store = _PagedDocStore([["entity-1", "relation-1"], ["chunk-1"]], {"chunk-1": _row_fields("chunk-1")})
+    monkeypatch.setattr(gc_module.settings, "docStoreConn", store)
+    monkeypatch.setattr(gc_module, "ARTIFACT_GC_PAGE_SIZE", 2)
+
+    pairs = gc_module._page_img_ids("text-index", "kb1", {"kb_id": "kb1"}, tenant_id="tenant-1")
+
+    assert pairs == [("doc-chunk-1", "kb1-chunk-1.jpg")]
+    assert store.offsets == [0, 2, 4]
+
+
+def _apply_env(monkeypatch, doc_store):
+    """Wire an apply run over `doc_store`; returns (rm_calls, lock). Storage holds one old unreferenced object."""
+    now_ts = 1_000_000.0
+    lock = _FakeLock("placeholder")
+    rm_calls = []
+    entries = [{"bucket": "kb1", "key": "vision.jpg", "last_modified_ts": now_ts - 9_000_000, "size": 1, "etag": "a"}]
+    monkeypatch.setattr(gc_module, "RedisDistributedLock", lambda *args, **kwargs: lock)
+    monkeypatch.setattr(gc_module.search, "index_name", lambda tenant_id: "text-index")
+    monkeypatch.setattr(gc_module, "_vision_collection_names", lambda tenant_id, kb_id: ["vision-index", "legacy-index"])
+    monkeypatch.setattr(gc_module.settings, "docStoreConn", doc_store)
+    monkeypatch.setattr(
+        gc_module.settings,
+        "STORAGE_IMPL",
+        SimpleNamespace(
+            iter_objects=lambda bucket=None, prefix=None, tenant_id=None: iter(entries),
+            rm=lambda bucket, key: rm_calls.append((bucket, key)),
+        ),
+    )
+    monkeypatch.setattr(gc_module.settings, "DOC_ENGINE_QDRANT", True, raising=False)
+    return rm_calls, lock, now_ts
+
+
+def test_apply_deletes_nothing_when_the_vision_probe_raises_inv318(monkeypatch):
+    class ProbeDown(_FakeDocStore):
+        def index_exist_strict(self, index_name, kb_id):
+            raise ConnectionError("qdrant down")
+
+    rm_calls, lock, now_ts = _apply_env(monkeypatch, ProbeDown())
+
+    with pytest.raises(ConnectionError, match="qdrant down"):
+        gc_module.apply_kb_artifact_gc_cleanup("tenant-1", "kb1", min_age_seconds=3600, dry_run=False, now_ts=now_ts)
+
+    assert rm_calls == []
+    assert lock.released
+
+
+def test_apply_deletes_nothing_when_the_vision_scan_raises_inv318(monkeypatch):
+    """The swallow edit: the probe passes and the scan itself raises; restoring the `except` fails this cell."""
+    class ScanDown(_FakeDocStore):
+        def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
+            if index_name == "vision-index":
+                raise ConnectionError("vision scroll failed")
+            return super().search(fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids)
+
+    rm_calls, lock, now_ts = _apply_env(monkeypatch, ScanDown())
+
+    with pytest.raises(ConnectionError, match="vision scroll failed"):
+        gc_module.apply_kb_artifact_gc_cleanup("tenant-1", "kb1", min_age_seconds=3600, dry_run=False, now_ts=now_ts)
+
+    assert rm_calls == []
+    assert lock.released
+
+
+def test_report_raises_when_the_vision_scan_raises_inv318(monkeypatch):
+    """Report mode aborts too (advisor-ruled, R2-6a): a partial list overstates orphans and understates dangling refs."""
+    class ScanDown(_FakeDocStore):
+        def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
+            if index_name == "vision-index":
+                raise ConnectionError("vision scroll failed")
+            return super().search(fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids)
+
+    _rm_calls, lock, now_ts = _apply_env(monkeypatch, ScanDown())
+
+    with pytest.raises(ConnectionError, match="vision scroll failed"):
+        gc_module.collect_kb_artifact_gc_report("tenant-1", "kb1", min_age_seconds=3600, now_ts=now_ts)
+
+    assert lock.released
+
+
+def test_apply_deletes_nothing_at_the_page_cap_inv318(monkeypatch):
+    class EndlessVision(_FakeDocStore):
+        def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
+            if index_name == "vision-index":
+                return ["vision-1"]
+            return super().search(fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids)
+
+    rm_calls, lock, now_ts = _apply_env(monkeypatch, EndlessVision())
+    monkeypatch.setattr(gc_module, "ARTIFACT_GC_MAX_PAGES", 2)
+
+    with pytest.raises(RuntimeError, match="more than 2 pages"):
+        gc_module.apply_kb_artifact_gc_cleanup("tenant-1", "kb1", min_age_seconds=3600, dry_run=False, now_ts=now_ts)
+
+    assert rm_calls == []
+    assert lock.released
+
+
+def test_apply_keeps_an_object_referenced_by_the_present_vision_collection_inv318(monkeypatch):
+    """Probe True → scanned (its image is kept); probe False (legacy) → skipped with success, never searched."""
+    class Recording(_FakeDocStore):
+        def __init__(self):
+            self.searched = []
+
+        def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
+            self.searched.append(index_name)
+            return super().search(fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids)
+
+    store = Recording()
+    rm_calls, lock, now_ts = _apply_env(monkeypatch, store)
+
+    summary = gc_module.apply_kb_artifact_gc_cleanup(
+        "tenant-1", "kb1", min_age_seconds=3600, dry_run=False, now_ts=now_ts,
+    )
+
+    assert "vision-index" in store.searched
+    assert "legacy-index" not in store.searched
+    assert rm_calls == []
+    assert summary["orphans"]["count"] == 0
+    assert lock.released
 
 
 def test_page_img_ids_retains_canonical_and_display_companions(monkeypatch):
     class OnePageDocStore:
         def search(self, fields, highlights, condition, sort, order, offset, limit, index_name, kb_ids):
             return ["row"] if offset == 0 else []
+
+        def get_doc_ids(self, res):
+            return list(res)
 
         def get_fields(self, res, fields):
             if not res:

@@ -43,24 +43,36 @@ def _dataset_service(monkeypatch):
 
 
 class _Store:
-    def __init__(self, fail=None, points=0, exists=True, global_vector=False):
+    """A fake Qdrant store with RC-267's reads. Every call is recorded; ``drop`` and ``wipe`` stay so that tests can
+    assert the deleted behaviors (empty-collection drop, sparse wipe) never happen."""
+
+    def __init__(self, fail=None, points=0, exists=True, global_vector=False, legacy_points=0):
         self.calls = []
         self.fail = fail or set()
         self.points = points
         self.exists = exists
         self.global_vector = global_vector
+        self.legacy_points = legacy_points
 
-    def vision_collection_state(self, collection):
-        # RC-247 (invariant 262): the strict read the store steps use before a drop.
-        self.calls.append(("state", collection))
-        if "state" in self.fail:
+    def counts(self):
+        return sorted(c for c in self.calls if c[0] == "count")
+
+    def count_points_exact(self, collection, kb_id=None):
+        self.calls.append(("count", collection, kb_id))
+        if "count" in self.fail:
             raise RuntimeError("qdrant down")
-        return {"global_vector": self.global_vector, "points": self.points} if self.exists else None
+        if kb_id is not None:
+            return self.legacy_points
+        return self.points if self.exists else 0
+
+    def collection_has_vision_global(self, collection):
+        self.calls.append(("global", collection))
+        if "global" in self.fail:
+            raise RuntimeError("qdrant down")
+        return self.global_vector
 
     def delete_sparse_vectors_by_kb(self, collection, kb_id):
-        self.calls.append(("sparse", collection))
-        if "sparse" in self.fail:
-            raise RuntimeError("qdrant down")
+        self.calls.append(("wipe", collection))
         return 1
 
     def set_vision_quantization(self, collection, mode):
@@ -71,8 +83,6 @@ class _Store:
 
     def drop_vision_idx_if_empty(self, collection):
         self.calls.append(("drop", collection))
-        if self.points:
-            raise ValueError(f"vision collection {collection} still holds {self.points} point(s)")
         return True
 
     def update(self, *args, **kwargs):
@@ -96,12 +106,9 @@ def _update_stubs(monkeypatch, svc, kb, store, written, name_taken=False):
     monkeypatch.setattr(svc, "_verify_vision_retrieval_selection", lambda *_a, **_k: None)
     monkeypatch.setattr(svc.KnowledgebaseService, "get_kb_by_id", lambda *_a, **_k: [kb])
 
-    def get_or_none(**kwargs):
-        if "name" in kwargs:
-            return SimpleNamespace(id="other") if name_taken else None
-        return kb
-
-    monkeypatch.setattr(svc.KnowledgebaseService, "get_or_none", get_or_none)
+    monkeypatch.setattr(svc.KnowledgebaseService, "get_or_none", lambda **_k: kb)
+    # RC-172 G-1: the unlocked name check excludes the dataset's own row by id.
+    monkeypatch.setattr(svc.KnowledgebaseService, "dataset_name_taken", lambda _tenant, _name, exclude_id=None: name_taken, raising=False)
     monkeypatch.setattr(svc.KnowledgebaseService, "update_by_id", lambda _id, data: written.append(data) or True)
     monkeypatch.setattr(svc.KnowledgebaseService, "get_by_id", lambda _id: (True, kb))
     monkeypatch.setattr(svc.DocumentService, "query", lambda **_k: [], raising=False)
@@ -123,74 +130,303 @@ async def test_a_refused_update_changes_no_collection(monkeypatch):
     assert store.calls == [] and written == []
 
 
-# ---- F-SET-16: a failed store step refuses the update ----
+# ---- RC-172 G-1: the unlocked name check compares in the database and excludes the own row by id ----
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("failing,change", [("sparse", {"vision_sparse_mode": "sentence_transformers"}),
-                                            ("quant", {"vision_quantization": "int8"})])
-async def test_a_failed_store_step_refuses_and_saves_nothing(monkeypatch, failing, change):
+@pytest.mark.parametrize("name, checked", [("b", True), ("Café", True), ("CAFE", True), ("Cafe", False)])
+async def test_rc172_g1_name_precheck_excludes_the_own_row_by_id(monkeypatch, name, checked):
+    # "Café" and "CAFE" equal the stored "Cafe" under MySQL's collation: a check by name alone finds the own row.
     svc = _dataset_service(monkeypatch)
-    store, written = _Store(fail={failing}), []
+    store, written, calls, checks = _Store(), [], [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION), name="Cafe"), store, written)
+    monkeypatch.setattr(svc.KnowledgebaseService, "dataset_name_taken",
+                        lambda tenant_id, new, exclude_id=None: checks.append((tenant_id, new, exclude_id)) or False, raising=False)
+    _folder_stubs(monkeypatch, svc, calls)
+    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"name": name})
+    assert ok is True
+    assert checks == ([("tenant-1", name, "kb-1")] if checked else [])
+    assert calls[-1][0] == "rename_tx"  # the row transaction repeats the check under the tenant lock
+
+
+# ---- RC-126: the name write renames the dataset's folders in one transaction ----
+
+def _folder_stubs(monkeypatch, svc, calls, taken=False, refusal=None, kb=None):
+    row_kb = kb or _kb(dict(VISION))
+
+    def update_and_rename(kb_id, data, prepare=None):
+        calls.append(("rename_tx", kb_id, dict(data)))
+        if prepare is not None:
+            # As production: prepare runs on the locked row; a refusal rolls the transaction back (0, refusal).
+            row = SimpleNamespace(tenant_id=row_kb.tenant_id, parser_config=row_kb.parser_config,
+                                  vision_generation=getattr(row_kb, "vision_generation", 0), name=row_kb.name)
+            _data, prepare_refusal, bump_from = prepare(row, dict(data))
+            if prepare_refusal:
+                return 0, prepare_refusal
+            if bump_from is not None:
+                svc.KnowledgebaseService.bumps.append((kb_id, bump_from))
+        return (0, refusal) if refusal else (1, None)
+
+    monkeypatch.setattr(svc, "FileService", SimpleNamespace(
+        dataset_folder_name_taken=lambda tenant_id, current, new: calls.append(("precheck", tenant_id, current, new)) or taken,
+        update_dataset_and_rename_folders=update_and_rename))
+
+
+@pytest.mark.asyncio
+async def test_rc126_a_taken_folder_name_refuses_before_any_store_step(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(), [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    _folder_stubs(monkeypatch, svc, calls, taken=True)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {
+        "name": "b", "parser_config": {"vision_sparse_mode": "sentence_transformers", "vision_quantization": "int8"}})
+    assert ok is False and message == "Dataset folder name 'b' already exists"
+    assert calls == [("precheck", "tenant-1", "a", "b")] and store.calls == [] and written == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["b", "A"])
+async def test_rc126_a_name_write_goes_through_the_folder_transaction(monkeypatch, name):
+    # "A" is a case-only change of "a": it is renamed too.
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(), [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    _folder_stubs(monkeypatch, svc, calls)
+    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"name": name})
+    assert ok is True
+    assert [c[0] for c in calls] == ["precheck", "rename_tx"] and calls[1][1] == "kb-1" and calls[1][2]["name"] == name
+    assert written == []  # not through the plain row write
+
+
+@pytest.mark.asyncio
+async def test_rc126_the_current_name_sent_again_still_uses_the_transaction(monkeypatch):
+    # The decision to rename is taken on the locked row, so the request's name always goes through the transaction.
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(), [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    _folder_stubs(monkeypatch, svc, calls)
+    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"name": "a"})
+    assert ok is True and [c[0] for c in calls] == ["rename_tx"] and written == []
+
+
+@pytest.mark.asyncio
+async def test_rc126_a_refusal_inside_the_transaction_fails_the_update(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(), [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    _folder_stubs(monkeypatch, svc, calls, refusal="Dataset folder name 'b' already exists")
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"name": "b"})
+    assert ok is False and message == "Dataset folder name 'b' already exists"
+
+
+@pytest.mark.asyncio
+async def test_rc126_an_update_without_a_name_keeps_the_plain_row_write(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(), [], []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    _folder_stubs(monkeypatch, svc, calls)
+    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"description": "d"})
+    assert ok is True and calls == [] and written and written[0]["description"] == "d"
+
+
+# ---- RC-267: a failed store read or quantization step refuses the update and saves nothing ----
+
+QUANT_REQ = {"parser_config": {"vision_quantization": "int8"}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failing, points, change, expected", [
+    ("count", 0, {"vision_sparse_mode": "sentence_transformers"}, "could not be read"),
+])
+async def test_a_failed_store_step_refuses_and_saves_nothing(monkeypatch, failing, points, change, expected):
+    # RC-357: the "quant" cell is gone: no quantization call runs under the lock any more, so it cannot refuse a save
+    # (test_an_in_place_quantization_save_makes_no_store_write_under_the_lock below).
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(fail={failing}, points=points), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
     ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": dict(change)})
-    assert ok is False and "qdrant down" in message
-    assert written == []
+    assert ok is False and "qdrant down" in message and expected in message
+    assert written == [] and svc.KnowledgebaseService.bumps == []
+
+
+def _record_converge_submits(monkeypatch):
+    """RC-357: the harness registers a stub converge module (api.db.services is a stubbed package here); record its
+    submits."""
+    import sys
+
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+
+    submitted = []
+
+    def submit(dataset_id):
+        submitted.append(dataset_id)
+        future = Future()
+        future.set_result(SimpleNamespace(state="CONVERGED", mode=None, read=None, reason="stub"))
+        return future
+
+    monkeypatch.setattr(sys.modules["api.db.services.vision_quantization_converge"], "submit_vision_converge", submit)
+    return submitted
 
 
 @pytest.mark.asyncio
-async def test_successful_store_steps_then_the_row_write(monkeypatch):
+async def test_a_quantization_change_on_a_populated_collection_writes_nothing_under_the_lock_then_submits_c(monkeypatch):
     svc = _dataset_service(monkeypatch)
-    store, written = _Store(), []
+    store, written = _Store(points=5), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
-    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_sparse_mode": "sentence_transformers", "vision_quantization": "int8"}})
-    assert ok is True
-    # The reversible quantization change runs before the irreversible sparse wipe.
-    assert [c[0] for c in store.calls] == ["quant", "sparse", "sparse"]
+    submitted = _record_converge_submits(monkeypatch)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_quantization": "int8"}})
+    assert ok is True, message
+    name = svc.vision_index_name("tenant-1", "kb-1")
+    # Two exact counts (current generation; legacy tenant-wide filtered by kb); RC-357: no quantization call under the
+    # lock; the converge step C is submitted once after the commit and writes it (test_rc357_route.py).
+    assert store.counts() == sorted([("count", name, None), ("count", svc.vision_index_name("tenant-1"), "kb-1")])
+    assert store.calls[2:] == []
     assert written and written[0]["parser_config"]["vision_quantization"] == "int8"
+    assert submitted == ["kb-1"]
+    assert svc.KnowledgebaseService.bumps == []  # a populated generation is never bumped
 
 
 @pytest.mark.asyncio
-async def test_a_failing_quantization_step_loses_no_sparse_vector(monkeypatch):
+async def test_an_in_place_quantization_save_makes_no_store_write_under_the_lock(monkeypatch):
+    # sol r1 R6: what this pins is "no write under the lock"; a failing post-commit write is pinned in
+    # test_rc357_converge (7, 8) and test_rc357_route (13, 24).
     svc = _dataset_service(monkeypatch)
-    store, written = _Store(fail={"quant"}), []
+    store, written = _Store(points=5), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
-    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_sparse_mode": "sentence_transformers", "vision_quantization": "int8"}})
-    assert ok is False
-    assert [c[0] for c in store.calls] == ["quant"] and written == []
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_quantization": "int8"}})
+    assert ok is True, message
+    assert written and not any(c[0] == "quant" for c in store.calls)
 
 
 @pytest.mark.asyncio
-async def test_an_empty_dataset_under_a_running_parse_is_not_reset(monkeypatch):
+async def test_a_quantization_change_on_an_empty_generation_bumps_and_makes_no_quantization_call(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(points=0), []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", dict(QUANT_REQ))
+    assert ok is True, message
+    assert svc.KnowledgebaseService.bumps == [("kb-1", 0)]
+    assert not any(c[0] in ("quant", "wipe", "drop") for c in store.calls)
+    assert written[0]["parser_config"]["vision_quantization"] == "int8"
+
+
+@pytest.mark.asyncio
+async def test_a_sparse_change_on_a_populated_dataset_refuses_before_any_store_write(monkeypatch):
+    # RC-267 S2/N-F: the sparse wipe is gone; a populated dataset keeps its vocabulary, so the change is refused,
+    # and nothing (no quantization, no wipe) ran before the refusal.
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(points=5), []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_sparse_mode": "sentence_transformers", "vision_quantization": "int8"}})
+    assert ok is False and "Vision sparse settings cannot change" in message
+    assert not any(c[0] in ("quant", "wipe", "drop") for c in store.calls)
+    assert written == [] and svc.KnowledgebaseService.bumps == []
+
+
+@pytest.mark.asyncio
+async def test_a_sparse_change_from_off_on_a_populated_dataset_is_allowed(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(points=5), []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION, vision_sparse_mode="off")), store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_sparse_mode": "bm25"}})
+    assert ok is True, message
+    assert written[0]["parser_config"]["vision_sparse_mode"] == "bm25"
+    assert not any(c[0] in ("wipe", "drop") for c in store.calls) and svc.KnowledgebaseService.bumps == []
+
+
+@pytest.mark.asyncio
+async def test_an_empty_dataset_under_a_running_parse_is_not_bumped(monkeypatch):
     svc = _dataset_service(monkeypatch)
     store, written = _Store(), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION), chunk_num=0), store, written)
-    monkeypatch.setattr(svc.DocumentService, "query", lambda **k: [object()] if k.get("run") == svc.TaskStatus.RUNNING else [], raising=False)
+    monkeypatch.setattr(svc, "_dataset_parse_active", lambda _id: True)
     ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
     assert ok is False and "being parsed" in message
-    assert store.calls == [] and written == []
+    assert written == [] and svc.KnowledgebaseService.bumps == []
+    assert not any(c[0] in ("drop", "wipe") for c in store.calls)
 
 
-# ---- F-SET-17: an empty dataset's stale per-KB collection is reset; a populated one refuses ----
+# ---- RC-267: an empty current generation is bumped, never dropped; a populated one refuses a model change ----
 
 @pytest.mark.asyncio
-async def test_empty_dataset_vision_change_resets_its_own_collection(monkeypatch):
+async def test_empty_dataset_vision_change_bumps_its_generation(monkeypatch):
     svc = _dataset_service(monkeypatch)
     store, written = _Store(), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION), chunk_num=0), store, written)
-    ok, _ = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
-    assert ok is True
-    name = svc.vision_index_name("tenant-1", "kb-1")
-    assert store.calls == [("state", name), ("drop", name)]
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
+    assert ok is True, message
+    assert svc.KnowledgebaseService.bumps == [("kb-1", 0)]
+    assert written[0]["parser_config"]["vision_retrieval_id"] == "other@x"
+    assert not any(c[0] in ("drop", "wipe") for c in store.calls), "the old collection is left in place, not dropped"
 
 
 @pytest.mark.asyncio
-async def test_empty_dataset_with_leftover_points_refuses(monkeypatch):
+async def test_the_counts_name_the_rows_current_generation_and_the_legacy_collection(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(), []
+    kb = _kb(dict(VISION), chunk_num=0)
+    kb.vision_generation = 2
+    _update_stubs(monkeypatch, svc, kb, store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
+    assert ok is True, message
+    assert store.counts() == sorted([("count", "ragflow_tenant-1_kb-1_g2_vision", None), ("count", "ragflow_tenant-1_vision", "kb-1")])
+    assert svc.KnowledgebaseService.bumps == [("kb-1", 2)]
+
+
+@pytest.mark.asyncio
+async def test_empty_dataset_with_leftover_points_refuses_a_model_change(monkeypatch):
     svc = _dataset_service(monkeypatch)
     store, written = _Store(points=5), []
     _update_stubs(monkeypatch, svc, _kb(dict(VISION), chunk_num=0), store, written)
     ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
-    assert ok is False and "still holds 5 point(s)" in message
-    assert written == []
+    assert ok is False and "Cannot change vision retrieval model" in message and "5 vision point(s)" in message
+    assert written == [] and svc.KnowledgebaseService.bumps == []
+
+
+@pytest.mark.asyncio
+async def test_legacy_points_of_the_dataset_also_refuse_a_model_change(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(points=0, legacy_points=4), []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION), chunk_num=0), store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "other@x"}})
+    assert ok is False and "4 vision point(s)" in message
+    assert written == [] and svc.KnowledgebaseService.bumps == []
+
+
+@pytest.mark.asyncio
+async def test_a_provider_suffix_change_on_a_populated_dataset_is_refused_before_any_store_read(monkeypatch):
+    # RC-267 P-1: the FULL id is compared ("m@x" -> "m@y"), not the part before "@".
+    svc = _dataset_service(monkeypatch)
+    store, written = _Store(points=5), []
+    _update_stubs(monkeypatch, svc, _kb(dict(VISION)), store, written)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"parser_config": {"vision_retrieval_id": "m@y"}})
+    assert ok is False and "Cannot change vision retrieval model from 'm@x' to 'm@y'" in message
+    assert store.calls == [] and written == []
+
+
+@pytest.mark.asyncio
+async def test_a_vision_refusal_inside_the_name_transaction_fails_the_update(monkeypatch):
+    # The name path hands the same prepare to the folder transaction: its refusal rolls the rename back.
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(points=5), [], []
+    kb = _kb(dict(VISION), chunk_num=0)
+    _update_stubs(monkeypatch, svc, kb, store, written)
+    _folder_stubs(monkeypatch, svc, calls, kb=kb)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"name": "b", "parser_config": {"vision_retrieval_id": "other@x"}})
+    assert ok is False and "Cannot change vision retrieval model" in message
+    assert [c[0] for c in calls] == ["precheck", "rename_tx"] and svc.KnowledgebaseService.bumps == []
+
+
+@pytest.mark.asyncio
+async def test_a_vision_bump_inside_the_name_transaction_is_recorded(monkeypatch):
+    svc = _dataset_service(monkeypatch)
+    store, written, calls = _Store(points=0), [], []
+    kb = _kb(dict(VISION), chunk_num=0)
+    _update_stubs(monkeypatch, svc, kb, store, written)
+    _folder_stubs(monkeypatch, svc, calls, kb=kb)
+    ok, message = await svc.update_dataset("tenant-1", "kb-1", {"name": "b", "parser_config": {"vision_retrieval_id": "other@x"}})
+    assert ok is True, message
+    assert svc.KnowledgebaseService.bumps == [("kb-1", 0)] and written == []
 
 
 def test_vision_schema_match_compares_vector_sizes():
@@ -202,6 +438,24 @@ def test_vision_schema_match_compares_vector_sizes():
     conn.client = SimpleNamespace(get_collection=lambda _name: info)
     assert conn._vision_schema_matches("c", dense_vector_size=128, late_vector_size=128) is True
     assert conn._vision_schema_matches("c", dense_vector_size=2048, late_vector_size=2048) is False
+
+
+def test_aftermath_vision_schema_read_error_is_not_reported_as_a_stale_schema():
+    """A failed collection read used to return False, and the task failed as a "stale schema" with advice to drop
+    the collection. The real error now reaches the caller."""
+    from rag.utils.qdrant_conn import QdrantConnection
+
+    conn = object.__new__(QdrantConnection)
+
+    def unavailable(_name):
+        raise ConnectionError("qdrant unavailable")
+
+    conn.client = SimpleNamespace(get_collection=unavailable)
+    conn.index_exist = lambda *_a, **_k: True
+    with pytest.raises(ConnectionError):
+        conn._vision_schema_matches("c", dense_vector_size=128, late_vector_size=128)
+    with pytest.raises(ConnectionError):
+        conn.create_vision_idx("c", 128, 128)
 
 
 def test_drop_vision_idx_if_empty_never_drops_data():

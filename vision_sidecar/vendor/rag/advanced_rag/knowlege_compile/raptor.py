@@ -163,6 +163,14 @@ class _PsiUnionFind:
         return self._tree[: self._next_id]
 
 
+class RaptorAbortError(RuntimeError):
+    """The summary error budget (``max_errors``) is spent: the whole RAPTOR run must fail.
+
+    Fork (RC-443, invariant 308): a typed abort, so that callers which tolerate one
+    failed summary can still let the abort through. It stays a ``RuntimeError`` for
+    every caller that catches that."""
+
+
 class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
     """Build RAPTOR summary layers with the classic or Psi tree strategy."""
 
@@ -199,6 +207,11 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
             raise ValueError(f"Unsupported RAPTOR clustering method: {self._clustering_method}")
         self._psi_exact_max_leaves = max(2, int(psi_exact_max_leaves or 4096))
         self._psi_bucket_size = min(max(2, int(psi_bucket_size or 1024)), self._psi_exact_max_leaves)
+
+    @property
+    def error_count(self) -> int:
+        """Summary errors counted so far by ``_summarize_texts`` (never reset; RC-443)."""
+        return self._error_count
 
     def _check_task_canceled(self, task_id: str, message: str = ""):
         """Raise if the current document task was canceled."""
@@ -420,7 +433,7 @@ class RecursiveAbstractiveProcessing4TreeOrganizedRetrieval:
             if callback:
                 callback(msg=warn_msg)
             if self._error_count >= self._max_errors:
-                raise RuntimeError(f"RAPTOR aborted after {self._error_count} errors. Last error: {exc}") from exc
+                raise RaptorAbortError(f"RAPTOR aborted after {self._error_count} errors. Last error: {exc}") from exc
             return None
 
     @staticmethod

@@ -98,6 +98,7 @@ def _delete_document_indexes_for_reparse(doc_id: str, tenant_id: str, kb_id: str
         tenant_id,
         kb_id,
         raise_on_error=True,
+        generation=KnowledgebaseService.get_vision_generation(kb_id),
     )
     if DocMetadataService.delete_document_metadata(doc_id, kb_id, tenant_id) is False:
         raise RuntimeError(f"Failed to delete document metadata for {doc_id}")
@@ -352,11 +353,39 @@ async def update_document(tenant_id, dataset_id, document_id):
     if reparse_needed and (error := reparse_blocked(doc)):
         return error
     # RC-59 (invariant 219): the reset below wipes the indexes and orphans any additive run; stop them before
-    # the first write of this request (metadata, name, parser config), so a refused PATCH can be retried as is.
+    # the first write of this request (the reset, metadata, name, parser config), so a refused PATCH can be
+    # retried as is.
     if reparse_needed and not DocumentService.stop_additive_runs_for_reparse(doc):
         return get_error_data_result(message="Could not stop the document's enrichment run; retry.")
 
-    # All validations passed, now perform all updates
+    # All validations passed, now perform all updates.
+    # RC-120 (invariant 232): the resets run first, before any write a retry's planner reads (parser
+    # config; parser_id / pipeline_id inside the reset) and before meta_fields (the reset deletes the
+    # document's metadata, RC-121). Each reset carries this PATCH's config write into its locked last
+    # step, so a reset that fails part-way leaves the old config and a retry plans the same reset.
+    config_patch = bool(update_doc_req.parser_config or update_doc_req.parser_config_reset_keys)
+    carried = {"parser_config": req["parser_config"], "remove_keys": parser_config_remove_keys} if config_patch else {}
+    config_reset = parser_config_template_group_changed or parser_config_ocr_override_changed
+    deferred_defaults = []  # a no-reset chunk_method PATCH's defaults write, made after metadata and rename
+    # A non-empty pipeline_id selects pipeline parsing; an explicitly empty
+    # value clears it and switches back to the direct parser path.
+    if "pipeline_id" in req:
+        if error := reset_document_for_reparse(doc, tenant_id, pipeline_id=update_doc_req.pipeline_id or "", **carried):
+            return error
+    # chunk method provided - the update method will check if it's different with existing one
+    elif update_doc_req.chunk_method:
+        # Same method plus a config-driven reset: the reset below runs last and carries the write.
+        reset_again = config_reset and doc.parser_id.lower() == req["chunk_method"].lower()
+        if error := update_chunk_method(req, doc, tenant_id, remove_keys=parser_config_remove_keys,
+                                        carry_config=not reset_again, deferred_defaults=deferred_defaults):
+            return error
+        if reset_again:
+            if error := reset_document_for_reparse(doc, tenant_id, **carried):
+                return error
+    elif config_reset:
+        if error := reset_document_for_reparse(doc, tenant_id, **carried):
+            return error
+
     # meta_fields provided, then update it
     if "meta_fields" in req:
         with DocMetadataService.document_metadata_lock(document_id):
@@ -373,35 +402,19 @@ async def update_document(tenant_id, dataset_id, document_id):
     # parser config provided (already validated in UpdateDocumentReq), update it.
     # Changing the document-scoped knowledge compilation template group must
     # not remove the existing chunks.
-    if update_doc_req.parser_config or update_doc_req.parser_config_reset_keys:
-        DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=parser_config_remove_keys)
-        # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
-        # (refetches the persisted config + guards internally; no-op unless a real change). A reset
-        # (key removed) is a change vs old_parser_config, so this also fires on "inherit".
-        # Not when this PATCH resets the document below: the doc is still DONE here, so a run queued now
-        # would escape RC-59's step A and enrich chunks the reset wipes; the next parse enriches instead
-        # (invariant 224, RC-67).
+    if config_patch:
+        # A PATCH that reset the document above wrote its config inside the reset (RC-120).
         if not reparse_needed:
+            DocumentService.update_parser_config(doc.id, req["parser_config"], remove_keys=parser_config_remove_keys)
+            # Per-doc enrichment override changed on a settled doc → re-enrich WITHOUT a reparse
+            # (refetches the persisted config + guards internally; no-op unless a real change). A reset
+            # (key removed) is a change vs old_parser_config, so this also fires on "inherit".
+            # Not when this PATCH reset the document: a run queued then would enrich chunks the reset wiped;
+            # the next parse enriches instead (invariant 224, RC-67).
             DocumentService.trigger_enrichment_backfill_on_config_change(doc.id, old_parser_config, req["parser_config"])
-
-    # A non-empty pipeline_id selects pipeline parsing; an explicitly empty
-    # value clears it and switches back to the direct parser path.
-    if "pipeline_id" in req:
-        if error := reset_document_for_reparse(doc, tenant_id, pipeline_id=update_doc_req.pipeline_id or ""):
-            return error
-    # chunk method provided - the update method will check if it's different with existing one
-    elif update_doc_req.chunk_method:
-        if error := update_chunk_method(req, doc, tenant_id):
-            return error
-        if (
-            parser_config_template_group_changed
-            or parser_config_ocr_override_changed
-        ) and doc.parser_id.lower() == req["chunk_method"].lower():
-            if error := reset_document_for_reparse(doc, tenant_id):
-                return error
-    elif parser_config_template_group_changed or parser_config_ocr_override_changed:
-        if error := reset_document_for_reparse(doc, tenant_id):
-            return error
+    if not reparse_needed:
+        for defaults_config, defaults_remove_keys in deferred_defaults:
+            DocumentService.update_parser_config(doc.id, defaults_config, remove_keys=defaults_remove_keys)
 
     if "enabled" in req:  # already checked in UpdateDocumentReq - it's int if present
         # "enabled" flag provided, the update method will check if it's changed and then update if so
@@ -668,7 +681,11 @@ async def _upload_web_document(dataset_id, kb, tenant_id):
     root_folder = FileService.get_root_folder(tenant_id)
     FileService.init_knowledgebase_docs(root_folder["id"], tenant_id)
     kb_root_folder = FileService.get_kb_folder(tenant_id)
-    kb_folder = FileService.new_a_file_from_kb(kb.tenant_id, kb.name, kb_root_folder["id"])
+    # RC-126 G-3: resolved under the dataset's row lock by the name read there, not by this copy's name.
+    kb_folder = FileService.dataset_folder(kb.id, kb_root_folder["id"])
+    if kb_folder is None:
+        # The dataset is gone: the answer the row transaction gives for it.
+        return server_error_response(RuntimeError("Database error (Knowledgebase)!"))
 
     try:
         filename = duplicate_name(DocumentService.query, name=f"{name}.pdf", kb_id=kb.id)
@@ -704,8 +721,8 @@ async def _upload_web_document(dataset_id, kb, tenant_id):
         if re.search(r"\.(eml)$", filename):
             doc["parser_id"] = ParserType.EMAIL.value
 
-        DocumentService.insert(doc)
-        FileService.add_file_from_kb(doc, kb_folder["id"], kb.tenant_id)
+        # RC-172: the Document, its File and their mapping in one transaction.
+        FileService.insert_document_with_file(doc, kb_folder["id"], kb.tenant_id)
         return get_result(data=map_doc_keys_with_run_status(doc, run_status="0"))
     except Exception as e:
         return server_error_response(e)
@@ -729,11 +746,14 @@ async def _upload_empty_document(dataset_id, kb, tenant_id):
         kb_root_folder = FileService.get_kb_folder(kb.tenant_id)
         if not kb_root_folder:
             return get_error_data_result(message="Cannot find the root folder.")
-        kb_folder = FileService.new_a_file_from_kb(kb.tenant_id, kb.name, kb_root_folder["id"])
-        if not kb_folder:
-            return get_error_data_result(message="Cannot find the kb folder for this file.")
+        # RC-126 G-3: resolved under the dataset's row lock by the name read there, not by this copy's name.
+        kb_folder = FileService.dataset_folder(kb.id, kb_root_folder["id"])
+        if kb_folder is None:
+            # The dataset is gone: the answer the row transaction below gives for it.
+            raise RuntimeError("Database error (Knowledgebase)!")
 
-        doc = DocumentService.insert(
+        # RC-172: the Document, its File and their mapping in one transaction.
+        doc = FileService.insert_document_with_file(
             {
                 "id": get_uuid(),
                 "kb_id": kb.id,
@@ -746,9 +766,10 @@ async def _upload_empty_document(dataset_id, kb, tenant_id):
                 "suffix": Path(name).suffix.lstrip("."),
                 "location": "",
                 "size": 0,
-            }
+            },
+            kb_folder["id"],
+            kb.tenant_id,
         )
-        FileService.add_file_from_kb(doc.to_dict(), kb_folder["id"], kb.tenant_id)
         return get_result(data=map_doc_keys(doc))
     except Exception as e:
         return server_error_response(e)
@@ -1601,7 +1622,10 @@ async def ingest(tenant_id):
 def _run_sync(user_id: str, req):
     if "enable_vision_rag" in req and not isinstance(req["enable_vision_rag"], bool):
         return RetCode.ARGUMENT_ERROR, '"enable_vision_rag" must be a boolean.'
-
+    # RC-267 (V1, invariant 291): the settle loop is the only writer of DONE (through its gate); this route starts or
+    # cancels a parse and accepts no other value.
+    if str(req.get("run")) not in (TaskStatus.RUNNING.value, TaskStatus.CANCEL.value):
+        return RetCode.ARGUMENT_ERROR, f'"run" must be {TaskStatus.RUNNING.value} (parse) or {TaskStatus.CANCEL.value} (cancel).'
 
     for doc_id in req["doc_ids"]:
         if not DocumentService.accessible(doc_id, user_id):

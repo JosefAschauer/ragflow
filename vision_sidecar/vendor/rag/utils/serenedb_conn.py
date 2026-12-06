@@ -63,6 +63,7 @@ from dataclasses import dataclass, field
 from urllib.parse import quote
 
 import psycopg2
+import psycopg2.errors
 import psycopg2.extras
 import psycopg2.pool
 
@@ -301,6 +302,18 @@ class SereneDBConnection(DocStoreConnection):
             return True
         except Exception:
             return False
+
+    def index_exist_strict(self, index_name: str, dataset_id: str = None) -> bool:
+        """Invariant 318 (C3-F5): False only on UndefinedTable; any other failure raises. The positive cache is kept."""
+        if index_name in self._known_tables:
+            return True
+        try:
+            self._run(f"SELECT 1 FROM {index_name} LIMIT 0")
+        except psycopg2.errors.UndefinedTable:
+            return False
+        with self._known_lock:
+            self._known_tables.add(index_name)
+        return True
 
     """
     Filters

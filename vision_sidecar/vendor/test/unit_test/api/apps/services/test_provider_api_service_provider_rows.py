@@ -25,6 +25,11 @@ def _load_provider_api_service(monkeypatch):
     )
     fake_misc = types.ModuleType("common.misc_utils")
     fake_misc.get_uuid = lambda: "uuid-1"
+
+    async def _cancel_and_wait(task):  # RC-262: imported by the service; these tests stub verify_api_key
+        task.cancel()
+
+    fake_misc.cancel_and_wait = _cancel_and_wait
     fake_settings = types.ModuleType("common.settings")
     fake_settings.FACTORY_LLM_INFOS = [
         {"name": "KnownProvider", "url": "https://known.example", "llm": []},

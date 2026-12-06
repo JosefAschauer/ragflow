@@ -300,7 +300,15 @@ def test_document_delete_lifecycle_removes_text_metadata_vision_and_minio_assets
         for node in ast.walk(delete_chunk_images)
         if isinstance(node, ast.Call)
     ]
-    assert "settings.docStoreConn.index_exist" in chunk_image_calls
+    # Invariant 318 (C3-F5, F25/F26): every image scan (text and vision, one loop) is guarded by the raising probe only.
+    assert chunk_image_calls.count("settings.docStoreConn.index_exist_strict") == 1
+    assert "settings.docStoreConn.index_exist" not in chunk_image_calls
     assert "settings.docStoreConn.search" in chunk_image_calls
-    assert "vision_index_name" in chunk_image_calls
+    # RC-267: the vision collections (the caller's generation plus legacy) come from the shared carrier.
+    names_calls = [
+        node for node in ast.walk(delete_chunk_images)
+        if isinstance(node, ast.Call) and _call_name(node.func) == "cls._vision_collection_names"
+    ]
+    assert len(names_calls) == 1
+    assert [kw.arg for kw in names_calls[0].keywords] == ["generation"]
     assert "cls._delete_image_objects" in chunk_image_calls

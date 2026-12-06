@@ -16,8 +16,9 @@
 import logging
 import os
 import pathlib
+import unicodedata
 
-from api.common.check_team_permission import check_file_team_permission
+from api.common.check_team_permission import check_file_team_permission, owns_file_row
 from api.db import FileType
 from api.db.services import duplicate_name
 from api.db.services.document_service import DocumentService
@@ -29,6 +30,94 @@ from common.constants import FileSource
 from common.misc_utils import get_uuid, thread_pool_exec
 
 logger = logging.getLogger(__name__)
+
+# RC-156: refusals of the container checks (plan.md §4, §6). "Missing" and "not owned" share the existing strings.
+_NOT_A_FOLDER = "Parent is not a folder."
+_NAME_EXISTS = "Name already exists in the destination."
+
+
+def _container_refusal(row, uid, missing_message):
+    """RC-156: a row a file-manager write creates or moves entries under must be the caller's own folder."""
+    if row is None or not owns_file_row(row, uid):
+        return missing_message
+    if row.type != FileType.FOLDER.value:
+        return _NOT_A_FOLDER
+    return None
+
+
+def _upload_names(pf_folder, file_obj):
+    if not file_obj.filename:
+        return [pf_folder.name, file_obj.filename]
+    return ("/" + file_obj.filename).split("/")
+
+
+def _check_upload_containers(container_ids, uid):
+    for container_id in container_ids:
+        e, row = FileService.get_by_id(container_id)
+        refusal = _container_refusal(row if e else None, uid, "Can't find this folder!")
+        if refusal:
+            return refusal
+    return None
+
+
+def _name_key(name):
+    """Name equality of the database collation for overlay lookups: case- and accent-insensitive, like MySQL's
+    ``utf8mb4_0900_ai_ci`` on ``file.name``. Narrower equivalences of the collation are the stated exception (plan §4):
+    the loop's own check still refuses such a file, after earlier files of the request are written."""
+    decomposed = unicodedata.normalize("NFKD", name or "")
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
+def _preflight_upload(pf_id, pf_folder, file_objs, uid):
+    """RC-156, whole request, read-only: every container each file's path resolves through must be the caller's own
+    folder. The request is simulated in order: entries an earlier file creates (path folders as folders, the file as a
+    non-folder, under the name ``duplicate_name`` gives it) are resolved before the database, so ``[a, a/b.txt]`` and
+    ``[a, a, a(1)/b.txt]`` are refused here and not after ``a`` is written."""
+    created = {}  # (parent key, name key) -> (key, is_folder); keys of created entries are tuples, never row ids
+
+    def _taken(parent, name):
+        if (parent, _name_key(name)) in created:
+            return True
+        return not isinstance(parent, tuple) and bool(list(FileService.query(name=name, parent_id=parent)))
+
+    for index, file_obj in enumerate(file_objs):
+        names = _upload_names(pf_folder, file_obj)
+        file_len = len(names)
+        resolved, current = [(pf_id, None)], pf_id
+        for name in names[1:]:
+            entry = created.get((current, _name_key(name)))
+            if entry is not None:
+                resolved.append(entry)
+                current = entry[0]
+                continue
+            if isinstance(current, tuple):
+                break
+            row = FileService.get_by_pf_id_name(current, name)
+            if row is None:
+                break
+            resolved.append((row.id, None))
+            current = row.id
+        for key, is_folder in resolved[: min(len(resolved), file_len - 1)]:
+            if isinstance(key, tuple):
+                if not is_folder:
+                    return _NOT_A_FOLDER
+                continue
+            refusal = _check_upload_containers([key], uid)
+            if refusal:
+                return refusal
+        if len(resolved) < file_len:
+            parent = resolved[-1][0]
+            for depth in range(len(resolved), file_len - 1):
+                key = (index, depth)
+                created[(parent, _name_key(names[depth]))] = (key, True)
+                parent = key
+            created[(parent, _name_key(names[file_len - 1]))] = ((index, file_len - 1), False)
+        else:
+            # The whole path exists: the loop stores the file under the name duplicate_name gives it.
+            parent = resolved[-2][0]
+            stored = duplicate_name(lambda **kw: _taken(parent, kw["name"]), name=names[file_len - 1])
+            created[(parent, _name_key(stored))] = ((index, file_len - 1), False)
+    return None
 
 
 async def upload_file(tenant_id: str, pf_id: str, file_objs: list):
@@ -47,6 +136,12 @@ async def upload_file(tenant_id: str, pf_id: str, file_objs: list):
     e, pf_folder = FileService.get_by_id(pf_id)
     if not e:
         return False, "Can't find this folder!"
+    refusal = _container_refusal(pf_folder, tenant_id, "Can't find this folder!")
+    if refusal:
+        return False, refusal
+    refusal = await thread_pool_exec(_preflight_upload, pf_id, pf_folder, file_objs, tenant_id)
+    if refusal:
+        return False, refusal
 
     file_res = []
     for file_obj in file_objs:
@@ -63,6 +158,10 @@ async def upload_file(tenant_id: str, pf_id: str, file_objs: list):
 
         file_id_list = await thread_pool_exec(FileService.get_id_list_by_id, pf_id, file_obj_names, 1, [pf_id])
         len_id_list = len(file_id_list)
+        # RC-156: checked again per file; only a concurrent writer can make this differ from the preflight.
+        refusal = await thread_pool_exec(_check_upload_containers, file_id_list[: min(len_id_list, file_len - 1)], tenant_id)
+        if refusal:
+            return False, refusal
 
         if file_len != len_id_list:
             e, file = await thread_pool_exec(FileService.get_by_id, file_id_list[len_id_list - 1])
@@ -118,8 +217,10 @@ async def create_folder(tenant_id: str, name: str, pf_id: str | None = None, fil
         root_folder = FileService.get_root_folder(tenant_id)
         pf_id = root_folder["id"]
 
-    if not FileService.is_parent_folder_exist(pf_id):
-        return False, "Parent Folder Doesn't Exist!"
+    e, parent = FileService.get_by_id(pf_id)
+    refusal = _container_refusal(parent if e else None, tenant_id, "Parent Folder Doesn't Exist!")
+    if refusal:
+        return False, refusal
     if FileService.query(name=name, parent_id=pf_id):
         return False, "Duplicated folder name in the same folder."
 
@@ -343,6 +444,21 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
             kept_while_settling.append(file.id)
             return 0
 
+        # RC-171: the rows go first, in one transaction under the File's row lock: only the mappings read above are
+        # deleted, and a link that committed meanwhile keeps the File. The object goes only after the row is gone; a
+        # kept or failed file is recorded like a settling one, so its folder row and bucket stay too.
+        try:
+            row_deleted = FileService.delete_file_row_unless_linked(file.id, [inform.id for inform in informs])
+        except Exception as e:
+            logger.exception(f"Fail to delete file record {file.id}")
+            errors.append(f"Failed to delete file record {file.id}: {e}")
+            kept_while_settling.append(file.id)
+            return 0
+        if not row_deleted:
+            errors.append(f"File {file.id} was linked to a dataset during the delete; retry the delete")
+            kept_while_settling.append(file.id)
+            return 0
+
         try:
             if file.location:
                 settings.STORAGE_IMPL.rm(file.parent_id, file.location)
@@ -350,21 +466,7 @@ async def delete_files(uid: str, file_ids: list, auth_header: str = ""):
             logger.exception(f"Fail to remove object: {file.parent_id}/{file.location}")
             errors.append(f"Failed to remove object {file.parent_id}/{file.location}: {e}")
 
-        try:
-            File2DocumentService.delete_by_file_id(file.id)
-        except Exception as e:
-            logger.exception(f"Fail to remove file-document relations for file {file.id}")
-            errors.append(f"Failed to remove file-document relations for file {file.id}: {e}")
-
-        try:
-            FileService.delete(file)
-        except Exception as e:
-            logger.exception(f"Fail to delete file record {file.id}")
-            errors.append(f"Failed to delete file record {file.id}: {e}")
-        else:
-            return 1
-
-        return 0
+        return 1
 
     def _find_ancestor_skill_space(folder_id, tenant_id):
         """Walk up the folder hierarchy to find an ancestor with source_type == 'skill_space'.
@@ -516,8 +618,9 @@ async def move_files(uid: str, src_file_ids: list, dest_file_id: str | None = No
     dest_folder = None
     if dest_file_id:
         ok, dest_folder = FileService.get_by_id(dest_file_id)
-        if not ok or not dest_folder:
-            return False, "Parent folder not found!"
+        refusal = _container_refusal(dest_folder if ok else None, uid, "Parent folder not found!")
+        if refusal:
+            return False, refusal
 
     if new_name:
         file = files_dict[src_file_ids[0]]
@@ -541,6 +644,16 @@ async def move_files(uid: str, src_file_ids: list, dest_file_id: str | None = No
         for file in files:
             if file.type == FileType.FOLDER.value and file.id in dest_ancestor_ids:
                 return False, "Cannot move a folder into its own subfolder."
+        # RC-156 / OQ4 (folder sources): a folder never merges into an existing entry of the destination, whose owner
+        # and kind are unchecked; refused before the first write, with the same lookup (and collation) the move uses.
+        for file in files:
+            if file.type != FileType.FOLDER.value:
+                continue
+            effective_name = new_name or file.name
+            if any(row.id != file.id for row in FileService.query(name=effective_name, parent_id=dest_folder.id)):
+                return False, _NAME_EXISTS
+            if any(other.id != file.id and (new_name or other.name) == effective_name for other in files):
+                return False, _NAME_EXISTS
 
     def _move_entry_recursive(source_file_entry, dest_folder_entry, override_name=None):
         if source_file_entry.id == dest_folder_entry.id:
@@ -548,24 +661,25 @@ async def move_files(uid: str, src_file_ids: list, dest_file_id: str | None = No
         effective_name = override_name or source_file_entry.name
 
         if source_file_entry.type == FileType.FOLDER.value:
-            existing_folder = FileService.query(name=effective_name, parent_id=dest_folder_entry.id)
-            if existing_folder:
-                if existing_folder[0].id == source_file_entry.id:
-                    raise RuntimeError("The folder is already in the target location. There is no need to move it.")
-                new_folder = existing_folder[0]
-            else:
-                new_folder = FileService.insert(
-                    {
-                        "id": get_uuid(),
-                        "parent_id": dest_folder_entry.id,
-                        "tenant_id": source_file_entry.tenant_id,
-                        "created_by": source_file_entry.tenant_id,
-                        "name": effective_name,
-                        "location": "",
-                        "size": 0,
-                        "type": FileType.FOLDER.value,
-                    }
-                )
+            existing = list(FileService.query(name=effective_name, parent_id=dest_folder_entry.id))
+            # RC-156: never reuse an existing row as the container (its owner and kind are unchecked); this also covers
+            # a row created after the preflight and a case-variant name on a case-insensitive collation.
+            if any(row.id != source_file_entry.id for row in existing):
+                raise RuntimeError(_NAME_EXISTS)
+            if existing:
+                raise RuntimeError("The folder is already in the target location. There is no need to move it.")
+            new_folder = FileService.insert(
+                {
+                    "id": get_uuid(),
+                    "parent_id": dest_folder_entry.id,
+                    "tenant_id": source_file_entry.tenant_id,
+                    "created_by": source_file_entry.tenant_id,
+                    "name": effective_name,
+                    "location": "",
+                    "size": 0,
+                    "type": FileType.FOLDER.value,
+                }
+            )
 
             sub_files = FileService.list_all_files_by_parent_id(source_file_entry.id)
             for sub_file in sub_files:

@@ -721,6 +721,25 @@ class InfinityConnectionBase(DocStoreConnection):
         finally:
             self.connPool.release_conn(inf_conn)
 
+    def index_exist_strict(self, index_name: str, dataset_id: str) -> bool:
+        """Invariant 318 (C3-F5): False only on Infinity's TABLE_NOT_EXIST; any other failure raises."""
+        if index_name.startswith("ragflow_doc_meta_"):
+            table_name = index_name
+        else:
+            table_name = f"{index_name}_{dataset_id}"
+        inf_conn = self.connPool.get_conn()
+        try:
+            db_instance = inf_conn.get_database(self.dbName)
+            try:
+                _ = db_instance.get_table(table_name)
+            except Exception as e:
+                if getattr(e, "error_code", None) == ErrorCode.TABLE_NOT_EXIST:
+                    return False
+                raise
+            return True
+        finally:
+            self.connPool.release_conn(inf_conn)
+
     """
     CRUD operations
     """

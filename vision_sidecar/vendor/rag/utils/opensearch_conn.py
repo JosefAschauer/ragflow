@@ -297,16 +297,27 @@ class OSConnection(DocStoreConnection):
             logger.exception("OSConnection.deleteIdx error %s" % (indexName))
 
     def index_exist(self, indexName: str, knowledgebaseId: str = None) -> bool:
+        return self._index_exist_impl(indexName, swallow=True)
+
+    def index_exist_strict(self, index_name: str, dataset_id: str = None) -> bool:
+        """Invariant 318 (C3-F5): same retries and logs as ``index_exist``; a failed check raises."""
+        return bool(self._index_exist_impl(index_name, swallow=False))
+
+    def _index_exist_impl(self, indexName: str, *, swallow: bool) -> bool:
         s = Index(indexName, self.os)
+        last_error = None
         for i in range(ATTEMPT_TIME):
             try:
                 return s.exists()
             except Exception as e:
+                last_error = e
                 logger.exception("OSConnection.indexExist got exception")
                 if str(e).find("Timeout") > 0 or str(e).find("Conflict") > 0:
                     continue
                 break
-        return False
+        if swallow:
+            return False
+        raise RuntimeError(f"OpenSearch index_exist failed for {indexName}") from last_error
 
     """
     CRUD operations

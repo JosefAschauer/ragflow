@@ -17,7 +17,10 @@
 
 A streaming chat answer is produced in a detached task and relayed to the client; the relay cancels a producer that
 stays silent too long. Grounding, non-stream answers, verifier calls and retrieval emit nothing while they work, so
-each such unit reports here when it ends, and the relay counts the report as activity. The reporter is a
+each such unit reports here when it ends, and the relay counts the report as activity. A non-stream call that reads
+its provider as a stream (the RC-144 guarded attempt, the qwq branch) or runs tool rounds reports per decoded chunk
+(per yielded delta on the qwq branch) and per round reply and tool batch (RC-243, invariant 258), so its unit is the gap between those, not the whole call.
+SSE comment lines are not chunks: a provider that sends only comments still reports nothing. The reporter is a
 ContextVar: it is installed by the producer and reaches everything it awaits, including worker threads started
 with ``thread_pool_exec`` (which copies the context). Without a reporter every call is a no-op.
 """

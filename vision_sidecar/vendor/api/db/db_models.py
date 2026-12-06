@@ -44,6 +44,7 @@ from peewee import (
     Metadata,
     Model,
     ModelInsert,
+    SQL,
     TextField,
 )
 from playhouse.migrate import MySQLMigrator, PostgresqlMigrator, migrate
@@ -1315,6 +1316,10 @@ class Knowledgebase(DataBaseModel):
     # Invariant 230: the (template_id, compile_kwd, kind) pairs whose dataset structure rows KB-wide compiled expansion
     # reads (a JSON list). Written only while holding the KB structure lease.
     structure_published = TextField(null=True, help_text="Published dataset structure pairs (JSON list)")
+    # RC-267 (invariant 291): the generation of the dataset's per-KB vision collection
+    # (``rag.utils.vision_rag.vision_index_name``). Bumped, under the row lock, by a vision schema change that is not
+    # in place; never decreases. INT NOT NULL DEFAULT 0 in the database too (N-B: old code inserts omit it).
+    vision_generation = IntegerField(default=0, constraints=[SQL("DEFAULT 0")])
 
     status = CharField(max_length=1, null=True, help_text="is it validate(0: wasted, 1: validate)", default="1", index=True)
 
@@ -1470,6 +1475,9 @@ class Task(DataBaseModel):
     # its document's counters, {"phase": [chunk_num, token_num]}, so a
     # redelivered task credits only the difference (invariant 170).
     chunk_credit = JSONField(null=True, default={})
+    # RC-267 (invariant 291): the dataset's vision_generation when this row was created (or re-queued). The executor
+    # names its vision collection from this stamp, never from the dataset's current value.
+    vision_generation = IntegerField(default=0, constraints=[SQL("DEFAULT 0")])
 
 
 class Dialog(DataBaseModel):
@@ -1972,6 +1980,50 @@ def relax_gaussdb_empty_string_compatible_columns():
                     column_name,
                     ex,
                 )
+
+
+def _column_default_is_zero(default) -> bool:
+    # information_schema.columns.column_default: MySQL '0', PostgreSQL/GaussDB '0' or '(0)' or "'0'::integer".
+    if default is None:
+        return False
+    text = str(default).strip().split("::", 1)[0].strip().strip("()").strip("'")
+    return text == "0"
+
+
+def ensure_int_column_not_null_default_zero(table_name, column_name, dry_run=False):
+    """RC-267 (N-B): make ``table_name.column_name`` an ``INT NOT NULL DEFAULT 0`` column in the database.
+
+    ``alter_db_add_column`` (Peewee ``add_column``) adds a column nullable, fills it and sets NOT NULL, without a
+    database DEFAULT, so an INSERT from code that omits the column fails under STRICT_TRANS_TABLES (ERROR 1364). This
+    issues one explicit ALTER when the column is missing and repairs one that is nullable or lacks the DEFAULT.
+    Returns the statements executed (``[]`` when the column already has the shape); with ``dry_run`` returns them
+    without executing. Errors propagate."""
+    columns = {c.name.lower(): c for c in DB.get_columns(table_name)}
+    statements = int_column_not_null_default_zero_statements(table_name, column_name, columns.get(column_name.lower()), DatabaseMigrator[settings.DATABASE_TYPE.upper()].value is MySQLMigrator)
+    if not dry_run:
+        for statement in statements:
+            DB.execute_sql(statement)
+    return statements
+
+
+def int_column_not_null_default_zero_statements(table_name, column_name, column, mysql):
+    """The DDL that gives ``column`` (a peewee ``ColumnMetadata`` or ``None`` when missing) the shape
+    ``INT NOT NULL DEFAULT 0``; pure, for ``ensure_int_column_not_null_default_zero`` and its pins."""
+    if column is None:
+        return [f"ALTER TABLE {table_name} ADD COLUMN {column_name} INTEGER NOT NULL DEFAULT 0"]
+    statements = []
+    if column.null:
+        statements.append(f"UPDATE {table_name} SET {column_name} = 0 WHERE {column_name} IS NULL")
+        if mysql:
+            # MODIFY re-states the whole definition, so it sets NOT NULL and the DEFAULT in one statement.
+            return statements + [f"ALTER TABLE {table_name} MODIFY COLUMN {column_name} INT NOT NULL DEFAULT 0"]
+        statements.append(f"ALTER TABLE {table_name} ALTER COLUMN {column_name} SET NOT NULL")
+    if not _column_default_is_zero(column.default):
+        statements.append(f"ALTER TABLE {table_name} ALTER COLUMN {column_name} SET DEFAULT 0")
+    return statements
+
+
+RC267_VISION_GENERATION_COLUMNS = (("knowledgebase", "vision_generation"), ("task", "vision_generation"))
 
 
 def alter_db_add_column(migrator, table_name, column_name, column_type):
@@ -2658,6 +2710,12 @@ def migrate_db():
     # select without this column.
     alter_db_add_column(migrator, "document", "artifact_enrichment_version", CharField(max_length=32, null=True, help_text="analysis version of the last artifact-GROUP enrichment run"))
     alter_db_add_column(migrator, "user_canvas_version", "release", BooleanField(null=False, help_text="is released", default=False, index=True))
+    # RC-267 (N-B): explicit INT NOT NULL DEFAULT 0, never alter_db_add_column (it drops the database DEFAULT).
+    for _table, _column in RC267_VISION_GENERATION_COLUMNS:
+        try:
+            ensure_int_column_not_null_default_zero(_table, _column)
+        except Exception as ex:
+            logging.critical(f"Failed to ensure {_table}.{_column} INT NOT NULL DEFAULT 0: {ex}")
     alter_db_add_column(
         migrator,
         "user_canvas",

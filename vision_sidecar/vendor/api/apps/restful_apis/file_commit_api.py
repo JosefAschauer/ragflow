@@ -21,11 +21,16 @@ from api.apps import login_required, current_user
 from api.utils.api_utils import get_json_result, get_data_error_result, get_request_json, server_error_response, validate_request
 from api.utils.pagination_utils import DEFAULT_PAGE, DEFAULT_PAGE_SIZE, validate_rest_api_page, validate_rest_api_page_size
 from api.common.check_team_permission import check_file_team_permission
-from api.db.services.file_commit_service import FileCommitService
+from api.db.services.file_commit_service import CommitRefused, FileCommitService
 from api.db.services.file_service import FileService
 from api.db.services.knowledgebase_service import KnowledgebaseService
+from common.constants import RetCode
 
 logger = logging.getLogger(__name__)
+
+# RC-149: workspace commits are not accepted on a dataset. Dataset history is written by record_page_edit only; the
+# answer is the same for every dataset id, so it discloses nothing.
+_DATASET_COMMIT_REFUSAL = "Workspace commits are not accepted on a dataset."
 
 _ENTITY_RESOLVERS = {}
 
@@ -120,11 +125,14 @@ def _register_commit_routes(prefix, param_name, resolver_type=None):
     @login_required
     @validate_request("message", "files")
     async def create_commit(entity_id):
-        folder_id = _resolve(entity_id)
+        # RC-149: no resolver call. On the workspaces prefix create_commit is the one authority for the folder
+        # (existence, owner, kind, decided on the locked row); the datasets prefix refuses every POST.
+        if resolver_type is not None:
+            return get_json_result(code=RetCode.OPERATING_ERROR, message=_DATASET_COMMIT_REFUSAL)
         req = await get_request_json()
         try:
             commit = FileCommitService.create_commit(
-                folder_id=folder_id,
+                folder_id=entity_id,
                 author_id=current_user.id,
                 message=req["message"],
                 file_changes=req["files"],
@@ -141,6 +149,8 @@ def _register_commit_routes(prefix, param_name, resolver_type=None):
                     "create_time": commit.create_time,
                 }
             )
+        except CommitRefused as refusal:
+            return get_json_result(code=refusal.code, message=refusal.message)
         except Exception as e:
             return server_error_response(e)
 

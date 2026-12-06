@@ -75,7 +75,7 @@ def svc(monkeypatch):
     monkeypatch.setattr(module.settings, "docStoreConn", store, raising=False)
     monkeypatch.setattr(module.KnowledgebaseService, "accessible", lambda *_a: True, raising=False)
     monkeypatch.setattr(module.KnowledgebaseService, "get_by_id", lambda *_a: (True, SimpleNamespace(tenant_id="t1")), raising=False)
-    monkeypatch.setattr(module, "_skill_index_or_none", lambda *_a: ("idx", None))
+    monkeypatch.setattr(module, "_compiled_index_for_delete", lambda *_a: ("idx", None))  # invariant 318
     return module, store
 
 

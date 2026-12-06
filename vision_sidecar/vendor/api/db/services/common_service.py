@@ -286,6 +286,13 @@ class CommonService:
         #     data: Updated field values
         # Returns:
         #     Number of records updated
+        return cls.update_by_id_in_transaction(pid, data)
+
+    @classmethod
+    def update_by_id_in_transaction(cls, pid, data):
+        # The statements of update_by_id without a connection context, for a caller that is
+        # inside DB.atomic(): a connection context closes the connection on exit, which
+        # peewee refuses while a transaction is open.
         data["update_time"] = current_timestamp()
         data["update_date"] = datetime_format(datetime.now())
         # Only the GaussDB adapter exposes this hook. Centralized GaussDB and

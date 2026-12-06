@@ -1041,3 +1041,100 @@ def test_an_uncountable_store_is_not_a_verified_store():
         and any(isinstance(x, ast.Raise) for x in ast.walk(n))
     ]
     assert guards, "an uncountable write is treated as verified, so an unconfirmed graph reports as built"
+
+
+# --- aftermath P1 (invariant 302): the collection probe raises on a read error -------------------------------------
+
+class _ProbeReadError(Exception):
+    pass
+
+
+class _ProbeClient:
+    """`collection_exists` answers from `answers` (True, False, or an exception to raise); `scroll` records kwargs."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked = []
+        self.scrolls = []
+
+    def collection_exists(self, name):
+        self.asked.append(name)
+        answer = self.answers[name]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    def scroll(self, **kwargs):
+        self.scrolls.append(kwargs)
+        return [], None
+
+
+_CURRENT = "ragflow_t1_kb1_g4_vision"
+_TENANT_WIDE = "ragflow_t1_vision"
+
+
+def _probe(monkeypatch, answers):
+    from types import SimpleNamespace
+
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+    from common import settings
+    from rag import visual_graph
+
+    monkeypatch.setattr(settings, "DOC_ENGINE_QDRANT", True, raising=False)
+    monkeypatch.setattr(KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, kb: 4))
+    client = _ProbeClient(answers)
+    return client, lambda: visual_graph._load_vision_points(SimpleNamespace(client=client), "t1", "kb1", lambda *a: None)
+
+
+def test_aftermath_a_current_collection_read_error_raises_and_never_falls_back_to_legacy(monkeypatch):
+    import pytest
+
+    error = _ProbeReadError("qdrant unreachable")
+    client, load = _probe(monkeypatch, {_CURRENT: error, _TENANT_WIDE: True})
+    with pytest.raises(_ProbeReadError) as raised:
+        load()
+    assert raised.value is error
+    assert client.asked == [_CURRENT] and client.scrolls == []
+
+
+def test_aftermath_a_legacy_collection_read_error_raises_instead_of_no_collection_found(monkeypatch):
+    import pytest
+
+    error = _ProbeReadError("qdrant unreachable")
+    client, load = _probe(monkeypatch, {_CURRENT: False, _TENANT_WIDE: error})
+    with pytest.raises(_ProbeReadError) as raised:
+        load()
+    assert raised.value is error
+    assert client.asked == [_CURRENT, _TENANT_WIDE] and client.scrolls == []
+
+
+def test_aftermath_a_clean_absent_current_collection_still_falls_back_to_legacy_with_the_kb_filter(monkeypatch):
+    client, load = _probe(monkeypatch, {_CURRENT: False, _TENANT_WIDE: True})
+    _client, used, legacy, points = load()
+    assert used == legacy == _TENANT_WIDE and points == []
+    assert client.asked == [_CURRENT, _TENANT_WIDE]
+    (scroll,) = client.scrolls
+    assert scroll["collection_name"] == _TENANT_WIDE
+    (condition,) = scroll["scroll_filter"].must
+    assert condition.key == "kb_id" and condition.match.value == "kb1"
+
+
+def test_aftermath_both_collections_cleanly_absent_keeps_the_no_collection_message(monkeypatch):
+    import re
+
+    import pytest
+
+    client, load = _probe(monkeypatch, {_CURRENT: False, _TENANT_WIDE: False})
+    message = "visual_graph: no vision collection found for KB kb1 — is Vision RAG enabled and ingested?"
+    with pytest.raises(RuntimeError, match=f"^{re.escape(message)}$"):
+        load()
+    assert client.asked == [_CURRENT, _TENANT_WIDE] and client.scrolls == []
+
+
+def test_aftermath_a_present_current_collection_is_used_without_asking_legacy(monkeypatch):
+    client, load = _probe(monkeypatch, {_CURRENT: True, _TENANT_WIDE: _ProbeReadError("must not be asked")})
+    _client, used, legacy, points = load()
+    assert used == _CURRENT and legacy == _TENANT_WIDE and points == []
+    assert client.asked == [_CURRENT]
+    (scroll,) = client.scrolls
+    assert scroll["collection_name"] == _CURRENT and "scroll_filter" not in scroll

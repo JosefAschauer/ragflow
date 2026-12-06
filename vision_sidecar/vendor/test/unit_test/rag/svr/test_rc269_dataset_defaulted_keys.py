@@ -31,7 +31,8 @@ from rag.utils import vision_rag
 from rag.utils.vision_rag import VISION_GLOBAL_VECTOR_FIELD, vision_search_stages, vision_use_toolkit
 
 # The pins' own lists, never the production sets. Snapshot values differ from the accessor defaults (2, True).
-DEFAULTED = {"vision_search_stages": 3, "vision_use_toolkit": False}
+DEFAULTED = {"vision_search_stages": 3, "vision_use_toolkit": False,
+             "vision_quantization": "int8"}  # RC-357 (D5): the create-time writer's mode follows the dataset row
 OTHER = {"vision_pool_strategy": "gaussian", "vision_pool_max_rows": 64, "vision_autocrop": False,
          "vision_autocrop_threshold": 0.5, "vision_page_dpi": 200}
 _OTHER_DATASET_KEY = {"vision_topk": 20}  # makes the dataset config non-empty without naming the key

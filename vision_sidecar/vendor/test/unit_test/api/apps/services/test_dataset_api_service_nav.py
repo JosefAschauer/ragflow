@@ -169,6 +169,8 @@ def _load_nav_module(monkeypatch, *, accessible=True, index_pack=("idx-1", None)
     monkeypatch.setitem(sys.modules, "test_dataset_api_service_nav_module", module)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "_compiled_index_or_none", lambda _tenant_id, _kb_id: index_pack)
+    # Invariant 318 (C3-F5, F9): the delete sites use the raising guard.
+    monkeypatch.setattr(module, "_compiled_index_for_delete", lambda _tenant_id, _kb_id: index_pack)
     return module, knowledgebase_service, doc_store
 
 

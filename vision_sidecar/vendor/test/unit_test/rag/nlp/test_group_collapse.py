@@ -32,11 +32,13 @@ from rag.utils.vision_rag import VISION_SCOPE_FIELD, VISION_SCOPE_GROUP
 @pytest.fixture(autouse=True)
 def _index_names(monkeypatch):
     monkeypatch.setattr(search_mod, "index_name", lambda _t: "txt")
-    monkeypatch.setattr(search_mod, "vision_index_name", lambda _t, _k: "vidx")
+    # RC-267: the vision GROUP lookup names the dataset's current generation (from the rows it already read).
+    monkeypatch.setattr(search_mod, "vision_index_name", lambda _t, _k, *, generation: "vidx" if generation == 0 else f"vidx_g{generation}")
 
 
-def _kb(kb_id="kb1", enabled=True, tenant="t1"):
-    return SimpleNamespace(id=kb_id, tenant_id=tenant, parser_config={"artifact_enrichment_enabled": True} if enabled else {})
+def _kb(kb_id="kb1", enabled=True, tenant="t1", vision_generation=0):
+    return SimpleNamespace(id=kb_id, tenant_id=tenant, vision_generation=vision_generation,
+                           parser_config={"artifact_enrichment_enabled": True} if enabled else {})
 
 
 def _dealer(monkeypatch, kbs, store=None):
@@ -175,6 +177,16 @@ async def test_vision_groups_are_found_in_the_vision_collection(monkeypatch):
     await dealer.annotate_group_displays(chunks, ["kb1"])
     assert chunks[0]["group_display_image_id"] == "panel-img"
     assert [c["idx"] for c in store.calls] == ["txt", "vidx"]
+
+
+@pytest.mark.asyncio
+async def test_rc267_vision_groups_are_read_from_the_datasets_current_generation(monkeypatch):
+    # RC-267 N13: the KB rows already read carry vision_generation; the lookup names that generation, not 0.
+    store = _GroupStore({"vidx": {"g9": _group_point("g9")}, "vidx_g2": {"g9": _group_point("g9", layout=_layout(("m1", 50)))}})
+    dealer = _dealer(monkeypatch, [_kb(vision_generation=2)], store)
+    chunks = [_member("m1", "g9")]
+    await dealer.annotate_group_displays(chunks, ["kb1"])
+    assert [c["idx"] for c in store.calls] == ["txt", "vidx_g2"]
 
 
 @pytest.mark.asyncio

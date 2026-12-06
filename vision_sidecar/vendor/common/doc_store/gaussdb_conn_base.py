@@ -1707,6 +1707,11 @@ class GaussDBConnectionBase(DocStoreConnection):
     def index_exist(self, index_name: str, dataset_id: str) -> bool:
         raise NotImplementedError("GaussDB index_exist is implemented in the DDL task")
 
+    def index_exist_strict(self, index_name: str, dataset_id: str) -> bool:
+        """Invariant 318 (C3-F5): GaussDB's ``index_exist`` already raises on a failed query, so it is the strict
+        probe. The memory variant reads an incomplete table (missing columns or indexes) as absent; kept as is."""
+        return self.index_exist(index_name, dataset_id)
+
     def search(
         self,
         select_fields: list[str],

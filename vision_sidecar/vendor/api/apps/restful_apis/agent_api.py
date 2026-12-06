@@ -1008,7 +1008,11 @@ async def upload_agent_file(agent_id, tenant_id):
         if len(file_objs) == 1:
             uploaded = await thread_pool_exec(FileService.upload_info, tenant_id, file_objs[0], request.args.get("url"))
             return get_json_result(data=uploaded)
-        results = await asyncio.gather(*(thread_pool_exec(FileService.upload_info, tenant_id, file_obj) for file_obj in file_objs))
+        # RC-259: the workers read the request's file objects, which Quart closes at teardown;
+        # the handler answers only after every worker has ended.
+        from common.misc_utils import gather_settled
+
+        results = await gather_settled(*(thread_pool_exec(FileService.upload_info, tenant_id, file_obj) for file_obj in file_objs))
         return get_json_result(data=results)
     except Exception as exc:
         logging.exception(
@@ -1303,17 +1307,17 @@ async def rerun_agent(tenant_id):
             tenant_id,
             doc["kb_id"],
             raise_on_error=True,
+            generation=KnowledgebaseService.get_vision_generation(doc["kb_id"]),
         )
         if DocMetadataService.delete_document_metadata(doc["id"], doc["kb_id"], tenant_id) is False:
             raise RuntimeError("metadata cleanup failed")
     except Exception:
         logging.exception("Failed to clean document indexes before rerunning agent doc_id=%s", doc["id"])
         return get_data_error_result(message="Document index cleanup failure")
-    doc["progress_msg"] = ""
-    doc["chunk_num"] = 0
-    doc["token_num"] = 0
     DocumentService.clear_chunk_num_when_rerun(doc["id"])
-    DocumentService.update_by_id(doc["id"], doc)
+    # RC-267 (R4): write only the keys the rerun changes; writing back the whole row read above could restore a
+    # stale `run` (DONE included) over a concurrent change.
+    DocumentService.update_by_id(doc["id"], {"progress_msg": "", "chunk_num": 0, "token_num": 0})
     DocumentService.delete_tasks_for_reparse(doc)
 
     dsl = req["dsl"]

@@ -1918,17 +1918,23 @@ def _load_vision_points(conn, tenant_id: str, kb_id: str, progress) -> tuple:
     if client is None:
         raise RuntimeError("visual_graph requires the Qdrant doc engine (no vision store client available)")
 
-    collection = vision_index_name(tenant_id, kb_id)
+    # RC-267 (invariant 291): the dataset's current generation, read strictly at the start of the KB run.
+    from api.db.services.knowledgebase_service import KnowledgebaseService
+
+    generation = KnowledgebaseService.get_vision_generation(kb_id)
+    if generation is None:
+        raise RuntimeError(f"visual_graph: dataset {kb_id} not found")
+    collection = vision_index_name(tenant_id, kb_id, generation=generation)
     legacy_collection = vision_index_name(tenant_id)
     points: list[dict] = []
     used_collection = None
+    # A read error propagates (aftermath P1, invariant 302): counted as "absent" it fell back to the legacy
+    # tenant-wide collection (a graph from the wrong source) or ended in "no vision collection found". Only a clean
+    # False moves on to the legacy collection.
     for candidate in (collection, legacy_collection):
-        try:
-            if client.collection_exists(candidate):
-                used_collection = candidate
-                break
-        except Exception:
-            continue
+        if client.collection_exists(candidate):
+            used_collection = candidate
+            break
     if used_collection is None:
         raise RuntimeError(f"visual_graph: no vision collection found for KB {kb_id} — is Vision RAG enabled and ingested?")
 

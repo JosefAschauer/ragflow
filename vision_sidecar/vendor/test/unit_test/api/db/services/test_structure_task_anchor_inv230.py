@@ -94,8 +94,10 @@ def _task(task_id="t-s", task_type="structure_graph", progress=0.0, duration=5.0
 # ---- routing ---------------------------------------------------------------------------------------------------
 
 
-def _queue(monkeypatch, ty):
+def _queue(monkeypatch, ty, vision_generation=0):
     published, inserted = [], []
+    # RC-267 (T4): the KB-level task is stamped from a strict dataset read.
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, _kb: vision_generation))
     monkeypatch.setattr(document_service.DocumentService, "get_chunking_config", classmethod(lambda cls, _d: {"a": 1}))
     monkeypatch.setattr(document_service.DocumentService, "begin2parse", classmethod(lambda cls, *_a, **_k: None))
     monkeypatch.setattr(document_service, "bulk_insert_into_db", lambda _m, rows, *_a: inserted.extend(dict(r) for r in rows))
@@ -130,6 +132,16 @@ def test_other_fan_out_types_keep_their_queue_and_message(monkeypatch, ty):
     ((queue, message),) = published
     assert queue == settings.get_svr_queue_name(0, ty)
     assert "kb_id" not in message and "tenant_id" not in message
+
+
+def test_rc267_kb_level_tasks_carry_the_datasets_generation(monkeypatch):
+    _published, inserted = _queue(monkeypatch, "raptor", vision_generation=9)
+    assert inserted[0]["vision_generation"] == 9
+
+
+def test_rc267_kb_level_queue_refuses_a_gone_dataset(monkeypatch):
+    with pytest.raises(LookupError):
+        _queue(monkeypatch, "raptor", vision_generation=None)
 
 
 # ---- receipt ---------------------------------------------------------------------------------------------------

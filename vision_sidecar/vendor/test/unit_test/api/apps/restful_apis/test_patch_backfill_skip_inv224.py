@@ -69,9 +69,11 @@ def test_update_chunk_method_resets_exactly_on_the_chunk_method_term():
     func = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "update_chunk_method")
     resets = _calls(func, "reset_document_for_reparse")
     assert len(resets) == 2
-    branch = func.body[1] if isinstance(func.body[0], ast.Expr) else func.body[0]  # after the docstring
-    assert isinstance(branch, ast.If)
-    assert ast.unparse(branch.test) == "doc.parser_id.lower() != req['chunk_method'].lower()"
+    # RC-120 (invariant 232) computes the carried config first; the reset branch is the top-level If on the method.
+    (branch,) = [n for n in func.body if isinstance(n, ast.If)
+                 and ast.unparse(n.test) == "doc.parser_id.lower() != req['chunk_method'].lower()"]
+    (flag,) = [n for n in func.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "resets"]
+    assert ast.unparse(flag.value) == "doc.parser_id.lower() != req['chunk_method'].lower() or bool(doc.pipeline_id)"
     (elif_,) = branch.orelse
     assert isinstance(elif_, ast.If) and ast.unparse(elif_.test) == "doc.pipeline_id" and elif_.orelse == []
     assert any(n is resets[0] for n in ast.walk(ast.Module(body=branch.body, type_ignores=[])))

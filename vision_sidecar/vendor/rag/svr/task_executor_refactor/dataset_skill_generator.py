@@ -43,7 +43,8 @@ The extraction keeps the callable surface minimal:
 ``load_chunks_for_doc`` is injected rather than imported to keep the
 module decoupled from ``TaskHandler``'s streaming chunk loader — any
 async iterator that yields batches of ``{content_with_weight: str, ...}``
-dicts will do.
+dicts will do. It must accept ``raise_errors=True`` and then raise a
+store error instead of ending quietly (RC-443, invariant 308).
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ import xxhash
 
 from common import settings
 from common.constants import LLMType
-from common.misc_utils import thread_pool_exec
+from common.misc_utils import gather_settled, thread_pool_exec
 from common.token_utils import num_tokens_from_string
 from rag.nlp import search
 from rag.svr.task_executor_refactor.task_context import TaskContext
@@ -86,7 +87,7 @@ SKILL_CHUNK_BATCH = 64
 
 
 # A ``load_chunks_for_doc`` callable takes ``(tenant_id, kb_id, doc_id,
-# batch_size)`` and returns an async iterator of chunk-batch lists.
+# batch_size, raise_errors)`` and returns an async iterator of chunk-batch lists.
 ChunkLoader = Callable[
     [str, str, str],  # positional: tenant_id, kb_id, doc_id
     AsyncIterator[list[dict]],
@@ -209,11 +210,13 @@ async def doc_summary_for_skill(
 
     accumulated: list[str] = []
     running = 0
+    # RC-443: a store error must fail this document, not look like "no chunks".
     async for batch in load_chunks_for_doc(
         ctx.tenant_id,
         ctx.kb_id,
         doc_id,
         batch_size=SKILL_CHUNK_BATCH,
+        raise_errors=True,
     ):
         for chunk in batch:
             text = chunk.get("content_with_weight") or ""
@@ -498,7 +501,9 @@ async def run_corpus2skill(
     from api.db.services.document_service import DocumentService
     from api.db.services.llm_service import LLMBundle
     from api.db.joint_services.tenant_model_service import resolve_model_config
+    from common.exceptions import TaskCanceledException
     from rag.advanced_rag.knowlege_compile.raptor import (
+        RaptorAbortError,
         RecursiveAbstractiveProcessing4TreeOrganizedRetrieval as Raptor,
     )
     from rag.svr.task_executor_refactor.dataset_wiki_generator import _pipeline_compiler_llm_id
@@ -544,6 +549,9 @@ async def run_corpus2skill(
             continue
         chat_model_config = resolve_model_config(ctx.tenant_id, LLMType.CHAT, llm_id)
         chat_models[llm_id] = LLMBundle(ctx.tenant_id, chat_model_config, lang=ctx.language)
+        # Fork (RC-141 / RC-443, invariant 308): only keywords the fork's Raptor accepts.
+        # The v0.27.1 merge took upstream's call (clustering_threshold, clustering_ratio)
+        # but kept the fork's raptor.py, so every run raised TypeError here.
         raptors[llm_id] = Raptor(
             max_cluster=128,
             llm_model=chat_models[llm_id],
@@ -551,8 +559,7 @@ async def run_corpus2skill(
             prompt="Please write a concise summary of the following texts:\n{cluster_content}",
             max_token=256,
             max_errors=3,
-            clustering_threshold=0.1,
-            clustering_ratio=0.5,
+            threshold=0.1,
         )
     first_llm_id = doc_llm_ids[str(eligible_docs[0]["id"])]
     chat_mdl = chat_models[first_llm_id]
@@ -567,8 +574,15 @@ async def run_corpus2skill(
     n_docs = len(eligible_docs)
     progress(0.05, f"skill: summarizing {n_docs} document(s)")
     doc_sem = asyncio.Semaphore(SKILL_DOC_SUMMARY_CONCURRENCY)
+    # RC-443 (invariant 308): failures that ``_summarize_texts`` does not count
+    # (loader errors, errors outside RAPTOR's counted ``try``).
+    doc_failures = 0
+    cluster_failures = 0
+    # RC-460 (invariant 312): the layer whose clustering raised; the tree keeps that layer, the last one finished.
+    clustering_failed_at: Optional[int] = None
 
     async def _summarize_doc(d: Dict) -> Optional[SkillNode]:
+        nonlocal doc_failures
         async with doc_sem:
             try:
                 llm_id = doc_llm_ids[str(d["id"])]
@@ -579,25 +593,32 @@ async def run_corpus2skill(
                     ctx,
                     load_chunks_for_doc,
                 )
+            except (RaptorAbortError, TaskCanceledException):
+                raise
             except Exception:
+                doc_failures += 1
                 logging.exception(
                     "skill: doc summary failed for doc=%s",
                     d.get("id"),
                 )
                 return None
 
-    leaf_results = await asyncio.gather(
-        *(_summarize_doc(d) for d in eligible_docs),
-        return_exceptions=False,
-    )
+    # gather_settled: an abort cancels the sibling summaries and waits for them
+    # before it reaches the caller (RC-443).
+    leaf_results = await gather_settled(*(_summarize_doc(d) for d in eligible_docs))
     leaves: list[SkillNode] = [n for n in leaf_results if n is not None]
-    if not leaves:
-        progress(1.0, "skill: no doc summaries produced")
-        return
-
-    # Post-Phase-1 gate: bail before starting the iterative clustering.
+    # Post-Phase-1 gate: bail before the zero-leaf verdict and the clustering.
+    # A cancel must win over the failure verdict below (RC-443 diff review).
     if ctx.has_canceled_func(ctx.id):
         progress(-1, "skill: task has been canceled")
+        return
+    if not leaves:
+        # Every Raptor instance is new in this call; an error counted by
+        # ``error_count`` is never also counted in ``doc_failures``.
+        failures = doc_failures + sum(r.error_count for r in raptors.values())
+        if failures > 0:
+            raise RuntimeError(f"skill: no document summary was produced ({failures} failure(s))")
+        progress(1.0, "skill: no doc summaries produced")
         return
 
     # ---- Phase 2-4: iterative clustering until ≤ MAX_TOP.
@@ -623,6 +644,7 @@ async def run_corpus2skill(
                 task_id="",
             )
         except Exception:
+            clustering_failed_at = level
             logging.exception("skill: clustering failed at level %d", level)
             break
         if n_clusters <= 0 or n_clusters >= len(current_layer):
@@ -639,12 +661,16 @@ async def run_corpus2skill(
             cluster_buckets.setdefault(int(lbl), []).append(current_layer[idx])
 
         async def _summarize_cluster(children: list[SkillNode]) -> Optional[SkillNode]:
+            nonlocal cluster_failures
             texts = [c.summary for c in children if c.summary]
             if not texts:
                 return None
             try:
                 res = await raptor._summarize_texts(texts, callback=None, task_id="")
+            except (RaptorAbortError, TaskCanceledException):
+                raise
             except Exception:
+                cluster_failures += 1
                 logging.exception("skill: cluster summary failed")
                 return None
             if res is None:
@@ -670,13 +696,22 @@ async def run_corpus2skill(
                 folder_name="",
             )
 
-        parent_results = await asyncio.gather(
+        parent_results = await gather_settled(
             *(_summarize_cluster(children) for children in cluster_buckets.values()),
-            return_exceptions=False,
         )
         next_layer = [p for p in parent_results if p is not None]
         if not next_layer:
             logging.warning("skill: no cluster summaries produced at level %d", level)
+            break
+        if len(next_layer) < len(parent_results):
+            # RC-443: a bucket without a summary would drop its children's documents
+            # from the tree. Keep the whole current layer instead.
+            logging.warning(
+                "skill: %d of %d cluster summaries missing at level %d; keeping this layer",
+                len(parent_results) - len(next_layer),
+                len(parent_results),
+                level,
+            )
             break
         current_layer = next_layer
         level += 1
@@ -724,7 +759,16 @@ async def run_corpus2skill(
     if not await _persist_skill_rows(rows, search.index_name(ctx.tenant_id), ctx.kb_id, progress):
         return
 
+    # RC-443: a partial result says so (computed here so Phase-2 failures count).
+    # RC-460 (invariant 312): a clustering error is named first, so the summary count stays the suffix.
+    total_failures = doc_failures + cluster_failures + sum(r.error_count for r in raptors.values())
+    notes = []
+    if clustering_failed_at is not None:
+        notes.append(f"clustering failed at layer {clustering_failed_at}")
+    if total_failures > 0:
+        notes.append(f"{total_failures} summary failure(s)")
+    failure_note = "".join(f"; {n}" for n in notes)
     progress(
         1.0,
-        f"skill: built {len(roots)} top-level skill(s), {len(all_nodes)} total node(s), {len(leaves)} doc(s)",
+        f"skill: built {len(roots)} top-level skill(s), {len(all_nodes)} total node(s), {len(leaves)} doc(s){failure_note}",
     )

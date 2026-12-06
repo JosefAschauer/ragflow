@@ -211,7 +211,7 @@ def test_delete_vision_points_by_doc_id_cleans_per_kb_and_legacy(monkeypatch):
     monkeypatch.setattr(document_service.settings, "DOC_ENGINE_QDRANT", True, raising=False)
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
 
-    deleted = document_service.DocumentService.delete_vision_points_by_doc_id("doc-1", "tenant-1", "kb-1")
+    deleted = document_service.DocumentService.delete_vision_points_by_doc_id("doc-1", "tenant-1", "kb-1", generation=0)
 
     assert deleted == 2
     assert calls == [
@@ -243,6 +243,7 @@ def test_delete_vision_points_by_doc_id_can_raise_on_cleanup_failure(monkeypatch
             "tenant-1",
             "kb-1",
             raise_on_error=True,
+            generation=0,
         )
 
 
@@ -264,7 +265,7 @@ def test_update_vision_doc_availability_updates_per_kb_and_legacy(monkeypatch):
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
 
     updated = document_service.DocumentService.update_vision_doc_availability(
-        "doc-1", "tenant-1", "kb-1", 0
+        "doc-1", "tenant-1", "kb-1", 0, generation=0
     )
 
     assert updated is True
@@ -295,7 +296,7 @@ def test_update_vision_doc_availability_returns_false_on_exception(monkeypatch):
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
 
     updated = document_service.DocumentService.update_vision_doc_availability(
-        "doc-1", "tenant-1", "kb-1", 0
+        "doc-1", "tenant-1", "kb-1", 0, generation=0
     )
 
     assert updated is False
@@ -311,7 +312,7 @@ def test_delete_vision_regions_by_chunk_ids_uses_source_chunk_ids_field(monkeypa
     calls = []
 
     class _DocStoreConn:
-        def index_exist(self, index_name, _dataset_id=None):
+        def index_exist_strict(self, index_name, _dataset_id=None):  # invariant 318 (C3-F5, F22)
             return index_name in {"ragflow_tenant-1_kb-1_vision", "ragflow_tenant-1_vision"}
 
         def delete(self, condition, index_name, dataset_id):
@@ -324,7 +325,7 @@ def test_delete_vision_regions_by_chunk_ids_uses_source_chunk_ids_field(monkeypa
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
 
     deleted = document_service.DocumentService.delete_vision_regions_by_chunk_ids(
-        "tenant-1", "kb-1", ["chunk-1", "chunk-2", "chunk-1"]
+        "tenant-1", "kb-1", ["chunk-1", "chunk-2", "chunk-1"], generation=0
     )
 
     assert deleted is True
@@ -355,7 +356,7 @@ def test_update_vision_regions_availability_uses_source_chunk_ids_and_surfaces_f
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
 
     updated = document_service.DocumentService.update_vision_regions_availability(
-        "tenant-1", "kb-1", ["chunk-7", "chunk-8"], 0
+        "tenant-1", "kb-1", ["chunk-7", "chunk-8"], 0, generation=0
     )
 
     assert updated is False
@@ -366,9 +367,11 @@ def test_update_vision_regions_availability_uses_source_chunk_ids_and_surfaces_f
     ]
 
 
-def _vision_resync_fixture(monkeypatch, *, update_result=True):
+def _vision_resync_fixture(monkeypatch, *, update_result=True, generation_reads=None):
     """A per-KB vision collection holding the three kinds of point chunk-7 feeds:
-    its region, the page it shares with chunk-6, and a structural child crop."""
+    its region, the page it shares with chunk-6, and a structural child crop.
+
+    ``generation_reads``: the dataset's ``vision_generation`` per strict read, in order (RC-267); 0 once used up."""
     from rag.utils import vision_rag, vision_sparse
 
     updates, sparse_inputs = [], []
@@ -414,11 +417,22 @@ def _vision_resync_fixture(monkeypatch, *, update_result=True):
 
     monkeypatch.setattr(document_service.settings, "DOC_ENGINE_QDRANT", True, raising=False)
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
-    # The dataset's vision settings win over the document's snapshot, as at ingestion.
-    monkeypatch.setattr(document_service.KnowledgebaseService, "get_by_id",
-                        classmethod(lambda cls, _kb_id: (True, SimpleNamespace(parser_config={"vision_sparse_mode": "bm25"}))))
     monkeypatch.setattr(vision_sparse, "get_vision_sparse_model",
                         lambda mode, _model_id=None: _SparseModel() if mode == "bm25" else None)
+    reads = list(generation_reads or [])
+
+    def _next_generation():
+        return reads.pop(0) if reads else 0
+
+    # The dataset's vision settings win over the document's snapshot, as at ingestion; RC-267 (sol r1 F-G): they come
+    # with the generation from one strict read (None = the row is gone).
+    def _state(cls, _kb_id):
+        generation = _next_generation()
+        return None if generation is None else ({"vision_sparse_mode": "bm25"}, generation)
+
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_state", classmethod(_state))
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_generation",
+                        classmethod(lambda cls, _kb_id: _next_generation()))
     doc = SimpleNamespace(kb_id="kb-1", name="Book.pdf", parser_config={"vision_sparse_mode": "off"})
     return doc, updates, sparse_inputs
 
@@ -477,3 +491,48 @@ def test_vision_resync_reads_legacy_points_with_and_without_kb_id(monkeypatch):
 
     assert document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "chunk-7") is True
     assert {point_id for point_id, *_rest in updates} == {"legacy-region", "legacy-page"}
+    # RC-267 V10: the legacy collection gets the text, never a sparse vector of the current generation's vocabulary.
+    assert all("q_sparse_vec" not in values for _pid, values, *_rest in updates)
+
+
+@pytest.mark.p2
+def test_rc267_resync_writes_the_generation_it_read(monkeypatch):
+    doc, updates, _inputs = _vision_resync_fixture(monkeypatch, generation_reads=[2, 2, 2])
+    conn = document_service.settings.docStoreConn
+    monkeypatch.setattr(type(conn), "index_exist", lambda self, name, _kb=None: name == "ragflow_tenant-1_kb-1_g2_vision")
+    assert document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "chunk-7") is True
+    assert {index for _pid, _values, index, _kb in updates} == {"ragflow_tenant-1_kb-1_g2_vision"}
+    assert all("q_sparse_vec" in values for _pid, values, *_rest in updates)
+
+
+@pytest.mark.p2
+def test_rc267_resync_refuses_when_the_generation_changed_before_a_write(monkeypatch):
+    # First read 0 (names the collection), then the re-read before the first write sees a bump to 1.
+    doc, updates, _inputs = _vision_resync_fixture(monkeypatch, generation_reads=[0, 1])
+    assert document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "chunk-7") is False
+    assert updates == []
+
+
+@pytest.mark.p2
+def test_rc267_resync_with_the_dataset_row_gone_touches_legacy_only(monkeypatch):
+    doc, updates, _inputs = _vision_resync_fixture(monkeypatch, generation_reads=[None])
+    conn = document_service.settings.docStoreConn
+    seen = []
+    monkeypatch.setattr(type(conn), "index_exist", lambda self, name, _kb=None: seen.append(name) or False)
+    document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "chunk-7")
+    assert seen == ["ragflow_tenant-1_vision"]
+
+
+@pytest.mark.p2
+def test_rc267_resync_lets_a_generation_read_error_propagate(monkeypatch):
+    doc, _updates, _inputs = _vision_resync_fixture(monkeypatch)
+
+    def _down(cls, _kb_id):
+        raise RuntimeError("mysql down")
+
+    # sol r1 F-G: the settings + generation read is strict; no fallback to the document snapshot's sparse model.
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_state", classmethod(_down))
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_by_id",
+                        classmethod(lambda cls, _kb_id: (_ for _ in ()).throw(AssertionError("swallowing read used"))))
+    with pytest.raises(RuntimeError, match="mysql down"):
+        document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "chunk-7")

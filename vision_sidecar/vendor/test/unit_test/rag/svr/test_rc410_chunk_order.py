@@ -468,9 +468,8 @@ def test_pin11_the_resync_rebuilds_page_text_in_the_stored_id_order_and_writes_n
     monkeypatch.setattr(document_service.settings, "DOC_ENGINE_QDRANT", True, raising=False)
     monkeypatch.setattr(document_service.settings, "docStoreConn", _DocStoreConn(), raising=False)
     monkeypatch.setattr(vision_sparse, "get_vision_sparse_model", lambda mode, _model_id=None: None)
-    # Lab: the vendored resync reads the dataset with get_by_id (generations arrive with P-RC267).
-    kb = SimpleNamespace(parser_config={"vision_sparse_mode": "off"})
-    monkeypatch.setattr(document_service.KnowledgebaseService, "get_by_id", classmethod(lambda cls, _kb: (True, kb)))
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_state", classmethod(lambda cls, _kb: ({"vision_sparse_mode": "off"}, 0)))
+    monkeypatch.setattr(document_service.KnowledgebaseService, "get_vision_generation", classmethod(lambda cls, _kb: 0))
     doc = SimpleNamespace(kb_id="kb-1", name="Book.pdf", parser_config={"vision_sparse_mode": "off"})
 
     assert document_service.DocumentService.sync_vision_points_to_chunk("tenant-1", doc, "late") is True

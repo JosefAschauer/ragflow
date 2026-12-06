@@ -138,6 +138,11 @@ def _record_rerank_fallback(kind: str, exc: BaseException) -> None:
         records.append({"kind": kind, "error": str(exc)})
 
 
+# RC-266: a runtime-only entry of the vision context's config (never stored): {dataset id: wants the 3-stage
+# cascade} for the vision-enabled datasets of one retrieval, present only when they disagree.
+VISION_GLOBAL_KB_ROUTING_KEY = "_vision_global_kb_routing"
+
+
 class VisionSettingsConflict(ValueError):
     """Vision-enabled datasets in one retrieval disagree on their vision settings (F-Q-4)."""
 
@@ -280,12 +285,19 @@ class Dealer:
 
         The Qdrant search loop checks index_exist for each name, so
         non-existent collections are silently skipped.
+
+        RC-267 (invariant 291): each dataset's per-KB name carries its current ``vision_generation``, from one strict
+        select of the rows (a database error propagates; a dataset whose row is gone has no per-KB name).
         """
+        from api.db.services.knowledgebase_service import KnowledgebaseService
+
+        generations = KnowledgebaseService.get_vision_generations(kb_ids)
         names = []
         # Per-KB isolated collections (new)
         for tid in tenant_ids:
             for kb_id in kb_ids:
-                names.append(vision_index_name(tid, kb_id))
+                if kb_id in generations:
+                    names.append(vision_index_name(tid, kb_id, generation=generations[kb_id]))
         # Legacy tenant-wide collections (backward compat)
         for tid in tenant_ids:
             legacy = vision_index_name(tid)
@@ -522,6 +534,12 @@ class Dealer:
             )
 
         parser_config = parser_configs[0]
+        # RC-266: the 3-stage cascade is a per-dataset setting. When the selected datasets disagree, the
+        # vision branch needs each dataset's answer, not the first one's; a uniform selection keeps the
+        # dataset's own config object (one search, as before).
+        wants_global = [vision_search_stages(cfg) >= 3 and vision_use_toolkit(cfg) for cfg in parser_configs]
+        if len(set(wants_global)) > 1:
+            parser_config = {**parser_config, VISION_GLOBAL_KB_ROUTING_KEY: {str(kb.id): flag for kb, flag in zip(enabled_kbs, wants_global)}}
         tenant_id = enabled_kbs[0].tenant_id
         try:
             vision_model_config = self._resolve_vision_model_config(tenant_id, parser_config)
@@ -582,7 +600,7 @@ class Dealer:
         if doc_ids is not None:
             condition["doc_id"] = doc_ids
 
-        vision_res = None
+        vision_results = []
         query_multivector = None
         try:
             query_multivector, _ = await thread_pool_exec(vision_bundle.encode_visual_query, question)
@@ -598,39 +616,63 @@ class Dealer:
             if vision_quantization(parser_config) != "none":
                 extra["rescore"] = True
                 extra["oversampling"] = 2.0
-            stages = vision_search_stages(parser_config)
-            if stages >= 3 and vision_use_toolkit(parser_config) and is_toolkit_available():
+            # RC-266: each dataset is searched with its own stages. `routing` is set only when the selected
+            # datasets disagree; then the datasets that want the cascade and the rest are searched apart
+            # (each with its own collections and kb filter, so the legacy tenant-wide collection is split
+            # by dataset too) and the responses are merged by score below. A uniform selection is one search.
+            routing = parser_config.get(VISION_GLOBAL_KB_ROUTING_KEY) or {}
+            global_kb_ids = [kb_id for kb_id in kb_ids if routing.get(str(kb_id))]
+            wants_global = bool(global_kb_ids) if routing else (vision_search_stages(parser_config) >= 3 and vision_use_toolkit(parser_config))
+            global_vec = None
+            if wants_global and is_toolkit_available():
                 global_vec = vision_bundle.pool_multivector(query_multivector)
-                if global_vec:
-                    extra["global_vector"] = global_vec
-                    extra["global_prefetch_k"] = vision_global_prefetch_k(parser_config)
+            if routing and global_vec:
+                kb_groups = [(global_kb_ids, True), ([kb_id for kb_id in kb_ids if kb_id not in global_kb_ids], False)]
+            else:
+                kb_groups = [(kb_ids, bool(global_vec))]
 
-            multi_expr = MatchMultiVectorExpr(
-                VISION_LATE_VECTOR_NAME,
-                query_multivector,
-                "float",
-                topn=topk,
-                prefetch_vector_name=VISION_DENSE_VECTOR_NAME,
-                prefetch_vector=query_multivector,
-                prefetch_topn=candidate_k,
-                extra_options=extra or None,
-            )
-
-            vision_res = await thread_pool_exec(
-                self.dataStore.search,
-                select_fields,
-                [],
-                condition,
-                [multi_expr],
-                OrderByExpr(),
-                0,
-                topk,
-                self._vision_collection_names(tenant_ids, kb_ids),
-                kb_ids,
-            )
+            for group_kb_ids, use_global in kb_groups:
+                if not group_kb_ids:
+                    continue
+                group_extra = dict(extra)
+                if use_global:
+                    group_extra["global_vector"] = global_vec
+                    group_extra["global_prefetch_k"] = vision_global_prefetch_k(parser_config)
+                multi_expr = MatchMultiVectorExpr(
+                    VISION_LATE_VECTOR_NAME,
+                    query_multivector,
+                    "float",
+                    topn=topk,
+                    prefetch_vector_name=VISION_DENSE_VECTOR_NAME,
+                    prefetch_vector=query_multivector,
+                    prefetch_topn=candidate_k,
+                    extra_options=group_extra or None,
+                )
+                group_collections = await thread_pool_exec(self._vision_collection_names, tenant_ids, group_kb_ids)
+                vision_results.append(await thread_pool_exec(
+                    self.dataStore.search,
+                    select_fields,
+                    [],
+                    condition,
+                    [multi_expr],
+                    OrderByExpr(),
+                    0,
+                    topk,
+                    group_collections,
+                    group_kb_ids,
+                ))
         except Exception as exc:
             logging.exception("Vision late-interaction branch failed")
             raise RuntimeError(f"Vision late-interaction branch failed: {exc}") from exc
+
+        # RC-266: several searches become one response in the store, on each hit's own score (the id-keyed
+        # accessors below cannot tell two hits of one point apart), exactly as one search merges its
+        # collections. One late MaxSim scorer ranks every vision collection, so the scores compare.
+        vision_res = None
+        if len(vision_results) == 1:
+            vision_res = vision_results[0]
+        elif vision_results:
+            vision_res = self.dataStore.merge_search_results(vision_results, topk)
 
         def to_candidates(res, source: str):
             ids = self.dataStore.get_doc_ids(res)
@@ -676,6 +718,7 @@ class Dealer:
             sparse_query, _ = await thread_pool_exec(sparse_model.encode_queries, question)
             sparse_topk = int(vision_sparse_topk_override or parser_config.get("vision_sparse_topk", 24) or 24)
             if sparse_query and getattr(sparse_query, "indices", None):
+                sparse_collections = await thread_pool_exec(self._vision_collection_names, tenant_ids, kb_ids)
                 sparse_res = await thread_pool_exec(
                     self.dataStore.search,
                     select_fields,
@@ -685,7 +728,7 @@ class Dealer:
                     OrderByExpr(),
                     0,
                     sparse_topk,
-                    self._vision_collection_names(tenant_ids, kb_ids),
+                    sparse_collections,
                     kb_ids,
                 )
                 sparse_candidates = to_candidates(sparse_res, "page_sparse")
@@ -778,9 +821,8 @@ class Dealer:
             if not expansion:
                 return candidates
             neighbor_ids = [neighbor for _src, neighbor, _w in expansion]
-            fetched = self.dataStore.get_points_payloads(
-                neighbor_ids, self._vision_collection_names(tenant_ids, kb_ids)
-            )
+            neighbor_collections = await thread_pool_exec(self._vision_collection_names, tenant_ids, kb_ids)
+            fetched = self.dataStore.get_points_payloads(neighbor_ids, neighbor_collections)
             seen = {c["candidate_key"] for c in candidates}
             # Assemble separately and extend ONCE at the end: a failure
             # mid-loop must leave the genuine hits untouched, not return a
@@ -957,7 +999,7 @@ class Dealer:
 
         # Collect point IDs and resolve collection names
         point_ids = [c["id"] for c in page_candidates]
-        collection_names = self._vision_collection_names(tenant_ids, kb_ids)
+        collection_names = await thread_pool_exec(self._vision_collection_names, tenant_ids, kb_ids)
 
         # Retrieve vision_late multivectors across every matching collection.
         vectors_map = {}
@@ -1269,7 +1311,7 @@ class Dealer:
             return chunks
         try:
             kb_info = {
-                str(kb.id): (kb.tenant_id, is_artifact_enrichment_enabled_for_doc(None, kb.parser_config or {}))
+                str(kb.id): (kb.tenant_id, is_artifact_enrichment_enabled_for_doc(None, kb.parser_config or {}), int(kb.vision_generation))
                 for kb in KnowledgebaseService.get_by_ids(kb_ids) or []
             }
         except Exception:
@@ -1282,13 +1324,14 @@ class Dealer:
         fields = ["artifact_group_id", "kb_id", "doc_id", "display_img_id", "display_members_json", "artifact_group_kind", VISION_SCOPE_FIELD]
         groups: dict[tuple, dict] = {}
         for kb_id, gid_docs in wanted.items():
-            tenant_id, enabled = kb_info.get(kb_id, (None, False))
+            tenant_id, enabled, vision_generation = kb_info.get(kb_id, (None, False, None))
             if not tenant_id or not enabled:
                 continue
             remaining = set(gid_docs)
             doc_ids = sorted({d for docs in gid_docs.values() for d in docs})
-            # Ordinary GROUPs live in the text index, vision GROUPs in the KB's vision collection.
-            for idx in (index_name(tenant_id), vision_index_name(tenant_id, kb_id)):
+            # Ordinary GROUPs live in the text index, vision GROUPs in the KB's vision collection (its current
+            # generation, RC-267, from the rows read above).
+            for idx in (index_name(tenant_id), vision_index_name(tenant_id, kb_id, generation=vision_generation)):
                 if not remaining:
                     break
                 try:

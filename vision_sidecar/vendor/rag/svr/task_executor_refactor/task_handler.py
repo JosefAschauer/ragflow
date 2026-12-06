@@ -55,10 +55,10 @@ from common.connection_utils import timeout
 from common.misc_utils import thread_pool_exec
 from rag.nlp import rag_tokenizer, search
 from rag.svr.task_executor_refactor.constants import CANVAS_DEBUG_DOC_ID
-from rag.svr.task_executor_refactor.artifact_enrichment import load_ordered_chunks_for_enrichment, discover_artifact_groups, build_and_index_ordinary_groups, build_and_index_vision_groups, gc_stale_group_points, gc_stale_member_stamps, discover_abstain_candidates, adjudicate_abstain_candidates, build_groups_from_merges, merge_vlm_groups, reembed_heading_prefixes_for_doc, has_required_ordinals, ResidualVlmLaneError
+from rag.svr.task_executor_refactor.artifact_enrichment import load_ordered_chunks_for_enrichment, discover_artifact_groups, build_and_index_ordinary_groups, build_and_index_vision_groups, gc_stale_group_points, gc_stale_member_stamps, probe_group_gc_indexes, discover_abstain_candidates, adjudicate_abstain_candidates, build_groups_from_merges, merge_vlm_groups, reembed_heading_prefixes_for_doc, has_required_ordinals, ResidualVlmLaneError
 from rag.utils.element_grouping import grouping_effective_parser_config
 from rag.utils.redis_conn import RedisDistributedLock
-from rag.utils.vision_rag import is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, artifact_enrichment_vlm_model_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key
+from rag.utils.vision_rag import is_vision_enabled_for_doc, is_artifact_enrichment_enabled_for_doc, is_artifact_heading_prefix_enabled_for_doc, artifact_enrichment_vlm_model_for_doc, expected_artifact_enrichment_version, artifact_enrichment_lock_key, task_vision_generation
 from rag.svr.task_executor_refactor.chunk_service import ChunkService
 from rag.svr.task_executor_refactor.dataflow_service import BillingHook, DataflowService
 from rag.svr.task_executor_refactor.embedding_service import EmbeddingService
@@ -127,8 +127,21 @@ def _parser_config_compilation_template_ids(parser_config, tenant_id: str) -> li
 # ``task_type == "skill"`` branch of ``run`` below.
 
 
+async def _enable_on_locked_config(kb_id: str, section: str, flag: str, defaults: dict):
+    """RC-346: ``KnowledgebaseService.enable_parser_config_section`` off the event loop (a row-lock wait must not
+    stall the executor's loop). Returns ``(config, ok)``: the row-locked resulting config the run continues with,
+    and False only when the dataset row is gone (``config`` is then None)."""
+    _rows, config = await thread_pool_exec(KnowledgebaseService.enable_parser_config_section, kb_id, section, flag, defaults)
+    return config, config is not None
+
+
 class _EnrichmentLeaseLost(Exception):
     """This enrichment run no longer owns its document's single-flight lock (invariant 156d)."""
+
+
+class _EnrichmentVisionGenerationChanged(Exception):
+    """RC-267 (N18/N19, invariant 291): the dataset's vision generation is no longer the one this enrichment task was
+    stamped with; the run stops before its next text-index change and before the GC."""
 
 
 def _enrichment_lease_holder(lock_key: str) -> str:
@@ -460,7 +473,7 @@ class TaskHandler:
 
         kb_parser_config = kb.parser_config
         if not kb_parser_config.get("raptor", {}).get("use_raptor", False):
-            kb_parser_config.update(
+            raptor_defaults = (
                 {
                     "raptor": {
                         "use_raptor": True,
@@ -475,9 +488,11 @@ class TaskHandler:
                 }
             )
             if ctx.write_interceptor:
+                kb_parser_config.update(raptor_defaults)
                 update_result = ctx.write_interceptor.intercept("KnowledgebaseService.update_by_id")
             else:
-                update_result = KnowledgebaseService.update_by_id(kb.id, {"parser_config": kb_parser_config})
+                # RC-346: enabled on the row-locked current config; the run continues with that config.
+                kb_parser_config, update_result = await _enable_on_locked_config(kb.id, "raptor", "use_raptor", raptor_defaults)
 
             if not update_result:
                 ctx.progress_cb(prog=-1.0, msg="Internal error: Invalid RAPTOR configuration")
@@ -567,7 +582,7 @@ class TaskHandler:
 
         kb_parser_config = kb.parser_config
         if not kb_parser_config.get("graphrag", {}).get("use_graphrag", False):
-            kb_parser_config.update(
+            graphrag_defaults = (
                 {
                     "graphrag": {
                         "use_graphrag": True,
@@ -593,9 +608,11 @@ class TaskHandler:
                 }
             )
             if ctx.write_interceptor:
+                kb_parser_config.update(graphrag_defaults)
                 update_result = ctx.write_interceptor.intercept("KnowledgebaseService.update_by_id")
             else:
-                update_result = KnowledgebaseService.update_by_id(kb.id, {"parser_config": kb_parser_config})
+                # RC-346: enabled on the row-locked current config; the run continues with that config.
+                kb_parser_config, update_result = await _enable_on_locked_config(kb.id, "graphrag", "use_graphrag", graphrag_defaults)
             if not update_result:
                 ctx.progress_cb(prog=-1.0, msg="Internal error: Invalid GraphRAG configuration")
                 return
@@ -743,6 +760,16 @@ class TaskHandler:
                 ctx.progress_cb(prog=-1, msg="Artifact enrichment: document no longer DONE under lock (reparsed/removed); skipping stale stamp.")
                 return
             parse_generation = getattr(doc, "process_begin_at", None)
+            # RC-267 (N18/N19, invariant 291): the vision collection is the task's stamped generation (its model and
+            # config come from the task snapshot). Before every text-index change that pairs with a vision write and
+            # before the GC, a strict read must still find the dataset at that generation; else the run stops.
+            vision_stamp = task_vision_generation(ctx.raw_task)
+
+            def vision_generation_check():
+                current = KnowledgebaseService.get_vision_generation(ctx.kb_id)
+                if current != vision_stamp:
+                    raise _EnrichmentVisionGenerationChanged(f"vision generation {vision_stamp} -> {current}")
+
             # RC-43 (invariant 215): stage progress below 1.0, and an in-stage heartbeat from
             # cancel_check at most once per ARTIFACT_ENRICHMENT_PROGRESS_INTERVAL_S. A report resets
             # the unit count and the clock; stage None (the GC/stamp boundary checks) reports nothing.
@@ -831,6 +858,7 @@ class TaskHandler:
             ordinary_written = 0
             vision_written = 0
             vision_off = not is_vision_enabled_for_doc(ctx.parser_config, ctx.kb_parser_config)
+            vision_generation_check()  # RC-267: before the first GROUP write (text or vision)
             if groups:
                 report_stage("GROUP writing", 0.60, f"writing {len(groups)} groups.")
                 chunk_by_id = {str(c.get("id")): c for c in ordered_chunks}
@@ -852,7 +880,7 @@ class TaskHandler:
                     with vision_model:
                         vision_written, fallback_groups = await build_and_index_vision_groups(
                             task=ctx.raw_task, groups=groups, chunk_by_id=chunk_by_id, vision_model=vision_model,
-                            cancel_check=cancel_check,
+                            cancel_check=cancel_check, generation_check=vision_generation_check,
                         )
                     if fallback_groups:
                         # OCR-only fallback GROUPs (a member had no retrievable late) go
@@ -879,6 +907,7 @@ class TaskHandler:
                 return
             stage["name"] = None  # boundary checks below are not units of a stage
             cancel_check()  # a cancel or a lost lease during the last write must stop BEFORE the GC
+            vision_generation_check()  # RC-267 (N19): the GC deletes from the text and the stamped vision index
             # RFC §5e Remint GC: artifact_group_id is a hash of ordered members, so a
             # membership change mints a new GROUP and orphans the old one. Drop every stale
             # GROUP point for this doc (id not in the current run's minted set), across the
@@ -886,14 +915,19 @@ class TaskHandler:
             # every old GROUP. Under the lock + parse-generation guard, so the keep set is
             # consistent with the writes and no concurrent reparse run can interleave.
             keep_gids = {g["artifact_group_id"] for g in groups}
+            # Invariant 318 (C3-F5 R2-4): every strict existence probe of both GC steps runs here, before the
+            # first GROUP delete; a probe failing after it would lose removed_gids and strand the member stamps.
+            gc_present = probe_group_gc_indexes(tenant_id=ctx.tenant_id, kb_id=ctx.kb_id, vision_generation=vision_stamp)
             removed_gids = await gc_stale_group_points(
                 tenant_id=ctx.tenant_id, kb_id=ctx.kb_id, doc_id=ctx.doc_id, keep_gids=keep_gids,
+                vision_generation=vision_stamp, present=gc_present,
             )
             # §5e-2: clear the stale artifact_group_id/ord stamps left on chunks whose GROUP was
             # just GC'd (RFC §5 "rewrite child artifact_group_id") — keyed on the CONFIRMED-removed
             # set, so a live GROUP's members are never touched.
             stamps_cleared = await gc_stale_member_stamps(
                 tenant_id=ctx.tenant_id, kb_id=ctx.kb_id, doc_id=ctx.doc_id, removed_gids=removed_gids,
+                present=gc_present,
             )
 
             # P3 heading-prefix re-embed (RFC §10 P3b): when enabled for the doc, prefix the nearest
@@ -960,6 +994,9 @@ class TaskHandler:
         except _EnrichmentLeaseLost:
             # Another run owns the document now; stop without GC or stamp — that run finishes it.
             ctx.progress_cb(prog=-1, msg="Artifact enrichment: lost the document lock to another run; stopped before GC/stamp.")
+        except _EnrichmentVisionGenerationChanged as changed:
+            # RC-267: the version stays unstamped, so the settle re-sweep queues a task with the new stamp.
+            ctx.progress_cb(prog=-1, msg=f"Artifact enrichment: the dataset's vision settings changed during the run ({changed}); stopped before the next text-index change and the GC.")
         finally:
             lock.release()
 
@@ -1190,8 +1227,18 @@ class TaskHandler:
         kb_id: str,
         doc_id: str,
         batch_size: int = 500,
+        raise_errors: bool = False,
     ) -> AsyncIterator[List[Dict]]:
         """Stream a document's chunks from the doc store one batch at a time.
+
+        ``raise_errors``: by default a failed store query is logged and the
+        stream ends, as if the document had no chunks (wiki and structure
+        callers). With ``True`` the error is re-raised after logging, so a
+        store outage is not mistaken for an empty document (skill generator,
+        RC-443 / invariant 308). The existence probe follows the same switch
+        (invariant 318): with ``True`` it is strict, so a failed probe raises;
+        by default it is ``index_exist``, whose failure reads as "no index"
+        and ends the stream quietly (RC-458).
 
         Async generator that yields successive batches of up to ``batch_size``
         chunks. Order is pushed to the doc store via
@@ -1205,7 +1252,10 @@ class TaskHandler:
         from common.doc_store.doc_store_base import OrderByExpr
 
         index_nm = search.index_name(tenant_id)
-        if not settings.docStoreConn.index_exist(index_nm, kb_id):
+        if raise_errors:
+            if not settings.docStoreConn.index_exist_strict(index_nm, kb_id):
+                return
+        elif not settings.docStoreConn.index_exist(index_nm, kb_id):
             return
 
         select_fields = [
@@ -1250,8 +1300,15 @@ class TaskHandler:
                 field_map = settings.docStoreConn.get_fields(res, select_fields)
             except Exception:
                 logging.exception("load_chunks_for_doc: failed to load chunks for doc=%s", doc_id)
+                if raise_errors:
+                    raise
                 return
             if not field_map:
+                if offset > 0:
+                    # RC-461 (invariant 313): an empty later page ends the stream (the clean row count is a
+                    # multiple of batch_size, or rows went away mid-stream). Recovery below is for a document
+                    # with no clean row at all.
+                    return
                 # Recover rows damaged by the old doc-page-source upsert, which
                 # updated every row sharing ``doc_id`` and stamped source chunks
                 # with ``compile_kwd=wiki_doc_page_source``. Genuine tracking
@@ -1312,6 +1369,8 @@ class TaskHandler:
                         yield recovered_batch
                 except Exception:
                     logging.exception("load_chunks_for_doc: recovery query failed for doc=%s", doc_id)
+                    if raise_errors:
+                        raise
                 return
 
             batch: List[Dict] = []

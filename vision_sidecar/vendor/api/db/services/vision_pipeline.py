@@ -3035,8 +3035,9 @@ async def _hydrate_group_members(chunks: list[dict], tenant_ids: list[str], kb_i
     all_region_ids: list[str] = []
     for c in group_chunks:
         all_region_ids.extend(_region_ids(c))
-    collections = retriever._vision_collection_names(tenant_ids, kb_ids)
     try:
+        # RC-267: the carrier reads each dataset's generation (strict); a failed read skips the hydration, logged.
+        collections = await thread_pool_exec(retriever._vision_collection_names, tenant_ids, kb_ids)
         payloads = await thread_pool_exec(
             data_store.get_points_payloads, list(dict.fromkeys(all_region_ids)), collections
         )
@@ -5744,9 +5745,8 @@ async def _fetch_page_frames(
                 owners[point_id] = (kb_id, doc_id)
     if not owners:
         return {}
-    payloads = await thread_pool_exec(
-        data_store.get_points_payloads, list(owners), retriever._vision_collection_names(tenant_ids, kb_ids),
-    )
+    collections = await thread_pool_exec(retriever._vision_collection_names, tenant_ids, kb_ids)
+    payloads = await thread_pool_exec(data_store.get_points_payloads, list(owners), collections)
     frames: dict[str, dict] = {}
     for point_id, payload in (payloads or {}).items():
         kb_id, doc_id = owners.get(str(point_id), ("", ""))

@@ -59,6 +59,8 @@ dependencies = [
     "groq>=0.30.0,<1.0.0",
     "grpcio-status==1.67.1",
     "html-text==0.6.2",
+    # Fork U0a (2026-11-17): transformers 5.23 line, proven in the lab (ragflow_go 8628da4d9).
+    "huggingface_hub>=1.31,<2",
     "infinity-sdk==0.7.3",
     "infinity-emb>=0.0.66,<0.0.67",
     "jira==3.10.5",
@@ -137,6 +139,9 @@ dependencies = [
     "tavily-python==0.5.1",
     "tencentcloud-sdk-python==3.0.1478",
     "tika==2.6.0",
+    # Fork U0a (2026-11-17): see huggingface_hub above.
+    "tokenizers>=0.23.1,<0.24",
+    "transformers==5.23.0",
     "ucloud-sandbox>=1.4.2,<2.0.0",
     "valkey==6.0.2",
     "volcengine==1.0.194",

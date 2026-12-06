@@ -247,7 +247,9 @@ async def _index_search(
     from common.doc_store.doc_store_base import OrderByExpr
 
     index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: a failed probe raises, like a failed search (invariant 172). An empty list would end a scan
+    # early, so a pair would be rebuilt from partial sources or not emptied at all.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return []
     order_by = OrderByExpr()
     for field_name in sort_fields:
@@ -621,7 +623,8 @@ async def _collect_structure_pairs(tenant_id: str, kb_id: str, renew: Callable[[
     """Distinct ``(compile_kwd, template_id)`` pairs of entity OR relation rows of either scope, each with the set of
     stored kinds (``compilation_template_kind_kwd``) seen on its rows. An unstamped row adds no kind."""
     index = _index_name(tenant_id)
-    if not settings.docStoreConn.index_exist(index, kb_id):
+    # Invariant 318: a failed probe raises; an empty map would let a merge-all publish an empty set.
+    if not settings.docStoreConn.index_exist_strict(index, kb_id):
         return {}
 
     # No scope_kwd filter: legacy doc rows predate the field, and dataset rows whose sources are gone must still be
