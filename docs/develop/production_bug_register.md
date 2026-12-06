@@ -104,6 +104,14 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
   - RC-488, except unit G (C), F45 (RC-489) and F72/F73 (RC-490); units E, F and G2 are provisional;
   - RC-491 (provisional) and RC-492;
   - RC-496 (registered later the same day from prod's C3-F5 U3 relay: the image scan stops at an image-free page).
+- Registered 2026-12-06:
+  - RC-497 (C): the lab e2e test's store constructor arity, found by P-RC267 U2's all-tags check.
+  - RC-498 (C), RC-499 (C) and RC-500 (D), relayed by prod from its C3-F5 U4 work:
+    - RC-498: a vision error in the enrichment GC loses the removed set, so the member stamps are never cleared.
+    - RC-499: a swallowed wiki page-history delete. In Go the history is never deleted, so this is a parity decision.
+    - RC-500: wiki reset marker orphans; no Go twin.
+  - Wiki twin check: `audits/register_c3f5_u4_relay_20261206/wiki_twin.md`.
+  - The state tally below is still stale; it does not count these four.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8513,6 +8521,79 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         scroll cursor and appends one row per point (sol r1 F4). It reads vision ids through a cursor scroll that
         ends on `next_page_offset == nil` (`qdrant/vision_lifecycle.go:31-59`, `:155-176`).
   - Review: sol r1 APPROVE WITH CHANGES, F1-F4 applied (`audits/register_c3_relay_20261205/rc496_sol_r1.md`).
+- **RC-497 (lab Go test, pre-existing, Low (an all-tags compile break, no runtime effect), confirmed by compile: the
+  e2e test calls the store constructors without their `ctx` argument; found 2026-12-06 in P-RC267 U2's all-tags
+  check):**
+  - Where (lab): `internal/ingestion/task/pipeline_e2e_test.go:75,99` calls `elasticsearch.NewEngine` and
+    `infinity.NewEngine` without the new leading `ctx`. A compile with `-tags …,e2e` fails on it. It fails at base
+    `b20d77cfc` too, so it predates P-RC267.
+  - Production status: none (lab-only Go test).
+  - Lab: **C.** It is a test-only compile break in the `e2e` tier, which CI does not run here. Fix it when the e2e
+    tier is next touched, or in any unit whose all-tags check names it.
+- **RC-498 (fork Python, lab-reached, pre-existing, Low (stale member stamps; ranking unaffected), confirmed in source
+  by reading, not reproduced: a vision-collection error in the remint GC, after the text index's stale GROUP points
+  were deleted, loses the removed set, so the ex-members' stamps are never cleared; relayed by prod from its C3-F5 U4
+  work on 2026-12-06):**
+  - Where (vendored, lab lines; the order is the same in prod):
+    - `gc_stale_group_points` (`vendor/rag/svr/task_executor_refactor/artifact_enrichment.py:1855-1912`) loops over
+      the text index and then the dataset's vision collection (`:1884`).
+    - It deletes the text index's stale GROUP points and adds their gids to `removed` (`:1906-1910`) before it touches
+      the vision collection.
+    - A vision `index_exist`, `search` or `delete` that raises propagates. In prod, `search` checks existence strictly
+      at `qdrant_conn.py:1626`; in the lab the Go gateway can also refuse.
+    - `removed` is lost with the exception, so `gc_stale_member_stamps` (`:1915`; `task_handler.py:895`) never runs
+      for the text-deleted gids.
+    - A retry finds no stale GROUP points in the text index any more, so it never recovers those gids.
+  - Effect: ex-member chunks keep stale `artifact_group_id`/`artifact_group_ord` stamps. Ranking stays correct through
+    the §6-3a fetch-miss collapse (docstring at `:1916-1923`), so the stamp is referential debris. This is wider than
+    the remaining risk prod recorded for its R2-4 work ("F48 after a failed search").
+  - Production status: open, not in C3-F5. Prod's U4 change `probe_group_gc_indexes` takes both GC probes before the
+    first GROUP delete, which narrows the probe half only.
+  - Lab: **C.**
+    - Reached: canonical enrich mode `canonical_enrich.py:992` → `TaskHandler._run_artifact_enrichment` →
+      `task_handler.py:889` (`gc_stale_group_points`), unmodified apart from the stats wrapper (`canonical_enrich.py:861-864`).
+    - Not A: no live output is deleted and no ranking changes. It is distinct from RC-489 (an empty load drives a
+      full GROUP delete) and RC-473 (the storage GC).
+    - P-RC267 note: until the vision name carries the run's generation (P-RC267 U3/U4), a gateway refusal of a
+      mismatched vision name is one trigger.
+- **RC-499 (fork Python, pre-existing, Low (retained page history), confirmed in source by prod, not reproduced: in the
+  wiki incremental run a failed page-history delete is only logged and the run still commits the map; relayed by prod
+  from its C3-F5 U4 work on 2026-12-06):**
+  - Where (prod): `_wiki_delete_deleted_doc_state` (`rag/svr/task_executor_refactor/dataset_wiki_generator.py` on
+    `c3f5/guarded-deletes`). A failed `FileCommitService.delete_page_history` (MySQL) is logged, and the run reaches
+    the map commit. The removed pages' version history stays.
+  - Production status: open, not in C3-F5.
+  - Lab: **C** (`audits/register_c3f5_u4_relay_20261206/wiki_twin.md`).
+    - Vendored: not reached. `_wiki_delete_deleted_doc_state` is called only from `run_wiki_incremental`, which is
+      reached only through `TaskHandler.handle` → `handle_task` → the `task_executor` worker loop. No canonical mode
+      calls `handle`, and the module sits in the manifest's `dynamic_import_files` only.
+    - Go twin: the Go wiki port removes a deleted document's pages without the swallow (`knowledge_compile/consumer.go:714-730`;
+      `writer.go:158-171` deletes engine rows only). But `FileCommitService` (`internal/service/file/file_commit.go`)
+      has no page-history delete at all. So in Go the removed pages' history is always retained: the prod defect's
+      effect is Go's default.
+    - Whether the lab should delete that history (and fail on a delete error) is a parity decision. It is the reason
+      for C rather than D.
+    - Related, separate: `recordWikiPageCommits` (`writer.go:401-425`) only warns when `RecordPageEdit` fails. That
+      is a missed revision, not an orphan.
+- **RC-500 (fork Python, pre-existing, Low (inactive orphan rows), confirmed in source by prod (sol r2), not
+  reproduced: a partial marker delete in the wiki reset drops the map-state meta while some map-state rows survive;
+  relayed by prod from its C3-F5 U4 work on 2026-12-06):**
+  - Where (prod): `_wiki_reset_all_wiki_state` (`dataset_wiki_generator.py` on `c3f5/guarded-deletes`, marker split
+    at `:694-708`). The marker delete can fail partway, dropping `wiki_map_state_meta` while some `wiki_map_state` rows
+    survive.
+    - The retry's full build is correct.
+    - The surviving rows stay as inactive orphans, because the next commit has no previous generation to clean.
+    - The older single bulk delete had the same state.
+  - Production status: open, not in C3-F5.
+  - Lab: **D** (`audits/register_c3f5_u4_relay_20261206/wiki_twin.md`).
+    - Vendored: not reached; the call chain is RC-499's. The vendored reset is the older one-delete form
+      (`vendor/…/dataset_wiki_generator.py:646-676`).
+    - Go twin: none.
+      - Go has no reset-all path and no `wiki_mode_meta` marker.
+      - Its full replace (`knowledge_compiler_wiring.go:340-404`) returns the stale-delete error (`:372-376`) and
+        clears the active states with one `DeleteChunks` (`:378-381`) before any put (`:384`).
+      - Go keeps one state row per document (`knowledge_compile/wiki_map_store.go:35,85`), so no meta row exists to
+        outlive its pages.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
