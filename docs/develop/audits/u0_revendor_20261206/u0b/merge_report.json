@@ -1,0 +1,117 @@
+{
+ "deviations": [],
+ "files": {
+  "api/apps/services/dataset_api_service.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
+   "conflicts": 5,
+   "decision": "re-port",
+   "fork_sha256_at_target": "a78bfdf6952208bc9d39d97ba1aa3ffd1f3c3270f21c775eb0d448f0162f988e",
+   "lab_sha256": "eedc2c406d3b1d2fde99a1e1f93d36273486b89237cf053fc20a77b870bccec0",
+   "merged_sha256": "841808c0203e54efeb8417c36c1cd981c6281f719aed3cd609a31efbfd51d59e",
+   "old_register": [
+    "RC-119",
+    "RC-239",
+    "RC-247"
+   ],
+   "residual": "u0b/residual/api/apps/services/dataset_api_service.py.diff"
+  },
+  "api/db/services/dialog_service.py": {
+   "base_commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
+   "base_sha256": "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed",
+   "conflicts": 0,
+   "decision": "retire",
+   "fork_sha256_at_target": "63da767c7b921967ea99000fc03b89ade87156eb70cb48223b41d2c9ce18e283",
+   "lab_sha256": "2424e61eae14e38f25b6ca955e6318af782faa2e6e8698233a3ddf67e93795e2",
+   "merged_sha256": "63da767c7b921967ea99000fc03b89ade87156eb70cb48223b41d2c9ce18e283",
+   "old_register": [
+    "RC-139"
+   ],
+   "residual": null
+  },
+  "rag/llm/cv_model.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee",
+   "conflicts": 0,
+   "decision": "re-port",
+   "fork_sha256_at_target": "8880487ef039d361b6e22111fcd4a9eb26989dfa25a3ca57f92439a77239cfa2",
+   "lab_sha256": "881907fe8bd24d50812bef1dad4bd68a8ec0b48c5c72b1d4bebf406204d8b8fa",
+   "merged_sha256": "09fab162725ad63a85f917346f788ddbdc921e79cc49c2aaf2154f282aa09c5d",
+   "old_register": [
+    "RC-154"
+   ],
+   "residual": "u0b/residual/rag/llm/cv_model.py.diff"
+  },
+  "rag/svr/task_executor.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86",
+   "conflicts": 0,
+   "decision": "re-port",
+   "fork_sha256_at_target": "8735935d8556e70ff9a456461daf2bb07b4114d25f9f44de5e80df7e742333ad",
+   "lab_sha256": "a6f7a6114bdd9c6876ee5af9f9b2be89a3e7933206dcc5eaf6a04d3371ccfe3d",
+   "merged_sha256": "6cf6af0b9074d781b281b856ee6a0586c55bd2613bd127e3c55088ba2bde2f88",
+   "old_register": [
+    "RC-49",
+    "RC-269",
+    "RC-410"
+   ],
+   "residual": "u0b/residual/rag/svr/task_executor.py.diff"
+  },
+  "rag/svr/task_executor_refactor/task_handler.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790",
+   "conflicts": 0,
+   "decision": "re-port",
+   "fork_sha256_at_target": "956b390b7071da774b56e5277124eb4302d7bf67ef5d2ea70e36e139aea19ac2",
+   "lab_sha256": "8744252afc7771dbb9868626a2cadf841144c83e87941951cda77525afe60f30",
+   "merged_sha256": "b55e533de05f80c9ba081cc5e613188fd6cc77104d918a6e4cd455d55c1b3196",
+   "old_register": [
+    "RC-49"
+   ],
+   "residual": "u0b/residual/rag/svr/task_executor_refactor/task_handler.py.diff"
+  },
+  "rag/utils/vision_rag.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
+   "conflicts": 1,
+   "decision": "retire",
+   "fork_sha256_at_target": "cb5ca13f3c2e07aa520cf8366319810c007f0cee3aa59880ee6a3673e20001e7",
+   "lab_sha256": "359fa474072ebac9cf61525594842800e220562825f9dfeb35108d091d34f6ef",
+   "merged_sha256": "cb5ca13f3c2e07aa520cf8366319810c007f0cee3aa59880ee6a3673e20001e7",
+   "old_register": [
+    "RC-247",
+    "RC-269",
+    "RC-410"
+   ],
+   "residual": null
+  },
+  "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+   "base_commit": "c6a22f151ea84ff38d178b6947ac28a3a8424ec5",
+   "base_sha256": "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b",
+   "conflicts": 1,
+   "decision": "retire",
+   "fork_sha256_at_target": "7390271ea3374aad2e20339f837978158cd6b6b3a0d3a1781cabecdde14626ad",
+   "lab_sha256": "da1061398decac37c6edf50596bd0b5fc3165c3293047992f6946d55feaf7f06",
+   "merged_sha256": "7390271ea3374aad2e20339f837978158cd6b6b3a0d3a1781cabecdde14626ad",
+   "old_register": [
+    "RC-139"
+   ],
+   "residual": null
+  },
+  "test/unit_test/rag/svr/test_task_executor.py": {
+   "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
+   "base_sha256": "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709",
+   "conflicts": 0,
+   "decision": "re-port",
+   "fork_sha256_at_target": "a6e499f365ad9a75d2619dc54ac787056c2e0842f9261fa2ee7f2bc6901ed747",
+   "lab_sha256": "8069a4b322e541dda89f06d4ebc8f2c4f1d0e8c82af93273761ed891193fe7f0",
+   "merged_sha256": "a512f490241b1f93ceea48c31ee583b41cd02067122448bec9e058f3c24904ca",
+   "old_register": [
+    "RC-49"
+   ],
+   "residual": "u0b/residual/test/unit_test/rag/svr/test_task_executor.py.diff"
+  }
+ },
+ "lab": "24b8ab5ad",
+ "target": "de13f98db067d12eaf29cdf8e9f6323d1c228a39"
+}

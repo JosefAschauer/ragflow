@@ -1,0 +1,27 @@
+{
+ "api/apps/services/dataset_api_service.py": {
+  "reason": "RC-119: update_dataset leaves the chunking keys untouched when every one the request carries equals the stored value (a GET body sent back); the off branch stores parent_child {use_parent_child: false, children_delimiter: D} instead of {} (the recursive merge kept a stored use_parent_child: true) (U0 re-port over fork de13f98db; RC-239 and RC-247 are fork bytes there, docs/develop/audits/u0_revendor_20261206/DESIGN.md §2.2)",
+  "register": ["RC-119"],
+  "plan": "docs/develop/audits/vision_critical_path_20261018/rc119_parent_child_design.md"
+ },
+ "rag/llm/cv_model.py": {
+  "reason": "RC-154 unit 4: every async_chat handler that turns an exception into its **ERROR** reply notes it in CHAT_ERROR_NOTES (inert unless a caller arms a list) (U0 re-port over fork de13f98db, docs/develop/audits/u0_revendor_20261206/DESIGN.md §2.2)",
+  "register": ["RC-154"],
+  "plan": "docs/develop/audits/rc154_155_lab_20261117/design.md"
+ },
+ "rag/svr/task_executor.py": {
+  "reason": "RC-49 P2b: vision_sidecar_required is the one vision gate; merge_vision_indexes_parser_config attaches the decision to the chunk-time parser config; region images skipped for an unreadable image are counted, reported and returned by run_vision_sidecar (U0 re-port over fork de13f98db; RC-269 and RC-410 are fork bytes there, docs/develop/audits/u0_revendor_20261206/DESIGN.md §2.2)",
+  "register": ["RC-49"],
+  "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md"
+ },
+ "rag/svr/task_executor_refactor/task_handler.py": {
+  "reason": "RC-49 P2b: the vision gate through vision_sidecar_required (U0 re-port over fork de13f98db, docs/develop/audits/u0_revendor_20261206/DESIGN.md §2.2)",
+  "register": ["RC-49"],
+  "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md"
+ },
+ "test/unit_test/rag/svr/test_task_executor.py": {
+  "reason": "RC-49 P2b pins (p2b_crowding_design.md sections 3b and 4) (U0 re-port over fork de13f98db, docs/develop/audits/u0_revendor_20261206/DESIGN.md §2.2)",
+  "register": ["RC-49"],
+  "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md"
+ }
+}
