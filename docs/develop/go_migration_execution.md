@@ -1,5 +1,15 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0 (R2 `--all` re-vendor at `de13f98db`) designed; sol r1 REVISE → r2 SHIP WITH FIXES, applied (r3)
+
+- Branch `u0/revendor` (worktree `ragflow_go-u0`, `572450e8f`); record `u0_revendor_20261206/DESIGN.md` in that
+  branch. Not merged; it lands with P-RC267 at U12 (PLAN D4).
+- The `--all` dry run refuses (8 decisions, 3 closure refusals). U0-T adds three narrow flags to `vendor_tool.py`
+  first.
+- U0-S: 3 CHANGED slot rows, so PLAN goes back to review for them before the `prc267/go` rebase. U0-R: no Go item;
+  RC-489, RC-488 G and RC-498 fire.
+- Next: U0-T (handover `audits/handover_20261206i_lab_next.md`).
+
 ## 2026-12-06: R1 re-vendor deployed; RC-389 T1 oracle re-run PASS on the deployed lab
 
 - R1 (prod `de13f98db`) merged and deployed at 14:46Z, smoke 12/12. Record: `audits/r1_revendor_20261206/README.md`.
