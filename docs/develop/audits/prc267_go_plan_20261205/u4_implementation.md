@@ -96,7 +96,7 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | Q1 parse | run at N, KB struct at M → `canonicalRange` task | same test (parse requests) |
 | Q1 admission | the size estimate measures the task at N (`largest(17) != largest(0)` is asserted first) | `TestAdmissionEstimatesTheTaskItSends` (refusal `Parent` = `canonicalParentBytes(n + largest at 17)`) |
 | Q1 enrich | verdict at N, live store and KB struct at M → enrich task (O2) | `TestPrepareEnrichSendsTheVerdictsGeneration` |
-| Q2 | Go goldens at 17 → sidecar readers | `test_canonical.ImageSlotTests.test_go_requests` / `test_go_extras_requests` (task at 17), `test_canonical_index.TextSparseSettingsTests.test_go_index_requests_carry_the_runs_generation`, `test_go_sends_the_triple_in_the_index_request`, plus the existing golden readers (all rc=0) |
+| Q2 | Go goldens at 17 → sidecar readers | `test_canonical.ImageSlotTests.test_go_requests` / `test_go_extras_requests` (task at 17), `test_canonical_index.TextSparseSettingsTests.test_go_index_requests_carry_the_runs_generation`, `test_go_sends_the_triple_in_the_index_request`, plus the existing golden readers (all rc=0). The enrich golden `go_enrich_request_lane_unresolvable.json` is pinned by `test_canonical_enrich.RequestTests.test_lane_unresolvable_golden`: it equals the builder's request, which is at 17, and the reader admits it. No separate mutant: a reader that zeroes the value would still pass that test |
 | Q3 accept | index task at N → `read_index_request` keeps it | `test_canonical_index.IndexBoundaryTests.test_the_tasks_vision_generation_is_required` |
 | Q3 refuse | absent, bool, `"17"`, `17.0`, None, −1, 2^31 → `task_vision_generation` | same test |
 | Q3 write name | the fork's vision step writes `ragflow_tenant_kb_g17_vision` | `test_canonical_index_vision.P2bLabTests.test_u4_the_vision_inserts_name_the_tasks_generation` |
@@ -135,8 +135,9 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
     <pkg>`.
   - Sidecar: `EXTRA="-v <copy>:/sidecar/<file>:ro"`, one lab-image `unittest` process per test id.
 - Drivers, mutant definitions and logs: `gmut/` and `smut/` in the session scratchpad (not kept).
-- Each kill was read in its log: the pin's own assertion, or for an error the named refusal or a missing adapter.
-  No kill came from an import, a build or a timeout.
+- Each kill was read in its log: the pin's own assertion line for every Go mutant; for the sidecar, the pin's
+  assertion, or for an error the named refusal, a missing adapter or the omitted id's KeyError (P16). No counted
+  kill came from an import, a build or a timeout.
 - P0, the control, runs every sidecar test id unmutated: all rc=0.
 
 **Go (15 mutants, all killed)**
@@ -159,7 +160,7 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | G14 | `VisualGraphScope` JSON tag `generation` | Q9 | `TestVisualGraphWireFieldsMatchTheSidecar` |
 | G15 | `PlanRequest` JSON tag `generation` | Q15 | `TestVisionGenerationWireGolden` |
 
-**Sidecar (23 mutants plus control, all killed)**
+**Sidecar (28 mutants plus control, all killed)**
 
 | Mutant | Change | Cell | Result |
 |---|---|---|---|
@@ -187,6 +188,11 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | P20 | plan request via `fields` | Q8 refuse | killed (7) |
 | P21 | the index reader sets the task's value to 0 after the check | Q3 write name, Q15 | killed: `P2bLabTests.test_u4_the_vision_inserts_name…` (the g17 name missing), `VisionGenerationWireGoldenTests.test_task_in_index_and_enrich_requests` |
 | P22 | the vg reader sets the scope's value to 0 after the check | Q15 | killed: `VisionGenerationWireGoldenTests.test_vg_scope`. `LabBuildTests` survives as expected: it builds `VGRun` from the request dict directly (`test_canonical_vg.py:710`) and does not go through `read_vg_request`. The build's read name is pinned through the lookup instead (P9, P10) |
+| P21b | P21 again, against the Go index goldens | Q2 index | killed: `TextSparseSettingsTests.test_go_index_requests_carry_the_runs_generation` (`0 != 17 : go_toc_index_request.json`) |
+| P23 | `get_by_ids` answers each row with `vision_generation` 0 (the names path, `get_vision_generations`, is untouched) | Q14 | killed: `VisionGenerationForkTests` at the `annotate_at_n` assertion (`panel: None`); the names assertions above it pass |
+| P24 | the parse reader sets the task's value to 0 | Q2 parse, Q5 | killed: `ImageSlotTests.test_go_requests`, `test_go_extras_requests` (`0 != 17`) |
+| P25 | the fork's plan digest (vendored `task_service.py`) hashes the generation; a manifest copy carries the mutated digest so the byte-drift guard admits it | Q8 digest | killed: `ForkPlanTests.test_the_digest_does_not_carry_the_generation` (the range digests differ). Control under the same overlay: `test_queue_tasks_stamps…` rc=0. A first run without the manifest copy ended in `Byte drift` and is not counted |
+| P26 | `generation_fields` raises `vision_generation` on any set mismatch | O4 present-key `envelope_fields` cells (plan, vg, query `with_kb(extra=1)`) | killed: plan `test_rejections` (2), vg refusals, query `test_refusals` |
 
 ## 5. §6 criteria
 
@@ -297,13 +303,15 @@ Compared per test id against the §1.4 runs (`suite_base`, `suite_trialp`):
    - `TestEnrichmentRulesDigest` hashes `enrich.go`.
    - The U4 change there is one argument: the verdict's `VisionGeneration` passed to `forkTask`. It changes no
      verdict, plan or recovery outcome that the version guards.
-6. **Probe and answer reach the generation through the shared core.**
+6. **Order:** the main sidecar mutant pass ran before the full suite, where ORDER puts it after. No sidecar file
+   changed between that pass and the suite. The later round (P21b and P23-P26) needed no sidecar edit.
+7. **Probe and answer reach the generation through the shared core.**
    - Q12 drives `Dealer._vision_collection_names` directly under a query binding and an answer binding.
    - The answer path's `_hydrate_group_members` and `_fetch_page_frames` call the same function. Probe uses the same
      `read_kbs` and `get_vision_generations` adapter.
    - There is no separate probe-mode generation pin beyond `test_canonical_probe` staying green, including the
      `test_f` generator with no diff.
-7. **Design §1.4 misclasses one `test_canonical_query` cell (contradiction, reported and not worked around).**
+8. **Design §1.4 misclasses one `test_canonical_query` cell (contradiction, reported and not worked around).**
    `test_backend_failure_at_a_swallow_site_stays_fork_behaviour` is listed under (a) S-QRY. It is class (b); see §5.
 
 ## 7. Gaps and binding notes
