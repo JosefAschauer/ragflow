@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-X gate run on `u0/revendor`: no class (d) (sol r1 APPROVE WITH CHANGES, applied)
+
+- Commits on `u0/revendor`: `caf0b9cb7`, `6f9e03087`, `4f8278d8d`, `6e707ad8d`. Record
+  `u0_revendor_20261206/u0x_record.md`; per-id classes in `u0x/classes.tsv` (1084 rows). Not merged (PLAN D4).
+- Before = `411318905` (main checkout), after = `12169f1a9`, per id:
+  - sidecar suite (48 modules);
+  - forktest over the 649 `tests_required` (batches, lab-services files one by one, trigger alone-runs);
+  - Go: 18 sidecar-reading packages plus the 18 importers of `internal/service`;
+  - `verify`, `provenance` and pyright (0 errors on both sides).
+- Results:
+  - The only shared forktest id that changed is RC-270's pin (pass → fail). It is a stale fork pin, test-only:
+    `server.py` dropped `MODEL_KWARGS` but still passes the dtype. Relay it to prod.
+  - The sidecar changes are (a) U4 slots (counts equal the U4 trial's), (b) U0-P cells passing, and (c) U7/U8
+    (`test_canonical_validate`, `test_fork_settings_golden`, RC-357).
+  - 33 vanished ids are fork test edits. Each names its commit and owner: `6a21c9db9` RC-267 → prc267 D1 and U7/U8;
+    `5013a4380` and `73a32b6b2` inv 318.
+  - The 41 new-id failures are environment: unvendored fixtures, and `api.apps`/`manager` in the harness.
+- The record adds classes (r), (f) and environment to DESIGN §5; sol r1 accepted them. Gaps:
+  - the route modules cannot collect under `--lab-services` on either side (the same limit as R1);
+  - three missing fixtures were not predicted;
+  - the RC-189/378 prediction (fail → pass) was wrong, because both ids already pass before.
+- `CANONICAL.md` line-anchor sweep done: 32 anchors, numbers only (`u0x_anchor_sweep.md`). Stale anchors in
+  unchanged files and in Python comments are listed there and not fixed.
+- Fired triggers answered in `u0x_triggers.md`, with run outcomes in the record's §2.6. RC-296 and RC-95 are still
+  open. RC-489's lab pin is missing; it is binding on `prc267/go`.
+- Next: handover `audits/handover_20261206n_lab_next.md`.
+
 ## 2026-12-06: U0-G (RC-369 D-A Go mirror) landed on `u0/revendor` (design and code sol r1 APPROVE WITH CHANGES, applied)
 
 - Commits on `u0/revendor`: `ddfc12973` (code, pins, rebase prompt L100 amended + L106), `12169f1a9` (code-review
