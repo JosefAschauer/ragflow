@@ -20,7 +20,7 @@ MUTANTS = [
     ("M6 re-port equal to the fork blob allowed", "            if data == blob:\n", "            if False:\n"),
     ("M7 not-vendored re-port allowed", "        if name not in manifest[\"files\"]:\n            raise ValueError(\"--re-port names a path that is not vendored",
      "        if False:\n            raise ValueError(\"--re-port names a path that is not vendored"),
-    ("M8 record unchecked", "        check_lab_change_record(name, record)\n        review_metadata", "        review_metadata"),
+    ("M8 record unchecked", "        check_lab_change_record(name, record)\n        if not (", "        if not ("),
     ("M9 no metadata review of re-ported bytes", "        review_metadata(name, data)\n", ""),
     ("M10 overlapping decisions allowed", "    if twice:\n", "    if False:\n"),
     ("M11 unmoved retire writes no blob", "                if name in unmoved:\n                    files[name] = plain\n                    blobs[name] = blob\n",
@@ -45,6 +45,10 @@ MUTANTS = [
     ("M24 CLI path check only for retire", '("--retire-unmoved-lab-change", args.retire_unmoved_lab_change), ("--re-port", re_port)):',
      "):"),
     ("M25 not-taken check only for retire", "    for flag, names in decisions:\n        if set(names)", "    for flag, names in decisions[:1]:\n        if set(names)"),
+    ("M26 re-port record types unchecked (sol r1 #1)", '        if not (isinstance(record["reason"], str)',
+     '        if False and (isinstance(record["reason"], str)'),
+    ("M27 CLI count by isdigit (sol r1 #2)", 'not re.fullmatch(r"[0-9]+", count)', "not count.isdigit()"),
+    ("M28 accept only at excess 1 (sol r1 #4)", "            if accept[text] == excess:", "            if accept[text] == excess == 1:"),
 ]
 
 results = []
@@ -65,3 +69,4 @@ finally:
 for name, verdict in results:
     print("%-70s %s" % (name, verdict))
 assert TOOL.read_bytes() == ORIGINAL
+sys.exit(0 if all(v.startswith("KILLED") for _, v in results) else 1)

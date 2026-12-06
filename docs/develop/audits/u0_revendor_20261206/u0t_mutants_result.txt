@@ -23,3 +23,6 @@ M22 accepted still refused                                             KILLED FA
 M23 CLI drops the unmoved retire                                       KILLED FAILED (failures=1, skipped=1) test_the_decision_flags_on_the_command_line
 M24 CLI path check only for retire                                     KILLED FAILED (errors=1, skipped=1) test_the_decision_flags_on_the_command_line
 M25 not-taken check only for retire                                    KILLED FAILED (failures=2, skipped=1) test_a_re_port_is_refused_without_its_preconditions,test_an_unmoved_retire_is_refused_for_anything_else
+M26 re-port record types unchecked (sol r1 #1)                         KILLED FAILED (failures=1, skipped=1) test_a_re_port_is_refused_without_its_preconditions
+M27 CLI count by isdigit (sol r1 #2)                                   KILLED FAILED (errors=1, skipped=1) test_the_decision_flags_on_the_command_line
+M28 accept only at excess 1 (sol r1 #4)                                KILLED FAILED (errors=1, skipped=1) test_an_accepted_count_is_the_excess_over_the_residue

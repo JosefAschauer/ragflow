@@ -35,6 +35,10 @@ second = run(accept)
 record = {"commit": commit, "retire": retire, "step1_refused": first, "accept": accept, "step2_refused": second}
 Path(out).write_text(json.dumps(record, indent=1) + "\n")
 print(json.dumps(record, indent=1))
-ok = len(accept) == 2 and len(second) == 1 and "merge_vision_indexes_parser_config" in second[0]
+EXPECTED_ACCEPT = {  # DESIGN §2.4: exactly refusals 2 and 3, each at count 1
+    "attribute test/unit_test/api/db/services/test_rc267_u8_settle_gate.py api/db/services/document_service.py TaskService": 1,
+    "call test/unit_test/rag/utils/test_rc267_vision_collection_names.py rag/utils/vision_rag.py vision_index_name "
+    "too many positional arguments (3 given)": 1}
+ok = accept == EXPECTED_ACCEPT and len(second) == 1 and "merge_vision_indexes_parser_config" in second[0]
 print("EXPECTED" if ok else "UNEXPECTED")
 sys.exit(0 if ok else 1)

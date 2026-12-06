@@ -970,6 +970,11 @@ class UpdateTests(RepoTests):
                        {"reason": "r", "register": ["RC-2"]}, dict(self.RECORD, extra="x")):
             self.refuses("^A lab change needs reason, register and plan: rag/b.py$", "HEAD", ["rag/b.py"],
                          re_port={"rag/b.py": (lab[0], record)})
+        # review sol r1 #1: a JSON string register would land as a list of characters
+        for record in (dict(self.RECORD, register="RC-2"), dict(self.RECORD, register=["RC-2", ""]),
+                       dict(self.RECORD, reason=["r"]), dict(self.RECORD, plan=1)):
+            self.refuses("^A re-port record needs string reason and plan and a list of register ids: rag/b.py$", "HEAD",
+                         ["rag/b.py"], re_port={"rag/b.py": (lab[0], record)})
 
     def test_re_ported_bytes_pass_the_metadata_review(self):
         # the only bytes an update lands that are not a fork blob get the same review a fork blob gets
@@ -1036,6 +1041,7 @@ class UpdateTests(RepoTests):
                  "--retire-unmoved-lab-change names a path not given as --path"),
                 (["--path", "rag/b.py", "--accept-closure", "name rag/a.py rag/b.py X"], "--accept-closure takes KEY=COUNT"),
                 (["--path", "rag/b.py", "--accept-closure", "k=x"], "--accept-closure takes KEY=COUNT"),
+                (["--path", "rag/b.py", "--accept-closure", "k=²"], "--accept-closure takes KEY=COUNT"),
                 (["--path", "rag/b.py", "--accept-closure", "k=1", "--accept-closure", "k=2"], "--accept-closure names k twice")):
             before = self.snapshot()
             code, _, err = self.cli(*base, *argv)
@@ -1509,6 +1515,12 @@ class ClosureTests(RepoTests):
                      "HEAD", ["rag/a.py"], accept={key: 2})
         result = self.run_update("HEAD", ["rag/a.py"], accept={key: 1})
         self.assertEqual((["%s x1" % key], ["%s x2" % key]), (result["closure"]["accepted"], result["closure"]["residue"]))
+        # review sol r1 #4: an excess of 2 is accepted at 2, refused at 1
+        sites = "".join("\n\ndef f%d():\n    from rag.b import G\n" % i for i in range(3))
+        self.second({"rag/a.py": "from rag.b import G\n" + sites}, message="three")
+        self.refuses("does not match the introduced count \\[key: %s=2\\]$" % key, "HEAD", ["rag/a.py"], accept={key: 1})
+        result = self.run_update("HEAD", ["rag/a.py"], accept={key: 2})
+        self.assertEqual((["%s x2" % key], ["%s x4" % key]), (result["closure"]["accepted"], result["closure"]["residue"]))
 
     def test_a_module_key_is_never_accepted(self):
         # review r1 F6 stands: the printed module key itself is refused as an acceptance

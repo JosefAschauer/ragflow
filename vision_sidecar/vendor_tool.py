@@ -985,6 +985,9 @@ def plan_update(source, commit, paths, root, manifest, all_files=False, retire=(
         if name not in manifest["files"]:
             raise ValueError("--re-port names a path that is not vendored: " + name)
         check_lab_change_record(name, record)
+        if not (isinstance(record["reason"], str) and isinstance(record["plan"], str) and isinstance(record["register"], list)
+                and all(isinstance(r, str) and r for r in record["register"])):
+            raise ValueError("A re-port record needs string reason and plan and a list of register ids: " + name)
         review_metadata(name, data)
     for text, count in sorted(accept.items()):
         if text.split(" ", 1)[0] == "module":
@@ -1201,7 +1204,7 @@ def main():
         accept = {}
         for item in args.accept_closure:
             text, sep, count = item.rpartition("=")
-            if not sep or not text or not count.isdigit():
+            if not sep or not text or not re.fullmatch(r"[0-9]+", count):
                 parser.error("--accept-closure takes KEY=COUNT")
             if text in accept:
                 parser.error("--accept-closure names %s twice" % text)

@@ -60,7 +60,7 @@ and 21b hold unchanged.
 - `vendor_tool.py verify`: `verified: true`, 1393 files.
 - `pyright --project vision_sidecar/pyrightconfig.lab.json`: no diagnostic in `vendor_tool.py` or `test_vendor.py`.
   The 6 errors left are host import gaps in other files.
-- Mutation check (`u0t_mutants.py` → `u0t_mutants_result.txt`): **25/25 killed** against
+- Mutation check (`u0t_mutants.py` → `u0t_mutants_result.txt`, exit 0 only when every mutant dies): **28/28 killed** against
   `UpdateTests` + `ClosureTests`. One mutant was dropped as equivalent: `partition` vs `rpartition` when parsing
   `KEY=COUNT`, because no key text can contain `=`.
 - Real-tree dry run (`u0t_dryrun.py` → `u0t_dryrun_de13.json`): read-only `plan_update --all` at `de13f98db`, with
@@ -72,3 +72,22 @@ and 21b hold unchanged.
   - The accepted keys, for U0-B and `CLOSURE_RESIDUE`:
     - `attribute test/unit_test/api/db/services/test_rc267_u8_settle_gate.py api/db/services/document_service.py TaskService=1`
     - `call test/unit_test/rag/utils/test_rc267_vision_collection_names.py rag/utils/vision_rag.py vision_index_name too many positional arguments (3 given)=1`
+  - The script asserts these exact two keys at count 1.
+
+## Review (sol r1, `review_sol_u0t_r1.md`: APPROVE WITH CHANGES)
+
+- **#1, fixed.** A `--re-port` record must have string `reason`/`plan` and a list of non-empty register strings.
+  - Before the fix, a JSON string register landed as a list of characters.
+  - Pin: 4 record shapes in `test_a_re_port_is_refused_without_its_preconditions`. Mutant M26.
+- **#2, fixed.** `--accept-closure` counts are parsed with `[0-9]+`, not `isdigit` (`²`). CLI pin; mutant M27.
+- **#4, pin added.** An excess of 2 is accepted at 2 and refused at 1. Mutant M28.
+- **#5, #6, audit scripts tightened.**
+  - `u0t_dryrun.py` asserts the exact §2.4 keys.
+  - `u0t_mutants.py` exits non-zero if any mutant survives.
+- **#3, no change.** Each cell of the unmoved retire is already pinned per path, by its own entry and bytes
+  assertions; only the `tests_required` assertion is shared.
+- **#7, #8, no change.**
+  - #7: no prompt name holds a newline.
+  - #8: argparse prefix abbreviation of `--retire`; no caller uses it.
+- **Round 2 not run.** The fixes are local and each is pinned with a mutant. The cap of two rounds leaves one in
+  reserve.
