@@ -308,7 +308,16 @@ ids (neon r3 F5). Without it the vendored `_vision_collection_names` (prod `sear
     released by a `defer` for the whole of `deleteDataset` (`crud.go:546`). Before it, the legacy points are
     deleted by a `kb_id` filter, as today.
   - A drop error after the commit is logged and reported. The collection is then an orphan that the next delete of
-    the same id would not see: recorded as a gap, the same as prod's (prod leaves it to the sweep).
+    the same id would not see: recorded as a gap, the same as prod's (prod reports it and leaves the collection to
+    the sweep).
+  - The legacy points delete keeps its place before the row transaction, and any probe or delete error fails the
+    delete (`DropDatasetVision` → `DeleteLegacyDatasetPoints`; `CollectionExists`, `vision.go:39`, returns the
+    transport error, a non-2xx answer or a missing flag as an error). Prod at `de13f98db` (inv 318, `8da920188`)
+    now probes the shared collection strictly after its row delete and appends a failure to the delete's error list
+    instead of only logging it; with any row deleted the answer is still a success carrying at most five errors
+    (`dataset_api_service.py:720-727`).
+    Go stays the stricter of the two, so the decision is unchanged (U0-S re-check,
+    `u0_revendor_20261206/slot_recheck.md` R3, R20).
 - **DONE gate (U9).** The gate does **not** select `task` rows.
   - **What it compares:** the fork run returns its snapshot stamp in `forkrun.Output` (next to `SettingsGeneration`,
     `runner.go:445`), and the ingestor passes it to `completeTask`. This avoids every selector problem: the G3, G4
