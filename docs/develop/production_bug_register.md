@@ -127,7 +127,10 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
   - Storage twin check: `audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`.
   - RC-508 (D for the vendored routes; its Go twin is RC-507): prod's upload and move placement probes overwrite an
     occupied key on a store error.
-  - The state tally below is still stale; it does not count these twelve.
+  - RC-509 (D): prod's post-chunking loaders keep `index_exist`; the lab does not reach them.
+  - RC-510 (C, provisional): Go `documentMetadataExists` reads a lookup error as "absent", which skips the
+    metadata replacement-lease check.
+  - The state tally below is still stale; it does not count these fourteen.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8755,6 +8758,36 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The Go twin is RC-507's Go half (A, provisional): `document_upload.go:91,419` has the same placement loop.
     - The Go `ObjExist` callers (`service/document/document_upload.go`, `document_artifact.go`, `document_parse.go`,
       `service/chunk/chunk.go`) include no file-move probe.
+- **RC-509 (fork Python, pre-existing, severity open, SUSPECTED and not traced in prod: two post-chunking loaders keep
+  the swallowing `index_exist` probe outside C3-F5's enumeration; relayed by prod on 2026-12-06 with its C3-F5
+  Phase A notice (HEAD `275746b85`, unmerged)):**
+  - Where (prod): `rag/svr/task_executor_refactor/chunk_post_processor.py:681` (`load_chunks_with_vec`) and `:793`
+    (`rechunk_doc_by_tree`). On a failed probe either returns or acts as if the index were absent (RC-458's shape).
+    The consequence for the tree rechunk was not traced.
+  - Production status: open, suspected. It goes into prod's C3-F5b enumeration questions.
+  - Lab: **D.**
+    - Vendored (`vendor/…/chunk_post_processor.py:681,793`): reached only through `run_document_structure_compile`
+      → `run_document_post_chunking_if_last` → `TaskHandler._run_standard_chunking_impl`
+      (`task_handler.py:1017,1131`). No canonical mode calls that method: index calls `_build_toc`, enrich calls
+      `_run_artifact_enrichment`, vg calls `_run_visual_graph`.
+    - Go twin: the engine's existence probe is `ChunkStoreExists(ctx, …) (bool, error)` (`engine/engine.go:57`), and
+      Qdrant's `CollectionExists` is strict (`audits/register_c3_relay_20261205/twin_c3f5_class.md`, "Go twin").
+- **RC-510 (lab Go, pre-existing, severity open, confirmed in source by reading, not reproduced: the document metadata
+  existence probe reads a lookup failure as "absent", so the replacement-lease check is skipped; found by the lab
+  while answering prod's C3-F5 class twin request on 2026-12-06):**
+  - Where (lab): `service/document/metadata_lock.go:115-122` `documentMetadataExists` returns false on a
+    `SearchMetadata` error (logged: "treating as absent"). Its two callers guard a write with
+    `documentMetadataExists(...) && !replacementLeaseValid(...) → ErrMetadataLeaseLost`:
+    - `document_metadata.go:65`, followed by `UpdateMetadata`;
+    - `:552`, followed by `DeleteDocumentAllMetadata` and `SetDocumentMetadata`.
+
+    So a lookup error skips the lease check, and a writer whose lease lapsed rewrites or replaces the record.
+  - The comment cites the fork's update path, which inserts on a failed lookup. That parity covers the insert, not
+    skipping the lease guard.
+  - Production status: none (Go).
+  - Lab: **C, provisional.** It is reached on live metadata routes, but it needs a lost replacement lease and a
+    metadata-store lookup error together. Whether a lapsed writer can then clobber a newer record (rather than only
+    rewrite its own) was not traced, so the class is provisional.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
