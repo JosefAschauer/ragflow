@@ -178,6 +178,24 @@ sol review before code. CodeGraph impact on `NextThinkDelta` first.
   record (re-run, re-check, or "does not fire, because …"). RC-433's re-point and the RC-417 backfill pin
   (`test_backfill_turned_at_parse_inv316.py`, in `tests_required`) are among them.
 
+### 5.1 U0-S result (read-only half, `slot_recheck.md`, 2026-12-06)
+
+36 rows: 22 UNCHANGED, 11 MOVED (line numbers only), **3 CHANGED**. The lead re-checked the two source hunks in
+`git diff 55f918263 de13f98db`:
+
+- **PLAN §1 / D7, dataset delete** (`dataset_api_service.py` `_drop_dataset_vision_collections`): the shared legacy
+  collection is now probed with `index_exist_strict(legacy_v, kb_id)`, and a failure is appended to the returned
+  errors (`"Vision points of dataset … were not removed (…)"`) instead of only being logged (`8da920188`, inv 318).
+  The row order (drop after the row delete) is unchanged. Affected: the D7 sentence that prod "leaves it to the
+  sweep".
+- **`u4_design.md` §2 row `vision_stamp → gc_stale_group_points`** (`task_handler.py`): a new
+  `probe_group_gc_indexes(tenant_id, kb_id, vision_generation=vision_stamp)` runs before the first GROUP delete,
+  and both GC calls pass `present=gc_present` (`e59340677`, inv 318). The naming claim (the generation reaches the
+  GC) holds. Affected: the row text and the Q4 remint-GC pin wording on `prc267/go`.
+- **Consequence (PLAN §3 U0, binding):** PLAN returns to review for these rows before `prc267/go` is rebased onto
+  U0 (U1+). The lead's reading is that neither changes a decision (D7's Go behaviour already reports the drop
+  error; U4's slot still carries the generation), but that is the review's call, not U0's.
+
 ## 6. Not taken
 
 - Merging U0 into `spike/go-qdrant-rc1` before U12 (PLAN D4).
