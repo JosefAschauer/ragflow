@@ -47,10 +47,14 @@ The pinned digests were recomputed over the vendored files at `411318905` and at
   The predicate (`api/utils/chat_request_refusals.py:26-30`) refuses either `tools` or `toolcall_session` when
   the key is present, whatever its value. Go already refuses the same keys before any write
   (`internal/service/chat_fork.go:355-361`, `forkanswer.RefuseClientTools` = `client_tools`), so a lab request
-  never reaches the worker with them. The copy `run_turn` now raises `BoundaryError("client_tools")` at the fork's
+  never reaches the worker with them. Producer check: the only non-test `AnswerFrame` is built in `forkTurn`
+  (`chat_fork.go:235`, its one caller `chat_session.go:1290`), from `in.body` after `forkRefusals` ran on the same
+  decoded body (`:163`). `openai_chat.go:620`'s `"toolcall_session": nil` is the Go pipeline's own kwargs and never
+  becomes a fork frame. The copy `run_turn` now raises `BoundaryError("client_tools")` at the fork's
   position, through the fork's own predicate, as it already does for `pass_all_history`, `no_store_history` and
-  `chat_model_override`. The fork's message differs from Go's refusal text; that is RC-258's recorded operator
-  decision (refuse), not a U0 change. `ANSWER.md` lists the new boundary code.
+  `chat_model_override`. The fork's message differs from Go's refusal text. The Go comment (`chat_fork.go:355`) cites an
+  operator decision of 2026-11-23 to refuse; the register entry was not re-read here. U0 does not change Go's
+  text. `ANSWER.md` lists the new boundary code.
 - Pins: `RunTurnTests.test_refused_shapes_never_run` gains `client_tools` (`tools: []`) and `client_session`
   (`toolcall_session: null`, the "any value" half). Mutant (the boundary disabled in a scratch copy): both new cells
   fail, and the three existing cells still pass.
