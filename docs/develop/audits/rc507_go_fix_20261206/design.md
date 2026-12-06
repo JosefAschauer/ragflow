@@ -1,9 +1,22 @@
-# RC-507 Go half (and RC-510): existence probes fail closed (design r2, 2026-12-06)
+# RC-507 Go half (and RC-510): existence probes fail closed (design r3, final, 2026-12-06)
 
 r2 applies sol r1 (`design_sol_r1.md`, APPROVE WITH CHANGES):
 - F1: drop the probe before `Remove` at C2, C3 and P1;
 - F2-F5: the D4 table, D5 (RC-510 folded in) and the §4 pins;
 - F6-F7: wording.
+
+r3 applies sol r2 (`design_sol_r2.md`, APPROVE WITH CHANGES):
+- R2-1: the delete-then-write window is named, and pin P-M3e added;
+- R2-2: the D4 row and the RC-511 trigger note;
+- R2-3: the ingestion wording;
+- R2-4: the P-C1e assertions;
+- R2-5: the P-P1 fake.
+
+That was review round two of two. Residual risk:
+- R2-1 widens a window that already exists (a trigger-width regression only);
+- R2-2 widens the trigger for the pre-existing RC-511.
+
+Both are named, and binding on the diff review.
 
 Branch `rc507/go` (worktree `/home/jo/rf/ragflow_go-rc507`, off `spike/go-qdrant-rc1` @ `121c8356f`).
 Register: RC-507, "Lab, Go twin: A, provisional"; RC-508 names the same Go shape as its twin.
@@ -111,6 +124,7 @@ the store then writes nothing. Also fix the `ObjectExists` doc comment in `types
 |---|---|---|
 | Transient stat error during placement (U1-U3) | Overwrote the object at the occupied key | The upload or copy fails |
 | S3, OSS or **MinIO** credentials without list permission (a HEAD on a missing key answers 403; on MinIO, `BucketExists` used to fail first) | Read as free | Fails every upload (sol F2) |
+| Chunk-image removal (C3, P1) on a storage fault, including an expired 30 s P1 batch context (Memory `Remove` checks `ctx.Err()`) | The probe read the fault as absent and skipped the image (a leak) | `Remove` returns the error. C3 answers "Failed to remove chunk image"; P1 aborts `clearParseResults`, which adds a trigger for RC-511 (§6) (sol r2 R2-2) |
 | Uploads (U1-U3) | | A probe failure can leave the empty dataset folder that `ensureKBFolder` committed before the probe. Every later failure already does this, and U2's contract allows it (sol F7) |
 
 Failing closed is intended. Name it in the ledger checkpoint. Lab MinIO uses root credentials, so the lab is not
@@ -125,8 +139,23 @@ affected.
     runs.
 - The doc comment loses its "counts as absent, as in the fork's update path" line. The fork's insert-on-failed-lookup
   is about the insert, not the lease guard.
-- Behaviour change: a metadata write fails on a lookup error, where it used to write without the guard. The
-  ingestion callers already abort on a failed read (`doc_state.go:96-98`), so a run fails closed in the same way.
+- Behaviour change: on a lookup error a metadata write now fails before any **record** write, where it used to
+  write without the guard. `EnsureMetadataStore` may already have created the store, which is harmless (sol r2 R2-3).
+- **Ingestion does not fail the run** (sol r2 R2-3, checked by the lead):
+  - `docStateUpdater.apply` (`doc_state.go:60-78`) and the fork replay (`fork_document.go:284-288`) log a warning and
+    go on without the metadata, as they already do on a failed read.
+  - So a lookup error drops that run's metadata write instead of clobbering. State this in the ledger.
+- **Delete-then-write window** (sol r2 R2-1):
+  - `replaceDocumentMetadata` deletes the record and then calls `SetDocumentMetadata`, which looks the record up a
+    second time. `patchDocumentMetadata` (`:560-600`) works the same way: its key deletes commit, then
+    `SetDocumentMetadata` looks the record up.
+  - A lookup error on that second probe now returns after the delete, leaving the record deleted or partly deleted
+    until the request is retried. Before, the probe read the error as absent and the write went on.
+  - The window already exists for any `UpdateMetadata` error at the same point, and a retry of the request restores
+    the record.
+  - Kept as is: passing the first lookup's result through would skip the lease check on the re-insert (RC-510
+    trace, step 5).
+  - Pinned by P-M3e.
 
 ## 3. Test fakes and assertion helpers
 
@@ -139,7 +168,7 @@ deleted, but it no longer steers anything.
 |---|---|---|---|
 | `chunkImageStorage` | `chunk/chunk_test.go:2371` | C1 (and C3's `Remove`) | an `existsErr` field. The tests that assert `removeCalls == 0` for a missing image now expect one call |
 | `faultStorage` | `chunk/chunk_image_restore_test.go` | C1, C2 | an `existsErr` fault on `ObjectExists`. It embeds `MemoryStorage` and has no `ObjExist` override to delete (sol F6) |
-| `fakeUploadStorage` | `document/document_test.go:138` | U1-U3 | inline its `ObjectExists` (today it delegates to `ObjExist`); add an injectable `(false, err)` per key |
+| `fakeUploadStorage` | `document/document_test.go:138` | U1-U3, P1 | inline its `ObjectExists` (today it delegates to `ObjExist`); add an injectable `(false, err)` per key, plus a `Remove` call counter and an injectable `Remove` error for P-P1 (sol r2 R2-5). P-C3's `Remove`-error cell is already covered by the `removeChunkImageFunc` test (`chunk_test.go:1031-1050`); cite it |
 | `fakeStorage` | `file/file_test.go:110` | none of the 8 sites | inline its `ObjectExists`, then delete `ObjExist` |
 
 **Assertion uses of `ObjExist` on a real store** (`MemoryStorage`, or the integration MinIO). Move each to
@@ -186,7 +215,7 @@ Each probe-error pin injects `(false, injected)` **with the key occupied** where
 | P-U2x | U2: attempt 0 exists | Next attempt |
 | P-U3e | U3 probe error, through the `AssertURLSafeWithContext` and `PinnedHTTPClient` seams (`utility/upload_test.go:50-61`) | `CodeServerError` with `errors.Is(injected)`. No `Put`; the occupant is unchanged |
 | P-U3x | U3: attempt 0 exists | Next attempt |
-| P-C1e | C1 probe error, in append and in replace | `errors.Is(injected)`. No `Get` and no `Put`; the stored image is unchanged; the caller's restore does not run (zero prior) |
+| P-C1e | C1 probe error, in append and in replace | On `storeChunkImage`'s own return: `errors.Is(injected)`. At the caller (`AddChunk`, `UpdateChunk`): the fixed message "Failed to store chunk image", no `Get`, no `Put` and no restore. The stored image is unchanged (sol r2 R2-4) |
 | P-C1x | C1 exists (append merges) and absent (`Put`) | Cite the existing tests |
 | P-C2 | C2: prior absent, object present at restore → `Remove`. Separately, a `Remove` error → the restore log carries it (a zap observer, as `file2document_copy_test.go:463` does) | The object is gone after a refused `AddChunk`; the error is in the log |
 | P-C3 | C3: object missing → one `Remove` call, then nil. Separately, a `Remove` error → "Failed to remove chunk image" | |
@@ -199,6 +228,7 @@ Each probe-error pin injects `(false, injected)` **with the key occupied** where
 | P-MINIO (integration) | MinIO `ObjectExists` on a never-created physical bucket, and in single-bucket mode (sol F5) | `(false, nil)` for both |
 | P-M1e | RC-510: `SetDocumentMetadata`, lookup error | `errors.Is(injected)`. No `UpdateMetadata` call |
 | P-M2e | RC-510: `replaceDocumentMetadata`, lookup error | `errors.Is(injected)`. No `DeleteMetadata` and no `UpdateMetadata` call |
+| P-M3e | RC-510: `replaceDocumentMetadata`; the first lookup succeeds (the record exists, the lease is held), then the **second** lookup inside `SetDocumentMetadata` fails (sol r2 R2-1) | `errors.Is(injected)`; `DeleteMetadata` ran; no `UpdateMetadata`. This pins the named window |
 | P-Mx | RC-510: record exists and the lease is held → write; record absent → insert without a lease | Cite the existing L6 tests |
 
 **Mutations** (record each one as killed):
@@ -238,7 +268,9 @@ These are RC-507's "Smaller" items. The register update after this unit is a **p
 
   An error after step 3, such as a `Search` or `Remove` error in step 4, returns. A retry then finds no generated
   rows, so `variants` is empty and `PublishDeleted` is skipped (`:496-498`): the document cleanup event is lost.
-  Register it with the lab; it is not fixed in this unit.
+  It is registered as **RC-511** (`8c5e5c1a8`) and is not fixed in this unit. This unit **adds a trigger** for it:
+  P1 now returns `Remove` errors that the old probe swallowed (D4, sol r2 R2-2). The RC-511 entry gets that
+  note when this unit merges.
 
 ## 7. Verification
 
