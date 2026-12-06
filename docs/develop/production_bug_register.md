@@ -7995,6 +7995,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       RC-487 (C2).
     - Prod evidence: the 5 affected pin files 47/47 before and after; a new pin file of 40 tests with 18 mutants
       killed; gate block 319 with 12 mutants killed. Real-MySQL two-connection interleavings are not verified.
+    - **Branch head `69e758d86`** (relayed 2026-12-06; test and gate only, code unchanged from `f406f5400`): pins the
+      step-6 dispatch both ways (nothing queued → `_fail_unqueued_rows`; a queued sibling → the bare row mark) and
+      11b end to end on SQLite, plus a gate-319 check. 43 pins; 20 code and 13 gate mutants killed. Not merged or
+      live: a worktree gate copy run and the operator's OK come first.
   - **Lab Go twin of the swap (prod's F1-F3 question, settled 2026-12-06 by the lead's read): none for parsed
     documents.** The fork runner reads the ledger, purges the whole prior run (points, vision points, objects,
     metadata, ledger) through `PurgeDocument`, and only then writes the new ledger (`forkrun/runner.go:404-440`).
