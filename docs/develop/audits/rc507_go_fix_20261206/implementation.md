@@ -208,3 +208,21 @@ The integration run:
 - **Unit baseline:** 169 `ok` here against the lead's 168 on `prc267/go`. No base count was taken on `46ab9b700`.
 - **Not done here (out of scope, design §6):** the RC-507 "Smaller" items. These are `MinioStorage.Remove` on
   `NoSuchBucket`, and `ObjectSize` / `Stat` reading a missing bucket as an absent object.
+
+## Diff review r1 (sol, 2026-12-06): SHIP WITH FIXES
+
+Record: `diff_sol_r1.md`. The production code has no defects.
+
+- **F1** (L104 wording) is applied by the lead. The rule now:
+  - says "before any storage write or object read";
+  - names the pre-probe folder row and the input read;
+  - names the R2-1 second-lookup window (P-M3e) as the accepted exception.
+- **F2-F5** are optional pin-tightening NITs, left open as recorded gaps:
+  - **F2:** P-U1e does not assert that `puts` holds only the succeeding file.
+  - **F3:** the cited P-U2x test does not assert the `a(1).pdf` location.
+  - **F4:** P-P1 counts `Remove` calls but does not check their keys; a re-added probe whose result is ignored
+    would pass.
+  - **F5:** P-S3 does not pin the probed key. The P-MINIO default-mode case tests a never-created bucket only while
+    `minio.bucket` is empty, which is its value in `conf/service_conf.yaml`.
+
+  None of these signals a regression. Each design mutant is still killed.

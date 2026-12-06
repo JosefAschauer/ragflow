@@ -4453,10 +4453,17 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   bucket is `(false, nil)`, any other stat failure is an error. `ObjExist` (which read any error as "absent") is
   deleted from the interface and every backend. A probe error never reads as "absent": the upload placement loops
   (`document_upload.go`: `UploadLocalDocuments`, `copyDocumentToDataset`, `UploadWebDocument`), `storeChunkImage`
-  (`chunk.go`) and `GetDocumentArtifact` (`document_artifact.go`) return it before any write or read.
-- The metadata existence lookup is the same rule (RC-510): `documentMetadataExists` (`metadata_lock.go`) returns
-  `(bool, error)`, and `SetDocumentMetadata` / `replaceDocumentMetadata` (`document_metadata.go`) return the error
-  before any record write, so a lookup error cannot skip the replacement lease check.
+  (`chunk.go`) and `GetDocumentArtifact` (`document_artifact.go`) return it:
+  - before any storage write (`Put`/`Copy`) or object read (`Get`);
+  - work done before the probe is not undone: the upload's `ensureKBFolder` folder row and the input read (design D4).
+- The metadata existence lookup is the same rule (RC-510). `documentMetadataExists` (`metadata_lock.go`) returns
+  `(bool, error)`, so a lookup error cannot skip the replacement lease check.
+  - Each lookup in `SetDocumentMetadata` and `replaceDocumentMetadata` (`document_metadata.go`) returns its error
+    before the record write it guards.
+  - Exception, accepted in design r3 (R2-1, pin P-M3e): in `replaceDocumentMetadata`, and likewise
+    `patchDocumentMetadata`, the second lookup runs inside `SetDocumentMetadata` after `DeleteDocumentAllMetadata`
+    or the key deletes. A failure there returns with the record deleted, or partly deleted, until the request is
+    retried.
 - A `Remove` of a possibly-absent object is unconditional, with no probe before it (every backend's `Remove` is nil on
   a missing object or bucket): `restoreChunkImage`, `removeChunkImage` (`chunk.go`), `deleteDocumentChunkImages`
   (`document_parse.go`).
