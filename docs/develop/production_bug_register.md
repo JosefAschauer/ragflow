@@ -121,18 +121,21 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     - RC-504: Azure SPN `obj_exist` is always False;
     - RC-505: encrypted storage falls back to plain storage;
     - RC-506: the audit script's `filename=` TypeError reads as missing;
-    - RC-507: MinIO reads a missing bucket as a missing object. Its Python part is D. Its Go twin is **A,
+    - RC-507: MinIO reads a missing bucket as a missing object. Its Python part is D. Its Go twin was **A,
       provisional**: Go `ObjExist` reads any stat error as absent, so a store blip overwrites another document's
       source on upload, and replaces or removes a chunk image.
+      - The A part was FIXED in the lab on 2026-12-06 and is not deployed (merge `1c6a6d7bd`, L104).
+      - Its remainder stays open as C: `Remove` and `NoSuchBucket`, and `ObjectSize`/`Stat`.
   - Storage twin check: `audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`.
   - RC-508 (D for the vendored routes; its Go twin is RC-507): prod's upload and move placement probes overwrite an
     occupied key on a store error.
   - RC-509 (D): prod's post-chunking loaders keep `index_exist`; the lab does not reach them.
   - RC-510 (C, settled on 2026-12-06 by the lead's trace; folded into the RC-507 Go unit): Go
-    `documentMetadataExists` reads a lookup error as "absent". That skips the metadata replacement-lease check, so a
-    writer without a lease can clobber a newer record.
+    `documentMetadataExists` read a lookup error as "absent". That skipped the metadata replacement-lease check, so a
+    writer without a lease could clobber a newer record. FIXED in the lab on 2026-12-06 and not deployed (merge
+    `1c6a6d7bd`).
   - RC-511 (C, provisional; found by the RC-507 design review on 2026-12-06): a failed `clearParseResults`
-    loses the document's knowledge-product deletion event on retry.
+    loses the document's knowledge-product deletion event on retry. The RC-507 merge widened its trigger.
   - The state tally below is still stale; it does not count these fifteen.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
@@ -8758,6 +8761,30 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Provisional: the trigger chain was read, not executed.
     - Fix route: a Go design that makes the existence probe return an error (`ObjectExists`'s three-state shape is
       already there) and moves both routes to it. That needs its own reviewed unit before go-live.
+    - **Lab Go half FIXED on 2026-12-06, not deployed** (partial close).
+      - Commits: fix `aa788abe1` on `rc507/go`, merged as `1c6a6d7bd`. Rebase rule L104.
+      - Records: `audits/rc507_go_fix_20261206/`. The design r3 took two sol rounds; the diff review r1 answered
+        SHIP WITH FIXES, with only F1 (L104 wording) applied and F2-F5 recorded as gaps.
+      - The fix:
+        - `ObjExist` is deleted from the interface and from every backend.
+        - All 8 callers move to `ObjectExists`. The three upload placement loops, the chunk-image store and the
+          artifact read now fail closed on a probe error.
+        - Restore, remove and the reparse image cleanup now call `Remove` unconditionally, with no probe before it.
+        - The pins (`existence_probe_test.go` and others) each kill their mutant.
+      - The implementer ran these checks; the lead read the diff and the grep gate but did not re-run the tests:
+        - unit tests: 169 `ok`;
+        - all-tags compile: only RC-497 fails;
+        - storage integration against the lab MinIO: green;
+        - the LLD 20 binary in `build-u2adm/bin-rc507`.
+      - Behaviour changes to name at deploy (design D4):
+        - uploads now fail on a probe error, including credentials without list permission;
+        - C3 and P1 now return `Remove` errors, which adds a trigger for RC-511.
+    - **Still open (C):**
+      - `MinioStorage.Remove` returns nil on `NoSuchBucket`, so a purge against a misnamed bucket closes with the
+        object left behind: a leak and a false success. That needs a misconfigured bucket name.
+      - `ObjectSize` and the lab-data `Stat` read a missing bucket as an absent object.
+
+      Changing `Remove` touches every remover (L44), so it is its own unit.
 - **RC-508 (upstream Python storage, pre-existing, reached in prod, frequency UNMEASURED, confirmed in source by prod:
   the upload and move placement probes read a store error as "free" and overwrite the object at that key; relayed
   by prod on 2026-12-06 in answer to RC-507's Go twin):**
@@ -8816,6 +8843,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - The loss is metadata only.
   - Class **C** (no longer provisional). It is **folded into the RC-507 Go unit** (design r2 D5): the same defect
     class, fixed and pinned together.
+  - **Lab FIXED on 2026-12-06, not deployed** (fix `aa788abe1`, merged as `1c6a6d7bd`; L104).
+    - `documentMetadataExists` returns `(bool, error)`. `SetDocumentMetadata` and `replaceDocumentMetadata` return
+      the lookup error before the record write it guards (pins P-M1e and P-M2e).
+    - Accepted window (design r3, R2-1, pin P-M3e): a failure of the second lookup, after the delete in
+      `replaceDocumentMetadata` or `patchDocumentMetadata`, leaves the record deleted until the request is retried.
+    - Ingestion logs the error and drops that run's metadata write.
 - **RC-511 (lab Go, pre-existing, severity open, confirmed in source by reading, not reproduced: a failed parse
   cleanup loses the document's knowledge-product deletion event on retry; found by the RC-507 design review, sol r1
   F1, 2026-12-06):**
@@ -8836,6 +8869,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: **C, provisional**. It needs a storage or engine error mid-cleanup, and the loss is stale derived products.
     It stays provisional until the event consumer is read.
   - Fix direction: not designed. Options are to publish before the deletes, or to carry `variants` across a retry.
+  - Trigger widened (2026-12-06, RC-507 merge `1c6a6d7bd`): `deleteDocumentChunkImages` now returns any `Remove`
+    error. Before, its probe read a storage fault as "absent" and skipped the image. This includes an expired 30 s
+    batch context. So step 4 fails on more storage faults than before (RC-507 design r3, R2-2).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
