@@ -1,4 +1,4 @@
-# P-RC267 U4 design: the boundary slots (2026-12-06, r1, pre-review)
+# P-RC267 U4 design: the boundary slots (2026-12-06, r2: sol r1 F1-F10 applied, `u4_sol_r1_findings.md`)
 
 This design implements PLAN.md (r3c, operator-approved 2026-12-05) §2 D3, §3 row U4, §4 row U4, and the U3
 amendment in PLAN §7 (C1, C4, G1). It was written at `prc267/go` `877b2617d` (U1-U3) on the trial vendor of §1.
@@ -31,6 +31,10 @@ amendment in PLAN §7 (C1, C4, G1). It was written at `prc267/go` `877b2617d` (U
     does not see method-call coupling (RC-443's `raise_errors`).
   - With every non-P file at the pin, no commit lands half. RC-410's `chunk_service.py` and `sections.py` land whole,
     so the RC-410 hunks inside `task_executor.py`/`vision_rag.py` have their callees.
+  - **Correction (sol r1 F9):** so R1 is not wholly out. RC-410 (an R1 item: `chunk_service.py`, `sections.py`,
+    `test_rc410_chunk_order.py`) lands in the trial; only component P (parsers) stays at lab bytes. U4's slots do not
+    depend on it (the held `rag/nlp/__init__.py` differs from the pin only in parser helpers). When U0 lands on top of
+    R1, the trial is rebuilt from the then-current manifest.
 - **Exclusions** (`u4_trial_vendor/exclude.txt`):
   - the two known closure false positives: `test_rc267_u8_settle_gate.py` and `test_rc267_vision_collection_names.py`
     (`revendor_enum` §3 R2, sol r2 F6);
@@ -86,23 +90,29 @@ vendor, then the lab entry point that calls it):
 |---|---|---|---|
 | `task_vision_generation(task)` `task_executor.py:1769,1869,1899,1909` | `_encode_vision_units`, `run_vision_sidecar` | index (`canonical_index.py:954`) | S-IDX |
 | `cleanup_partial_document_index(..., *, vision_generation)` `:550` | replaced by `keep_partial_index` (`canonical_index.py:533`) | index | S-IDX (signature) |
-| `task_vision_generation(ctx.raw_task)` `task_handler.py:766`; `artifact_enrichment.py:1778` | `_run_artifact_enrichment`, `build_and_index_vision_groups` | enrich (`canonical_enrich.py:992`) | S-ENR |
+| `task_vision_generation(ctx.raw_task)` `task_handler.py:766`; `artifact_enrichment.py:1778` | `_run_artifact_enrichment`, `build_and_index_vision_groups` (the vision GROUP write) | enrich (`canonical_enrich.py:992`) | S-ENR |
+| `vision_stamp` → `gc_stale_group_points(..., vision_generation=)` `task_handler.py:918-920`; `artifact_enrichment.py:1900` | the remint GC (sol r1 F3) | enrich | S-ENR |
 | `KnowledgebaseService.get_vision_generation` `task_handler.py:769` (`vision_generation_check`) | `_run_artifact_enrichment` | enrich | S-ENR adapter |
 | `KnowledgebaseService.get_vision_state` `task_service.py:807` | `_queue_tasks` | plan (`canonical_plan.py` `Knowledgebases(Closed)`) | S-PLAN |
 | `KnowledgebaseService.get_vision_generation` `visual_graph.py:1924` | `_load_vision_points` | vg | S-VG |
 | `KnowledgebaseService.get_vision_generations` `search.py:294` | `_vision_collection_names` | query, probe, answer | S-Q adapter |
+| `_vision_collection_names` through `dialog_service.py:2065,2399` → `vision_pipeline.py:3040,5748` (`_hydrate_group_members`, `_fetch_page_frames`) | answer (sol r1 F4) | answer | S-Q adapter (the same class-level patch) |
 | `kb.vision_generation` through `get_by_ids` `search.py:1314` | `annotate_group_displays` | query, probe, answer | S-Q frame field |
 
 **Not reached by a lab mode** (no canonical entry point calls them; Go owns the route or it is an operator script):
 `do_handle_task:3609`; `restitch_group_displays` (`artifact_enrichment.py:1550`, operator scripts only);
 `document_service.py` (`sync_vision_points_to_chunk`, `delete_chunk_images`, `_purge_document_chunks`, the
 RAPTOR/GraphRAG queue functions); `task_service.queue_dataflow:1038`; `knowledgebase_service.current_vision_collections`;
-`storage_artifact_gc`; the RESTful APIs, `canvas_app.py` and `agent_api.py`. Go's twins are U6, U7 and U9.
+`storage_artifact_gc`; the RESTful APIs, `canvas_app.py` and `agent_api.py`; also (sol r1 F8) `receive_generation_fence`,
+`get_task`'s KB-join rows, `_sync_progress`, `_settle_done_gate`, `_maybe_queue_artifact_enrichment`,
+`vision_quantization_converge` and the REST services (`restitch_group_displays` is driven by prod's
+`scripts/restitch_group_displays.py:48`). Go's twins are U6, U7 and U9.
 
 **G1 (abstain) re-checked:** the export (`load_ordered_chunks_for_enrichment`, `abstain_candidates_for_labelling`)
 and the A/B (`adjudicate_decisions_for_eval`) reach 37 functions of `artifact_enrichment.py` at the pin (same-module
 call closure, AST). None names `vision_index_name`, `get_vision_generation`, `task_vision_generation` or
-`vision_generation`. **No abstain slot.** U3's Go side (P15) stands.
+`vision_generation`. The cross-module callees (`artifact_gold_service`, `element_grouping`, `abstain_eval_service`)
+have no generation read either (sol r1 F10, grep). **No abstain slot.** U3's Go side (P15) stands.
 
 ### D-U4-1. `forkTask` carries `vision_generation` on every output (C4)
 
@@ -111,7 +121,9 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
   - `forkTask` is one function. A per-caller key would need a flag, and `canonicalRange` feeds both parse and the
     vision index.
 - **Value:** an explicit `visionGeneration int32` parameter, no default.
-  - `run` → `canonicalRange` and `checkAdmission` pass U3's snapshot value (`run`'s `visionGeneration`).
+  - `run` passes U3's snapshot value (`run`'s `visionGeneration`) at all three of its sites: the index task
+    (`runner.go:508`, its own `forkTask` call, sol r1 F5a), `canonicalRange` (`:578`, parse) and `checkAdmission`
+    (`:552`).
   - `PrepareEnrich` passes `v.VisionGeneration`, the verdict's (U3 D2: no read of its own).
   - The KB-field rule of U3 §1 holds: no `forkTask` caller reads `entity.Knowledgebase.VisionGeneration`.
 - **Readers (open-set check, binding from C4):**
@@ -178,8 +190,9 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
     generation's name (U3 P13).
   - PLAN D3 mentions "a scope field for the live re-check". It is dropped: the field would carry the same value
     from the same verdict, and a second carrier is a second thing to keep equal.
-- **Placement:** the adapter is installed where `canonical_enrich.py` installs its other service overrides (`:882-893`).
-  It is installed only when the run is not a dry run, as the others are.
+- **Placement:** the adapter is installed in `EnrichRun.install` with the other service overrides (`:882-893`).
+  `run.install` runs before the `vlm_dry_run` branch (`:975-990`), so a dry run gets it too (sol r1 F5b). That is
+  harmless: the dry run never reaches `vision_generation_check`, and the adapter answers only the scope's dataset.
 
 ### D-U4-5. Query, probe and answer: `KB_FIELDS` and `get_vision_generations`
 
@@ -212,13 +225,40 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
 - **Rule:** a fixture or generator that builds a per-dataset name passes an explicit generation. A fixture whose
   case is about generations carries a gN case with N≠0. A frame fixture gains `vision_generation` on each `kbs` row.
   Goldens are regenerated by their generators, never edited by hand where a generator exists.
-- The §1.4 trial-only failures give the final list. Any site there that is not above is added to this section
-  before coding.
+- **Added by sol r1 F6 (confirmed):**
+  - `figure_verdict_cases.json` and `extras_verdict_cases.json` embed `plan_request` objects fed to
+    `read_plan_request` (`test_canonical_plan.py:782`); regenerated by `gen_figure_verdict.py` and
+    `gen_extras_verdict.py` with the top-level key;
+  - `gen_retrieval_goldens.py` gains a `get_vision_generations` fixture (else that call fails as `Unmapped`).
+- **SUSPECTED (sol r1 F6), enumerated by the implementer before coding:** the request and frame builders in the
+  plan, vg, query and answer tests and in `w2a_step0`. §1.4 runs before any U4 code, so it cannot show what U4's own
+  keys break; this enumeration (each builder → the reader it feeds → the change) is the implementer's first
+  deliverable, checked by the lead before code.
+- **Not U4 (sol r1 F7):** `harness/gen_fork_settings_golden.py:150-155,341-343` imports `_vision_schema_settings`
+  and `_apply_vision_store_changes`, which the trial's `dataset_api_service.py` no longer defines (RC-267's bump
+  replaced them). That golden records the settings route, which is U7/U8's (D1, D6). Class (b) in §1.4; U7/U8 own
+  the generator.
+
+### D-U4-6. Refusal by name before the closed-set check (sol r1 F1)
+
+- `fields()` (`canonical.py:64-66`) refuses any key-set mismatch with the generic `BoundaryError("envelope_fields")`.
+  A missing `vision_generation` in a closed set would therefore not be refused by name, as PLAN §4 U4 requires.
+- **Rule:** each reader with a closed set checks `"vision_generation" in <obj>` first and raises
+  `BoundaryError("vision_generation")` when it is missing; then `fields()`; then the value check (non-bool int in
+  `0..2147483647`, the same code). Sites: `read_plan_request` (top level), `read_vg_request` (scope), the query
+  frame row check (`canonical_query.py:344`, shared by probe and answer). The open-set task readers (index, enrich)
+  raise `BoundaryError("task_vision_generation")` for absent and bad values alike (D-U4-1).
+- Pins assert the exact code, so a reorder that lets `envelope_fields` win fails.
 
 ## 4. Failure states
 
-- **Go, a negative value:** `CallPlan`, `CallVisualGraph` and `CallEnrich` refuse with `ErrRequest` before the
-  process. An `int32` cannot exceed the maximum.
+- **Go, a negative value:** `CallPlan` and `CallVisualGraph` refuse with `ErrRequest` before the process (typed
+  fields). An `int32` cannot exceed the maximum. `CallEnrich` and the index call send the task as raw JSON
+  (`enrich.go:45`, `index.go:94`) and do not decode it; Go adds no check there (sol r1 F2). The value is U3's
+  snapshot or verdict, read from a `NOT NULL DEFAULT 0` column, and the sidecar refuses a negative one.
+- **Go cannot see "absent"** (sol r1 F2): an unset `int32` serializes as a valid 0. PLAN §4 U4's "absent → refused"
+  is therefore a sidecar cell only. On the Go side its substitute is the N≠0 pins with a KB decoy at gM (Q1, Q6,
+  Q7, Q9, Q11): a dropped or unset value sends 0 and fails them. Recorded as a deviation from the PLAN cell.
 - **Sidecar, a missing, bool, non-int or out-of-range value** in plan (top level), vg (scope), index/enrich (task),
   or a frame row: `BoundaryError` naming the field, before any side effect. No default, no 0.
 - **Sidecar adapter asked for another dataset:** `SideEffectDenied` (plan `kb_scope`, vg `dataset_scope`, enrich
@@ -230,10 +270,10 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
 
 | # | Cell | Side | Tier |
 |---|---|---|---|
-| Q1 | `forkTask` output carries `vision_generation` = the parameter, for the parse/index request (`canonicalRange`) and the enrich request (`PrepareEnrich`), at N≠0; a KB decoy at gM | Go | unit |
+| Q1 | `forkTask` output carries `vision_generation` = the parameter at N≠0 with a KB decoy at gM, at every site: the index task (`runner.go:508`), the parse request (`canonicalRange`), the admission estimate (`checkAdmission`, through the size it measures or a spy) and the enrich request (`PrepareEnrich`, the verdict's value) | Go | unit |
 | Q2 | the four `forkTask` goldens and the enrich goldens re-recorded at N≠0; each sidecar test that reads one still passes and sees N | both | unit / lab image |
 | Q3 | index: a task with the key at N is accepted and `run_vision_sidecar`/`_encode_vision_units` name gN (the gateway write name); absent, bool, string, −1 and 2^31 → `BoundaryError("task_vision_generation")` | sidecar | lab image |
-| Q4 | enrich: as Q3 for `read_enrich_request`; `vision_generation_check` sees the task's N; the adapter for another `kb_id` → `SideEffectDenied("kb_scope")` | sidecar | lab image |
+| Q4 | enrich: as Q3 for `read_enrich_request`; `vision_generation_check` sees the task's N; the vision GROUP write (`build_and_index_vision_groups`) and the remint GC (`gc_stale_group_points`) both name `…_gN_vision` (the gateway journal; sol r1 F3); the adapter for another `kb_id` → `SideEffectDenied("kb_scope")` | sidecar | lab image |
 | Q5 | parse (`canonical.py`) and enrich/index open sets: a task with the extra key is accepted (C4) | sidecar | lab image |
 | Q6 | plan, the run: `planRequest` sends the snapshot's N (KB decoy gM); `CallPlan` refuses −1 | Go | unit |
 | Q7 | plan, the backfill: `queueSource` sends the `ProfileSnapshot` N, equal to the verdict's (C1; the U3 pin "a gN backfill sends gN in its plan request") | Go | unit |
@@ -241,10 +281,10 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
 | Q9 | vg: `visualGraphRequest` scope carries `in.VisionGeneration` (N≠0, KB decoy gM); `validVisualGraphRequest` refuses −1; the wire-fields test lists the new scope key | Go | unit |
 | Q10 | vg sidecar: present → `_load_vision_points` reads `ragflow_{t}_{kb}_gN_vision`; absent or bad → refused; another kb → `SideEffectDenied` | sidecar | lab image |
 | Q11 | query frame: `frameKB` copies `VisionGeneration`; the frame golden carries it | Go | unit |
-| Q12 | query sidecar: `KB_FIELDS` with the key; absent or bad → refused by name; `_vision_collection_names` names gN per dataset for a two-dataset frame with mixed generations | sidecar | lab image |
+| Q12 | query sidecar: `KB_FIELDS` with the key; absent or bad → refused by name; `_vision_collection_names` names gN per dataset for a two-dataset frame with mixed generations, in query, probe and answer (answer through `_hydrate_group_members`/`_fetch_page_frames`, sol r1 F4) | sidecar | lab image |
 | Q13 | `get_vision_generations`: an id absent from the frame is omitted (no raise); an empty id is dropped; no ids → `{}` (sol r2 R2-9; neon r3 F5) | sidecar | lab image |
 | Q14 | `annotate_group_displays` reads the frame row's generation (a vision GROUP at gN is found; at gM it is not) | sidecar | lab image |
-| Q15 | the cross-boundary golden (`feedback_cross_boundary_golden`): one JSON file of the four new wire shapes (plan top-level, vg scope, task key, frame row) at N≠0, written by Go under the update flag and byte-compared by a Go test and a sidecar test | both | unit / lab image |
+| Q15 | the cross-boundary golden (`feedback_cross_boundary_golden`): one JSON file of the four new wire shapes (plan top-level, vg scope, task key, frame row) at N≠0, written by Go under the update flag and compared by a Go test; the sidecar test feeds each shape through the **real reader** (`read_plan_request`, `read_vg_request`, `read_index_request`/`read_enrich_request`, the frame check) and asserts N is read, not a byte compare against a literal (sol r1 review Q3) | both | unit / lab image |
 | Q16 | G1: no pin; the §2 AST closure is the record | — | — |
 
 ## 6. Done criteria
@@ -267,3 +307,22 @@ call closure, AST). None names `vision_index_name`, `get_vision_generation`, `ta
   open-set claims, the pin cells against §2's table, and the trial width (§1.1).
 - The diff: sol (Q-cells, goldens). The astra pass of PLAN §6 is reserved for U7-U9; U4 is a wire contract, but each
   shape is a closed-set field with a refusal, so a standard reviewer is the default (CLAUDE.md reviewer strength).
+
+## 8. Review record
+
+- **sol r1** (gpt-6.2-sol, `u4_sol_r1_findings.md`, on r1 `d14ee68bd`): **APPROVE WITH CHANGES** (the reviewer agent;
+  Codex said REVISE, and the agent re-graded three of its five must-fix findings after checking them in code).
+  - D-U4-1..5 hold against the trial bytes: the open-set readers, `get_kb` dead at the pin, the plan row stamp
+    (`_queue_tasks` stamps every row, `:854-857`), the vg class patch (`visual_graph.py:1922`), and the top-level plan
+    field and the dropped enrich scope field as sound readings of PLAN D3/C1.
+  - The impact counts match §0. Admit is unaffected (`canonical_admit.py:31-32`, no `queue_tasks`).
+  - The lead re-read F1 (`canonical.py:64-66`), F3 (`task_handler.py:918-920`), F5a (`runner.go:508`) and F5b
+    (`canonical_enrich.py:975-990`). **All of F1-F10 are applied in r2**, marked "(sol r1 Fn)": D-U4-6 (F1); §4's Go
+    deviation record (F2); the §2 rows (F3, F4, F8, F10); Q1/Q4/Q12/Q15 (F3, F4, F5a, review Q3); D-U4-4 placement
+    (F5b); §3 (F6, F7); §1.1 (F9).
+- **Binding on the implementation (r2's own text is unreviewed):**
+  - the builder enumeration of §3 (SUSPECTED sites) is the implementer's first deliverable, checked by the lead
+    before code;
+  - the diff review (sol) checks D-U4-6's order (name check before `fields()`) and the Go deviation (N≠0 decoy pins).
+- **Remaining risk:** none of the findings reverses a decision. Pre-existing and outside U4: the settings-golden
+  generator break (F7, U7/U8), and §1.4's class-(b) failures once recorded.
