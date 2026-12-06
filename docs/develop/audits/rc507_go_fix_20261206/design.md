@@ -1,4 +1,9 @@
-# RC-507 Go half: existence probes fail closed (design r1, 2026-12-06)
+# RC-507 Go half (and RC-510): existence probes fail closed (design r2, 2026-12-06)
+
+r2 applies sol r1 (`design_sol_r1.md`, APPROVE WITH CHANGES):
+- F1: drop the probe before `Remove` at C2, C3 and P1;
+- F2-F5: the D4 table, D5 (RC-510 folded in) and the §4 pins;
+- F6-F7: wording.
 
 Branch `rc507/go` (worktree `/home/jo/rf/ragflow_go-rc507`, off `spike/go-qdrant-rc1` @ `121c8356f`).
 Register: RC-507, "Lab, Go twin: A, provisional"; RC-508 names the same Go shape as its twin.
@@ -70,13 +75,32 @@ compile instead of passing review.
 | U2 | next attempt | then `LocationNamedInKB` | `return "copy-failed", fmt.Errorf("check storage path %s: %w", loc, err)`. No `Copy` |
 | U3 | next attempt | take this key, then `Put` | `return nil, CodeServerError, fmt.Errorf("check storage path …: %w")`. No `Put` |
 | C1 | `Get` the prior, then merge or replace | `Put` | `return chunkImagePrior{}, err`. No `Get` and no `Put`; the caller answers "Failed to store chunk image" |
-| C2 | `Remove` | nil | return the error into the existing log. No `Remove`; the object stays as a logged orphan |
-| C3 | `Remove` | nil | return the error. No `Remove`; the caller answers "Failed to remove chunk image" |
-| P1 | `Remove` | skip | `cancel()`, then return the error wrapped with the key. The source chunks are not deleted; a repeat is safe |
+| C2 | **probe deleted** (r2, sol F1): an unconditional `Remove`; its error goes to the existing log | | |
+| C3 | **probe deleted** (r2, sol F1): an unconditional `Remove`; its error is returned, as today | | |
+| P1 | **probe deleted** (r2, sol F1): an unconditional `Remove`; its error is returned, as today | | |
 | A1 | `Get` | `ErrArtifactNotFound` | return the error, so the handler answers `CodeExceptionError` and not "not found" |
 
-C2 note: when `prior.existed` is false and the probe fails, keeping the object is the safe choice. After D2, C1
-records `existed` truthfully, so the probe here only decides between "nothing to remove" and an orphan.
+**Why C2, C3 and P1 lose their probe** (r2, sol F1, checked by the lead). At these sites the probe only guards a
+`Remove`, and every backend's `Remove` already returns nil for a missing object or bucket:
+
+| Backend | Lines |
+|---|---|
+| MinIO | `minio.go:201-214` |
+| S3 and OSS | `s3base.go:166-182` |
+| GCS | `gcs.go:105-118` |
+| Memory | `memory.go:108-122` |
+
+So the probe adds a second way to fail and nothing else:
+- **P1:** a probe error returned from `deleteDocumentChunkImages` would lose the deletion event. See §6, the new
+  register candidate.
+- **C2:** keeping the object on a probe error would leave an orphan at a content-derived key. The next append would
+  then stack onto it.
+
+Removing an absent object is a no-op. One exception: on a versioned S3 bucket it writes a delete marker, which is
+harmless.
+
+C1 keeps its probe, because there it decides whether to read the prior image. After the fix it records
+`prior.existed` truthfully. C2 then puts the prior bytes back, or removes the object.
 
 **D3. Comments.** Rewrite the `storeChunkImage` contract (`chunk.go:1942-1944`): a probe error fails the store, and
 the store then writes nothing. Also fix the `ObjectExists` doc comment in `types.go`.
@@ -86,10 +110,23 @@ the store then writes nothing. Also fix the `ObjectExists` doc comment in `types
 | Change | Before | After |
 |---|---|---|
 | Transient stat error during placement (U1-U3) | Overwrote the object at the occupied key | The upload or copy fails |
-| S3 or OSS credentials without `s3:ListBucket` (a HEAD on a missing key answers 403) | Read as free | Fails every upload |
+| S3, OSS or **MinIO** credentials without list permission (a HEAD on a missing key answers 403; on MinIO, `BucketExists` used to fail first) | Read as free | Fails every upload (sol F2) |
+| Uploads (U1-U3) | | A probe failure can leave the empty dataset folder that `ensureKBFolder` committed before the probe. Every later failure already does this, and U2's contract allows it (sol F7) |
 
 Failing closed is intended. Name it in the ledger checkpoint. Lab MinIO uses root credentials, so the lab is not
 affected.
+
+**D5. RC-510 is folded in** (the same defect class: an existence lookup error read as "absent").
+- Trace: `rc510_trace.md`.
+- `documentMetadataExists` (`metadata_lock.go:111-122`) returns `(bool, error)`.
+- Both callers return the error before any write:
+  - `SetDocumentMetadata` (`document_metadata.go:65`): `return fmt.Errorf("check stored metadata: %w", err)`;
+  - `replaceDocumentMetadata` (`:552`): the same, so neither `DeleteDocumentAllMetadata` nor `SetDocumentMetadata`
+    runs.
+- The doc comment loses its "counts as absent, as in the fork's update path" line. The fork's insert-on-failed-lookup
+  is about the insert, not the lease guard.
+- Behaviour change: a metadata write fails on a lookup error, where it used to write without the guard. The
+  ingestion callers already abort on a failed read (`doc_state.go:96-98`), so a run fails closed in the same way.
 
 ## 3. Test fakes and assertion helpers
 
@@ -100,9 +137,9 @@ deleted, but it no longer steers anything.
 
 | Fake | File | Steers | Fault to add |
 |---|---|---|---|
-| `chunkImageStorage` | `chunk/chunk_test.go:2371` | C1, C3 | an `existsErr` field |
-| `faultStorage` | `chunk/chunk_image_restore_test.go` | C1, C2 | an `existsErr` (or per-call) fault on `ObjectExists` |
-| `fakeUploadStorage` | `document/document_test.go:138` | U1-U3, P1 | inline its `ObjectExists` (today it delegates to `ObjExist`); add an injectable error per key |
+| `chunkImageStorage` | `chunk/chunk_test.go:2371` | C1 (and C3's `Remove`) | an `existsErr` field. The tests that assert `removeCalls == 0` for a missing image now expect one call |
+| `faultStorage` | `chunk/chunk_image_restore_test.go` | C1, C2 | an `existsErr` fault on `ObjectExists`. It embeds `MemoryStorage` and has no `ObjExist` override to delete (sol F6) |
+| `fakeUploadStorage` | `document/document_test.go:138` | U1-U3 | inline its `ObjectExists` (today it delegates to `ObjExist`); add an injectable `(false, err)` per key |
 | `fakeStorage` | `file/file_test.go:110` | none of the 8 sites | inline its `ObjectExists`, then delete `ObjExist` |
 
 **Assertion uses of `ObjExist` on a real store** (`MemoryStorage`, or the integration MinIO). Move each to
@@ -131,34 +168,43 @@ no helper. Files:
 | `TestMinioStorage_ObjExist` | Same |
 | `TestOSSStorageObjExistDistinguishesPresent` | Same; its present and absent cells move over |
 
-`internal/ingestion/testutil/mocks.go:135` `MockStorage.ObjExist(bucket, fnm, …)` takes no `ctx`, so it does not
-implement `storage.Storage`. Delete the method if nothing calls it (check), and keep the rest of the mock.
+`internal/ingestion/testutil/mocks.go` `MockStorage` is not referenced anywhere; the lead and sol both checked. It
+does not implement `storage.Storage`. Delete the whole type (sol F6).
 
 ## 4. Pins (one per cell; the probe-error cells are new)
 
-Each probe-error pin injects the error **with the key occupied** where the site writes or removes. It asserts:
-
-- no write or remove was issued;
-- the original bytes are intact;
-- the error is surfaced in the site's way (D2).
+Each probe-error pin injects `(false, injected)` **with the key occupied** where the site writes. It asserts:
+- no write was issued, and the original bytes are intact;
+- the error is surfaced in the site's way (D2), with `errors.Is(err, injected)` (or the injected text in `errMsgs`);
+- the probed key is the expected one, so the pin cannot pass for another reason (sol F4).
 
 | Pin | Cell | Asserts |
 |---|---|---|
-| P-U1e | U1 probe error | The file is in `errMsgs`, no `Put`, the occupant's bytes are unchanged, and no document row |
-| P-U1x | U1 attempt 0 exists, attempt 1 absent | Places at attempt 1. Cite the existing test if one covers it |
-| P-U2e | U2 probe error | Returns `copy-failed`, no `Copy`, the destination occupant is unchanged |
-| P-U3e | U3 probe error | `CodeServerError`, no `Put`, the occupant is unchanged |
-| P-C1e | C1 probe error, append and replace | The error is returned, no `Get`, no `Put`, the stored image is unchanged, and the caller's restore does not run (zero prior) |
+| P-U1e | U1: one batch with a failing file and a succeeding file (sol F5) | The failing file is in `errMsgs` with the injected cause. No `Put` and no document row for it; the occupant's bytes are unchanged. The other file is uploaded. (The handler turns any `errMsg` into an error response, `handler/document.go:1110-1113`; that is unchanged) |
+| P-U1x | U1: attempt 0 exists, attempt 1 absent | Places at attempt 1. Cite the existing test if one covers it |
+| P-U2e | U2 probe error; the occupied key is named by **no** document row (sol F4) | Returns `copy-failed` with `errors.Is(injected)`. No `Copy`; the occupant is unchanged |
+| P-U2x | U2: attempt 0 exists | Next attempt |
+| P-U3e | U3 probe error, through the `AssertURLSafeWithContext` and `PinnedHTTPClient` seams (`utility/upload_test.go:50-61`) | `CodeServerError` with `errors.Is(injected)`. No `Put`; the occupant is unchanged |
+| P-U3x | U3: attempt 0 exists | Next attempt |
+| P-C1e | C1 probe error, in append and in replace | `errors.Is(injected)`. No `Get` and no `Put`; the stored image is unchanged; the caller's restore does not run (zero prior) |
 | P-C1x | C1 exists (append merges) and absent (`Put`) | Cite the existing tests |
-| P-C2e | C2 prior absent, probe error | The object is not removed and the error is logged. Drive it through `AddChunk` with a refused insert |
-| P-C3e | C3 probe error | Returns the error, no `Remove` |
-| P-P1e | P1 probe error | Returns the error, no `Remove`, `deleteSourceChunks` not reached. Context hygiene is visible only as no leak; the pin asserts the return |
-| P-A1e | A1 probe error | A non-`ErrArtifactNotFound` error, and `Get` not called |
+| P-C2 | C2: prior absent, object present at restore → `Remove`. Separately, a `Remove` error → the restore log carries it (a zap observer, as `file2document_copy_test.go:463` does) | The object is gone after a refused `AddChunk`; the error is in the log |
+| P-C3 | C3: object missing → one `Remove` call, then nil. Separately, a `Remove` error → "Failed to remove chunk image" | |
+| P-P1 | P1: object missing → `Remove` called, then nil, and the loop continues. Separately, a `Remove` error → returned | |
+| P-A1e | A1 probe error, with storage initialised and the caller authorised | `errors.Is(injected)`, not `ErrArtifactNotFound`; `Get` not called |
+| P-A1x | A1: authorised caller, artifact missing (sol F5) | `ErrArtifactNotFound` |
 | P-S3 | `TestS3StorageExistenceChecksDistinguishMissingFromFailure` | Add cells: a bodyless HEAD 404 → `(false, nil)`; 403 → error |
-| P-MEM | Memory | The rewritten `ObjectExists` test keeps the sibling-key and sibling-bucket cells |
+| P-GCS | GCS `ObjectExists` (no test today; sol F5) | Not-exist object or bucket → `(false, nil)`; another error → error. Use the package's existing GCS fake or HTTP seam. If none exists, record the gap; do not build a new client stub |
+| P-MEM | Memory | The rewritten `ObjectExists` test keeps the sibling-key and sibling-bucket cells, and adds a cancelled context → error |
+| P-MINIO (integration) | MinIO `ObjectExists` on a never-created physical bucket, and in single-bucket mode (sol F5) | `(false, nil)` for both |
+| P-M1e | RC-510: `SetDocumentMetadata`, lookup error | `errors.Is(injected)`. No `UpdateMetadata` call |
+| P-M2e | RC-510: `replaceDocumentMetadata`, lookup error | `errors.Is(injected)`. No `DeleteMetadata` and no `UpdateMetadata` call |
+| P-Mx | RC-510: record exists and the lease is held → write; record absent → insert without a lease | Cite the existing L6 tests |
 
-**Mutation** (record each as killed). For every `…e` pin, revert its site to `exists, _ := ObjectExists(...)`, so an
-error reads as absent. The pin must fail. For P-S3, map 403 to not-found in `isS3NotFound`.
+**Mutations** (record each one as killed):
+- For every `…e` pin, revert its site so a probe error reads as absent (`exists, _ := …`). The pin must fail.
+- For P-S3, map 403 to not-found in `isS3NotFound`.
+- For P-C2, P-C3 and P-P1, re-add the probe with an injected error. The `Remove` call count must catch it.
 
 ## 5. Rebase rule
 
@@ -166,6 +212,8 @@ Add `L104` to `docs/develop/go_lab_rebase_prompt.md` in the same commit:
 
 - the `Storage` interface has one existence probe, `ObjectExists`;
 - a probe error never reads as "absent";
+- the same holds for the metadata existence lookup (RC-510);
+- a `Remove` of a possibly-absent object is unconditional, with no probe before it;
 - an upstream merge that reintroduces `ObjExist`, or calls `ObjectExists` while ignoring its error, is held;
 - it lists the pins.
 
@@ -181,6 +229,16 @@ These are RC-507's "Smaller" items. The register update after this unit is a **p
   Changing `Remove` touches every remover (L44 `ReleaseFileObject` and others), so it is its own unit.
 - `ObjectSize` and the lab-data `Stat` read a missing bucket as an absent object. Their callers skip work or fail
   closed (twin file, items 1-10).
+- **New register candidate** (sol F1, pre-existing; the lead read the order). `clearParseResults`
+  (`document_parse.go:459-499`) runs these steps in order:
+  1. it purges fork output, resets the tasks and clears the counters;
+  2. it reads the routing `variants` from the generated rows (`:484`);
+  3. it deletes those rows (`:488`);
+  4. only then does it run `deleteDocumentChunkImages` (`:491`) and `deleteSourceChunks`.
+
+  An error after step 3, such as a `Search` or `Remove` error in step 4, returns. A retry then finds no generated
+  rows, so `variants` is empty and `PublishDeleted` is skipped (`:496-498`): the document cleanup event is lost.
+  Register it with the lab; it is not fixed in this unit.
 
 ## 7. Verification
 
