@@ -1,0 +1,15 @@
+test/unit_test/api/apps/restful_apis/test_chat_api_user_id.py
+test/unit_test/api/apps/restful_apis/test_chat_retrieval_window.py
+test/unit_test/api/apps/restful_apis/test_direct_citation_feedback_auth.py
+test/unit_test/api/apps/restful_apis/test_document_api_raptor_config.py
+test/unit_test/api/apps/restful_apis/test_evaluation_doc_identity.py
+test/unit_test/api/apps/restful_apis/test_rc258_refuse_client_tools.py
+test/unit_test/api/apps/restful_apis/test_session_delete_null_id.py
+test/unit_test/api/apps/restful_apis/test_sse_keepalive.py
+test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py
+test/unit_test/api/apps/services/test_merge_document_parser_config.py
+test/unit_test/api/test_eval_page_level_scoring.py
+test/unit_test/api/test_sse_producer_liveness.py
+test/unit_test/api/test_vision_settings_propagation.py
+test/unit_test/rag/llm/test_rc243_guarded_liveness.py
+test/unit_test/wiring/test_wire_contracts.py

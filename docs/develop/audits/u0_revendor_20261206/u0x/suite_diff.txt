@@ -1,0 +1,12 @@
+## test_canonical_abstain: ran 30->31 | OK -> OK | changes {(None, 'ok'): 1} | hdr +0 -0
+## test_canonical_admit: ran 16->16 | OK -> FAILED (errors=1) | changes {('ok', 'ERROR'): 1} | hdr +1 -0
+## test_canonical_enrich: ran 102->76 | OK -> FAILED (errors=3) | changes {('ok', None): 26} | hdr +3 -0
+## test_canonical_index_vision: ran 72->72 | OK -> FAILED (failures=4, errors=1) | changes {('ok', 'ERROR'): 1, ('ok', 'FAIL'): 4} | hdr +5 -0
+## test_canonical_plan: ran 51->51 | OK -> FAILED (failures=3, errors=144) | changes {('ok', 'FAIL'): 3, ('ok', 'ERROR'): 31} | hdr +147 -0
+## test_canonical_probe: ran 46->46 | OK -> FAILED (failures=4) | changes {('ok', 'FAIL'): 2} | hdr +4 -0
+## test_canonical_query: ran 72->73 | OK -> FAILED (failures=15, errors=8) | changes {('ok', 'FAIL'): 14, ('ok', 'ERROR'): 2, (None, 'ok'): 1} | hdr +23 -0
+## test_canonical_validate: ran 31->31 | OK -> FAILED (failures=1, errors=25) | changes {('ok', 'FAIL'): 1, ('ok', 'ERROR'): 20} | hdr +26 -0
+## test_canonical_vg: ran 30->30 | OK -> FAILED (failures=1) | changes {('ok', 'FAIL'): 1} | hdr +1 -0
+## test_fork_settings_golden: ran 28->None | OK -> NO SUMMARY | changes {('ok', None): 8, ('ok', 'FAIL'): 1} | hdr +0 -0
+## test_retrieval_goldens: ran 13->13 | OK (skipped=1) -> FAILED (failures=1, skipped=1) | changes {('ok', 'FAIL'): 1} | hdr +1 -0
+## test_vendor: ran 58->70 | OK (skipped=4) -> OK (skipped=4) | changes {(None, 'ok'): 12} | hdr +0 -0

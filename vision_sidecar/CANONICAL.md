@@ -34,7 +34,7 @@ Request required fields:
 - `image_model_unresolvable` (2026-12-02): the literal `true` or `false`; `true` when the tenant has a default the fork's resolver raises on (the fork then parses without figure descriptions).
 - The guard `figure_inputs`: exactly the tasks the fork describes figures for (`canonical.describes_figures` on the task: not an EPUB, layout `DeepDOC` by default, a truthy `img2txt_id`, never stripped) carry Go's decision, a config or `image_model_unresolvable: true`, never both; every other task carries `null` and `false`. A task with a truthy `tenant_img2txt_id` is refused (`task_tenant_img2txt_id`): Go resolves the id step and sends none. Go's `ValidateRequest` checks the same keys and shapes on the raw JSON before it decodes them.
 - `chat_model_config` (2026-12-03, P-PARSERS T2 U2): `null`, or the chat model of the LLM chunk extras (keywords, questions, metadata extraction) as Go resolved the document's effective id: exactly the index request's chat-slot fields (`ref`, `llm_factory`, `llm_name`, `model_type` `chat`, `api_base`, `max_tokens`, `mode`; optional `profile`, `runtime_model_name`, `is_tools`; never a key or an id; `canonical_index.check_chat_config`, shared with the TOC slot). Its endpoint is admitted like the image model's; cloud mode needs the chat key file before any work (`chat_model_key`).
-- The guard `extras_inputs`: tag sets (`kb_parser_config.tag_kb_ids`) are refused first (`unsupported_model_capability`); exactly the tasks that run a chat extra (the fork's gates, `canonical.llm_extras`) carry a config, and its `ref` is the fork's effective id (`canonical.chat_llm_id`: the document's `parser_config.llm_id`, else the task's `llm_id`, by Python's `or`; `chat_model_ref` otherwise). `build` gives the fork's context that id as the task's `llm_id` (`task_handler.py:995-996`); the tenant row keeps the request's own. The extras run the fork's code unchanged: the lookup answers exactly the slot, a model the child cannot build is `chat_model_construction`, and the LLM cache is off in parse mode (both cache functions answer a miss and store nothing; deviation X1). A provider error is the fork's: keywords and questions skip the chunk, metadata parses the error text like an answer (an open schema can keep its JSON body). A denial of the async client's connect leaves the parse as `runtime_failure:BaseExceptionGroup:...`.
+- The guard `extras_inputs`: tag sets (`kb_parser_config.tag_kb_ids`) are refused first (`unsupported_model_capability`); exactly the tasks that run a chat extra (the fork's gates, `canonical.llm_extras`) carry a config, and its `ref` is the fork's effective id (`canonical.chat_llm_id`: the document's `parser_config.llm_id`, else the task's `llm_id`, by Python's `or`; `chat_model_ref` otherwise). `build` gives the fork's context that id as the task's `llm_id` (`task_handler.py:1032-1033`); the tenant row keeps the request's own. The extras run the fork's code unchanged: the lookup answers exactly the slot, a model the child cannot build is `chat_model_construction`, and the LLM cache is off in parse mode (both cache functions answer a miss and store nothing; deviation X1). A provider error is the fork's: keywords and questions skip the chunk, metadata parses the error text like an answer (an open schema can keep its JSON body). A denial of the async client's connect leaves the parse as `runtime_failure:BaseExceptionGroup:...`.
 
 Result required fields:
 
@@ -93,7 +93,7 @@ order after chunking: `EmbeddingService.embed_chunks`, then `QdrantConnection.cr
 unchanged. Before embedding, `set_task_language` sets the tokenizer language to the task's
 `language` (Gate SV-a, L13). The fork's process holds that language after chunking, so the text sparse
 vector, `text_lexical`, the TOC step and the vision step's unit `content_ltks` (vendored
-`task_executor.py:816, 855, 1315`) tokenise in it. A language without a stemmer keeps the fresh
+`task_executor.py:908, 981, 1563`) tokenise in it. A language without a stemmer keeps the fresh
 process's English.
 
 **Request** (all fields required, strict).
@@ -118,11 +118,11 @@ process's English.
   `settings.DOC_ENGINE_QDRANT = True` and `settings.QDRANT` to a copy of the triple once, before embedding,
   for the whole call (`set_engine_settings`), as production's executor holds them after `init_settings()`.
 - `chat_model_config` (Gate T): `null`, or exactly for the ranges the fork builds a TOC chunk for
-  (`task_handler.py:1003`, decided again from the task: `parser_id.lower() == "naive"` and a
+  (`task_handler.py:1089`, decided again from the task: `parser_id.lower() == "naive"` and a
   truthy `parser_config.toc_extraction`; a mismatch is `toc_inputs`). Required keys `ref` (equal to
   the document's effective chat id, `canonical.chat_llm_id` of the task: its `parser_config.llm_id`, else its
   `llm_id`, since P-PARSERS T2 U9; index mode sets that id on the task in place before the fork's steps, as
-  `task_handler.py:996` does, `effective_llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
+  `task_handler.py:1033` does, `effective_llm_id`), `llm_factory`, `llm_name` (the bare model name the LLM cache key binds),
   `model_type` `"chat"`, `api_base` (`http` or `https`; `https` defaults to port 443, and only the
   chat model may be `https`), `max_tokens` and `mode` (`"stub"` or `"cloud"`, the lab's chat mode;
   anything else is `chat_model_mode`); optional `profile`, `runtime_model_name`, `is_tools`.
@@ -168,12 +168,12 @@ process's English.
   `resolve_model_config` for the chat model is answered from the request
   (`install_chat_resolver`, applied by `index()` for a request with a chat model, in
   `task_handler`'s namespace); every other lookup denies.
-- **TOC step** (a request with a `chat_model_config`; `task_handler.py:1002-1004` and
+- **TOC step** (a request with a `chat_model_config`; `task_handler.py:1088-1093` and
   — Go admits a TOC point that copies any admitted canonical row except for its `sparse` vector, which
   must have the encoder's shape (Gate SV-d, L28; not compared with that row's: a correct re-encoding may equal
   it); only the oracle replay
   (Gate T acceptance 2) proves it is the fork's sorted-last row —
-  `1061-1066`). `index()` loads `task_handler` and `post_processor` with the other fork modules
+  `1150-1155`). `index()` loads `task_handler` and `post_processor` with the other fork modules
   and, after embedding, starts the fork's own `TaskHandler._build_toc(ctx, chunks, progress_cb)`
   in a thread on a snapshot `[dict(c) for c in chunks]` taken before the text insert and the vision step, so the
   TOC never carries the vision step's `source_region_provenance` (F-T-2; the gateway refuses a stamped TOC) (the fork's predicate
@@ -198,7 +198,7 @@ process's English.
 - Every other SQL, Redis or storage call stays denied.
 - The audit hook admits name resolution and connections only for the gateway and model
   host:ports and the IPs they resolve to.
-- Budget: the fork's own task bound, 3 hours wall clock (`task_handler.py:211`); CPU time is
+- Budget: the fork's own task bound, 3 hours wall clock (`task_handler.py:248`); CPU time is
   never tighter than the wall clock on every core. Canonical mode uses the fork's `build_chunks`
   bound, 80 minutes.
 
@@ -233,7 +233,7 @@ process's English.
 
 The text sparse vector (`q_sparse_vec`, Qdrant's `sparse`) is the fork's own: `embed_chunks` attaches it
 (invariant 171) under the request's triple, and the TOC row's is re-encoded from its own content
-(`task_handler.py:1341`); `text_lexical` is computed by `_make_point`. The settings' other readers on this
+(`task_handler.py:1457`); `text_lexical` is computed by `_make_point`. The settings' other readers on this
 path: `_text_index_tokenizer` (create_idx's text index; `multilingual`, also its default when unset, so the
 collection schema is unchanged) and the vision step's `resolve_vision_runtime` (the engine flag); the
 other `settings.QDRANT` reader, `QdrantConnection.__init__`, never runs (the connection is built with
@@ -251,7 +251,7 @@ the original exception's. Go puts the message into the range error (`fork profil
 ## Plan mode `fork-plan.v1` (2026-10-05)
 
 Same entrypoint; the request's `schema` selects the mode. Plan mode runs the fork's own
-`queue_tasks` (`api/db/services/task_service.py:578-732`) unchanged, so Go learns the fork's
+`queue_tasks` (`api/db/services/task_service.py:674-895`) unchanged, so Go learns the fork's
 exact parse-task split for a document, plus an admission verdict. It parses nothing. The same
 admission predicates (`admission()`, `toc_requested()`) and the shared request checks (`check_doc`,
 `check_chunking`, `check_source_name`) are served by the long-lived admit worker `fork-admit.v1`
@@ -267,7 +267,7 @@ admission predicates (`admission()`, `toc_requested()`) and the shared request c
   source length) and `location`.
 - `kb_parser_config`.
 - `chunking_config`: the dict `DocumentService.get_chunking_config` returns
-  (`document_service.py:1296-1318`): `id`, `kb_id`, `parser_id`, `parser_config`, `size`,
+  (`document_service.py:1509-1532`): `id`, `kb_id`, `parser_id`, `parser_config`, `size`,
   `content_hash`, `language`, `embd_id`, `tenant_id`, `img2txt_id`, `asr_id`, `llm_id`. Scalars
   are strings or `null` and are never coerced. `id`, `kb_id` and `tenant_id` must match the scope.
   `parser_id`, `parser_config` and `size` must match `doc`.
@@ -303,9 +303,9 @@ denied. There is no network: the audit hook admits no endpoint.
   xxh64 the fork computed. Zero ranges is valid (a 0-page or unreadable PDF, an empty range or
   table): the fork fails such a document with "Nothing to parse", and Go fails the run the same way.
 - `refused`: the stages below, in a fixed order.
-- `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:664`),
+- `queue_suffix`: `"common"` or `"resume"` (the fork expression at `task_service.py:793`),
   present even with zero ranges.
-- `toc`: whether the fork builds a TOC chunk in each range, the predicate of `task_handler.py:1003`
+- `toc`: whether the fork builds a TOC chunk in each range, the predicate of `task_handler.py:1089`
   on the document's raw `parser_id` and `parser_config`. TOC is admitted (no refusal): `toc_extraction`
   maximises the task page size, `queue_tasks` still queues one task per `parser_config.pages`
   entry, and each range builds its own TOC chunk; `general` with `toc_extraction` gets the page size
@@ -351,24 +351,24 @@ Each check is the fork's own predicate or its exact inline expression:
 |---|---|
 | `parser:<parser_id>/<layout>` | Anything other than the observed pairs: `naive`/`general`, `layout_recognize` (default `DeepDOC`) in `DeepDOC`/`Docling`, and a PDF source (`type == FileType.PDF` and a `.pdf` name); or `naive`/`general`, `type == "doc"` and an `.epub` name in any case, with any layout (`naive.py:1432`; `canonical.is_epub`, shared by the parse and index readers). |
 | `vision:<reason>` | Only when the vision step runs: `is_vision_enabled` on the effective config and `_supports_vision_sidecar_indexing` (`task_executor.py:1168-1185`: a PDF or VISUAL type, else the effective `vision_adaptive_scope`). Otherwise the document runs text-only with no vision refusal. |
-| `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1254-1255`). `use_raptor` is not a parse-time gate. |
-| `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:449-474`, `1127-1128`). Resolving the ids to templates needs the database. |
+| `raptor` | `parser_config.raptor.do_raptor` (`chunk_post_processor.py:1264-1265`). `use_raptor` is not a parse-time gate. |
+| `structure_compile` | Any `_parser_config_compilation_template_group_ids` (`chunk_post_processor.py:451-476`, `1136-1137`). Resolving the ids to templates needs the database. |
 | `artifact_enrichment_vlm_model` | `is_artifact_enrichment_enabled_for_doc` and a non-empty `artifact_enrichment_vlm_model_for_doc` that is not a 32-hex `tenant_model` id (the fork stores any string; the lab resolves the lane's model by id, design Q6). A document whose enrichment is off plans, as in the fork. |
-| `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:944-949`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:1806`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
+| `artifact_heading_prefix` | `is_artifact_enrichment_enabled_for_doc` and `is_artifact_heading_prefix_enabled_for_doc`: the P3 re-embed (`task_handler.py:944-949`, `reembed_heading_prefixes_for_doc`) upserts existing canonical ids with changed vectors, which the gateway does not admit; it runs only inside the enrichment task, which the fork queues only while enrichment is enabled (`document_service.py:2228`), so the flag alone refuses nothing. The fork's default is off; the lab TCM copy has it unset everywhere. |
 | `tag_kb` | The dataset's `tag_kb_ids` (`chunk_service.py:217`): tagging searches other datasets (`settings.retriever`) and draws its prompt with `random.choices`. Keywords, questions and metadata extraction are admitted since 2026-12-03 (P-PARSERS T2): the result carries `llm_extras` and `chat_llm_id`. |
 | `chat_llm_id` | A document that runs a chat extra and whose effective chat id (`canonical.chat_llm_id`) is no string of at most 512 characters (a list, a dict, a number; no model row can be named by a longer one). |
 | `parent_chunks` | A non-empty effective `children_delimiter` after the table, OCR and Element-grouping merges (`chunk_builder.py:91-99`, `naive.py:1166`). |
 
 KB `visual_graph_enabled` is no refusal (since 2026-11-06, `canonical_plan.py:430-431`). In the fork it gates no
 document's parse: it queues the dataset's settle-time build (`DocumentService._maybe_queue_visual_graph`,
-`document_service.py:1842`, called from the settle at `:1826-1830`). The lab runs that build per dataset in
+`document_service.py:2155`, called from the settle at `:1995-1999`). The lab runs that build per dataset in
 visual-graph mode (below), started by Go's sweep (rebase invariant L40).
 
 ## Enrich mode `fork-enrich.v1` (2026-10-31)
 
 Same entrypoint; the request's `schema` selects the mode (`canonical_enrich.py`; design
 `docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/design.md` Q2, Q6, Q7). Enrich mode runs the
-fork's `TaskHandler._run_artifact_enrichment` (`task_handler.py:680-919`) unmodified for one document whose parse is
+fork's `TaskHandler._run_artifact_enrichment` (`task_handler.py:707-1001`) unmodified for one document whose parse is
 COMPLETED: load the tier0 chunks in reading order, discover artifact groups, the residual-VLM lane, the ordinary or
 vision GROUP writer, the remint GC, the heading-prefix re-embed (refused by the gateway, Q10) and the version stamp.
 Every side effect is replaced by name at the boundaries index mode already uses; every durable write goes through the
@@ -387,7 +387,7 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
   because `install_adapters` is called unchanged and index `Storage.__init__` reads it.
 - `vision_model_config`: `null`, or index mode's credential-free vision config. Present exactly when the handler's
   branch runs the vision writer (`is_vision_enabled_for_doc` on the raw document and dataset configs,
-  `task_handler.py:795`); a mismatch is `vision_inputs`, the ref must be the effective `vision_retrieval_id`
+  `task_handler.py:860`); a mismatch is `vision_inputs`, the ref must be the effective `vision_retrieval_id`
   (`vision_model_ref`), and the sparse mode must be off or the provisioned SPLADE (`vision_sparse_refused`). These
   checks need the fork's predicates and run inside `enrich` before any installer.
 - `vlm_model_config`: `null`, or the chat slot's credential-free shape (`ref`, `llm_factory`, `llm_name`,
@@ -395,9 +395,9 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
   `profile`, `runtime_model_name`, `is_tools`; never `api_key`, `api_key_payload` or `id`, refused as
   `vlm_model_credential`, `vlm_model_payload`, `vlm_model_id`). `ref` is the dataset's
   `kb_parser_config.artifact_enrichment_vlm_model` verbatim (the `tenant_model` id the fork resolves at
-  `artifact_enrichment.py:1035`; `vlm_model_ref` otherwise). Present exactly when the handler's lane gate is open
+  `artifact_enrichment.py:1044`; `vlm_model_ref` otherwise). Present exactly when the handler's lane gate is open
   (`artifact_enrichment_vlm_model_for_doc` non-empty and `is_artifact_enrichment_enabled_for_doc`,
-  `task_handler.py:763`) and Go resolved the model; slot or `vlm_unresolvable` stand for the open gate
+  `task_handler.py:827-830`) and Go resolved the model; slot or `vlm_unresolvable` stand for the open gate
   (`vlm_inputs` otherwise, checked inside `enrich` before any installer). Cloud mode requires the
   chat key secret before any work (`chat_model_key`), stub mode sends the placeholder.
 - `vlm_call_cap`: an integer `>= 0`, the per-run cap on real VLM calls (Q6); a positive cap without a lane is
@@ -408,7 +408,7 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
   It requires `vlm_model_config` null and `vlm_call_cap` 0 (`vlm_unresolvable` otherwise). The exact lookup
   (this tenant, IMAGE2TEXT, the picker's id) then raises a `LookupError` inside the fork, so
   `_resolve_adjudication_bundle` returns None and the fork's own code fails the lane only when the document has
-  abstain candidates (`artifact_enrichment.py:1157-1163`; the deterministic groups are still written, no stamp);
+  abstain candidates (`artifact_enrichment.py:1169-1176`; the deterministic groups are still written, no stamp);
   a document without candidates stamps. Golden: `testdata/go_enrich_request_lane_unresolvable.json`, read by
   `test_canonical_enrich.py` and `internal/visioncanonical/enrich_test.go`.
 - `vlm_dry_run`: a boolean. `parse_generation`: an identifier, the parse generation the gateway serves as the
@@ -427,7 +427,7 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
   `GatewayLease`: `acquire()` true, `renew()` → `GET /enrichment/lease` (200 true; 409 false, the lease is lost and the
   fork raises `_EnrichmentLeaseLost`; anything else a refusal), `release()` nothing. Every instance is recorded on a
   per-call holder; the result's `lease_lost` comes from the holder after the handler returned, never from the -1 text.
-  A holder without an instance (the handler returned before `:707`) is not a lost lease.
+  A holder without an instance (the handler returned before `:749`) is not a lost lease.
 - `DocumentService.get_by_id` → `GET /enrichment/document` (`run` `"3"` while the document is current, else `"1"`;
   `process_begin_at`; the stored `artifact_enrichment_version`, which the fork's rows-changed-0 stamp path compares).
   `DocumentService.update_by_id(doc, {"artifact_enrichment_version": v})` → `PUT /enrichment/version` (the only
@@ -482,7 +482,7 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
   error decisions into `errors_unavailable`, `errors_rejected`, `errors_unusable`.
 
 **Dry run** (`vlm_dry_run` true): after the installers the mode itself runs `load_ordered_chunks_for_enrichment`,
-`discover_artifact_groups` and `discover_abstain_candidates` (the handler's three calls at `task_handler.py:741-767`)
+`discover_artifact_groups` and `discover_abstain_candidates` (the handler's three calls at `task_handler.py:805-834`)
 and answers `outcome: "dry_run"` with `stats.chunks/unplaced/groups` and `stats.vlm.candidates`. No lock, no
 `get_by_id`, no model, no writer; the endpoint allow-list is the gateway alone, and the gateway's `DryRun` attempt
 refuses every write (design Q2, pin P63).
@@ -494,7 +494,7 @@ https) when the slot is set; a dry run the gateway only.
 optional `executed`.
 - `outcome`, decided from the adapters' flags after the handler returned (never from the fork's text), in this
   precedence: `lease_lost` (a lease on the holder is lost); `abandoned` (a served `run` was not `"3"`: the fork's
-  re-checks at `:691`, `:716`, `:822`, `:885`); `done` (the version was written and the fork reported `1.0`);
+  re-checks at `:731`, `:758`, `:903`, `:963`); `done` (the version was written and the fork reported `1.0`);
   `lane_failed` (the lane is on and nothing was stamped: cap, model error, unresolvable model); `dry_run`. Any other
   end is `outcome` (a boundary failure). An exception the fork raises out of the handler (a failed insert, a failed
   stamp) ends the process with its code, which Go classifies (unit 4 design §4.3); a failed resource call ends it with
@@ -518,7 +518,7 @@ exit code: a refused write that ended the process is the refusal row, not a side
 Same entrypoint; the request's `schema` selects the mode (`canonical_vg.py`; design
 `docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p5/vg_followup_design.md` V3, V8, V9, R2-4;
 unit plan `vg_unit_plan.md` D-e, U9). Visual-graph mode runs the fork's `TaskHandler._run_visual_graph`
-(`task_handler.py:627`) → `run_visual_graph_for_kb` (`rag/visual_graph.py:1970`) unmodified for one dataset: scroll
+(`task_handler.py:644`) → `run_visual_graph_for_kb` (`rag/visual_graph.py:1976`) unmodified for one dataset: scroll
 the dataset's vision points, the kNN and text rails, `_build_rows` (embedding outside the lease), then, under the
 build lease, delete the dataset's `vg1` rows, insert in batches of 64 and verify the count. Every side effect is
 replaced by name at the boundaries index mode uses; every durable write goes through the Go gateway's `VisualGraph`
@@ -535,7 +535,7 @@ attempt (unit U8). Budget: 24 h wall clock (`BUDGETS["visual_graph"]`), which in
   `task_config` otherwise.
 - `vision_model_config`: `null`, or index mode's credential-free vision config. Present exactly when the handler
   resolves a vision model: `visual_graph_align_k > 0` or `visual_graph_text_vision_budget > 0`, each parsed as the
-  handler parses it (`max(0, int(v or 0))`, 0 when unparsable; `task_handler.py:644-652`); a mismatch is
+  handler parses it (`max(0, int(v or 0))`, 0 when unparsable; `task_handler.py:661-669`); a mismatch is
   `vision_inputs`. The ref must be `kb_parser_config.vision_retrieval_id` (`vision_model_ref`); a dataset with only the
   legacy `tenant_vision_retrieval_id` is `vision_legacy_model`.
 
@@ -543,7 +543,7 @@ attempt (unit U8). Budget: 24 h wall clock (`BUDGETS["visual_graph"]`), which in
 them; `QdrantConnection.insert` and `delete` read the text-lexical fence); `install_model_construction`;
 `TenantLLMService.increase_usage_by_id` denied; `set_engine_settings`; `settings.STORAGE_IMPL` closed;
 `settings.docStoreConn = qdrant_connection(gateway_url)`; `settings.retriever = search.Dealer(docStoreConn)` (the
-leftover check after the delete, `rag/visual_graph.py:2223`); the overrides below; `TaskContext` from `task`,
+leftover check after the delete, `rag/visual_graph.py:2229`); the overrides below; `TaskContext` from `task`,
 `set_task_language`; the embedding `LLMBundle` from `model_config` with `model_key()`, as index mode builds it (the
 handler's `_bind_embedding_model` and `_init_kb` do not run: Go owns the collection); then
 `TaskHandler(ctx)._run_visual_graph(embedding_model)` inside `with embedding_model`.
