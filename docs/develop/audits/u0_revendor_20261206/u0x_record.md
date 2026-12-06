@@ -169,8 +169,19 @@ They run alone with `--lab-services` (§2.5).
   `server.py no longer sets MODEL_KWARGS['dtype']`: class (r), RC-270, predicted in §0.2b.
 - **Not realised:** the §0.2b RC-189/RC-378 prediction. Both `test_update_document_name_only.py` ids PASS on both
   sides in the batch, so no outcome changed. The file also runs alone on both sides (§2.5).
-- **Vanished: 33 ids, all the fork's own test edits.** Every file is byte-equal to its `de13f98db` blob and none is
-  a lab change (class (f): the fork's test edit, taken by the re-vendor).
+- **Vanished: 33 ids, all the fork's own test edits.** Class (f) (sol r1 F1): the file is byte-equal to its
+  `de13f98db` blob and not a lab change, **and** the fork commit that removed or re-parametrized the id is named, with
+  the owner of any behaviour change behind it (`git log -S'def <name>' de13f98db` in the fork; `u0x/classes.tsv`
+  carries the commit and owner per row):
+  - `6a21c9db9` (RC-267, inv 291): the `test_rc247_stage_guard.py` and `test_settings_prodbug_fixes.py` functions
+    (one is renamed, `…_with_leftover_points_refuses` → `…_refuses_a_model_change`) and
+    `test_dataset_api_service.py::test_update_dataset_clears_sparse_vectors_in_per_kb_and_legacy_collections`. The
+    behaviour changes: the store-step helpers are gone, and the route's sparse wipe becomes a generation bump. Go still
+    wipes (`internal/service/dataset/fork_vision_settings.go:497`) and still mirrors the helpers
+    (`PlanVisionStoreSteps`). Owners: prc267 PLAN D1 and U7/U8.
+  - `5013a4380` (C3-F5 U6, inv 318): `test_storage_artifact_gc.py::test_page_img_ids_stops_at_guard_and_logs_warning`.
+    The scan now raises at the cap. No Go change (`reach_trace.md`: not reached from a canonical mode).
+  - `73a32b6b2` (C3-F5 U0, inv 318): the `test_gaussdb_conn.py` ids, renumbered only.
   - Removed by the fork: `test_rc247_stage_guard.py` (9 functions, 12 ids), `test_settings_prodbug_fixes.py`
     (5 functions, the store-step cells), `test_dataset_api_service.py::test_update_dataset_clears_sparse_vectors_in_per_kb_and_legacy_collections`,
     `test_storage_artifact_gc.py::test_page_img_ids_stops_at_guard_and_logs_warning`. The rc247 and settings cells go
@@ -180,7 +191,8 @@ They run alone with `--lab-services` (§2.5).
     `args3`, inv 318, so every later `argsN` shifts), `test_rc247_stage_guard.py::test_the_real_helpers_apply_the_table`
     (1 id) and `test_settings_prodbug_fixes.py::test_a_failed_store_step_refuses_and_saves_nothing` (2 ids), each
     replaced by new parameter ids.
-- **Added: 920 ids** (879 passed). The 41 that fail are all environment:
+- **Added: 920 ids.** 879 pass, each classed "new id, passes" in `u0x/classes.tsv` (sol r1 F2). The 41 that fail are all
+  environment:
   - Missing fixtures (the `.pdf` allowlist rule or an unvendored path). Each is listed with whether §0 predicted it:
     - `rag/svr/test_backfill_turned_at_parse_inv316.py` p8, p9, p10, p11 (`rc408_wraps.pdf`): predicted.
     - `api/apps/services/test_api_tier_defaults_rc278_279.py` (19 ERROR) and
@@ -212,7 +224,7 @@ They run alone with `--lab-services` (§2.5).
 - **Trigger alone-runs** (trigger record F3), per id on both sides:
   - RC-296 `test_delete_datasets.py`: before 3 FAILED, after 15 FAILED. The 12 extra are new ids, and no shared
     id changes outcome. All 15 fail on RC-296's signature: the `common.constants` stub has no `STRUCTURE_GRAPH`. In
-    the batch, all 15 pass on both sides. **RC-296 is unchanged by U0: still open.**
+    the batch, every id passes: 3 before, 15 after (sol r1 F3). **RC-296 is unchanged by U0: still open.**
   - RC-95 `test_vision_figure_prompt.py` (4 FAILED), `test_generator_message_fit_in.py` (5 FAILED) and
     `test_gaussdb_table_chunk_column_roles.py` (3 ERROR): the same ids fail on both sides alone and pass on both in
     the batch. **RC-95 is unchanged.**
@@ -240,7 +252,7 @@ They run alone with `--lab-services` (§2.5).
 
 ## 3. Gate verdict
 
-- **Per id:** `u0x/classes.tsv` (205 rows, generated in code from `suite_*.json` and `ft_*.json`, none unclassed)
+- **Per id:** `u0x/classes.tsv` (1084 rows: 205 changed or vanished ids and 879 new passing ids; generated in code from `suite_*.json` and `ft_*.json`, none unclassed)
   is the binding list of class-(a) ids for the `prc267/go` rebase and of class-(c) ids for U7/U8.
 - **Verdict: no class (d), conditional on the review accepting three classes this record adds** (the review's first
   question). Read literally, DESIGN §5's (a)-(d) would class each of them (d). Every changed outcome, vanished id and
@@ -266,10 +278,18 @@ They run alone with `--lab-services` (§2.5).
   - Register edit (lab, separate unit): the proposed sentences in `u0x_triggers.md`, with the results of §2.6. They
     were written by a read-only agent before the run; the register unit re-checks each against code before use.
     That includes RC-270 as a new lab observation: the fork's own pin fails against the fork's own `server.py` at
-    `de13f98db`, so it is a prod-side defect to relay.
+    `de13f98db`. Relay it as a stale pin, test-only: the dtype still reaches the loader
+    (`load_jina_v4(..., dtype=DTYPE)`, `docker/jina_runtime/server.py:103`), and the lab does not run that file.
 
 ## 4. Housekeeping checks
 
 - Lab services: all 45 `--lab-services` runs print `removed what the run created (database 1, user 1, network 1,
   qdrant 1)`, none prints `cleanup FAILED`; afterwards the lab MySQL has 0 `forktest%` schemas and 0 `forktest%`
   users, and docker has 0 `forktest` containers or networks.
+
+## 5. Review
+
+- **sol r1** (`review_sol_u0x_r1.md`): **APPROVE WITH CHANGES** (Codex REVISE, lowered by the reviewer: all findings
+  are about the record, and none moves a row to (d)). F1 (the (f) definition names commit and owner), F2 (new passing
+  ids classed) and F3 (RC-296 batch counts) are applied. Q2 sampled 8 class rows and Q3 10 anchor rows against the
+  logs and HEAD, and all matched.
