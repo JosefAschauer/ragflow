@@ -364,3 +364,23 @@ Compared per test id against the §1.4 runs (`suite_base`, `suite_trialp`):
     checkout, line numbers ignored): no new error in the four `canonical_*.py` readers. The new errors are in
     untyped test-dict edits (`test_canonical_index.py`), plus 2 on the Peewee attribute in
     `gen_retrieval_goldens.py`'s new fixture. They are the same kinds already present in those files.
+
+## 8. Lead rulings and review close (2026-12-06)
+
+- **Review:** sol r1 SHIP WITH FIXES (F1-F3, Low, test-only), fixed in `75318b0d5`. sol r2 SHIP: F1-F3 closed, no
+  new findings (`u4_diff_sol_r1.md`). The two-round cap is reached. No astra pass: every new wire shape is a closed-set
+  field with a refusal by name, and both rounds found the readers, adapters and Go plumbing correct.
+- **The RC-464 cell is ruled class (b):** `test_canonical_query` `test_backend_failure_at_a_swallow_site_stays_fork_behaviour`.
+  The trial vendors prod `8bcbe8a28` (RC-464, older than the pin `55f918263`). There `QdrantConnection.search` raises
+  on a failed existence check (`qdrant_conn.py:1621`), where the lab test expects the old swallow. The dataset is
+  text-only and no generation is involved. The test failed the same way on the trial before any U4 code. U0's R2
+  re-pin owns the re-baseline. Design §1.4's S-QRY row is corrected accordingly.
+- **§6 deviations 1-7 are accepted as recorded.**
+  - (1) Mutant kills stand in for red-on-base proofs, because each kill is the pin's own assertion line.
+  - (5) Not raising the rules version is correct (sol r1 Q6: the version enters stored identities only as `rules:5`,
+    and no outcome changed).
+- **Remaining risk (r2), all pre-existing, none a regression:**
+  - Live frames carry 0 until U5 selects the column (O3, binding on U5).
+  - The class-(b) ids of §5 stay red until U0.
+  - Neither reviewer re-ran G16/G17; their parent bytes match the static arithmetic.
+- **Deploy:** U4 never deploys alone. The binary and the sidecar ship together in the R2 deploy (D4/U12).

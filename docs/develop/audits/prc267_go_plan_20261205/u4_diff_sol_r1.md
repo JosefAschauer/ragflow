@@ -183,3 +183,82 @@ applied in-memory mutations for F1 and F2 (Codex-run, not repeated by the invoki
 ## Verdict
 
 **SHIP WITH FIXES.** F1, F2 and F3 are Low and touch tests only. None is a runtime defect.
+
+## r2 (75318b0d5)
+
+Reviewer: codex gpt-6.2-sol (profile: default), Codex app 0.174.0, read-only sandbox. Round 2 of 2 (cap).
+Scope: `git diff aa76c0d8a..75318b0d5` (three sidecar test files, `vision_generation_wire_test.go`, the Q15 golden,
+`u4_implementation.md`, this file). No non-test source changed. Codex left the tree unchanged (`git status`: only the
+trial vendor, `.codegraph/`, `.serena/`). The invoking agent re-checked every claim below against the code, and also
+ran the F1 reorder mutant itself.
+
+### Impact checked
+
+CodeGraph is initialized in the worktree. Codex ran `codegraph callers` and `impact` on the non-test symbols that the
+new tests newly reference: `forkTask`, `canonicalParentBytes`, `Runner.Run`, `Runner.run`, `Runner.checkAdmission`,
+`planRequest` and `docName`. The paths are `Run` → `run` → `checkAdmission` → task sizing, and `planRequest` →
+`docName`. CodeGraph also confirmed that all three closed sidecar readers reach `generation_fields`:
+`read_plan_request` (`canonical_plan.py:58`, top level), `read_vg_request` (`canonical_vg.py:85`, scope) and
+`read_kbs` (`canonical_query.py:346`, frame row). No production symbol changed, so no writer or reader set moved.
+
+### r1 findings
+
+- **F1: CLOSED.** Each of the three new cells sends `vision_generation=-1` together with a wrong key set and expects
+  exactly `envelope_fields`. The regex is anchored as `^code$`.
+  - Plan, top level: `-1` plus `extra` (`test_canonical_plan.py:151`).
+  - vg scope: `-1` plus an extra `doc_id` (`test_canonical_vg.py:82`). The top-level request is complete, so the scope
+    is what fails.
+  - Query frame row: `with_kb(vision_generation=-1, extra=1)` (`test_canonical_query.py:387`).
+
+  The invoking agent ran a host script on the four affected test classes. It patched `generation_fields` in
+  `canonical_plan`, `canonical_vg` and `canonical_query` so that `vision_generation()` runs before `fields()`. Results:
+  - Baseline: one failure, `test_enrichment_golden_sources_are_the_vendored_files`. This is the known class-(b) id
+    caused by the trial vendor digest.
+  - Mutant: three more failures, one per site: plan `test_rejections` (code `envelope_fields    `), vg
+    `test_envelope_scope_task_and_collection_refusals`, and query `test_refusals`. Each fails with
+    `"^envelope_fields$" does not match "vision_generation"`.
+
+  Codex got the same result on its own. This confirms P27.
+- **F2: CLOSED.** `test_plan_request` (`test_canonical_plan.py:287-291`) passes `json.dumps(golden)` of the recorded
+  `plan_request` to `read_plan_request` whole, with no Python-side substitution, and asserts 17. The Go writer
+  (`vision_generation_wire_test.go:241-245`) builds a source that passes every reader check:
+  - Name: `docName(in.Doc)`, the same name the doc record carries (`outline-fixture.pdf`).
+  - Size: the bytes are `%PDF-fixture`, 12 bytes. `testInput`'s `Doc.Size` is `len("%PDF-fixture")`
+    (`runner_test.go:397`), and `wireDecoyInput` copies it unchanged.
+  - Digest: the sha256 of those same bytes.
+
+  `read_source` (`canonical.py:228-245`) and the `doc_source` check (`canonical_plan.py:66-71`) therefore admit it.
+  The reader is the real one, and the test passed in the baseline run. P28 covers a reader that zeroes the value.
+  Residual: the plan source is built inside the test. It is not the `sourceHolder.src` output that `run` sends. Only
+  the generation field comes from the production builder `planRequest`, and that field is what Q15 pins.
+- **F3: CLOSED.** `TestRunAdmitsAtTheSnapshotsGeneration` (`vision_generation_wire_test.go:139-179`) drives
+  `runner.Run`. The store's `ProfileSnapshot` answers 17 (`store.visionGeneration = wireGeneration`), and the KB
+  struct is at 123. The test asserts `refusal.Parent == parent(17)` exactly. `parent` recomputes the
+  `checkAdmission` formula (`runner.go:545-562`: the largest `forkTask` JSON, then `canonicalParentBytes(n+largest)`).
+  - A different argument at `runner.go:398` changes the parent. 0, 17 and 123 differ in JSON digit count, so each
+    byte of task length moves the parent by about 3.75 (`*15/4`). G16 gives 1687 and G17 gives 1695 (implementer
+    record §4; the Go mutants were not re-run in this round).
+  - The pre-check is sound. It computes all three estimates with the same helper and fails loudly if they coincide,
+    so it cannot pass vacuously.
+  - The refusal is the one from `checkAdmission`. The seeded kill is for kind `canonical`, while the plan take uses
+    the plan kind. Index admission comes after the canonical check. A later canonical take would size the full
+    request, which gives a larger parent. No other site can produce exactly `parent(17)`.
+
+### New findings
+
+None.
+
+### Verdict
+
+**SHIP.** All three r1 findings are closed. Only tests, the golden and records changed.
+
+### Remaining risk (round cap reached)
+
+1. **Pre-existing, not a regression.** `DBStore.knowledgebases` (`internal/forkquery/route/store.go:107`) does not
+   select `k.vision_generation`, so live query frames carry 0. This is deferred to U5 (record §7 O3) and blocks a
+   lab deploy that relies on g>0 query names until U5 lands.
+2. **Pre-existing, outside this diff.** Under the trial vendor, `test_canonical_plan` has 2 failures and
+   `test_canonical_query` has 1. These are the class-(b) ids from record §5 and no new id appeared. They close
+   with the vendor refresh, not with U4.
+3. **Low residual from the review method, not a regression.** The Go mutants G16 and G17 are implementer-reported
+   and were not re-run by either reviewer. The static arithmetic agrees with the recorded parents.
