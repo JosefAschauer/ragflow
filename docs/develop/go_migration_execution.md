@@ -1,5 +1,28 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-P (class-(b) re-pins) landed on `u0/revendor` (sol r1 APPROVE WITH CHANGES, applied); U0-G producer list reviewed
+
+- Commits on `u0/revendor`: `a5dd3cb07` (re-pins), `4b5196361` (sol r1 fixes), `8946b2f4c` (U0-G producer list r2).
+  The record is `u0_revendor_20261206/u0p_record.md` on that branch. Not merged (PLAN D4).
+- Re-pinned and passing in the lab image:
+  - `test_vendor`, recorded from the manifest;
+  - `test_fork_embedding_check` (only the digest moved);
+  - `test_q1e_prod` (`llm_service.py:416` → `:421`, same text);
+  - `test_canonical_abstain` (the double answers `index_exist_strict`, plus a strict-failure cell);
+  - `test_canonical_answer` (route copy re-reviewed). The worker now refuses RC-258 `client_tools` at the
+    fork's position; Go already refused it at `chat_fork.go:355`;
+  - the RC-464 cell, split into `test_backend_failure_at_the_text_exists_raises_as_in_the_fork`.
+- Every new cell is mutation-checked.
+- **Deferred, binding on the `prc267/go` rebase:** the enrichment golden digest (`plan_enrichment_golden.json`,
+  `vision_rag.py`). Run `test_canonical_plan.py:986` there first, and refresh only if it passes. Its plan half
+  needs the S-PLAN slot. The fork's four verdict functions match all 16 golden cases on the U0 vendor.
+- DESIGN §3 now classes the two ids that stay red, for the U0-X gate.
+- U0-G: the producer list was reviewed by sol r1 (APPROVE WITH CHANGES; F1-F5 applied). No cumulative producer
+  was found, so D-A is unblocked. E2 has no production path (every canvas Agent node is deferred or suppressed),
+  so the `agent.go:463` side finding is not a production finding. The Google reasoning duplicate stays a register
+  candidate.
+- Next: handover `audits/handover_20261206l_lab_next.md`.
+
 ## 2026-12-06: U0-B (`update --all` at fork `de13f98db`) landed on `u0/revendor` (sol r1 REVISE → r2 APPROVE WITH CHANGES, applied)
 
 - Commits `57ca88bd9` (recipe, merges, records), `ab9f14455` (r1 fixes), `9e30ccf8e` (r2 fixes), `e7dde84b8`
