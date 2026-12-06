@@ -1,5 +1,32 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: RC-507 Go half and RC-510 deployed to the lab (binary `4c606ffb`); P1 batch-budget check PASS
+
+Record: `audits/rc507_go_fix_20261206/deploy/README.md`.
+- **Window:**
+  - Recreate at 03:06:52 to 03:07Z. Preflight: 0 active `ingestion_task`, and only the 3 idle `visual_graph_due`.
+  - Backup `backups/ragflow_server.pre-rc507-20261206T030652Z` (`b393a362`).
+  - Only `aa788abe1` ships, so no `--migrate`.
+  - In-container sha256 `4c606ffb` in api, ingestor and admin, with 0 restarts.
+- **Checks:**
+  - Retrieval smoke: 3 × http 200 with 30 chunks.
+  - Logs to 05:26Z: 0 `byte drift|traceback|panic` and 0 `error` lines.
+  - A throwaway upload succeeded, so the live fail-closed placement probe took its success branch.
+- **P1 check (binding from the merge entry):**
+  - Setup: a byte copy of TCM `f177f224…` in a throwaway fork dataset of the T1 oracle user, with stub chat and
+    image models and the local Jina.
+  - The document's `chunk_token_num` was set to 128, which gave 1590 chunks. The reparse went through
+    `POST /api/v1/documents/ingest` `{"run": "1", "delete": true}`.
+  - MinIO trace: page 1 made 1000 `DeleteObject` calls in 0.66 s, about 0.66 ms per `Remove`, against the 30 s
+    budget. Page 2 made 590 calls in 0.38 s. All returned 204, and only the source was left.
+  - The dataset delete removed 1591 objects, leaving 0 objects and 0 points. Model setup is torn down.
+- **Not verified:**
+  - a store slower than about 30 ms per `Remove`;
+  - credentials without list permission;
+  - the enterprise `*_ee.go` callers;
+  - the live fail-closed error branches, which are pinned by unit tests only.
+- **Open:** RC-507 remainder (C, provisional); RC-511.
+
 ## 2026-12-06: RC-507 Go half and RC-510 merged (existence probes fail closed); not deployed
 
 - **What:**
