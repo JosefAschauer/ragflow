@@ -9014,6 +9014,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 - **RC-520 (fork Python, pre-existing, retained by prod as Decision 3: the empty-array path with no prior rows keeps
   its unguarded FAIL write):** a concurrent parse that inserted after the empty read can be FAIL-stamped. Lab: D,
   provisional (common facts).
+- **RC-521 (fork tests, pre-existing, Low, candidate, test-only: `test_doc_sdk_routes_unit.py` fails 10 of 15 run
+  alone; found 2026-12-06 by the prod session during the RC-472 gate, relayed):**
+  - Where: `test/testcases/test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py`. With
+    `--noconftest` it fails 10 and passes 5, with identical ids on prod main `11e333e46` and the rc472 worktree, for
+    example `TestDocRoutesUnit::test_download_and_download_doc_errors`, `test_download_mimetype_from_filename` and
+    `test_legacy_chunks_parse_uses_dataset_ow…`. Without `--noconftest` the file exits at conftest on
+    `ZHIPU_AI_API_KEY must be set`. The prod gate does not run the file. Not caused by RC-472. Mechanism not located.
+  - Production status: open, candidate, test only.
+  - Lab: **D, provisional.** The file is not vendored (`vision_sidecar/manifest.json` has no entry), and the lab
+    serves document routes from Go. The finding is a stale Python unit test, not a route behaviour, so there is no
+    Go twin to check. Trigger: a mechanism that turns out to be a route defect rather than test drift.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
