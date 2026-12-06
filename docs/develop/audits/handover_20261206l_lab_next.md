@@ -97,6 +97,19 @@ review (U0-G producer list) are done.
   - A mutant that edits vendored bytes must also update that copy's manifest `sha256` and `bytes`; otherwise
     the worker refuses at start (`runtime_failure:ValueError:vendor_tool`).
   - Run mutants in a scratch copy of `vision_sidecar` with `internal` symlinked, never in the worktree.
+- 06k's "Facts and caveats" stay binding in full, in particular:
+  - **U7/U8, from sol u0b r1:** the merge removes `_apply_vision_store_changes`,
+    `_reset_empty_vision_collection` and `_vision_stage_change_refusal`. `harness/gen_fork_settings_golden.py`
+    and Go `PlanVisionStoreSteps` (`internal/forksettings/dataset.go:345-366`) still mirror them.
+    `vision_quantization` becomes a dataset-defaulted key, so U0 bytes do not deploy ahead of U8 unless the Go
+    route is checked to write it.
+  - U0 stays pinned at `de13f98db`. RC-472 comes with the next re-vendor after U12.
+  - `vendor_tool.py update` writes to its own `BASE/vendor`.
+  - The R3 candidates' source is `ragflow_p1` `enumeration_r3_no_rows_wipe.md` r2 (`d82631d91`).
+- U0-X (item 2): modules outside `u0p_record.md` §1 that import `canonical_answer` or
+  `harness/q1e_prod_retrieval` were not run in U0-P. A diff there is classed U0-P's, not (d).
+- U0-P's record is at `4b5196361`; a later record-only commit on `u0/revendor` adds the `client_tools` producer
+  check.
 - The 06j/06k facts still hold:
   - `ragflow_go-prc267` holds an uncommitted trial vendor that must never be staged.
   - The foreign `AGENTS.md` change in the main checkout must never be staged.
