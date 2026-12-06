@@ -1338,7 +1338,7 @@ async def test_p10a_a_skipped_region_image_is_counted(monkeypatch):
 
 def _epub_vision_task():
     return {"id": "task", "doc_id": "doc", "kb_id": "kb", "name": "book.epub", "type": "doc",
-            "parser_config": {"vision_adaptive_scope": True}}
+            "parser_config": {"vision_adaptive_scope": True}, "vision_generation": 0}
 
 
 class _VisionModel:

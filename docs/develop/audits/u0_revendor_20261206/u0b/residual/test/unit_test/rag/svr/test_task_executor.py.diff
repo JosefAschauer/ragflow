@@ -1,5 +1,5 @@
 diff --git fork@de13f98db/test/unit_test/rag/svr/test_task_executor.py u0b/test/unit_test/rag/svr/test_task_executor.py
-index 7d38aa98b..1e81bcb03 100644
+index 7d38aa98b..7397aae55 100644
 --- fork@de13f98db/test/unit_test/rag/svr/test_task_executor.py
 +++ u0b/test/unit_test/rag/svr/test_task_executor.py
 @@ -1189,5 +1189,296 @@ def test_document_disabled_reads_the_status(monkeypatch):
@@ -155,7 +155,7 @@ index 7d38aa98b..1e81bcb03 100644
 +
 +def _epub_vision_task():
 +    return {"id": "task", "doc_id": "doc", "kb_id": "kb", "name": "book.epub", "type": "doc",
-+            "parser_config": {"vision_adaptive_scope": True}}
++            "parser_config": {"vision_adaptive_scope": True}, "vision_generation": 0}
 +
 +
 +class _VisionModel:

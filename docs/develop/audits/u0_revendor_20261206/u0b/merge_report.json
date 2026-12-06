@@ -2,6 +2,7 @@
  "deviations": [],
  "files": {
   "api/apps/services/dataset_api_service.py": {
+   "adapted": false,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2",
    "conflicts": 5,
@@ -17,6 +18,7 @@
    "residual": "u0b/residual/api/apps/services/dataset_api_service.py.diff"
   },
   "api/db/services/dialog_service.py": {
+   "adapted": false,
    "base_commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
    "base_sha256": "fbc18089ae2bbb251cbe96181e070f2e7ff4d36e23eedfb2538de38ff8d497ed",
    "conflicts": 0,
@@ -30,6 +32,7 @@
    "residual": null
   },
   "rag/llm/cv_model.py": {
+   "adapted": false,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee",
    "conflicts": 0,
@@ -43,6 +46,7 @@
    "residual": "u0b/residual/rag/llm/cv_model.py.diff"
   },
   "rag/svr/task_executor.py": {
+   "adapted": false,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86",
    "conflicts": 0,
@@ -58,6 +62,7 @@
    "residual": "u0b/residual/rag/svr/task_executor.py.diff"
   },
   "rag/svr/task_executor_refactor/task_handler.py": {
+   "adapted": false,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790",
    "conflicts": 0,
@@ -71,6 +76,7 @@
    "residual": "u0b/residual/rag/svr/task_executor_refactor/task_handler.py.diff"
   },
   "rag/utils/vision_rag.py": {
+   "adapted": false,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
    "conflicts": 1,
@@ -86,6 +92,7 @@
    "residual": null
   },
   "test/unit_test/api/db/services/test_dialog_service_final_answer.py": {
+   "adapted": false,
    "base_commit": "c6a22f151ea84ff38d178b6947ac28a3a8424ec5",
    "base_sha256": "9bf1d5711575e67a970d2f177c19e8579d226ee843311ac65de19e1016de3c7b",
    "conflicts": 1,
@@ -99,13 +106,14 @@
    "residual": null
   },
   "test/unit_test/rag/svr/test_task_executor.py": {
+   "adapted": true,
    "base_commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
    "base_sha256": "506af612ced2841ec9188e7fd5b73b4302cb1a6aeadf8adeb532e4a7bb4d3709",
    "conflicts": 0,
    "decision": "re-port",
    "fork_sha256_at_target": "a6e499f365ad9a75d2619dc54ac787056c2e0842f9261fa2ee7f2bc6901ed747",
    "lab_sha256": "8069a4b322e541dda89f06d4ebc8f2c4f1d0e8c82af93273761ed891193fe7f0",
-   "merged_sha256": "a512f490241b1f93ceea48c31ee583b41cd02067122448bec9e058f3c24904ca",
+   "merged_sha256": "4970a1314963c2fc1dbc42828461063a9179c077dc20f510c99e4cbfe2b2af5b",
    "old_register": [
     "RC-49"
    ],
