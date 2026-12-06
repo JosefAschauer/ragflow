@@ -1,5 +1,17 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: U0-T (`vendor_tool.py` decisions) implemented and reviewed (sol r1 APPROVE WITH CHANGES, applied)
+
+- Branch `u0/revendor`, commits `864b2bba7` and `24b8ab5ad`; record `u0_revendor_20261206/U0T.md` in that branch.
+  It is not merged.
+- New flags: `--re-port PATH=FILE` with `--re-port-records`, `--retire-unmoved-lab-change`, and
+  `--accept-closure KEY=COUNT`. Each closure refusal now ends with `[key: KEY=COUNT]`.
+- Checks:
+  - `test_vendor.py`: 70 tests OK (1 skip, there before the change).
+  - Mutation check: 28/28 mutants killed.
+  - Read-only dry run at `de13f98db` (8 retires, 2 accepted §2.4 keys): it refuses with exactly refusal 1.
+- Next: U0-B (handover `audits/handover_20261206j_lab_next.md`).
+
 ## 2026-12-06: U0 (R2 `--all` re-vendor at `de13f98db`) designed; sol r1 REVISE → r2 SHIP WITH FIXES, applied (r3)
 
 - Branch `u0/revendor` (worktree `ragflow_go-u0`, `572450e8f`); record `u0_revendor_20261206/DESIGN.md` in that
