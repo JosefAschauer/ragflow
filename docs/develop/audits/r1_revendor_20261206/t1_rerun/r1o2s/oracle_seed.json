@@ -1,0 +1,174 @@
+{
+ "chat_base_url": "http://chat-stub:18090/v1",
+ "chat_stub": {
+  "run": "t1-r1o2s-oracle",
+  "spec": {
+   "default": null,
+   "mode": "script",
+   "replies": [
+    {
+     "contains": "alpha section",
+     "text": "DESC-ALPHA"
+    },
+    {
+     "contains": "beta section",
+     "text": "DESC-BETA"
+    }
+   ]
+  },
+  "url": "http://chat-stub:18090"
+ },
+ "doc_id": "cc1eed58af7d4c31b522c022e3f6aac7",
+ "doc_name": "t1-figures.pdf",
+ "doc_parser_config": {
+  "auto_keywords": 0,
+  "auto_questions": 0,
+  "children_delimiter": "",
+  "chunk_token_num": 512,
+  "delimiter": "\n",
+  "enable_vision_rag": false,
+  "graphrag": {
+   "batch_chunk_token_size": 4096,
+   "build_subgraph_min_timeout_seconds": 600,
+   "build_subgraph_timeout_per_chunk_seconds": 300,
+   "community_timeout_seconds": 1800,
+   "entity_types": [
+    "organization",
+    "person",
+    "geo",
+    "event",
+    "category"
+   ],
+   "lock_acquire_timeout_seconds": 600,
+   "merge_timeout_seconds": 180,
+   "method": "light",
+   "resolution_timeout_seconds": 1800,
+   "retry_attempts": 2,
+   "retry_backoff_max_seconds": 60.0,
+   "retry_backoff_seconds": 2.0,
+   "use_graphrag": true
+  },
+  "html4excel": false,
+  "image_context_size": 32,
+  "layout_recognize": "DeepDOC",
+  "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+  "parent_child": {
+   "children_delimiter": "\n",
+   "use_parent_child": false
+  },
+  "raptor": {
+   "clustering_ratio": 0.5,
+   "clustering_threshold": 0.1,
+   "max_cluster": 64,
+   "max_token": 256,
+   "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+   "random_seed": 0,
+   "use_raptor": true
+  },
+  "table_context_size": 0,
+  "tenant_vision_retrieval_id": null,
+  "topn_tags": 3,
+  "vision_answer_expansion": false,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_page_dpi": 144,
+  "vision_retrieval_id": null,
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_topk": 20
+ },
+ "f2d_id": "ffffffffffffffffffffffffffff0003",
+ "file_id": "ffffffffffffffffffffffffffff0002",
+ "from_page": 0,
+ "generation": "026559097ee24363bc546a63e6eaa008",
+ "ingestion_task_id": "bbcaec6f10e64f528813b884f63d6ee6",
+ "instance_name": "jina-runtime",
+ "kb_embd_id": "jinaai/jina-embeddings-v4@jina-runtime@HuggingFace",
+ "kb_folder_id": "ffffffffffffffffffffffffffff0004",
+ "kb_id": "1c2df0e848044ce89a24a3b815892ef2",
+ "kb_name": "oracle",
+ "kb_parser_config": {
+  "auto_keywords": 0,
+  "auto_questions": 0,
+  "children_delimiter": "",
+  "chunk_token_num": 512,
+  "delimiter": "\n",
+  "enable_vision_rag": false,
+  "graphrag": {
+   "batch_chunk_token_size": 4096,
+   "build_subgraph_min_timeout_seconds": 600,
+   "build_subgraph_timeout_per_chunk_seconds": 300,
+   "community_timeout_seconds": 1800,
+   "entity_types": [
+    "organization",
+    "person",
+    "geo",
+    "event",
+    "category"
+   ],
+   "lock_acquire_timeout_seconds": 600,
+   "merge_timeout_seconds": 180,
+   "method": "light",
+   "resolution_timeout_seconds": 1800,
+   "retry_attempts": 2,
+   "retry_backoff_max_seconds": 60.0,
+   "retry_backoff_seconds": 2.0,
+   "use_graphrag": true
+  },
+  "html4excel": false,
+  "image_context_size": 32,
+  "layout_recognize": "DeepDOC",
+  "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+  "parent_child": {
+   "children_delimiter": "\n",
+   "use_parent_child": false
+  },
+  "raptor": {
+   "clustering_ratio": 0.5,
+   "clustering_threshold": 0.1,
+   "max_cluster": 64,
+   "max_token": 256,
+   "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}",
+   "random_seed": 0,
+   "use_raptor": true
+  },
+  "table_context_size": 0,
+  "tenant_vision_retrieval_id": null,
+  "topn_tags": 3,
+  "vision_answer_expansion": false,
+  "vision_batch_size": 8,
+  "vision_candidate_k": 128,
+  "vision_page_dpi": 144,
+  "vision_retrieval_id": null,
+  "vision_rrf_k": 60,
+  "vision_rrf_weights": "0.25,0.10,0.65",
+  "vision_sparse_mode": "sentence_transformers",
+  "vision_sparse_model_id": "naver/splade-v3-distilbert",
+  "vision_sparse_topk": 24,
+  "vision_topk": 20
+ },
+ "language": "English",
+ "location": "t1-figures.pdf",
+ "model_base_url": "http://model-egress:18080",
+ "models_json": "/oracle-in/models.json",
+ "ordinal": 0,
+ "parser_id": "naive",
+ "pdf": "/oracle-in/source.pdf",
+ "tenant": {
+  "asr_id": "",
+  "embd_id": "",
+  "img2txt_id": "t1-vlm2@vlm-o2@OpenAI-API-Compatible",
+  "llm_id": "t1-vlm@vlm-o1@OpenRouter",
+  "rerank_id": "",
+  "tenant_llm_id": "ecb6d2a3e809439dae203f2e6a487c36",
+  "vision_rerank_id": "",
+  "vision_retrieval_id": ""
+ },
+ "tenant_id": "108f079994f84930bcc669dcbeb3fd7d",
+ "to_page": 2,
+ "user_id": "108f079994f84930bcc669dcbeb3fd7d",
+ "user_tenant_id": "ffffffffffffffffffffffffffff0001"
+}

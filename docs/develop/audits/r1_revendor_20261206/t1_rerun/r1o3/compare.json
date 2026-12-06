@@ -1,0 +1,75 @@
+{
+ "collections": {
+  "config_differs": [],
+  "ok": false,
+  "only_a": [],
+  "only_b": [
+   "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d"
+  ]
+ },
+ "ignored_payload_fields": [
+  "create_time",
+  "create_timestamp_flt"
+ ],
+ "objects": {
+  "a": 4,
+  "b": 0,
+  "bytes_differ": [],
+  "ok": false,
+  "only_a": [
+   [
+    "4570dcb3226e43e5aa9009df774693e3",
+    "049b5ca938102cce"
+   ],
+   [
+    "4570dcb3226e43e5aa9009df774693e3",
+    "38bfe145290b7750"
+   ],
+   [
+    "4570dcb3226e43e5aa9009df774693e3",
+    "baf77697dcb51f79"
+   ],
+   [
+    "4570dcb3226e43e5aa9009df774693e3",
+    "t1-figures.pdf"
+   ]
+  ],
+  "only_b": [],
+  "phase_differs": []
+ },
+ "ok": false,
+ "sparse": "exact",
+ "text_points": {
+  "ok": true,
+  "only_a": [],
+  "only_b": [],
+  "payload_mismatch": [],
+  "payload_mismatch_count": 0,
+  "points_a": 3,
+  "points_b": 3,
+  "vectors": {
+   "checked": 9,
+   "kinds": {
+    "dense": 3,
+    "sparse": 6
+   },
+   "mismatch": []
+  }
+ },
+ "vision_points": {
+  "ragflow_doc_meta_108f079994f84930bcc669dcbeb3fd7d": {
+   "ok": true,
+   "only_a": [],
+   "only_b": [],
+   "payload_mismatch": [],
+   "payload_mismatch_count": 0,
+   "points_a": 0,
+   "points_b": 0,
+   "vectors": {
+    "checked": 0,
+    "kinds": {},
+    "mismatch": []
+   }
+  }
+ }
+}

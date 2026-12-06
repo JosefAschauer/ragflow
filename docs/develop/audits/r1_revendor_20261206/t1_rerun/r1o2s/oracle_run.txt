@@ -1,0 +1,59 @@
+2026-12-06 15:18:59,070 INFO root Using default dictionary: /lab-python/lib/python3.13/site-packages/infinity/huqie.txt
+2026-12-06 15:19:03,051 INFO httpx HTTP Request: GET http://oracle-qdrant:6333/collections "HTTP/1.1 200 OK"
+2026-12-06 15:19:03,051 INFO ragflow.qdrant_conn Use Qdrant http://oracle-qdrant:6333 as the doc engine.
+2026-12-06 15:19:03,059 INFO httpx HTTP Request: GET http://oracle-qdrant:6333 "HTTP/1.1 200 OK"
+2026-12-06 15:19:05,370 INFO root found 0 gpus
+2026-12-06 15:19:05,463 INFO root init database on cluster mode successfully
+2026-12-06 15:19:08,476 INFO root UNIQUE index on user.email already exists, skipping migration
+2026-12-06 15:19:22,357 INFO matplotlib.font_manager generated new fontManager
+2026-12-06 15:19:30,455 INFO root LLMBundle.encode used_tokens: 1
+2026-12-06 15:19:30,938 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.1, progress_msg: 15:19:30 Page(1~2): Start to parse.
+2026-12-06 15:19:30,973 INFO root load_model /lab-assets/rag/res/deepdoc/det.onnx uses CPU
+2026-12-06 15:19:31,025 INFO root load_model /lab-assets/rag/res/deepdoc/rec.onnx uses CPU
+2026-12-06 15:19:31,152 INFO root load_model /lab-assets/rag/res/deepdoc/layout.onnx uses CPU
+2026-12-06 15:19:31,171 INFO root load_model /lab-assets/rag/res/deepdoc/tsr.onnx uses CPU
+2026-12-06 15:19:31,173 INFO root updown_cnt_mdl initialized on CPU
+2026-12-06 15:19:31,179 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: None, progress_msg: 15:19:31 Page(1~2): OCR started
+2026-12-06 15:19:31,435 INFO root Page 1 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-06 15:19:31,436 INFO root Page 2 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-06 15:19:31,436 INFO root __images__ dedupe_chars cost 0.25689255353063345s
+2026-12-06 15:19:33,009 INFO root __images__ 2 pages cost 1.5723367435857654s
+2026-12-06 15:19:33,013 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: None, progress_msg: 15:19:33 Page(1~2): OCR finished (1.83s)
+2026-12-06 15:19:33,014 INFO root OCR(0~2): 1.84s
+2026-12-06 15:19:34,338 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.63, progress_msg: 15:19:34 Page(1~2): Layout analysis (1.32s)
+2026-12-06 15:19:34,342 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.65, progress_msg: 15:19:34 Page(1~2): Table analysis (0.00s)
+2026-12-06 15:19:34,357 INFO root [Page 1] best_score=0.91, best_k=2
+2026-12-06 15:19:34,361 INFO root [Page 2] best_score=0.91, best_k=2
+2026-12-06 15:19:34,363 INFO root Global column_num decided by majority: 2
+2026-12-06 15:19:34,369 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.67, progress_msg: 15:19:34 Page(1~2): Text merged (0.02s)
+2026-12-06 15:19:34,371 INFO root layouts cost: 3.1956745022907853s
+2026-12-06 15:19:34,387 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.7, progress_msg: 15:19:34 Page(1~2): Visual model detected. Attempting to enhance figure extraction...
+2026-12-06 15:19:34,389 INFO root [VisionFigureParser] figure=0 context_size=32 context_above_len=225 context_below_len=234 prompt=with_context
+2026-12-06 15:19:34,390 INFO root [VisionFigureParser] figure=1 context_size=32 context_above_len=200 context_below_len=206 prompt=with_context
+2026-12-06 15:19:35,205 INFO root LLMBundle.describe_with_prompt used_tokens: 0
+2026-12-06 15:19:35,205 INFO root LLMBundle.describe_with_prompt used_tokens: 0
+2026-12-06 15:19:35,209 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.75, progress_msg: 
+2026-12-06 15:19:35,212 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.75, progress_msg: 
+2026-12-06 15:19:35,222 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.8, progress_msg: 15:19:35 Page(1~2): Finish parsing.
+2026-12-06 15:19:35,233 INFO root naive_merge(t1-figures.pdf): 0.011006169952452183
+2026-12-06 15:19:35,233 INFO root Close text detector.
+2026-12-06 15:19:35,669 INFO root Close text recognizer.
+2026-12-06 15:19:36,102 INFO root Close recognizer.
+2026-12-06 15:19:36,536 INFO root Close recognizer.
+2026-12-06 15:19:36,971 INFO root Chunking(6.055124375037849) t1-figures.pdf/t1-figures.pdf done
+2026-12-06 15:19:36,983 INFO root MINIO PUT(t1-figures.pdf) cost 0.012 s
+2026-12-06 15:19:36,983 INFO root Build document t1-figures.pdf: 6.07s
+2026-12-06 15:19:36,986 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: None, progress_msg: 15:19:36 Page(1~2): Generate 3 chunks
+2026-12-06 15:19:37,028 INFO root LLMBundle.encode used_tokens: 1
+2026-12-06 15:19:37,164 INFO root LLMBundle.encode used_tokens: 334
+2026-12-06 15:19:37,168 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.7666666666666666, progress_msg: 
+2026-12-06 15:19:37,178 INFO root Embedding chunks (0.19s)
+2026-12-06 15:19:37,182 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: None, progress_msg: 15:19:37 Page(1~2): Embedding chunks (0.19s)
+2026-12-06 15:19:37,347 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 0.8333333333333334, progress_msg: 
+2026-12-06 15:19:37,352 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: None, progress_msg: 15:19:37 Page(1~2): Indexing done (0.17s).
+2026-12-06 15:19:37,390 INFO ragflow.qdrant_conn Use Qdrant http://oracle-qdrant:6333 as the doc engine.
+2026-12-06 15:19:37,405 INFO root Successfully created new secret key in Redis
+2026-12-06 15:19:37,405 WARNING root SECURITY WARNING: Using auto-generated SECRET_KEY.
+2026-12-06 15:19:40,113 INFO root Backward compatibility routes registered successfully.
+2026-12-06 15:19:40,120 INFO root set_progress(a45ac4a6ca4af5c306c3ea86f76678ca), progress: 1.0, progress_msg: 15:19:40 Page(1~2): Task done (9.20s)
+2026-12-06 15:19:40,120 INFO root Chunk doc(t1-figures.pdf), page(0-2), chunks(3), token(335), elapsed:9.20

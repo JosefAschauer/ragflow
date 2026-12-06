@@ -1,0 +1,19 @@
+{
+ "bodies": "t1-r1o1k-oracle.bodies.jsonl",
+ "distinct_hashes": 2,
+ "fail": [],
+ "fixtures": null,
+ "hits": 2,
+ "kinds": {
+  "batch": 2
+ },
+ "misses": 0,
+ "mode": "script",
+ "multiset_sha256": "39a37aadd00d6fd3af9f98e4feded02d289752750b77fdf1d1428c675f140f37",
+ "requests": 2,
+ "run": "t1-r1o1k-oracle",
+ "seconds": 10.0,
+ "statuses": {
+  "200": 2
+ }
+}

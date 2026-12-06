@@ -1,0 +1,1 @@
+Task failed: fork profile: range 0-2: Error code: 500 - {'error': {'message': 'chat stub: injected failure', 'type': 'stub'}}: canonical: canonical transport: processor failed: parser_failure

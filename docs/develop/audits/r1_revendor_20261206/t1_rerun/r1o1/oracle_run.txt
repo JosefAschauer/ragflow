@@ -1,0 +1,174 @@
+2026-12-06 15:02:16,564 INFO root Using default dictionary: /lab-python/lib/python3.13/site-packages/infinity/huqie.txt
+2026-12-06 15:02:20,519 INFO httpx HTTP Request: GET http://oracle-qdrant:6333/collections "HTTP/1.1 200 OK"
+2026-12-06 15:02:20,520 INFO ragflow.qdrant_conn Use Qdrant http://oracle-qdrant:6333 as the doc engine.
+2026-12-06 15:02:20,525 INFO httpx HTTP Request: GET http://oracle-qdrant:6333 "HTTP/1.1 200 OK"
+2026-12-06 15:02:22,788 INFO root found 0 gpus
+2026-12-06 15:02:22,883 INFO root init database on cluster mode successfully
+2026-12-06 15:02:25,906 INFO root UNIQUE index on user.email already exists, skipping migration
+2026-12-06 15:02:39,671 INFO matplotlib.font_manager generated new fontManager
+2026-12-06 15:02:47,920 INFO root LLMBundle.encode used_tokens: 1
+2026-12-06 15:02:48,411 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.1, progress_msg: 15:02:48 Page(1~2): Start to parse.
+2026-12-06 15:02:48,456 INFO root load_model /lab-assets/rag/res/deepdoc/det.onnx uses CPU
+2026-12-06 15:02:48,507 INFO root load_model /lab-assets/rag/res/deepdoc/rec.onnx uses CPU
+2026-12-06 15:02:48,633 INFO root load_model /lab-assets/rag/res/deepdoc/layout.onnx uses CPU
+2026-12-06 15:02:48,652 INFO root load_model /lab-assets/rag/res/deepdoc/tsr.onnx uses CPU
+2026-12-06 15:02:48,654 INFO root updown_cnt_mdl initialized on CPU
+2026-12-06 15:02:48,660 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: None, progress_msg: 15:02:48 Page(1~2): OCR started
+2026-12-06 15:02:48,976 INFO root Page 1 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-06 15:02:48,977 INFO root Page 2 text source: {'source': 'text', 'reason': 'visible_text_layer', 'hidden_share': 0.0}
+2026-12-06 15:02:48,977 INFO root __images__ dedupe_chars cost 0.31654625851660967s
+2026-12-06 15:02:50,614 INFO root __images__ 2 pages cost 1.6371077578514814s
+2026-12-06 15:02:50,618 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: None, progress_msg: 15:02:50 Page(1~2): OCR finished (1.96s)
+2026-12-06 15:02:50,618 INFO root OCR(0~2): 1.96s
+2026-12-06 15:02:51,968 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.63, progress_msg: 15:02:51 Page(1~2): Layout analysis (1.34s)
+2026-12-06 15:02:51,973 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.65, progress_msg: 15:02:51 Page(1~2): Table analysis (0.00s)
+2026-12-06 15:02:51,987 INFO root [Page 1] best_score=0.91, best_k=2
+2026-12-06 15:02:51,991 INFO root [Page 2] best_score=0.91, best_k=2
+2026-12-06 15:02:51,992 INFO root Global column_num decided by majority: 2
+2026-12-06 15:02:51,999 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.67, progress_msg: 15:02:51 Page(1~2): Text merged (0.02s)
+2026-12-06 15:02:52,000 INFO root layouts cost: 3.3439864311367273s
+2026-12-06 15:02:52,016 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.7, progress_msg: 15:02:52 Page(1~2): Visual model detected. Attempting to enhance figure extraction...
+2026-12-06 15:02:52,018 INFO root [VisionFigureParser] figure=0 context_size=32 context_above_len=225 context_below_len=234 prompt=with_context
+2026-12-06 15:02:52,019 INFO root [VisionFigureParser] figure=1 context_size=32 context_above_len=200 context_below_len=206 prompt=with_context
+2026-12-06 15:02:52,332 INFO root LLMBundle.describe_with_prompt used_tokens: 0
+2026-12-06 15:02:52,332 INFO openai._base_client Retrying request to /chat/completions in 0.410553 seconds
+2026-12-06 15:02:52,337 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.75, progress_msg: 
+2026-12-06 15:02:52,748 INFO openai._base_client Retrying request to /chat/completions in 0.805461 seconds
+2026-12-06 15:02:53,346 INFO root set_progress(f88fbb7a1ea14e21aff6418deed05c3d), progress: 0.75, progress_msg: 
+2026-12-06 15:02:53,557 INFO root Task: f88fbb7a1ea14e21aff6418deed05c3d has been canceled
+2026-12-06 15:02:53,564 INFO root Task: f88fbb7a1ea14e21aff6418deed05c3d has been canceled
+2026-12-06 15:02:53,570 INFO root Task: f88fbb7a1ea14e21aff6418deed05c3d has been canceled
+2026-12-06 15:02:53,575 ERROR root set_progress after failure
+Traceback (most recent call last):
+  File "/sidecar/vendor/rag/app/picture.py", line 198, in vision_llm_chunk
+    ans = clean_markdown_block(vision_model.describe_with_prompt(img_binary.read(), prompt))
+                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/api/db/services/llm_service.py", line 400, in describe_with_prompt
+    txt, used_tokens = self.mdl.describe_with_prompt(image, prompt)
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/llm/cv_model.py", line 453, in describe_with_prompt
+    res = self.client.chat.completions.create(
+        model=self.model_name,
+        messages=self.vision_llm_prompt(b64, prompt),
+        extra_body=self.extra_body,
+    )
+  File "/lab-python/lib/python3.13/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+  File "/lab-python/lib/python3.13/site-packages/openai/resources/chat/completions/completions.py", line 1251, in create
+    return self._post(
+           ~~~~~~~~~~^
+        "/chat/completions",
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<52 lines>...
+        stream_cls=Stream[ChatCompletionChunk],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/lab-python/lib/python3.13/site-packages/openai/_base_client.py", line 1332, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lab-python/lib/python3.13/site-packages/openai/_base_client.py", line 1105, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.InternalServerError: Error code: 500 - {'error': {'message': 'chat stub: fixture miss', 'type': 'stub'}}
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/harness/oracle_run.py", line 275, in run_task
+    await TaskManager.run_refactored_task(task, executor.chat_limiter, executor.minio_limiter, executor.chunk_limiter,
+                                          executor.embed_limiter, executor.kg_limiter, observer.set_progress(executor.set_progress),
+                                          executor.has_canceled)
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/task_manager.py", line 106, in run_refactored_task
+    await handler.handle_task()
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/task_handler.py", line 216, in handle_task
+    await self.handle()
+  File "/sidecar/vendor/common/connection_utils.py", line 73, in async_wrapper
+    return await func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/task_handler.py", line 357, in handle
+    await self._run_standard_chunking(embedding_model, vector_size)
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/task_handler.py", line 973, in _run_standard_chunking
+    await self._run_standard_chunking_impl(embedding_model, vector_size)
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/task_handler.py", line 1008, in _run_standard_chunking_impl
+    chunks = await chunk_service.build_chunks(binary, on_chunking_start)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/harness/oracle_run.py", line 99, in build_chunks
+    chunks = await original(service, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/common/connection_utils.py", line 73, in async_wrapper
+    return await func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/chunk_service.py", line 186, in build_chunks
+    cks = await run_chunking(chunker, storage_binary, ctx, on_chunking_start)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/svr/task_executor_refactor/chunk_builder.py", line 108, in run_chunking
+    cks = await thread_pool_exec(
+          ^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/sidecar/vendor/common/misc_utils.py", line 277, in thread_pool_exec
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/sidecar/vendor/rag/app/naive.py", line 1391, in chunk
+    sections, tables, pdf_parser = parser(
+                                   ~~~~~~^
+        filename=filename,
+        ^^^^^^^^^^^^^^^^^^
+    ...<11 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/sidecar/vendor/rag/app/naive.py", line 274, in by_deepdoc
+    tables = vision_figure_parser_pdf_wrapper(
+        tbls=tables,
+    ...<4 lines>...
+        **kwargs,
+    )
+  File "/sidecar/vendor/deepdoc/parser/figure_parser.py", line 162, in vision_figure_parser_pdf_wrapper
+    boosted_figures = docx_vision_parser(callback=callback)
+  File "/sidecar/vendor/deepdoc/parser/figure_parser.py", line 325, in __call__
+    figure_num, txt = future.result()
+                      ~~~~~~~~~~~~~^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/sidecar/vendor/common/connection_utils.py", line 57, in wrapper
+    raise result
+  File "/sidecar/vendor/common/connection_utils.py", line 41, in target
+    result = func(*args, **kwargs)
+  File "/sidecar/vendor/deepdoc/parser/figure_parser.py", line 312, in process
+    description_text = picture_vision_llm_chunk(
+        binary=figure_binary,
+    ...<2 lines>...
+        callback=callback,
+    )
+  File "/sidecar/vendor/rag/app/picture.py", line 203, in vision_llm_chunk
+    callback(-1, str(e))
+    ~~~~~~~~^^^^^^^^^^^^
+  File "/sidecar/harness/oracle_run.py", line 115, in set_progress
+    return original(task_id, from_page, to_page, prog, msg)
+  File "/sidecar/vendor/rag/svr/task_executor.py", line 307, in set_progress
+    raise TaskCanceledException(msg)
+common.exceptions.TaskCanceledException: 15:02:53 Page(1~2): [ERROR]Error code: 500 - {'error': {'message': 'chat stub: fixture miss', 'type': 'stub'}} [Canceled]
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/sidecar/harness/oracle_run.py", line 281, in run_task
+    executor.set_progress(task_id, prog=-1, msg=f"[Exception]: {error}")
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/sidecar/vendor/rag/svr/task_executor.py", line 307, in set_progress
+    raise TaskCanceledException(msg)
+common.exceptions.TaskCanceledException: 15:02:53 [ERROR][Exception]: 15:02:53 Page(1~2): [ERROR]Error code: 500 - {'error': {'message': 'chat stub: fixture miss', 'type': 'stub'}} [Canceled] [Canceled]
+2026-12-06 15:02:54,032 INFO root Close recognizer.
+2026-12-06 15:02:54,032 INFO root Close recognizer.
+2026-12-06 15:02:54,034 INFO root Close text detector.
+2026-12-06 15:02:54,034 INFO root Close text recognizer.

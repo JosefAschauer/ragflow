@@ -1,0 +1,15 @@
+lab    alpha n=1 pos=[[1, 104, 522, 184, 420]] desc_alpha=False desc_beta=False desc_default=False desc_other=True
+          | DESC-OTHER. | Figure 1. Alpha chart: quarterly rainfall of the northern valley | 
+lab    beta  n=1 pos=[[2, 104, 520, 181, 420]] desc_alpha=False desc_beta=False desc_default=False desc_other=True
+          | DESC-OTHER. | Figure 2. Beta chart: monthly visitors of the coastal museum | 
+lab    text  n=1 pos=[[1, 73, 196, 60, 75], [1, 72, 516, 94, 136], [1, 71, 534, 490, 546], [2, 73, 184, 60, 72], [2, 71, 525, 94, 106], [2, 71, 486, 110, 136], [2, 71, 534, 489, 546]] desc_alpha=False desc_beta=False desc_default=False desc_other=False
+oracle alpha n=1 pos=[[1, 104, 522, 184, 420]] desc_alpha=False desc_beta=False desc_default=True desc_other=False
+          | DESC-DEFAULT. | Figure 1. Alpha chart: quarterly rainfall of the northern valley | 
+oracle beta  n=1 pos=[[2, 104, 520, 181, 420]] desc_alpha=False desc_beta=False desc_default=True desc_other=False
+          | DESC-DEFAULT. | Figure 2. Beta chart: monthly visitors of the coastal museum | 
+oracle text  n=1 pos=[[1, 73, 196, 60, 75], [1, 72, 516, 94, 136], [1, 71, 534, 490, 546], [2, 73, 184, 60, 72], [2, 71, 525, 94, 106], [2, 71, 486, 110, 136], [2, 71, 534, 489, 546]] desc_alpha=False desc_beta=False desc_default=False desc_other=False
+lab==oracle per caption: False
+t1-r1o3s-lab seq=1 alpha_section=False beta_section=False ALPHAMARK=False BETAMARK=False img=c66460ef34ec
+t1-r1o3s-lab seq=2 alpha_section=False beta_section=False ALPHAMARK=False BETAMARK=False img=6d26b40ab995
+t1-r1o3s-oracle seq=1 alpha_section=False beta_section=False ALPHAMARK=False BETAMARK=False img=6d26b40ab995
+t1-r1o3s-oracle seq=2 alpha_section=False beta_section=False ALPHAMARK=False BETAMARK=False img=c66460ef34ec

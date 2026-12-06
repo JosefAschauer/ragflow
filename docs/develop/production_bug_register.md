@@ -373,8 +373,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-195: the operator rules on OP4 (refuse vs skip), or file-manager use appears in go-live.
   - RC-197: a client uploads several files with 255-rune colliding names, or the next change to file_upload.go.
   - RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate.
-  - RC-477 (provisional): the R1 fixture re-runs or a lab parse show a residual sideways fire, or prod designs the
-    text-layer check (re-vendor it).
+  - RC-477 (provisional): a lab parse shows a residual sideways fire, or prod designs the text-layer check (re-vendor
+    it). The R1 fixture re-runs are done, with no fire (2026-12-06).
   - RC-478: a lab document takes the 648 dpi `__images__` retry with vision frames on, or the next change to the frame
     probe.
   - RC-480 (Go C3-F2 residual): prod merges a fix for the no-op reset on an unchanged `pipeline_id`.
@@ -6499,7 +6499,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - **Lab: FIXED and deployed 2026-12-06 (R1 re-vendor from `de13f98db`, `audits/r1_revendor_20261206/README.md`).**
     RC-389/393/394 come in through the 17 component-P files; `pdf_parser.py` re-ported by the §3 resolution rule
     (`check_f1_resolution.py` passes, all 18 lines of `43ec98994` present). Spike `69bbc96e3`, recreated 14:46Z.
-    Open: the T1 oracle re-run (`p_parsers_20261202/oracle_t1/`) on the deployed lab, handover 06g.
+    T1 oracle re-run on the deployed lab 2026-12-06 (`audits/r1_revendor_20261206/t1_rerun/README.md`): **the fix
+    holds and the lab equals the fork oracle on O1-O3.**
+    - The beta figure's `position_int` is now `[[2, 104, 520, 181, 420]]`. Pre-R1 it was
+      `[[1, 104, 522, 1768, 2004], [2, …]]`.
+    - Each figure's prompt carries only its own page's section, and the beta chunk holds the beta description.
+    - The beta request sends the 5-bar beta chart. Pre-R1 it sent the alpha chart a second time.
+    - O4 fails without a hang. The bite checks bite.
+    - The stub keys moved to the section phrases: after the fix, the 32-token window cuts the leading `BETAMARK.`.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
   step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
   relayed):**
@@ -8110,7 +8117,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       designs the text-layer check (re-vendor it).
     - R1 (deployed 2026-12-06): no residual fire on the RC-417 fixture, upright or turned, at 216 or 648 dpi
       (`test_rc417_sideways_detector.py`), and the deployed fork-profile parse keeps the page upright
-      (`r1_revendor_20261206/README.md` §6). The RC-389 T1 re-run is still open (handover 06g). Class unchanged.
+      (`r1_revendor_20261206/README.md` §6). Class unchanged.
+    - RC-389 T1 re-run 2026-12-06 (`r1_revendor_20261206/t1_rerun/README.md` C7): no residual fire on the T1
+      fixture. Both upright pages give `sideways=False` on the parser's 216 dpi raster, and the positive control
+      fires on the same pages turned 90°. No rotate line appears in the oracle logs. Lab and oracle text and
+      positions are equal. The last R1 fixture trigger is spent; the class is unchanged and the open trigger is the
+      text-layer check.
     - Go twin: none; Go DeepDOC does not run this detector for fork-profile PDFs.
 - **RC-478 (fork + lab vendored, pre-existing, Low, candidate: invariant 208's sideways decision can differ between
   the parse and the vision frame probe, because the parse retries at three times the zoom; found 2026-12-05 by the prod
@@ -8144,6 +8156,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       detector's 216/648 agreement on the RC-417 fixture anyway (`test_rc417_sideways_detector.py`; all six cells
       upright). Report this to prod.
     - R1 deployed 2026-12-06: the pin `test_rc417_sideways_detector.py` runs in the lab sidecar suite (OK).
+    - Detector-level observation, 2026-12-06 (RC-389 T1 re-run, `r1_revendor_20261206/t1_rerun/c7/c7.out`): on
+      the two pages of `t1-figures.pdf` turned 90°, the decision is `sideways=True` at 216 dpi and `False` at
+      648 dpi. So the 216/648 agreement that R1 pinned on the RC-417 fixture does not hold on this raster. No parse
+      path reaches the split (corrected premise above), so the class is unchanged. Relay to prod as input for its
+      parity reasoning.
     - Go twin: none.
 - **RC-479 (lab Go, pre-existing, Low, candidate: vision-collection writers outside the tenant index lock; found
   2026-12-05 by the P-RC267 Go enumeration and its sol r1/r2 reviews, `audits/prc267_go_enum_20261205/ENUMERATION.md`

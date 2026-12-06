@@ -1,0 +1,24 @@
+{
+ "bodies": "t1-r1o4-lab.bodies.jsonl",
+ "distinct_hashes": 2,
+ "fail": [
+  {
+   "action": "http500",
+   "kind": "batch"
+  }
+ ],
+ "fixtures": null,
+ "hits": 6,
+ "kinds": {
+  "batch": 6
+ },
+ "misses": 0,
+ "mode": "script",
+ "multiset_sha256": "c62a64c51ea5f31983010a4fde944232def1bdd2ae4c331422c7483731b76d58",
+ "requests": 6,
+ "run": "t1-r1o4-lab",
+ "seconds": 71.1,
+ "statuses": {
+  "500": 6
+ }
+}

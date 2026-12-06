@@ -1,0 +1,15 @@
+lab    alpha n=1 pos=[[1, 104, 522, 184, 420]] desc_alpha=True desc_beta=False desc_default=False desc_other=False
+         . The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others. | DESC-ALPHA. | Figure 1. Alpha ch
+lab    beta  n=1 pos=[[2, 104, 520, 181, 420]] desc_alpha=False desc_beta=True desc_default=False desc_other=False
+         . The beta section explains the beta chart in plain words for the reader.The chart below shows the monthly visitor count of the coastal museum, in thousands, rising steadily through the summer months. | DESC-BETA. | Figure 2. Beta chart: monthly visitors of th
+lab    text  n=1 pos=[[1, 73, 196, 60, 75], [1, 72, 516, 94, 136], [1, 71, 534, 490, 546], [2, 73, 184, 60, 72], [2, 71, 525, 94, 106], [2, 71, 486, 110, 136], [2, 71, 534, 489, 546]] desc_alpha=False desc_beta=False desc_default=False desc_other=False
+oracle alpha n=1 pos=[[1, 104, 522, 184, 420]] desc_alpha=True desc_beta=False desc_default=False desc_other=False
+         . The alpha section explains the alpha chart in plain words for the reader. The chart below shows the quarterly rainfall of the northern valley, measured in millimetres, with the wettest quarter standing far above the others. | DESC-ALPHA. | Figure 1. Alpha ch
+oracle beta  n=1 pos=[[2, 104, 520, 181, 420]] desc_alpha=False desc_beta=True desc_default=False desc_other=False
+         . The beta section explains the beta chart in plain words for the reader.The chart below shows the monthly visitor count of the coastal museum, in thousands, rising steadily through the summer months. | DESC-BETA. | Figure 2. Beta chart: monthly visitors of th
+oracle text  n=1 pos=[[1, 73, 196, 60, 75], [1, 72, 516, 94, 136], [1, 71, 534, 490, 546], [2, 73, 184, 60, 72], [2, 71, 525, 94, 106], [2, 71, 486, 110, 136], [2, 71, 534, 489, 546]] desc_alpha=False desc_beta=False desc_default=False desc_other=False
+lab==oracle per caption: True
+t1-r1o1k-lab seq=1 alpha_section=False beta_section=True ALPHAMARK=False BETAMARK=False img=c66460ef34ec
+t1-r1o1k-lab seq=2 alpha_section=True beta_section=False ALPHAMARK=True BETAMARK=False img=6d26b40ab995
+t1-r1o1k-oracle seq=1 alpha_section=True beta_section=False ALPHAMARK=True BETAMARK=False img=6d26b40ab995
+t1-r1o1k-oracle seq=2 alpha_section=False beta_section=True ALPHAMARK=False BETAMARK=False img=c66460ef34ec

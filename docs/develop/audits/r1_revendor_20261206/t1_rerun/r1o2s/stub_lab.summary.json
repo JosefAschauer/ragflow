@@ -1,0 +1,19 @@
+{
+ "bodies": "t1-r1o2s-lab.bodies.jsonl",
+ "distinct_hashes": 2,
+ "fail": [],
+ "fixtures": null,
+ "hits": 2,
+ "kinds": {
+  "batch": 2
+ },
+ "misses": 0,
+ "mode": "script",
+ "multiset_sha256": "842b8ea9a6231cfabb8becd3a21e052885e9bba279524e592bd276192872edfd",
+ "requests": 2,
+ "run": "t1-r1o2s-lab",
+ "seconds": 111.2,
+ "statuses": {
+  "200": 2
+ }
+}

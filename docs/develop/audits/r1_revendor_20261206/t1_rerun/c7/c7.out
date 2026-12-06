@@ -1,0 +1,13 @@
+/lab-python/lib/python3.13/site-packages/xgboost/compat.py:105: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+WARNING:root:Fail to load wordnet.ensure_loaded()
+page1 dpi216 upright size=(1836, 2376) sideways=False row_var=90849.8 col_var=53701.8 out=(1836, 2376)
+page1 dpi216 turned90 size=(2376, 1836) sideways=True row_var=53701.8 col_var=90849.8 out=(1836, 2376)
+page1 dpi648 upright size=(5508, 7128) sideways=False row_var=796129.0 col_var=472442.1 out=(5508, 7128)
+page1 dpi648 turned90 size=(7128, 5508) sideways=False row_var=472442.1 col_var=796129.0 out=(7128, 5508)
+page1 geometry216 sideways=False
+page2 dpi216 upright size=(1836, 2376) sideways=False row_var=76920.2 col_var=42567.9 out=(1836, 2376)
+page2 dpi216 turned90 size=(2376, 1836) sideways=True row_var=42567.9 col_var=76920.2 out=(1836, 2376)
+page2 dpi648 upright size=(5508, 7128) sideways=False row_var=671837.5 col_var=375734.8 out=(5508, 7128)
+page2 dpi648 turned90 size=(7128, 5508) sideways=False row_var=375734.8 col_var=671837.5 out=(7128, 5508)
+page2 geometry216 sideways=False
