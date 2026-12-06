@@ -39,7 +39,10 @@ they are settled below.
   - Notes were added on RC-302 (the garbled test now passes alone), RC-414 (its reach is now live), RC-419 (the `。`
     is kept but lands at the wrap), RC-420/421 (not seen in the lab after R1), RC-477 (no residual fire) and RC-478
     (the pin runs).
-  - The RC-478 premise and the RC-419 observation were sent to the prod session.
+  - The RC-478 premise and the RC-419 observation were sent to the prod session. Prod confirmed RC-478 in its
+    source (no prod action).
+  - Prod relayed RC-521 (a fork test-only failure: `test_doc_sdk_routes_unit.py`, 10/15 alone), registered as lab
+    D provisional (`e9d567b9f`). RC-472's merge and restart wait for the operator's OK on the prod side.
 
 ## Next (lab)
 
