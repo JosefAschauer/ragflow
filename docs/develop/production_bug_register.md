@@ -111,7 +111,13 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     - RC-499: a swallowed wiki page-history delete. In Go the history is never deleted, so this is a parity decision.
     - RC-500: wiki reset marker orphans; no Go twin.
   - Wiki twin check: `audits/register_c3f5_u4_relay_20261206/wiki_twin.md`.
-  - The state tally below is still stale; it does not count these four.
+  - RC-501 (C), RC-502 (C) and RC-503 (C, provisional), relayed by prod from its C3-F5 U6 work:
+    - RC-501: the Infinity search swallows `get_table` errors;
+    - RC-502: ES/OpenSearch ignore `_shards.failed`;
+    - RC-503: Qdrant offset paging skips a row under deletes. It stays provisional until the upstream
+      `ChunkStore.list` offset callers are listed.
+  - Store twin check: `audits/register_c3f5_u4_relay_20261206/u6_store_twin.md`.
+  - The state tally below is still stale; it does not count these seven.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8594,6 +8600,68 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         clears the active states with one `DeleteChunks` (`:378-381`) before any put (`:384`).
       - Go keeps one state row per document (`knowledge_compile/wiki_map_store.go:35,85`), so no meta row exists to
         outlive its pages.
+- **RC-501 (fork/upstream Python store layer, pre-existing, High on Infinity (the artifact GC deletes referenced
+  images), confirmed first-hand by prod's sol F2: Infinity `search` swallows every `get_table` error and returns an
+  empty, complete-looking result; relayed by prod from its C3-F5 U6 work on 2026-12-06):**
+  - Where (prod): `rag/utils/infinity_conn.py:205-215` returns `(DataFrame(), 0)` on any `get_table` error. The
+    artifact GC's text scan reads that as complete, so `--apply` deletes every text-referenced image older than
+    `min_age`. Prod's store is Qdrant.
+  - Production status: open, not in C3-F5.
+  - Prod fixed in U6 (`5013a4380`, not merged), for the Go twin check:
+    - F30 (`storage_artifact_gc.py`):
+      - a strict vision probe, with the scan `except` removed;
+      - `_page_img_ids` raises at `ARTIFACT_GC_MAX_PAGES`;
+      - the scan ends on an empty `get_doc_ids` page, not an empty projection. Graph rows carry no `doc_id` or image,
+        so a full page of them used to end it.
+    - F84 (`iter_refs`): a strict probe, and `main` refuses a non-Qdrant engine.
+  - Note (not a defect): the GC cap is now raise-only, so a dataset with more than 1,000,000 rows in one index cannot
+    be GC'd.
+  - Lab: **C** (`audits/register_c3f5_u4_relay_20261206/u6_store_twin.md`, E1).
+    - Vendored: not reached. The sidecar builds `InfinityConnection` only when `DOC_ENGINE=infinity`
+      (`vendor/common/settings.py:172,436`), and every canonical mode overwrites `settings.docStoreConn` with the
+      gateway connection (`canonical_enrich.py:972`, `canonical_index.py:929`, and the other modes). The GC script is
+      not vendored (RC-473).
+    - Go twin: `internal/engine/infinity/chunk.go:1167-1180` skips every non-transport `GetTable` error (`continue`;
+      `isConnectionLevelError` matches transport markers only). A search over only such tables returns an empty
+      result and no error (`:1515-1521`).
+    - No Go reference-set GC consumes it; the one deleting consumer found, `replaceDirtyWikiProducts`, then deletes
+      nothing. Infinity is not the lab store.
+    - The Go guard is C, due if Infinity goes live.
+- **RC-502 (fork/upstream Python store layer, pre-existing, Medium, SUSPECTED by prod's sol F3: ES and OpenSearch
+  `search` check `timed_out` but never `_shards.failed`, so a partial response reads as complete; relayed by prod on
+  2026-12-06):**
+  - Where (prod): `rag/utils/es_conn.py:329-336`. A partial response can shorten the artifact GC's reference list.
+  - Production status: open, suspected, not in C3-F5.
+  - Lab: **C** (`u6_store_twin.md`, E2).
+    - Vendored: not reached (RC-501's evidence; OpenSearch only with `DOC_ENGINE=opensearch`).
+    - Go twin: `internal/engine/elasticsearch/chunk.go` `searchOneIndex` (`:1759-1801`) and its search-after path read
+      neither `timed_out` nor `_shards`; `timed_out` appears only at `:1189`, the delete-by-query. Go has no OpenSearch
+      engine.
+    - ES is not the lab store. Due if ES goes live.
+- **RC-503 (fork Python store layer, pre-existing, Low, SUSPECTED by prod: Qdrant offset paging with an empty
+  `OrderByExpr` re-scrolls and slices on every page, so a delete between two page calls shifts rows and one live row
+  is skipped; relayed by prod on 2026-12-06):**
+  - Where (prod): `rag/utils/qdrant_conn.py:1772`, `:1791`, `:1802`, `:534-536`. In the artifact GC a skipped live
+    row's image becomes an orphan candidate once it is older than `min_age`.
+  - Production status: open, suspected, not in C3-F5.
+  - Lab: **C, provisional** (`u6_store_twin.md`, E3).
+    - Vendored, reached: the canonical enrich callers page by offset with an empty `OrderByExpr`:
+      - `gc_stale_group_points` (`artifact_enrichment.py:1889-1906`);
+      - `load_ordered_chunks_for_enrichment` (`:170-197`);
+      - `gc_stale_member_stamps` (`:1948-1964`).
+
+      The mechanism is in `vendor/rag/utils/qdrant_conn.py:1671-1672` (a scroll per call) and `:1701-1702` (an
+      offset slice).
+    - A skip there costs a stale group or a missed member, never a deleted live row.
+    - The same-document removals that would shift rows are excluded by the `forkrun_<doc_id>` run lease
+      (`forkrun/lease.go:24-39`, taken by enrichment, purge and parse). Availability toggles were not traced against
+      it; they are RC-430's lab residual.
+    - Go twins:
+      - `qdrant.DocEngine.Search` (`docengine.go:351-417`) refuses every multi-key filter. The offset callers found
+        use such filters, so they get an error, not a skip.
+      - The upstream `ChunkStore.list` (`chunkstore_search.go:333-369`) scrolls `offset+limit` from the start per
+        call and windows the rows. **Open:** its live callers with `Offset > 0` have not been listed. If one pages and
+        acts on the rows, this becomes A. That is why the class is provisional.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
