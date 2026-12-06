@@ -150,4 +150,30 @@ The baseline ran on the main checkout (the pre-R1 tree). The after-run ran on th
 
 ## 6. Deploy
 
-(filled in at the merge)
+- Merge: `spike/go-qdrant-rc1` fast-forwarded `787650f7f` → `69bbc96e3` (`r1/revendor`) in the main checkout, with
+  api, ingestor and admin stopped. The foreign `AGENTS.md` change stays unstaged.
+- Preflight: 0 active `ingestion_task` rows. `task` rows with progress in [0,1): only 3 idle `visual_graph_due`
+  markers.
+- `vendor_tool.py verify` on the main checkout: verified, 1393 files.
+- Recreate: `compose.go-app.yml up -d --force-recreate --no-deps api ingestor admin`, all three started at
+  14:46:26Z, RestartCount 0. The Go binary is unchanged.
+- In-container md5 (`/sidecar`, all three containers) equals the repo for `manifest.json`, `pdf_parser.py`,
+  `page_orientation.py`, `task_executor.py` and `vision_rag.py`.
+- Smoke (`deploy/smoke.py`, result `deploy/smoke/result.txt`): **12/12 PASS**.
+  - Retrieval on Psychology, music and TCM: 30 chunks each.
+  - **RC-417 on the deployed path:** a throwaway fork-profile dataset parsed `rc408_wraps.pdf` through the deployed
+    ingestor (COMPLETED, 1 chunk). The chunk holds the Latin sentence with every word space, the Han paragraph and
+    the Thai paragraph (`deploy/smoke/parse_chunks.json`). The throwaway dataset was deleted.
+  - Against the control's `live3_nosideways` text it differs by one insertion only: `。\n` at the Han wrap
+    (`空气里\n。\n充满了`). The control dropped the `。` (RC-419); the deployed path keeps it but places it at the line
+    wrap, not after `味道`. Recorded under RC-419. Same 297/295 chars otherwise.
+  - The first run (`deploy/smoke_run1_listing_unsupported/`) read the chunks through
+    `GET …/documents/{id}/chunks`, which answers 500 for fork datasets by contract ("fork datasets are retrieved
+    through POST /api/v1/retrieval"). The script now reads back through `/retrieval`; the parse itself passed in
+    both runs.
+- Logs since 14:46Z (`deploy/logs_*.txt`): no `byte drift`, `traceback` or `panic`. The only error line is that
+  contract 500 of run 1.
+- **Not done here: the RC-389 T1 oracle re-run** (`p_parsers_20261202/oracle_t1/`). It is a multi-case comparison
+  against fork oracle exports, so it goes to the next session as its own item (handover 06g).
+- Rollback: ff back is not possible after later commits; revert the R1 commits on the spike branch with the app
+  stopped, then recreate the three services.

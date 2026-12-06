@@ -1,0 +1,13 @@
+PASS retrieval Psychology http 200 code 0 chunks 30 9.6s
+PASS retrieval music http 200 code 0 chunks 30 1.6s
+PASS retrieval TCM http 200 code 0 chunks 30 8.1s
+PASS fork-profile dataset created code 0 
+PASS pdf uploaded code 0 success
+PASS ingest requested code 0 success
+PASS parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+FAIL chunk keeps the latin sentence with word spaces ''
+FAIL chunk keeps the han paragraph ''
+FAIL chunk keeps the thai paragraph ''
+PASS throwaway dataset deleted code 0
+FAILS 3
+FAILS 3

@@ -1,0 +1,14 @@
+PASS retrieval Psychology http 200 code 0 chunks 30 1.7s
+PASS retrieval music http 200 code 0 chunks 30 1.1s
+PASS retrieval TCM http 200 code 0 chunks 30 3.6s
+PASS fork-profile dataset created code 0 
+PASS pdf uploaded code 0 success
+PASS ingest requested code 0 success
+PASS parse done ingestion_status 'COMPLETED' chunks 1 'Task completed.'
+PASS retrieval returns the document's chunks chunks 1 code 0
+PASS chunk keeps the latin sentence with word spaces '\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise .\n春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光'
+PASS chunk keeps the han paragraph '\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise .\n春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光'
+PASS chunk keeps the thai paragraph '\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise .\n春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光'
+PASS throwaway dataset deleted code 0
+FAILS 0
+FAILS 0

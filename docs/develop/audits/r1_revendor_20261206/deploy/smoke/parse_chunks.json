@@ -1,0 +1,66 @@
+[
+ {
+  "artifact_boundary_json": null,
+  "artifact_group_id": "",
+  "artifact_group_region_ids": [],
+  "artifact_label": "",
+  "artifact_relation": "",
+  "artifact_relation_ver": null,
+  "content": "\nThe quick brown fox jumps over the lazy dog while the patient gardener waters every flower bed along the northern wall before sunrise .\n春天的早晨，园丁沿着北墙给每一个花坛浇水，阳光慢慢照亮整个花园，鸟儿在树枝上唱歌，空气里\n。\n充满了泥土和青草的味道\nชาวสวนรดน้ำแปลงดอกไม้ทุกแปลงตามกำแพงด้านเหนือก่อนพระอาทิตย์ขึ้นและนกร้องเพลงบนกิ่งไม้ในสวนที่เงียบสงบ",
+  "content_ltks": "the quick brown fox jump over the lazi dog while the patient garden water everi flower bed along the northern wall befor sunris 春天 的 早晨 园丁 沿着 北 墙 给 每 一个 花坛 浇水 阳光 慢慢 照亮 整个 花园 鸟儿 在 树枝 上 唱歌 空气 里 充满 了 泥土 和 青草 的 味道 ชาวสวนรดน ำแปลงดอกไม ท กแปลงตามกำแพงด านเหน อก อนพระอาท ตย ข นและนกร องเพลงบนก งไม ในสวนท เง ยบสงบ",
+  "dataset_id": "be49f506228c4574929e64ab5a55f39f",
+  "display_image_id": "",
+  "display_positions": [],
+  "doc_type_kwd": "",
+  "document_id": "826cf928b0c94e8da363277f36a64e54",
+  "document_keyword": "smoker1-f2233e3f.pdf",
+  "id": "2087b371bc2243a2",
+  "image_id": "be49f506228c4574929e64ab5a55f39f-2087b371bc2243a2",
+  "important_keywords": [],
+  "modality": "text",
+  "mom_id": "",
+  "positions": [
+   [
+    1,
+    65,
+    214,
+    69,
+    203
+   ],
+   [
+    1,
+    67,
+    218,
+    237,
+    308
+   ],
+   [
+    1,
+    220,
+    234,
+    315,
+    329
+   ],
+   [
+    1,
+    67,
+    225,
+    317,
+    328
+   ],
+   [
+    1,
+    66,
+    222,
+    365,
+    436
+   ]
+  ],
+  "similarity": 1.0,
+  "source_branch": "text",
+  "source_chunk_ids_kwd": [],
+  "term_similarity": 1.0,
+  "vector_similarity": 1.0,
+  "vision_scope": ""
+ }
+]

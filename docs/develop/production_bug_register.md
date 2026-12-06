@@ -5728,6 +5728,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     `test_pdf_garbled_detection.py` does not collect in the lab's `forktest.sh` either
     (`ModuleNotFoundError: No module named 'common.constants'; 'common' is not a package`, same at HEAD). Its
     `_spaced` cells were run through a verbatim substitute script (7 of 7). Not classed.
+    Lab 2026-12-06 (R1 re-vendor at `de13f98db`): the vendored file now collects and passes alone in `forktest.sh`
+    (75 passed); the fork's `a05090c0f` import guard is the change. The other five files are not in R1.
 - **RC-303 (fork, pre-existing, Low, candidate: the Replicate stream drain is silent; found 2026-11-28 by the ragflow_p1 session's window work, RC-252..257 family):**
   - Where: the Replicate chat model's stream drain (no liveness report, see RC-252).
   - Production status: open, candidate. Lab: not checked.
@@ -6494,6 +6496,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       (`position_int` unchanged) is described as "entirely black except for a white text caption".
     - The wrong crop is therefore billed, not only mis-contexted. The lab re-vendor must precede the Phase 8
       re-describe.
+  - **Lab: FIXED and deployed 2026-12-06 (R1 re-vendor from `de13f98db`, `audits/r1_revendor_20261206/README.md`).**
+    RC-389/393/394 come in through the 17 component-P files; `pdf_parser.py` re-ported by the §3 resolution rule
+    (`check_f1_resolution.py` passes, all 18 lines of `43ec98994` present). Spike `69bbc96e3`, recreated 14:46Z.
+    Open: the T1 oracle re-run (`p_parsers_20261202/oracle_t1/`) on the deployed lab, handover 06g.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
   step after a skipped figure; found 2026-12-03 by the prod RC-389 sol r1, code-verified with stubbed repros,
   relayed):**
@@ -6825,6 +6831,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       change, recreate). RC-389's re-vendor (`43ec98994`) covers only `deepdoc`, `rag/nlp` and `rag/app`, so this is
       its own unit; doing both in one re-vendor pass is allowed. Land it before go-live ingest and Phase 8: the lab
       is a fresh deployment, so no D3 rebuild of lab page points is then needed.
+  - **Lab: FIXED and deployed 2026-12-06 (R1 re-vendor, `audits/r1_revendor_20261206/README.md`).** Prod
+    `5166002f3`'s hunks for `task_executor.py` and `vision_rag.py` were applied onto the lab bytes (no fuzz),
+    `chunk_service.py` and `sections.py` vendored at `de13f98db`, pin `test_rc410_chunk_order.py` vendored as a lab
+    change (12 tests; mutant M5 killed). Spike `69bbc96e3`, api/ingestor/admin recreated 14:46Z.
 - **RC-411 (lab Go, pre-existing, severity open, candidate: line breaks inside one Go detect box follow the geometric
   gap rule, not a wrap separator; found 2026-12-04 by the RC-408 lab design sol r1, F1; code read, not reproduced):**
   - Where: Go-native DeepDOC path. `processPageBoxes` (`internal/deepdoc/parser/pdf/parser.go:310`) sends every page
@@ -6893,6 +6903,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     once RC-410's D1 mirror lands. A fix needs a reading-order signal prod has not designed. Trigger: prod designs
     an RC-414 fix (re-vendor it), or the vision-quality measurement against `vision_rag_goal.md` attributes a
     retrieval loss to page-text order.
+  - **Lab reach live since 2026-12-06:** RC-410's D1 mirror is deployed (R1), so lab vision pages without full
+    ordinals now keep emit order and this symptom can appear. Class unchanged.
 - **RC-415 (fork, pre-existing, Low, candidate: an empty SPLADE encoding leaves the old sparse vector next to new
   text; found 2026-12-04 by the prod RC-410 design, relayed):**
   - Where: an empty SPLADE encoding drops the sparse field (`rag/utils/sparse_vector.py:124-128`), and a Qdrant
@@ -6999,10 +7011,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Pin files at `de13f98db`: `test/unit_test/rag/utils/test_sideways_detector_inv316.py`,
       `test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py` and the fixture
       `test/unit_test/rag/utils/fixtures/rc408_wraps.pdf`.
-  - **Lab: open. R1 is unblocked; vendor from `de13f98db`** (`revendor_enum_20261205/ENUMERATION.md` §R1).
-    - `scripts/backfill_vision_frames.py` is in the lab manifest, so R1 carries it as well as `page_orientation.py`
-      and `landscape.py`. The §R1 text names only the latter two.
-    - The fixture route is §R1 option (i), unless the operator decides otherwise.
+  - **Lab: FIXED and deployed 2026-12-06 (R1 re-vendor from `de13f98db`, `audits/r1_revendor_20261206/README.md`).**
+    - Vendored `page_orientation.py` (`cbc680fa2`) and `landscape.py`; spike `69bbc96e3`, api/ingestor/admin
+      recreated 14:46Z, in-container md5s equal the repo.
+    - `scripts/backfill_vision_frames.py` stays in R2 (correcting the line above that said R1 carries it): the lab
+      entry predates RC-267 step 4 (`6a21c9db9`), which lies between it and `cbc680fa2`. No lab path runs the script.
+    - Pins: the fork's `test_sideways_detector_inv316.py` (vendored; its P1 cell fails in `forktest.sh` because the
+      allowlist cannot take `fixtures/rc408_wraps.pdf`) and the lab module `vision_sidecar/test_rc417_sideways_detector.py`
+      with the fixture at `vision_sidecar/testdata/rc417/` (option (i)). Mutant M1 (variance test alone) killed.
+    - Runtime: offline control on the R1 tree gives `SIDEWAYS False` and the bypass chunk byte for byte; the deployed
+      smoke parse of `rc408_wraps.pdf` on a fork-profile dataset keeps all three paragraphs (RC-419 note for the one
+      difference).
 - **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
   2026-12-04 by the RC-408 runtime check; observed, mechanism not located):**
   - Observed: on an upstream-kind dataset, the same fixture's Thai paragraph keeps 0 of its 17 combining marks
@@ -7065,6 +7084,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Mechanisms not located.
   - Lab: class C. Trigger: the RC-389 re-vendor (re-run this fixture after it), or the mark is observed on a real
     document.
+  - **Re-run after R1 (2026-12-06, which carries RC-389):** persists, in a changed form.
+    - Offline control on the R1 tree: as before (`sunrise .`, `。` missing).
+    - Deployed fork-profile parse (`r1_revendor_20261206/deploy/smoke/parse_chunks.json`): `sunrise .` stays; the `。`
+      is now kept but stands on its own line at the first Han wrap (`空气里\n。\n充满了`), not after `味道`. The
+      deployed path differs from the offline control here (dataset parser config, not traced). Class unchanged; the
+      trigger is spent, so the remaining one is a real document.
 - **RC-420 (fork, pre-existing, severity open, candidate: a Thai text-layer paragraph is lost at `__images__`;
   found 2026-12-04 by the prod session's RC-417 probe, relayed; observed on a patched control path only):**
   - Observed in prod (ragflow_p1 `9a0fb6cc1`, `rc417_prod_probe_20261204.md`): with the sideways decision bypassed,
@@ -7084,6 +7109,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: the same control keeps every Latin word space (`live_nosideways.json`, text layer through RC-128).
   - Production status: open, candidate (patched path).
   - Lab: class C, with RC-420's trigger.
+  - **RC-420 and RC-421, lab re-run after R1 (2026-12-06):** the bypass is no longer needed, because the R1 detector
+    leaves the page upright. Both the offline control and the deployed smoke parse keep the Thai paragraph and every
+    Latin word space (`r1_revendor_20261206/README.md` §5, §6). Lab: no defect observed; the class C holds for the
+    prod side only (prod lacks RC-128). Trigger for the lab: none left but a real document.
 - **RC-422 (fork, pre-existing, severity open, candidate: deleting one chunk deletes the whole vision page point of
   every page that lists it; found 2026-12-04 by the prod session's RC-410 U6 enumeration, relayed; code read in
   prod):**
@@ -8079,6 +8108,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       RC-417's 5%.
     - Trigger: the R1 fixture re-runs (RC-389 T1, RC-408 with RC-417) or a lab parse shows a residual fire, or prod
       designs the text-layer check (re-vendor it).
+    - R1 (deployed 2026-12-06): no residual fire on the RC-417 fixture, upright or turned, at 216 or 648 dpi
+      (`test_rc417_sideways_detector.py`), and the deployed fork-profile parse keeps the page upright
+      (`r1_revendor_20261206/README.md` §6). The RC-389 T1 re-run is still open (handover 06g). Class unchanged.
     - Go twin: none; Go DeepDOC does not run this detector for fork-profile PDFs.
 - **RC-478 (fork + lab vendored, pre-existing, Low, candidate: invariant 208's sideways decision can differ between
   the parse and the vision frame probe, because the parse retries at three times the zoom; found 2026-12-05 by the prod
@@ -8111,6 +8143,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       empty window. That is RC-130. No parse path reaches the 648 dpi decision in the lab or the fork. R1 pins the
       detector's 216/648 agreement on the RC-417 fixture anyway (`test_rc417_sideways_detector.py`; all six cells
       upright). Report this to prod.
+    - R1 deployed 2026-12-06: the pin `test_rc417_sideways_detector.py` runs in the lab sidecar suite (OK).
     - Go twin: none.
 - **RC-479 (lab Go, pre-existing, Low, candidate: vision-collection writers outside the tenant index lock; found
   2026-12-05 by the P-RC267 Go enumeration and its sol r1/r2 reviews, `audits/prc267_go_enum_20261205/ENUMERATION.md`
