@@ -128,9 +128,12 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
   - RC-508 (D for the vendored routes; its Go twin is RC-507): prod's upload and move placement probes overwrite an
     occupied key on a store error.
   - RC-509 (D): prod's post-chunking loaders keep `index_exist`; the lab does not reach them.
-  - RC-510 (C, provisional): Go `documentMetadataExists` reads a lookup error as "absent", which skips the
-    metadata replacement-lease check.
-  - The state tally below is still stale; it does not count these fourteen.
+  - RC-510 (C, settled on 2026-12-06 by the lead's trace; folded into the RC-507 Go unit): Go
+    `documentMetadataExists` reads a lookup error as "absent". That skips the metadata replacement-lease check, so a
+    writer without a lease can clobber a newer record.
+  - RC-511 (C, provisional; found by the RC-507 design review on 2026-12-06): a failed `clearParseResults`
+    loses the document's knowledge-product deletion event on retry.
+  - The state tally below is still stale; it does not count these fifteen.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8804,6 +8807,35 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: **C, provisional.** It is reached on live metadata routes, but it needs a lost replacement lease and a
     metadata-store lookup error together. Whether a lapsed writer can then clobber a newer record (rather than only
     rewrite its own) was not traced, so the class is provisional.
+  - **Settled 2026-12-06 (lead trace, by reading, nothing executed): yes, it can clobber a newer record.** Trace:
+    `audits/rc507_go_fix_20261206/rc510_trace.md` (branch `rc507/go`).
+    - The lock is fail-open, and `SetDocumentMetadata` is a full overwrite (`doc_state.go:89-91`).
+    - So a writer without a lease, whose existence lookup fails, replaces a record that the lease holder wrote after
+      this writer's read.
+    - `replaceDocumentMetadata` deletes that record and re-inserts it.
+    - The loss is metadata only.
+  - Class **C** (no longer provisional). It is **folded into the RC-507 Go unit** (design r2 D5): the same defect
+    class, fixed and pinned together.
+- **RC-511 (lab Go, pre-existing, severity open, confirmed in source by reading, not reproduced: a failed parse
+  cleanup loses the document's knowledge-product deletion event on retry; found by the RC-507 design review, sol r1
+  F1, 2026-12-06):**
+  - Where (lab): `service/document/document_parse.go:459-499` `clearParseResults`, in this order:
+    1. it purges fork output, resets tasks and clears counters;
+    2. it reads the routing `variants` and `taskTypes` from the generated rows (`documentKnowledgeCompileTypes`,
+       `:484`);
+    3. it deletes those rows (`deleteDocumentGeneratedChunks`, `:488`);
+    4. it runs `deleteDocumentChunkImages` (`:491`) and `deleteSourceChunks` (`:494`), then `PublishDeleted`
+       (`:503`).
+  - Any error in step 4 (a `Search` or `Remove` error) returns. A retry finds no generated rows, so `variants` is
+    empty and the function logs "skip document cleanup event" and returns before `PublishDeleted` (`:496-498`).
+  - Effect: the cleanup event for the document's compiled knowledge products (wiki and structure) is never
+    published, so products derived from the old parse can stay. This is INFERRED from the event's purpose; its
+    consumer was not read.
+  - Reach: `StartParseDocuments` (reparse), and the delete-only `Ingest` path (`document_ingest.go:226`).
+  - Production status: none (Go).
+  - Lab: **C, provisional**. It needs a storage or engine error mid-cleanup, and the loss is stale derived products.
+    It stays provisional until the event consumer is read.
+  - Fix direction: not designed. Options are to publish before the deletes, or to carry `variants` across a retry.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
