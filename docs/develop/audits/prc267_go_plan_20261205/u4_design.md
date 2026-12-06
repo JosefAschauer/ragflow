@@ -92,7 +92,7 @@ recorded and not fixed here. Runs of 2026-12-06 (logs in the session scratchpad,
 | `test_canonical_index_vision` | 4 FAIL + 1 ERROR: `task 'task' carries no vision_generation stamp` (`task_vision_generation`) | (a) S-IDX, D-U4-1 |
 | `test_canonical_enrich` | `setUpClass` ×3: `a per-dataset vision collection name needs the dataset's vision generation` | (a) S-ENR, D-U4-1/D-U4-4 |
 | `test_canonical_vg` | `test_a_fork_exception_is_status_error_with_its_text`: `SideEffectDenied` | (a) S-VG, D-U4-3 |
-| `test_canonical_query` | vision cases answer `boundary: side_effect_denied`; vg0-vg2, stage-three, primary-key cells; the swallow-site refusal test (`KeyError: 'refused'`, `test_canonical_query.py:1262,1273`) | (a) S-QRY, D-U4-5 |
+| `test_canonical_query` | vision cases answer `boundary: side_effect_denied`; vg0-vg2, stage-three, primary-key cells; the swallow-site refusal test (`KeyError: 'refused'`, `test_canonical_query.py:1262,1273`) | (a) S-QRY, D-U4-5; except `test_backend_failure_at_a_swallow_site_stays_fork_behaviour`, ruled (b) after U4: RC-464's strict `search` existence check, owned by U0 (`u4_implementation.md` §8) |
 | `test_canonical_probe` | the three vision `test_b_w4_w5` cases and `test_f` (generator) answer `side_effect_denied` | (a) S-PRB, D-U4-5 |
 | `test_retrieval_goldens` | `Vision late-interaction branch failed: KnowledgebaseService.get_vision_generations` | (a) §3 fixture (`gen_retrieval_goldens.py`) |
 | `test_canonical_answer` | `RouteCopyDriftTests`: the copied route functions changed at the pin (`session_completion` vs `_sanitize_json_floats`) | (b) R2 re-pin of the reviewed route copy (U0) |
