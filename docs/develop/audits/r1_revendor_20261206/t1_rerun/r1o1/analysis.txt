@@ -1,6 +1,0 @@
-Traceback (most recent call last):
-  File "/tmp/claude-1000/s/857855589244/scratchpad/analyze.py", line 15, in <module>
-    ch = chunks(side); res[side] = ch
-  File "/tmp/claude-1000/s/857855589244/scratchpad/analyze.py", line 6, in chunks
-    d = json.load(open(f"{N}/{L}-{side}/export/text_points.json"))
-FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-1000/s/857855589244/scratchpad/r1o1-lab/export/text_points.json'

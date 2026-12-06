@@ -6503,8 +6503,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     holds and the lab equals the fork oracle on O1-O3.**
     - The beta figure's `position_int` is now `[[2, 104, 520, 181, 420]]`. Pre-R1 it was
       `[[1, 104, 522, 1768, 2004], [2, …]]`.
-    - Each figure's prompt carries only its own page's section, and the beta chunk holds the beta description.
-    - The beta request sends the 5-bar beta chart. Pre-R1 it sent the alpha chart a second time.
+    - In O1/O2, each figure's prompt carries only its own page's section, and the beta chunk holds the beta
+      description.
+    - The beta request sends the 5-bar beta chart. Pre-R1 it sent a near-black crop with only the beta caption.
     - O4 fails without a hang. The bite checks bite.
     - The stub keys moved to the section phrases: after the fix, the 32-token window cuts the leading `BETAMARK.`.
 - **RC-393 (fork + lab vendored, pre-existing, Medium, candidate: `VisionFigureParser` figure contexts go out of
@@ -8120,17 +8121,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       (`r1_revendor_20261206/README.md` §6). Class unchanged.
     - RC-389 T1 re-run 2026-12-06 (`r1_revendor_20261206/t1_rerun/README.md` C7): no residual fire on the T1
       fixture. Both upright pages give `sideways=False` on the parser's 216 dpi raster, and the positive control
-      fires on the same pages turned 90°. No rotate line appears in the oracle logs. Lab and oracle text and
-      positions are equal. The last R1 fixture trigger is spent; the class is unchanged and the open trigger is the
-      text-layer check.
+      fires on the same pages turned 90°. No rotate line appears in the oracle logs. The lab child discards its logs,
+      so the lab side is inferred from lab and oracle text and positions being equal. The last R1 fixture trigger is
+      spent; the class is unchanged, and the open triggers are in the trigger list.
     - Go twin: none; Go DeepDOC does not run this detector for fork-profile PDFs.
 - **RC-478 (fork + lab vendored, pre-existing, Low, candidate: invariant 208's sideways decision can differ between
   the parse and the vision frame probe, because the parse retries at three times the zoom; found 2026-12-05 by the prod
   session during RC-417, relayed; read in lab source, not observed):**
   - Where (lab vendored lines; prod `pdf_parser.py:1852`):
-    - `deepdoc/parser/pdf_parser.py:2015-2016`: when the first pass finds no boxes and `zoomin < 9`, `__images__`
+    - `deepdoc/parser/pdf_parser.py:2028-2029` (lines corrected 2026-12-06): when the first pass finds no boxes and
+      `zoomin < 9`, `__images__`
       re-renders at `zoomin * 3` (648 dpi from the default 3).
-    - `:1881-1882`: `upright_sideways_raster` decides on that raster.
+    - `:1894-1895`: `upright_sideways_raster` decides on that raster.
     - The frame probe decides at `DEEPDOC_RASTER_DPI` = 216 (`rag/utils/vision_frame.py:27`,
       `pdf_render_isolated.py:107`).
   - Effect, if the two decisions differ: a page turned in the parse but framed unturned, or the reverse. That is
