@@ -509,7 +509,7 @@ func (p *ProcessSidecar) newGateway(attempt IndexAttempt, canceled func() bool) 
 	if err != nil {
 		return nil, err
 	}
-	gatewayAttempt := forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
+	gatewayAttempt := forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
 		TaskID: attempt.TaskID, DocEnabled: attempt.DocEnabled, Chunks: chunks, Objects: attempt.Objects}
 	vision := attempt.Vision
 	if vision != nil {

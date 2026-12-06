@@ -11,14 +11,17 @@ func VisionCollectionNames(tenantID, datasetID string) (perDataset, legacy strin
 	if !collectionName.MatchString(tenantID) || !collectionName.MatchString(datasetID) {
 		return "", "", ErrScope
 	}
-	return "ragflow_" + tenantID + "_" + datasetID + "_vision", "ragflow_" + tenantID + "_vision", nil
+	if perDataset, err = VisionName(tenantID, datasetID, 0); err != nil {
+		return "", "", err
+	}
+	return perDataset, LegacyVisionName(tenantID), nil
 }
 
 func legacyCollectionName(tenantID string) (string, error) {
 	if !collectionName.MatchString(tenantID) {
 		return "", ErrScope
 	}
-	return "ragflow_" + tenantID + "_vision", nil
+	return LegacyVisionName(tenantID), nil
 }
 
 func matchKey(key, value string) map[string]any {

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 
 	"gorm.io/gorm"
@@ -240,11 +241,15 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 		if !d.Vision {
 			continue
 		}
-		if err := add("ragflow_"+tenant+"_vision", visionCollection); err != nil {
+		if err := add(qdrant.LegacyVisionName(tenant), visionCollection); err != nil {
 			return nil, err
 		}
 		for _, ds := range d.Datasets {
-			if err := add("ragflow_"+tenant+"_"+ds.ID+"_vision", visionCollection); err != nil {
+			name, err := qdrant.VisionName(tenant, ds.ID, 0)
+			if err != nil {
+				return nil, err
+			}
+			if err := add(name, visionCollection); err != nil {
 				return nil, err
 			}
 		}

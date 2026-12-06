@@ -24,16 +24,16 @@ const AbstainBudget = 3*time.Hour + time.Minute
 // tenant's text collection, the dataset, the document and its parse
 // generation. TaskID is the request id; it names no ingestion task.
 type AbstainExportAttempt struct {
-	Collection, KBID, DocID, TaskID, Generation string
+	TenantID, Collection, KBID, DocID, TaskID, Generation string
 }
 
 // AbstainABAttempt scopes one A/B call: the tenant's text collection, the
 // dataset, the request id and the store's object reads. The admitted crop
 // keys are the request's ObjectKeys, one slice for the sidecar and the gateway.
 type AbstainABAttempt struct {
-	Collection, KBID, TaskID string
-	GetObject                func(ctx context.Context, bucket, key string) ([]byte, error)
-	ObjectExists             func(ctx context.Context, bucket, key string) (bool, error)
+	TenantID, Collection, KBID, TaskID string
+	GetObject                          func(ctx context.Context, bucket, key string) ([]byte, error)
+	ObjectExists                       func(ctx context.Context, bucket, key string) (bool, error)
 }
 
 // AbstainCall is one abstain call's outcome: the validated result or the
@@ -52,7 +52,7 @@ type AbstainCall struct {
 // fork's script reads without locks and the attempt admits reads only.
 func (p *ProcessSidecar) AbstainExport(ctx context.Context, request visioncanonical.AbstainExportRequest, attempt AbstainExportAttempt) (*AbstainCall, error) {
 	enrichment := forkindex.EnrichmentAttempt{Generation: attempt.Generation, DryRun: true}
-	gateway, err := forkindex.New(forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
+	gateway, err := forkindex.New(forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
 		TaskID: attempt.TaskID, DocEnabled: true, Enrichment: &enrichment}, p.QdrantURL, p.HTTPClient, p.State,
 		enrichmentCheckpoint{}, p.RemoveObj, nil)
 	if err != nil {
@@ -68,7 +68,7 @@ func (p *ProcessSidecar) AbstainAB(ctx context.Context, request visioncanonical.
 	if request.Scope.KBID != attempt.KBID {
 		return nil, errors.New("abstain: the request and the attempt name different datasets")
 	}
-	gateway, err := forkindex.New(forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, TaskID: attempt.TaskID,
+	gateway, err := forkindex.New(forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, TaskID: attempt.TaskID,
 		ObjectKeys: request.ObjectKeys, Abstain: true}, p.QdrantURL, p.HTTPClient, p.State, enrichmentCheckpoint{},
 		p.RemoveObj, nil)
 	if err != nil {

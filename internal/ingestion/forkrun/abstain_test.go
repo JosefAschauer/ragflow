@@ -115,7 +115,7 @@ func TestAbstainExportReadsWithoutTheLock(t *testing.T) {
 		TenantID: "t1", KBID: "kb1", DocID: "doc1"}, ParserConfig: json.RawMessage(`{}`), KBParserConfig: json.RawMessage(`{}`),
 		Name: "x.pdf", ParseGeneration: "log-1"}
 	call, err := abstainProcess(t, "export", q).AbstainExport(context.Background(), request, AbstainExportAttempt{
-		Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: request.RequestID, Generation: "log-1"})
+		TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: request.RequestID, Generation: "log-1"})
 	if err != nil || call.Err != nil || call.Result == nil || len(call.Result.Records) != 0 {
 		t.Fatalf("call %+v, %v", call, err)
 	}
@@ -140,7 +140,7 @@ func abRequest() visioncanonical.AbstainABRequest {
 }
 
 func abAttempt() AbstainABAttempt {
-	return AbstainABAttempt{Collection: "ragflow_t1", KBID: "kb1", TaskID: "abstain-ab-kb1-1",
+	return AbstainABAttempt{TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", TaskID: "abstain-ab-kb1-1",
 		GetObject:    func(context.Context, string, string) ([]byte, error) { return []byte("png"), nil },
 		ObjectExists: func(context.Context, string, string) (bool, error) { return true, nil }}
 }

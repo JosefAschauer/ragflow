@@ -282,7 +282,7 @@ func (c *Commands) exportDocument(ctx context.Context, kb *entity.Knowledgebase,
 	request := visioncanonical.AbstainExportRequest{RequestID: requestID,
 		Scope:    visioncanonical.AbstainExportScope{TenantID: kb.TenantID, KBID: kb.ID, DocID: docID},
 		Settings: c.Settings, ParserConfig: parserJSON, KBParserConfig: kbParserJSON, Name: name, ParseGeneration: *logID}
-	call, err := c.Sidecar.AbstainExport(ctx, request, forkrun.AbstainExportAttempt{Collection: forkrun.TenantCollection(kb.TenantID),
+	call, err := c.Sidecar.AbstainExport(ctx, request, forkrun.AbstainExportAttempt{TenantID: kb.TenantID, Collection: forkrun.TenantCollection(kb.TenantID),
 		KBID: kb.ID, DocID: docID, TaskID: requestID, Generation: *logID})
 	if f := callFailure(docID, call, err); f != nil {
 		return nil, false, f
@@ -358,7 +358,7 @@ func (c *Commands) ab(ctx context.Context, dataset, model, language string) *fai
 	request := visioncanonical.AbstainABRequest{RequestID: requestID,
 		Scope: visioncanonical.AbstainABScope{TenantID: kb.TenantID, KBID: kb.ID}, ModelID: model, Language: language,
 		VLMModelConfig: slot, VLMUnresolvable: unresolvable, ObjectKeys: keys, Records: labelled}
-	call, err := c.Sidecar.AbstainAB(ctx, request, forkrun.AbstainABAttempt{Collection: forkrun.TenantCollection(kb.TenantID),
+	call, err := c.Sidecar.AbstainAB(ctx, request, forkrun.AbstainABAttempt{TenantID: kb.TenantID, Collection: forkrun.TenantCollection(kb.TenantID),
 		KBID: kb.ID, TaskID: requestID, GetObject: c.GetObject, ObjectExists: c.ObjectExists})
 	if f := callFailure(dataset, call, err); f != nil {
 		return f

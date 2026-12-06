@@ -94,7 +94,7 @@ var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkin
 // enrichmentRulesVersion. A change of those files fails
 // TestEnrichmentRulesDigest until the version is raised (if the change can
 // change a Go code's outcome) and the digest re-recorded.
-const enrichmentRulesDigest = "82d852115b029282990f44ca1d61fade0cdbcc4483ab300efc58c7f3cc1b5f10"
+const enrichmentRulesDigest = "9342dfe979634594c281ea96bb796f02465c7ebaaade3824dc42b9890e1c7b54"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {

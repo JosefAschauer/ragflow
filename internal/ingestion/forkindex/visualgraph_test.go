@@ -211,7 +211,7 @@ func newVGHarness(t *testing.T, edit func(v *VisualGraphAttempt)) *vgHarness {
 	if edit != nil {
 		edit(v)
 	}
-	g, err := New(Attempt{Collection: vgText, KBID: vgKB, TaskID: "build1", VisualGraph: v},
+	g, err := New(Attempt{TenantID: testTenant, Collection: vgText, KBID: vgKB, TaskID: "build1", VisualGraph: v},
 		upstream.URL, upstream.Client(), h.state, &memTasks{ids: map[string]*string{}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -799,7 +799,7 @@ func TestVisualGraphFence(t *testing.T) {
 		h.server.Close()
 		dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 		dead.Close()
-		g, err := New(Attempt{Collection: vgText, KBID: vgKB, TaskID: "build1", VisualGraph: &VisualGraphAttempt{KB: vgKB,
+		g, err := New(Attempt{TenantID: testTenant, Collection: vgText, KBID: vgKB, TaskID: "build1", VisualGraph: &VisualGraphAttempt{KB: vgKB,
 			Token: "t", Documents: []string{"doc1"}, Fence: h.fence.hook}}, dead.URL, http.DefaultClient, h.state, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -936,7 +936,7 @@ func TestVisualGraphLeaseRoutes(t *testing.T) {
 func TestNewValidatesTheVisualGraphAttempt(t *testing.T) {
 	fence := func(context.Context, func(context.Context) error) error { return nil }
 	valid := func() Attempt {
-		return Attempt{Collection: vgText, KBID: vgKB, TaskID: "build1",
+		return Attempt{TenantID: testTenant, Collection: vgText, KBID: vgKB, TaskID: "build1",
 			VisualGraph: &VisualGraphAttempt{KB: vgKB, Token: "t", Documents: []string{"doc1"}, Fence: fence}}
 	}
 	if _, err := New(valid(), "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err != nil {
@@ -969,7 +969,7 @@ func TestNewValidatesTheVisualGraphAttempt(t *testing.T) {
 		}
 	}
 	// An index attempt still needs its document.
-	if _, err := New(Attempt{Collection: vgText, KBID: vgKB, TaskID: "t"}, "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err == nil {
+	if _, err := New(Attempt{TenantID: testTenant, Collection: vgText, KBID: vgKB, TaskID: "t"}, "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err == nil {
 		t.Fatal("index attempt without a document admitted")
 	}
 }

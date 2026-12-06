@@ -132,7 +132,7 @@ const (
 )
 
 func tocAttempt() Attempt {
-	return Attempt{Collection: testCollection, KBID: "kb1", DocID: tocDoc, TaskID: "task1", DocEnabled: true,
+	return Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: tocDoc, TaskID: "task1", DocEnabled: true,
 		Chunks: []Chunk{tocRow("c1"), tocRow(tocSource), tocRow("c3")},
 		Chat:   &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}}
 }
@@ -687,7 +687,7 @@ func forkAttempt(t *testing.T) Attempt {
 		}
 		chunks = append(chunks, chunk)
 	}
-	return Attempt{Collection: "ragflow_" + request.Scope.TenantID, KBID: request.Scope.KBID, DocID: request.Scope.DocID, TaskID: "task1",
+	return Attempt{TenantID: request.Scope.TenantID, Collection: "ragflow_" + request.Scope.TenantID, KBID: request.Scope.KBID, DocID: request.Scope.DocID, TaskID: "task1",
 		DocEnabled: true, Chunks: chunks, Chat: &ChatModel{Name: "chat-model", Mode: "stub", InputLimit: 1 << 20}}
 }
 

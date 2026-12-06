@@ -93,14 +93,17 @@ type harness struct {
 	canceled bool
 }
 
-const testCollection = "ragflow_tenant1"
+const (
+	testTenant     = "tenant1"
+	testCollection = "ragflow_" + testTenant
+)
 
 func newHarness(t *testing.T, enabled bool) *harness {
 	t.Helper()
 	h := &harness{qdrant: &fakeQdrant{}, state: &memState{rows: map[string]StateRow{}}, tasks: &memTasks{ids: map[string]*string{}}}
 	upstream := httptest.NewServer(h.qdrant)
 	t.Cleanup(upstream.Close)
-	g, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: enabled,
+	g, err := New(Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: enabled,
 		Chunks:  []Chunk{{ID: "89ec5e71634ee480"}, {ID: "aa"}, {ID: "hidden", AvailableInt: "0"}, {ID: "compiled", Compiled: true}},
 		Objects: [][2]string{{"kb1", "89ec.jpg"}}},
 		upstream.URL, upstream.Client(), h.state, h.tasks,

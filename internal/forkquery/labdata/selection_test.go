@@ -38,7 +38,7 @@ func TestSelectionStoresCopyTheVisualGraphOnlyWhereEnabled(t *testing.T) {
 		{ID: "mus", Name: "music", DocIDs: []string{"m1"}},
 	}}
 	var names []string
-	for _, s := range sel.Stores() {
+	for _, s := range mustStores(t, sel) {
 		names = append(names, s.Name+"/"+s.DatasetID+"@"+s.Collection)
 	}
 	want := strings.Join([]string{
@@ -49,7 +49,7 @@ func TestSelectionStoresCopyTheVisualGraphOnlyWhereEnabled(t *testing.T) {
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("stores\n got %s\nwant %s", got, want)
 	}
-	for _, s := range sel.Stores() {
+	for _, s := range mustStores(t, sel) {
 		if s.Name == "vision" && s.PageSize != 64 || s.Name != "vision" && s.PageSize != 256 {
 			t.Errorf("%s page size %d", s.Name, s.PageSize)
 		}
@@ -108,5 +108,35 @@ func TestPhysicalObjectMapping(t *testing.T) {
 	}
 	if b, k := physicalObject("", "", "kb1", "img"); b != "kb1" || k != "img" {
 		t.Errorf("per-dataset buckets: %s %s", b, k)
+	}
+}
+
+// mustStores is sel.Stores for a selection whose datasets have ids.
+func mustStores(t testing.TB, sel Selection) []Store {
+	t.Helper()
+	stores, err := sel.Stores()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stores
+}
+
+// mustVisionCollection is visionCollection for a dataset with an id.
+func mustVisionCollection(t testing.TB, tenantID, kbID string) string {
+	t.Helper()
+	name, err := visionCollection(tenantID, kbID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// TestSelectionStoresRefuseADatasetWithoutAnID pins the codec's refusal of an
+// empty dataset id: Stores returns the error, never a vision store whose
+// collection is not the dataset's.
+func TestSelectionStoresRefuseADatasetWithoutAnID(t *testing.T) {
+	sel := Selection{TenantID: "t", Datasets: []Dataset{{ID: "psy", Name: "Psychology"}, {ID: "", Name: "Nameless"}}}
+	if stores, err := sel.Stores(); err == nil || stores != nil || !strings.Contains(err.Error(), `"Nameless"`) {
+		t.Fatalf("stores %v, err %v; want the dataset's codec error", stores, err)
 	}
 }

@@ -427,7 +427,11 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 	if err := e.snapshotTasks(ctx, s, kbs, recent); err != nil {
 		return nil, err
 	}
-	for _, store := range sel.Stores() {
+	stores, err := sel.Stores()
+	if err != nil {
+		return nil, err
+	}
+	for _, store := range stores {
 		count, err := e.qdrant.Count(ctx, store.Collection, store.Filter)
 		if err != nil {
 			return nil, fmt.Errorf("count %s/%s: %w", store.Name, store.DatasetID, err)
@@ -852,7 +856,11 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 func (e *Exporter) exportStores(ctx context.Context) error {
 	sel := e.manifest.Selection
 	infos := map[string]map[string]any{}
-	for _, store := range sel.Stores() {
+	stores, err := sel.Stores()
+	if err != nil {
+		return err
+	}
+	for _, store := range stores {
 		if _, done := infos[store.Collection]; done {
 			continue
 		}
@@ -875,13 +883,17 @@ func (e *Exporter) exportStores(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		settings, err := visionSettingsFor(flat, infos[visionCollection(sel.TenantID, d.ID)])
+		vision, err := visionCollection(sel.TenantID, d.ID)
+		if err != nil {
+			return err
+		}
+		settings, err := visionSettingsFor(flat, infos[vision])
 		if err != nil {
 			return fmt.Errorf("export: dataset %s vision settings: %w", d.Name, err)
 		}
 		e.manifest.VisionSettings[d.ID] = settings
 	}
-	for _, store := range sel.Stores() {
+	for _, store := range stores {
 		result, err := e.exportStore(ctx, store)
 		if err != nil {
 			return err

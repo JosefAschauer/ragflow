@@ -99,7 +99,7 @@ func plainIndexInputs() (visioncanonical.IndexRequest, IndexAttempt) {
 	scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
 	return visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1", Scope: scope, Profile: "p",
 			Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1"},
-		IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1",
+		IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1",
 			DocEnabled: true, Chunks: []json.RawMessage{row}}
 }
 

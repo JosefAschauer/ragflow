@@ -396,7 +396,7 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 		m.Collections[collection] = file
 	}
 	copyInfo(textCollection(fixtureTenant), textInfo)
-	copyInfo(visionCollection(fixtureTenant, fixtureKB), visionInfo)
+	copyInfo(mustVisionCollection(t, fixtureTenant, fixtureKB), visionInfo)
 	metaFile := filepath.Join("qdrant", docMetaCollection(fixtureTenant)+".info.json")
 	if err := writeJSON(filepath.Join(dir, metaFile), docMetaInfo); err != nil {
 		t.Fatal(err)
@@ -405,7 +405,7 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 
 	points := fixtureStorePoints(t)
 	digests := map[string]*Digester{}
-	for _, store := range sel.Stores() {
+	for _, store := range mustStores(t, sel) {
 		stored := points[store.Name]
 		file := filepath.Join("qdrant", store.Name+"-"+store.DatasetID, "batch-00001.bin")
 		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(file)), 0o755); err != nil {

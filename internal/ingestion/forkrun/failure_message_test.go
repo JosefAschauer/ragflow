@@ -178,7 +178,7 @@ func TestIndexCompensatesAMessageBearingFailure(t *testing.T) {
 			scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
 			_, err = sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
 				Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1"},
-				IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+				IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 					Chunks: []json.RawMessage{bytes.Clone(row)}})
 			if visioncanonical.FailureCode(err) != "parser_failure" || visioncanonical.FailureMessage(err) != message {
 				t.Fatalf("Index error = %v; want the code and the fork's message", err)

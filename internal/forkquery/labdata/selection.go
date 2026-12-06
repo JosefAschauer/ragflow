@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"ragflow/internal/engine/qdrant"
 )
 
 // Dataset is one selected production dataset: its row id, name, the parsed
@@ -23,8 +25,8 @@ type Selection struct {
 
 // Collection names the fork uses (rag/utils/qdrant_conn.py).
 func textCollection(tenantID string) string { return "ragflow_" + tenantID }
-func visionCollection(tenantID, kbID string) string {
-	return "ragflow_" + tenantID + "_" + kbID + "_vision"
+func visionCollection(tenantID, kbID string) (string, error) {
+	return qdrant.VisionName(tenantID, kbID, 0)
 }
 func docMetaCollection(tenantID string) string { return "ragflow_doc_meta_" + tenantID }
 
@@ -76,18 +78,23 @@ type Store struct {
 	PageSize   int            `json:"page_size"`
 }
 
-// Stores lists every selected store of the selection in export order.
-func (s Selection) Stores() []Store {
+// Stores lists every selected store of the selection in export order. A
+// dataset whose vision collection has no name (an empty id) is an error.
+func (s Selection) Stores() ([]Store, error) {
 	var out []Store
 	for _, d := range s.Datasets {
+		vision, err := visionCollection(s.TenantID, d.ID)
+		if err != nil {
+			return nil, fmt.Errorf("dataset %q: %w", d.Name, err)
+		}
 		out = append(out, Store{Name: "text", Collection: textCollection(s.TenantID), DatasetID: d.ID, Filter: TextFilter(d.ID, d.DocIDs), PageSize: 256})
 		if d.VisualGraph {
 			out = append(out, Store{Name: "visual_graph", Collection: textCollection(s.TenantID), DatasetID: d.ID, Filter: VisualGraphFilter(d.ID, d.DocIDs), PageSize: 256})
 		}
-		out = append(out, Store{Name: "vision", Collection: visionCollection(s.TenantID, d.ID), DatasetID: d.ID, Filter: VisionFilter(d.DocIDs), PageSize: 64})
+		out = append(out, Store{Name: "vision", Collection: vision, DatasetID: d.ID, Filter: VisionFilter(d.DocIDs), PageSize: 64})
 		out = append(out, Store{Name: "doc_meta", Collection: docMetaCollection(s.TenantID), DatasetID: d.ID, Filter: DocMetaFilter(d.ID, d.DocIDs), PageSize: 256})
 	}
-	return out
+	return out, nil
 }
 
 // AllDocIDs lists every selected document id.

@@ -71,7 +71,7 @@ type cacheHarness struct {
 func newCacheHarness(t *testing.T, chat *ChatModel) *cacheHarness {
 	t.Helper()
 	h := &cacheHarness{cache: newMemCache()}
-	g, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+	g, err := New(Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []Chunk{{ID: "89ec5e71634ee480"}}, Chat: chat},
 		"http://qdrant.invalid", http.DefaultClient, &memState{rows: map[string]StateRow{}}, &memTasks{ids: map[string]*string{}},
 		nil, func() bool { return h.cancel })
@@ -447,7 +447,7 @@ func TestNewRefusesAnInvalidChatModel(t *testing.T) {
 		"no input limit": {Name: "m", Mode: ChatModeStub},
 		"negative":       {Name: "m", InputLimit: -1, Mode: ChatModeStub},
 	} {
-		_, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", Chat: chat},
+		_, err := New(Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", Chat: chat},
 			"http://qdrant.invalid", http.DefaultClient, nil, nil, nil, nil)
 		if err == nil {
 			t.Errorf("%s: admitted", name)

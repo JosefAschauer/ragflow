@@ -98,6 +98,9 @@ type Chunk struct {
 
 // Attempt is the trusted scope of one index attempt, built by the coordinator.
 type Attempt struct {
+	// TenantID is the tenant Go derived Collection from; the vision
+	// collection names come from it (qdrant.VisionName).
+	TenantID   string `json:"tenant_id"`
 	Collection string `json:"collection"` // ragflow_<tenant>, derived by Go
 	KBID       string `json:"kb_id"`
 	DocID      string `json:"doc_id"`
@@ -283,7 +286,8 @@ func New(attempt Attempt, qdrantURL string, client *http.Client, state StateStor
 		return nil, errors.New("forkindex: invalid Qdrant URL")
 	}
 	// A visual-graph or abstain attempt is scoped to a dataset, never to a document.
-	if !ordinaryCollection(attempt.Collection) || attempt.KBID == "" || attempt.TaskID == "" ||
+	if !ordinaryCollection(attempt.Collection) || attempt.TenantID == "" || attempt.Collection != "ragflow_"+attempt.TenantID ||
+		attempt.KBID == "" || attempt.TaskID == "" ||
 		(attempt.DocID == "") != (attempt.VisualGraph != nil || attempt.Abstain) {
 		return nil, errors.New("forkindex: invalid attempt scope")
 	}

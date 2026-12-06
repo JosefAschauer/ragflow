@@ -370,12 +370,12 @@ func TestExportRunOnFakes(t *testing.T) {
 	q, server := newFakeQdrant(t)
 	points := fixtureStorePoints(t)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}, VisualGraph: true}}}
-	for _, store := range sel.Stores() {
+	for _, store := range mustStores(t, sel) {
 		q.addPoints(t, store.Collection, points[store.Name]...)
 	}
 	for collection, src := range map[string]string{
-		visionCollection(fixtureTenant, fixtureKB): "../testdata/vision_collection_info.json",
-		textCollection(fixtureTenant):              "../testdata/text_collection_info.json",
+		mustVisionCollection(t, fixtureTenant, fixtureKB): "../testdata/vision_collection_info.json",
+		textCollection(fixtureTenant):                     "../testdata/text_collection_info.json",
 	} {
 		var info map[string]any
 		if err := readJSON(src, &info); err != nil {

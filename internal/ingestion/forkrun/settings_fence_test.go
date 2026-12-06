@@ -45,7 +45,7 @@ func TestIndexFencesASettingsChange(t *testing.T) {
 			sidecar := earlyCheckSidecar(t, "http://127.0.0.1:1", reg)
 			sidecar.HTTPClient = http.DefaultClient
 			heldAtRead := false
-			attempt := IndexAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", SettingsGeneration: 3}
+			attempt := IndexAttempt{TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", SettingsGeneration: 3}
 			if !c.nilRead {
 				attempt.CurrentGeneration = func(context.Context) (int64, error) {
 					reg.mu.Lock()
@@ -105,7 +105,7 @@ func TestIndexFencesAStaleVisionRange(t *testing.T) {
 	reg := newMemLocks()
 	sidecar := earlyCheckSidecar(t, server.URL, reg)
 	_, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}},
-		IndexAttempt{Collection: "ragflow_t1", Vision: vision, SettingsGeneration: 1,
+		IndexAttempt{TenantID: "t1", Collection: "ragflow_t1", Vision: vision, SettingsGeneration: 1,
 			CurrentGeneration: func(context.Context) (int64, error) { return 2, nil }})
 	if !errors.Is(err, ErrSettingsChanged) {
 		t.Fatalf("Index error = %v; want ErrSettingsChanged", err)
@@ -131,7 +131,7 @@ func TestIndexReportsAMismatchAfterAGenerationChangeAsSuch(t *testing.T) {
 			reads := 0
 			sidecar := earlyCheckSidecar(t, server.URL, newMemLocks())
 			_, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}},
-				IndexAttempt{Collection: "ragflow_t1", Vision: vision, SettingsGeneration: 1,
+				IndexAttempt{TenantID: "t1", Collection: "ragflow_t1", Vision: vision, SettingsGeneration: 1,
 					CurrentGeneration: func(context.Context) (int64, error) {
 						reads++
 						if reads == 1 {

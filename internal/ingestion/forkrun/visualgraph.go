@@ -192,7 +192,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	}}
 	defer lease.releaseHold()
 	fence := &vgFence{db: in.DB, kb: in.KBID, token: in.Token, owner: "vg-" + in.BuildID, alive: lease.alive}
-	attempt := forkindex.Attempt{Collection: collection, KBID: in.KBID, TaskID: in.BuildID,
+	attempt := forkindex.Attempt{TenantID: in.TenantID, Collection: collection, KBID: in.KBID, TaskID: in.BuildID,
 		VisualGraph: &forkindex.VisualGraphAttempt{KB: in.KBID, Token: in.Token, Documents: in.Documents,
 			Fence: fence.run, Acquire: lease.acquire,
 			Extend:  func(context.Context) bool { return lease.alive() },

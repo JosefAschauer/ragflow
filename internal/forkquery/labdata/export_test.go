@@ -233,7 +233,7 @@ func TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments(t *testing.T) {
 	q, server := newFakeQdrant(t)
 	points := fixtureStorePoints(t)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}}}}
-	for _, store := range sel.Stores() {
+	for _, store := range mustStores(t, sel) {
 		q.addPoints(t, store.Collection, points[store.Name]...)
 	}
 	qledger, err := OpenLedger(filepath.Join(fastTempDir(t), "qdrant.jsonl"))
@@ -309,7 +309,7 @@ func TestExportStoreReadsThroughTheGuard(t *testing.T) {
 	e := newExporter(ExportConfig{Dir: dir})
 	e.qdrant = NewProdQdrant(server.URL, ledger)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}, VisualGraph: true}}}
-	stores := sel.Stores()
+	stores := mustStores(t, sel)
 	textStore, graphStore := stores[0], stores[1]
 	textStore.PageSize = 1
 	result, err := e.exportStore(t.Context(), textStore)

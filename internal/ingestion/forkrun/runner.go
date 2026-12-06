@@ -24,6 +24,7 @@ import (
 	"go.uber.org/zap"
 
 	"ragflow/internal/common"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/ingestion/forkindex"
@@ -54,6 +55,8 @@ type Sidecar interface {
 // IndexAttempt is what the index stage may write for one range; the Indexer
 // serves it through a forkindex gateway and fills GatewayURL.
 type IndexAttempt struct {
+	// TenantID is the tenant Collection is derived from (TenantCollection).
+	TenantID                        string
 	Collection, KBID, DocID, TaskID string
 	DocEnabled                      bool
 	// Status reads the document's status live when the fork's insert asks.
@@ -980,7 +983,7 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		Profile: visioncanonical.Profile, Task: taskJSON, Chunks: canonical.Chunks, Collection: collection,
 		ModelConfig: modelConfig, EmbeddingBatchSize: r.EmbeddingBatchSize, DocBulkSize: r.DocBulkSize,
 		Settings: worker.Settings{Qdrant: r.QdrantTextSparse}}
-	attempt := IndexAttempt{Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
+	attempt := IndexAttempt{TenantID: scope.TenantID, Collection: collection, KBID: scope.KBID, DocID: scope.DocID,
 		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects,
 		SettingsGeneration: generation, CurrentGeneration: func(ctx context.Context) (int64, error) {
 			return r.Store.SettingsGeneration(ctx, scope.KBID)
@@ -991,7 +994,9 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		model := vision.model
 		source := src
 		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
-		attempt.Vision = r.visionAttempt(scope, taskID, in.Doc.Type, rng, collection, vision)
+		if attempt.Vision, err = r.visionAttempt(scope, taskID, in.Doc.Type, rng, vision); err != nil {
+			return nil, err
+		}
 	}
 	if chat != nil {
 		// Every range of a document with TOC builds one TOC chunk with the tenant's
@@ -1012,9 +1017,13 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 // inventories each object before it is stored (idempotent per key), so the
 // purge finds it after any failure; Get serves the canonical objects this run
 // stored.
-func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, collection string, vision *visionRun) *VisionAttempt {
+func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, vision *visionRun) (*VisionAttempt, error) {
+	collection, err := qdrant.VisionName(scope.TenantID, scope.KBID, 0)
+	if err != nil {
+		return nil, err
+	}
 	return &VisionAttempt{
-		Collection: collection + "_" + scope.KBID + "_vision",
+		Collection: collection,
 		FromPage:   int(rng.FromPage), ToPage: int(rng.ToPage),
 		PageUnits: pageUnits(docType),
 		Settings:  vision.settings,
@@ -1031,7 +1040,7 @@ func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType stri
 		Record: func(ctx context.Context, snapshot map[string]string) error {
 			return r.Store.RecordVisionSettings(ctx, scope.KBID, snapshot)
 		},
-	}
+	}, nil
 }
 
 // pageUnits is whether the fork's vision step renders page units for a

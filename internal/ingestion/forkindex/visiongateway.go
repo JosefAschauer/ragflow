@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"ragflow/internal/engine/qdrant"
 )
 
 // MaxObjectBytes is the per-object cap of the canonical objects (forkrun's
@@ -54,8 +56,12 @@ var jpegMagic = []byte{0xff, 0xd8, 0xff}
 // ids Go admits for the range.
 func (g *Gateway) initVision() error {
 	a := g.attempt
-	if a.VisionCollection != a.Collection+"_"+a.KBID+"_vision" || strings.Contains(a.VisionCollection, "/") {
-		return errors.New("forkindex: vision collection is not ragflow_<tenant>_<kb>_vision of this attempt")
+	expected, err := qdrant.VisionName(a.TenantID, a.KBID, 0)
+	if err != nil {
+		return fmt.Errorf("forkindex: vision collection of this attempt: %w", err)
+	}
+	if a.VisionCollection != expected || strings.Contains(a.VisionCollection, "/") {
+		return errors.New("forkindex: vision collection is not the dataset's vision collection of this attempt")
 	}
 	// An enrichment attempt has no range: it writes group points, never units.
 	if a.Enrichment == nil && (a.FromPage < 0 || a.ToPage <= a.FromPage || (a.PageUnits && a.ToPage-a.FromPage > maxVisionRangePages)) {

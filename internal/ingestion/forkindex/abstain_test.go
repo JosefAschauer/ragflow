@@ -52,7 +52,7 @@ func newAbstainHarness(t *testing.T, attempt Attempt, objects map[string][]byte,
 }
 
 func abstainAttempt() Attempt {
-	return Attempt{Collection: testCollection, KBID: "kb1", TaskID: "abstain-ab-kb1-1", Abstain: true,
+	return Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", TaskID: "abstain-ab-kb1-1", Abstain: true,
 		ObjectKeys: [][2]string{{"kb1", "crop-1"}, {"kb1", "crop-2"}}}
 }
 
@@ -155,7 +155,7 @@ func TestNewValidatesTheAbstainAttempt(t *testing.T) {
 	if _, err := New(abstainAttempt(), "http://qdrant:6333", http.DefaultClient, nil, nil, nil, nil); err != nil {
 		t.Fatalf("abstain attempt: %v", err)
 	}
-	export := Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "abstain-export-kb1-doc1-1",
+	export := Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "abstain-export-kb1-doc1-1",
 		DocEnabled: true, Enrichment: &EnrichmentAttempt{Generation: "log-1", DryRun: true}}
 	h := newAbstainHarness(t, export, nil, false)
 	if got := h.do(t, http.MethodPut, "/task/chunk_ids", `{"task_id":"abstain-export-kb1-doc1-1","chunk_ids":"[]"}`); got != http.StatusForbidden {
@@ -172,7 +172,7 @@ func TestNewValidatesTheAbstainAttempt(t *testing.T) {
 // Design §8: the export's dry-run attempt with no text id set forwards the
 // loader's reads (exists, scroll) to Qdrant: the id sets gate writes only.
 func TestAbstainExportAttemptForwardsTheLoadersReads(t *testing.T) {
-	export := Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "abstain-export-kb1-doc1-1",
+	export := Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "abstain-export-kb1-doc1-1",
 		DocEnabled: true, Enrichment: &EnrichmentAttempt{Generation: "log-1", DryRun: true}}
 	h := newAbstainHarness(t, export, nil, false)
 	if got := h.do(t, http.MethodGet, "/qdrant/collections/"+testCollection+"/exists", ""); got != http.StatusOK {

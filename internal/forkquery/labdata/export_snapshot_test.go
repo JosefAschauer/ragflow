@@ -30,7 +30,7 @@ func newSnapshotFixture(t *testing.T, kb Row, visualGraph bool) *snapshotFixture
 	q, server := newFakeQdrant(t)
 	points := fixtureStorePoints(t)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}, VisualGraph: true}}}
-	for _, store := range sel.Stores() {
+	for _, store := range mustStores(t, sel) {
 		q.addPoints(t, store.Collection, points[store.Name]...)
 	}
 	qledger, err := OpenLedger(filepath.Join(fastTempDir(t), "qdrant.jsonl"))
@@ -161,7 +161,7 @@ func TestSnapshotDigestsVisualGraphSources(t *testing.T) {
 		t.Fatalf("source scroll body %v", body)
 	}
 
-	stores := f.e.manifest.Selection.Stores()
+	stores := mustStores(t, f.e.manifest.Selection)
 	copied, err := f.e.exportStore(t.Context(), stores[1])
 	if err != nil || stores[1].Name != "visual_graph" {
 		t.Fatalf("%v %v", stores[1].Name, err)

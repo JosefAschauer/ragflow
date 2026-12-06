@@ -147,7 +147,7 @@ func runIndexUntilCancelled(t *testing.T, ctx context.Context, lock *flakyLock, 
 	scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
 	_, err = sidecar.Index(ctx, visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1", Scope: scope,
 		Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1"},
-		IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+		IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 			Chunks: []json.RawMessage{bytes.Clone(row)}})
 	return q, err
 }
@@ -232,7 +232,7 @@ func TestIndexNamesTheGatewayRefusal(t *testing.T) {
 	scope := visioncanonical.Scope{TenantID: "t1", KBID: "kb1", DocID: "doc1", Generation: "g1"}
 	_, err = sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
 		Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1"},
-		IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+		IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 			Chunks: []json.RawMessage{bytes.Clone(row)}})
 	var refusal *forkindex.Refusal
 	if !errors.As(err, &refusal) || refusal.Reason != "point id outside this attempt" {
@@ -263,7 +263,7 @@ func earlyCheckSidecar(t *testing.T, qdrantURL string, reg *memLocks) *ProcessSi
 func earlyCheckIndex(sidecar *ProcessSidecar, vision *VisionAttempt) error {
 	_, err := sidecar.Index(context.Background(),
 		visioncanonical.IndexRequest{VisionModelConfig: &visioncanonical.VisionModelConfig{}},
-		IndexAttempt{Collection: "ragflow_t1", Vision: vision, CurrentGeneration: noSettingsChange})
+		IndexAttempt{TenantID: "t1", Collection: "ragflow_t1", Vision: vision, CurrentGeneration: noSettingsChange})
 	return err
 }
 
@@ -564,7 +564,7 @@ func TestIndexReturnsTheGatewayCacheRefusals(t *testing.T) {
 		APIBase: "http://chat-stub:8080", MaxTokens: 8192, Mode: "stub"}
 	result, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
 		Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1", ChatModelConfig: chat},
-		IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
+		IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
 			Chat: &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "stub", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}})
 	if err != nil {
 		t.Fatal(err)
@@ -680,7 +680,7 @@ func TestIndexChecksTheResultsTOCAgainstTheAdmittedPoint(t *testing.T) {
 			cache := newMemLLMCache()
 			result, err := sidecar.Index(context.Background(), visioncanonical.IndexRequest{Schema: visioncanonical.IndexSchema, RequestID: "r1",
 				Scope: scope, Profile: "p", Task: json.RawMessage(`{}`), Chunks: []json.RawMessage{row}, Collection: "ragflow_t1", ChatModelConfig: chat},
-				IndexAttempt{CurrentGeneration: noSettingsChange, Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
+				IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true, Chunks: []json.RawMessage{bytes.Clone(row)},
 					Chat: &ChatAttempt{Model: forkindex.ChatModel{Name: "chat-model", Mode: "stub", InputLimit: maxIndexRequest}, Get: cache.Get, Set: cache.Set}})
 			if c.wantErr {
 				if !errors.Is(err, ErrTOCMismatch) && !strings.Contains(fmt.Sprint(err), "gateway refused") {

@@ -85,7 +85,7 @@ type enrichHarness struct {
 }
 
 func enrichmentAttempt(vision bool) Attempt {
-	a := Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "enrich1", DocEnabled: true,
+	a := Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "enrich1", DocEnabled: true,
 		ObjectKeys: [][2]string{{"kb1", "crop1"}},
 		Enrichment: &EnrichmentAttempt{Generation: testGeneration, ExpectedVersion: expectedVersion,
 			TextChunkIDs: []string{member1, member2, member3}, VisionPointIDs: []string{region1, region2}}}

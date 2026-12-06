@@ -3,7 +3,6 @@ package qdrant
 import (
 	"context"
 	"reflect"
-	"strings"
 )
 
 func maxInt(values ...int) int {
@@ -19,7 +18,7 @@ func maxInt(values ...int) int {
 // QueryHybrid emits the same Qdrant dense+sparse RRF primitive as Python.
 // Product-level candidate fusion, reranking and citations remain Python-owned.
 func (c *Client) QueryHybrid(ctx context.Context, collection string, dense, sparse Query) ([]Hit, error) {
-	if strings.HasSuffix(collection, "_vision") || dense.Using != DenseVector || len(dense.Dense) == 0 || sparse.Sparse == nil || sparse.Using != SparseVectorName || len(sparse.Sparse.Indices) != len(sparse.Sparse.Values) {
+	if IsVisionCollection(collection) || dense.Using != DenseVector || len(dense.Dense) == 0 || sparse.Sparse == nil || sparse.Using != SparseVectorName || len(sparse.Sparse.Indices) != len(sparse.Sparse.Values) {
 		return nil, ErrUnsupported
 	}
 	if !reflect.DeepEqual(dense.DatasetIDs, sparse.DatasetIDs) || dense.DocID != sparse.DocID || !reflect.DeepEqual(dense.AdditionalFilter, sparse.AdditionalFilter) || !validDatasetIDs(dense.DatasetIDs) || dense.Limit <= 0 || dense.Offset < 0 {
@@ -44,7 +43,7 @@ func (c *Client) QueryHybrid(ctx context.Context, collection string, dense, spar
 // prefetch and optional sparse candidate branch to Qdrant. It does not fuse
 // text and vision results or change application ranking weights.
 func (c *Client) QueryVisionCascade(ctx context.Context, collection string, q Query) ([]Hit, error) {
-	if !strings.HasSuffix(collection, "_vision") || (q.Using != VisionLateVector && q.Using != VisionDenseVector) || len(q.Multi) == 0 {
+	if !IsVisionCollection(collection) || (q.Using != VisionLateVector && q.Using != VisionDenseVector) || len(q.Multi) == 0 {
 		return nil, ErrUnsupported
 	}
 	if !validDatasetIDs(q.DatasetIDs) || q.Limit <= 0 || q.Offset < 0 {

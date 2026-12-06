@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 
 	gormmysql "gorm.io/driver/mysql"
@@ -1261,7 +1262,7 @@ func (im *Importer) verify(ctx context.Context, infos map[string]map[string]any)
 			return fmt.Errorf("verify: collection %s: %w", collection, err)
 		}
 		pageSize := 256
-		if strings.HasSuffix(collection, "_vision") {
+		if qdrant.IsVisionCollection(collection) {
 			pageSize = 32
 		}
 		actual := NewDigester()

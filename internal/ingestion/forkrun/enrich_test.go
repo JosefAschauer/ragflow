@@ -297,7 +297,8 @@ func TestRunnerEnrichBuildsTheRequest(t *testing.T) {
 			t.Fatalf("request %+v", req)
 		}
 		if attempt.Generation != "log-1" || attempt.ExpectedVersion != v.ExpectedVersion || attempt.SettingsGeneration != 4 ||
-			attempt.VisionCollection != "ragflow_trial-tenant_trial-kb_vision" || attempt.TaskID != "row-1" {
+			attempt.VisionCollection != "ragflow_trial-tenant_trial-kb_vision" || attempt.TaskID != "row-1" ||
+			attempt.TenantID != "trial-tenant" || attempt.Collection != TenantCollection(attempt.TenantID) {
 			t.Fatalf("attempt %+v", attempt)
 		}
 		var task map[string]any
@@ -553,7 +554,7 @@ func enrichRequestAttempt(written *[]string) (visioncanonical.EnrichRequest, Enr
 	request := visioncanonical.EnrichRequest{Schema: visioncanonical.EnrichSchema, RequestID: "enrich-row-1", Scope: scope,
 		Profile: visioncanonical.Profile, Task: json.RawMessage(`{}`), Collection: "ragflow_t1", ObjectKeys: [][2]string{},
 		EmbeddingBatchSize: 16, DocBulkSize: 4, ParseGeneration: "g1"}
-	attempt := EnrichAttempt{Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "row-1", Generation: "g1", ExpectedVersion: "7",
+	attempt := EnrichAttempt{TenantID: "t1", Collection: "ragflow_t1", KBID: "kb1", DocID: "doc1", TaskID: "row-1", Generation: "g1", ExpectedVersion: "7",
 		VisionCollection: "ragflow_t1_kb1_vision", ObjectKeys: [][2]string{}, CurrentGeneration: noSettingsChange,
 		Document: func(context.Context) (forkindex.EnrichmentDocument, error) {
 			return forkindex.EnrichmentDocument{Completed: true, Generation: "g1", Done: true}, nil

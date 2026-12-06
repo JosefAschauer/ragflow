@@ -305,7 +305,7 @@ type VisionSchema struct {
 }
 
 func (c *Client) CreateVisionCollection(ctx context.Context, collection string, schema VisionSchema) error {
-	if !strings.HasSuffix(collection, "_vision") || schema.DenseSize <= 0 || schema.LateSize <= 0 || schema.GlobalSize < 0 {
+	if !IsVisionCollection(collection) || schema.DenseSize <= 0 || schema.LateSize <= 0 || schema.GlobalSize < 0 {
 		return fmt.Errorf("invalid vision schema")
 	}
 	if schema.Quantization != "none" && schema.Quantization != "int8" && schema.Quantization != "binary" {
@@ -381,7 +381,7 @@ func validatePoint(collection string, p Point) error {
 			return err
 		}
 	}
-	if strings.HasSuffix(collection, "_vision") {
+	if IsVisionCollection(collection) {
 		if p.Vectors[VisionDenseVector] == nil || p.Vectors[VisionLateVector] == nil || p.Vectors[SparseVectorName] == nil {
 			return fmt.Errorf("%w: missing vision named vector", ErrUnsupported)
 		}
@@ -403,7 +403,7 @@ func validatePoint(collection string, p Point) error {
 	}
 	for name, value := range p.Vectors {
 		allowed := name == DenseVector || name == SparseVectorName || name == TextLexicalVector
-		if strings.HasSuffix(collection, "_vision") {
+		if IsVisionCollection(collection) {
 			allowed = name == VisionDenseVector || name == VisionLateVector || name == VisionGlobalVector || name == SparseVectorName
 		}
 		if !allowed {
@@ -468,7 +468,7 @@ func buildPoint(collection string, p Point, id any) map[string]any {
 	payload["id"] = p.ID
 	payload["kb_id"] = p.DatasetID
 	payload["doc_id"] = p.DocID
-	if !strings.HasSuffix(collection, "_vision") {
+	if !IsVisionCollection(collection) {
 		if payload["available_int"] == nil {
 			payload["available_int"] = 1
 		}
@@ -632,7 +632,7 @@ func (c *Client) QueryPoints(ctx context.Context, collection string, q Query) ([
 	if !validDatasetIDs(q.DatasetIDs) || q.Limit <= 0 {
 		return nil, ErrScope
 	}
-	vision := strings.HasSuffix(collection, "_vision")
+	vision := IsVisionCollection(collection)
 	if (vision && (q.Using == DenseVector || q.Using == TextLexicalVector)) || (!vision && (q.Using == VisionDenseVector || q.Using == VisionLateVector || q.Using == VisionGlobalVector)) {
 		return nil, ErrUnsupported
 	}
@@ -683,7 +683,7 @@ func queryFilter(collection string, q Query) map[string]any {
 		must = append(must, q.AdditionalFilter)
 	}
 	filter := map[string]any{"must": must}
-	if strings.HasSuffix(collection, "_vision") {
+	if IsVisionCollection(collection) {
 		filter["must_not"] = []any{map[string]any{"key": "vision_context_only_b", "match": map[string]any{"value": true}}}
 	}
 	return filter

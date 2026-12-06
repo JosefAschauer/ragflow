@@ -75,6 +75,10 @@ func TestRunnerVisionRangesCarryTheVisionInputs(t *testing.T) {
 		}
 		attempt := sidecar.indexed[i]
 		rng := visionPlan().Ranges[i]
+		// The gateway derives the vision names from TenantID; Collection is its text collection.
+		if attempt.TenantID != "trial-tenant" || attempt.Collection != TenantCollection(attempt.TenantID) {
+			t.Fatalf("range %d attempt tenant %q, collection %q", i, attempt.TenantID, attempt.Collection)
+		}
 		if attempt.Vision == nil || attempt.Vision.Collection != "ragflow_trial-tenant_trial-kb_vision" ||
 			attempt.Vision.FromPage != int(rng.FromPage) || attempt.Vision.ToPage != int(rng.ToPage) ||
 			!reflect.DeepEqual(attempt.Vision.Settings, visionSettings().Map()) || !reflect.DeepEqual(attempt.Objects, wantObjects) ||
@@ -596,7 +600,7 @@ func visionIndexInputs(tenant string) (visioncanonical.IndexRequest, IndexAttemp
 		Source: &source, ObjectKeys: [][2]string{},
 		VisionModelConfig: &visioncanonical.VisionModelConfig{Ref: "jina@default@HuggingFace", LLMFactory: "HuggingFace", LLMName: "jina",
 			ModelType: visioncanonical.VisionModelType, APIBase: "http://egress:1", MaxTokens: 1, Profile: &profile}}
-	attempt := IndexAttempt{CurrentGeneration: noSettingsChange, Collection: collection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+	attempt := IndexAttempt{CurrentGeneration: noSettingsChange, TenantID: tenant, Collection: collection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []json.RawMessage{row},
 		Vision: &VisionAttempt{Collection: collection + "_kb1_vision", FromPage: 1, ToPage: 3, PageUnits: true, Settings: visionSettings().Map(),
 			PutObject: func(context.Context, string, string, []byte) error { return nil },

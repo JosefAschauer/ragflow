@@ -46,7 +46,7 @@ func TestImportWritesTheLabAndRollsBack(t *testing.T) {
 	if text == nil || len(text.points) != 3 || len(text.schema) != 2 {
 		t.Fatalf("text collection %+v", text)
 	}
-	if vision := lab.qdrant.collections[visionCollection(fixtureTenant, fixtureKB)]; vision == nil || len(vision.points) != 1 {
+	if vision := lab.qdrant.collections[mustVisionCollection(t, fixtureTenant, fixtureKB)]; vision == nil || len(vision.points) != 1 {
 		t.Fatalf("vision collection %+v", vision)
 	}
 	if lab.objects.count() != 4 {
@@ -579,7 +579,7 @@ func TestImportRefusesPresentTargets(t *testing.T) {
 			_ = lab.objects.Put(t.Context(), fixtureKB, "stray", []byte("x"))
 		},
 		"collection": func(t *testing.T, lab *labFixture) {
-			lab.qdrant.addPoints(t, visionCollection(fixtureTenant, fixtureKB))
+			lab.qdrant.addPoints(t, mustVisionCollection(t, fixtureTenant, fixtureKB))
 		},
 		"sql row": func(t *testing.T, lab *labFixture) {
 			if err := lab.db.Create(&entity.SystemSettings{Name: "qdrant.text_lexical_migration.ragflow_" + fixtureTenant, Source: "x", DataType: "json", Value: "{}"}).Error; err != nil {

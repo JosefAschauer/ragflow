@@ -203,7 +203,7 @@ func (c *Client) retrieveScoped(ctx context.Context, collection string, refs []S
 }
 
 func (c *Client) RetrieveVisionVectors(ctx context.Context, collection string, refs []ScopedID) (map[string][][]float64, error) {
-	if !strings.HasSuffix(collection, "_vision") {
+	if !IsVisionCollection(collection) {
 		return nil, unsupported("vision vector retrieval from nonvision collection")
 	}
 	records, err := c.retrieveScoped(ctx, collection, refs, []string{VisionLateVector})
@@ -388,7 +388,7 @@ func (c *Client) CleanupDocument(ctx context.Context, collections []string, scop
 }
 
 func (c *Client) DeleteSparseVectorsByDataset(ctx context.Context, collection, datasetID string) (int, error) {
-	if !strings.HasSuffix(collection, "_vision") || datasetID == "" {
+	if !IsVisionCollection(collection) || datasetID == "" {
 		return 0, ErrScope
 	}
 	scope := Scope{DatasetID: datasetID}
@@ -507,7 +507,7 @@ func (c *Client) UpdateNamedVectors(ctx context.Context, collection string, upda
 }
 
 func validateNamedVectorPatch(collection, name string, value any) error {
-	vision := strings.HasSuffix(collection, "_vision")
+	vision := IsVisionCollection(collection)
 	switch name {
 	case DenseVector, VisionGlobalVector:
 		if (name == DenseVector && vision) || (name == VisionGlobalVector && !vision) {

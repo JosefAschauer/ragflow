@@ -66,7 +66,7 @@ type vectorConfig struct {
 // InspectVisionCollection validates every vector used by the Python schema.
 // It refuses an ambiguous existing collection instead of claiming compatibility.
 func (c *Client) InspectVisionCollection(ctx context.Context, collection string) (VisionSchema, bool, error) {
-	if !strings.HasSuffix(collection, "_vision") {
+	if !IsVisionCollection(collection) {
 		return VisionSchema{}, false, fmt.Errorf("not a vision collection")
 	}
 	exists, err := c.CollectionExists(ctx, collection)
@@ -190,7 +190,7 @@ func (c *Client) SetVisionQuantization(ctx context.Context, collection, mode str
 // count of the whole collection (every dataset's points). Every read error
 // is returned, never read as absent.
 func (c *Client) VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error) {
-	if !strings.HasSuffix(collection, "_vision") {
+	if !IsVisionCollection(collection) {
 		return false, false, 0, fmt.Errorf("%s is not a vision collection", collection)
 	}
 	if exists, err = c.CollectionExists(ctx, collection); err != nil || !exists {
@@ -229,7 +229,10 @@ func (c *Client) DropVisionCollection(ctx context.Context, tenantID, datasetID s
 	if !collectionName.MatchString(tenantID) || !collectionName.MatchString(datasetID) {
 		return ErrScope
 	}
-	collection := "ragflow_" + tenantID + "_" + datasetID + "_vision"
+	collection, err := VisionName(tenantID, datasetID, 0)
+	if err != nil {
+		return err
+	}
 	exists, err := c.CollectionExists(ctx, collection)
 	if err != nil {
 		return err

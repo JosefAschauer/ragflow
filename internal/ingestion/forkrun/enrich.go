@@ -34,6 +34,8 @@ type EnrichSidecar interface {
 // the lane's model, the document's inventory, the dataset's vision collection
 // (admitted only when it exists) and the store routes.
 type EnrichAttempt struct {
+	// TenantID is the tenant Collection is derived from (TenantCollection).
+	TenantID                        string
 	Collection, KBID, DocID, TaskID string
 	Generation, ExpectedVersion     string
 	// VLM is the lane's model, nil while the lane is off.
@@ -197,8 +199,12 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 		keys[forkindex.ResourceVision] = endpointKey(model.APIBase)
 	}
 	docID, kbID, rowID := doc.ID, kb.ID, in.Row.ID
-	attempt := EnrichAttempt{Collection: collection, KBID: kbID, DocID: docID, TaskID: rowID, Generation: v.Generation,
-		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: collection + "_" + kbID + "_vision",
+	visionCollection, err := qdrant.VisionName(in.Tenant.ID, kbID, 0)
+	if err != nil {
+		return nil, setupError(CodeSetup, err)
+	}
+	attempt := EnrichAttempt{TenantID: in.Tenant.ID, Collection: collection, KBID: kbID, DocID: docID, TaskID: rowID, Generation: v.Generation,
+		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: visionCollection,
 		Recorded: func(ctx context.Context) (map[string]string, error) { return r.Store.VisionSettings(ctx, kbID) },
 		Record: func(ctx context.Context, snapshot map[string]string) error {
 			return r.Store.RecordVisionSettings(ctx, kbID, snapshot)
@@ -294,7 +300,7 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 	if enrichment.TextChunkIDs, err = documentPointIDs(ctx, client, attempt.Collection, scope, true); err != nil {
 		return nil, storeError("enrich: text points: %w", err)
 	}
-	gatewayAttempt := forkindex.Attempt{Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
+	gatewayAttempt := forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
 		TaskID: attempt.TaskID, DocEnabled: true, ObjectKeys: attempt.ObjectKeys, Enrichment: &enrichment}
 	var vision *VisionAttempt
 	exists, err := client.CollectionExists(ctx, attempt.VisionCollection)

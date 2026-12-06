@@ -40,7 +40,7 @@ type visionHarness struct {
 }
 
 func visionAttempt(quantization string) Attempt {
-	return Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
+	return Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "task1", DocEnabled: true,
 		Chunks: []Chunk{
 			{ID: "c1", ImgID: "kb1-canon1", DisplayImgID: "kb1-disp1", RegionPage: 1},
 			{ID: "c2", SourceBlocks: json.RawMessage(`[{"id":"b1","text":"t","positions":[[2,0,1,0,1],[7,0,1,0,1]]}]`)},
@@ -1026,7 +1026,7 @@ func TestNewValidatesTheVisionAttempt(t *testing.T) {
 		}
 	}
 	// A text-only attempt carries none of it.
-	if _, err := New(Attempt{Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "t"}, "http://127.0.0.1:1", http.DefaultClient, nil, nil, nil, nil); err != nil {
+	if _, err := New(Attempt{TenantID: testTenant, Collection: testCollection, KBID: "kb1", DocID: "doc1", TaskID: "t"}, "http://127.0.0.1:1", http.DefaultClient, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// G5: an attempt without page units is not bounded by the page span, but its range must still be a range.

@@ -184,7 +184,11 @@ func (g *Gateway) initVisualGraph() error {
 	}
 	// The per-KB and the legacy tenant-wide vision collection (vision_index_name
 	// with and without the dataset): read-only for the build.
-	g.vgVisionReads = map[string]struct{}{a.Collection + "_" + a.KBID + "_vision": {}, a.Collection + "_vision": {}}
+	perDataset, err := qdrant.VisionName(a.TenantID, a.KBID, 0)
+	if err != nil {
+		return fmt.Errorf("forkindex: vision collection of this attempt: %w", err)
+	}
+	g.vgVisionReads = map[string]struct{}{perDataset: {}, qdrant.LegacyVisionName(a.TenantID): {}}
 	return nil
 }
 

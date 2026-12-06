@@ -104,7 +104,7 @@ func (e *DocEngine) KNNScores(context.Context, []map[string]interface{}, []float
 // TextCollection reports whether name is an ordinary tenant text collection
 // ("ragflow_<tenant>"), not a vision or metadata collection.
 func TextCollection(name string) bool {
-	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, metadataCollectionPrefix) && !strings.HasSuffix(name, "_vision")
+	return strings.HasPrefix(name, "ragflow_") && !strings.HasPrefix(name, metadataCollectionPrefix) && !IsVisionCollection(name)
 }
 
 // chunkCollection admits only the tenant text collection ("ragflow_<tenant>").
