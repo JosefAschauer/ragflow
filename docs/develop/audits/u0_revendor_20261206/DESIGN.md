@@ -196,6 +196,25 @@ sol review before code. CodeGraph impact on `NextThinkDelta` first.
   U0 (U1+). The lead's reading is that neither changes a decision (D7's Go behaviour already reports the drop
   error; U4's slot still carries the generation), but that is the review's call, not U0's.
 
+### 5.2 U0-R result (`reach_trace.md`, 2026-12-06)
+
+28 rows: 27 NO GO CHANGE, 0 GO ITEM, 1 REGISTER NOTE.
+
+- Reached from a canonical mode: Qdrant `index_exist_strict`; the four enrich strict-probe sites
+  (`load_ordered_chunks_for_enrichment`, `probe_group_gc_indexes`, `gc_stale_group_points`,
+  `gc_stale_member_stamps`) and the `_run_artifact_enrichment` GC block; `delete_chunk_images` (reached, cut by
+  `keep_partial_index`); and the RC-417 detector.
+- None of them writes a Go-owned table. An enrich probe failure reaches Go as a backend failure: `gateway.go:1036`,
+  `:1043` record it, `:1038` returns 502, and `enrich_failure.go:364-369` classes it WaitUnavailable. This is the
+  same path as inv 315 (`ENUMERATION.md` §7).
+- Not reached: routes, admin, CLI scripts, the `handle()` wiki, skill and structure branches, dataflow, and the
+  Redis receive loop.
+- The register note: the RC-417 detector (vendored by R1, live) is reached through `run_vision_sidecar` →
+  `build_vision_points` (`task_executor.py:1354`) → `_build_vision_units` → render child → `_page_geometry` →
+  `sideways_line_structure`. The lead checked that hop at `de13f98db`. The RC-417 register line gets "reach traced"
+  in U0-X's register edit, as `ENUMERATION.md` §8 asked.
+- The open items in the "Not traced" list stay recorded gaps. None of them is a C3/C3-F5 write to a Go-owned table.
+
 ## 6. Not taken
 
 - Merging U0 into `spike/go-qdrant-rc1` before U12 (PLAN D4).
