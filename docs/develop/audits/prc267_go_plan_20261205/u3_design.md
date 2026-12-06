@@ -221,3 +221,25 @@ from 4 to 5. It adds a comment clause in the existing style and re-records the `
 - The build in `build-u2adm/bin-prc267` links with LLD 20, and every mode's help runs.
 - U2's grep pin (no `_vision` literal outside the codec) passes.
 - One commit on `prc267/go`. The trial vendor files are never staged.
+
+## 6. Implementation and review record
+
+- **Implementation:**
+  - `cf11b6476`: the code and the P1-P19 pins. 46 mutants, all killed.
+  - `d73d0b889`: the §3 pins for the R2, R3 and R5 read errors. 6 mutants, all killed.
+  - Lead-verified checks:
+    - unit baseline: 168 `ok`;
+    - all-tags compile: only RC-497 fails;
+    - MySQL integration runs: green;
+    - build with LLD 20.1.8 and the help of every mode: run.
+- **Diff review r1** (2026-12-06; a byte-identical brief to sol and Neon in the same turn). Both returned **SHIP WITH
+  FIXES**, and neither asked for a production change.
+  - **sol** (`u3_diff_sol_r1.md`): F2, the R4 pin strength, is a should-fix. F1, F3 and F4 are notes. Codex rated F1
+    blocking; it is the pre-existing `ensureHolds` order.
+  - **Neon** (`u3_diff_neon_r1.md`; 697 s, after two empty runs on MCP allow-list denials): F1 (the enrich handoff
+    when no vision collection exists, and `initVision` on an enrichment attempt) and F2 (R2 with no row) are
+    should-fix. F3 duplicates sol F2. F4 (a negative generation) is skipped, because U2 pins `VisionName`'s refusal.
+  - Fixed in `582be5b0b`, tests only: 11 mutants, all killed, and the baseline still at 168 `ok`.
+  - **Residual:** M1b is killed by the unreadable-verdict check rather than by the chunk_ids comparison itself.
+  - **Recorded gap:** P10 (G6 memory) is a struct-level check that does not insert the row.
+  - No second round: every r1 finding was a test-only change, verified by its mutant.
