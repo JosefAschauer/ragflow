@@ -77,9 +77,33 @@ All 47 `vision_sidecar/test_*.py` modules, one process each, in the lab image (R
 the main checkout (pre-trial; its `vision_sidecar` equals `prc267/go`'s committed one) against the prc267 worktree
 with the trial (`-v $PWD/vision_sidecar:/sidecar:ro`).
 
-**TBD: filled from the runs** (`/tmp/claude-1000/s/010176328057/scratchpad/suite_{base,trialp}/`). Every
-trial-only failure is classed as either (a) a U4 slot (§2) or (b) a trial or R2 matter outside U4, which is
-recorded and not fixed here.
+Every trial-only failure is classed as either (a) a U4 slot (§2) or (b) a trial or R2 matter outside U4, which is
+recorded and not fixed here. Runs of 2026-12-06 (logs in the session scratchpad, `suite_{base,trialp}/`, not kept):
+
+- **Base:** 46 of 47 modules rc=0. `test_q1e_window` fails (3 `ProbesScriptTests` cells, environment: lab
+  addresses and the stand-in kill). It fails identically on the trial, so it is pre-existing and not counted.
+- **Trial:** 33 rc=0; 14 trial-only failures.
+
+| Module | Signature on the trial | Class |
+|---|---|---|
+| `test_canonical_admit` | `test_verdicts_equal_plan_modes`: `SideEffectDenied` at vendored `task_service.py:807` `get_vision_state` | (a) S-PLAN, D-U4-2 |
+| `test_canonical_plan` | 144 errors, all `SideEffectDenied` at `task_service.py:807` `get_vision_state`; `test_cli_isolated_round_trip` (`canonical: side_effect_denied`) | (a) S-PLAN, D-U4-2 |
+| | `test_effective_config_mirrors_the_datasets_defaulted_keys`: `VISION_DATASET_DEFAULTED_KEYS` gains `vision_quantization`; `test_enrichment_golden_sources_are_the_vendored_files`: the `vision_rag.py` digest | (b) RC-357 (U8) and the R2 re-pin (U0) |
+| `test_canonical_index_vision` | 4 FAIL + 1 ERROR: `task 'task' carries no vision_generation stamp` (`task_vision_generation`) | (a) S-IDX, D-U4-1 |
+| `test_canonical_enrich` | `setUpClass` ×3: `a per-dataset vision collection name needs the dataset's vision generation` | (a) S-ENR, D-U4-1/D-U4-4 |
+| `test_canonical_vg` | `test_a_fork_exception_is_status_error_with_its_text`: `SideEffectDenied` | (a) S-VG, D-U4-3 |
+| `test_canonical_query` | vision cases answer `boundary: side_effect_denied`; vg0-vg2, stage-three, primary-key cells; the swallow-site refusal test (`KeyError: 'refused'`, `test_canonical_query.py:1262,1273`) | (a) S-QRY, D-U4-5 |
+| `test_canonical_probe` | the three vision `test_b_w4_w5` cases and `test_f` (generator) answer `side_effect_denied` | (a) S-PRB, D-U4-5 |
+| `test_retrieval_goldens` | `Vision late-interaction branch failed: KnowledgebaseService.get_vision_generations` | (a) §3 fixture (`gen_retrieval_goldens.py`) |
+| `test_canonical_answer` | `RouteCopyDriftTests`: the copied route functions changed at the pin (`session_completion` vs `_sanitize_json_floats`) | (b) R2 re-pin of the reviewed route copy (U0) |
+| `test_canonical_validate` | `route_drift` at `check_routes`; 22 errors follow from the worker refusing at start (`EOFError`) | (b) the dataset route, Go-owned (PLAN D1; U7/U8) |
+| `test_fork_settings_golden` | the source digests; `_vision_schema_settings` is gone at the pin (§3, sol r1 F7) | (b) U7/U8 |
+| `test_fork_embedding_check` | the golden's source digest | (b) R2 re-pin (U0) |
+| `test_q1e_prod` | `llm_service.py:416` no longer holds the asserted text | (b) R2 re-pin (U0) |
+| `test_vendor` | the recorded per-file commits, lab changes and closure residue differ | (b) expected of any re-vendor; recorded by the R2 vendor commit (U0) |
+
+Done criterion (§6): after U4 every class-(a) row passes and no other module turns red; the class-(b) rows stay
+as listed. Where a module has both classes (`test_canonical_plan`), only its class-(b) cells may still fail.
 
 ## 2. Slots (D3, re-checked against the vendored bytes)
 
@@ -292,7 +316,7 @@ have no generation read either (sol r1 F10, grep). **No abstain slot.** U3's Go 
 - Every cell is pinned and its mutant killed, with the table recorded in `u4_implementation.md`.
 - Go: `bash build.sh --test` over the changed packages, then the full unit set, against the U3 baseline (168 `ok`)
   **with the trial applied** (the route golden test reads `vision_sidecar/manifest.json`, `golden_test.go:727`). The
-  all-tags compile shows only RC-497.
+  all-tags compile shows only RC-497. Observed before any U4 code, with the trial: 168 `ok`, 0 FAIL.
 - Sidecar: all 47 modules in the lab image with the trial, against the §1.4 trial baseline. No new failure; each
   class-(a) failure of §1.4 now passes. Class-(b) failures are listed with the reason.
 - Offline checks (README): `vendor_tool.py verify` and `lab_imports.py` on the trial; pyright with the lab config on
