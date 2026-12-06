@@ -1,4 +1,4 @@
-# U0 (the R2 `--all` re-vendor) at fork `de13f98db`: delta record and unit design (r2: sol r1 REVISE, all 12 findings applied; r2 unreviewed)
+# U0 (the R2 `--all` re-vendor) at fork `de13f98db`: delta record and unit design (r3: sol r1 REVISE → r2; sol r2 SHIP WITH FIXES → r3, review cap reached; r3's own text unreviewed)
 
 Inputs: `../revendor_enum_20261205/ENUMERATION.md` §R2 (reviewed at `55f918263`, sol r2 at its cap), P-RC267
 `../prc267_go_plan_20261205/PLAN.md` §3 U0 (operator-approved r3c), `u4_design.md` §1.2-§1.4 (the trial on the
@@ -75,7 +75,7 @@ Each unit is one job; each failure state stops the units after it.
 | U0-B | The `--all` update at `de13f98db` with the §2.2 re-ports and §2.3 retire, recorded in one tool run | prod blob → vendored bytes, manifest (`source_head` = `de13f98db`) | the tool refuses: stop, record the refusal, decide by this document's review | U0-T, U0-R |
 | U0-P | Class-(b) re-pins (§3) | stale digests and copies → re-pinned | a re-pin that hides a behaviour change: stop, register it | U0-B |
 | U0-G | RC-369 Go mirror (§4) | Go `NextThinkDelta` → D-A | pin fails after the change | its own design review; designed in parallel (it reads no vendored output, sol r1 #12), lands on `u0/revendor` |
-| U0-X | Gate (§5) and the record | before/after failure ids | a new failure id not classed: stop | all |
+| U0-X | Gate (§5) and the record | before/after outcome per test id | a changed outcome or added/vanished id not classed: stop | all |
 
 ## 2. Vendor changes
 
@@ -92,7 +92,12 @@ Each unit is one job; each failure state stops the units after it.
      of `:971-972` and `main`'s `:1123-1124`); a path that is not vendored; FILE equal to the fork blob (that is a
      retire); a missing or empty record.
    - The re-ported path is reported in its own bucket and counted in `changed`, so `tests_required` covers it.
-2. **`--retire-unmoved-lab-change PATH`, a separate opt-in flag** (sol r1 #3). Every retire is already named, so
+2. **`--retire-unmoved-lab-change PATH`, a separate opt-in flag** (sol r1 #3; landing spelled out after sol r2 N2).
+   It lands like a moved retire: the fork blob at the commit is written, the entry becomes plain (no `lab_change`),
+   and the path is reported under `retired` and counted in `changed`, so `tests_required` covers it. (Today an
+   unmoved lab change writes no blob and lands in `unchanged`/`updated`, `vendor_tool.py:987-995`.) Refused: a path
+   the update does not take (`:971-972` analogue), and a path named by more than one of `--retire-lab-change`,
+   `--retire-unmoved-lab-change`, `--re-port`. Every retire is already named, so
    relaxing `--retire-lab-change` would delete the `"nothing to retire"` refusal (`:988-991`) for every caller and
    invert pin 6b (`test_vendor.py:905-908`). The new flag accepts only a lab change whose fork blob still equals
    `fork_sha256`, and it refuses anything else. `--retire-lab-change` and pin 6b are unchanged.
@@ -113,8 +118,9 @@ Each unit is one job; each failure state stops the units after it.
 - **Pins** (`test_vendor.py`, miniature trees): one per cell, each mutation-checked.
   - re-port: closure over landed bytes (a refusal the fork blob would cause does not fire); `fork_sha256` and commit
     move; the record is the supplied one; each refusal of item 1; the path is in `changed` and `tests_required`.
-  - unmoved retire: allowed for an unmoved lab change; refused for a moved one and for a plain entry; pin 6b still
-    holds for `--retire-lab-change`.
+  - unmoved retire: lands the fork bytes (file bytes change, entry plain, path in `retired`, `changed` and
+    `tests_required`); refused for a moved lab change, a plain entry, a path the update does not take, and a path
+    named by two flags; pin 6b still holds for `--retire-lab-change`.
   - accept: an accepted key at its count lands and is in `residue`; a different count refuses; an unaccepted refusal
     still refuses; an accepted key that does not occur refuses; a `module` key refuses; the refusal text carries
     `key_text` and the count.
@@ -163,16 +169,17 @@ Owned by U0. Each re-pin names the vendored change that moved it.
 | Module | What moves | Rule |
 |---|---|---|
 | `test_vendor` | per-file commits, lab changes, closure residue, `source_head` | recorded from the U0-B output, never by hand |
-| `test_canonical_plan` `test_enrichment_golden_sources_are_the_vendored_files` | `vision_rag.py` digest in `plan_enrichment_golden.json` | the golden has no generator (sol r1 #8). First check that `plan()` output on its cases still equals the golden (`test_canonical_plan.py:230-232` compares only sources); only then refresh the digest |
+| `test_canonical_plan` `test_enrichment_golden_sources_are_the_vendored_files` | `vision_rag.py` digest in `plan_enrichment_golden.json` | the golden has no generator (sol r1 #8). First run `test_enrichment_verdict_equals_the_forks_functions` (`test_canonical_plan.py:986`: the fork's own functions on every golden case, and `plan()` emits exactly the golden) against the U0 vendor; only if it passes, refresh the source digest (`test_enrichment_golden_sources_are_the_vendored_files`, `:230-245`) |
 | `test_fork_embedding_check` | `dataset_api_service.py` digest | regenerate |
 | `test_canonical_answer` `RouteCopyDriftTests` | the reviewed route copy (`session_completion` vs `_sanitize_json_floats`) | re-copy, and diff the copied functions in the record |
 | `test_q1e_prod` | `llm_service.py:416` text | re-point to the moved text; a semantic change is registered, not re-pinned |
-| `test_canonical_abstain` | the test double `Conn` has only `index_exist` (`test_canonical_abstain.py:330-336`); the export's loader now calls `index_exist_strict` (inv 318), so it raises `AttributeError` | give the double `index_exist_strict` with the same recorded calls; the same fix is binding on `prc267/go`'s `test_canonical_enrich` double (`:1285`) at the rebase (sol r1 #6) |
+| `test_canonical_abstain` | the test double `Conn` has only `index_exist` (`test_canonical_abstain.py:330-336`); the export's loader now calls `index_exist_strict` (inv 318), so it raises `AttributeError` | give the double `index_exist_strict`, recorded under its own name, and re-pin `:513` to `["index_exist_strict", …]` so the record shows which probe ran (sol r2 N5). Add one cell: the strict probe raises → the export reports a sidecar failure and writes no records (the Go abort is pinned generically, `command_test.go:400`). The same fix is binding on `prc267/go`'s `test_canonical_enrich` double (`:1285`) at the rebase (sol r1 #6) |
 | `test_canonical_query` RC-464 swallow-site cell | strict probe (inv 315) | re-baseline as ruled after U4 (`b254a7e9f`) |
 
 - Not U0's: `test_canonical_validate`'s route drift and `test_fork_settings_golden` (U7/U8), the
   `VISION_DATASET_DEFAULTED_KEYS` cell (RC-357, U8), and every class-(a) slot row (U4, on `prc267/go`). They are
-  expected to fail on `u0/revendor` alone and to pass after the rebase.
+  expected to fail on `u0/revendor` alone. Class (a) passes after the `prc267/go` rebase (U1-U4); the U7/U8 rows pass
+  only after those units (sol r2 N5; §5 class (c)).
 
 ## 4. U0-G: RC-369 Go mirror
 
@@ -196,7 +203,12 @@ cumulative error tail (C5); the mirror is safe only if no Go producer yields cum
   - Go: package unit tests through `docker/go-lab-test.sh`. Also `vendor_tool.py verify` and `provenance`, `pyright
     --project vision_sidecar/pyrightconfig.lab.json`, and the update's `tests_required` set, with its known
     missing-fixture failures listed by id.
-- Every new or vanished id is classed:
+- **Outcome per test id** (sol r2 N1): the diff compares each id's outcome (pass, fail, error, skip) on both sides,
+  plus the added and vanished ids. A pass→fail on an id present on both sides is a change like any other; counts are
+  a cross-check only.
+- The update's `tests_required` failures from fixtures the lab cannot vendor (the `.pdf` allowlist rule,
+  `ENUMERATION.md` §1) are listed by id in the record before the run, not discovered afterwards.
+- Every changed outcome, new or vanished id is classed:
   - (a) a U4 slot: listed by id, cleared by the `prc267/go` rebase;
   - (b) a U0 re-pin (§3): must pass on `u0/revendor`;
   - (c) U7/U8: listed by id and binding on those units, because the U1-U4 rebase does not clear them;
@@ -210,7 +222,9 @@ cumulative error tail (C5); the mirror is safe only if no Go producer yields cum
     record shows the strict raise before the stamp (`ClassifyEnrichment` Backend → WaitUnavailable,
     `enrich_failure.go:364-369`) and moves the entry's lab status.
   - **RC-488 G** (C; `:8468-8472`): trigger "prod's fix taken at the re-vendor". Re-decide G with the vendored GC.
-  - **RC-498** (C; entry `:8673`): a recorded decision.
+  - **RC-498** (C; entry `:8673`): disposition (sol r2 N4): the probe half is fixed by the vendored C3-F5 U4 strict
+    probe on `gc_stale_member_stamps`, and the record moves that half of the lab status. The search/delete half is
+    pre-existing fork code, stays open as class C, and is not fixed in U0.
   - RC-493 does **not** fire: its trigger is a change to the Go fork reset; prod's inv 317 is only its reference
     shape (the reviewer corrected Codex here).
 - Twin audits cited for the 10 commits: `twin_c3f5_class.md`, `wiki_twin.md`, `u6_store_twin.md`,
@@ -269,7 +283,18 @@ cumulative error tail (C5); the mirror is safe only if no Go producer yields cum
 - **sol r1** (gpt-6.2-sol retry run, exit 0; the first run died on ECONNREFUSED): **REVISE**, 12 findings, all on
   the document; the route holds (`review_sol_design_r1.md`). The lead re-checked #3 (pin 6b at
   `test_vendor.py:905-908`), #5 (RC-489 fix route, RC-488 G trigger), #6 (`Conn` lacks `index_exist_strict`), #7
-  (48 modules at `411318905`) and #8 (no generator for the enrichment golden) in code. All 12 are applied in r2.
+  (48 modules at `411318905`) and #8 (no generator for the enrichment golden) in code. r2 applied all 12, but #5-#8
+  and #10 were only partly closed (sol r2).
+- **sol r2** (round 2 of 2, `review_sol_design_r2.md`): **SHIP WITH FIXES**. Codex said REVISE and rated N1 High;
+  the reviewer agent rated it Medium after checking it. N1-N7 are document-only. The lead re-checked N2
+  (`vendor_tool.py:984-995`), N3 (`:986`), N5 (`test_canonical_abstain.py:513`) and N6 (`reach_trace.md:31`, item 4).
+  All are applied in r3, together with the partial closures of #5-#8 and #10. The review cap is reached.
+- **Remaining risk (binding on the next steps):**
+  - N1, N2: the gate rule and the new flag's spec were introduced by U0 r2 and are fixed in r3's text. They bind on
+    U0-T's tool review (sol, on the code diff) and on U0-X.
+  - The abstain strict-probe failure cell: new exposure from inv 318. Pinned in U0-P (§3).
+  - The RC-498 search/delete half: pre-existing in the fork, stays in the register.
+  - r3's own wording is unreviewed; U0-T's code review checks §2.1 against the code.
 - Answers: Q1 the tool change is needed and narrow after #1-4/#11; Q2 the decisions hold; Q3 the reach trace
   suffices with #5, #6, #10; Q4 RC-369 belongs in U0; Q5 the gate was insufficient (#7).
 
