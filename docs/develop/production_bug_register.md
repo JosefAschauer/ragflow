@@ -125,7 +125,9 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
       provisional**: Go `ObjExist` reads any stat error as absent, so a store blip overwrites another document's
       source on upload, and replaces or removes a chunk image.
   - Storage twin check: `audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`.
-  - The state tally below is still stale; it does not count these eleven.
+  - RC-508 (D for the vendored routes; its Go twin is RC-507): prod's upload and move placement probes overwrite an
+    occupied key on a store error.
+  - The state tally below is still stale; it does not count these twelve.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8734,6 +8736,25 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Provisional: the trigger chain was read, not executed.
     - Fix route: a Go design that makes the existence probe return an error (`ObjectExists`'s three-state shape is
       already there) and moves both routes to it. That needs its own reviewed unit before go-live.
+- **RC-508 (upstream Python storage, pre-existing, reached in prod, frequency UNMEASURED, confirmed in source by prod:
+  the upload and move placement probes read a store error as "free" and overwrite the object at that key; relayed
+  by prod on 2026-12-06 in answer to RC-507's Go twin):**
+  - Where (prod, main tree):
+    - `RAGFlowMinio.obj_exist` (`rag/utils/minio_conn.py:202-216`) returns False on any non-`S3Error` exception and
+      on a missing bucket. It returns None (falsy) for any other `S3Error` code.
+    - Placement loops that take the first falsy location and then write there:
+      - upload: `api/apps/restful_apis/document_api.py:697-699`, then `put`;
+      - `FileService.upload_document`: `api/db/services/file_service.py:1143-1149`, then `put`;
+      - file move: `api/apps/services/file_api_service.py:697-701`, then `STORAGE_IMPL.move`.
+    - So a transient stat error plus an occupied key overwrites the object there, which can be another document's
+      source.
+    - The duplicate path (`file_service.py:635`) is partly mitigated by `DocumentService.key_named_by_other_document`.
+  - Production status: open. It is an input to prod's C3-F5 U5 (B2): the strict-storage seam must cover these
+    placement probes, not only the delete sites.
+  - Lab: **D for the vendored routes**: Go serves the upload, file and move routes, and no canonical mode reaches them.
+    - The Go twin is RC-507's Go half (A, provisional): `document_upload.go:91,419` has the same placement loop.
+    - The Go `ObjExist` callers (`service/document/document_upload.go`, `document_artifact.go`, `document_parse.go`,
+      `service/chunk/chunk.go`) include no file-move probe.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
