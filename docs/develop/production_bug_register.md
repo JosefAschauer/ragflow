@@ -138,7 +138,9 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     `1c6a6d7bd`).
   - RC-511 (C, provisional; found by the RC-507 design review on 2026-12-06): a failed `clearParseResults`
     loses the document's knowledge-product deletion event on retry. The RC-507 merge widened its trigger.
-  - The state tally below is still stale; it does not count these fifteen.
+  - RC-512 to RC-520 (all D, provisional), relayed by prod from its RC-472 implementation (`f406f5400`, not live),
+    with extensions of RC-486 and RC-487 and the lab's Go twin check of the swap (none; RC-472).
+  - The state tally below is still stale; it does not count these twenty-four.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -7979,6 +7981,27 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
         skip the purge and fail with its imported points untracked.
       - Whether such a rerun without a wipe is reachable was not traced. Trigger: the lab-data import is used for a
         go-live dataset (`audits/register_c3_relay_20261205/twin_c3_family.md`, item 8).
+  - **FIXED in prod source 2026-12-06, not live** (relayed): branch `rc472/queue-swap`, `f406f5400` (code, pins,
+    gate and invariant 319) and `a665626d5` (records), base `54fde4bd8`; plan
+    `aftermath_cleanup_20261204/plan_rc472_queue_tasks_swap.md` (r3); astra r1 SHIP (notes only). Not merged, no
+    restart requested.
+    - `_queue_tasks` swaps the task rows in one transaction (`_swap_task_rows`: lock FOR UPDATE, delete, insert)
+      before the store delete and the counter reset. It refuses with nothing written when a row appeared after the
+      read or a reuse source vanished.
+    - A store-phase failure ends with every new row at -1 and the document FAIL in one transaction; the settle loop
+      purges.
+    - The empty-array path and step 6 are guarded as well; `pages is None` exits before the swap.
+    - The remaining items were registered from this relay: RC-512 to RC-520, plus extensions of RC-486 (C1) and
+      RC-487 (C2).
+    - Prod evidence: the 5 affected pin files 47/47 before and after; a new pin file of 40 tests with 18 mutants
+      killed; gate block 319 with 12 mutants killed. Real-MySQL two-connection interleavings are not verified.
+  - **Lab Go twin of the swap (prod's F1-F3 question, settled 2026-12-06 by the lead's read): none for parsed
+    documents.** The fork runner reads the ledger, purges the whole prior run (points, vision points, objects,
+    metadata, ledger) through `PurgeDocument`, and only then writes the new ledger (`forkrun/runner.go:404-440`).
+    `SQLStore.CreateLedger` inserts every row in one transaction (`forkrun/store.go:51-59`), so a partial ledger
+    cannot commit (F3). A failure between the purge and the ledger write leaves nothing untracked: the purge has
+    removed the old output, and a purge that fails partway leaves a purge-open row that the next run finishes
+    (F1, F2). There is no reuse of prior chunks in Go. The imported-document residual above is unchanged.
 - **Common facts for RC-473 and RC-474** (pre-existing, found 2026-12-05 by the sol review r1 of prod's RC-464
   enumeration (unit 0b, "Sol review r1"), verified by prod against source at ragflow_p1 `3ffa4766f`, relayed; prod
   line numbers). Production status: open, confirmed in source, not fixed; severity open. A strict search probe
@@ -8078,6 +8101,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Reach: the vendored parse and frame path (enumeration section 8), only on a document whose first pass yields
       no boxes.
     - Trigger: a lab document takes the 648 dpi retry with vision frames on, or the next change to the frame probe.
+    - **Premise corrected 2026-12-06** (R1 sol r1 finding 1, verified by the lead): the retry cannot fire for a
+      document with pages. `__images__` sets `self.boxes = [[] for _ in self.page_images]` (vendored
+      `pdf_parser.py:2014`; fork `:865`/`:962`), so `len(self.boxes) == 0` (`:2028`, fork `:1852`) holds only for an
+      empty window. That is RC-130. No parse path reaches the 648 dpi decision in the lab or the fork. R1 pins the
+      detector's 216/648 agreement on the RC-417 fixture anyway (`test_rc417_sideways_detector.py`; all six cells
+      upright). Report this to prod.
     - Go twin: none.
 - **RC-479 (lab Go, pre-existing, Low, candidate: vision-collection writers outside the tenant index lock; found
   2026-12-05 by the P-RC267 Go enumeration and its sol r1/r2 reviews, `audits/prc267_go_enum_20261205/ENUMERATION.md`
@@ -8309,6 +8338,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       under the `__main__` block at `:2424`), which no lab compose file starts.
     - Go twin: none. `updateSyncDocument` re-syncs through `StartParseDocuments` with RerunWithDelete
       (`sync_document.go:272-279`), which applies the RUNNING refusal and the fork lease first.
+  - **Extended 2026-12-06** (prod RC-472 implementation, sol r1 #9; relayed):
+    - After RC-472's swap, row 5 has no FAIL-with-rows guard, so a refresh can swap away a sentinel or a -1 marker
+      within one settle tick. The reverse order exists today: the purge deletes a new batch.
+    - Astra adds: a stale step-5 compensation, or an old `update_progress(-1)`, can FAIL-stamp the document after
+      its task ids were swapped away.
+    - Lab: unchanged (**D**). The vendored syncer is not started, and the Go sync re-parses through the guarded
+      `StartParseDocuments`.
 - **RC-487 (fork Python, pre-existing, Medium, candidate: the connector refresh commits `content_hash` before the
   parse runs, so a failed or skipped run is never retried; prod RC-472 candidate C2):**
   - Where (prod):
@@ -8327,6 +8363,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `ensureSyncDocumentPostWrite` re-parses only when no task row exists (`:432-440`).
       - The fingerprint is the committed `content_hash` (`sync_document_id_resolver.go:126-135`; sol r1 F11).
       - Trigger: prod decides its C2 rule (hash at run success, or sync re-parses FAILED); port it.
+  - **Extended 2026-12-06** (prod RC-472 implementation, P4; relayed): a corrupt new connector blob
+    (`pages is None`) now exits before the swap, and settle restores DONE over the old content. This is a new,
+    deterministic trigger of C2. Lab: Python **D** as before (the syncer is not started); the Go (ii) residual is
+    unchanged.
 - **RC-488 (upstream + fork Python store layer, pre-existing, High in prod (deletes skipped silently), confirmed in
   source: a swallowing existence probe makes guarded store deletes skip and report success; prod C3-F5, same root as
   RC-458's `index_exist` half):**
@@ -8898,6 +8938,45 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Trigger widened (2026-12-06, RC-507 merge `1c6a6d7bd`): `deleteDocumentChunkImages` now returns any `Remove`
     error. Before, its probe read a storage fault as "absent" and skipped the image. This includes an expired 30 s
     batch context. So step 4 fails on more storage faults than before (RC-507 design r3, R2-2).
+- **Common facts for RC-512 to RC-520** (fork Python, found 2026-12-06 by prod's RC-472 implementation and its sol
+  r1 / astra r1 reviews, relayed; branch `rc472/queue-swap` `f406f5400`, not live; plan
+  `aftermath_cleanup_20261204/plan_rc472_queue_tasks_swap.md`). Production status of each: open unless marked
+  accepted; prod line numbers. **Lab, all nine: D, provisional.** The lab's parse and settle paths are Go. The
+  vendored `task_service.py` and `document_service.py` are held at older bytes (R2 of
+  `audits/revendor_enum_20261205/`), and plan mode runs the vendored `queue_tasks` with `get_tasks` answering None
+  and the doc store denied (RC-472's Lab entry), so no row swap, store delete or settle runs in Python. Go twin of
+  the swap: none (RC-472). Shared trigger: R2 vendors `task_service.py` at or after `f406f5400`; then re-check plan
+  mode's reach per item.
+- **RC-512 (fork Python, pre-existing, candidate: the image objects of stale chunks removed by the rerun's id delete
+  are never deleted; prod RC-472 sol r1 #10):** on success and on failure, the chunks deleted by id leave their image
+  objects. Lab: D, provisional (common facts). Go: `PurgeDocument` removes objects through the object inventory.
+- **RC-513 (fork Python, pre-existing, candidate: `DocumentService.run`'s FAIL guard counts additive task rows; P1
+  twin):** the guard (`document_service.py` ~2538) counts rows in [0,1) of every type, so an in-flight enrichment row
+  suppresses the document's FAIL stamp. Not changed by RC-472. Lab: D, provisional (common facts; the lab run route
+  is Go).
+- **RC-514 (fork Python, pre-existing, candidate: a document disabled between the -1 commit and the purge leaves the
+  settle set; P7 and the non-VALID extension):** until it is re-enabled it stays FAIL with -1 rows, and reparse
+  routes 2 and 3 refuse it. Lab: D, provisional (common facts).
+- **RC-515 (fork Python, pre-existing, PostgreSQL/GaussDB only, candidate: two concurrent first parses both insert):**
+  an empty locking read locks nothing there. Lab: D (the lab database is MySQL; common facts).
+- **RC-516 (fork Python, pre-existing, candidate: VIRTUAL standard-parser documents never settle; code reading
+  only):** DONE/FAIL is written only by `_sync_progress`, which the periodic loop skips for VIRTUAL, so a successful
+  parse stays RUNNING and -1 rows from a `begin2parse` failure are never purged. Prod has 0 VIRTUAL documents. Lab:
+  D, provisional (common facts).
+- **RC-517 (fork Python, new with RC-472, narrowed and accepted by prod: the step-5 compensation transaction itself
+  fails):** for example on a database outage. The new rows stay at 0 and are never queued, and the document stays
+  RUNNING; for VIRTUAL that is permanent (RC-516). Astra adds a possible InnoDB index-level cycle in the VIRTUAL
+  compensation (the PK delete against a concurrent `doc_id` locking scan), by static reasoning only. Lab: D,
+  provisional (common facts).
+- **RC-518 (fork Python, new with RC-472, accepted by prod: the all-reused edge):** a settle tick between the swap's
+  commit and the store phase can settle DONE and fire the hooks; a later store failure flips the document to FAIL
+  and purges. Lab: D, provisional (common facts; Go has no reuse).
+- **RC-519 (fork Python, new with RC-472, MySQL only, astra, not verified live: two first parses can deadlock on the
+  gap insert):** the victim's swap rolls back, and its guarded stamp sees the winner's committed rows and does not
+  stamp. Lab: D, provisional (common facts).
+- **RC-520 (fork Python, pre-existing, retained by prod as Decision 3: the empty-array path with no prior rows keeps
+  its unguarded FAIL write):** a concurrent parse that inserted after the empty read can be FAIL-stamped. Lab: D,
+  provisional (common facts).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
