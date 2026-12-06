@@ -155,9 +155,9 @@ def upright_sideways_raster(page_img: Image.Image, logger: logging.Logger) -> Im
 
     Jung-style naive-parser crops were portrait bitmaps whose glyphs read 90°
     clockwise. Aspect-ratio checks miss that (the page is already portrait).
-    Horizontal text lines make row-ink variance high; sideways lines make
-    column-ink variance high. When columns dominate, pick CW vs CCW with the
-    existing top-ink heuristic.
+    ``sideways_line_structure`` decides: the ink variance and the ink edge count
+    must both say the lines run vertically (invariant 316, RC-417). Then pick
+    CW vs CCW with the existing top-ink heuristic.
     """
     # Invariant 208: the vision frame reads this same decision (rag/utils/page_orientation.py).
     sideways, row_var, col_var = sideways_line_structure(page_img)

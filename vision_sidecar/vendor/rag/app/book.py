@@ -33,6 +33,11 @@ from rag.utils.lazy_image import LazyImage
 
 
 class Pdf(PdfParser):
+    def context_section_page_offset(self, from_page):
+        # Section tags are window-local 1-based; the context reader's
+        # extract_positions makes them window-local 0-based.
+        return from_page
+
     def __call__(self, filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, zoomin=3, callback=None):
         from timeit import default_timer as timer
 

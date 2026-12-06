@@ -21,7 +21,7 @@ import re
 from deepdoc.parser.figure_parser import vision_figure_parser_pdf_wrapper
 from common.constants import ParserType, MAXIMUM_PAGE_NUMBER
 from common.token_utils import num_tokens_from_string
-from rag.nlp import rag_tokenizer, tokenize, tokenize_table, add_positions, bullets_category, title_frequency, tokenize_chunks, attach_media_context, normalize_source_blocks, build_source_block_chunk, DEFAULT_DELIMITER
+from rag.nlp import rag_tokenizer, tokenize, tokenize_table, add_positions, bullets_category, title_frequency, tokenize_chunks, attach_media_context, normalize_source_blocks, build_source_block_chunk, context_section_page_offset, DEFAULT_DELIMITER
 from deepdoc.parser import PdfParser
 import numpy as np
 from api.db.joint_services.tenant_model_service import get_composite_model_name_by_id
@@ -33,6 +33,11 @@ class Pdf(PdfParser):
     def __init__(self):
         self.model_species = ParserType.PAPER.value
         super().__init__()
+
+    def context_section_page_offset(self, from_page):
+        # Section tags are window-local 1-based; the context reader's
+        # extract_positions makes them window-local 0-based.
+        return from_page
 
     def __call__(self, filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, zoomin=3, callback=None):
         from timeit import default_timer as timer
@@ -207,6 +212,7 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
                 sections=sections,
                 callback=callback,
                 lang=lang,
+                section_page_offset=context_section_page_offset(pdf_parser, from_page),
                 **kwargs,
             )
         paper["tables"] = tbls

@@ -1499,6 +1499,18 @@ def attach_media_context(chunks, table_context_size=0, image_context_size=0):
     return chunks
 
 
+def context_section_page_offset(pdf_parser, from_page) -> int:
+    """Page offset that maps ``pdf_parser``'s sections to the media base (global 0-based).
+
+    A parser whose sections are window-local declares it with an opt-in
+    ``context_section_page_offset(from_page)`` method; every other parser keeps 0.
+    """
+    method = getattr(pdf_parser, "context_section_page_offset", None)
+    if method is None:
+        return 0
+    return method(from_page)
+
+
 def append_context2table_image4pdf(sections: list, tabls: list, table_context_size=0, return_context=False, section_page_offset: int = 0):
     from deepdoc.parser import PdfParser
 
@@ -1604,6 +1616,9 @@ def append_context2table_image4pdf(sections: list, tabls: list, table_context_si
         i = 0
         blks = page_bucket.get(page, [])
         _tb = tb
+        # One context per media item: the fallback below runs only when the
+        # loop appended none, even if that context came back empty.
+        found = False
         while i < len(blks):
             if i + 1 >= len(blks):
                 if _page > page:
@@ -1615,6 +1630,7 @@ def append_context2table_image4pdf(sections: list, tabls: list, table_context_si
                 lower = lower_context(page + 1, 0)
                 tb = upper + tb + lower
                 contexts.append((upper.strip(), lower.strip()))
+                found = True
                 break
             (_, _, t, b), txt = blks[i]
             if b > top:
@@ -1628,9 +1644,10 @@ def append_context2table_image4pdf(sections: list, tabls: list, table_context_si
             lower = lower_context(page, i)
             tb = upper + tb + lower
             contexts.append((upper.strip(), lower.strip()))
+            found = True
             break
 
-        if _tb == tb:
+        if not found:
             upper = upper_context(page, -1)
             lower = lower_context(page + 1, 0)
             tb = upper + tb + lower

@@ -22,7 +22,7 @@ from common.constants import ParserType, MAXIMUM_PAGE_NUMBER
 from io import BytesIO
 from deepdoc.parser.utils import extract_pdf_outlines
 from common.metadata_utils import outline_entries
-from rag.nlp import rag_tokenizer, tokenize, tokenize_table, bullets_category, title_frequency, tokenize_chunks, docx_question_level, attach_media_context, concat_img, build_source_block_chunk, unpack_table_artifact, DEFAULT_DELIMITER
+from rag.nlp import rag_tokenizer, tokenize, tokenize_table, bullets_category, title_frequency, tokenize_chunks, docx_question_level, attach_media_context, concat_img, build_source_block_chunk, unpack_table_artifact, context_section_page_offset, DEFAULT_DELIMITER
 from common.token_utils import num_tokens_from_string
 from deepdoc.parser import PdfParser, DocxParser
 from deepdoc.parser.figure_parser import vision_figure_parser_pdf_wrapper, vision_figure_parser_docx_wrapper
@@ -36,6 +36,11 @@ class Pdf(PdfParser):
     def __init__(self):
         self.model_species = ParserType.MANUAL.value
         super().__init__()
+
+    def context_section_page_offset(self, from_page):
+        # Sections carry get_position lists (window-local 1-based), which the
+        # context reader takes as they are.
+        return from_page - 1
 
     def __call__(self, filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, zoomin=3, callback=None):
         from timeit import default_timer as timer
@@ -134,6 +139,46 @@ class Docx(DocxParser):
             html += "</table>"
             tbls.append(((None, html), ""))
         return ti_list, tbls
+
+
+def _context_positions(poss, page_offset):
+    """Positions on the media base: a list page becomes ``page[0]``, then ``page_offset`` is added.
+
+    An all-zero position (the ``[[0, 0, 0, 0, 0]]`` sentinel) has no page and is left out.
+    """
+    out = []
+    for pos in poss or []:
+        page, left, right, top, bottom = pos
+        if isinstance(page, list):
+            if not page:
+                continue
+            page = page[0]
+        if page + left + right + top + bottom == 0:
+            continue
+        out.append((page + page_offset, left, right, top, bottom))
+    return out
+
+
+def _media_context_sections(text_sections, tbls, text_page_offset):
+    """Sections for the figure/table context reader, all on the media base (global 0-based).
+
+    Text sections are shifted by ``text_page_offset``; one row per table/figure
+    with rows takes the media positions as they are. The chunk path keeps its
+    own window-local sections; this view is only for the context reader.
+    """
+    view = []
+    for txt, sec_id, poss in text_sections:
+        positions = _context_positions(poss, text_page_offset)
+        if positions:
+            view.append((txt, sec_id, positions))
+    for table in tbls:
+        (_img, rows), poss, _artifact_metadata = unpack_table_artifact(table)
+        if not rows:
+            continue
+        positions = _context_positions(poss, 0)
+        if positions:
+            view.append((rows if isinstance(rows, str) else rows[0], -1, positions))
+    return view
 
 
 def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang="Chinese", callback=None, **kwargs):
@@ -241,6 +286,9 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
             sec_ids.append(sid)
 
         sections = [(txt, sec_ids[i], poss) for i, (txt, _, poss) in enumerate(sections)]
+        # Parser text sections only; the media rows appended below are window-local
+        # for the chunk path, the context view takes them from the media instead.
+        n_text = len(sections)
         if name != "mineru":
             for table in tbls:
                 (_img, rows), poss, _artifact_metadata = unpack_table_artifact(table)
@@ -282,11 +330,17 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
             if sec_id > -1:
                 last_sid = sec_id
         if name != "mineru":
+            context_sections = _media_context_sections(
+                sections[:n_text],
+                tbls,
+                context_section_page_offset(pdf_parser, from_page),
+            )
             tbls = vision_figure_parser_pdf_wrapper(
                 tbls=tbls,
-                sections=sections,
+                sections=context_sections,
                 callback=callback,
                 lang=lang,
+                section_page_offset=0,
                 **kwargs,
             )
         res = tokenize_table(tbls, doc, eng, language=lang)

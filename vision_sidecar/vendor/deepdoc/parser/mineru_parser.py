@@ -153,6 +153,11 @@ class MinerUParser(RAGFlowPdfParser):
         self.page_to = MAXIMUM_PAGE_NUMBER
         self.logger = logging.getLogger(self.__class__.__name__)
 
+    def context_section_page_offset(self, from_page):
+        # Section tags are window-local 1-based (also the base of this class's
+        # extract_positions); the context reader makes them window-local 0-based.
+        return from_page
+
     @staticmethod
     def _is_zipinfo_symlink(member: zipfile.ZipInfo) -> bool:
         return (member.external_attr >> 16) & 0o170000 == 0o120000

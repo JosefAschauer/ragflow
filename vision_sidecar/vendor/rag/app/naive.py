@@ -67,6 +67,7 @@ from rag.nlp import (
     doc_tokenize_chunks_with_images,
     tokenize_table,
     append_context2table_image4pdf,
+    context_section_page_offset,
     tokenize_chunks_with_images,
 )  # noqa: F401
 
@@ -118,105 +119,6 @@ def _normalize_section_text_for_rtl_presentation_forms(sections):
         normalized_sections.append(normalize_arabic_presentation_forms(section))
 
     return normalized_sections
-
-
-_CONTEXT_SPLIT_RE = re.compile(r"([。!?？；！\n]|\. )", flags=re.DOTALL)
-
-
-_TABLE_HTML_RE = re.compile(r"\s*<table[\s>].*</table>\s*", re.DOTALL | re.IGNORECASE)
-
-
-def _epub_image_context(texts, above, below, size):
-    """Context above and below an EPUB image: texts[:above] walked upwards and texts[below:]
-    downwards, as append_context2table_image4pdf walks a PDF figure's page blocks (same
-    sentence split and token budget), skipping images."""
-    upper = ""
-    for text in reversed(texts[:above]):
-        if num_tokens_from_string(upper) >= size:
-            break
-        parts = _CONTEXT_SPLIT_RE.split(text)[::-1]
-        for j in range(0, len(parts), 2):
-            upper = (parts[j + 1] if j + 1 < len(parts) else "") + parts[j] + upper
-            if num_tokens_from_string(upper) > size:
-                break
-    lower = ""
-    for text in texts[below:]:
-        if num_tokens_from_string(lower) >= size:
-            break
-        parts = _CONTEXT_SPLIT_RE.split(text)
-        for j in range(0, len(parts), 2):
-            lower += parts[j] + (parts[j + 1] if j + 1 < len(parts) else "")
-            if num_tokens_from_string(lower) > size:
-                break
-    return upper, lower
-
-
-def _epub_chunks(entries, image_report, doc, eng, lang, parser_config, child_deli, image_context_size, vision_indexes=False):
-    """Chunks of an EPUB's reading-order entries and the parse message about its images.
-
-    Consecutive text entries form a run that goes through naive_merge, so no text chunk
-    spans an image. Each image becomes one image chunk with its caption as text. A
-    captionless image keeps empty text when vision indexes the document (its region vision
-    unit makes it retrievable, and its section is not copied); otherwise it takes the nearest
-    prose entry before it (after it when none precedes), and in a run of captionless images
-    only the first takes that text. image_context_size adds the prose around it either way.
-    Every emitted chunk gets its own 0-based reading-order ordinal.
-    """
-    chunk_token_num = int(parser_config.get("chunk_token_num", 128))
-    delimiter = parser_config.get("delimiter", DEFAULT_DELIMITER)
-    overlapped_percent = normalize_overlapped_percent(parser_config.get("overlapped_percent", 0))
-    texts = iter(_normalize_section_text_for_rtl_presentation_forms([entry[1] for entry in entries if entry[0] == "text"]))
-    stream: list[tuple] = [(entry[0], next(texts)) if entry[0] == "text" else entry for entry in entries]
-    # Fallback and context come from prose: a table's HTML (appended after its item's prose) is no image text.
-    prose = [entry[1] for entry in stream if entry[0] == "text" and not _TABLE_HTML_RE.fullmatch(entry[1])]
-
-    res = []
-    ordinal = 0
-    run = []
-    captionless = 0
-    stored = 0
-
-    def flush_run():
-        nonlocal ordinal
-        for ck in naive_merge([(text, "") for text in run], chunk_token_num, delimiter, overlapped_percent):
-            if not ck.strip():
-                continue
-            res.extend(tokenize_chunks_with_positions([(ck, (ordinal,) * 5)], doc, eng, child_delimiters_pattern=child_deli, language=lang))
-            ordinal += 1
-        run.clear()
-
-    prose_before = 0
-    for i, entry in enumerate(stream):
-        if entry[0] == "text":
-            run.append(entry[1])
-            prose_before += not _TABLE_HTML_RE.fullmatch(entry[1])
-            continue
-        flush_run()
-        _, image, caption = entry
-        text = caption
-        run_first = i == 0 or stream[i - 1][0] != "image" or bool(stream[i - 1][2])
-        above = below = prose_before
-        if not text and run_first and prose and not vision_indexes:
-            # The context walk starts beyond the section taken as text, so it is not repeated.
-            if prose_before:
-                text = prose[prose_before - 1]
-                above -= 1
-            else:
-                text = prose[0]
-                below += 1
-        if image_context_size:
-            upper, lower = _epub_image_context(prose, above, below, image_context_size)
-            text = upper + text + lower
-        stored += 1
-        captionless += not text.strip()
-        res.extend(tokenize_table([((image, [text]), [[ordinal] * 5])], doc, eng, language=lang))
-        ordinal += 1
-    flush_run()
-
-    messages = [image_report["message"]]
-    if captionless:
-        messages.append(f"{captionless} of {stored} stored images have no text (retrievable by vision only)")
-    return res, "; ".join(m for m in messages if m)
 
 
 def _merge_excel_items(items, chunk_token_num=128):
@@ -275,6 +177,7 @@ def by_deepdoc(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, 
         sections=sections,
         callback=callback,
         lang=lang,
+        section_page_offset=context_section_page_offset(pdf_parser, from_page),
         **kwargs,
     )
     return sections, tables, pdf_parser
@@ -989,6 +892,11 @@ class Pdf(PdfParser):
     def __init__(self):
         super().__init__()
 
+    def context_section_page_offset(self, from_page):
+        # Section tags are window-local 1-based; the context reader's
+        # extract_positions makes them window-local 0-based.
+        return from_page
+
     def __call__(self, filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, zoomin=3, callback=None, separate_tables_figures=False):
         start = timer()
         first_start = start
@@ -1273,9 +1181,6 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
     is_markdown = False
     table_context_size = max(0, int(parser_config.get("table_context_size", 0) or 0))
     image_context_size = max(0, int(parser_config.get("image_context_size", 0) or 0))
-    # The vision decision the merge attached (task_executor.merge_vision_indexes_parser_config); absent means
-    # the EPUB fallback text for captionless images.
-    vision_indexes = bool(parser_config.get("epub_vision_indexes", False))
 
     # Neutralize an inherited grouping/atomic chunk_token_num==0 on text-born types that
     # cannot produce grouping ordinals (PDF is handled in its own branch, on real output).
@@ -1406,7 +1311,7 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
                 sections,
                 tables,
                 image_context_size,
-                section_page_offset=from_page if name == "mineru" else 0,
+                section_page_offset=context_section_page_offset(pdf_parser, from_page),
             )
 
         # Atomic chunk_token_num==0 (grouping mode) is honored only when the parser that
@@ -1534,16 +1439,21 @@ def chunk(filename, binary=None, from_page=0, to_page=MAXIMUM_PAGE_NUMBER, lang=
     elif re.search(r"\.epub$", filename, re.IGNORECASE):
         callback(0.1, "Start to parse.")
         chunk_token_num = int(parser_config.get("chunk_token_num", 128))
-        # Every embedded image is its own image chunk, like a PDF figure, in
-        # reading order between the text chunks (RC-49); the chunks are built
-        # here, so the shared merge below gets no sections.
-        entries, image_report = EpubParser().parse_with_images(filename, binary, chunk_token_num)
-        res, image_message = _epub_chunks(entries, image_report, doc, is_english, lang, parser_config, child_deli,
-                                          image_context_size, vision_indexes)
+        # 2026-07-05: embedded images are extracted alongside text (never
+        # discarded) and ride the standard section_images path — image chunks
+        # get stored images + img_id, which adaptive-scope leg B turns into
+        # retrievable vision units.
+        raw_sections, raw_images = EpubParser().parse_with_images(filename, binary, chunk_token_num)
         sections = []
-        if image_message:
-            logging.warning("EPUB %s: %s", filename, image_message)
-            callback(0.8, image_message)
+        section_images = []
+        for section, image in zip(raw_sections, raw_images):
+            if not section:
+                continue
+            sections.append((section, ""))
+            section_images.append(image)
+        sections = _normalize_section_text_for_rtl_presentation_forms(sections)
+        if all(image is None for image in section_images):
+            section_images = None
         callback(0.8, "Finish parsing.")
 
     elif re.search(r"\.(json|jsonl|ldjson)$", filename, re.IGNORECASE):

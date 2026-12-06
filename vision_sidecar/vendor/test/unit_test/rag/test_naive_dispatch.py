@@ -236,6 +236,7 @@ def naive_module():
             tokenize_chunks_with_images=lambda *a, **k: [],
             tokenize_table=lambda *a, **k: [],
             append_context2table_image4pdf=lambda *a, **k: [],
+            context_section_page_offset=lambda *a, **k: 0,
             # Fork source-block plumbing naive.py imports (R5 leg 1 / RFC §3a).
             attach_source_blocks_to_chunks=lambda chunks, _blocks: chunks,
             normalize_source_blocks=lambda *a, **k: [],

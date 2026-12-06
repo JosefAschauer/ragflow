@@ -314,12 +314,13 @@ def test_table_transformer_keeps_rotated_ocr_and_tsr_coordinates_aligned(monkeyp
         _FakeImage(table_img.size[1], table_img.size[0]) if angle in (90, 270) else _FakeImage(*table_img.size),
         {},
     )
+    # OCR boxes carry the window-local 1-based page_number (RC-389 W3; P10).
     parser.boxes = [
         {
             "text": "old A1",
             "layout_type": "table",
             "layoutno": "table-0",
-            "page_number": 0,
+            "page_number": 1,
             "x0": 105,
             "x1": 145,
             "top": 210,
@@ -329,7 +330,7 @@ def test_table_transformer_keeps_rotated_ocr_and_tsr_coordinates_aligned(monkeyp
             "text": "old B2",
             "layout_type": "table",
             "layoutno": "table-0",
-            "page_number": 0,
+            "page_number": 1,
             "x0": 170,
             "x1": 215,
             "top": 240,
@@ -340,8 +341,118 @@ def test_table_transformer_keeps_rotated_ocr_and_tsr_coordinates_aligned(monkeyp
     parser._table_transformer_job(ZM=1, auto_rotate=True)
 
     assert [box["text"] for box in parser.boxes] == ["A1", "B2"]
+    assert [box["page_number"] for box in parser.boxes] == [1, 1]
     assert [box["layoutno"] for box in parser.boxes] == ["table-0", "table-0"]
     assert [box["R"] for box in parser.boxes] == [0, 1]
     assert [box["R_top"] for box in parser.boxes] == [210, 240]
     assert [box["C"] for box in parser.boxes] == [0, 1]
     assert [box["C_left"] for box in parser.boxes] == [105, 170]
+
+
+# --------------------------------------------------------------------------- #
+# RC-389 W3: rotated-table re-OCR uses the OCR boxes' window-local 1-based base
+# --------------------------------------------------------------------------- #
+
+
+def _table_box(text, page_number, top, x0=105, x1=145, page_offset=0, layout_type="table"):
+    return {
+        "text": text,
+        "layout_type": layout_type,
+        "layoutno": "table-0" if layout_type == "table" else "text-0",
+        "page_number": page_number,
+        "x0": x0,
+        "x1": x1,
+        "top": page_offset + top,
+        "bottom": page_offset + top + 15,
+    }
+
+
+def _rotated_parser(module, angle, ocr, page_from=0, page_index=0):
+    parser = module.RAGFlowPdfParser.__new__(module.RAGFlowPdfParser)
+    parser.page_from = page_from
+    parser.page_cum_height = [400 * i for i in range(page_index + 2)]
+    parser.page_images = [_FakeImage() for _ in range(page_index + 1)]
+    parser.page_layout = [[] for _ in range(page_index + 1)]
+    parser.page_layout[page_index] = [{"type": "table", "x0": 100, "top": 200, "x1": 220, "bottom": 270}]
+    parser.tbl_det = _FakeTableDetector(zoom=1, angle=angle)
+    parser.ocr = ocr
+    parser._evaluate_table_orientation = lambda table_img: (
+        angle,
+        _FakeImage(table_img.size[1], table_img.size[0]) if angle in (90, 270) else _FakeImage(*table_img.size),
+        {},
+    )
+    return parser
+
+
+@pytest.mark.p1
+def test_p11_w3_rotated_table_at_page_from_3_replaces_local_page_boxes(monkeypatch):
+    module = _load_pdf_parser(monkeypatch)
+    parser = _rotated_parser(module, 90, _FakeOcr(90), page_from=3, page_index=1)
+    parser.boxes = [
+        _table_box("page one text", 1, 50, layout_type="text"),
+        _table_box("old A1", 2, 210, page_offset=400),
+        _table_box("old B2", 2, 240, x0=170, x1=215, page_offset=400),
+    ]
+
+    parser._table_transformer_job(ZM=1, auto_rotate=True)
+
+    assert [box["text"] for box in parser.boxes] == ["page one text", "A1", "B2"]
+    assert [box["page_number"] for box in parser.boxes] == [1, 2, 2]
+    assert [box["top"] for box in parser.boxes[1:]] == [610, 640]
+
+
+@pytest.mark.p1
+def test_p12_w3_unrotated_table_keeps_boxes_untouched(monkeypatch):
+    module = _load_pdf_parser(monkeypatch)
+
+    def no_ocr(_img):
+        raise AssertionError("an unrotated table must not be re-OCR'd")
+
+    parser = _rotated_parser(module, 0, no_ocr)
+    boxes = [_table_box("old A1", 1, 210), _table_box("old B2", 1, 240, x0=170, x1=215)]
+    parser.boxes = list(boxes)
+
+    parser._table_transformer_job(ZM=1, auto_rotate=True)
+
+    assert [id(b) for b in parser.boxes] == [id(b) for b in boxes]
+    assert [box["text"] for box in parser.boxes] == ["old A1", "old B2"]
+    assert [box["page_number"] for box in parser.boxes] == [1, 1]
+
+
+def _interleaved_boxes():
+    return [
+        _table_box("old A1", 1, 210),
+        _table_box("between", 1, 220, x0=150, x1=160, layout_type="text"),
+        _table_box("old B2", 1, 240, x0=170, x1=215),
+    ]
+
+
+@pytest.mark.p1
+def test_p12b_w3_empty_reocr_restores_boxes_in_original_order(monkeypatch):
+    module = _load_pdf_parser(monkeypatch)
+    parser = _rotated_parser(module, 90, lambda _img: [])
+    boxes = _interleaved_boxes()
+    parser.boxes = list(boxes)
+
+    parser._table_transformer_job(ZM=1, auto_rotate=True)
+
+    assert [id(b) for b in parser.boxes] == [id(b) for b in boxes]
+    assert [box["text"] for box in parser.boxes] == ["old A1", "between", "old B2"]
+
+
+@pytest.mark.p1
+def test_p12e_w3_all_low_confidence_reocr_restores_originals(monkeypatch):
+    module = _load_pdf_parser(monkeypatch)
+    low = _FakeOcr(90)
+
+    def low_confidence(img):
+        return [(bbox, (text, 0.3)) for bbox, (text, _conf) in low(img)]
+
+    parser = _rotated_parser(module, 90, low_confidence)
+    boxes = _interleaved_boxes()
+    parser.boxes = list(boxes)
+
+    parser._table_transformer_job(ZM=1, auto_rotate=True)
+
+    assert [id(b) for b in parser.boxes] == [id(b) for b in boxes]
+    assert [box["text"] for box in parser.boxes] == ["old A1", "between", "old B2"]

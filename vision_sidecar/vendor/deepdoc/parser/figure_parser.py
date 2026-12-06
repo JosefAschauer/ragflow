@@ -120,7 +120,9 @@ def vision_figure_parser_figure_xlsx_wrapper(images, callback=None, lang="Englis
     return tbls
 
 
-def vision_figure_parser_pdf_wrapper(tbls, callback=None, lang="English", **kwargs):
+def vision_figure_parser_pdf_wrapper(tbls, callback=None, lang="English", section_page_offset=0, **kwargs):
+    # section_page_offset maps the caller's sections to the media base (global
+    # 0-based); it is an explicit parameter so it never reaches VisionFigureParser.
     lang = _normalize_vision_language(lang)
     if not tbls:
         return []
@@ -146,6 +148,7 @@ def vision_figure_parser_pdf_wrapper(tbls, callback=None, lang="English", **kwar
                 figures_data,
                 context_size,
                 return_context=True,
+                section_page_offset=section_page_offset,
             )
         try:
             docx_vision_parser = VisionFigureParser(

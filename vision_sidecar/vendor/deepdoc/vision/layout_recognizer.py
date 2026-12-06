@@ -150,6 +150,9 @@ class LayoutRecognizer(Recognizer):
                     lt["text"] = ""
                     lt["layout_type"] = "figure"
                     lt["layoutno"] = f"{ty}-{i}"
+                    # OCR boxes carry a window-local 1-based page_number; the
+                    # layout copy carries the 0-based page index (RC-389).
+                    lt["page_number"] = pn + 1
                     logging.debug(f"Created placeholder box {lt['layoutno']} for textless {ty} region")
                     bxs.append(lt)
 
@@ -472,6 +475,9 @@ class AscendLayoutRecognizer(Recognizer):
                     lt["text"] = ""
                     lt["layout_type"] = "figure"
                     lt["layoutno"] = f"{ty}-{i}"
+                    # OCR boxes carry a window-local 1-based page_number; the
+                    # layout copy carries the 0-based page index (RC-389).
+                    lt["page_number"] = pn + 1
                     logging.debug(f"Created placeholder box {lt['layoutno']} for textless {ty} region")
                     bxs.append(lt)
 

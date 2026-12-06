@@ -116,7 +116,7 @@ def chunk_ordinal(chunk: dict) -> int | None:
         value = value[0] if value else None
     try:
         return int(value) if value is not None and value != "" else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: a non-finite float (RC-410 sol F1)
         return None
 
 

@@ -60,9 +60,17 @@ _MOCK_MODULES = [
     "rag.prompts",
     "rag.prompts.generator",
 ]
-for _m in _MOCK_MODULES:
-    if _m not in sys.modules:
-        sys.modules[_m] = mock.MagicMock()
+# Fork (RC-344, sol r1 F2): where the real dependencies import (ragflow_test), use them. The stubs replace
+# ``common`` with a MagicMock, which breaks the fork parser's ``from common.constants import ...`` when this file
+# is collected on its own. Only a missing third-party module falls back to the stubs; a broken project import fails.
+try:
+    import deepdoc.parser.pdf_parser  # noqa: F401
+except ModuleNotFoundError as _e:
+    if (_e.name or "").split(".")[0] in ("common", "deepdoc", "rag", "api"):
+        raise
+    for _m in _MOCK_MODULES:
+        if _m not in sys.modules:
+            sys.modules[_m] = mock.MagicMock()
 
 
 def _find_project_root(marker="pyproject.toml"):
@@ -494,7 +502,7 @@ class TestOcrCanRepresent:
 
 
 # ---------------------------------------------------------------------------
-# Tests for _chars_text word spaces (geometric word-boundary recovery)
+# Tests for _insert_word_spaces (geometric word-boundary recovery)
 # ---------------------------------------------------------------------------
 
 
@@ -509,16 +517,17 @@ def _line(words, char_w=5.0, word_gap=2.0, kern=0.0, x0=0.0):
         for ci, ch in enumerate(w):
             if ci:
                 x += kern
-            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w, "top": 0.0, "bottom": 10.0, "height": 10.0})
+            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w})
             x += char_w
     return chars
 
 
 def _spaced(chars):
-    return _Parser._chars_text(chars)
+    _Parser._insert_word_spaces(chars)
+    return "".join(c["text"] for c in chars)
 
 
-class TestCharsTextWordSpaces:
+class TestInsertWordSpaces:
     def test_cyrillic_words_are_split(self):
         # mean width 5 -> threshold 0.25*5 = 1.25pt; the 2.0pt word gap exceeds it.
         assert _spaced(_line(["Окниге", "както"])).split() == ["Окниге", "както"]

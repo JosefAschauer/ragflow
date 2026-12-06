@@ -26,6 +26,7 @@
       "test/unit_test/common/test_token_utils_lazy_encoder.py",
       "test/unit_test/deepdoc/parser/test_docling_parser.py",
       "test/unit_test/deepdoc/parser/test_mineru_parser.py",
+      "test/unit_test/deepdoc/vision/test_rc389_placeholder_page_number.py",
       "test/unit_test/rag/app/test_book_coord_tags.py",
       "test/unit_test/rag/app/test_parsers_empty_binary.py",
       "test/unit_test/rag/conftest.py",
@@ -38,6 +39,7 @@
       "test/unit_test/rag/svr/test_backfill_vision_frames_inv208.py",
       "test/unit_test/rag/test_docx_question_level.py",
       "test/unit_test/rag/test_flow_chunker_import.py",
+      "test/unit_test/rag/test_rc394_context_page_base.py",
       "test/unit_test/rag/test_sync_data_source.py",
       "test/unit_test/rag/utils/test_prodbug_text_vectors_store.py"
     ],
@@ -2261,9 +2263,9 @@
       "sha256": "6b7877292cf5db953650021900e952fd5831165555a776528ef6e233310a73d5"
     },
     "deepdoc/parser/figure_parser.py": {
-      "bytes": 13471,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "e5abcf14bb523edbcf2267c536b4da40d4e77476dbb5fc843d7c3e3f993151b8"
+      "bytes": 13714,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "26fe175640a70f516cc14def4dbabc2263b00541ce6449ee684770d384fce2e9"
     },
     "deepdoc/parser/html_parser.py": {
       "bytes": 13845,
@@ -2276,9 +2278,9 @@
       "sha256": "db941ea577820deff4167a461aa2443f011ed9d9b2a70889a8fbae4ab0964f51"
     },
     "deepdoc/parser/landscape.py": {
-      "bytes": 12770,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "9a058204ba6683359f09ae36ca60202eaf1c5da7be9137e1bfabac8b62135f1c"
+      "bytes": 12797,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "4668c946290588fb0818a668a1ab2b07688efb027bb98eeed2d06839e8b9a946"
     },
     "deepdoc/parser/markdown_parser.py": {
       "bytes": 22728,
@@ -2286,9 +2288,9 @@
       "sha256": "b279100daa6a56ca5ea3eb534bb85118adf3700d83887c98e6638712edfd5d65"
     },
     "deepdoc/parser/mineru_parser.py": {
-      "bytes": 50992,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "662a1277eef28fe4e7030f409c5d2ece36da97396997bcc62daf135868344a4a"
+      "bytes": 51233,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "8174043f855a00fa252782cef62a1196b7b534bb561f196bf627c13a8555e884"
     },
     "deepdoc/parser/mistral_parser.py": {
       "bytes": 21763,
@@ -2316,21 +2318,9 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 104312,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "lab_change": {
-        "fork_sha256": "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
-        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-285: fork 11db0f569's `import regex`, `_UNSPACED_SCRIPT_CHAR` and `_keeps_text_layer_space` (fork invariant 286), applied to a `\" \"` glyph in `_chars_text` (a dropped one skips the gap test across it); RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`); plan docs/develop/audits/rc329_rc285_space_20261128/design.md, units U1 and U2; RC-344: fork a05090c0f's `_has_unspaced_script` (`_CJK_PATTERN` or `_UNSPACED_SCRIPT_CHAR`, fork invariant 296) guards the geometric gap in `_chars_text` on either glyph; RC-408: fork e167b23bc's `_wrap_separator` (fork invariant 297) and its `_naive_vertical_merge` join, byte-for-byte, and `_chars_text` joins its lines with `_wrap_separator` on the text joined so far; plan docs/develop/audits/p_parsers_20261202/rc408_lab/DESIGN.md",
-        "register": [
-          "RC-128",
-          "RC-285",
-          "RC-329",
-          "RC-344",
-          "RC-408"
-        ]
-      },
-      "sha256": "febecac4a9bcff9d8e46cd66c9f529773b1494092455fae72bcbc15d32cc513a"
+      "bytes": 95359,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "bdb497d08fd93bc3dab690caa4803bc083af1b6415497657f07a98b2c9863a1a"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,
@@ -2476,9 +2466,9 @@
       "sha256": "b48fcf785f6373a891a89b4a22cfe01771653fce3ff87b11abea8c32bf812b16"
     },
     "deepdoc/vision/layout_recognizer.py": {
-      "bytes": 20022,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "168946f488c8d793d188d851d496411f36f29e62299310297b6ede7f6f49f19c"
+      "bytes": 20422,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "7f8c0c99f22290d2e6fad2d43cb41b1194e15211bac8acefad550ae2dafaa4ea"
     },
     "deepdoc/vision/ocr.py": {
       "bytes": 29951,
@@ -2801,9 +2791,9 @@
       "sha256": "4ec9d9cc12b27ab3808e8da76b2c7f44f4a69d87c26c69076264002078c65484"
     },
     "rag/app/book.py": {
-      "bytes": 9448,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "a8cd0ec757d42bdbbb37130ea274e587eb468f27a5038bddd2a7f90f32e637a8"
+      "bytes": 9659,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "8e7ecfb49558788e18aff15a9d7639600c493648e2d8aab312b1a90240c037bd"
     },
     "rag/app/email.py": {
       "bytes": 4613,
@@ -2816,22 +2806,14 @@
       "sha256": "b36158832cbc88273da86cd8d369e26c44bef47834697b216b63ea5056ce34af"
     },
     "rag/app/manual.py": {
-      "bytes": 14274,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "2e9bfaa1e60237b66194211f433eaa346975492d27f082654c4ec2bc4593182e"
+      "bytes": 16455,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "ba7c8b13b4ba04fa161a0a27fafa73e94a4952a1b9afcebfbfe9f46ee85fe6f6"
     },
     "rag/app/naive.py": {
-      "bytes": 73582,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "lab_change": {
-        "fork_sha256": "b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
-        "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images; RC-49 P2b: a captionless EPUB image keeps empty text when the derived epub_vision_indexes key is set (its region vision unit is built); otherwise the fallback text as before",
-        "register": [
-          "RC-49"
-        ]
-      },
-      "sha256": "0854837836ffce8372e59fd36b84c17e1a27d9ed76de83c1a4f8e772a5fc0c91"
+      "bytes": 69267,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "89431450664936ef0b64ea77881307c3752de4afcaeba68ea6d0053d1556dd77"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -2839,9 +2821,9 @@
       "sha256": "b8e64b195972cc6ece39425eeb1a390e9b5edca6a93bb4338bc84d1b7d357e00"
     },
     "rag/app/paper.py": {
-      "bytes": 15073,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "76834d751c75089cf06208b78cda19b8e02243b5c8f2534985e733d0d481cfba"
+      "bytes": 15401,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "ba179c722863eeaaa153abc377ef2039de8e454821d07af0be0d8cf164779c57"
     },
     "rag/app/picture.py": {
       "bytes": 7704,
@@ -3302,9 +3284,9 @@
       "sha256": "a1d66114fa24633b250e265ae24df1a5e932d70bb5f2a04d97f46b4da8df6743"
     },
     "rag/nlp/__init__.py": {
-      "bytes": 95652,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "3b3083d98751bc151f82e0d84fdf4df573115eb333810a544acf17d6c3d85c26"
+      "bytes": 96331,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "3b3ca6e281ddc1c1dd5aa6506a5ef663fae0de547f5ab0b11e8f5ad583ddc1f7"
     },
     "rag/nlp/delim.py": {
       "bytes": 6750,
@@ -3849,9 +3831,9 @@
       "sha256": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0"
     },
     "rag/svr/task_executor_refactor/chunk_service.py": {
-      "bytes": 25180,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "cdd1f353fc44501b596f94ab17ae328969a155b6250c80ae685730ef63fa6c78"
+      "bytes": 25472,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "0ac7993b989427082ccc0820e738d65ee6356b85cd50f5e2ec9fec034825a6f7"
     },
     "rag/svr/task_executor_refactor/comparator.py": {
       "bytes": 19866,
@@ -4085,9 +4067,9 @@
       "sha256": "539b67a2f9ac13590d278ee8879e08897f0bd48eca9abc9901ca36edfbd3e43f"
     },
     "rag/utils/page_orientation.py": {
-      "bytes": 1453,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "cfe59ef5f3f1bd624d14f371f5b55a9516381f034a207a0ae29d6e824ca973f0"
+      "bytes": 2784,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "7bee4d7d412ee9c9d7eb1593b9fa8483ffb4752189f6bd15a10db4630424e996"
     },
     "rag/utils/patch_grounding.py": {
       "bytes": 8891,
@@ -4125,9 +4107,9 @@
       "sha256": "3bcef4d1ff00e26e274917cf43bcb695b7796a6f3d4bbc937825a59faea5828d"
     },
     "rag/utils/sections.py": {
-      "bytes": 20957,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "89989182ea05cfe09a03e6efc8cb28029add5bab9a03a14f90f79a5f15c248b6"
+      "bytes": 21025,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "7ddd9d3d989e6591fc3c95cd9b6d7a5d90842b4760d11d6e86af4650df19e264"
     },
     "rag/utils/serenedb_conn.py": {
       "bytes": 32286,
@@ -5802,17 +5784,9 @@
       "sha256": "cb46a9544efce4ce51b93fdbce9b1eea3ba59e3cc8e9a279f6072e7d9cca67e7"
     },
     "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": {
-      "bytes": 20592,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "lab_change": {
-        "fork_sha256": "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3",
-        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
-        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped",
-        "register": [
-          "RC-128"
-        ]
-      },
-      "sha256": "61ffa22deae90ddf896e38a4dc23a8d9fd0eed26b522241d283ce8245a15dc6a"
+      "bytes": 21118,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "af247cef3c8a5041ddfe3585135313351e1b8f27820fffadb3d3c981246ba4f2"
     },
     "test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py": {
       "bytes": 1716,
@@ -5820,14 +5794,29 @@
       "sha256": "96b198f4998dc01dec9ab2d76ffb24d5e86edc2ee0ed1365189d5dbfed015929"
     },
     "test/unit_test/deepdoc/parser/test_pdf_parser_table_coordinates.py": {
-      "bytes": 12224,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "0ae4968e635bf15602d225323cbe2a9035499ba7f6a2378fd342c95188e4df50"
+      "bytes": 16447,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "f75e98780c883c815022d4b6700fd8489486a7e6ac33f3d8fc838bc272f58afc"
+    },
+    "test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py": {
+      "bytes": 5482,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "0d394cf8a740c35c3e37d92d4ce1706c08790b288b9a77cc0fc80cbf953407df"
+    },
+    "test/unit_test/deepdoc/parser/test_rc408_wrap_separator.py": {
+      "bytes": 7037,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "1b21a8147033731f7872ad3542bb71abb4eaae6405a871f4a8e89f143a024176"
     },
     "test/unit_test/deepdoc/parser/test_somark_parser.py": {
       "bytes": 13588,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "0802894067dda902c6167e2627b8bce216d68e03b5773b06082448e4c9fabd18"
+    },
+    "test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py": {
+      "bytes": 2560,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "847929571ec2aef6ac15745ce70ad1cc126d2cf1a398594e8e7d2f0b2e8ca9c3"
     },
     "test/unit_test/deepdoc/parser/test_txt_parser.py": {
       "bytes": 4633,
@@ -5871,6 +5860,11 @@
       "bytes": 8788,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "e2cbc9868529168785ca24d4baf880e378b0cf47cfeed050984c236a218d8845"
+    },
+    "test/unit_test/deepdoc/vision/test_rc389_placeholder_page_number.py": {
+      "bytes": 12332,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "0da767d716b43ea4d5e7d42e3c808f69484f721a93ca98546bfe4d914839e160"
     },
     "test/unit_test/deepdoc/vision/test_recognizer_column_fit.py": {
       "bytes": 6950,
@@ -6971,9 +6965,9 @@
       "sha256": "42432d13971beb45b64a9b7f49ce667e19d0a3881677023984abe0f34c82c5dc"
     },
     "test/unit_test/rag/test_naive_dispatch.py": {
-      "bytes": 17910,
-      "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
-      "sha256": "2ed22f38e136bd6aa38ca463d5b7614e8c7b756efeab44a3a28c7441b18435c4"
+      "bytes": 17969,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "c3368bc6a09f3c3d9054516c99a79a1d0ec71afbf004a164ac756fbc320c2f8e"
     },
     "test/unit_test/rag/test_naive_merge.py": {
       "bytes": 16474,
@@ -6994,6 +6988,11 @@
       "bytes": 18704,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "00acf276b8fac4bf1876ae34ec3bb35f7148f4c2540432b1a3c7ab09b044efd0"
+    },
+    "test/unit_test/rag/test_rc394_context_page_base.py": {
+      "bytes": 20739,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "81cb7aeec0f6bc1ed79307805f0e3e6771f4d0d0a16aa98a089ea95c484d80d2"
     },
     "test/unit_test/rag/test_search_fusion_weight.py": {
       "bytes": 7277,
@@ -7282,6 +7281,11 @@
       "bytes": 5611,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "sha256": "b8d975e3d8d6c3ab0139b1446adffc087638df5fbee0f31d8bf1946766d3182c"
+    },
+    "test/unit_test/rag/utils/test_sideways_detector_inv316.py": {
+      "bytes": 5221,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "sha256": "5f14c68cbe9ddcd975d6622cbc43736e9f46aed70d3bb817ffc526de4d180a75"
     },
     "test/unit_test/rag/utils/test_sparse_vector_dimensions.py": {
       "bytes": 1722,

@@ -229,7 +229,10 @@ class ChunkService:
     async def _prepare_docs_and_upload(self, cks: List[Dict]) -> List[Dict]:
         """Prepare docs and upload images to MinIO."""
         ctx = self._task_context
-        docs = []
+        # RC-410 (invariant 298): one slot per chunk, written by creation index, so the returned list keeps the
+        # parser's emit order instead of the upload completion order. gather() raises unless every task succeeded,
+        # so no None slot escapes.
+        docs = [None] * len(cks)
         doc = {"doc_id": ctx.doc_id, "kb_id": str(ctx.kb_id)}
         if ctx.pagerank:
             doc[PAGERANK_FLD] = int(ctx.pagerank)
@@ -237,7 +240,7 @@ class ChunkService:
         st = timer()
 
         @timeout(60)
-        async def upload_to_minio(document, chunk, ordinal):
+        async def upload_to_minio(document, chunk, index, ordinal):
             try:
                 d = copy.deepcopy(document)
                 d.update(chunk)
@@ -274,7 +277,7 @@ class ChunkService:
                         ctx.kb_id,
                     )
                     d["display_img_id"] = display_holder["img_id"]
-                docs.append(d)
+                docs[index] = d
             except Exception:
                 logging.exception("Saving image of chunk {}/{}/{} got exception".format(ctx.location, ctx.name, d["id"]))
                 raise
@@ -282,7 +285,7 @@ class ChunkService:
         tasks = []
         # Ordinal (task start page + index) identifies a chunk that has no positions (invariant 156).
         for index, ck in enumerate(cks):
-            tasks.append(asyncio.create_task(upload_to_minio(doc, ck, f"{ctx.from_page}:{index}")))
+            tasks.append(asyncio.create_task(upload_to_minio(doc, ck, index, f"{ctx.from_page}:{index}")))
         try:
             await asyncio.gather(*tasks, return_exceptions=False)
         except Exception as e:
