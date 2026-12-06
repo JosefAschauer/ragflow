@@ -98,7 +98,10 @@ process's English.
 
 **Request** (all fields required, strict).
 - Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
-  `doc_id`, `generation`) and the original `task`.
+  `doc_id`, `generation`) and the original `task`. The task carries `vision_generation`, the run's snapshot
+  (P-RC267 U4): the stamp `task_vision_generation` reads and the fork's vision writers name their collection from
+  (`ragflow_{t}_{kb}_vision` at 0, `ragflow_{t}_{kb}_g{N}_vision` above). A non-bool int in `0..2147483647`,
+  else `task_vision_generation` before any side effect; never defaulted.
 - `chunks`: the Go-validated canonical rows. Rows carrying `mom`/`mom_with_weight` are rejected.
 - `collection`: must be `ragflow_<tenant_id>`.
 - `model_config`:
@@ -261,6 +264,9 @@ admission predicates (`admission()`, `toc_requested()`) and the shared request c
 **Request** (all fields required, strict; duplicate JSON keys reject).
 - Identity and scope: `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`,
   `doc_id`, `generation`).
+- `vision_generation` (P-RC267 U4): the caller's `ProfileSnapshot` read (the run's, or the enrichment backfill's,
+  the value its verdict carries). A non-bool int in `0..2147483647`; absent (checked before the field set) or any
+  other value is `vision_generation`. `queue_tasks` stamps every row it inserts with it.
 - `source`: validated exactly as in canonical mode.
 - `doc`: the fork `doc` dict `queue_tasks` receives: `id`, `kb_id`, `name` (equals the source
   name), `type` (the fork `FileType` value string), `parser_id`, `parser_config`, `size` (the
@@ -286,12 +292,14 @@ denied. There is no network: the audit hook admits no endpoint.
 - `TaskService.get_tasks` returns `None`. Reuse is unreachable under the upstream lifecycle: a
   rerun deletes task rows first (`fork_lifecycle_map.md` 4.1 step 4). The reuse branch's
   `filter_delete` and `docStoreConn.delete` stay denied.
-- `KnowledgebaseService.get_by_id` returns the KB parser config.
+- `KnowledgebaseService.get_vision_state` returns `(a copy of kb_parser_config, vision_generation)` for the scope's
+  dataset (`task_service.py:807`); another id is `kb_scope`. No other `KnowledgebaseService` call is admitted.
 - `DocumentService.reset_chunk_counts` is captured (scoped to the document).
 - Before a result is produced, the recording is checked. The counts are reset exactly once, to
   zero and zero (invariant 170), then either:
-  - one insert, no other document update, one `begin2parse`, one queued message per row, in
-    order, on the expected queue, and a counter seeded with the row count; or
+  - one insert whose every row carries the request's `vision_generation`, no other document update, one
+    `begin2parse`, one queued message per row, in order, on the expected queue, and a counter seeded with the row
+    count; or
   - for a document with no parse task: no insert, no `begin2parse`, no counter, no message, and
     exactly one update failing the document (`run` "4", `progress` -1, `progress_msg` the
     fork's `HH:MM:SS Nothing to parse: …`). The plan is empty (`ranges: []`).
@@ -378,8 +386,9 @@ Go gateway's `Enrichment` attempt, which admits exactly the fork's enrichment wr
 **Request** (all fields required, strict; duplicate JSON keys reject): index mode's request minus `chunks` and
 `source`, plus the lane fields.
 - `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`, `doc_id`, `generation`), `task` (the fork task
-  dict Go builds for a range, `forkTask`; `parser_config` and `kb_parser_config` dicts, `name`, `language`, and
-  `generation` equal to the scope's when present), `collection` (`ragflow_<tenant_id>`), `model_config` (the embedding
+  dict Go builds for a range, `forkTask`; `parser_config` and `kb_parser_config` dicts, `name`, `language`,
+  `generation` equal to the scope's when present, and `vision_generation`, the verdict's vision generation (P-RC267
+  U4): a non-bool int in `0..2147483647`, else `task_vision_generation` before any side effect), `collection` (`ragflow_<tenant_id>`), `model_config` (the embedding
   slot, index mode's shape), `gateway_url`, `settings` (Gate SV-c, the same validator), `embedding_batch_size`,
   `doc_bulk_size`.
 - `object_keys`: the document's `fork_object_inventory` pairs `[kb_id, key]` (identifiers, unique; no count bound,
@@ -440,6 +449,11 @@ slot is set; then this mode's overrides; then `TaskContext`, `set_task_language`
   (this tenant, embedding, `task.tenant_embd_id` by id or `task.embd_id` by ref); the tenant default and anything else
   are denied. `LLMBundle` builds from it (`install_model_construction`), and the fork's `encode(["ok"])` probe is one
   embedding request before each ordinary writer.
+- `task_handler.KnowledgebaseService.get_vision_generation` (the handler's `vision_generation_check`,
+  `task_handler.py:769`) → the task's `vision_generation` for the scope's dataset; another id is `kb_scope`
+  (P-RC267 U4, D3). The check then passes inside the child: the live re-check is Go's fence under the tenant lock,
+  and the gateway refuses another generation's collection. Installed with the other overrides, so a dry run has it
+  too.
 - `api.db.joint_services.tenant_model_service.get_model_config_by_id` (imported by
   `_resolve_adjudication_bundle` at call time): (this tenant, image2text, `vlm_model_config.ref`) → the
   credential-free config with `chat_model_key(mode)`; anything else denied; with the lane off every call is.
@@ -508,7 +522,7 @@ optional `executed`.
 
 **Failure codes.** `SideEffectDenied` codes of this mode: `lock_scope`, `document_scope`, `generation_scope`,
 `document_write`, `document_stale`, `tenant_scope`, `embedding_model_type`, `embedding_model_ref`,
-`tenant_default_model`, `vlm_model_type`, `vlm_model_ref`, `decision_scope`, `object_read`, `object_scope`,
+`tenant_default_model`, `vlm_model_type`, `vlm_model_ref`, `kb_scope`, `decision_scope`, `object_read`, `object_scope`,
 `object_key`, `object_bytes`, `object_limit`, `object_write`, `gateway_refused`, and the resource codes
 `resource_unavailable_<r>` / `resource_rejected_<r>`. Go reads `gateway.Refusal()` before the
 exit code: a refused write that ended the process is the refusal row, not a sidecar failure (design Q3).
@@ -526,7 +540,9 @@ attempt (unit U8). Budget: 24 h wall clock (`BUDGETS["visual_graph"]`), which in
 `CollectionLock` inside the lease acquire; Go's `VisualGraphBudget` is 24 h + 1 min.
 
 **Request** (all fields required, strict; duplicate JSON keys reject):
-- `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`: dataset-scoped, no document), `collection`
+- `schema`, `request_id`, `profile`, `scope` (`tenant_id`, `kb_id`: dataset-scoped, no document; `vision_generation`,
+  the build's `ProfileSnapshot` read, a non-bool int in `0..2147483647`: absent, checked before the field set, or any
+  other value is `vision_generation`, P-RC267 U4), `collection`
   (`ragflow_<tenant_id>`), `model_config` (the embedding slot, index mode's shape), `gateway_url`, `settings` (Gate
   SV-c, the same validator).
 - `task`: exactly `id` (the build row's id), `tenant_id`, `kb_id` (equal to the scope's), `task_type`
@@ -573,6 +589,9 @@ handler's `_bind_embedding_model` and `_init_kb` do not run: Go owns the collect
   (`visual_graph_harvest`): the grounding-anchor harvest lives in Redis, which the lab does not admit.
 - `KnowledgebaseService.get_by_id` → the request's dataset (`id`, `tenant_id`, a copy of `kb_parser_config`);
   another id is `dataset_scope`.
+- `KnowledgebaseService.get_vision_generation` (`_load_vision_points`, `rag/visual_graph.py:1924`) → the scope's
+  `vision_generation` for the scope's dataset, so the build reads that generation's collection; another id is
+  `dataset_scope`.
 - `api.db.joint_services.tenant_model_service.get_vision_model_config_by_name` / `get_model_config_by_id`
   (imported by the handler at call time) → index mode's vision lookup (this tenant, vision_retrieval,
   `vision_model_config.ref` by name; the legacy id path denied); both denied without the slot.
@@ -616,7 +635,7 @@ lease), `image_encodes` (images handed to `encode_visual_pages`; the build encod
 
 **Failure codes.** `SideEffectDenied` codes of this mode: `lock_scope`, `dataset_scope`, `visual_graph_harvest`,
 `tenant_scope`, `vision_model_type`, `vision_model_ref`, `vision_legacy_model`, `side_effect_denied`,
-`gateway_refused`. Boundary codes of the request: `envelope_fields`, `schema_profile`, `task_scope`,
+`gateway_refused`. Boundary codes of the request: `envelope_fields`, `vision_generation`, `schema_profile`, `task_scope`,
 `task_language`, `task_config`, `collection`, `model_config`, `gateway_url`, `qdrant_settings`, `vision_inputs`,
 `vision_model_ref`, `vision_legacy_model`, and the result's `vg_result`, `vg_error`, `rows_by_family`, `lease_lost`,
 `image_encodes`, `output_limit`.

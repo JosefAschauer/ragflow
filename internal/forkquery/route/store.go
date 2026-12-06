@@ -24,6 +24,9 @@ type Knowledgebase struct {
 	Name         string
 	Language     string
 	Pagerank     int64
+	// VisionGeneration is knowledgebase.vision_generation: the dataset's
+	// current vision collection generation (the fork's kb.vision_generation).
+	VisionGeneration int32
 	// Profile reports a fork_dataset_profile row; ParserConfig is its stored
 	// JSON text (empty when absent or NULL).
 	Profile      bool

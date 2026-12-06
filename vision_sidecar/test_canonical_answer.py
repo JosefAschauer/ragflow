@@ -902,7 +902,7 @@ class RunTurnTests(unittest.TestCase):
 TOKEN = "answer-token-0123456789"
 TOKEN2 = "answer-token-second-0123"
 KB = {"id": "kb1", "tenant_id": "t1", "status": "1", "embd_id": "e@x", "tenant_embd_id": None, "permission": "me",
-      "parser_config": {}, "name": "kb", "language": "English", "pagerank": 0}
+      "parser_config": {}, "name": "kb", "language": "English", "pagerank": 0, "vision_generation": 0}
 START = {"type": "start", "gateway_url": "http://127.0.0.1:9", "allow": [["127.0.0.1", 9]],
          "settings": {"qdrant": dict(b.QDRANT_TEXT_SPARSE)},
          "database": {"host": "127.0.0.1", "port": 3306, "name": "ragflow_go", "user": "golab_answer",

@@ -948,7 +948,7 @@ func (b *EnrichmentBackfill) queueSource(held context.Context, docID, revision s
 	}
 	parserConfig, kbParserConfig := PlanConfigs(profile, docConfig)
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: docID, Generation: parseGeneration(parse)}
-	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig))
+	plan, err := b.Planner.Plan(held, planRequest(in, scope, src, parserConfig, kbParserConfig, visionGeneration))
 	if err != nil {
 		return "", "", fmt.Errorf("fork profile: plan: %w", err)
 	}

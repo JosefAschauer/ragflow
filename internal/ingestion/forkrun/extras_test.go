@@ -217,7 +217,7 @@ func TestExtrasRebuiltRequestCarriesTheSlot(t *testing.T) {
 	chat := &visioncanonical.ChatModelConfig{Ref: docChatRef, LLMFactory: "VLLM", LLMName: "doc-chat", ModelType: "chat", APIBase: stubURL,
 		MaxTokens: 8192, Mode: "stub"}
 	if _, _, err := runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef",
-		twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{}, chat); err != nil {
+		twoRanges().Ranges[0], map[string]any{}, map[string]any{}, imageSlot{}, chat, 0); err != nil {
 		t.Fatal(err)
 	}
 	var built, rebuilt chatSlotWire
@@ -291,7 +291,9 @@ func TestGoParseRequestExtrasGolden(t *testing.T) {
 		{"no extras", twoRanges(), entity.JSONMap{"layout_recognize": "DeepDOC"}},
 	} {
 		sidecar := &fakeSidecar{plan: state.plan, canonical: recordedDocling(t)}
-		if _, err := figureRunner(sidecar, extrasStore(state.config), &fakeModels{}).Run(context.Background(), tocInput(), nil); err != nil {
+		store := extrasStore(state.config)
+		store.visionGeneration = wireGeneration // the golden's case is at gN, N≠0
+		if _, err := figureRunner(sidecar, store, &fakeModels{}).Run(context.Background(), tocInput(), nil); err != nil {
 			t.Fatalf("%s: %v", state.name, err)
 		}
 		entries = append(entries, entry{Name: state.name, Request: sidecar.canonRequests[0]})

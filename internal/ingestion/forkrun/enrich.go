@@ -184,7 +184,7 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 	}
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: v.Generation}
 	task := forkTask(Input{Doc: doc, KB: kb, Tenant: in.Tenant, Defaults: defaults}, scope, visioncanonical.Source{Name: docName(doc)}, in.Row.ID,
-		visioncanonical.PlanRange{FromPage: EnrichmentPage, ToPage: EnrichmentPage}, parserConfig, kbParserConfig, int(doc.Size))
+		visioncanonical.PlanRange{FromPage: EnrichmentPage, ToPage: EnrichmentPage}, parserConfig, kbParserConfig, int(doc.Size), v.VisionGeneration)
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, setupError(CodeSetup, err)

@@ -104,6 +104,10 @@ type FrameKB struct {
 	Name         string          `json:"name"`
 	Language     string          `json:"language"`
 	Pagerank     int64           `json:"pagerank"`
+	// VisionGeneration is the row's vision generation: the core names the
+	// dataset's vision collection with it (search.annotate_group_displays and
+	// KnowledgebaseService.get_vision_generations).
+	VisionGeneration int32 `json:"vision_generation"`
 }
 
 // FrameModels are the resolved, credential-free models.

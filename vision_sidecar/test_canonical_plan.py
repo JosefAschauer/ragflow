@@ -30,6 +30,8 @@ FIGURE_CASES = HERE / "testdata" / "figure_verdict_cases.json"
 # harness/gen_extras_verdict.py, read here, by test_canonical_admit and by internal/visioncanonical.
 EXTRAS_CASES = HERE / "testdata" / "extras_verdict_cases.json"
 ENRICHMENT_OFF = {"enabled": False, "expected_version": "7", "vlm_model": "", "vision_for_doc": False}
+# The request's vision generation (P-RC267 U4): N != 0, so a dropped or defaulted value cannot pass as 0.
+VISION_GENERATION = 17
 TCM_VLM_MODEL = "62812a38b00c11f1b27127838a5dd4f4"
 
 
@@ -62,7 +64,7 @@ def pdf_bytes(pages):
 
 
 def request(binary=b"%PDF-unit-boundary-only", name="unit.pdf", doc_type="pdf", parser_id="naive", parser_config=None,
-            kb_parser_config=None) -> dict[str, Any]:
+            kb_parser_config=None, vision_generation=VISION_GENERATION) -> dict[str, Any]:
     parser_config = {"layout_recognize": "DeepDOC", "chunk_token_num": 512} if parser_config is None else parser_config
     doc = dict(id="doc", kb_id="kb", name=name, type=doc_type, parser_id=parser_id,
                parser_config=copy.deepcopy(parser_config), size=len(binary), location=name)
@@ -73,7 +75,7 @@ def request(binary=b"%PDF-unit-boundary-only", name="unit.pdf", doc_type="pdf", 
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation="1"),
                 source=dict(name=name, sha256=c.sha256(binary), bytes_b64=base64.b64encode(binary).decode()),
                 doc=doc, kb_parser_config={} if kb_parser_config is None else kb_parser_config,
-                chunking_config=chunking, composite_models={})
+                chunking_config=chunking, composite_models={}, vision_generation=vision_generation)
 
 
 VISION_KB = {"enable_vision_rag": True, "vision_retrieval_id": "jina@default@HuggingFace"}
@@ -135,6 +137,16 @@ class PlanBoundaryTests(unittest.TestCase):
             "composite_models": lambda r: r.update(composite_models={"short": "x@mineru"}),
             "source_digest": lambda r: r["source"].update(sha256="0" * 64),
             "source_name": lambda r: r["source"].update(name="../unit.pdf"),
+            # P-RC267 U4 (Q8): absent is refused by name before the closed-set check; bad values by name too.
+            "vision_generation": lambda r: r.pop("vision_generation"),
+            "vision_generation ": lambda r: r.update(vision_generation=True),
+            "vision_generation  ": lambda r: r.update(vision_generation=-1),
+            "vision_generation   ": lambda r: r.update(vision_generation=2 ** 31),
+            "vision_generation    ": lambda r: r.update(vision_generation="17"),
+            "vision_generation     ": lambda r: r.update(vision_generation=17.0),
+            "vision_generation      ": lambda r: r.update(vision_generation=None),
+            # The key present and valid, another key wrong: the closed-set check (O4).
+            "envelope_fields   ": lambda r: r.pop("composite_models"),
         }
         for code, mutate in mutations.items():
             req = request()
@@ -255,6 +267,61 @@ class PlanBoundaryTests(unittest.TestCase):
                 call()
 
 
+class VisionGenerationWireGoldenTests(unittest.TestCase):
+    """P-RC267 U4 (Q15): the cross-boundary golden of the four wire shapes that carry a dataset's vision generation,
+    written by Go (internal/ingestion/forkrun TestVisionGenerationWireGolden, at N = 17). Each shape goes through the
+    real reader inside a request the reader admits; the reader must read N."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wire = json.loads((HERE / "testdata" / "go_vision_generation_wire.json").read_text(encoding="utf-8"))
+
+    def test_the_golden_is_at_a_generation_other_than_zero(self):
+        values = {self.wire["plan_request"]["vision_generation"], self.wire["vg_scope"]["vision_generation"],
+                  self.wire["task"]["vision_generation"], self.wire["frame_kb"]["vision_generation"]}
+        self.assertEqual(len(values), 1)
+        self.assertNotIn(0, values)
+
+    def test_plan_request(self):
+        # Go's plan request has the reader's field set; its vision_generation, in an admitted request, is read.
+        golden = self.wire["plan_request"]
+        self.assertEqual(set(golden), set(cp.REQUEST_FIELDS))
+        req = request(vision_generation=golden["vision_generation"])
+        self.assertEqual(cp.read_plan_request(encode(req))[0]["vision_generation"], golden["vision_generation"])
+
+    def test_vg_scope(self):
+        import canonical_vg as cv
+        from test_canonical_vg import vg_request
+        scope = self.wire["vg_scope"]
+        task = dict(vg_request()["task"], tenant_id=scope["tenant_id"], kb_id=scope["kb_id"])
+        req = vg_request(scope=scope, task=task, collection="ragflow_" + scope["tenant_id"])
+        self.assertEqual(cv.read_vg_request(json.dumps(req).encode())["scope"], scope)
+
+    def test_task_in_index_and_enrich_requests(self):
+        import canonical_enrich as ce
+        import canonical_index as ci
+        from test_canonical_enrich import enrich_request
+        from test_canonical_index import request as index_request
+        task = self.wire["task"]
+        scope = {key: task[key] for key in ("tenant_id", "kb_id", "doc_id", "generation")}
+        index = index_request()
+        index.update(scope=scope, task=task, collection="ragflow_" + task["tenant_id"],
+                     chunks=[dict(id="89ec5e71634ee480", doc_id=task["doc_id"], kb_id=task["kb_id"], content_with_weight="text")])
+        self.assertEqual(ci.read_index_request(json.dumps(index).encode())[0]["task"]["vision_generation"],
+                         task["vision_generation"])
+        enrich = enrich_request(vlm=False, chunks=[])
+        enrich.update(scope=scope, task=task, collection="ragflow_" + task["tenant_id"], parse_generation=task["generation"])
+        self.assertEqual(ce.read_enrich_request(json.dumps(enrich).encode())["task"]["vision_generation"],
+                         task["vision_generation"])
+
+    def test_frame_row(self):
+        # The frame check query, probe and answer share (canonical_query.read_kbs), then the row the core reads.
+        import canonical_query as cq
+        row = self.wire["frame_kb"]
+        cq.read_kbs([row], [row["tenant_id"]])
+        self.assertEqual(cq.KbRow(row).vision_generation, row["vision_generation"])
+
+
 class PlanRecordTests(unittest.TestCase):
     """The recorder's verdict on what queue_tasks did, with a stand-in fork module (no runtime)."""
 
@@ -278,7 +345,8 @@ class PlanRecordTests(unittest.TestCase):
     def queued(self, **changes):
         r = self.recorder()
         r.reset_chunk_counts("doc", 0, 0)
-        row = {"id": "t1", "doc_id": "doc", "from_page": 0, "to_page": 12, "digest": "0123456789abcdef"}
+        row = {"id": "t1", "doc_id": "doc", "from_page": 0, "to_page": 12, "digest": "0123456789abcdef",
+               "vision_generation": VISION_GENERATION}
         r.bulk_insert(r.fork["task_service"].Task, [row])
         r.begin2parse("doc")
         r.redis_delete(r.aborted_key)
@@ -293,6 +361,27 @@ class PlanRecordTests(unittest.TestCase):
 
     def test_zero_range_plan_is_a_valid_empty_plan(self):
         self.assertEqual([], self.zero().ranges())
+
+    def test_a_row_stamped_apart_from_the_request_fails_closed(self):
+        # P-RC267 U4 (Q8): the fork stamps every row from get_vision_state; another stamp means it was bypassed.
+        for name, stamp in {"another generation": VISION_GENERATION + 1, "zero": 0, "a bool": True,
+                            "absent": None}.items():
+            r = self.queued()
+            if stamp is None:
+                del r.inserts[0][0]["vision_generation"]
+            else:
+                r.inserts[0][0]["vision_generation"] = stamp
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "^plan_record$"):
+                r.ranges()
+
+    def test_get_vision_state_answers_the_request_for_its_dataset_only(self):
+        r = cp.PlanRecorder(request(kb_parser_config={"a": [1]}), b"%PDF-unit-boundary-only", {"task_service": MagicMock()})
+        config, generation = r.get_vision_state("kb")
+        self.assertEqual((config, generation), ({"a": [1]}, VISION_GENERATION))
+        config["a"].append(2)
+        self.assertEqual(r.request["kb_parser_config"], {"a": [1]})
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
+            r.get_vision_state("other")
 
     def test_reset_chunk_counts_is_scoped_and_recorded(self):
         r = self.recorder()
@@ -393,11 +482,13 @@ class ForkPlanTests(unittest.TestCase):
         documents.get_chunking_config.side_effect = lambda doc_id: copy.deepcopy(req["chunking_config"])
         tasks = MagicMock()
         tasks.get_tasks.return_value = None
+        datasets = MagicMock()
+        datasets.get_vision_state.side_effect = lambda kb_id: (copy.deepcopy(req["kb_parser_config"]), req["vision_generation"])
         storage = MagicMock()
         storage.get.return_value = base64.b64decode(req["source"]["bytes_b64"])
         with patch.object(ts, "bulk_insert_into_db", inserted), patch.object(ts, "DocumentService", documents), \
-                patch.object(ts, "TaskService", tasks), patch.object(ts, "REDIS_CONN", MagicMock()), \
-                patch.object(ts.settings, "STORAGE_IMPL", storage):
+                patch.object(ts, "TaskService", tasks), patch.object(ts, "KnowledgebaseService", datasets), \
+                patch.object(ts, "REDIS_CONN", MagicMock()), patch.object(ts.settings, "STORAGE_IMPL", storage):
             ts.queue_tasks(copy.deepcopy(req["doc"]), "bucket", "name", 0)
         return [(t["from_page"], t["to_page"], t["digest"]) for t in inserted.call_args.args[1]]
 
@@ -454,6 +545,35 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual([(r["from_page"], r["to_page"], r["digest"]) for r in outcome["ranges"]], self.direct_ranges(
             request(pdf_bytes(3), parser_id="general", parser_config={"layout_recognize": "DeepDOC", "toc_extraction": True})))
 
+    def queue(self, req, state=None):
+        """The vendored queue_tasks over the plan's recorder (as cp.plan runs it); `state` replaces the recorder's
+        get_vision_state answer."""
+        parsed, binary = cp.read_plan_request(encode(req))
+        recorder = cp.PlanRecorder(parsed, binary, self.fork)
+        if state is not None:
+            recorder.get_vision_state = state
+        recorder.install()
+        self.fork["task_service"].queue_tasks(copy.deepcopy(parsed["doc"]), cp.SOURCE_BUCKET, parsed["source"]["name"], cp.PRIORITY)
+        return recorder
+
+    def test_queue_tasks_stamps_every_row_with_the_requests_generation(self):
+        # P-RC267 U4 (Q8): the fork's own stamp (task_service.py:855-856), from get_vision_state; N != 0.
+        recorder = self.queue(request(pdf_bytes(30)))
+        self.assertEqual([row["vision_generation"] for row in recorder.inserts[0]], [VISION_GENERATION] * 3)
+        self.assertEqual([(r["from_page"], r["to_page"]) for r in recorder.ranges()], [(0, 12), (12, 24), (24, 30)])
+        self.assertEqual([row["vision_generation"] for row in self.queue(request(pdf_bytes(3), vision_generation=0)).inserts[0]], [0])
+
+    def test_a_row_stamped_by_a_bypassed_adapter_fails_the_plan(self):
+        # Q8: the adapter answers N+1 (as a bypass would), the rows carry it, the record refuses them.
+        recorder = self.queue(request(pdf_bytes(3)), lambda kb_id: ({}, VISION_GENERATION + 1))
+        self.assertEqual([row["vision_generation"] for row in recorder.inserts[0]], [VISION_GENERATION + 1])
+        with self.assertRaisesRegex(c.BoundaryError, "^plan_record$"):
+            recorder.ranges()
+
+    def test_the_digest_does_not_carry_the_generation(self):
+        # The stamp is set after the digest (task_service.py:799-800, :855-856): the ranges do not move with N.
+        self.assertEqual(self.direct_ranges(request(pdf_bytes(30))), self.direct_ranges(request(pdf_bytes(30), vision_generation=0)))
+
     def test_zero_pages_is_a_valid_empty_plan(self):
         for binary in (pdf_bytes(0), b"%PDF-not-a-real-pdf"):
             with self.subTest(size=len(binary)):
@@ -495,11 +615,13 @@ class ForkPlanTests(unittest.TestCase):
         documents.get_chunking_config.side_effect = lambda doc_id: copy.deepcopy(req["chunking_config"])
         tasks = MagicMock()
         tasks.get_tasks.return_value = None
+        datasets = MagicMock()
+        datasets.get_vision_state.side_effect = lambda kb_id: (copy.deepcopy(req["kb_parser_config"]), req["vision_generation"])
         storage = MagicMock()
         storage.get.return_value = base64.b64decode(req["source"]["bytes_b64"])
         with patch.object(ts, "bulk_insert_into_db", inserted), patch.object(ts, "DocumentService", documents), \
-                patch.object(ts, "TaskService", tasks), patch.object(ts, "REDIS_CONN", MagicMock()), \
-                patch.object(ts.settings, "STORAGE_IMPL", storage):
+                patch.object(ts, "TaskService", tasks), patch.object(ts, "KnowledgebaseService", datasets), \
+                patch.object(ts, "REDIS_CONN", MagicMock()), patch.object(ts.settings, "STORAGE_IMPL", storage):
             ts.queue_tasks(copy.deepcopy(req["doc"]), "bucket", "name", 0)
         direct = [(t["from_page"], t["to_page"], t["digest"]) for t in inserted.call_args.args[1]]
         self.assertEqual([(r["from_page"], r["to_page"], r["digest"]) for r in planned["ranges"]], direct)

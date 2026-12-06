@@ -22,7 +22,7 @@ import time
 from urllib.parse import urlsplit
 
 from canonical import BoundaryError, Closed, MAX_OBJECT_BYTES, MAX_OUTPUT, SideEffectDenied, _constant, _pairs, \
-    fields, finite_tree, identifier
+    fields, finite_tree, generation_fields, identifier
 import canonical_index as ci
 
 PROTOCOL = "fork-query.v1"
@@ -36,8 +36,10 @@ REFUSAL_HEADER = "X-Lab-Refusal"
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{16,512}")
 HOST = re.compile(r"[A-Za-z0-9.-]{1,253}")
 REFUSAL_CODE = re.compile(r"[a-z_]{1,64}")
+# vision_generation: the row's knowledgebase.vision_generation, the generation the core names the dataset's vision
+# collection with (search.annotate_group_displays, get_vision_generations; P-RC267 U4).
 KB_FIELDS = ("id", "tenant_id", "status", "embd_id", "tenant_embd_id", "permission", "parser_config", "name",
-             "language", "pagerank")
+             "language", "pagerank", "vision_generation")
 REQUEST_FIELDS = ("type", "request_id", "token", "tenant_ids", "kbs", "documents", "models", "params")
 MODEL_ROLES = ("embedding", "vision", "sparse", "rerank")
 PARAM_FIELDS = ("question", "page", "size", "similarity_threshold", "vector_similarity_weight", "doc_ids",
@@ -341,7 +343,7 @@ def read_kbs(kbs, tenants):
         raise BoundaryError("kbs")
     seen = set()
     for kb in kbs:
-        fields(kb, KB_FIELDS)
+        generation_fields(kb, KB_FIELDS)
         identifier(kb["id"])
         if kb["id"] in seen:
             raise BoundaryError("kbs")
@@ -527,8 +529,8 @@ def _deny(code):
 
 
 def install_kb_adapters(kb_service):
-    """KnowledgebaseService.get_by_ids / get_by_id over the bound request's kb rows (the only source of the fork
-    profile's parser_config); shared with answer mode."""
+    """KnowledgebaseService.get_by_ids / get_by_id / get_vision_generations over the bound request's kb rows (the
+    only source of the fork profile's parser_config and of the rows' vision generations); shared with answer mode."""
     def kb_get_by_ids(pids, cols=None):
         # `WHERE id IN (...)` without ORDER BY (common_service.py:322-333): one row per id in primary-key
         # order, as production MySQL answers it (range scan on PRIMARY).
@@ -546,8 +548,15 @@ def install_kb_adapters(kb_service):
             raise SideEffectDenied("kb_scope")
         return True, rows[pid]
 
+    def kb_vision_generations(kb_ids):
+        # KnowledgebaseService.get_vision_generations (knowledgebase_service.py:495-500): empty ids are dropped, an
+        # id without a row is omitted, no ids gives {}; the rows are the bound request's.
+        rows = current().rows
+        return {pid: rows[pid].vision_generation for pid in dict.fromkeys(k for k in (kb_ids or []) if k) if pid in rows}
+
     kb_service.get_by_ids = staticmethod(kb_get_by_ids)
     kb_service.get_by_id = staticmethod(kb_get_by_id)
+    kb_service.get_vision_generations = staticmethod(kb_vision_generations)
 
 
 def install_adapters(modules, reads, keys):

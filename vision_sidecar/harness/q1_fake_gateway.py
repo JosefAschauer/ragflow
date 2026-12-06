@@ -98,11 +98,14 @@ def parser_config(kb_id, cfg):
 
 
 def kb_row(kb_id, cfg):
-    """The delegated knowledgebase row (QUERY.md): the columns the core reads."""
+    """The delegated knowledgebase row (QUERY.md): the columns the core reads. Every dataset of the world is at
+    vision generation 0 (its collections and the recordings name g0) unless cfg["vision_generations"] names one
+    (P-RC267 U4: a frame with mixed generations)."""
     tenant, permission, embd, tm, _ = KB_TABLE[kb_id]
     return {"id": kb_id, "tenant_id": tenant, "status": "1", "embd_id": embd, "tenant_embd_id": tm,
             "permission": permission, "parser_config": parser_config(kb_id, cfg), "name": "kb-" + kb_id[:8],
-            "language": "English", "pagerank": 0}
+            "language": "English", "pagerank": 0,
+            "vision_generation": (cfg.get("vision_generations") or {}).get(kb_id, 0)}
 
 
 class World:

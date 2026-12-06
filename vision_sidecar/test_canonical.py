@@ -1276,6 +1276,9 @@ class ImageSlotTests(unittest.TestCase):
         states = {}
         for entry in entries:
             request, _ = read(entry["request"])
+            # P-RC267 U4 (Q2, Q5): Go records these at vision generation 17 (forkrun wireGeneration); the parse
+            # reader's open task set admits the key and passes it on.
+            self.assertEqual(request["task"]["vision_generation"], 17)
             states[entry["name"]] = (request["image_model_config"] is not None, request["image_model_unresolvable"],
                                      bool(request["task"].get("img2txt_id")))
         self.assertEqual(states, {"resolved": (True, False, True), "unresolvable": (False, True, True),
@@ -1289,6 +1292,7 @@ class ImageSlotTests(unittest.TestCase):
         for entry in entries:
             request, _ = read(entry["request"])
             slot, task = request["chat_model_config"], request["task"]
+            self.assertEqual(task["vision_generation"], 17)  # P-RC267 U4 (Q2, Q5), as test_go_requests
             self.assertEqual(slot, entry["request"]["chat_model_config"])
             states[entry["name"]] = (slot["ref"] if slot else None, c.chat_llm_id(task["parser_config"], task.get("llm_id")),
                                      c.llm_extras(task["parser_config"], task["kb_parser_config"]).needs_chat)

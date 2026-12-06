@@ -127,7 +127,7 @@ class CallSiteTests(unittest.TestCase):
 
 KB = {"id": "415b04a62bad11f1b4cf95d41b044d0b", "tenant_id": "18ae692a25c011f0b40b0242ac140007", "status": "1",
       "embd_id": "e", "tenant_embd_id": "x", "permission": "team", "parser_config": {}, "name": "TCM",
-      "language": "English", "pagerank": 0}
+      "language": "English", "pagerank": 0, "vision_generation": 0}
 FIRST = {"case_id": "c1", "kind": "first_turn", "conversation_id": "conv1", "conversation_name": "n",
          "question": "q1", "history": [{"role": "assistant", "content": "Hi"}],
          "user_message": {"role": "user", "content": "q1", "id": "m1"}, "prior_reference": None,

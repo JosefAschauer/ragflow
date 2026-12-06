@@ -67,7 +67,7 @@ func TestVisualGraphWireFieldsMatchTheSidecar(t *testing.T) {
 			t.Fatalf("%s\n got %v\nwant %v", tc.name, got, want)
 		}
 	}
-	if got := jsonKeys(t, VisualGraphScope{}); strings.Join(got, ",") != "kb_id,tenant_id" {
+	if got := jsonKeys(t, VisualGraphScope{}); strings.Join(got, ",") != "kb_id,tenant_id,vision_generation" {
 		t.Fatalf("scope fields %v", got)
 	}
 }
@@ -111,7 +111,7 @@ func vgTestLimits() Limits {
 func validVGRequest() VisualGraphRequest {
 	profile := "p"
 	return VisualGraphRequest{Schema: VisualGraphSchema, RequestID: "vg-b1", Profile: Profile,
-		Scope: VisualGraphScope{TenantID: "t1", KBID: "kb1"},
+		Scope: VisualGraphScope{TenantID: "t1", KBID: "kb1", VisionGeneration: 17},
 		Task: VisualGraphTask{ID: "b1", TenantID: "t1", KBID: "kb1", TaskType: VisualGraphTaskType, Language: "English",
 			KBParserConfig: map[string]any{"visual_graph_align_k": 8.0, "vision_retrieval_id": "jina@default@HuggingFace"}},
 		Collection: "ragflow_t1",
@@ -140,6 +140,7 @@ func TestVisualGraphRequestValidation(t *testing.T) {
 		"empty request id":    func(r *VisualGraphRequest) { r.RequestID = "" },
 		"task without an id":  func(r *VisualGraphRequest) { r.Task.ID = "" },
 		"language over bound": func(r *VisualGraphRequest) { r.Task.Language = strings.Repeat("a", 65) },
+		"negative generation": func(r *VisualGraphRequest) { r.Scope.VisionGeneration = -1 },
 	} {
 		r := validVGRequest()
 		model := *r.VisionModelConfig

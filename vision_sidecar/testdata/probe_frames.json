@@ -24,7 +24,8 @@
      },
      "name": "kb-c0ffee01",
      "language": "English",
-     "pagerank": 0
+     "pagerank": 0,
+     "vision_generation": 0
     }
    ],
    "documents": null,
@@ -83,7 +84,8 @@
      },
      "name": "kb-c0ffee01",
      "language": "English",
-     "pagerank": 0
+     "pagerank": 0,
+     "vision_generation": 0
     }
    ],
    "documents": null,

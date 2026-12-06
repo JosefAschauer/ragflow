@@ -28,6 +28,8 @@ LAB_RUNTIME = Path(sys.prefix).resolve() == Path("/lab-python") and Path("/lab-a
 GOLDEN = Path(HERE).resolve().parent / "internal/ingestion/forkindex/testdata/vg_point_fields.json"
 GOLDEN_SCHEMA = "vg-point-fields.v1"
 TENANT, KB = "tenant", "kb"
+# The build's vision generation (P-RC267 U4): N != 0, so a dropped or defaulted value cannot pass as 0.
+VISION_GENERATION = 17
 REF = "jina-v4@lab@HuggingFace"
 
 
@@ -46,7 +48,8 @@ def vision_config(**changes):
 
 def vg_request(parser_config=None, vision=None, **changes):
     request: dict[str, Any] = dict(
-        schema=cv.SCHEMA, request_id="req", scope=dict(tenant_id=TENANT, kb_id=KB), profile=cv.PROFILE,
+        schema=cv.SCHEMA, request_id="req", scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=VISION_GENERATION),
+        profile=cv.PROFILE,
         task=dict(id="buildrow", tenant_id=TENANT, kb_id=KB, task_type="visual_graph", language="English",
                   kb_parser_config=dict(parser_config or {})),
         collection=f"ragflow_{TENANT}", model_config=model_config(), vision_model_config=vision,
@@ -66,13 +69,24 @@ def encode(value):
 class RequestTests(unittest.TestCase):
     def test_valid_request_round_trips(self):
         request = cv.read_vg_request(encode(vg_request()))
-        self.assertEqual(request["scope"], {"tenant_id": TENANT, "kb_id": KB})
+        self.assertEqual(request["scope"], {"tenant_id": TENANT, "kb_id": KB, "vision_generation": VISION_GENERATION})
 
     def test_envelope_scope_task_and_collection_refusals(self):
         task = vg_request()["task"]
         for changes, code in ((dict(extra=1), "envelope_fields"),
                               (dict(schema="fork-enrich.v1"), "schema_profile"),
-                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, doc_id="d")), "envelope_fields"),
+                              # The key present and valid, another key wrong: the closed-set check (O4).
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=VISION_GENERATION,
+                                               doc_id="d")), "envelope_fields"),
+                              # P-RC267 U4 (Q10): absent is refused by name before the closed-set check.
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB)), "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, doc_id="d")), "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=True)), "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=-1)), "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=2 ** 31)),
+                               "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation="17")), "vision_generation"),
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=None)), "vision_generation"),
                               (dict(task=dict(task, kb_id="other")), "task_scope"),
                               (dict(task=dict(task, task_type="graphrag")), "task_scope"),
                               (dict(task=dict(task, doc_id="d")), "envelope_fields"),
@@ -244,6 +258,13 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(c.SideEffectDenied, "^dataset_scope$"):
             get("other")
 
+    def test_generation_lookup_answers_only_the_requests_dataset(self):
+        # P-RC267 U4 (Q10): _load_vision_points' strict read answers the scope's generation, for its dataset only.
+        get = cv.generation_lookup(vg_request())
+        self.assertEqual(get(KB), VISION_GENERATION)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^dataset_scope$"):
+            get("other")
+
     def test_harvest_is_denied(self):
         with self.assertRaisesRegex(c.SideEffectDenied, "^visual_graph_harvest$"):
             cv.deny_harvest("kb")
@@ -346,6 +367,9 @@ class InstallTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(c.SideEffectDenied, "^visual_graph_harvest$"):
                 getattr(harvest, name)("kb")
         self.assertEqual(getattr(Knowledgebase, "get_by_id")("kb")[1].parser_config["visual_graph_align_k"], 2)
+        self.assertEqual(getattr(Knowledgebase, "get_vision_generation")("kb"), VISION_GENERATION)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^dataset_scope$"):
+            getattr(Knowledgebase, "get_vision_generation")("other")
         with self.assertRaisesRegex(c.SideEffectDenied, "^side_effect_denied$"):
             TenantLLMService.increase_usage_by_id("id", 1)
         self.assertEqual(TenantLLMService.model_instance(), "constructor")
@@ -700,8 +724,10 @@ class LabBuildTests(unittest.TestCase):
             "status": "error", "rows_by_family": {}, "lease_lost": False, "image_encodes": 0,
             "error": "RuntimeError: visual_graph: no vision collection found for KB kb — is Vision RAG enabled and "
                      "ingested?"})
-        # The per-KB collection first, then the legacy tenant-wide one (rag/visual_graph.py:1921-1930).
-        self.assertEqual(cell["seen"], [["GET", f"/qdrant/collections/ragflow_{TENANT}_{KB}_vision/exists"],
+        # The per-KB collection of the scope's generation first (P-RC267 U4, Q10), then the legacy tenant-wide one
+        # (rag/visual_graph.py:1921-1930).
+        per_kb = f"ragflow_{TENANT}_{KB}_g{VISION_GENERATION}_vision"
+        self.assertEqual(cell["seen"], [["GET", f"/qdrant/collections/{per_kb}/exists"],
                                         ["GET", f"/qdrant/collections/ragflow_{TENANT}_vision/exists"]])
 
 

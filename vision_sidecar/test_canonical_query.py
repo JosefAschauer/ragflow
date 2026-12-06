@@ -372,6 +372,17 @@ class RequestTests(unittest.TestCase):
             (with_kb(tenant_id=fg.TB), "kb_tenant"),
             (self.frame(kbs=[fg.kb_row(fg.KB1, {"tags": True})]), "tag_kb_ids"),
             (with_kb(extra=1), "envelope_fields"),
+            # P-RC267 U4 (Q12): the row's vision generation, absent or bad, refused by name.
+            (self.frame(kbs=[{k: v for k, v in fg.kb_row(fg.KB1, {}).items() if k != "vision_generation"}]),
+             "vision_generation"),
+            (self.frame(kbs=[dict({k: v for k, v in fg.kb_row(fg.KB1, {}).items() if k != "vision_generation"},
+                                  extra=1)]), "vision_generation"),
+            (with_kb(vision_generation=True), "vision_generation"),
+            (with_kb(vision_generation=-1), "vision_generation"),
+            (with_kb(vision_generation=2 ** 31), "vision_generation"),
+            (with_kb(vision_generation="0"), "vision_generation"),
+            (with_kb(vision_generation=0.0), "vision_generation"),
+            (with_kb(vision_generation=None), "vision_generation"),
             (with_kb(pagerank=float("inf")), "kbs"),
             (self.frame(documents=[]), "documents"),
             (with_params(doc_ids=[fg.D1]), "doc_ids"),
@@ -637,10 +648,22 @@ class AdapterTests(unittest.TestCase):
 
     def test_everything_denies_without_a_bound_request(self):
         kb = self.modules["knowledgebase_service"].KnowledgebaseService
-        for call in (lambda: kb.get_by_ids([fg.KBV]), lambda: cq.ObjectReader(self.reads).get(fg.KBV, "k.png"),
+        for call in (lambda: kb.get_by_ids([fg.KBV]), lambda: kb.get_vision_generations([fg.KBV]),
+                     lambda: cq.ObjectReader(self.reads).get(fg.KBV, "k.png"),
                      lambda: self.modules["document_service"].DocumentService.get_by_ids([fg.D1])):
             with self.assertRaisesRegex(c.SideEffectDenied, "^query_unbound$"):
                 call()
+
+    def test_vision_generations_are_the_frame_rows(self):
+        # P-RC267 U4 (Q13): KnowledgebaseService.get_vision_generations' contract (knowledgebase_service.py:495-500)
+        # over the bound frame's rows, two datasets at different generations: empty ids dropped, an id without a row
+        # omitted (no raise), no ids {}.
+        self.bind(kbs=(fg.KBV, fg.KBV3), cfg={"vision_generations": {fg.KBV3: 17}})
+        kb = self.modules["knowledgebase_service"].KnowledgebaseService
+        self.assertEqual(kb.get_vision_generations([fg.KBV3, "", fg.KBV, fg.KB1, fg.KBV3]), {fg.KBV3: 17, fg.KBV: 0})
+        for ids in ([], None, [""], [fg.KB1]):
+            with self.subTest(ids=ids):
+                self.assertEqual(kb.get_vision_generations(ids), {})
 
     def test_rows_documents_objects_are_scoped(self):
         self.bind(vision=True)
@@ -1615,6 +1638,85 @@ print(sites)
         sites = eval(done.stdout.decode().strip().splitlines()[-1])
         self.assertEqual(sites, ["describe_with_prompt_and_logprobs", "encode_visual_pages", "encode_visual_query",
                                  "score_multimodal", "score_visual_query_images"])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class VisionGenerationForkTests(unittest.TestCase):
+    """P-RC267 U4 (Q12, Q14): the vendored core names each dataset's vision collection from the frame row's
+    vision_generation, for a frame of two datasets at different generations: Dealer._vision_collection_names (the
+    query and probe retrievals; answer mode's _hydrate_group_members and _fetch_page_frames call it too) under a query
+    binding and an answer binding, and annotate_group_displays (kb.vision_generation of the row)."""
+
+    def test_the_core_names_each_rows_generation(self):
+        script = r"""
+import asyncio, json, sys
+sys.path.insert(0, "/sidecar")
+import canonical_bootstrap as b
+b.write_inert_config()
+b.load_query_modules()
+import canonical_answer as ca
+import canonical_query as cq
+from api.db.services.knowledgebase_service import KnowledgebaseService
+from rag.nlp import search
+from harness import q1_fake_gateway as fg
+cq.install_kb_adapters(KnowledgebaseService)
+
+def rows(generation):
+    out = [fg.kb_row(kb, {"vision_generations": {fg.KBV3: generation}}) for kb in (fg.KBV, fg.KBV3)]
+    for row in out:
+        row["parser_config"]["artifact_enrichment_enabled"] = True
+    return out
+
+def names():
+    return search.Dealer._vision_collection_names([fg.TA], [fg.KBV, fg.KBV3])
+
+class Store:
+    def __init__(self, live):
+        self.live, self.seen = live, []
+    def index_exist(self, idx, kb_id=None):
+        self.seen.append(idx)
+        return idx == self.live
+    def search(self, fields, highlight, condition, match, order_by, offset, limit, idx, kb_ids):
+        return idx
+    def get_fields(self, res, fields):
+        if res != self.live:
+            return {}
+        return {"g1": {"artifact_group_id": "g1", "kb_id": fg.KBV3, "doc_id": "d1", "display_img_id": "panel",
+                       "artifact_group_kind": "vision"}}
+
+def annotate(generation, live):
+    cq._BOUND["current"] = cq.Binding({"token": "t" * 16, "tenant_ids": [fg.TA], "models": None, "kbs": rows(generation)})
+    try:
+        store = Store(live)
+        chunks = [{"id": "m1", "chunk_id": "m1", "kb_id": fg.KBV3, "doc_id": "d1", "artifact_group_id": "g1"}]
+        asyncio.run(search.Dealer(store).annotate_group_displays(chunks, [fg.KBV3]))
+        return {"panel": chunks[0].get("group_display_image_id"), "seen": store.seen}
+    finally:
+        cq._BOUND["current"] = None
+
+out = {}
+cq._BOUND["current"] = cq.Binding({"token": "t" * 16, "tenant_ids": [fg.TA], "models": None, "kbs": rows(17)})
+out["query"] = names()
+cq._BOUND["current"] = None
+with ca.bound("answer-token-0123456789", [fg.TA], rows(17)):
+    out["answer"] = names()
+live = "ragflow_%s_%s_g17_vision" % (fg.TA, fg.KBV3)
+out["annotate_at_n"] = annotate(17, live)
+out["annotate_at_m"] = annotate(3, live)
+print(json.dumps(out))
+"""
+        done = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, timeout=600, cwd=str(HERE),
+                              env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr.decode()[-3000:])
+        out = json.loads(done.stdout.decode().strip().splitlines()[-1])
+        expected = ["ragflow_%s_%s_vision" % (fg.TA, fg.KBV), "ragflow_%s_%s_g17_vision" % (fg.TA, fg.KBV3),
+                    "ragflow_%s_vision" % fg.TA]
+        self.assertEqual(out["query"], expected)
+        self.assertEqual(out["answer"], expected)
+        # The row at N finds the vision GROUP in gN's collection; at M it looks in gM's and finds nothing.
+        text = "ragflow_%s" % fg.TA
+        self.assertEqual(out["annotate_at_n"], {"panel": "panel", "seen": [text, "ragflow_%s_%s_g17_vision" % (fg.TA, fg.KBV3)]})
+        self.assertEqual(out["annotate_at_m"], {"panel": None, "seen": [text, "ragflow_%s_%s_g3_vision" % (fg.TA, fg.KBV3)]})
 
 
 if __name__ == "__main__":

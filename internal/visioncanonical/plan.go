@@ -28,6 +28,10 @@ type PlanRequest struct {
 	KBParserConfig  json.RawMessage   `json:"kb_parser_config"`
 	ChunkingConfig  json.RawMessage   `json:"chunking_config"`
 	CompositeModels map[string]string `json:"composite_models"`
+	// VisionGeneration is the caller's ProfileSnapshot vision generation: the
+	// fork stamps every task row it queues with it (task_service.queue_tasks
+	// reads it through KnowledgebaseService.get_vision_state).
+	VisionGeneration int32 `json:"vision_generation"`
 }
 
 // PlanRange is one fork parse task: the page (or row) range and its digest.
@@ -142,7 +146,8 @@ func CallPlan(ctx context.Context, command Command, request PlanRequest, limits 
 	if ctx == nil || !filepath.IsAbs(command.Executable) || (command.Dir != "" && !filepath.IsAbs(command.Dir)) || !limits.valid() {
 		return nil, ErrConfig
 	}
-	if request.Schema != PlanSchema || !identifier(request.RequestID, limits) || !validScope(request.Scope, limits) {
+	if request.Schema != PlanSchema || !identifier(request.RequestID, limits) || !validScope(request.Scope, limits) ||
+		request.VisionGeneration < 0 {
 		return nil, ErrRequest
 	}
 	data, err := json.Marshal(request)

@@ -269,15 +269,17 @@ def go_rows(connection, statements):
     columns = dict(zip(names, texts))
     kb_ids = sorted(json.loads(columns["kb_ids"]))
     rows = select("SELECT k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, "
-                  "k.pagerank, p.kb_id, p.parser_config FROM knowledgebase AS k LEFT JOIN fork_dataset_profile p "
+                  "k.pagerank, k.vision_generation, p.kb_id, p.parser_config FROM knowledgebase AS k "
+                  "LEFT JOIN fork_dataset_profile p "
                   "ON p.kb_id = k.id WHERE k.id IN (%s) ORDER BY k.id" % ",".join(["%s"] * len(kb_ids)), kb_ids)
     kbs = []
-    for kb_id, tenant, status, embd, tenant_embd, permission, name, language, pagerank, profile, config in rows:
+    for kb_id, tenant, status, embd, tenant_embd, permission, name, language, pagerank, generation, profile, config in rows:
         if profile is None or config is None:
             raise SystemExit("kb %s has no fork profile" % kb_id)
         kbs.append({"id": kb_id, "tenant_id": tenant, "status": status or "", "embd_id": embd,
                     "tenant_embd_id": tenant_embd, "permission": permission, "parser_config": json.loads(config),
-                    "name": name, "language": language or "", "pagerank": int(pagerank)})
+                    "name": name, "language": language or "", "pagerank": int(pagerank),
+                    "vision_generation": int(generation)})
     (extra,), = select("SELECT extra FROM tenant_model_instance WHERE id = %s", (TCM_CHAT_INSTANCE,))
     base = json.loads(extra or "{}").get("base_url")
     if not base:

@@ -324,7 +324,7 @@ func TestFigureRebuiltRequestCarriesTheSlot(t *testing.T) {
 			runner.Sidecar = sidecar
 			scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: "log-1"}
 			if _, _, err := runner.canonicalRange(context.Background(), in, scope, holder, "0123456789abcdef0123456789abcdef",
-				twoRanges().Ranges[0], map[string]any{}, map[string]any{}, slot, nil); err != nil {
+				twoRanges().Ranges[0], map[string]any{}, map[string]any{}, slot, nil, 0); err != nil {
 				t.Fatal(err)
 			}
 			var built, rebuilt slotWire
@@ -380,6 +380,7 @@ func TestGoParseRequestImageGolden(t *testing.T) {
 		{"none", twoRanges(), &fakeModels{}, ""},
 	} {
 		store := figureStore()
+		store.visionGeneration = wireGeneration // the golden's case is at gN, N≠0
 		store.defaults.Img2TxtID = state.defaultRef
 		store.profile.ParserConfig = entity.JSONMap{"layout_recognize": "DeepDOC"}
 		sidecar := &fakeSidecar{plan: state.plan, canonical: recordedDocling(t)}

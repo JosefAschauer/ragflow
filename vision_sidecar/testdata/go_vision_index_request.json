@@ -30,7 +30,8 @@
   "tenant_id": "trial-tenant",
   "tenant_llm_id": "",
   "to_page": 12,
-  "type": "pdf"
+  "type": "pdf",
+  "vision_generation": 17
  },
  "chunks": [
   {

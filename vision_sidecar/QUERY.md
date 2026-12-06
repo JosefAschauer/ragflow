@@ -54,7 +54,8 @@ frames at most 64 MiB.
 {"type": "retrieve", "request_id": "r-1", "token": "<gateway token, 16-512 chars [A-Za-z0-9._~+/=-]>",
  "tenant_ids": ["<distinct: the tenants of the kbs, first appearance over the kbs in id order>"],
  "kbs": [{"id": "…", "tenant_id": "…", "status": "1", "embd_id": "…", "tenant_embd_id": "…|int|null",
-          "permission": "me|team", "parser_config": {…}, "name": "…", "language": "…", "pagerank": 0}],
+          "permission": "me|team", "parser_config": {…}, "name": "…", "language": "…", "pagerank": 0,
+          "vision_generation": 0}],
  "documents": ["doc id", …] | null,
  "models": {"embedding": <model cfg>, "vision": <vision cfg> | {"lookup_error": "<text>"} | null,
             "sparse": {"mode": "sentence_transformers", "model_id": "naver/splade-v3-distilbert"} | null,
@@ -65,7 +66,12 @@ frames at most 64 MiB.
 ```
 
 - `kbs`: the request's `dataset_ids` in request order; exactly these columns (`KnowledgebaseService.get_by_ids`/
-  `get_by_id` answer from them; any other column or dataset is denied). Request order governs only what the route
+  `get_by_id` answer from them; any other column or dataset is denied). `vision_generation` is the row's
+  `knowledgebase.vision_generation` (P-RC267 U4), a non-bool int in `0..2147483647`: absent (checked before the
+  column set) or any other value is `vision_generation`. The core names each dataset's vision collection with it:
+  `KnowledgebaseService.get_vision_generations` answers `{id: vision_generation}` from the rows (empty ids dropped,
+  an id without a row omitted, no ids `{}`, as `knowledgebase_service.py:495-500`), and `annotate_group_displays`
+  reads `kb.vision_generation`. Request order governs only what the route
   builds from `dataset_ids`: `kb_ids`, the route's `kb` (`kb_ids[0]`, `get_by_id`) and so the embedding model's
   tenant. `get_by_ids` answers like production MySQL (`WHERE id IN (...)` without `ORDER BY`, a range scan on
   `PRIMARY`): one row per id, sorted by `id`. Everything the fork builds from those rows follows that order; in

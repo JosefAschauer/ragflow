@@ -33,6 +33,8 @@ LOCAL_LAYOUT_PARSERS = frozenset({"DeepDOC", "Docling"})
 # neither PDF nor table gets one task (0, MAXIMUM_TASK_PAGE_NUMBER) from new_task
 # (common/constants.py:390-391, task_service.py:637-638, :690-691).
 MAX_PDF_TASK_PAGE = 100000
+# knowledgebase.vision_generation is a signed INT column (P-RC267); Go sends an int32.
+MAX_VISION_GENERATION = 2147483647
 NON_PDF_TASK_PAGES = (0, 100000000)
 
 
@@ -65,6 +67,23 @@ def sha256(blob):
 def fields(value, expected):
     if not isinstance(value, dict) or set(value) != set(expected):
         raise BoundaryError("envelope_fields")
+
+
+def vision_generation(value, code="vision_generation"):
+    """A dataset's vision generation as a request carries it (P-RC267 U4): a non-bool int in
+    0..MAX_VISION_GENERATION, else BoundaryError(code). Never defaulted."""
+    if type(value) is not int or not 0 <= value <= MAX_VISION_GENERATION:
+        raise BoundaryError(code)
+    return value
+
+
+def generation_fields(value, expected):
+    """fields() for a closed set that carries vision_generation: a missing key is refused by its name before the
+    set check (D-U4-6), then the set, then the value. Returns the value."""
+    if isinstance(value, dict) and "vision_generation" not in value:
+        raise BoundaryError("vision_generation")
+    fields(value, expected)
+    return vision_generation(value["vision_generation"])
 
 
 def identifier(value):

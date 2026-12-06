@@ -20,7 +20,7 @@ from urllib.parse import quote, urlsplit
 
 from canonical import (BoundaryError, MAX_CHUNKS, MAX_OBJECT_BYTES, MAX_OBJECTS, MAX_OUTPUT, MAX_SOURCE,
                        SideEffectDenied, _constant, _pairs, check_task_pages, describes_figures, fields, finite_tree,
-                       identifier, is_epub, read_source, record_failure_message)
+                       identifier, is_epub, read_source, record_failure_message, vision_generation)
 
 SCHEMA = "fork-index.v1"
 PROFILE = "fork-python-v1"
@@ -237,6 +237,9 @@ def read_index_request(blob):
     if not isinstance(task, dict) or any(task.get(k) != scope[k] for k in ("tenant_id", "kb_id", "doc_id")):
         raise BoundaryError("task_scope")
     identifier(task.get("id"))
+    # The task row's stamp the fork's writers name the vision collection from (task_vision_generation, P-RC267 U4):
+    # refused here, before any side effect, rather than mid-run.
+    vision_generation(task.get("vision_generation"), "task_vision_generation")
     if request["collection"] != f"ragflow_{scope['tenant_id']}":
         raise BoundaryError("collection")
     chunks = request["chunks"]

@@ -13,7 +13,7 @@ from urllib.parse import quote, urlsplit
 
 import canonical_index as ci
 from canonical import (MAX_INPUT, MAX_OBJECT_BYTES, MAX_OUTPUT, BoundaryError, SideEffectDenied,
-                       _constant, _pairs, fields, finite_tree, identifier)
+                       _constant, _pairs, fields, finite_tree, identifier, vision_generation)
 
 SCHEMA = "fork-enrich.v1"
 PROFILE = "fork-python-v1"
@@ -290,6 +290,9 @@ def read_enrich_request(blob):
     if "generation" in task and task["generation"] != scope["generation"]:
         raise BoundaryError("task_scope")
     identifier(task.get("id"))
+    # The verdict's vision generation: the collection the fork's enrichment names and its live re-check answer
+    # (P-RC267 U4), refused here before any side effect.
+    vision_generation(task.get("vision_generation"), "task_vision_generation")
     for key in ("parser_config", "kb_parser_config"):
         if not isinstance(task.get(key), dict):
             raise BoundaryError("task_config")
@@ -574,6 +577,21 @@ def embedding_lookup(request):
         raise SideEffectDenied("tenant_default_model")
 
     return by_id, resolve, tenant_default
+
+
+def generation_lookup(request):
+    """`KnowledgebaseService.get_vision_generation` for the handler's `vision_generation_check`
+    (task_handler.py:769): the task's vision generation (the verdict's) for the scope's dataset, any other dataset
+    denied. The check then passes inside the child; the live re-check is Go's fence under the tenant lock, and the
+    gateway refuses another generation's collection (P-RC267 D3, U4)."""
+    kb_id, generation = request["scope"]["kb_id"], request["task"]["vision_generation"]
+
+    def get_vision_generation(asked):
+        if asked != kb_id:
+            raise SideEffectDenied("kb_scope")
+        return generation
+
+    return get_vision_generation
 
 
 def vlm_lookup(request):
@@ -896,6 +914,7 @@ class EnrichRun:
         task_handler.get_model_config_by_id = by_id
         task_handler.resolve_model_config = resolve
         task_handler.get_tenant_default_model_by_type = tenant_default
+        task_handler.KnowledgebaseService.get_vision_generation = staticmethod(generation_lookup(self.request))
         tenant_model_service.get_model_config_by_id = vlm_lookup(self.request)
         artifact_enrichment._DecisionStore = decision_store_class(self.gateway, self.request, self.vlm)
         artifact_enrichment._adjudicate_candidate = bounded_adjudicator(artifact_enrichment._adjudicate_candidate, self.vlm,

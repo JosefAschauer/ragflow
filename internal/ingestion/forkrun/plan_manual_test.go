@@ -45,7 +45,7 @@ func TestManualPlanThroughTheRealSidecar(t *testing.T) {
 		"admitted": {"layout_recognize": "DeepDOC"},
 		"toc":      {"layout_recognize": "DeepDOC", "toc_extraction": true},
 	} {
-		result, err := sidecar.Plan(context.Background(), planRequest(in, scope, src, parserConfig, map[string]any{}))
+		result, err := sidecar.Plan(context.Background(), planRequest(in, scope, src, parserConfig, map[string]any{}, 0))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

@@ -9,17 +9,16 @@ object storage, a document store or the network.
 import copy
 import json
 import re
-from types import SimpleNamespace
 
 from canonical import (BoundaryError, Closed, LOCAL_LAYOUT_PARSERS, MAX_CHAT_REF, MAX_INPUT, MAX_OUTPUT, SideEffectDenied,
-                       _constant, _pairs, chat_llm_id, describes_figures, fields, finite_tree, identifier, is_epub,
+                       _constant, _pairs, chat_llm_id, describes_figures, fields, finite_tree, generation_fields, identifier, is_epub,
                        llm_extras, read_source, unusable_chat_llm_id, verdict_chat_llm_id)
 from canonical_index import SPLADE_MODEL, toc_requested
 
 SCHEMA = "fork-plan.v1"
 PROFILE = "fork-python-v1"
 REQUEST_FIELDS = ("schema", "request_id", "profile", "scope", "source", "doc", "kb_parser_config",
-                  "chunking_config", "composite_models")
+                  "chunking_config", "composite_models", "vision_generation")
 DOC_FIELDS = ("id", "kb_id", "name", "type", "parser_id", "parser_config", "size", "location")
 # DocumentService.get_chunking_config (document_service.py:1296-1318).
 CHUNKING_FIELDS = ("id", "kb_id", "parser_id", "parser_config", "size", "content_hash", "language", "embd_id",
@@ -55,7 +54,8 @@ def read_plan_request(blob):
     except (ValueError, UnicodeError, RecursionError) as error:
         raise BoundaryError("invalid_json") from error
     finite_tree(request)
-    fields(request, REQUEST_FIELDS)
+    # vision_generation: the run's or the backfill's snapshot, the stamp queue_tasks gives every row (P-RC267 U4).
+    generation_fields(request, REQUEST_FIELDS)
     if request["schema"] != SCHEMA or request["profile"] != PROFILE:
         raise BoundaryError("schema_profile")
     identifier(request["request_id"])
@@ -189,11 +189,12 @@ class PlanRecorder:
         # Those calls stay denied.
         return None
 
-    # KnowledgebaseService (task_service.py:701, reuse vision gate)
-    def get_kb(self, kb_id):
+    # KnowledgebaseService.get_vision_state (task_service.py:807): the rows' vision_generation stamp and the reuse
+    # gate's settings, from the request (the caller's snapshot).
+    def get_vision_state(self, kb_id):
         if kb_id != self.kb_id:
             raise SideEffectDenied("kb_scope")
-        return True, SimpleNamespace(id=kb_id, parser_config=copy.deepcopy(self.request["kb_parser_config"]))
+        return copy.deepcopy(self.request["kb_parser_config"]) or {}, self.request["vision_generation"]
 
     # bulk_insert_into_db (task_service.py:738)
     def bulk_insert(self, model, data_source, replace_on_conflict=False):
@@ -246,7 +247,7 @@ class PlanRecorder:
             get_tasks = staticmethod(self.get_tasks)
 
         class Knowledgebases(Closed):
-            get_by_id = staticmethod(self.get_kb)
+            get_vision_state = staticmethod(self.get_vision_state)
 
         class Redis(Closed):
             delete = staticmethod(self.redis_delete)
@@ -292,6 +293,10 @@ class PlanRecorder:
             raise BoundaryError("plan_record")
         ranges = []
         for row in rows:
+            # The fork stamps every row from get_vision_state: another value means the adapter was bypassed.
+            stamp = row.get("vision_generation")
+            if type(stamp) is not int or stamp != self.request["vision_generation"]:
+                raise BoundaryError("plan_record")
             start, end, digest = row.get("from_page"), row.get("to_page"), row.get("digest")
             if (type(start) is not int or type(end) is not int or start < 0 or end <= start
                     or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{16}", digest)):

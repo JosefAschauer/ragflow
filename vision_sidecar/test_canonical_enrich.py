@@ -32,6 +32,8 @@ from test_canonical_index_vision import HERE, LAB_RUNTIME, REF, vision_config
 # The dataset picker as the fork stores it: the tenant_model id the lane resolves (design Q6).
 VLM_REF = "62812a38b00c11f1b27127838a5dd4f4"
 GENERATION = "log-1"
+# The verdict's vision generation on the task (P-RC267 U4): N != 0, so a dropped or defaulted value cannot pass as 0.
+VISION_GENERATION = 17
 
 
 def vlm_config(**changes) -> dict[str, Any]:
@@ -102,7 +104,7 @@ def enrich_request(*, vlm=True, vision=False, dry_run=False, cap=10, chunks=None
     task: dict[str, Any] = dict(id="enrich-task", tenant_id="tenant", kb_id="kb", doc_id="doc", generation=GENERATION, name="fixture.pdf",
                 type="pdf", size=12, location="", parser_id="naive", from_page=0, to_page=100000000, language="English",
                 pagerank=0, llm_id="", embd_id="m@lab@HuggingFace", tenant_embd_id="", tenant_llm_id="", img2txt_id="",
-                asr_id="", parser_config=parser_config, kb_parser_config=kb_parser_config)
+                asr_id="", parser_config=parser_config, kb_parser_config=kb_parser_config, vision_generation=VISION_GENERATION)
     return dict(schema=ce.SCHEMA, request_id="enrich-1", profile=ce.PROFILE,
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation=GENERATION), task=task,
                 collection="ragflow_tenant",
@@ -151,6 +153,14 @@ class RequestTests(unittest.TestCase):
                 "task_config": [lambda r: r["task"].update(kb_parser_config=None)],
                 "task_language": [lambda r: r["task"].update(language="")],
                 "task_source": [lambda r: r["task"].pop("name")],
+                # P-RC267 U4 (Q4): the task's stamp, absent or bad, refused by name before any side effect.
+                "task_vision_generation": [lambda r: r["task"].pop("vision_generation"),
+                                           lambda r: r["task"].update(vision_generation=None),
+                                           lambda r: r["task"].update(vision_generation=True),
+                                           lambda r: r["task"].update(vision_generation="17"),
+                                           lambda r: r["task"].update(vision_generation=17.0),
+                                           lambda r: r["task"].update(vision_generation=-1),
+                                           lambda r: r["task"].update(vision_generation=2 ** 31)],
                 "collection": [lambda r: r.update(collection="ragflow_other")],
                 "model_config": [lambda r: r["model_config"].pop("api_base"), lambda r: r["model_config"].update(extra=1)],
                 "embedding_batch_size": [lambda r: r.update(embedding_batch_size=0)],
@@ -544,6 +554,14 @@ class LookupTests(unittest.TestCase):
         _by_id, _resolve, _default = ce.embedding_lookup(enrich_request())
         with self.assertRaisesRegex(BaseException, "^embedding_model_ref$"):
             _by_id("tenant", "embedding", "")
+
+    def test_generation_lookup_answers_the_tasks_generation_for_its_dataset_only(self):
+        # P-RC267 U4 (Q4): vision_generation_check's strict read answers the task's N (the verdict's), for the scope's
+        # dataset only.
+        get = ce.generation_lookup(enrich_request())
+        self.assertEqual(get("kb"), VISION_GENERATION)
+        with self.assertRaisesRegex(c.SideEffectDenied, "^kb_scope$"):
+            get("other")
 
     def test_vlm_lookup(self):
         by_id = ce.vlm_lookup(enrich_request())
@@ -1084,7 +1102,8 @@ raise SystemExit(canonical.main())
         self.assertEqual(self.run_main(encode({"schema": "fork-enrich.v1"}), marker), "canonical: enrich_dispatched")
         # Without the marker the mode's own reader answers: the envelope is incomplete.
         self.assertEqual(self.run_main(encode({"schema": "fork-enrich.v1"})), "canonical: envelope_fields")
-        self.assertEqual(self.run_main(encode({"schema": "fork-plan.v1"}), marker), "canonical: envelope_fields")
+        # Plan mode's reader refuses its missing vision_generation by name first (P-RC267 U4, D-U4-6).
+        self.assertEqual(self.run_main(encode({"schema": "fork-plan.v1"}), marker), "canonical: vision_generation")
 
     def test_isolation_mode_and_budget(self):
         self.assertEqual(cb.BUDGETS["enrich"], cb.BUDGETS["index"])
@@ -1201,12 +1220,13 @@ PATCHED = {task_handler: ["RedisDistributedLock", "get_model_config_by_id", "res
                           "build_groups_from_merges", "merge_vlm_groups", "build_and_index_ordinary_groups",
                           "build_and_index_vision_groups", "gc_stale_group_points", "gc_stale_member_stamps"],
            ae: ["_DecisionStore", "_adjudicate_candidate", "_parse_adjudication"], tms: ["get_model_config_by_id"],
-           executor: ["LLMBundle"], task_handler.TaskHandler: ["_bind_embedding_model"]}
+           executor: ["LLMBundle"], task_handler.TaskHandler: ["_bind_embedding_model"],
+           task_handler.KnowledgebaseService: ["get_vision_generation"]}
 PATCHED[task_handler].append("LLMBundle")
 ORIGINALS = {(id(m), n): getattr(m, n) for m, names in PATCHED.items() for n in names}
 MODULE_BY_ID = {id(m): m for m in PATCHED}
 TEXT_INDEX = "ragflow_tenant"
-VISION_INDEX = vision_rag.vision_index_name("tenant", "kb")
+VISION_INDEX = vision_rag.vision_index_name("tenant", "kb", generation=CFG["vision_generation"])
 
 buffer = io.BytesIO()
 image = Image.new("RGB", (64, 48), "white")
@@ -1507,7 +1527,7 @@ print("RESULT:" + json.dumps({"runs": [one(spec) for spec in CFG["runs"]]}, defa
 
 
 def run_lab(runs, chat, embed, timeout=900):
-    config = dict(chat_port=chat.port, embed_port=embed.port, runs=runs)
+    config = dict(chat_port=chat.port, embed_port=embed.port, runs=runs, vision_generation=VISION_GENERATION)
     process = subprocess.run([sys.executable, "-B", "-c", INNER, HERE, json.dumps(config)], capture_output=True, timeout=timeout)
     out = process.stdout.decode()
     marker = next((l for l in out.splitlines() if l.startswith("MARKER:")), "")
@@ -1778,6 +1798,12 @@ class LabEnrichTests(unittest.TestCase):
         self.assertTrue(log["searches"][0]["engine"])
         vision_inserts = [i for i in log["inserts"] if i["index"] != "ragflow_tenant"]
         self.assertEqual(len(vision_inserts), 1)
+        # P-RC267 U4 (Q4): the vision GROUP write and every other vision-store call of the run name the task's
+        # generation's collection (the run passed vision_generation_check against the task's N).
+        named = f"ragflow_tenant_kb_g{VISION_GENERATION}_vision"
+        self.assertEqual(vision_inserts[0]["index"], named)
+        touched = {e["index"] for key in ("inserts", "deletes", "set_payload", "delete_payload", "searches") for e in log[key]}
+        self.assertEqual(touched - {"ragflow_tenant"}, {named})
         self.assertTrue({"vision_dense_vec", "vision_late_vec", "artifact_group_region_ids", "source_chunk_ids_kwd"} <= set(vision_inserts[0]["keys"]), vision_inserts[0]["keys"])
         gid = vision_inserts[0]["id"]
         self.assertIn({"index": "ragflow_tenant", "condition": {"id": gid}}, log["deletes"])

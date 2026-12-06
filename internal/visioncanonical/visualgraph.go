@@ -31,10 +31,13 @@ const (
 const maxVisualGraphErrorRunes = 4096
 
 // VisualGraphScope is the dataset a build runs for (canonical_vg.py reads
-// exactly these two fields).
+// exactly these three fields). VisionGeneration is the build's ProfileSnapshot
+// vision generation: the build reads and writes the vision collection of that
+// generation (KnowledgebaseService.get_vision_generation answers it).
 type VisualGraphScope struct {
-	TenantID string `json:"tenant_id"`
-	KBID     string `json:"kb_id"`
+	TenantID         string `json:"tenant_id"`
+	KBID             string `json:"kb_id"`
+	VisionGeneration int32  `json:"vision_generation"`
 }
 
 // VisualGraphTask is the fork task dict of the build (canonical_vg.py
@@ -183,7 +186,7 @@ func CallVisualGraph(ctx context.Context, command Command, request VisualGraphRe
 func validVisualGraphRequest(r VisualGraphRequest, l Limits) bool {
 	t := r.Task
 	if r.Schema != VisualGraphSchema || r.Profile != Profile || !identifier(r.RequestID, l) ||
-		!identifier(r.Scope.TenantID, l) || !identifier(r.Scope.KBID, l) || t.TenantID != r.Scope.TenantID ||
+		!identifier(r.Scope.TenantID, l) || !identifier(r.Scope.KBID, l) || r.Scope.VisionGeneration < 0 || t.TenantID != r.Scope.TenantID ||
 		t.KBID != r.Scope.KBID || t.TaskType != VisualGraphTaskType || !identifier(t.ID, l) || t.Language == "" ||
 		utf8.RuneCountInString(t.Language) > 64 || t.KBParserConfig == nil || r.Collection != "ragflow_"+r.Scope.TenantID {
 		return false

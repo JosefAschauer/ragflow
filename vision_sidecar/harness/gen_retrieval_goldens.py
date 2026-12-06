@@ -906,6 +906,12 @@ def fx_peewee_kb_get_by_id(pk, *a, **k):
     return kb_row(pk)
 
 
+def fx_get_vision_generations(kb_ids):
+    # KnowledgebaseService.get_vision_generations (knowledgebase_service.py:495-500): empty ids dropped, an id without
+    # a row omitted, no ids {}; each world row's column (its model default unless CFG["kb"] sets it).
+    return {k: int(kb_row(k).vision_generation) for k in dict.fromkeys(i for i in (kb_ids or []) if i) if k in KB_TABLE}
+
+
 def fx_sparse_model(mode, model_name=None):
     return None if (mode or "off").strip().lower() == "off" else SpladeStub()
 
@@ -913,6 +919,7 @@ def fx_sparse_model(mode, model_name=None):
 FIXTURES = {
     "KnowledgebaseService.get_by_ids": fx_get_by_ids,
     "KnowledgebaseService.get_by_id": fx_get_by_id,
+    "KnowledgebaseService.get_vision_generations": fx_get_vision_generations,
     "KnowledgebaseService.list_documents_by_ids": fx_list_documents_by_ids,
     "DocumentService.get_by_ids": fx_doc_get_by_ids,
     "TenantLLMService.model_instance": fx_model_instance,

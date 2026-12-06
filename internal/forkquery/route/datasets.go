@@ -61,7 +61,7 @@ func frameKB(row *Knowledgebase, config *pyvalue.Dict) (FrameKB, error) {
 	encodePy(&pc, config)
 	return FrameKB{ID: row.ID, TenantID: row.TenantID, Status: row.Status, EmbdID: row.EmbdID,
 		TenantEmbdID: row.TenantEmbdID, Permission: row.Permission, ParserConfig: json.RawMessage(pc.String()),
-		Name: row.Name, Language: row.Language, Pagerank: row.Pagerank}, nil
+		Name: row.Name, Language: row.Language, Pagerank: row.Pagerank, VisionGeneration: row.VisionGeneration}, nil
 }
 
 // DelegationFlags are a chat turn's delegation flags from the rows' fork

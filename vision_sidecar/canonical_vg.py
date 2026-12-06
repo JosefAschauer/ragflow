@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import canonical_index as ci
 from canonical import (MAX_INPUT, MAX_OUTPUT, BoundaryError, Closed, SideEffectDenied, _constant, _pairs, deny, fields,
-                       finite_tree, identifier)
+                       finite_tree, generation_fields, identifier)
 
 SCHEMA = "fork-vg.v1"
 PROFILE = "fork-python-v1"
@@ -81,9 +81,10 @@ def read_vg_request(blob):
     if request["schema"] != SCHEMA or request["profile"] != PROFILE:
         raise BoundaryError("schema_profile")
     identifier(request["request_id"])
-    fields(request["scope"], ("tenant_id", "kb_id"))
-    for value in request["scope"].values():
-        identifier(value)
+    # vision_generation: the build's ProfileSnapshot read; the build reads that generation's vision collection.
+    generation_fields(request["scope"], ("tenant_id", "kb_id", "vision_generation"))
+    for key in ("tenant_id", "kb_id"):
+        identifier(request["scope"][key])
     scope, task = request["scope"], request["task"]
     fields(task, TASK_FIELDS)
     if any(task[k] != scope[k] for k in ("tenant_id", "kb_id")) or task["task_type"] != TASK_TYPE:
@@ -274,6 +275,19 @@ def dataset_lookup(request):
     return get_by_id
 
 
+def generation_lookup(request):
+    """`KnowledgebaseService.get_vision_generation` for `_load_vision_points` (rag/visual_graph.py:1924): the
+    request's dataset at the scope's vision generation (P-RC267 U4)."""
+    scope = request["scope"]
+
+    def get_vision_generation(kb_id):
+        if kb_id != scope["kb_id"]:
+            raise SideEffectDenied("dataset_scope")
+        return scope["vision_generation"]
+
+    return get_vision_generation
+
+
 def deny_harvest(*args, **kwargs):
     """Grounding-anchor harvest lives in Redis (rag/visual_graph_harvest.py); the lab admits no Redis."""
     raise SideEffectDenied("visual_graph_harvest")
@@ -380,6 +394,7 @@ class VGRun:
         settings.kg_retriever = Closed()
         self.rows.install(settings.docStoreConn)
         task_handler.KnowledgebaseService.get_by_id = staticmethod(dataset_lookup(self.request))
+        task_handler.KnowledgebaseService.get_vision_generation = staticmethod(generation_lookup(self.request))
         redis_conn.RedisDistributedLock = make_build_lease(self.gateway, self.request, self.holder)
         redis_conn.REDIS_CONN = Closed()
         harvest.read_harvest = deny_harvest

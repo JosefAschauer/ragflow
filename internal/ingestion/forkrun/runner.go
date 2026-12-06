@@ -378,7 +378,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	if err != nil {
 		return nil, err
 	}
-	plan, err := r.Sidecar.Plan(ctx, planRequest(in, scope, src, parserConfig, kbParserConfig))
+	plan, err := r.Sidecar.Plan(ctx, planRequest(in, scope, src, parserConfig, kbParserConfig, visionGeneration))
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: plan: %w", err)
 	}
@@ -395,7 +395,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if err := r.runOnlyChecks(plan, doc.Type); err != nil {
 			return nil, err
 		}
-		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig); err != nil {
+		if err := r.checkAdmission(ctx, admission, in, scope, holder, plan, parserConfig, kbParserConfig, visionGeneration); err != nil {
 			return nil, err
 		}
 		if models, err = admitModels(ctx, r.Models, r.endpointModes(), scope.TenantID, kb,
@@ -465,7 +465,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration, VisionGeneration: &visionGeneration}
 	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
 		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot(),
-			models.extrasChat)
+			models.extrasChat, visionGeneration)
 	}
 	// Canonical calls may run ahead (lookahead.go); the index stays in range
 	// order under ctx, and so do the Steps, the ledger, the counts and the metadata writes.
@@ -505,7 +505,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		if err != nil {
 			return nil, fail(err)
 		}
-		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, holder.size)
+		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, holder.size, visionGeneration)
 		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration,
 			visionGeneration)
 		if err != nil {
@@ -542,14 +542,15 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 // fork output is touched; an estimate that fails is logged and the children
 // run cold; "fits now" is never checked here.
 func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, in Input, scope visioncanonical.Scope, holder *sourceHolder,
-	plan *visioncanonical.PlanResult, parserConfig, kbParserConfig map[string]any) error {
+	plan *visioncanonical.PlanResult, parserConfig, kbParserConfig map[string]any, visionGeneration int32) error {
 	src, err := holder.src(ctx)
 	if err != nil {
 		return err
 	}
 	var largestTask int64
 	for i, rng := range plan.Ranges {
-		taskJSON, err := json.Marshal(forkTask(in, scope, src, ledgerID(in.Task.ID, scope.Generation, i, rng), rng, parserConfig, kbParserConfig, holder.size))
+		taskJSON, err := json.Marshal(forkTask(in, scope, src, ledgerID(in.Task.ID, scope.Generation, i, rng), rng, parserConfig, kbParserConfig,
+			holder.size, visionGeneration))
 		if err != nil {
 			return err
 		}
@@ -572,10 +573,10 @@ func (r *Runner) checkAdmission(ctx context.Context, admission *ChildAdmission, 
 
 func (r *Runner) canonicalRange(ctx context.Context, in Input, scope visioncanonical.Scope, holder *sourceHolder, taskID string,
 	rng visioncanonical.PlanRange, parserConfig, kbParserConfig map[string]any, image imageSlot,
-	chat *visioncanonical.ChatModelConfig) (*visioncanonical.Result, []MetadataWrite, error) {
+	chat *visioncanonical.ChatModelConfig, visionGeneration int32) (*visioncanonical.Result, []MetadataWrite, error) {
 	requestID := "canonical-" + taskID
 	build := func(src visioncanonical.Source) ([]byte, error) {
-		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size))
+		taskJSON, err := json.Marshal(forkTask(in, scope, src, taskID, rng, parserConfig, kbParserConfig, holder.size, visionGeneration))
 		if err != nil {
 			return nil, err
 		}
@@ -1115,24 +1116,30 @@ func planRecords(in Input, parserConfig, kbParserConfig map[string]any) (docJSON
 }
 
 // planRequest builds the fork's queue_tasks inputs from Go's records.
-func planRequest(in Input, scope visioncanonical.Scope, src visioncanonical.Source, parserConfig, kbParserConfig map[string]any) visioncanonical.PlanRequest {
+// visionGeneration is the caller's snapshot (the run's or the backfill's
+// ProfileSnapshot read), never the KB row's field: the fork stamps every
+// task row it queues with it (task_service.queue_tasks).
+func planRequest(in Input, scope visioncanonical.Scope, src visioncanonical.Source, parserConfig, kbParserConfig map[string]any,
+	visionGeneration int32) visioncanonical.PlanRequest {
 	docJSON, kbJSON, chunkingJSON := planRecords(in, parserConfig, kbParserConfig)
 	return visioncanonical.PlanRequest{Schema: visioncanonical.PlanSchema, RequestID: "plan-" + in.Task.ID + "-" + scope.Generation,
 		Profile: visioncanonical.Profile, Scope: scope, Source: src, Doc: docJSON, KBParserConfig: kbJSON,
-		ChunkingConfig: chunkingJSON, CompositeModels: map[string]string{}}
+		ChunkingConfig: chunkingJSON, CompositeModels: map[string]string{}, VisionGeneration: visionGeneration}
 }
 
 // forkTask is the fork worker's task dict for one range (TaskService.get_task
-// joins task, document, dataset and tenant).
+// joins task, document, dataset and tenant, and selects the task row's
+// vision_generation stamp). visionGeneration is the run's snapshot or the
+// enrichment verdict's, never the KB row's field.
 func forkTask(in Input, scope visioncanonical.Scope, src visioncanonical.Source, taskID string, rng visioncanonical.PlanRange,
-	parserConfig, kbParserConfig map[string]any, size int) map[string]any {
+	parserConfig, kbParserConfig map[string]any, size int, visionGeneration int32) map[string]any {
 	return map[string]any{"id": taskID, "doc_id": in.Doc.ID, "kb_id": in.KB.ID, "tenant_id": in.Tenant.ID,
 		"generation": scope.Generation, "name": src.Name, "type": in.Doc.Type, "size": size,
 		"location": stringValue(in.Doc.Location), "parser_id": forkParserID(in), "from_page": rng.FromPage,
 		"to_page": rng.ToPage, "language": stringValue(in.KB.Language), "pagerank": in.KB.Pagerank, "llm_id": in.Defaults.LLMID,
 		"embd_id": in.KB.EmbdID, "tenant_embd_id": stringValue(in.KB.TenantEmbdID), "tenant_llm_id": stringValue(in.Defaults.TenantLLMID),
 		"img2txt_id": in.Defaults.Img2TxtID, "asr_id": in.Defaults.ASRID,
-		"parser_config": parserConfig, "kb_parser_config": kbParserConfig}
+		"parser_config": parserConfig, "kb_parser_config": kbParserConfig, "vision_generation": visionGeneration}
 }
 
 // embeddingID is the dataset's bound embedding model, as the fork's

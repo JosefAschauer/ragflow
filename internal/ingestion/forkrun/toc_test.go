@@ -105,7 +105,9 @@ func (p *recordedProgress) Step(_ context.Context, name, message string) {
 
 func TestTOCIndexRequestIsWhatTheSidecarReads(t *testing.T) {
 	sidecar := &fakeSidecar{plan: tocPlan(), canonical: recordedDocling(t)}
-	runner := tocRunner(sidecar, tocStore(), &fakeModels{}, newMemLLMCache())
+	store := tocStore()
+	store.visionGeneration = wireGeneration // the golden's case is at gN, N≠0
+	runner := tocRunner(sidecar, store, &fakeModels{}, newMemLLMCache())
 	if _, err := runner.Run(context.Background(), tocInput(), nil); err != nil {
 		t.Fatal(err)
 	}

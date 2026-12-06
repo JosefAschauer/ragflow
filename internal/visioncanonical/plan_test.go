@@ -317,3 +317,19 @@ func TestExtrasVerdictCasesPlan(t *testing.T) {
 		t.Errorf("the cases refuse %v; want both %s and %s", seen, RefusalChatLLMID, RefusalTagKB)
 	}
 }
+
+// TestCallPlanRefusesANegativeVisionGeneration pins Q6's Go validation
+// (P-RC267 U4): a negative vision_generation is refused before the process;
+// the same request at N passes the request check.
+func TestCallPlanRefusesANegativeVisionGeneration(t *testing.T) {
+	command := Command{Executable: "/nonexistent/python"}
+	r := planRequest()
+	r.VisionGeneration = -1
+	if _, err := CallPlan(t.Context(), command, r, testLimits()); !errors.Is(err, ErrRequest) {
+		t.Fatalf("negative generation: %v; want ErrRequest", err)
+	}
+	r.VisionGeneration = 17
+	if _, err := CallPlan(t.Context(), command, r, testLimits()); err == nil || errors.Is(err, ErrRequest) {
+		t.Fatalf("generation 17: %v; want past the request check", err)
+	}
+}

@@ -293,7 +293,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 // visualGraphRequest is the build's request.
 func visualGraphRequest(in VisualGraphInput, collection string) visioncanonical.VisualGraphRequest {
 	return visioncanonical.VisualGraphRequest{Schema: visioncanonical.VisualGraphSchema, RequestID: "vg-" + in.BuildID,
-		Scope: visioncanonical.VisualGraphScope{TenantID: in.TenantID, KBID: in.KBID}, Profile: visioncanonical.Profile,
+		Scope: visioncanonical.VisualGraphScope{TenantID: in.TenantID, KBID: in.KBID, VisionGeneration: in.VisionGeneration}, Profile: visioncanonical.Profile,
 		Task: visioncanonical.VisualGraphTask{ID: in.BuildID, TenantID: in.TenantID, KBID: in.KBID,
 			TaskType: visioncanonical.VisualGraphTaskType, Language: in.Language, KBParserConfig: in.KBParserConfig},
 		Collection: collection, ModelConfig: in.ModelConfig, VisionModelConfig: in.VisionModelConfig, Settings: in.Settings}

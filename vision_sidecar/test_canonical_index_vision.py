@@ -1548,6 +1548,12 @@ assert len(empty) == 1 and len(units) == 1 and units[0]["content_with_weight"] =
         self.assertIn(self.captionless_id, regions)
         self.assertEqual(len(regions), 2)
 
+    def test_u4_the_vision_inserts_name_the_tasks_generation(self):
+        # P-RC267 U4 (Q3): the fork's own vision step (run_vision_sidecar, through task_vision_generation) writes the
+        # collection of the task's stamp, 17 (test_canonical_index.VISION_GENERATION), not generation 0's name.
+        names = {index for index, _ in self.runs["valid"]["inserts"] if index.endswith("_vision")}
+        self.assertEqual(names, {"ragflow_tenant_kb_g17_vision"})
+
     def test_p10c_the_result_counts_the_skipped_region_images(self):
         for name, want in (("valid", {"candidates": 2, "skipped": 0, "skipped_without_text": 0}),
                            ("skip", {"candidates": 2, "skipped": 1, "skipped_without_text": 1}),

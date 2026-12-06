@@ -1,0 +1,88 @@
+{
+ "frame_kb": {
+  "id": "trial-kb",
+  "tenant_id": "trial-tenant",
+  "status": "1",
+  "embd_id": "embd",
+  "tenant_embd_id": null,
+  "permission": "me",
+  "parser_config": {},
+  "name": "kb",
+  "language": "English",
+  "pagerank": 0,
+  "vision_generation": 17
+ },
+ "plan_request": {
+  "schema": "fork-plan.v1",
+  "request_id": "plan-task-1-log-1",
+  "profile": "fork-python-v1",
+  "scope": {
+   "tenant_id": "trial-tenant",
+   "kb_id": "trial-kb",
+   "doc_id": "docling_outline",
+   "generation": "log-1"
+  },
+  "source": {
+   "name": "doc.pdf",
+   "sha256": "x",
+   "bytes_b64": "QUJD"
+  },
+  "doc": {
+   "id": "docling_outline",
+   "kb_id": "trial-kb",
+   "location": "",
+   "name": "outline-fixture.pdf",
+   "parser_config": {},
+   "parser_id": "naive",
+   "size": 12,
+   "type": "pdf"
+  },
+  "kb_parser_config": {},
+  "chunking_config": {
+   "asr_id": "",
+   "content_hash": "",
+   "embd_id": "embd",
+   "id": "docling_outline",
+   "img2txt_id": "",
+   "kb_id": "trial-kb",
+   "language": "English",
+   "llm_id": "",
+   "parser_config": {},
+   "parser_id": "naive",
+   "size": 12,
+   "tenant_id": "trial-tenant"
+  },
+  "composite_models": {},
+  "vision_generation": 17
+ },
+ "task": {
+  "asr_id": "",
+  "doc_id": "docling_outline",
+  "embd_id": "embd",
+  "from_page": 0,
+  "generation": "log-1",
+  "id": "0123456789abcdef0123456789abcdef",
+  "img2txt_id": "",
+  "kb_id": "trial-kb",
+  "kb_parser_config": {},
+  "language": "English",
+  "llm_id": "",
+  "location": "",
+  "name": "doc.pdf",
+  "pagerank": 0,
+  "parser_config": {},
+  "parser_id": "naive",
+  "size": 3,
+  "tenant_embd_id": "",
+  "tenant_id": "trial-tenant",
+  "tenant_llm_id": "",
+  "to_page": 12,
+  "type": "pdf",
+  "vision_generation": 17
+ },
+ "vg_scope": {
+  "tenant_id": "trial-tenant",
+  "kb_id": "trial-kb",
+  "vision_generation": 17
+ }
+}

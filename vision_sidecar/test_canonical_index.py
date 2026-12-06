@@ -13,11 +13,16 @@ import canonical_bootstrap as cb
 import canonical_index as ci
 
 
+# The task row's vision generation stamp (P-RC267 U4): N != 0, so a dropped or defaulted value cannot pass as 0.
+VISION_GENERATION = 17
+
+
 def request():
     chunk = dict(id="89ec5e71634ee480", doc_id="doc", kb_id="kb", content_with_weight="text")
     return dict(schema=ci.SCHEMA, request_id="idx-1", profile=ci.PROFILE,
                 scope=dict(tenant_id="tenant", kb_id="kb", doc_id="doc", generation="1"),
-                task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", parser_id="naive"),
+                task=dict(id="task", tenant_id="tenant", kb_id="kb", doc_id="doc", parser_id="naive",
+                          vision_generation=VISION_GENERATION),
                 chunks=[chunk], collection="ragflow_tenant", source=None, object_keys=None, vision_model_config=None,
                 chat_model_config=None,
                 model_config=dict(llm_factory="HuggingFace", llm_name="jinaai/jina-embeddings-v4",
@@ -58,6 +63,13 @@ class TextSparseSettingsTests(unittest.TestCase):
         for name in ("go_toc_index_request.json", "go_vision_index_request.json"):
             golden = json.loads((Path(__file__).resolve().parent / "testdata" / name).read_text(encoding="utf-8"))
             self.assertEqual(golden["settings"], {"qdrant": PRODUCTION_TRIPLE}, name)
+
+    def test_go_index_requests_carry_the_runs_generation(self):
+        # P-RC267 U4 (Q2): Go records both index requests at vision generation 17 (forkrun wireGeneration); the reader
+        # admits each and reads the task's stamp.
+        for name in ("go_toc_index_request.json", "go_vision_index_request.json"):
+            blob = (Path(__file__).resolve().parent / "testdata" / name).read_bytes()
+            self.assertEqual(ci.read_index_request(blob)[0]["task"]["vision_generation"], 17, name)
 
     def test_index_mode_admits_only_the_triple(self):
         parsed, _ = ci.read_index_request(encode(request()))
@@ -126,6 +138,24 @@ class IndexBoundaryTests(unittest.TestCase):
             mutate(req)
             with self.subTest(code=code), self.assertRaisesRegex(c.BoundaryError, code.strip()):
                 ci.read_index_request(encode(req))
+
+    def test_the_tasks_vision_generation_is_required(self):
+        # P-RC267 U4 (Q3): the stamp the fork's writers name the vision collection from; absent or bad is refused by
+        # name before any side effect (the open task set admits any other extra key).
+        self.assertEqual(ci.read_index_request(encode(request()))[0]["task"]["vision_generation"], VISION_GENERATION)
+        for name, value in (("absent", None), ("null", "null"), ("a bool", True), ("a string", "17"), ("a float", 17.0),
+                            ("negative", -1), ("above the column", 2 ** 31)):
+            req = request()
+            if value is None:
+                del req["task"]["vision_generation"]
+            else:
+                req["task"]["vision_generation"] = None if value == "null" else value
+            with self.subTest(name), self.assertRaisesRegex(c.BoundaryError, "^task_vision_generation$"):
+                ci.read_index_request(encode(req))
+        for value in (0, 2 ** 31 - 1):
+            req = request()
+            req["task"]["vision_generation"] = value
+            self.assertEqual(ci.read_index_request(encode(req))[0]["task"]["vision_generation"], value)
 
     def test_model_endpoint_must_be_plain_http_host(self):
         req = request()

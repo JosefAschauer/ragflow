@@ -151,7 +151,9 @@ const goldenIndexRequest = "../../../vision_sidecar/testdata/go_vision_index_req
 
 func TestVisionIndexRequestIsWhatTheSidecarReads(t *testing.T) {
 	sidecar := &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t)}
-	runner := testRunner(sidecar, visionStore(), &fakePurger{})
+	store := visionStore()
+	store.visionGeneration = wireGeneration // the golden's case is at gN, N≠0
+	runner := testRunner(sidecar, store, &fakePurger{})
 	runner.Models = &fakeModels{}
 	in := testInput()
 	language := "English" // dataset create defaults it; the sidecar refuses an empty language

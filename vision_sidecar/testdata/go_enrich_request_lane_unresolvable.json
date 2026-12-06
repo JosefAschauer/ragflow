@@ -97,7 +97,8 @@
   "tenant_id": "tenant",
   "tenant_llm_id": "",
   "to_page": 100000000,
-  "type": "pdf"
+  "type": "pdf",
+  "vision_generation": 17
  },
  "vision_model_config": null,
  "vlm_call_cap": 0,
