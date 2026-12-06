@@ -3,6 +3,9 @@ package forkrun
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -129,6 +132,52 @@ func TestAdmissionEstimatesTheTaskItSends(t *testing.T) {
 	}
 }
 
+// TestRunAdmitsAtTheSnapshotsGeneration pins the value run passes to
+// checkAdmission (sol r1 F3): a run whose snapshot is at N, with the KB struct
+// at a decoy of another digit count, is refused at the parent bytes of the
+// largest task at N. Passing 0 or the KB struct's value moves the estimate.
+func TestRunAdmitsAtTheSnapshotsGeneration(t *testing.T) {
+	const decoy int32 = 123 // three digits: neither 17 nor 0 has its JSON size
+	a := permissiveAdmission()
+	sidecar, runner := admittingRunner(t, a, 2, newMemLocks())
+	store := pipeStore()
+	store.visionGeneration = wireGeneration
+	runner.Store, runner.Purger = store, &fakePurger{}
+	in := testInput()
+	kb := *in.KB
+	kb.VisionGeneration = decoy
+	in.KB = &kb
+	source, _ := store.SourceBytes(context.Background(), in.Doc)
+	holder := newSourceHolder(in.Doc, nil, source)
+	src, err := holder.src(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: *in.Task.PipelineLogID}
+	parent := func(generation int32) int64 {
+		var largest int64
+		for i, rng := range sidecar.plan.Ranges {
+			task, err := json.Marshal(forkTask(in, scope, src, ledgerID(in.Task.ID, scope.Generation, i, rng), rng, map[string]any{},
+				map[string]any{}, holder.size, generation))
+			if err != nil {
+				t.Fatal(err)
+			}
+			largest = max(largest, int64(len(task)))
+		}
+		return canonicalParentBytes(holder.bytes + largest)
+	}
+	if parent(wireGeneration) == parent(0) || parent(wireGeneration) == parent(decoy) {
+		t.Fatal("the estimate does not show the generation; the pin cannot tell")
+	}
+	a.record.killed("canonical", holder.bytes, true, costRefusal{peak: 3 * gib})
+	_, err = runner.Run(context.Background(), in, nil)
+	var refusal *ChildTooLarge
+	if !errors.As(err, &refusal) || refusal.Parent != parent(wireGeneration) {
+		t.Fatalf("err %v; want a refusal at parent %d (0 gives %d, the KB struct's %d gives %d)", err, parent(wireGeneration),
+			parent(0), decoy, parent(decoy))
+	}
+}
+
 // TestPrepareEnrichSendsTheVerdictsGeneration pins Q1's enrich cell (O2): the
 // enrich request's task carries the verdict's N, not the live snapshot's or
 // the KB struct's M.
@@ -188,7 +237,12 @@ func TestVisionGenerationWireGolden(t *testing.T) {
 	in.KB.Language = &language
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: in.KB.ID, DocID: in.Doc.ID, Generation: "log-1"}
 	src := visioncanonical.Source{Name: "doc.pdf", SHA256: "x", BytesB64: "QUJD"}
-	plan, err := json.Marshal(planRequest(in, scope, src, map[string]any{}, map[string]any{}, wireGeneration))
+	// The plan request's source is the document's own bytes (testInput's Doc.Size is len("%PDF-fixture")), so
+	// the sidecar feeds the recorded request to read_plan_request whole (sol r1 F2).
+	body := []byte("%PDF-fixture")
+	sum := sha256.Sum256(body)
+	planSrc := visioncanonical.Source{Name: docName(in.Doc), SHA256: hex.EncodeToString(sum[:]), BytesB64: base64.StdEncoding.EncodeToString(body)}
+	plan, err := json.Marshal(planRequest(in, scope, planSrc, map[string]any{}, map[string]any{}, wireGeneration))
 	if err != nil {
 		t.Fatal(err)
 	}

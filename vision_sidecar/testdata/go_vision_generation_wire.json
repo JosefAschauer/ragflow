@@ -23,9 +23,9 @@
    "generation": "log-1"
   },
   "source": {
-   "name": "doc.pdf",
-   "sha256": "x",
-   "bytes_b64": "QUJD"
+   "name": "outline-fixture.pdf",
+   "sha256": "ed41915c09594a9cfbd60c7094cde97444d46c73277d2d84947f73edfc251742",
+   "bytes_b64": "JVBERi1maXh0dXJl"
   },
   "doc": {
    "id": "docling_outline",

@@ -383,6 +383,8 @@ class RequestTests(unittest.TestCase):
             (with_kb(vision_generation="0"), "vision_generation"),
             (with_kb(vision_generation=0.0), "vision_generation"),
             (with_kb(vision_generation=None), "vision_generation"),
+            # A bad value with a wrong key set: the set first (D-U4-6, sol r1 F1).
+            (with_kb(vision_generation=-1, extra=1), "envelope_fields"),
             (with_kb(pagerank=float("inf")), "kbs"),
             (self.frame(documents=[]), "documents"),
             (with_params(doc_ids=[fg.D1]), "doc_ids"),

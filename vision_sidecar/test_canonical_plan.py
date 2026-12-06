@@ -147,6 +147,8 @@ class PlanBoundaryTests(unittest.TestCase):
             "vision_generation      ": lambda r: r.update(vision_generation=None),
             # The key present and valid, another key wrong: the closed-set check (O4).
             "envelope_fields   ": lambda r: r.pop("composite_models"),
+            # A bad value with a wrong key set: the set is checked before the value (D-U4-6, sol r1 F1).
+            "envelope_fields    ": lambda r: r.update(vision_generation=-1, extra=1),
         }
         for code, mutate in mutations.items():
             req = request()
@@ -283,11 +285,10 @@ class VisionGenerationWireGoldenTests(unittest.TestCase):
         self.assertNotIn(0, values)
 
     def test_plan_request(self):
-        # Go's plan request has the reader's field set; its vision_generation, in an admitted request, is read.
+        # Go's plan request, as recorded (its source the document's own bytes), is admitted whole by the reader,
+        # which reads its vision_generation (sol r1 F2).
         golden = self.wire["plan_request"]
-        self.assertEqual(set(golden), set(cp.REQUEST_FIELDS))
-        req = request(vision_generation=golden["vision_generation"])
-        self.assertEqual(cp.read_plan_request(encode(req))[0]["vision_generation"], golden["vision_generation"])
+        self.assertEqual(cp.read_plan_request(json.dumps(golden).encode())[0]["vision_generation"], 17)
 
     def test_vg_scope(self):
         import canonical_vg as cv

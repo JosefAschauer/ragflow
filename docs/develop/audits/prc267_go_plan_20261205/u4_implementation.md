@@ -95,6 +95,7 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | Q1 index | run at N, KB struct at M → index task | `TestRunSendsTheSnapshotsGenerationOnEveryWire` (index requests) |
 | Q1 parse | run at N, KB struct at M → `canonicalRange` task | same test (parse requests) |
 | Q1 admission | the size estimate measures the task at N (`largest(17) != largest(0)` is asserted first) | `TestAdmissionEstimatesTheTaskItSends` (refusal `Parent` = `canonicalParentBytes(n + largest at 17)`) |
+| Q1 admission, run argument | `Run` with the snapshot at 17 and the KB struct at 123 (a different digit count from 17 and 0) is refused at the parent bytes of the largest task at 17 (sol r1 F3) | `TestRunAdmitsAtTheSnapshotsGeneration` |
 | Q1 enrich | verdict at N, live store and KB struct at M → enrich task (O2) | `TestPrepareEnrichSendsTheVerdictsGeneration` |
 | Q2 | Go goldens at 17 → sidecar readers | `test_canonical.ImageSlotTests.test_go_requests` / `test_go_extras_requests` (task at 17), `test_canonical_index.TextSparseSettingsTests.test_go_index_requests_carry_the_runs_generation`, `test_go_sends_the_triple_in_the_index_request`, plus the existing golden readers (all rc=0). The enrich golden `go_enrich_request_lane_unresolvable.json` is pinned by `test_canonical_enrich.RequestTests.test_lane_unresolvable_golden`: it equals the builder's request, which is at 17, and the reader admits it. No separate mutant: a reader that zeroes the value would still pass that test |
 | Q3 accept | index task at N → `read_index_request` keeps it | `test_canonical_index.IndexBoundaryTests.test_the_tasks_vision_generation_is_required` |
@@ -109,21 +110,24 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | Q6 refuse | `CallPlan` with −1 → `ErrRequest` | `visioncanonical/plan_test.go` `TestCallPlanRefusesANegativeVisionGeneration` |
 | Q7 | backfill: snapshot at N, knowledgebase row at M → plan request N = verdict N | `TestEnrichmentBackfillPlansAtTheSnapshot` |
 | Q8 refuse | plan: missing, bool, −1, 2^31, `"17"`, `17.0`, None → `vision_generation`; a missing other key with the generation present → `envelope_fields` (O4) | `test_canonical_plan.PlanBoundaryTests.test_rejections` |
+| Q8 order | −1 together with an extra key → `envelope_fields`: the set is checked before the value (D-U4-6, sol r1 F1) | `PlanBoundaryTests.test_rejections` |
 | Q8 adapter | `get_vision_state` answers the request's N for its dataset; another → `kb_scope` | `test_canonical_plan.PlanRecordTests.test_get_vision_state_answers_the_request_for_its_dataset_only` |
 | Q8 record | a row stamped apart from the request → `plan_record` (unit, and lab with a bypassed adapter) | `PlanRecordTests.test_a_row_stamped_apart_from_the_request_fails_closed`, `ForkPlanTests.test_a_row_stamped_by_a_bypassed_adapter_fails_the_plan` |
 | Q8 fork stamp | the fork's `_queue_tasks` rows carry N | `ForkPlanTests.test_queue_tasks_stamps_every_row_with_the_requests_generation` |
 | Q8 digest | the plan digest does not carry the generation | `ForkPlanTests.test_the_digest_does_not_carry_the_generation` |
 | Q9 Go | the vg scope carries the input's N; −1 refused; the wire-field list has the key | `TestVisualGraphRequestScopeCarriesTheInputsGeneration`; `visioncanonical` `TestVisualGraphRequestValidation` ("negative generation"), `TestVisualGraphWireFieldsMatchTheSidecar` |
 | Q10 refuse | vg scope: missing, bad values → `vision_generation`; another missing key with the generation present → `envelope_fields` (O4) | `test_canonical_vg.RequestTests.test_envelope_scope_task_and_collection_refusals` |
+| Q10 order | scope with −1 and an extra `doc_id` → `envelope_fields` (sol r1 F1) | `test_canonical_vg.RequestTests.test_envelope_scope_task_and_collection_refusals` |
 | Q10 adapter | `get_vision_generation` answers the scope's N; another → `dataset_scope` | `test_canonical_vg.AdapterTests.test_generation_lookup_answers_only_the_requests_dataset`, `InstallTests` |
 | Q10 read name | the build reads `ragflow_…_g17_vision` (`/exists` GET) | `test_canonical_vg.LabBuildTests` |
 | Q11 | `frameKB` copies each row's value (rows at 17 and 3) and serializes `vision_generation` (O3: direct unit pin) | `route/vision_generation_test.go` `TestFrameKBsCarryEachRowsVisionGeneration` |
 | Q12 refuse | frame kb row: missing, missing + extra, bool, −1, 2^31, `"0"`, `0.0`, None → `vision_generation` | `test_canonical_query.RequestTests.test_refusals` |
+| Q12 order | frame row with −1 and an extra key → `envelope_fields` (sol r1 F1) | `test_canonical_query.RequestTests.test_refusals` |
 | Q12 names | `Dealer._vision_collection_names` under a query binding and an answer binding, KBV at 0 and KBV3 at 17 → `…_vision` and `…_g17_vision` | `test_canonical_query.VisionGenerationForkTests.test_the_core_names_each_rows_generation` |
 | Q13 | `get_vision_generations`: the frame rows' values; an empty id dropped; an id outside the frame omitted; no ids → `{}`; unbound → denied | `test_canonical_query.AdapterTests.test_vision_generations_are_the_frame_rows`, the unbound-deny list |
 | Q14 | `annotate_group_displays`: a GROUP at g17 is found with the row at 17 and not found at 3 | `VisionGenerationForkTests` (same test) |
 | Q15 Go | the four shapes, built by their senders at N, are byte-equal to the golden | `TestVisionGenerationWireGolden` |
-| Q15 sidecar | each shape through its real reader (`read_plan_request`, `read_vg_request`, `read_index_request` and `read_enrich_request`, `read_kbs` and `KbRow`) reads N | `test_canonical_plan.VisionGenerationWireGoldenTests` (5 tests) |
+| Q15 sidecar | each shape through its real reader; the plan request is the recorded object, passed whole to `read_plan_request` (sol r1 F2) (`read_plan_request`, `read_vg_request`, `read_index_request` and `read_enrich_request`, `read_kbs` and `KbRow`) reads N | `test_canonical_plan.VisionGenerationWireGoldenTests` (5 tests) |
 | Q16 | G1: no pin (design) | — |
 
 ## 4. Mutants (cell × mutant)
@@ -140,7 +144,7 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
   kill came from an import, a build or a timeout.
 - P0, the control, runs every sidecar test id unmutated: all rc=0.
 
-**Go (15 mutants, all killed)**
+**Go (17 mutants, all killed)**
 
 | Mutant | Change | Cell | Killed by |
 |---|---|---|---|
@@ -159,8 +163,10 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | G13 | `FrameKB` JSON tag `generation` | Q11, O3 | `TestFrameKBsCarry…`, `TestRetrieveLegsJobFrame` |
 | G14 | `VisualGraphScope` JSON tag `generation` | Q9 | `TestVisualGraphWireFieldsMatchTheSidecar` |
 | G15 | `PlanRequest` JSON tag `generation` | Q15 | `TestVisionGenerationWireGolden` |
+| G16 | `run` passes 0 to `checkAdmission` (`runner.go:398`) | Q1 admission, run argument | `TestRunAdmitsAtTheSnapshotsGeneration` (parent 1687, want the 17 estimate) |
+| G17 | `run` passes `in.KB.VisionGeneration` (the decoy) to `checkAdmission` | same | `TestRunAdmitsAtTheSnapshotsGeneration` (parent 1695) |
 
-**Sidecar (28 mutants plus control, all killed)**
+**Sidecar (30 mutants plus control, all killed)**
 
 | Mutant | Change | Cell | Result |
 |---|---|---|---|
@@ -193,6 +199,8 @@ N = 17 and decoy M = 3 (O10). Go pins are in `forkrun/vision_generation_wire_tes
 | P24 | the parse reader sets the task's value to 0 | Q2 parse, Q5 | killed: `ImageSlotTests.test_go_requests`, `test_go_extras_requests` (`0 != 17`) |
 | P25 | the fork's plan digest (vendored `task_service.py`) hashes the generation; a manifest copy carries the mutated digest so the byte-drift guard admits it | Q8 digest | killed: `ForkPlanTests.test_the_digest_does_not_carry_the_generation` (the range digests differ). Control under the same overlay: `test_queue_tasks_stamps…` rc=0. A first run without the manifest copy ended in `Byte drift` and is not counted |
 | P26 | `generation_fields` raises `vision_generation` on any set mismatch | O4 present-key `envelope_fields` cells (plan, vg, query `with_kb(extra=1)`) | killed: plan `test_rejections` (2), vg refusals, query `test_refusals` |
+| P27 | `generation_fields` checks the value before `fields()` | Q8, Q10, Q12 order (sol r1 F1) | killed: plan `test_rejections`, vg refusals, query `test_refusals` (`"^envelope_fields$" does not match "vision_generation"`) |
+| P28 | `read_plan_request` sets the value to 0 before it returns | Q15 plan request (sol r1 F2) | killed: `VisionGenerationWireGoldenTests.test_plan_request` (`0 != 17`) |
 
 ## 5. §6 criteria
 
@@ -278,6 +286,27 @@ Compared per test id against the §1.4 runs (`suite_base`, `suite_trialp`):
 - `python3 -B vision_sidecar/lab_imports.py`: rc=0, `verified: true`, `runtime_imported: false`.
 - `pyright --project vision_sidecar/pyrightconfig.lab.json`: 0 errors and 0 warnings, with `.runtime` linked
   temporarily (§7). The main checkout gives the same 0.
+
+## 5a. sol r1 fixes (`u4_diff_sol_r1.md`: SHIP WITH FIXES, three Low test-only findings)
+
+- **F1:** one cell per closed site (plan top level, vg scope, frame row) with −1 and a wrong key set answers
+  `envelope_fields`. Proven by P27, which moves the value check ahead of `fields()`: killed at all three sites.
+- **F2:** Go records the plan request's source as the document's own bytes (`%PDF-fixture`, its sha256, the
+  document's name), so `test_plan_request` passes the golden's plan request whole to `read_plan_request` and reads 17.
+  `go_vision_generation_wire.json` was re-recorded with `FORKRUN_UPDATE_GOLDEN=1`; the diff is the three
+  `plan_request.source` fields only. The task shape keeps its own source (its `name` comes from the source) and is
+  unchanged. Proven by P28.
+- **F3:** `TestRunAdmitsAtTheSnapshotsGeneration` drives `Run` with the admission refusing, the snapshot at 17 and the
+  KB struct at 123, and asserts the refusal's parent bytes are the 17 estimate. The test also checks that 0 and 123
+  give different estimates, so the pin can tell them apart. G16 (pass 0) and G17 (pass the KB struct's value) at
+  `runner.go:398` are both killed. The visual-graph and frame-row Go pins have no KB decoy because their inputs
+  (`VisualGraphInput`, `route.Knowledgebase`) carry no KB struct.
+- Only test files and the golden changed; no non-test file was touched, so the full suites were not re-run.
+  Narrow runs: `go-lab-test.sh ./internal/ingestion/forkrun/` ok (including the byte-golden compare without the
+  update flag). Lab image with the trial: `test_canonical_vg` ok. `test_canonical_plan` has 2 failures and
+  `test_canonical_query` has 1; these are exactly the class-(b) ids in §5, with no new id.
+- Mutants run in this round: G16, G17, P27 and P28, all killed. The unmutated control is the three module runs and
+  the forkrun package run above.
 
 ## 6. Deviations (for the coordinator to rule on)
 

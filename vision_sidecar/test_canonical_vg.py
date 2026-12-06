@@ -78,6 +78,9 @@ class RequestTests(unittest.TestCase):
                               # The key present and valid, another key wrong: the closed-set check (O4).
                               (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=VISION_GENERATION,
                                                doc_id="d")), "envelope_fields"),
+                              # A bad value with a wrong key set: the set first (D-U4-6, sol r1 F1).
+                              (dict(scope=dict(tenant_id=TENANT, kb_id=KB, vision_generation=-1, doc_id="d")),
+                               "envelope_fields"),
                               # P-RC267 U4 (Q10): absent is refused by name before the closed-set check.
                               (dict(scope=dict(tenant_id=TENANT, kb_id=KB)), "vision_generation"),
                               (dict(scope=dict(tenant_id=TENANT, kb_id=KB, doc_id="d")), "vision_generation"),
