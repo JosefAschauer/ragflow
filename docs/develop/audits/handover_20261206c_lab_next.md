@@ -25,8 +25,10 @@ Supersedes `handover_20261206b_lab_next.md`. Its open items carry forward unless
   - Design: sol r1, then r2, both APPROVE WITH CHANGES and both applied.
   - Diff: sol r1 answered SHIP WITH FIXES. F1 (L104 wording) is applied. F2-F5 are optional pin NITs, recorded as gaps
     in `implementation.md`.
-- **Verification:** the implementer ran all of it; the lead read the production diff and the grep gate and did not
-  re-run the rest.
+- **Verification:**
+  - The lead re-ran the package tests for `storage`, `service/document` and `service/chunk` on code identical to the
+    merge: rc=0. (`git diff rc507/go 1c6a6d7bd -- internal cmd` is empty.)
+  - The implementer ran the rest:
   - unit tests: 169 `ok`;
   - all-tags compile: only RC-497 fails;
   - storage integration against the lab MinIO: green;
@@ -39,10 +41,14 @@ Supersedes `handover_20261206b_lab_next.md`. Its open items carry forward unless
   - Ingestion drops a run's metadata write on a lookup error.
   - The R2-1 metadata delete-then-write window is accepted (pin P-M3e).
   - The enterprise `*_ee.go` callers of `ObjExist` could not be checked.
-- **Not done:**
-  - **Deploy.** Before a deploy, follow the preflight rules (task rows, then recreate), smoke one retrieval per test
-    dataset, and scan the logs.
-  - **Ledger checkpoint** in `go_migration_execution.md`.
+  - **P1 batch budget:** a document with more than 1000 chunks, on a store slower than about 30 ms per `Remove`,
+    fails the reparse cleanup on every retry. The old probe skipped instead. This is in the ledger.
+- **Ledger checkpoint:** written (2026-12-06 entry in `go_migration_execution.md`).
+- **Not done: deploy.** It is within the lab session's own autonomy. Steps:
+  - the preflight (task rows), then recreate;
+  - smoke one retrieval per test dataset;
+  - **reparse and delete one document with more than 1000 chunks** (the P1 check);
+  - scan the logs for `byte drift|traceback|panic`.
 - **Side effect:** the existing MinIO integration tests left test buckets in the lab MinIO (`test-bucket`,
   `test-copy-*`, `test-multi-*`). Their cleanup uses a cancelled `t.Context()`; that predates this unit. It is not
   registered.
@@ -59,7 +65,7 @@ Supersedes `handover_20261206b_lab_next.md`. Its open items carry forward unless
 
 - **What happened:** from 02:10 to about 03:00 UTC, prod's gate run wrote `user = Rebase Test` and `core.worktree`
   into the common `.git/config`.
-- **Repair:** 8 lab commits were re-authored by plumbing (`commit-tree` and `update-ref`). The trees, messages and
+- **Repair:** 7 lab commits were re-authored, and 1 (`b8b673654`) was re-parented. This was done by plumbing (`commit-tree` and `update-ref`). The trees, messages and
   author dates are unchanged. The old→new map is in `implementation.md`. Review records keep their original IDs.
 - **Checks:** `git config` now gives Josh66 only, with no `core.worktree`.
 - **Prevention:** prod added a "Full gate from a worktree" bullet to `feedback_worktree_pins_in_container.md`: never
@@ -73,8 +79,7 @@ Supersedes `handover_20261206b_lab_next.md`. Its open items carry forward unless
 
 ## Next (lab)
 
-1. **RC-507 deploy and ledger checkpoint**, when the operator or the critical path calls for it (see "Not done"
-   above).
+1. **Deploy RC-507** to the lab, including the P1 check above. It needs no operator OK, because it is a lab deploy.
 2. **P-RC267 U4 (boundary)**, unchanged from handover 06b:
    - **First** extend the trial vendor to the step-4 Python.
    - **Binding:**
@@ -86,8 +91,10 @@ Supersedes `handover_20261206b_lab_next.md`. Its open items carry forward unless
      uncommitted on purpose. **Never stage it.**
 3. **RC-511:** read the cleanup event's consumer to settle the class, then design the fix: publish before the
    deletes, or carry `variants` across a retry.
-4. **RC-507 remainder (C):** `Remove` on `NoSuchBucket` touches every remover (L44), so it is its own unit.
-5. **Unchanged:**
+4. **RC-507 remainder (C, provisional):** read the `PurgeDocument` body (`purge.go:78-150`) to settle the class.
+   `Remove` on `NoSuchBucket` touches every remover (L44), so it is its own unit.
+5. **RC-508** now records its Go twin as fixed.
+6. **Unchanged:**
    - R1 is blocked on prod's RC-417 merge.
    - Prod's C3-F5 is unmerged and waits for the operator.
    - The Phase 8 paid run needs the operator's OK.

@@ -125,9 +125,10 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
       provisional**: Go `ObjExist` reads any stat error as absent, so a store blip overwrites another document's
       source on upload, and replaces or removes a chunk image.
       - The A part was FIXED in the lab on 2026-12-06 and is not deployed (merge `1c6a6d7bd`, L104).
-      - Its remainder stays open as C: `Remove` and `NoSuchBucket`, and `ObjectSize`/`Stat`.
+      - Its remainder stays open as C, provisional: `Remove` and `NoSuchBucket`, and `ObjectSize`/`Stat`. The rest
+        of the `PurgeDocument` body was not read.
   - Storage twin check: `audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`.
-  - RC-508 (D for the vendored routes; its Go twin is RC-507): prod's upload and move placement probes overwrite an
+  - RC-508 (D for the vendored routes; its Go twin is RC-507's Go half, fixed in the lab on 2026-12-06): prod's upload and move placement probes overwrite an
     occupied key on a store error.
   - RC-509 (D): prod's post-chunking loaders keep `index_exist`; the lab does not reach them.
   - RC-510 (C, settled on 2026-12-06 by the lead's trace; folded into the RC-507 Go unit): Go
@@ -8771,7 +8772,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
           artifact read now fail closed on a probe error.
         - Restore, remove and the reparse image cleanup now call `Remove` unconditionally, with no probe before it.
         - The pins (`existence_probe_test.go` and others) each kill their mutant.
-      - The implementer ran these checks; the lead read the diff and the grep gate but did not re-run the tests:
+      - The lead re-ran the package tests for `storage`, `service/document` and `service/chunk` on the merged code
+        (rc=0; the merge adds no code beyond `rc507/go`). The implementer ran the remaining checks:
         - unit tests: 169 `ok`;
         - all-tags compile: only RC-497 fails;
         - storage integration against the lab MinIO: green;
@@ -8779,7 +8781,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - Behaviour changes to name at deploy (design D4):
         - uploads now fail on a probe error, including credentials without list permission;
         - C3 and P1 now return `Remove` errors, which adds a trigger for RC-511.
-    - **Still open (C):**
+    - **Still open (C, provisional;** the rest of the `PurgeDocument` body, `purge.go:78-150`, was not read; the
+      twin file marks it INFERRED**):**
       - `MinioStorage.Remove` returns nil on `NoSuchBucket`, so a purge against a misnamed bucket closes with the
         object left behind: a leak and a false success. That needs a misconfigured bucket name.
       - `ObjectSize` and the lab-data `Stat` read a missing bucket as an absent object.
@@ -8801,9 +8804,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open. It is an input to prod's C3-F5 U5 (B2): the strict-storage seam must cover these
     placement probes, not only the delete sites.
   - Lab: **D for the vendored routes**: Go serves the upload, file and move routes, and no canonical mode reaches them.
-    - The Go twin is RC-507's Go half (A, provisional): `document_upload.go:91,419` has the same placement loop.
-    - The Go `ObjExist` callers (`service/document/document_upload.go`, `document_artifact.go`, `document_parse.go`,
-      `service/chunk/chunk.go`) include no file-move probe.
+    - The Go twin was RC-507's Go half (A, provisional): `document_upload.go:91,419` had the same placement loop.
+      It was FIXED in the lab on 2026-12-06, not deployed (merge `1c6a6d7bd`): the placement loops now use
+      `ObjectExists` and fail closed. `ObjExist` is deleted.
+    - The former Go `ObjExist` callers (`service/document/document_upload.go`, `document_artifact.go`,
+      `document_parse.go`, `service/chunk/chunk.go`) included no file-move probe. The Go file-folder placement
+      (`file_folder.go` `folderObjectKey`) already used `ObjectExists`.
 - **RC-509 (fork Python, pre-existing, severity open, SUSPECTED and not traced in prod: two post-chunking loaders keep
   the swallowing `index_exist` probe outside C3-F5's enumeration; relayed by prod on 2026-12-06 with its C3-F5
   Phase A notice (HEAD `275746b85`, unmerged)):**

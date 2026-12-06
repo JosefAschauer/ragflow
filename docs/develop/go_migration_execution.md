@@ -1,5 +1,30 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: RC-507 Go half and RC-510 merged (existence probes fail closed); not deployed
+
+- **What:**
+  - Merge `1c6a6d7bd` (fix `aa788abe1`, branch `rc507/go`).
+  - `storage.Storage.ObjExist` is deleted, and every caller uses `ObjectExists`.
+  - A probe or metadata-lookup error now fails closed. Rebase rule L104.
+  - Records: `audits/rc507_go_fix_20261206/` (design r3, two sol rounds; diff review SHIP WITH FIXES).
+- **Verified:**
+  - The lead ran the package tests for `storage`, `service/document` and `service/chunk`: rc=0.
+  - The implementer ran the rest: unit baseline 169 `ok`; all-tags compile with only RC-497 failing; storage
+    integration against the lab MinIO; LLD 20 binary `build-u2adm/bin-rc507`.
+- **Behaviour changes** (design D4/D5):
+  - An upload or copy fails on a storage stat error. Before, it overwrote the object at the occupied key. This
+    includes credentials without list permission; the lab uses root.
+  - Chunk-image removal (C3) and the reparse image cleanup (P1) return `Remove` errors. This widens RC-511.
+  - A metadata write fails on a lookup error. Ingestion logs it and drops that run's metadata write.
+  - Accepted window: R2-1, pin P-M3e.
+- **Binding deploy check (P1 batch budget):**
+  - `deleteDocumentChunkImages` runs up to 1000 unconditional `Remove` calls per page under one 30 s
+    `cleanupBatchTimeout`.
+  - If a store averages more than about 30 ms per `Remove`, a document with more than 1000 chunks fails the
+    cleanup on every retry. The old probe silently skipped the rest of the page.
+  - At deploy, reparse and delete one document with more than 1000 chunks in the lab, then check the logs.
+- **Open:** deploy; RC-507's remainder (C, provisional); RC-511.
+
 ## 2026-12-05: Phase 8 Q-C reversed to "yes": the 7 chat documents wait for T3b
 
 - **Operator decision (2026-12-05):** the 7 DeepDOC chat documents stay in scope (30), but are parsed only after
