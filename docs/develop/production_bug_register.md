@@ -117,7 +117,15 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     - RC-503: Qdrant offset paging skips a row under deletes. It stays provisional until the upstream
       `ChunkStore.list` offset callers are listed.
   - Store twin check: `audits/register_c3f5_u4_relay_20261206/u6_store_twin.md`.
-  - The state tally below is still stale; it does not count these seven.
+  - RC-504, RC-505 and RC-506 (all D) and RC-507, relayed by prod from its C3-F5 U5s storage survey:
+    - RC-504: Azure SPN `obj_exist` is always False;
+    - RC-505: encrypted storage falls back to plain storage;
+    - RC-506: the audit script's `filename=` TypeError reads as missing;
+    - RC-507: MinIO reads a missing bucket as a missing object. Its Python part is D. Its Go twin is **A,
+      provisional**: Go `ObjExist` reads any stat error as absent, so a store blip overwrites another document's
+      source on upload, and replaces or removes a chunk image.
+  - Storage twin check: `audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`.
+  - The state tally below is still stale; it does not count these eleven.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -8662,6 +8670,70 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       - The upstream `ChunkStore.list` (`chunkstore_search.go:333-369`) scrolls `offset+limit` from the start per
         call and windows the rows. **Open:** its live callers with `Offset > 0` have not been listed. If one pages and
         acts on the rows, this becomes A. That is why the class is provisional.
+- **RC-504 (upstream Python storage, pre-existing, prod-unreached (prod storage is plain MinIO), confirmed by prod's
+  probe: Azure SPN `obj_exist` always returns False; relayed by prod from its C3-F5 U5s storage survey on
+  2026-12-06, `plan_c3f5_input_storage_survey.md`):**
+  - Where (prod): `rag/utils/azure_spn_conn.py:103-110` calls `self.conn.get_blob_client`. `conn` is a filedatalake
+    `FileSystemClient`, which has no such method (probed: `hasattr` is False on azure-storage-file-datalake 12.16.0).
+    The `AttributeError` is logged and False returned.
+  - Consequences:
+    - `_delete_image_objects` (`document_service.py:130`) never removes;
+    - the thumbnail removal (`:833`) never runs;
+    - `FileService._remove_verified` (`file_service.py:550-561`) always certifies the removal;
+    - `blob_exists` reports every image missing.
+  - Production status: open, not reached (`STORAGE_IMPL` is unset in every live process).
+  - Lab: **D** (`audits/register_c3f5_u4_relay_20261206/u5s_storage_twin.md`, S1).
+    - The Azure branch is built only by `init_settings()` with `STORAGE_IMPL=AZURE_SPN` (`vendor/common/settings.py:498-499`).
+      No canonical mode calls `init_settings()`, and no lab env sets the variable.
+    - Go has no Azure backend (`internal/storage/storage_factory.go:72-83`).
+- **RC-505 (upstream Python storage, pre-existing, prod-unreached, confirmed by prod: encrypted storage falls back to
+  plain storage when its init raises; relayed 2026-12-06):**
+  - Where (prod): `common/settings.py:524-526` logs the error and continues with unencrypted storage.
+  - Production status: open, not reached (`RAGFLOW_CRYPTO_ENABLED` is unset).
+  - Lab: **D** (S2). The fallback is inside `init_settings()` (`vendor/common/settings.py:516-526`), and no lab env
+    sets the flag. Go has no encrypted storage.
+- **RC-506 (fork Python operator script, pre-existing, confirmed by prod: `audit_vision_image_refs.py` calls
+  `obj_exist(bucket=, filename=)`; on every backend but MinIO and GCS the TypeError reads as "missing" and `--requeue`
+  purges; relayed 2026-12-06):**
+  - Where (prod): `scripts/audit_vision_image_refs.py:108`.
+  - Production status: open; the prod store is MinIO, which accepts the keyword. Deferred to prod U5/U6b.
+  - Lab: **D** (S3). The vendored copy (call at `:100`) is listed only by `vendor_tool.py:26` and
+    `test_vendor.py:594`. No canonical or Go caller.
+- **RC-507 (upstream Python storage, plus a Go twin of the wider shape, pre-existing, confirmed in source; Python part
+  relayed by prod from its U5s survey on 2026-12-06, Go part found by the lab twin check the same day):**
+  - **Python (prod), the absent-bucket shape:** MinIO `obj_missing` (`rag/utils/minio_conn.py:220-230`) reads a
+    missing or misnamed bucket as a missing object, because minio-py maps a 404 on a HEAD with an object name to
+    `NoSuchKey` (`minio/api.py:377-383`).
+    - Every deletion driven by `obj_missing` then purges: invariant 208's backfill B2 and the planned U5 fix.
+    - Library note: minio-py's 409 map has a trailing comma (`api.py:389-393`), so a 409 raises `ValueError`, not
+      `S3Error`.
+    - Production status: open, reached in prod. Prod's U5 (Phase B) plans B2 around it.
+  - **Lab, vendored: D** (S4). `obj_missing` has one caller, `vendor/scripts/backfill_vision_structural.py:769`, a
+    CLI script that no lab mode runs.
+  - **Lab, Go twin: A, provisional** (S4; the lead read the lines on 2026-12-06).
+    - The Go shape is wider: `MinioStorage.ObjExist` (`internal/storage/minio.go:217-236`) returns false for a missing
+      bucket **and for any stat error** (transport, timeout, auth), so a store blip reads as "absent". Two live
+      routes act on that answer:
+      - **Upload** (`service/document/document_upload.go:89-95`, and the same at `:417-423`) probes for a free
+        storage path with `ObjExist`. A stat error marks an occupied path free, and `Put` overwrites the object
+        stored there, which is another document's source.
+      - **Chunk images** (`service/chunk/chunk.go:1962-1973`):
+        - In append mode a stat error marks the existing image absent, so `Put` replaces it instead of merging, and
+          the prior bytes are not kept.
+        - If the index write is then refused, `restoreChunkImage` (`:2027-2033`) sees `prior.existed == false` and
+          removes the object.
+        - The contract comment at `:1942-1944` already names the hazard ("a backend that answers false on a stat
+          error records an existing object as absent").
+    - **Smaller:**
+      - `Remove` (`minio.go:201-214`) returns nil on `NoSuchBucket`, so a purge against a misnamed bucket
+        (`forkrun/purge.go:118-122`) closes with the object left behind: a leak, and a false success.
+      - `ObjectExists`, `ObjectSize` and the lab-data `Stat` read a missing bucket as an absent object, but those
+        callers only skip work or fail closed.
+    - Why A: it is reached on live upload and chunk routes, it overwrites or deletes live objects, and it reports
+      success. Rarity (a store blip) is not a class criterion.
+    - Provisional: the trigger chain was read, not executed.
+    - Fix route: a Go design that makes the existence probe return an error (`ObjectExists`'s three-state shape is
+      already there) and moves both routes to it. That needs its own reviewed unit before go-live.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
