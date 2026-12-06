@@ -114,8 +114,8 @@ def moved_set(manifest):
     return out
 
 
-def write_out(rel, data):
-    """Write under OUT only: no component of the target below OUT may be a symlink (sol u0b r1 #2)."""
+def check_out(rel):
+    """The target under OUT; refused when any component below OUT, or the target, is a symlink (sol u0b r1 #2)."""
     target, here = OUT / rel, OUT
     for part in rel.parts:
         if here.is_symlink():
@@ -123,6 +123,12 @@ def write_out(rel, data):
         here = here / part
     if target.is_symlink():
         raise SystemExit("refused: %s is a symlink" % target)
+    return target
+
+
+def write_out(rel, data):
+    """Write under OUT only (check_out)."""
+    target = check_out(rel)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
     return target
@@ -240,6 +246,8 @@ def run_update(sidecar, name):
             argv += ["--re-port", "%s=%s" % (p, f)]
         for key, count in sorted(ACCEPT.items()):
             argv += ["--accept-closure", "%s=%d" % (key, count)]
+        for suffix in ("_result.json", "_refused.txt"):  # checked before the tool writes (sol u0b r2 #2)
+            check_out(Path(name + suffix))
         write_out(Path(name + "_argv.json"), (json.dumps(argv[1:], indent=1) + "\n").encode())
         run = subprocess.run(argv, capture_output=True, cwd=sidecar)
     if run.returncode:
@@ -251,10 +259,11 @@ def run_update(sidecar, name):
 
 
 def cmd_stage():
-    """The same run on a scratch copy of vision_sidecar/ (argv[2], must not exist): for the tests_required run
+    """The same run on a scratch copy of vision_sidecar/ (argv[2], new, under /tmp): for the tests_required run
     (harness/forktest.sh <copy> ...) before apply. Writes nothing in the worktree but u0b/stage_*."""
     stage = Path(sys.argv[2]).resolve()
-    if stage.exists() or EXPECTED_REPO in stage.parents or Path("/home/jo/rf/ragflow_go") in stage.parents:
+    checkouts = (EXPECTED_REPO, Path("/home/jo/rf/ragflow_go"), Path(FORK))  # sol u0b r2 #1: never under a checkout
+    if stage.exists() or Path("/tmp") not in stage.parents or any(c in stage.parents for c in checkouts):
         raise SystemExit("refused: the stage directory must be new and outside the checkouts: %s" % stage)
     shutil.copytree(REPO / "vision_sidecar", stage, symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"))
