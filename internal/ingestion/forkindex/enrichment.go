@@ -167,7 +167,7 @@ func (g *Gateway) initEnrichment() error {
 		}
 		g.visionPoints[id] = struct{}{}
 	}
-	name, err := qdrant.VisionName(a.TenantID, a.KBID, 0)
+	name, err := qdrant.VisionName(a.TenantID, a.KBID, int64(a.VisionGeneration))
 	if err != nil {
 		return fmt.Errorf("forkindex: vision collection of this attempt: %w", err)
 	}

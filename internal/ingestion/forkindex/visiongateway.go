@@ -56,7 +56,7 @@ var jpegMagic = []byte{0xff, 0xd8, 0xff}
 // ids Go admits for the range.
 func (g *Gateway) initVision() error {
 	a := g.attempt
-	expected, err := qdrant.VisionName(a.TenantID, a.KBID, 0)
+	expected, err := qdrant.VisionName(a.TenantID, a.KBID, int64(a.VisionGeneration))
 	if err != nil {
 		return fmt.Errorf("forkindex: vision collection of this attempt: %w", err)
 	}

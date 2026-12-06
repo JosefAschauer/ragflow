@@ -394,7 +394,7 @@ func (s *visualGraphSweep) snapshot(ctx context.Context, kbID, owner string, in 
 		if err := tx.WithContext(ctx).Model(&entity.Document{}).Where("kb_id = ?", kbID).Order("id").Pluck("id", &docs).Error; err != nil {
 			return err
 		}
-		err = dao.ArmBuild(ctx, tx, kbID, token, time.Now().UnixMilli(), owner)
+		err = dao.ArmBuild(ctx, tx, kbID, token, time.Now().UnixMilli(), owner, in.VisionGeneration)
 		if errors.Is(err, dao.ErrBuildExhausted) {
 			step = vgStepExhausted
 			return nil

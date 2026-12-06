@@ -94,7 +94,7 @@ var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkin
 // enrichmentRulesVersion. A change of those files fails
 // TestEnrichmentRulesDigest until the version is raised (if the change can
 // change a Go code's outcome) and the digest re-recorded.
-const enrichmentRulesDigest = "9342dfe979634594c281ea96bb796f02465c7ebaaade3824dc42b9890e1c7b54"
+const enrichmentRulesDigest = "4033f998f5fd853495f581c4fc87f8a471bcb6a0b934f19c9218b51b16b3b810"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {
@@ -110,10 +110,11 @@ func TestEnrichmentRulesDigest(t *testing.T) {
 		t.Fatalf("the enrichment rules changed (digest %s, recorded %s at version %d): raise enrichmentRulesVersion if the change can "+
 			"change a Go code's outcome, then record the new digest", got, enrichmentRulesDigest, enrichmentRulesVersion)
 	}
-	// P-PARSERS T2 U10 (pin EP8): the endpoint rule and the lane's slot check
-	// changed setup outcomes, so a Go code is produced under version 4.
-	if got := CodeIdentity(CodeModel, testChildIdentity); got != "rules:4" {
-		t.Fatalf("CodeIdentity(CodeModel) = %q, want rules:4", got)
+	// P-RC267 U3 (pin P18): the setup names the verdict's vision generation's
+	// collection and the gateway admits only that name, so a Go code is
+	// produced under version 5.
+	if got := CodeIdentity(CodeModel, testChildIdentity); got != "rules:5" {
+		t.Fatalf("CodeIdentity(CodeModel) = %q, want rules:5", got)
 	}
 }
 

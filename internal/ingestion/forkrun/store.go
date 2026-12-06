@@ -27,6 +27,10 @@ func (s SQLStore) Profile(ctx context.Context, kbID string) (*entity.ForkDataset
 	return dao.NewForkProfileDAO().Get(ctx, s.DB, kbID)
 }
 
+func (s SQLStore) ProfileSnapshot(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, int32, error) {
+	return dao.NewForkProfileDAO().GetWithVisionGeneration(ctx, s.DB, kbID)
+}
+
 func (s SQLStore) TenantDefaults(ctx context.Context, tenantID string) (*entity.UserTenant, error) {
 	return dao.TenantDefaultModels(ctx, s.DB, tenantID)
 }

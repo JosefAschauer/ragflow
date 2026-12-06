@@ -238,7 +238,7 @@ func TestRefusedDeleteKeepsTheParseAsVisualGraphEvidence(t *testing.T) {
 	build := func(snapshotMs int64) {
 		t.Helper()
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			if err := dao.ArmBuild(ctx, tx, "team-kb", "", snapshotMs, "builder"); err != nil {
+			if err := dao.ArmBuild(ctx, tx, "team-kb", "", snapshotMs, "builder", 0); err != nil {
 				return err
 			}
 			_, err := dao.EndBuild(ctx, tx, "team-kb", "builder", dao.VisualGraphEndedSuccess, 1)

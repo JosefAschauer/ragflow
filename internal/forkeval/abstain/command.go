@@ -282,8 +282,11 @@ func (c *Commands) exportDocument(ctx context.Context, kb *entity.Knowledgebase,
 	request := visioncanonical.AbstainExportRequest{RequestID: requestID,
 		Scope:    visioncanonical.AbstainExportScope{TenantID: kb.TenantID, KBID: kb.ID, DocID: docID},
 		Settings: c.Settings, ParserConfig: parserJSON, KBParserConfig: kbParserJSON, Name: name, ParseGeneration: *logID}
+	// The dry run's vision read names the dataset's vision collection of the
+	// generation readKB read: the export holds no lock or fence that a
+	// snapshot read would pair with (P-RC267 U3 G1).
 	call, err := c.Sidecar.AbstainExport(ctx, request, forkrun.AbstainExportAttempt{TenantID: kb.TenantID, Collection: forkrun.TenantCollection(kb.TenantID),
-		KBID: kb.ID, DocID: docID, TaskID: requestID, Generation: *logID})
+		KBID: kb.ID, DocID: docID, TaskID: requestID, Generation: *logID, VisionGeneration: kb.VisionGeneration})
 	if f := callFailure(docID, call, err); f != nil {
 		return nil, false, f
 	}

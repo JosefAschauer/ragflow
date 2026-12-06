@@ -63,14 +63,16 @@ type docFixture struct {
 	config     *entity.ForkDocumentConfig
 }
 
-// fakeReads is the database: one dataset kb1 of tenant t1.
+// fakeReads is the database: one dataset kb1 of tenant t1, at vision
+// generation visionGeneration.
 type fakeReads struct {
-	events    *[]string
-	noKB      bool
-	profile   *entity.ForkDatasetProfile
-	done      []string
-	docs      map[string]docFixture
-	inventory [][2]string
+	events           *[]string
+	noKB             bool
+	visionGeneration int32
+	profile          *entity.ForkDatasetProfile
+	done             []string
+	docs             map[string]docFixture
+	inventory        [][2]string
 }
 
 func (r *fakeReads) KB(_ context.Context, kbID string) (*entity.Knowledgebase, error) {
@@ -78,7 +80,7 @@ func (r *fakeReads) KB(_ context.Context, kbID string) (*entity.Knowledgebase, e
 	if r.noKB || kbID != "kb1" {
 		return nil, nil
 	}
-	return &entity.Knowledgebase{ID: "kb1", TenantID: "t1"}, nil
+	return &entity.Knowledgebase{ID: "kb1", TenantID: "t1", VisionGeneration: r.visionGeneration}, nil
 }
 
 func (r *fakeReads) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
@@ -148,6 +150,7 @@ type fakeSidecar struct {
 	candidates map[string][][]string
 	failDoc    string
 	exports    []visioncanonical.AbstainExportRequest
+	attempts   []forkrun.AbstainExportAttempt
 	abs        []visioncanonical.AbstainABRequest
 	decisions  string
 	abResult   string
@@ -181,6 +184,7 @@ func commandRecord(t *testing.T, doc, generation string, crop []string) *pyvalue
 func (s *fakeSidecar) AbstainExport(_ context.Context, request visioncanonical.AbstainExportRequest, attempt forkrun.AbstainExportAttempt) (*forkrun.AbstainCall, error) {
 	*s.events = append(*s.events, "call "+request.Scope.DocID)
 	s.exports = append(s.exports, request)
+	s.attempts = append(s.attempts, attempt)
 	if attempt.Generation != request.ParseGeneration || attempt.DocID != request.Scope.DocID || attempt.Collection != "ragflow_t1" {
 		s.t.Errorf("attempt %+v for request %+v", attempt, request)
 	}
@@ -856,5 +860,20 @@ func TestABSlotRule(t *testing.T) {
 		if code != 1 || !strings.HasPrefix(h.stderr.String(), "fork-abstain: model: ") || len(h.sidecar.abs) != 0 {
 			t.Errorf("%s: exit %d %q; want the model step's refusal, no spawn", name, code, h.stderr.String())
 		}
+	}
+}
+
+// TestExportAttemptCarriesTheDatasetsVisionGeneration pins P15 (P-RC267 U3
+// G1): the export's attempt carries the vision generation of the dataset row
+// readKB read, which its dry run's vision read names.
+func TestExportAttemptCarriesTheDatasetsVisionGeneration(t *testing.T) {
+	h := newHarness(t)
+	h.reads.visionGeneration = 4
+	h.reads.done = []string{"doc1"}
+	if code := h.c.Export(context.Background(), "kb1", nil); code != 0 {
+		t.Fatal(h.stderr.String())
+	}
+	if len(h.sidecar.attempts) != 1 || h.sidecar.attempts[0].VisionGeneration != 4 {
+		t.Fatalf("attempts %+v; want one at vision generation 4", h.sidecar.attempts)
 	}
 }

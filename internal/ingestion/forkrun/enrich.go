@@ -42,9 +42,11 @@ type EnrichAttempt struct {
 	VLM *forkindex.ChatModel
 	// ObjectKeys are the document's inventoried objects.
 	ObjectKeys [][2]string
-	// VisionCollection is the dataset's vision collection name; the attempt
-	// admits it when it exists, with the dataset's recorded settings.
+	// VisionCollection is the dataset's vision collection name of
+	// VisionGeneration, the verdict's vision generation; the attempt admits it
+	// when it exists, with the dataset's recorded settings.
 	VisionCollection string
+	VisionGeneration int32
 	Recorded         func(ctx context.Context) (map[string]string, error)
 	Record           func(ctx context.Context, snapshot map[string]string) error
 	// SettingsGeneration is the generation the parse read; CurrentGeneration
@@ -199,12 +201,14 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 		keys[forkindex.ResourceVision] = endpointKey(model.APIBase)
 	}
 	docID, kbID, rowID := doc.ID, kb.ID, in.Row.ID
-	visionCollection, err := qdrant.VisionName(in.Tenant.ID, kbID, 0)
+	// The vision generation is the verdict's (the parse's or the latest
+	// requeue's read), never a read of its own (P-RC267 D2).
+	visionCollection, err := qdrant.VisionName(in.Tenant.ID, kbID, int64(v.VisionGeneration))
 	if err != nil {
 		return nil, setupError(CodeSetup, err)
 	}
 	attempt := EnrichAttempt{TenantID: in.Tenant.ID, Collection: collection, KBID: kbID, DocID: docID, TaskID: rowID, Generation: v.Generation,
-		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: visionCollection,
+		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: visionCollection, VisionGeneration: v.VisionGeneration,
 		Recorded: func(ctx context.Context) (map[string]string, error) { return r.Store.VisionSettings(ctx, kbID) },
 		Record: func(ctx context.Context, snapshot map[string]string) error {
 			return r.Store.RecordVisionSettings(ctx, kbID, snapshot)
@@ -301,7 +305,7 @@ func (p *ProcessSidecar) Enrich(ctx context.Context, request visioncanonical.Enr
 		return nil, storeError("enrich: text points: %w", err)
 	}
 	gatewayAttempt := forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
-		TaskID: attempt.TaskID, DocEnabled: true, ObjectKeys: attempt.ObjectKeys, Enrichment: &enrichment}
+		TaskID: attempt.TaskID, DocEnabled: true, ObjectKeys: attempt.ObjectKeys, Enrichment: &enrichment, VisionGeneration: attempt.VisionGeneration}
 	var vision *VisionAttempt
 	exists, err := client.CollectionExists(ctx, attempt.VisionCollection)
 	if err != nil {

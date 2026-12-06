@@ -56,6 +56,7 @@ type vgReport struct {
 }
 
 func acquireStep() vgStep                 { return vgStep{Op: "acquire"} }
+func existsStep(name string) vgStep       { return vgStep{Op: "exists", Name: name} }
 func upsertStep(n int, src string) vgStep { return vgStep{Op: "upsert", N: n, Source: src} }
 func barrierStep(name string) vgStep      { return vgStep{Op: "barrier", Name: name} }
 func resultStep(status, message string, leaseLost bool) vgStep {
@@ -104,6 +105,8 @@ func TestForkVGHelperProcess(t *testing.T) {
 			status, body = call(http.MethodPost, request.GatewayURL+"/vg-lease/"+step.Op, "")
 		case "owned":
 			status, body = call(http.MethodGet, request.GatewayURL+"/vg-lease/owned", "")
+		case "exists":
+			status, body = call(http.MethodGet, request.GatewayURL+"/qdrant/collections/"+step.Name+"/exists", "")
 		case "upsert":
 			status, body = call(http.MethodPut, request.GatewayURL+"/qdrant/collections/"+request.Collection+"/points?wait=true",
 				helperUpsert(request.Scope.KBID, step.N, step.Source))

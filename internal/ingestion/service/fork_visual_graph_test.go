@@ -380,7 +380,7 @@ func (f *vgFixture) published(snapshotMs int64) {
 		if err != nil {
 			return err
 		}
-		if err := dao.ArmBuild(ctx, tx, vgKB, token, snapshotMs, "earlier"); err != nil {
+		if err := dao.ArmBuild(ctx, tx, vgKB, token, snapshotMs, "earlier", 0); err != nil {
 			return err
 		}
 		_, err = dao.EndBuild(ctx, tx, vgKB, "earlier", dao.VisualGraphEndedSuccess, 1)
@@ -714,7 +714,7 @@ func TestVGSweepRetryAccountingEndToEnd(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return dao.ArmBuild(ctx, tx, vgKB, token, time.Now().UnixMilli(), "dead-ingestor")
+		return dao.ArmBuild(ctx, tx, vgKB, token, time.Now().UnixMilli(), "dead-ingestor", 0)
 	}); err != nil {
 		t.Fatal(err)
 	}

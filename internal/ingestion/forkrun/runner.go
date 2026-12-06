@@ -72,6 +72,10 @@ type IndexAttempt struct {
 	// index call compares them under the tenant lock (ErrSettingsChanged).
 	SettingsGeneration int64
 	CurrentGeneration  func(ctx context.Context) (int64, error)
+	// VisionGeneration is the dataset's vision generation the run read with
+	// SettingsGeneration (one statement, P-RC267 D2); Vision.Collection is of
+	// this generation.
+	VisionGeneration int32
 }
 
 // ChatAttempt is what the gateway admits of a range's TOC step: the tenant
@@ -115,6 +119,11 @@ type VisionAttempt struct {
 // Store is the durable state the runner owns in SQL and object storage.
 type Store interface {
 	Profile(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, error)
+	// ProfileSnapshot is Profile with the dataset's vision generation, read in
+	// the same statement as the profile's settings generation (P-RC267 D2):
+	// the run start, the enrichment backfill and the visual-graph input read
+	// it. No profile or no knowledgebase row is a nil profile.
+	ProfileSnapshot(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, int32, error)
 	// TenantDefaults is the tenant's default models (dao.TenantDefaultModels).
 	TenantDefaults(ctx context.Context, tenantID string) (*entity.UserTenant, error)
 	DocumentConfig(ctx context.Context, docID string) (*entity.ForkDocumentConfig, error)
@@ -276,6 +285,11 @@ type Output struct {
 	// enrichment row the run creates records both.
 	Enrichment         visioncanonical.PlanEnrichment
 	SettingsGeneration int64
+	// VisionGeneration is the dataset's vision generation the run read with
+	// SettingsGeneration (P-RC267 D2), set on every Output the run returns:
+	// its ledger rows, its vision collection and its enrichment row carry
+	// it. Nil is a run that reported none.
+	VisionGeneration *int32
 }
 
 // Run parses, embeds and indexes the document with the fork's code. A prior
@@ -300,7 +314,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	}
 	// The record's state before every run: the measurement reads it.
 	admission.Dump()
-	profile, err := r.Store.Profile(ctx, kb.ID)
+	profile, visionGeneration, err := r.Store.ProfileSnapshot(ctx, kb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork profile: %w", err)
 	}
@@ -317,7 +331,7 @@ func (r *Runner) Run(ctx context.Context, in Input, progress Progress) (*Output,
 	defer release()
 	// The gate's context is a child of ctx: a lost gate ends a call with a
 	// bare context.Canceled, which must not read as a user stop.
-	out, err := r.run(gated, in, profile, progress, admission)
+	out, err := r.run(gated, in, profile, visionGeneration, progress, admission)
 	admission.RunEnded()
 	return out, leaseError(gated, err)
 }
@@ -333,7 +347,10 @@ func (r *Runner) admission() *ChildAdmission {
 }
 
 // run is Run after the gate: it reads the source and runs the document.
-func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetProfile, progress Progress, admission *ChildAdmission) (*Output, error) {
+// visionGeneration is the vision generation read with profile: the run's
+// ledger rows, vision collection and Output carry it.
+func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetProfile, visionGeneration int32, progress Progress,
+	admission *ChildAdmission) (*Output, error) {
 	doc, kb := in.Doc, in.KB
 	scope := visioncanonical.Scope{TenantID: in.Tenant.ID, KBID: kb.ID, DocID: doc.ID, Generation: *in.Task.PipelineLogID}
 
@@ -435,7 +452,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 	for i, rng := range plan.Ranges {
 		digest := rng.Digest
 		ledger[i] = &entity.Task{ID: ledgerID(in.Task.ID, scope.Generation, i, rng), DocID: doc.ID,
-			FromPage: rng.FromPage, ToPage: rng.ToPage, Digest: &digest}
+			FromPage: rng.FromPage, ToPage: rng.ToPage, Digest: &digest, VisionGeneration: visionGeneration}
 	}
 	if err := r.Store.CreateLedger(ctx, ledger); err != nil {
 		return nil, fmt.Errorf("fork profile: write ledger: %w", err)
@@ -445,7 +462,7 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 		progress.Total(ctx, 2*len(plan.Ranges))
 	}
 
-	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration}
+	out := &Output{Enrichment: plan.Enrichment, SettingsGeneration: profile.SettingsGeneration, VisionGeneration: &visionGeneration}
 	canonical := func(ctx context.Context, i int) (*visioncanonical.Result, []MetadataWrite, error) {
 		return r.canonicalRange(ctx, in, scope, holder, ledger[i].ID, plan.Ranges[i], parserConfig, kbParserConfig, models.imageSlot(),
 			models.extrasChat)
@@ -489,7 +506,8 @@ func (r *Runner) run(ctx context.Context, in Input, profile *entity.ForkDatasetP
 			return nil, fail(err)
 		}
 		task := forkTask(in, scope, src, ledger[i].ID, rng, parserConfig, kbParserConfig, holder.size)
-		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration)
+		indexed, err := r.indexRange(ctx, in, scope, src, task, ledger[i].ID, rng, chunks, modelConfig, vision, chat, profile.SettingsGeneration,
+			visionGeneration)
 		if err != nil {
 			return nil, fail(rangeError(rng, err))
 		}
@@ -963,7 +981,7 @@ func cacheReport(in Input, rangeTaskID string, result *visioncanonical.IndexResu
 
 func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical.Scope, src visioncanonical.Source, task map[string]any,
 	taskID string, rng visioncanonical.PlanRange, canonical *visioncanonical.Result, modelConfig visioncanonical.IndexModelConfig,
-	vision *visionRun, chat *visioncanonical.ChatModelConfig, generation int64) (*visioncanonical.IndexResult, error) {
+	vision *visionRun, chat *visioncanonical.ChatModelConfig, generation int64, visionGeneration int32) (*visioncanonical.IndexResult, error) {
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
@@ -987,14 +1005,14 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		TaskID: taskID, DocEnabled: docEnabled, Status: status, Chunks: canonical.Chunks, Objects: objects,
 		SettingsGeneration: generation, CurrentGeneration: func(ctx context.Context) (int64, error) {
 			return r.Store.SettingsGeneration(ctx, scope.KBID)
-		}}
+		}, VisionGeneration: visionGeneration}
 	if vision != nil {
 		// A range with vision carries the source, the objects the sidecar may
 		// read and the vision model, all three or none.
 		model := vision.model
 		source := src
 		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
-		if attempt.Vision, err = r.visionAttempt(scope, taskID, in.Doc.Type, rng, vision); err != nil {
+		if attempt.Vision, err = r.visionAttempt(scope, taskID, in.Doc.Type, rng, vision, visionGeneration); err != nil {
 			return nil, err
 		}
 	}
@@ -1013,12 +1031,14 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 	return result, nil
 }
 
-// visionAttempt is what the gateway may do for the range's vision step. Put
+// visionAttempt is what the gateway may do for the range's vision step: the
+// dataset's vision collection of the run's vision generation. Put
 // inventories each object before it is stored (idempotent per key), so the
 // purge finds it after any failure; Get serves the canonical objects this run
 // stored.
-func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, vision *visionRun) (*VisionAttempt, error) {
-	collection, err := qdrant.VisionName(scope.TenantID, scope.KBID, 0)
+func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, vision *visionRun,
+	visionGeneration int32) (*VisionAttempt, error) {
+	collection, err := qdrant.VisionName(scope.TenantID, scope.KBID, int64(visionGeneration))
 	if err != nil {
 		return nil, err
 	}

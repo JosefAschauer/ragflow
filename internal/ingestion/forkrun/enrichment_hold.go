@@ -47,7 +47,7 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, s 
 			return EnrichmentStillWaiting, err
 		}
 	}
-	generation, err := r.settingsGenerationOf(ctx, row.DocID)
+	settings, vision, err := r.generationsOf(ctx, row.DocID)
 	if err != nil {
 		return "", err
 	}
@@ -55,7 +55,7 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, s 
 		return "", fmt.Errorf("publish enrichment row %s: %w", row.ID, err)
 	}
 	q := v
-	q.SettingsGeneration, q.Published, q.Cause, q.Code, q.Lane, q.Wait = generation, true, "", "", nil, nil
+	q.SettingsGeneration, q.VisionGeneration, q.Published, q.Cause, q.Code, q.Lane, q.Wait = settings, vision, true, "", "", nil, nil
 	verdict, err := encodeVerdict(q)
 	if err != nil {
 		return "", err
@@ -93,7 +93,7 @@ func (r EnrichmentRows) release(ctx context.Context, publisher TaskPublisher, s 
 				}
 			}
 			if err := tx.Model(&entity.Task{}).Where("id = ?", row.ID).Updates(map[string]any{"progress": 0.0,
-				"progress_msg": "re-queued: its yield is due", "chunk_ids": verdict}).Error; err != nil {
+				"progress_msg": "re-queued: its yield is due", "chunk_ids": verdict, "vision_generation": vision}).Error; err != nil {
 				return err
 			}
 			released = true

@@ -24,11 +24,14 @@ func enrichmentMySQL(t *testing.T, database string, docs int) *gorm.DB {
 	t.Helper()
 	db := mysqltest.Open(t, database, "")
 	if err := db.AutoMigrate(&entity.Task{}, &entity.Document{}, &entity.IngestionTask{}, &entity.ForkResourceHold{},
-		&entity.ForkDatasetProfile{}); err != nil {
+		&entity.ForkDatasetProfile{}, &entity.Knowledgebase{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5}).Error; err != nil {
-		t.Fatal(err)
+	for _, row := range []any{&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5},
+		&entity.Knowledgebase{ID: "kb1", TenantID: "t1", Name: "kb", EmbdID: "embd", CreatedBy: "u"}} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	generation := "gen-1"
 	for i := 0; i < docs; i++ {

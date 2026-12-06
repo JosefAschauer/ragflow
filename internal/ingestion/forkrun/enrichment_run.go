@@ -203,11 +203,11 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 	db := r.DB.WithContext(ctx)
 	next, progress := finishedVerdict(v, t)
 	if t.Requeue {
-		generation, err := r.settingsGenerationOf(ctx, row.DocID)
+		settings, vision, err := r.generationsOf(ctx, row.DocID)
 		if err != nil {
 			return false, err
 		}
-		next.SettingsGeneration = generation
+		next.SettingsGeneration, next.VisionGeneration = settings, vision
 	}
 	keys := holdKeys(v, t)
 	applied := false
@@ -225,6 +225,9 @@ func (r EnrichmentRows) Finish(ctx context.Context, row *entity.Task, v Enrichme
 			}
 			predicate, args := handlerFence(v)
 			updates := map[string]any{"progress": progress, "progress_msg": t.Message, "chunk_ids": verdict}
+			if t.Requeue {
+				updates["vision_generation"] = next.VisionGeneration
+			}
 			if t.Duration > 0 {
 				updates["process_duration"] = t.Duration
 			}

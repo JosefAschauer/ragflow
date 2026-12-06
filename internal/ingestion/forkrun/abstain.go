@@ -22,9 +22,11 @@ const AbstainBudget = 3*time.Hour + time.Minute
 
 // AbstainExportAttempt scopes one export call (wp9_u11_design.md §3.5): the
 // tenant's text collection, the dataset, the document and its parse
-// generation. TaskID is the request id; it names no ingestion task.
+// generation, and the dataset's vision generation the dry run's vision read
+// names. TaskID is the request id; it names no ingestion task.
 type AbstainExportAttempt struct {
 	TenantID, Collection, KBID, DocID, TaskID, Generation string
+	VisionGeneration                                      int32
 }
 
 // AbstainABAttempt scopes one A/B call: the tenant's text collection, the
@@ -53,8 +55,8 @@ type AbstainCall struct {
 func (p *ProcessSidecar) AbstainExport(ctx context.Context, request visioncanonical.AbstainExportRequest, attempt AbstainExportAttempt) (*AbstainCall, error) {
 	enrichment := forkindex.EnrichmentAttempt{Generation: attempt.Generation, DryRun: true}
 	gateway, err := forkindex.New(forkindex.Attempt{TenantID: attempt.TenantID, Collection: attempt.Collection, KBID: attempt.KBID, DocID: attempt.DocID,
-		TaskID: attempt.TaskID, DocEnabled: true, Enrichment: &enrichment}, p.QdrantURL, p.HTTPClient, p.State,
-		enrichmentCheckpoint{}, p.RemoveObj, nil)
+		TaskID: attempt.TaskID, DocEnabled: true, Enrichment: &enrichment, VisionGeneration: attempt.VisionGeneration}, p.QdrantURL,
+		p.HTTPClient, p.State, enrichmentCheckpoint{}, p.RemoveObj, nil)
 	if err != nil {
 		return nil, err
 	}

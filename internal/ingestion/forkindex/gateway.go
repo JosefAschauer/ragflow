@@ -112,9 +112,14 @@ type Attempt struct {
 	// fork's insertion rollback.
 	Objects [][2]string `json:"objects"`
 
-	// VisionCollection is ragflow_<tenant>_<kb>_vision, derived by Go, or ""
-	// when the range has no vision. It is the only vision collection admitted.
+	// VisionCollection is the dataset's vision collection of VisionGeneration
+	// (qdrant.VisionName), derived by Go, or "" when the range has no vision.
+	// It is the only vision collection admitted.
 	VisionCollection string `json:"vision_collection,omitempty"`
+	// VisionGeneration is the dataset's vision generation the attempt's run
+	// read (P-RC267 D2): every vision collection name of the attempt is of
+	// this generation. An attempt that names none carries 0.
+	VisionGeneration int32 `json:"vision_generation"`
 	// FromPage and ToPage are the range as the fork's task carries it: 0-based
 	// from, so the pages are (FromPage, ToPage] counted from 1.
 	FromPage int `json:"from_page,omitempty"`

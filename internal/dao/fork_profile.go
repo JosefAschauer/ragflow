@@ -94,6 +94,51 @@ func (ForkProfileDAO) SettingsGeneration(ctx context.Context, db *gorm.DB, kbID 
 	return values[0], nil
 }
 
+// profileWithVisionGeneration is a profile row with its knowledgebase's
+// vision_generation.
+type profileWithVisionGeneration struct {
+	entity.ForkDatasetProfile
+	VisionGeneration int32 `gorm:"column:vision_generation"`
+}
+
+// GetWithVisionGeneration returns the dataset's fork profile and its
+// knowledgebase's vision_generation, read in one statement so the settings
+// generation and the vision generation are one snapshot (P-RC267 D2), or nil
+// when the dataset has no profile or no knowledgebase row.
+func (ForkProfileDAO) GetWithVisionGeneration(ctx context.Context, db *gorm.DB, kbID string) (*entity.ForkDatasetProfile, int32, error) {
+	var rows []profileWithVisionGeneration
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).
+		Select("fork_dataset_profile.*, knowledgebase.vision_generation").
+		Joins("INNER JOIN knowledgebase ON knowledgebase.id = fork_dataset_profile.kb_id").
+		Where("fork_dataset_profile.kb_id = ?", kbID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	if len(rows) == 0 {
+		return nil, 0, nil
+	}
+	return &rows[0].ForkDatasetProfile, rows[0].VisionGeneration, nil
+}
+
+// Generations returns the dataset's settings generation and its
+// knowledgebase's vision_generation from one statement (P-RC267 D2). A
+// dataset without a fork profile or a knowledgebase row is an error.
+func (ForkProfileDAO) Generations(ctx context.Context, db *gorm.DB, kbID string) (int64, int32, error) {
+	var rows []struct {
+		SettingsGeneration int64 `gorm:"column:settings_generation"`
+		VisionGeneration   int32 `gorm:"column:vision_generation"`
+	}
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).
+		Select("fork_dataset_profile.settings_generation, knowledgebase.vision_generation").
+		Joins("INNER JOIN knowledgebase ON knowledgebase.id = fork_dataset_profile.kb_id").
+		Where("fork_dataset_profile.kb_id = ?", kbID).Limit(1).Find(&rows).Error; err != nil {
+		return 0, 0, err
+	}
+	if len(rows) == 0 {
+		return 0, 0, fmt.Errorf("dataset %s has no fork profile", kbID)
+	}
+	return rows[0].SettingsGeneration, rows[0].VisionGeneration, nil
+}
+
 // VisionState is the recorded vision settings and the settings generation of
 // a dataset, as the settings route reads them inside UpdateConfig's
 // transaction (the profile row is already held FOR UPDATE there).

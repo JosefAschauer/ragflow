@@ -43,3 +43,13 @@ func TestQueueMemoryTaskUninitializedQueueReturnsError(t *testing.T) {
 		t.Fatalf("publishMemoryTaskWakeup err = %v, want engine-not-initialized error", err)
 	}
 }
+
+// TestMemoryTaskRowCarriesNoVisionGeneration pins P10 (P-RC267 U3, G6): the
+// memory task row stores vision generation 0, as prod's does; it names no
+// vision collection.
+func TestMemoryTaskRowCarriesNoVisionGeneration(t *testing.T) {
+	task, _ := buildMemoryTaskRecords(1, "memory-1", MemoryMessage{})
+	if task.VisionGeneration != 0 {
+		t.Fatalf("memory task vision generation %d; want 0", task.VisionGeneration)
+	}
+}

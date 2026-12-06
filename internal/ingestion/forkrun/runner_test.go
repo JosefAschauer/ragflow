@@ -169,6 +169,11 @@ type fakeStore struct {
 	inventory [][2]string
 	// defaults are the tenant's default models (TenantDefaults).
 	defaults entity.UserTenant
+	// visionGeneration and snapshotErr are what ProfileSnapshot answers with
+	// the profile; snapshotReads counts its calls.
+	visionGeneration int32
+	snapshotErr      error
+	snapshotReads    int
 }
 
 // noSettingsChange is an index attempt's settings fence for tests that do
@@ -177,6 +182,15 @@ func noSettingsChange(context.Context) (int64, error) { return 0, nil }
 
 func (s *fakeStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
 	return s.profile, nil
+}
+func (s *fakeStore) ProfileSnapshot(context.Context, string) (*entity.ForkDatasetProfile, int32, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapshotReads++
+	if s.snapshotErr != nil {
+		return nil, 0, s.snapshotErr
+	}
+	return s.profile, s.visionGeneration, nil
 }
 func (s *fakeStore) DocumentConfig(context.Context, string) (*entity.ForkDocumentConfig, error) {
 	return s.docConfig, nil

@@ -101,7 +101,7 @@ func TestDeleteUserRemovesTheDeletedDatasetsVisualGraph(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := dao.ArmBuild(ctx, db, kb, token, 1, "owner"); err != nil {
+		if err := dao.ArmBuild(ctx, db, kb, token, 1, "owner", 0); err != nil {
 			t.Fatal(err)
 		}
 	}

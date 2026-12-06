@@ -316,7 +316,8 @@ func sweepRow(t *testing.T, db *gorm.DB, id string, progress float64, retries in
 }
 
 // sweepDB is enrichmentDB with doc-1 parsed (progress 1) and its ingestion
-// task in status on generation gen-1.
+// task in status on generation gen-1, and dataset kb1's knowledgebase row
+// (vision generation 0) and fork profile (settings generation 5).
 func sweepDB(t *testing.T, status string) *gorm.DB {
 	t.Helper()
 	db := enrichmentDB(t)
@@ -327,11 +328,14 @@ func sweepDB(t *testing.T, status string) *gorm.DB {
 	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Update("progress", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}); err != nil {
+	if err := db.AutoMigrate(&entity.ForkDatasetProfile{}, &entity.Knowledgebase{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5}).Error; err != nil {
-		t.Fatal(err)
+	for _, row := range []any{&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1, SettingsGeneration: 5},
+		&entity.Knowledgebase{ID: "kb1", TenantID: "t1", Name: "kb", EmbdID: "embd"}} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	return db
 }
@@ -364,8 +368,8 @@ func (p *backfillPlanner) Plan(ctx context.Context, request visioncanonical.Plan
 	return p.plan, nil
 }
 
-// backfillFixture is sweepDB plus the dataset, tenant and profile, the source
-// object and a backfill over them.
+// backfillFixture is sweepDB plus the tenant, the source object and a
+// backfill over them.
 func backfillFixture(t *testing.T, status string, enrichment visioncanonical.PlanEnrichment) (*gorm.DB, *EnrichmentBackfill, *backfillPlanner, *recordingPublisher) {
 	t.Helper()
 	db := sweepDB(t, status)
@@ -374,13 +378,8 @@ func backfillFixture(t *testing.T, status string, enrichment visioncanonical.Pla
 	}
 	name, location := "doc-1.pdf", "doc-1.pdf"
 	source := []byte("%PDF-backfill")
-	for _, row := range []any{
-		&entity.Knowledgebase{ID: "kb1", TenantID: "t1", Name: "kb", EmbdID: "embd"},
-		&entity.Tenant{ID: "t1"},
-	} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
+	if err := db.Create(&entity.Tenant{ID: "t1"}).Error; err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Model(&entity.Document{}).Where("id = ?", "doc-1").Updates(map[string]any{"name": name, "location": location, "size": len(source)}).Error; err != nil {
 		t.Fatal(err)

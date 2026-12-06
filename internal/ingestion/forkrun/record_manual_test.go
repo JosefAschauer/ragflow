@@ -87,6 +87,13 @@ type recordingStore struct {
 func (s *recordingStore) Profile(context.Context, string) (*entity.ForkDatasetProfile, error) {
 	return &entity.ForkDatasetProfile{KbID: s.in.KB.ID, Profile: entity.ForkProfileV1, ParserConfig: s.in.KbParserConfig}, nil
 }
+
+// ProfileSnapshot is Profile at vision generation 0, the generation of every
+// recorded document.
+func (s *recordingStore) ProfileSnapshot(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, int32, error) {
+	profile, err := s.Profile(ctx, kbID)
+	return profile, 0, err
+}
 func (s *recordingStore) TenantDefaults(context.Context, string) (*entity.UserTenant, error) {
 	defaults := s.in.Defaults
 	return &defaults, nil

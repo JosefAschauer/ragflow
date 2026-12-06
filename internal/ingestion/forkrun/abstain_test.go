@@ -19,11 +19,16 @@ import (
 
 const abstainHelperEnv = "FORKRUN_ABSTAIN_HELPER"
 
+// abstainNamesEnv lists the collections "export_vision" asks exists of: the
+// first must be admitted, every other refused.
+const abstainNamesEnv = "FORKRUN_ABSTAIN_NAMES"
+
 // TestForkAbstainHelperProcess is the fake abstain-mode sidecar. "export"
 // reads through the dry-run gateway (collection exists, a scroll), tries a
 // checkpoint write (refused) and reports zero records; "ab" reads one admitted
 // crop and its existence and reports a decision; "ab_outside" asks for a key
-// outside the admitted set (refused) and still reports.
+// outside the admitted set (refused) and still reports; "export_vision" asks
+// exists of the abstainNamesEnv collections and reports zero records.
 func TestForkAbstainHelperProcess(t *testing.T) {
 	mode := os.Getenv(abstainHelperEnv)
 	if mode == "" {
@@ -56,6 +61,17 @@ func TestForkAbstainHelperProcess(t *testing.T) {
 		}
 		if s, _ := do(http.MethodPut, "/task/chunk_ids", `{"task_id":"x","chunk_ids":"[]"}`); s != http.StatusForbidden {
 			os.Exit(7)
+		}
+		result["records"] = []any{}
+	case "export_vision":
+		for i, name := range strings.Split(os.Getenv(abstainNamesEnv), ",") {
+			want := http.StatusForbidden
+			if i == 0 {
+				want = http.StatusOK
+			}
+			if s, _ := do(http.MethodGet, "/qdrant/collections/"+name+"/exists", ""); s != want {
+				os.Exit(10 + i)
+			}
 		}
 		result["records"] = []any{}
 	case "ab", "ab_outside":

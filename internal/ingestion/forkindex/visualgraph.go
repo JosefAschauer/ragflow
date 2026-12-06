@@ -184,7 +184,7 @@ func (g *Gateway) initVisualGraph() error {
 	}
 	// The per-KB and the legacy tenant-wide vision collection (vision_index_name
 	// with and without the dataset): read-only for the build.
-	perDataset, err := qdrant.VisionName(a.TenantID, a.KBID, 0)
+	perDataset, err := qdrant.VisionName(a.TenantID, a.KBID, int64(a.VisionGeneration))
 	if err != nil {
 		return fmt.Errorf("forkindex: vision collection of this attempt: %w", err)
 	}

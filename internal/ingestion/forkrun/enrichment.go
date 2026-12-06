@@ -56,17 +56,19 @@ const (
 
 // EnrichmentVerdict is what an enrichment row carries in its chunk_ids column
 // (unused by this row kind in the fork): the parse generation the row belongs
-// to, the profile's settings generation the parse read, the plan's enrichment
-// verdict, whether the row was published; the row's executions (counted by
-// Claim, never reset for the row's life: the handler fence, review r2 R2-5),
-// the marker revision that last re-armed it, the seconds its executions that
-// ended waiting took since its last done or re-arm, and the resource keys its
-// last resolution declared; on a terminal row its cause, the failure code, the
-// lane, the identities under which it already failed (tried), and on a
-// waiting row the wait.
+// to, the profile's settings generation the parse read and the dataset's
+// vision generation read with it (the row's task.vision_generation too), the
+// plan's enrichment verdict, whether the row was published; the row's
+// executions (counted by Claim, never reset for the row's life: the handler
+// fence, review r2 R2-5), the marker revision that last re-armed it, the
+// seconds its executions that ended waiting took since its last done or
+// re-arm, and the resource keys its last resolution declared; on a terminal
+// row its cause, the failure code, the lane, the identities under which it
+// already failed (tried), and on a waiting row the wait.
 type EnrichmentVerdict struct {
 	Generation         string           `json:"generation"`
 	SettingsGeneration int64            `json:"settings_generation"`
+	VisionGeneration   int32            `json:"vision_generation"`
 	ExpectedVersion    string           `json:"expected_version"`
 	VLMModel           string           `json:"vlm_model"`
 	VisionForDoc       bool             `json:"vision_for_doc"`
@@ -152,7 +154,9 @@ func enrichmentRowID(ingestionTaskID, generation, digest string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// DecodeEnrichmentVerdict reads an enrichment row's verdict.
+// DecodeEnrichmentVerdict reads an enrichment row's verdict. A verdict
+// without vision_generation is at generation 0: it was written before the
+// lab stamped one, and no generation moved before that (P-RC267 C3).
 func DecodeEnrichmentVerdict(row *entity.Task) (EnrichmentVerdict, error) {
 	var v EnrichmentVerdict
 	if row.TaskType != EnrichmentTaskType {
@@ -252,7 +256,8 @@ func (r EnrichmentRows) Create(ctx context.Context, docID, ingestionTaskID strin
 		now := time.Now()
 		msg := now.Format("15:04:05") + " created task " + EnrichmentTaskType
 		return tx.Create(&entity.Task{ID: id, DocID: docID, FromPage: EnrichmentPage, ToPage: EnrichmentPage,
-			TaskType: EnrichmentTaskType, Digest: &digest, ProgressMsg: &msg, ChunkIDs: &verdict, BeginAt: &now}).Error
+			TaskType: EnrichmentTaskType, Digest: &digest, ProgressMsg: &msg, ChunkIDs: &verdict, BeginAt: &now,
+			VisionGeneration: v.VisionGeneration}).Error
 	})
 	if err != nil {
 		return "", err
@@ -320,7 +325,8 @@ func rearmRow(tx *gorm.DB, docID string, id *string, v EnrichmentVerdict) error 
 	}
 	msg := time.Now().Format("15:04:05") + " re-armed task " + EnrichmentTaskType
 	return tx.Model(&entity.Task{}).Where("id = ?", *id).
-		Updates(map[string]any{"progress": 0.0, "retry_count": fenceToken(v.Executions), "progress_msg": msg, "chunk_ids": verdict}).Error
+		Updates(map[string]any{"progress": 0.0, "retry_count": fenceToken(v.Executions), "progress_msg": msg, "chunk_ids": verdict,
+			"vision_generation": v.VisionGeneration}).Error
 }
 
 // fenceToken is the retry_count column of a row with n executions: n - 1, the
@@ -806,19 +812,20 @@ func (r EnrichmentRows) retarget(ctx context.Context, publisher TaskPublisher, s
 	return EnrichmentRequeued, err
 }
 
-// settingsGenerationOf reads the live settings generation of the document's
-// dataset: a retry runs against the settings as they are now (a settings
-// change re-parses no parsed document, so the parse's generation would fail
-// every retry's fence).
-func (r EnrichmentRows) settingsGenerationOf(ctx context.Context, docID string) (int64, error) {
+// generationsOf reads the live settings and vision generations of the
+// document's dataset, in one statement (P-RC267 D2): a retry runs against the
+// settings and the vision collection as they are now (a settings change
+// re-parses no parsed document, so the parse's generation would fail every
+// retry's fence). A dataset without a fork profile is an error.
+func (r EnrichmentRows) generationsOf(ctx context.Context, docID string) (int64, int32, error) {
 	var kbIDs []string
 	if err := r.DB.WithContext(ctx).Model(&entity.Document{}).Where("id = ?", docID).Limit(1).Pluck("kb_id", &kbIDs).Error; err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(kbIDs) == 0 {
-		return 0, fmt.Errorf("document %s not found", docID)
+		return 0, 0, fmt.Errorf("document %s not found", docID)
 	}
-	return dao.NewForkProfileDAO().SettingsGeneration(ctx, r.DB, kbIDs[0])
+	return dao.NewForkProfileDAO().Generations(ctx, r.DB, kbIDs[0])
 }
 
 // Planner runs plan mode (ProcessSidecar).
@@ -898,7 +905,7 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID, revision string)
 	if err != nil {
 		return "", "", err
 	}
-	profile, err := b.Store.Profile(held, in.KB.ID)
+	profile, visionGeneration, err := b.Store.ProfileSnapshot(held, in.KB.ID)
 	if err != nil {
 		return "", "", storeError("fork profile: %w", err)
 	}
@@ -917,13 +924,14 @@ func (b *EnrichmentBackfill) Queue(held context.Context, docID, revision string)
 	}
 	defer release()
 	// A lost gate ends a call with a bare context.Canceled: report it as lost.
-	outcome, id, err := b.queueSource(gated, docID, revision, in, parse, profile)
+	outcome, id, err := b.queueSource(gated, docID, revision, in, parse, profile, visionGeneration)
 	return outcome, id, leaseError(gated, err)
 }
 
-// queueSource is Queue after the gate: it reads the source, plans and queues.
+// queueSource is Queue after the gate: it reads the source, plans and queues
+// at visionGeneration, the vision generation read with profile.
 func (b *EnrichmentBackfill) queueSource(held context.Context, docID, revision string, in Input, parse *entity.IngestionTask,
-	profile *entity.ForkDatasetProfile) (BackfillOutcome, string, error) {
+	profile *entity.ForkDatasetProfile, visionGeneration int32) (BackfillOutcome, string, error) {
 	source, err := b.Store.SourceBytes(held, in.Doc)
 	if err != nil {
 		return "", "", storeError("fork profile: read source: %w", err)
@@ -951,8 +959,8 @@ func (b *EnrichmentBackfill) queueSource(held context.Context, docID, revision s
 		return BackfillDisabled, "", nil
 	}
 	id, err := b.Rows.Create(held, docID, parse.ID, EnrichmentVerdict{Generation: scope.Generation, SettingsGeneration: profile.SettingsGeneration,
-		ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel, VisionForDoc: plan.Enrichment.VisionForDoc,
-		MarkerRevision: revision}, RearmSupersededOrDone)
+		VisionGeneration: visionGeneration, ExpectedVersion: plan.Enrichment.ExpectedVersion, VLMModel: plan.Enrichment.VLMModel,
+		VisionForDoc: plan.Enrichment.VisionForDoc, MarkerRevision: revision}, RearmSupersededOrDone)
 	if err != nil {
 		return "", "", err
 	}

@@ -293,8 +293,10 @@ func writeBuild(ctx context.Context, tx *gorm.DB, kbID, read string, verdict vis
 // taken before the exhaustion check: reaching VisualGraphMaxRetries writes the
 // count and "exhausted" and refuses with ErrBuildExhausted; an exhausted row
 // counts nothing and refuses until new evidence. Every write is a
-// compare-and-set; a lost one is ErrBuildRowChanged.
-func ArmBuild(ctx context.Context, tx *gorm.DB, kbID, token string, snapshotMs int64, owner string) error {
+// compare-and-set; a lost one is ErrBuildRowChanged. The armed row carries
+// visionGeneration, the dataset's vision generation the build's input read
+// (P-RC267 G5); an exhausted write leaves it.
+func ArmBuild(ctx context.Context, tx *gorm.DB, kbID, token string, snapshotMs int64, owner string, visionGeneration int32) error {
 	revision, err := markerRevisionOf(ctx, tx, kbID)
 	if err != nil {
 		return err
@@ -310,7 +312,8 @@ func ArmBuild(ctx context.Context, tx *gorm.DB, kbID, token string, snapshotMs i
 			return err
 		}
 		verdict := string(data)
-		create := entity.Task{ID: VisualGraphBuildID(kbID), DocID: kbID, TaskType: VisualGraphTaskType, ChunkIDs: &verdict}
+		create := entity.Task{ID: VisualGraphBuildID(kbID), DocID: kbID, TaskType: VisualGraphTaskType, ChunkIDs: &verdict,
+			VisionGeneration: visionGeneration}
 		result := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&create)
 		if result.Error != nil {
 			return result.Error
@@ -345,7 +348,7 @@ func ArmBuild(ctx context.Context, tx *gorm.DB, kbID, token string, snapshotMs i
 		return ErrBuildExhausted
 	}
 	next.BuiltThroughMs = prev.BuiltThroughMs
-	return writeBuild(ctx, tx, kbID, read, next, map[string]any{"retry_count": retries, "progress": 0})
+	return writeBuild(ctx, tx, kbID, read, next, map[string]any{"retry_count": retries, "progress": 0, "vision_generation": visionGeneration})
 }
 
 // EndBuild writes the end of owner's attempt on the dataset's build row and

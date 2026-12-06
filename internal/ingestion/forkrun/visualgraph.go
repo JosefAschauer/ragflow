@@ -86,20 +86,25 @@ type VisualGraphInput struct {
 	Settings           worker.Settings
 	SettingsGeneration int64
 	CurrentGeneration  func(ctx context.Context) (int64, error)
-	DB                 *gorm.DB
-	Engine             engine.DocEngine
+	// VisionGeneration is the dataset's vision generation, read with
+	// SettingsGeneration (P-RC267 D2): the build reads that generation's
+	// vision collection and its build row carries it.
+	VisionGeneration int32
+	DB               *gorm.DB
+	Engine           engine.DocEngine
 }
 
 // VisualGraphInput resolves what a build of the dataset reads before it is
 // armed, as a parse run of the dataset resolves it: the profile's
 // parser_config as the dataset's, its settings generation and the live one,
-// the dataset's language, its embedding model and, exactly when the
+// the vision generation read with the settings generation, the dataset's
+// language, its embedding model and, exactly when the
 // parser_config asks for it (visioncanonical.VisualGraphNeedsVision), the
 // vision model of its vision_retrieval_id, and the fork's text sparse
 // settings. The caller sets the build row, the token, the documents, the
 // database and the engine when it arms the build.
 func (r *Runner) VisualGraphInput(ctx context.Context, kb *entity.Knowledgebase) (VisualGraphInput, error) {
-	profile, err := r.Store.Profile(ctx, kb.ID)
+	profile, visionGeneration, err := r.Store.ProfileSnapshot(ctx, kb.ID)
 	if err != nil {
 		return VisualGraphInput{}, fmt.Errorf("fork profile: %w", err)
 	}
@@ -118,8 +123,8 @@ func (r *Runner) VisualGraphInput(ctx context.Context, kb *entity.Knowledgebase)
 	}
 	in := VisualGraphInput{TenantID: kb.TenantID, KBID: kb.ID, Language: stringValue(kb.Language), KBParserConfig: kbParserConfig,
 		ModelConfig: models.embedding, Settings: worker.Settings{Qdrant: r.QdrantTextSparse},
-		SettingsGeneration: profile.SettingsGeneration,
-		CurrentGeneration:  func(ctx context.Context) (int64, error) { return r.Store.SettingsGeneration(ctx, kb.ID) }}
+		SettingsGeneration: profile.SettingsGeneration, VisionGeneration: visionGeneration,
+		CurrentGeneration: func(ctx context.Context) (int64, error) { return r.Store.SettingsGeneration(ctx, kb.ID) }}
 	if models.vision != nil {
 		model := models.vision.model
 		in.VisionModelConfig = &model
@@ -193,7 +198,7 @@ func (p *ProcessSidecar) VisualGraph(ctx context.Context, in VisualGraphInput) (
 	defer lease.releaseHold()
 	fence := &vgFence{db: in.DB, kb: in.KBID, token: in.Token, owner: "vg-" + in.BuildID, alive: lease.alive}
 	attempt := forkindex.Attempt{TenantID: in.TenantID, Collection: collection, KBID: in.KBID, TaskID: in.BuildID,
-		VisualGraph: &forkindex.VisualGraphAttempt{KB: in.KBID, Token: in.Token, Documents: in.Documents,
+		VisionGeneration: in.VisionGeneration, VisualGraph: &forkindex.VisualGraphAttempt{KB: in.KBID, Token: in.Token, Documents: in.Documents,
 			Fence: fence.run, Acquire: lease.acquire,
 			Extend:  func(context.Context) bool { return lease.alive() },
 			Owned:   func(context.Context) bool { return lease.alive() },

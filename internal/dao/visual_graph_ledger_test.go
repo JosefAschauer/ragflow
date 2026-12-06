@@ -76,7 +76,7 @@ func vgArmEnd(t *testing.T, db *gorm.DB, kb string, snapshot int64, ended string
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ArmBuild(t.Context(), db, kb, token, snapshot, "owner"); err != nil {
+	if err := ArmBuild(t.Context(), db, kb, token, snapshot, "owner", 0); err != nil {
 		t.Fatalf("arm at %d: %v", snapshot, err)
 	}
 	if ended != "" {
@@ -255,7 +255,7 @@ func TestVisualGraphArmCounting(t *testing.T) {
 		if got := retries(t, db); got != 2 {
 			t.Fatalf("retry_count after two counted crashes = %d; want 2", got)
 		}
-		err := ArmBuild(t.Context(), db, "kb-1", "", 4, "owner")
+		err := ArmBuild(t.Context(), db, "kb-1", "", 4, "owner", 0)
 		if !errors.Is(err, ErrBuildExhausted) {
 			t.Fatalf("arm after the third crash = %v; want ErrBuildExhausted", err)
 		}
@@ -267,7 +267,7 @@ func TestVisualGraphArmCounting(t *testing.T) {
 		if err := db.Callback().Update().Before("gorm:update").Register("vgtest:count", func(*gorm.DB) { updates++ }); err != nil {
 			t.Fatal(err)
 		}
-		if err := ArmBuild(t.Context(), db, "kb-1", "", 5, "owner"); !errors.Is(err, ErrBuildExhausted) {
+		if err := ArmBuild(t.Context(), db, "kb-1", "", 5, "owner", 0); !errors.Is(err, ErrBuildExhausted) {
 			t.Fatalf("second arm of an exhausted row = %v; want ErrBuildExhausted", err)
 		}
 		if updates != 0 {
@@ -296,7 +296,7 @@ func TestVisualGraphArmCounting(t *testing.T) {
 			db := vgLedgerDB(t)
 			for i := int64(1); i <= 4; i++ {
 				token, _, _ := ReadFence(t.Context(), db, "kb-1")
-				_ = ArmBuild(t.Context(), db, "kb-1", token, i, "owner")
+				_ = ArmBuild(t.Context(), db, "kb-1", token, i, "owner", 0)
 			}
 			if _, verdict := vgBuild(t, db, "kb-1"); verdict.Ended != VisualGraphEndedExhausted {
 				t.Fatalf("setup: not exhausted: %+v", verdict)
@@ -340,7 +340,7 @@ func TestVisualGraphCompareAndSet(t *testing.T) {
 		db := vgLedgerDB(t)
 		vgArmEnd(t, db, "kb-1", 1, VisualGraphEndedShutdown)
 		casRace(t, db)
-		if err := ArmBuild(t.Context(), db, "kb-1", "", 2, "owner"); !errors.Is(err, ErrBuildRowChanged) {
+		if err := ArmBuild(t.Context(), db, "kb-1", "", 2, "owner", 0); !errors.Is(err, ErrBuildRowChanged) {
 			t.Fatalf("arm over a concurrent rewrite = %v; want ErrBuildRowChanged", err)
 		}
 	})
@@ -362,7 +362,7 @@ func TestVisualGraphCompareAndSet(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := ArmBuild(t.Context(), db, "kb-1", "", 1, "owner"); !errors.Is(err, ErrBuildRowChanged) {
+		if err := ArmBuild(t.Context(), db, "kb-1", "", 1, "owner", 0); !errors.Is(err, ErrBuildRowChanged) {
 			t.Fatalf("first arm over a concurrent first arm = %v; want ErrBuildRowChanged", err)
 		}
 	})
@@ -377,7 +377,7 @@ func TestVisualGraphEndBuild(t *testing.T) {
 		}
 		vgArmEnd(t, db, "kb-1", 1, "")
 		vgCompleted(t, db, "it-1", "kb-1", common.COMPLETED, 2)
-		if err := ArmBuild(ctx, db, "kb-1", "", 3, "owner"); err != nil { // re-arm: completion is new evidence
+		if err := ArmBuild(ctx, db, "kb-1", "", 3, "owner", 0); err != nil { // re-arm: completion is new evidence
 			t.Fatal(err)
 		}
 		ended, err := EndBuild(ctx, db, "kb-1", "owner", VisualGraphEndedSuccess, 1)
@@ -537,5 +537,45 @@ func TestVisualGraphLedgerIDs(t *testing.T) {
 		if _, ok := keys[k]; !ok {
 			t.Fatalf("verdict lacks %q: %s", k, data)
 		}
+	}
+}
+
+// TestVisualGraphArmStampsTheVisionGeneration pins P9 (P-RC267 U3, G5): the
+// create and every re-arm write ArmBuild's vision generation on the build row;
+// EndBuild and the exhausted write leave it.
+func TestVisualGraphArmStampsTheVisionGeneration(t *testing.T) {
+	ctx := t.Context()
+	db := vgLedgerDB(t)
+	stamp := func() int32 {
+		row, _ := vgBuild(t, db, "kb-1")
+		return row.VisionGeneration
+	}
+	if err := ArmBuild(ctx, db, "kb-1", "", 1, "owner", 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := stamp(); got != 3 {
+		t.Fatalf("created row stamp %d; want 3", got)
+	}
+	if _, err := EndBuild(ctx, db, "kb-1", "owner", VisualGraphEndedShutdown, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := stamp(); got != 3 {
+		t.Fatalf("stamp after EndBuild %d; want 3 (left)", got)
+	}
+	// Re-arms at 5 (after the shutdown, then two crashes), then the arm that
+	// exhausts the row at 9.
+	for i := int64(2); i <= 4; i++ {
+		if err := ArmBuild(ctx, db, "kb-1", "", i, "owner", 5); err != nil {
+			t.Fatal(err)
+		}
+		if got := stamp(); got != 5 {
+			t.Fatalf("re-armed row stamp %d; want 5", got)
+		}
+	}
+	if err := ArmBuild(ctx, db, "kb-1", "", 5, "owner", 9); !errors.Is(err, ErrBuildExhausted) {
+		t.Fatalf("arm = %v; want ErrBuildExhausted", err)
+	}
+	if got := stamp(); got != 5 {
+		t.Fatalf("stamp after the exhausted write %d; want 5 (left)", got)
 	}
 }
