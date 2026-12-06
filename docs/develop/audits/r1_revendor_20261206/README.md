@@ -173,7 +173,7 @@ The baseline ran on the main checkout (the pre-R1 tree). The after-run ran on th
     both runs.
 - Logs since 14:46Z (`deploy/logs_*.txt`): no `byte drift`, `traceback` or `panic`. The only error line is that
   contract 500 of run 1.
-- **RC-389 T1 oracle re-run** (`p_parsers_20261202/oracle_t1/`): done 2026-12-06 15:00-15:45Z as its own unit.
+- **RC-389 T1 oracle re-run** (`p_parsers_20261202/oracle_t1/`): done 2026-12-06 15:00-15:23Z as its own unit.
   Record: `t1_rerun/README.md`.
   - The fix holds on the deployed path: the beta figure lands on page 2, gets its own context and its own crop.
   - The lab equals the fork oracle on O1-O3.

@@ -1,5 +1,14 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-06: R1 re-vendor deployed; RC-389 T1 oracle re-run PASS on the deployed lab
+
+- R1 (prod `de13f98db`) merged and deployed at 14:46Z, smoke 12/12. Record: `audits/r1_revendor_20261206/README.md`.
+- T1 re-run (`audits/r1_revendor_20261206/t1_rerun/README.md`, 15:00-15:23Z, stub only):
+  - RC-389 holds on the deployed path: the beta figure is on page 2, with its own context and crop.
+  - Lab = fork oracle on O1-O3. O4 fails without a hang. The bite checks bite.
+  - RC-477: no fire.
+- Next: U0 (the R2 `--all` pass).
+
 ## 2026-12-06: RC-507 Go half and RC-510 deployed to the lab (binary `4c606ffb`); P1 batch-budget check PASS
 
 Record: `audits/rc507_go_fix_20261206/deploy/README.md`.

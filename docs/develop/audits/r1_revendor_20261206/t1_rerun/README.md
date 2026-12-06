@@ -2,7 +2,7 @@
 
 Re-run of `p_parsers_20261202/oracle_t1/` (O1-O4 and the three bite checks) on the deployed lab after R1
 (`69bbc96e3`, recreate 14:46Z; branch head `781b68c9d` during the runs). Design and claims: `DESIGN.md`; design
-review: `review_sol_design_r1.md` (sol r1, SHIP WITH FIXES, all six taken). Runs 15:00Z-15:45Z.
+review: `review_sol_design_r1.md` (sol r1, SHIP WITH FIXES, all six taken). Runs 15:00Z-15:23Z (last stub summary 15:22:37Z), cleanup after.
 
 ## Verdict
 
@@ -48,7 +48,7 @@ for prod. No class change.
   to the stub (counts above).
 - Preflight before each parse and oracle run: 0 RUNNING `ingestion_task`; open `task` rows only 31
   `artifact_enrichment` and 3 `visual_graph_due`.
-- Logs since 15:00Z (api, ingestor): 0 `byte drift|traceback|panic`.
+- Logs 15:00Z-15:30Z (api, ingestor, admin; after the cleanup too): 0 `byte drift|traceback|panic`.
 
 ## Cleanup (verified)
 
@@ -56,6 +56,8 @@ for prod. No class change.
   0. Qdrant points: 0 in both of its collections.
 - Instances and providers were dropped through the API: 0 providers, 0 instances, 0 of the 3 `tenant_model` rows.
 - Defaults were reset to `''`/NULL. No `ragflow-go-oracle` container remains. All stub runs are ended.
+- Not checked: the MinIO objects of the deleted datasets (no lab MinIO credential read; the API's dataset delete owns
+  their removal), as on 12-02.
 - **Left, as on 12-02:** the user `t1-oracle@lab.invalid`, its tenant, and its two empty collections.
 
 Line citations in `review_sol_design_r1.md` are verbatim; the record review found two off by a few lines
