@@ -632,10 +632,49 @@ def combine_sparse_text(parts: Iterable[str]) -> str:
     return "\n".join(part for part in parts if part)
 
 
+_NO_FLOW_KEY = object()
+
+
+def _flow_sub_ordinal(chunk: dict):
+    """The sibling sub-ordinal: a missing value counts as 0; a present but unparseable one gives no key."""
+    value = chunk.get("chunk_sub_ord_int")
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if value is None:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return _NO_FLOW_KEY
+
+
+def vision_page_order(chunks) -> list:
+    """One page's chunks in chunk-start flow order (RC-410, invariant 298).
+
+    When every chunk carries a parser flow ordinal, a stable sort on ``(ordinal, sub-ordinal)``; equal keys keep the
+    input order. Otherwise the whole page keeps the input order: a page is never half-sorted. The key is the
+    chunk's start ordinal, so this is chunk-start flow order, not exact reading order. Returns a new list.
+    """
+    from rag.utils.sections import chunk_ordinal  # sections imports this module
+
+    chunks = list(chunks)
+    keys = []
+    for chunk in chunks:
+        ordinal = chunk_ordinal(chunk)
+        sub_ordinal = _flow_sub_ordinal(chunk)
+        if ordinal is None or sub_ordinal is _NO_FLOW_KEY:
+            return chunks
+        keys.append((ordinal, sub_ordinal))
+    order = sorted(range(len(chunks)), key=keys.__getitem__)
+    return [chunks[i] for i in order]
+
+
 def vision_page_text(chunks) -> str:
     """A page vision point's text: the full text of each chunk on the page, in
-    page order, once per chunk id and once per distinct text. Shared by ingestion
-    and by the edit-time resync of the points a chunk feeds (invariant 168)."""
+    the order given (the caller orders the page, see ``vision_page_order``), once
+    per chunk id and once per distinct text. It never reorders: the edit-time
+    resync of the points a chunk feeds (invariant 168) replays the stored source
+    id order through it."""
     parts = []
     seen_chunk_ids = set()
     seen_text = set()

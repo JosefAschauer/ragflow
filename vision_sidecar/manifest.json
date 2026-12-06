@@ -2318,9 +2318,21 @@
       "sha256": "3b75abecf9d1cdc5e0532c43a1cc934de305960b05e5a2601cc0de85cd9ae13a"
     },
     "deepdoc/parser/pdf_parser.py": {
-      "bytes": 95359,
+      "bytes": 105080,
       "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
-      "sha256": "bdb497d08fd93bc3dab690caa4803bc083af1b6415497657f07a98b2c9863a1a"
+      "lab_change": {
+        "fork_sha256": "bdb497d08fd93bc3dab690caa4803bc083af1b6415497657f07a98b2c9863a1a",
+        "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`; plan docs/develop/audits/rc329_rc285_space_20261128/design.md); RC-285/RC-344/RC-408: `_chars_text` (RC-128) applies the fork's `_keeps_text_layer_space` (invariant 286), `_has_unspaced_script` (invariant 296) and `_wrap_separator` (invariant 297) on its own glyph walk; the helper definitions are the fork's bytes and the fork's `_insert_word_spaces` path is not taken (`_chars_text` replaces it) (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-128",
+          "RC-285",
+          "RC-329",
+          "RC-344",
+          "RC-408"
+        ]
+      },
+      "sha256": "d2d852b39c343e5bf3b81bf818ba8139d47e7208c4b30c6b74676846a99467d2"
     },
     "deepdoc/parser/ppt_parser.py": {
       "bytes": 3652,
@@ -2811,9 +2823,17 @@
       "sha256": "ba7c8b13b4ba04fa161a0a27fafa73e94a4952a1b9afcebfbfe9f46ee85fe6f6"
     },
     "rag/app/naive.py": {
-      "bytes": 69267,
+      "bytes": 73920,
       "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
-      "sha256": "89431450664936ef0b64ea77881307c3752de4afcaeba68ea6d0053d1556dd77"
+      "lab_change": {
+        "fork_sha256": "89431450664936ef0b64ea77881307c3752de4afcaeba68ea6d0053d1556dd77",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+        "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images; RC-49 P2b: a captionless EPUB image keeps empty text when the derived epub_vision_indexes key is set (its region vision unit is built); otherwise the fallback text as before (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-49"
+        ]
+      },
+      "sha256": "2e3d25b13d7692cac7272505060d3fa2858f8b5e4e5bd9965bcba10921fb07c5"
     },
     "rag/app/one.py": {
       "bytes": 8683,
@@ -3789,18 +3809,19 @@
       "sha256": "5698b483ea497fb57282602a972f6265a585581ae7ded69ac870c2791832afc4"
     },
     "rag/svr/task_executor.py": {
-      "bytes": 188962,
+      "bytes": 189506,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86",
         "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
-        "reason": "RC-49 P2b: vision_sidecar_required is the one vision gate; merge_vision_indexes_parser_config attaches the decision to the chunk-time parser config; region images skipped for an unreadable image are counted, reported and returned by run_vision_sidecar; RC-269: fork b92b6e154's two _effective_vision_parser_config hunks (import + dataset-defaulted mirror) applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B)",
+        "reason": "RC-49 P2b: vision_sidecar_required is the one vision gate; merge_vision_indexes_parser_config attaches the decision to the chunk-time parser config; region images skipped for an unreadable image are counted, reported and returned by run_vision_sidecar; RC-269: fork b92b6e154's two _effective_vision_parser_config hunks (import + dataset-defaulted mirror) applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B); RC-410: fork 5166002f3's hunks only (the `vision_page_order` import and call; `docs` in creation-index order, invariant 298) applied on these bytes (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)",
         "register": [
           "RC-49",
-          "RC-269"
+          "RC-269",
+          "RC-410"
         ]
       },
-      "sha256": "d63b8ba01122b66e4fa6eaf86aa240513187328fb201a2154eeafa9ba543bdbd"
+      "sha256": "a6f7a6114bdd9c6876ee5af9f9b2be89a3e7933206dcc5eaf6a04d3371ccfe3d"
     },
     "rag/svr/task_executor_limiter.py": {
       "bytes": 1202,
@@ -4202,18 +4223,19 @@
       "sha256": "694c85e81e8a8427276de3ff015c2839359235891727113e9f4bbefad5a5b561"
     },
     "rag/utils/vision_rag.py": {
-      "bytes": 30178,
+      "bytes": 31658,
       "commit": "22bb643314478d4399b6a19b410c611ae38dfbf5",
       "lab_change": {
         "fork_sha256": "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8",
         "plan": "docs/develop/audits/rc247_lab_port_20261126/plan.md",
-        "reason": "RC-247: fork 7639b5cf2's two hunks (the six ingestion keys in VISION_PARSER_CONFIG_KEYS; vision_autocrop_threshold reads a stored 0 as 0) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c4ac83413's vision_section_panel_max_pages, whose test reads chat_api.py, which the lab holds at base (RC-216, rebase prompt L74); retires when the lab takes c4ac83413; RC-269: fork b92b6e154's VISION_DATASET_DEFAULTED_KEYS hunk applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B)",
+        "reason": "RC-247: fork 7639b5cf2's two hunks (the six ingestion keys in VISION_PARSER_CONFIG_KEYS; vision_autocrop_threshold reads a stored 0 as 0) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c4ac83413's vision_section_panel_max_pages, whose test reads chat_api.py, which the lab holds at base (RC-216, rebase prompt L74); retires when the lab takes c4ac83413; RC-269: fork b92b6e154's VISION_DATASET_DEFAULTED_KEYS hunk applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B); RC-410: fork 5166002f3's hunks only (`_flow_sub_ordinal` and `vision_page_order`, invariant 298) applied on these bytes (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)",
         "register": [
           "RC-247",
-          "RC-269"
+          "RC-269",
+          "RC-410"
         ]
       },
-      "sha256": "6e84ecedb7ea69719e087af33e6ba0fe5e7079006c0c00750e057ef1515d64ec"
+      "sha256": "359fa474072ebac9cf61525594842800e220562825f9dfeb35108d091d34f6ef"
     },
     "rag/utils/vision_sparse.py": {
       "bytes": 6049,
@@ -5784,9 +5806,17 @@
       "sha256": "cb46a9544efce4ce51b93fdbce9b1eea3ba59e3cc8e9a279f6072e7d9cca67e7"
     },
     "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": {
-      "bytes": 21118,
+      "bytes": 21123,
       "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
-      "sha256": "af247cef3c8a5041ddfe3585135313351e1b8f27820fffadb3d3c981246ba4f2"
+      "lab_change": {
+        "fork_sha256": "af247cef3c8a5041ddfe3585135313351e1b8f27820fffadb3d3c981246ba4f2",
+        "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
+        "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-128"
+        ]
+      },
+      "sha256": "af8f792f3f749ba48088057e7d02af2b29ab301583a6428bc4b2e7224eb81657"
     },
     "test/unit_test/deepdoc/parser/test_pdf_parser_determinism.py": {
       "bytes": 1716,

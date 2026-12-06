@@ -124,6 +124,7 @@ from rag.utils.vision_rag import (
     VISION_SOURCE_CHUNK_IDS_FIELD,
     NAVIGATION_KIND_FIELD,
     combine_sparse_text,
+    vision_page_order,
     vision_page_text,
     stamp_navigation_units,
     is_toolkit_available,
@@ -1455,6 +1456,9 @@ async def _build_vision_units(task, binary: bytes, chunks: list[dict], report: d
         pages = _chunk_pages(chunk) or ([default_page] if default_page else [])
         for page_num in pages:
             page_chunks.setdefault(page_num, []).append(chunk)
+    # RC-410 (invariant 298): each page's list in chunk-start flow order, once; the page text and the source ids
+    # below both derive from it. `chunks` itself is left in creation order for the other readers.
+    page_chunks = {page_num: vision_page_order(page_list) for page_num, page_list in page_chunks.items()}
 
     # Adaptive vision scope (2026-07-04, opt-in): drop page units for pages
     # whose only known content is textual blocks — the text index owns them.
@@ -1976,14 +1980,16 @@ async def build_chunks(task, progress_callback, on_chunking_start=None):
         except Exception as e:
             logging.warning("Failed to persist PDF outline for doc %s: %s", task["doc_id"], e)
 
-    docs = []
+    # RC-410 (invariant 298): one slot per chunk, written by creation index (twin of
+    # ChunkService._prepare_docs_and_upload), so the list keeps the parser's emit order.
+    docs = [None] * len(cks)
     doc = {"doc_id": task["doc_id"], "kb_id": str(task["kb_id"])}
     if task["pagerank"]:
         doc[PAGERANK_FLD] = int(task["pagerank"])
     st = timer()
 
     @timeout(60)
-    async def upload_to_minio(document, chunk, ordinal):
+    async def upload_to_minio(document, chunk, index, ordinal):
         try:
             d = copy.deepcopy(document)
             d.update(chunk)
@@ -2035,7 +2041,7 @@ async def build_chunks(task, progress_callback, on_chunking_start=None):
                     task["kb_id"],
                 )
                 d["display_img_id"] = display_holder["img_id"]
-            docs.append(d)
+            docs[index] = d
         except Exception:
             logging.exception("Saving image of chunk {}/{}/{} got exception".format(task["location"], task["name"], d["id"]))
             raise
@@ -2043,7 +2049,7 @@ async def build_chunks(task, progress_callback, on_chunking_start=None):
     tasks = []
     # Ordinal (task start page + index) identifies a chunk that has no positions (invariant 156).
     for index, ck in enumerate(cks):
-        tasks.append(asyncio.create_task(upload_to_minio(doc, ck, f"{task['from_page']}:{index}")))
+        tasks.append(asyncio.create_task(upload_to_minio(doc, ck, index, f"{task['from_page']}:{index}")))
     try:
         await asyncio.gather(*tasks, return_exceptions=False)
     except Exception as e:

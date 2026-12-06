@@ -502,7 +502,7 @@ class TestOcrCanRepresent:
 
 
 # ---------------------------------------------------------------------------
-# Tests for _insert_word_spaces (geometric word-boundary recovery)
+# Tests for _chars_text word spaces (geometric word-boundary recovery)
 # ---------------------------------------------------------------------------
 
 
@@ -517,17 +517,16 @@ def _line(words, char_w=5.0, word_gap=2.0, kern=0.0, x0=0.0):
         for ci, ch in enumerate(w):
             if ci:
                 x += kern
-            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w})
+            chars.append({"text": ch, "x0": x, "x1": x + char_w, "width": char_w, "top": 0.0, "bottom": 10.0, "height": 10.0})
             x += char_w
     return chars
 
 
 def _spaced(chars):
-    _Parser._insert_word_spaces(chars)
-    return "".join(c["text"] for c in chars)
+    return _Parser._chars_text(chars)
 
 
-class TestInsertWordSpaces:
+class TestCharsTextWordSpaces:
     def test_cyrillic_words_are_split(self):
         # mean width 5 -> threshold 0.25*5 = 1.25pt; the 2.0pt word gap exceeds it.
         assert _spaced(_line(["Окниге", "както"])).split() == ["Окниге", "както"]
