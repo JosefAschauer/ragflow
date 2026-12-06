@@ -1,0 +1,3 @@
+test/unit_test/api/db/services/test_rc267_u8_settle_gate.py
+test/unit_test/rag/utils/test_rc267_vision_collection_names.py
+rag/svr/task_executor.py
