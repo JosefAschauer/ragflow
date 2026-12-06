@@ -7,12 +7,14 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
 	"ragflow/internal/common"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/visioncanonical"
 )
 
@@ -180,6 +182,20 @@ func TestVisualGraphInputCarriesTheSnapshotsVisionGeneration(t *testing.T) {
 	}
 }
 
+// TestVisualGraphInputSnapshotReadErrorIsReturned pins R3's input half
+// (design §3): a failed snapshot read is VisualGraphInput's error, so the
+// sweep arms nothing (the arm half is the service package's
+// TestVGSweepPrepareErrorArmsNoBuild).
+func TestVisualGraphInputSnapshotReadErrorIsReturned(t *testing.T) {
+	readErr := errors.New("snapshot read failed")
+	store := &fakeStore{profile: &entity.ForkDatasetProfile{KbID: "trial-kb", Profile: entity.ForkProfileV1,
+		ParserConfig: entity.JSONMap{"visual_graph_enabled": true}}, snapshotErr: readErr}
+	r := &Runner{Store: store, Models: &fakeModels{}}
+	if _, err := r.VisualGraphInput(t.Context(), decoyInput().KB); !errors.Is(err, readErr) {
+		t.Fatalf("err %v; want the snapshot read's error", err)
+	}
+}
+
 // TestVisualGraphReadsItsInputsGeneration pins P14's build half: a build at N
 // reads gN and the legacy collection and is refused gM and g0.
 func TestVisualGraphReadsItsInputsGeneration(t *testing.T) {
@@ -224,13 +240,18 @@ func TestDecodeEnrichmentVerdictWithoutTheVisionGeneration(t *testing.T) {
 }
 
 // snapshotStore is SQLStore whose snapshot answers vision generation
-// generation (the database's knowledgebase row holds another).
+// generation (the database's knowledgebase row holds another), or fails
+// with err.
 type snapshotStore struct {
 	SQLStore
 	generation int32
+	err        error
 }
 
 func (s snapshotStore) ProfileSnapshot(ctx context.Context, kbID string) (*entity.ForkDatasetProfile, int32, error) {
+	if s.err != nil {
+		return nil, 0, s.err
+	}
 	profile, err := s.Profile(ctx, kbID)
 	return profile, s.generation, err
 }
@@ -371,5 +392,62 @@ func TestEnrichmentReleaseStampsTheLiveGenerations(t *testing.T) {
 	}
 	if got := stampOf(t, db, "row"); got != snapshotGeneration {
 		t.Fatalf("released stamp %d; want %d", got, snapshotGeneration)
+	}
+}
+
+// TestEnrichmentBackfillSnapshotReadErrorWritesNothing pins R2 (design §3): a
+// failed snapshot read is the backfill's store error; it plans nothing and
+// creates and publishes no row.
+func TestEnrichmentBackfillSnapshotReadErrorWritesNothing(t *testing.T) {
+	db, backfill, planner, publisher := backfillFixture(t, common.COMPLETED, markerOn)
+	readErr := errors.New("snapshot read failed")
+	backfill.Store = snapshotStore{SQLStore: backfill.Store.(SQLStore), generation: snapshotGeneration, err: readErr}
+	outcome, id, err := backfill.Queue(context.Background(), "doc-1", "rev-1")
+	var resource *ResourceError
+	if !errors.As(err, &resource) || resource.Resource != forkindex.ResourceStore || !errors.Is(err, readErr) || outcome != "" || id != "" {
+		t.Errorf("queue %q %q %v; want the store error of the snapshot read", outcome, id, err)
+	}
+	var rows int64
+	if err := db.Model(&entity.Task{}).Where("task_type = ?", EnrichmentTaskType).Count(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 || len(publisher.messages) != 0 || len(planner.calls) != 0 {
+		t.Fatalf("rows %d, messages %d, plans %d; want none", rows, len(publisher.messages), len(planner.calls))
+	}
+}
+
+// TestEnrichmentReleaseGenerationsReadErrorWritesNothing pins R5 (design §3):
+// a release whose generations read fails (the knowledgebase row is gone)
+// returns the error before any write: the row, its verdict and stamp, and the
+// hold whose trial slot it would take are unchanged, and nothing is
+// published.
+func TestEnrichmentReleaseGenerationsReadErrorWritesNothing(t *testing.T) {
+	db := sweepDB(t, common.COMPLETED)
+	now := time.Unix(10_000, 0)
+	atTime(t, &now)
+	past := now.Add(-time.Hour).UnixMilli()
+	setHold(t, db, entity.ForkResourceHold{Resource: "store", Open: true, FailedSeconds: 1, LastEnd: past, Since: past})
+	waitingRow(t, db, "doc-1", "row", "store", past, past, 0)
+	setStamp(t, db, "row", decoyGeneration)
+	if err := db.Where("id = ?", "kb1").Delete(&entity.Knowledgebase{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	before, _ := enrichmentRow(t, db, "row")
+	hold := holdOf(t, db, "store")
+	publisher := &recordingPublisher{}
+	got, err := EnrichmentRows{DB: db}.SweepRow(context.Background(), publisher, "row", NewEnrichmentSweep(0, "", nil))
+	if err == nil || err.Error() != "dataset kb1 has no fork profile" {
+		t.Errorf("sweep %q, %v; want the no-profile error", got, err)
+	}
+	after, _ := enrichmentRow(t, db, "row")
+	if after.Progress != before.Progress || stringValue(after.ChunkIDs) != stringValue(before.ChunkIDs) ||
+		stringValue(after.ProgressMsg) != stringValue(before.ProgressMsg) || stampOf(t, db, "row") != decoyGeneration {
+		t.Errorf("row %+v; want it unchanged from %+v", after, before)
+	}
+	if h := holdOf(t, db, "store"); !reflect.DeepEqual(h, hold) {
+		t.Errorf("hold %+v; want it unchanged from %+v", h, hold)
+	}
+	if len(publisher.messages) != 0 {
+		t.Fatalf("published %+v; want nothing", publisher.messages)
 	}
 }

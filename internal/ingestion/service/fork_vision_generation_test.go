@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"testing"
 
 	"go.uber.org/zap"
@@ -98,4 +100,56 @@ func TestVGSweepArmsTheBuildAtTheInputsVisionGeneration(t *testing.T) {
 			t.Fatalf("build %d: stamp %d; want %d", i, got, want)
 		}
 	}
+}
+
+// TestVGSweepPrepareErrorArmsNoBuild pins R3's arm half (design §3): when the
+// inputs fail (VisualGraphInput's snapshot read error), the sweep returns the
+// error and arms nothing: no build row is created, a prior one is not
+// re-armed, and nothing is built.
+func TestVGSweepPrepareErrorArmsNoBuild(t *testing.T) {
+	readErr := errors.New("snapshot read failed")
+	failing := func(context.Context, *entity.Knowledgebase) (forkrun.VisualGraphInput, error) {
+		return forkrun.VisualGraphInput{}, readErr
+	}
+	sweep := func(t *testing.T, f *vgFixture) {
+		t.Helper()
+		f.mark()
+		rows, err := visualGraphGateRows(t.Context(), f.db, "", vgKB)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("gate rows %v, %v", rows, err)
+		}
+		if step, _, err := f.sweep.dataset(t.Context(), rows[0]); step != vgStepError || !errors.Is(err, readErr) {
+			t.Errorf("step %s, %v; want the inputs' error", step, err)
+		}
+	}
+	buildRow := func(t *testing.T, f *vgFixture) []entity.Task {
+		t.Helper()
+		var rows []entity.Task
+		if err := f.db.Where("id = ?", dao.VisualGraphBuildID(vgKB)).Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	t.Run("first build", func(t *testing.T) {
+		f := newVGFixture(t, vgOn())
+		f.sweep.prepare = failing
+		sweep(t, f)
+		if rows := buildRow(t, f); len(rows) != 0 || f.builder.calls() != 0 {
+			t.Fatalf("build rows %d, builds %d; want none", len(rows), f.builder.calls())
+		}
+	})
+	t.Run("prior build", func(t *testing.T) {
+		f := newVGFixture(t, vgOn())
+		f.mark()
+		if step, ended := f.step(); step != vgStepBuilt || ended != dao.VisualGraphEndedSuccess {
+			t.Fatalf("prior build: step %s ended %s", step, ended)
+		}
+		before, builds := buildRow(t, f), f.builder.calls()
+		f.sweep.prepare = failing
+		sweep(t, f)
+		if after := buildRow(t, f); len(after) != 1 || len(before) != 1 || !reflect.DeepEqual(after[0], before[0]) ||
+			f.builder.calls() != builds {
+			t.Fatalf("build row %+v, builds %d; want %+v and %d (not re-armed)", after, f.builder.calls(), before, builds)
+		}
+	})
 }
