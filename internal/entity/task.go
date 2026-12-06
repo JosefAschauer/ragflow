@@ -33,6 +33,10 @@ type Task struct {
 	RetryCount      int64      `gorm:"column:retry_count;default:0" json:"retry_count"`
 	Digest          *string    `gorm:"column:digest;type:longtext" json:"digest,omitempty"`
 	ChunkIDs        *string    `gorm:"column:chunk_ids;type:longtext" json:"chunk_ids,omitempty"`
+	// VisionGeneration is the dataset's vision_generation when the row was
+	// created or re-queued (prod db_models.Task.vision_generation, RC-267).
+	// The database column is INT NOT NULL DEFAULT 0 (dao.migrateVisionGeneration).
+	VisionGeneration int32 `gorm:"column:vision_generation;type:int;not null;default:0" json:"vision_generation"`
 	BaseModel
 }
 

@@ -399,6 +399,9 @@ func InitDB(ctx context.Context, migrateDB bool) error {
 		if err = requireForkSettingsBackfill(ctx, DB); err != nil {
 			return err
 		}
+		if err = requireVisionGeneration(ctx, DB); err != nil {
+			return err
+		}
 	}
 	if err = SeedSystemSettings(ctx, DB); err != nil {
 		return fmt.Errorf("failed to seed system settings: %w", err)
@@ -518,6 +521,9 @@ func migrateSchema(ctx context.Context, db *gorm.DB) error {
 	common.Info("Database schema migrated successfully")
 
 	if err = migrateForkSettingsGeneration(ctx, db); err != nil {
+		return err
+	}
+	if _, err = migrateVisionGeneration(ctx, db); err != nil {
 		return err
 	}
 	// The Gate F fork settings backfill writes the fork tables AutoMigrate

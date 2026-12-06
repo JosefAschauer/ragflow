@@ -198,6 +198,10 @@ type Knowledgebase struct {
 	// text). No Go code writes it: the lab keeps it NULL, which the vendored
 	// answer path reads as no published pairs (document rows only).
 	StructurePublished *string `gorm:"column:structure_published;type:text" json:"-"`
+	// VisionGeneration is the generation of the dataset's vision collection
+	// (prod db_models.Knowledgebase.vision_generation, RC-267). The database
+	// column is INT NOT NULL DEFAULT 0 (dao.migrateVisionGeneration).
+	VisionGeneration int32 `gorm:"column:vision_generation;type:int;not null;default:0" json:"vision_generation"`
 	BaseModel
 }
 
