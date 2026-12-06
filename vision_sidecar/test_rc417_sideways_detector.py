@@ -8,10 +8,12 @@ Before the fix the variance test alone turned `testdata/rc417/rc408_wraps.pdf` (
 The fork's own pin (`vendor/test/unit_test/rag/utils/test_sideways_detector_inv316.py`) reads that PDF from
 `fixtures/`, which the vendor allowlist does not take, so its P1 cell runs here against the lab copy (same md5).
 
-RC-478: the parse retries at three times the zoom (648 dpi) when its 216 dpi pass finds no box, while the vision frame
-probe decides at 216 dpi (`DEEPDOC_RASTER_DPI`). The edge conjunct is resolution-dependent, so the decision is pinned
-at both dpi, upright and turned either way. All six cells are upright: a turned narrow column is a horizontal band,
-which the variance test already calls upright.
+RC-478: the vision frame probe decides at 216 dpi (`DEEPDOC_RASTER_DPI`), and `__images__` has a branch that
+re-renders at three times the zoom (648 dpi). That branch cannot fire for a document with pages: `self.boxes` holds
+one list per page, so `len(self.boxes) == 0` needs an empty window (RC-130, sol r1 finding 1). The 648 dpi cells
+therefore pin a property of the detector on the raster, not a path the parse takes. The edge conjunct is
+resolution-dependent, so the decision is pinned at both dpi, upright and turned either way. All six cells are
+upright: a turned narrow column is a horizontal band, which the variance test already calls upright.
 
 Runs the verified vendor tree in a fresh process (LAB_RUNTIME tier, as `test_rc344_gap_guard`).
 """

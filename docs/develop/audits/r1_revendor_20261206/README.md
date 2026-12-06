@@ -122,6 +122,11 @@ The baseline ran on the main checkout (the pre-R1 tree). The after-run ran on th
 
 - **RC-417:** the lab half is fixed by R1. Evidence: the runtime path (§3) and the pins.
 - **RC-478:** the parity is pinned on the RC-417 fixture (§2). It holds; no split decision was observed.
+  - **Premise corrected (sol r1 finding 1, verified):** the 648 dpi retry cannot fire for a document with pages.
+    `__images__` sets `self.boxes = [[] for _ in self.page_images]` (vendored `pdf_parser.py:2014`; fork `:865`/`:962`),
+    so the guard `len(self.boxes) == 0` (`:2028`, fork `:1852`) holds only for an empty window. That is RC-130's
+    finding. RC-478 has no reachable parse path in the lab or the fork; the register entry gets this note. The 648
+    dpi cells stay as a detector property.
 - **RC-477:** no residual fire on the fixture at either dpi.
 - **RC-420 and RC-421 (the RC-408 fixture re-run):** the bypass is no longer needed, because the detector leaves
   the page upright. The R1 chunk keeps the Thai paragraph and every Latin word space. The lab cells hold
