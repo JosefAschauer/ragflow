@@ -116,7 +116,13 @@ The baseline ran on the main checkout (the pre-R1 tree). The after-run ran on th
   So the deepdoc files run in their own pass (table above). The mixed default list keeps the same composition
   before and after, so the two runs stay comparable.
 
-(results: filled in below)
+| Run | Before (pre-R1) | After (R1) | New failure ids |
+|---|---|---|---|
+| forktest, deepdoc files alone (16 / 20 files) | 1 failed, 276 passed | 1 failed, 444 passed | none (`test_paddleocr_ppocrv6` in both: unvendored `conf/models/paddleocr.json`) |
+| forktest, the other files in one run | 27 failed, 5155 passed | 28 failed, 5232 passed | one: `test_sideways_detector_inv316.py` P1, `FileNotFoundError` for `fixtures/rc408_wraps.pdf` (by design, §2; P1 runs in the lab module) |
+| forktest `--lab-services`, the 17 `api.apps` files one by one | failure ids per file | identical per file | none (7 files fail collection on both sides) |
+| forktest, `test_pdf_garbled_detection.py` alone (RC-302) | collection error | 75 passed | n/a |
+| Sidecar suite (lab image, one module per process) | 47 modules: 46 OK, `test_q1e_window` 19 failures | 48 modules: 47 OK, `test_q1e_window` 19 failures | none. The `FAIL:`/`ERROR:` id lists of `test_q1e_window` are byte-identical (md5 `788a551b…`); its window cells need docker inside the container (README). `test_rc417_sideways_detector`: Ran 4, OK |
 
 ## 5. Register triggers handled in the unit (§5 of the enumeration)
 
