@@ -92,7 +92,7 @@ func TestUploadCodeExecArtifacts(t *testing.T) {
 	// The stored object must actually exist under the bucket with the
 	// uuid-based name embedded in the URL.
 	storageName := strings.TrimSuffix(strings.TrimPrefix(url, "/api/v1/documents/artifact/"), "?session_id=sess-1")
-	if !st.ObjExist(context.Background(), "sandbox-artifacts", storageName) {
+	if !objectPresent(t, st, "sandbox-artifacts", storageName) {
 		t.Errorf("object %q not found in bucket sandbox-artifacts", storageName)
 	}
 
@@ -197,4 +197,15 @@ func TestCodeExecComponentInvokeAttachesArtifacts(t *testing.T) {
 	if !strings.Contains(content, "attachment_count: 1") {
 		t.Errorf("content = %q, want attachment_count section appended", content)
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

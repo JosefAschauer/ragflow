@@ -86,11 +86,16 @@ func (s *DocumentService) UploadLocalDocuments(ctx context.Context, kb *entity.K
 		}
 
 		var location string
+		var exists bool
 		for attempt := 0; ; attempt++ {
 			location = storageObjectPath(safeParent, filename, attempt)
-			if !storageImpl.ObjExist(ctx, kb.ID, location) {
+			if exists, err = storageImpl.ObjectExists(ctx, kb.ID, location); err != nil || !exists {
 				break
 			}
+		}
+		if err != nil {
+			errMsgs = append(errMsgs, fmt.Sprintf("%s: check storage path %s: %v", fh.Filename, location, err))
+			continue
 		}
 		if err = storageImpl.Put(ctx, kb.ID, location, blob); err != nil {
 			errMsgs = append(errMsgs, fh.Filename+": "+err.Error())
@@ -151,7 +156,11 @@ func (s *DocumentService) copyDocumentToDataset(ctx context.Context, source, doc
 	if source.Location != nil && *source.Location != "" {
 		for attempt := 0; ; attempt++ {
 			location = storageObjectPath("", *doc.Name, attempt)
-			if storageImpl.ObjExist(ctx, kb.ID, location) {
+			exists, err := storageImpl.ObjectExists(ctx, kb.ID, location)
+			if err != nil {
+				return "copy-failed", fmt.Errorf("check storage path %s: %w", location, err)
+			}
+			if exists {
 				continue
 			}
 			named, err := s.documentDAO.LocationNamedInKB(ctx, dao.DB, kb.ID, location)
@@ -416,7 +425,11 @@ func (s *DocumentService) UploadWebDocument(ctx context.Context, kb *entity.Know
 	location := ""
 	for attempt := 0; ; attempt++ {
 		location = storageObjectPath("", filename, attempt)
-		if !storageImpl.ObjExist(ctx, kb.ID, location) {
+		exists, err := storageImpl.ObjectExists(ctx, kb.ID, location)
+		if err != nil {
+			return nil, common.CodeServerError, fmt.Errorf("check storage path %s: %w", location, err)
+		}
+		if !exists {
 			break
 		}
 	}

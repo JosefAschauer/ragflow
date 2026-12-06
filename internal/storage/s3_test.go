@@ -374,9 +374,16 @@ func TestS3StorageExistenceChecksDistinguishMissingFromFailure(t *testing.T) {
 	}{
 		{name: "missing", status: http.StatusNotFound, code: "NoSuchBucket", missing: true},
 		{name: "unavailable", status: http.StatusInternalServerError, code: "InternalError"},
+		// P-S3 (RC-507): a HEAD answer carries no body, so the status alone
+		// decides; a 403 (credentials without list permission) is an error.
+		{name: "missing, bodyless HEAD 404", status: http.StatusNotFound, missing: true},
+		{name: "forbidden, bodyless HEAD 403", status: http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			storage := newS3TestStorage("us-east-1", func(req *http.Request) (*http.Response, error) {
+				if test.code == "" {
+					return s3Response(test.status, ""), nil
+				}
 				return s3Response(test.status, `<Error><Code>`+test.code+`</Code></Error>`), nil
 			})
 			objectExists, objectErr := storage.ObjectExists(t.Context(), "kb01", "file")

@@ -107,10 +107,6 @@ func (f *fakeStorage) Remove(ctx context.Context, bucket, fnm string, tenantID .
 	panic("not implemented in fakeStorage")
 }
 
-func (f *fakeStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	return f.exists && f.lastBucket == bucket && f.lastFnm == fnm
-}
-
 func (f *fakeStorage) GetPresignedURL(ctx context.Context, bucket, fnm string, expires time.Duration, tenantID ...string) (string, error) {
 	panic("not implemented in fakeStorage")
 }
@@ -131,7 +127,7 @@ func (f *fakeStorage) RemoveEmptyBucket(ctx context.Context, bucket string) erro
 	panic("not implemented in fakeStorage")
 }
 func (f *fakeStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
-	return f.ObjExist(ctx, bucket, fnm), nil
+	return f.exists && f.lastBucket == bucket && f.lastFnm == fnm, nil
 }
 func (f *fakeStorage) BucketExistsWithError(ctx context.Context, bucket string) (bool, error) {
 	panic("not implemented in fakeStorage")

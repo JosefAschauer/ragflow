@@ -121,19 +121,6 @@ func (m *MemoryStorage) Remove(ctx context.Context, bucket, fnm string, tenantID
 	return nil
 }
 
-// ObjExist reports whether the given bucket and key are present.
-func (m *MemoryStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	bucketMap, ok := m.objects[bucket]
-	if !ok {
-		return false
-	}
-	_, ok = bucketMap[fnm]
-	return ok
-}
-
 func (m *MemoryStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err

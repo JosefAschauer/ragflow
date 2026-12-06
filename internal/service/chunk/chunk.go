@@ -1939,9 +1939,8 @@ const chunkImageRestoreTimeout = 30 * time.Second
 // per-chunk lock: a replace landing between an append's read and write would
 // otherwise be overwritten by the merged image. It returns the object it
 // overwrote, read before any write, so a refused index write can put it back
-// (restoreChunkImage); a failed Get of an object ObjExist reports fails the
-// store. ObjExist itself cannot fail: a backend that answers false on a stat
-// error records an existing object as absent.
+// (restoreChunkImage). A failed existence probe, or a failed Get of an object
+// the probe reports, fails the store before it writes anything.
 func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID string, imageBinary []byte, mode string) (chunkImagePrior, error) {
 	if s.storeChunkImageFunc != nil {
 		return chunkImagePrior{}, s.storeChunkImageFunc(bucket, chunkID, imageBinary, mode)
@@ -1959,7 +1958,11 @@ func (s *ChunkService) storeChunkImage(ctx context.Context, bucket, chunkID stri
 	}()
 
 	prior := chunkImagePrior{stored: true}
-	if storageImpl.ObjExist(ctx, bucket, chunkID) {
+	exists, err := storageImpl.ObjectExists(ctx, bucket, chunkID)
+	if err != nil {
+		return chunkImagePrior{}, err
+	}
+	if exists {
 		oldBinary, err := storageImpl.Get(ctx, bucket, chunkID)
 		if err != nil {
 			return chunkImagePrior{}, err
@@ -2027,9 +2030,6 @@ func (s *ChunkService) restoreChunkImage(ctx context.Context, bucket, chunkID st
 		if prior.existed {
 			return storageImpl.Put(ctx, bucket, chunkID, prior.data)
 		}
-		if !storageImpl.ObjExist(ctx, bucket, chunkID) {
-			return nil
-		}
 		return storageImpl.Remove(ctx, bucket, chunkID)
 	}()
 	if err != nil {
@@ -2059,9 +2059,6 @@ func (s *ChunkService) removeChunkImage(ctx context.Context, bucket, chunkID str
 		releaseChunkImageLock(lockKey)
 	}()
 
-	if !storageImpl.ObjExist(ctx, bucket, chunkID) {
-		return nil
-	}
 	return storageImpl.Remove(ctx, bucket, chunkID)
 }
 

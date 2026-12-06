@@ -66,10 +66,10 @@ func TestDeleteFolderLeavesNonemptyBucket(t *testing.T) {
 	if err := service.deleteFolderRecursive(t.Context(), folder); err != nil {
 		t.Fatalf("delete folder with nonempty bucket: %v", err)
 	}
-	if !store.ObjExist(t.Context(), folder.ID, "untracked") {
+	if !objectPresent(t, store, folder.ID, "untracked") {
 		t.Fatal("folder deletion removed an untracked object")
 	}
-	if store.ObjExist(t.Context(), folder.ID, "tracked") {
+	if objectPresent(t, store, folder.ID, "tracked") {
 		t.Fatal("folder deletion retained a file object")
 	}
 	if _, err := service.fileDAO.GetByID(t.Context(), db, folder.ID); err == nil {
@@ -107,7 +107,7 @@ func TestDeleteFolderKeepsTheObjectWhenItsReleaseFails(t *testing.T) {
 	if _, err := testFileService().fileDAO.GetByID(t.Context(), db, "file-1"); err == nil {
 		t.Fatal("file record kept")
 	}
-	if !memory.ObjExist(t.Context(), folder.ID, "tracked") {
+	if !objectPresent(t, memory, folder.ID, "tracked") {
 		t.Fatal("object removed although its release failed")
 	}
 }
@@ -177,4 +177,15 @@ func TestFileService_CheckFileTreeAccessBatchesWideSubtrees(t *testing.T) {
 	if err := testFileService().checkFileTreeAccess(fileTestContext(t, "owner", "tenant-1"), root, permission.OperationDelete); err != nil {
 		t.Fatalf("check permissions for wide subtree: %v", err)
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

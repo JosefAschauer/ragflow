@@ -165,7 +165,7 @@ func TestMinioStorage_Put_EmptyData(t *testing.T) {
 	}
 
 	// Verify object exists
-	exists := storage.ObjExist(ctx, bucket, key)
+	exists := objectPresent(t, storage, bucket, key)
 	if !exists {
 		t.Error("Expected empty object to exist")
 	}
@@ -232,7 +232,7 @@ func TestMinioStorage_Remove(t *testing.T) {
 	}
 
 	// Verify it exists
-	exists := storage.ObjExist(ctx, bucket, key)
+	exists := objectPresent(t, storage, bucket, key)
 	if !exists {
 		t.Fatal("Expected object to exist before removal")
 	}
@@ -244,7 +244,7 @@ func TestMinioStorage_Remove(t *testing.T) {
 	}
 
 	// Verify it's gone
-	exists = storage.ObjExist(ctx, bucket, key)
+	exists = objectPresent(t, storage, bucket, key)
 	if exists {
 		t.Error("Expected object to not exist after removal")
 	}
@@ -264,7 +264,7 @@ func TestMinioStorage_Remove_NonExistent(t *testing.T) {
 	}
 }
 
-func TestMinioStorage_ObjExist(t *testing.T) {
+func TestMinioStorage_ObjectExists(t *testing.T) {
 	storage := newTestMinioStorage(t)
 	ctx := t.Context()
 
@@ -273,7 +273,7 @@ func TestMinioStorage_ObjExist(t *testing.T) {
 	content := []byte("Test content")
 
 	// Check non-existent object
-	exists := storage.ObjExist(ctx, bucket, key)
+	exists := objectPresent(t, storage, bucket, key)
 	if exists {
 		t.Error("Expected non-existent object to return false")
 	}
@@ -285,13 +285,40 @@ func TestMinioStorage_ObjExist(t *testing.T) {
 	}
 
 	// Check existing object
-	exists = storage.ObjExist(ctx, bucket, key)
+	exists = objectPresent(t, storage, bucket, key)
 	if !exists {
 		t.Error("Expected existing object to return true")
+	}
+	if objectPresent(t, storage, bucket, "existence-test-sibling.txt") {
+		t.Error("Expected a sibling key to return false")
 	}
 
 	// Cleanup
 	storage.Remove(ctx, bucket, key)
+}
+
+// P-MINIO (RC-507): a never-created physical bucket reads as (false, nil), in
+// the default mode and in single-bucket mode, so a fresh bucket stays "free".
+func TestMinioStorage_ObjectExistsOnANeverCreatedBucket(t *testing.T) {
+	missing := fmt.Sprintf("rc507-never-created-%d", time.Now().UnixNano())
+
+	storage := newTestMinioStorage(t)
+	if exists, err := storage.ObjectExists(t.Context(), missing, "key"); exists || err != nil {
+		t.Fatalf("default mode: ObjectExists = (%v, %v), want (false, nil)", exists, err)
+	}
+
+	config, err := getMinioConfig()
+	if err != nil {
+		t.Fatalf("MinIO configuration: %v", err)
+	}
+	config.Bucket = missing
+	single, err := NewMinioStorage(config)
+	if err != nil {
+		t.Fatalf("single-bucket storage: %v", err)
+	}
+	if exists, err := single.ObjectExists(t.Context(), "kb-1", "key"); exists || err != nil {
+		t.Fatalf("single-bucket mode: ObjectExists = (%v, %v), want (false, nil)", exists, err)
+	}
 }
 
 func TestMinioStorage_GetPresignedURL(t *testing.T) {
@@ -427,7 +454,7 @@ func TestMinioStorage_Copy(t *testing.T) {
 	}
 
 	// Verify destination exists
-	exists := storage.ObjExist(ctx, destBucket, destKey)
+	exists := objectPresent(t, storage, destBucket, destKey)
 	if !exists {
 		t.Error("Expected copied object to exist")
 	}
@@ -462,7 +489,7 @@ func TestMinioStorage_Copy_NonExistentSource(t *testing.T) {
 	}
 
 	// Verify destination does not exist
-	exists := storage.ObjExist(ctx, destBucket, destKey)
+	exists := objectPresent(t, storage, destBucket, destKey)
 	if exists {
 		t.Error("Expected destination object to not exist after failed copy")
 		storage.Remove(ctx, destBucket, destKey)
@@ -489,7 +516,7 @@ func TestMinioStorage_MultipleObjectsInBucket(t *testing.T) {
 	// Verify all objects exist
 	for i := 0; i < numObjects; i++ {
 		key := fmt.Sprintf("file-%d.txt", i)
-		exists := storage.ObjExist(ctx, bucket, key)
+		exists := objectPresent(t, storage, bucket, key)
 		if !exists {
 			t.Errorf("Expected object %s to exist", key)
 		}
@@ -579,8 +606,8 @@ func TestMinioStorage_TenantID(t *testing.T) {
 		t.Error("Content mismatch for tenant-specific object")
 	}
 
-	// Check existence with tenant ID
-	exists := storage.ObjExist(ctx, bucket, key, tenantID)
+	// Check existence (MinIO ignores the tenant ID)
+	exists := objectPresent(t, storage, bucket, key)
 	if !exists {
 		t.Error("Expected object to exist with tenant ID")
 	}

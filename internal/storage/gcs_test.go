@@ -67,3 +67,43 @@ func TestGCSStoragePutCancelsUpload(t *testing.T) {
 		})
 	}
 }
+
+// P-GCS (RC-507): a missing object or bucket is (false, nil); any other
+// failure is an error, never "absent". Object.Attrs maps every 404, the
+// missing-bucket one included, to ErrObjectNotExist. 403 is not retried, so
+// the error cell answers at once.
+func TestGCSStorageObjectExistsDistinguishesMissingFromFailure(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		status  int
+		body    string
+		exists  bool
+		wantErr bool
+	}{
+		{name: "present", status: http.StatusOK, body: `{"bucket":"bucket","name":"object"}`, exists: true},
+		{name: "missing object", status: http.StatusNotFound, body: `{"error":{"code":404,"message":"No such object: bucket/object"}}`},
+		{name: "missing bucket", status: http.StatusNotFound, body: `{"error":{"code":404,"message":"The specified bucket does not exist."}}`},
+		{name: "forbidden", status: http.StatusForbidden, body: `{"error":{"code":403,"message":"denied"}}`, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client, err := gcs.NewClient(t.Context(), option.WithoutAuthentication(), option.WithHTTPClient(&http.Client{
+				Transport: gcsRoundTripper(func(req *http.Request) (*http.Response, error) {
+					if !strings.Contains(req.URL.Path, "/b/bucket/o/object") {
+						t.Errorf("probed %s, want the object bucket/object", req.URL.Path)
+					}
+					header := make(http.Header)
+					header.Set("Content-Type", "application/json")
+					return &http.Response{StatusCode: tt.status, Header: header, Body: io.NopCloser(strings.NewReader(tt.body))}, nil
+				}),
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			exists, err := (&GCSStorage{client: client}).ObjectExists(t.Context(), "bucket", "object")
+			if exists != tt.exists || (err != nil) != tt.wantErr {
+				t.Fatalf("ObjectExists = (%v, %v), want (%v, error %v)", exists, err, tt.exists, tt.wantErr)
+			}
+		})
+	}
+}

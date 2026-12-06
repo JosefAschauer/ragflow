@@ -4446,3 +4446,39 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `test_rc139_budget_render_takes_the_delivery_question_under_cross_languages`. These are the first lab changes on
   files ahead of the base; `test_vendor.py` takes a lab change's commit from `PER_FILE_COMMITS`. Record
   `audits/p_xlang_20261201/ENUMERATION.md` (Unit U2).
+
+## L104 — Existence probes fail closed; one storage probe (register RC-507 Go half, RC-510; 2026-12-06)
+
+- `storage.Storage` has one existence probe, `ObjectExists(ctx, bucket, key) (bool, error)`: a missing object or
+  bucket is `(false, nil)`, any other stat failure is an error. `ObjExist` (which read any error as "absent") is
+  deleted from the interface and every backend. A probe error never reads as "absent": the upload placement loops
+  (`document_upload.go`: `UploadLocalDocuments`, `copyDocumentToDataset`, `UploadWebDocument`), `storeChunkImage`
+  (`chunk.go`) and `GetDocumentArtifact` (`document_artifact.go`) return it:
+  - before any storage write (`Put`/`Copy`) or object read (`Get`);
+  - work done before the probe is not undone: the upload's `ensureKBFolder` folder row and the input read (design D4).
+- The metadata existence lookup is the same rule (RC-510). `documentMetadataExists` (`metadata_lock.go`) returns
+  `(bool, error)`, so a lookup error cannot skip the replacement lease check.
+  - Each lookup in `SetDocumentMetadata` and `replaceDocumentMetadata` (`document_metadata.go`) returns its error
+    before the record write it guards.
+  - Exception, accepted in design r3 (R2-1, pin P-M3e): in `replaceDocumentMetadata`, and likewise
+    `patchDocumentMetadata`, the second lookup runs inside `SetDocumentMetadata` after `DeleteDocumentAllMetadata`
+    or the key deletes. A failure there returns with the record deleted, or partly deleted, until the request is
+    retried.
+- A `Remove` of a possibly-absent object is unconditional, with no probe before it (every backend's `Remove` is nil on
+  a missing object or bucket): `restoreChunkImage`, `removeChunkImage` (`chunk.go`), `deleteDocumentChunkImages`
+  (`document_parse.go`).
+- An upstream merge that reintroduces `ObjExist`, calls `ObjectExists` (or `documentMetadataExists`) while ignoring
+  its error, or puts a probe back in front of one of these `Remove` calls is held. Enterprise `*_ee.go` cannot be
+  checked from here; a call of `ObjExist` there stops compiling under the `ee` tag, which is intended.
+- Record `audits/rc507_go_fix_20261206/design.md` (r3). Pins: `existence_probe_test.go` (P-U1e/U1x
+  `TestUploadLocalDocumentsRefusesAFileWhoseProbeFails`, `TestUploadLocalDocumentsPlacesPastAnOccupiedKey`; P-U2e
+  `TestCopyDocumentToDatasetFailsWhenTheProbeFails`; P-U3e/U3x `TestUploadWebDocumentFailsWhenTheProbeFails`,
+  `TestUploadWebDocumentPlacesPastAnOccupiedKey`; P-P1 `TestDeleteDocumentChunkImagesRemovesWithoutProbing`;
+  P-A1e/A1x `TestGetDocumentArtifactReturnsTheProbeError`, `TestGetDocumentArtifactMissingIsNotFound`; P-M1e/M2e/M3e
+  `TestSetDocumentMetadataFailsWhenTheLookupFails`, `TestReplaceDocumentMetadataFailsWhenTheLookupFails`,
+  `TestReplaceDocumentMetadataStopsWhenTheSecondLookupFails`); `chunk_image_restore_test.go` (P-C1e
+  `TestStoreChunkImageFailsWhenTheProbeFails`, P-C2 `TestAddChunkRestoreRemovesWithoutProbing`); `chunk_test.go`
+  (P-C3 `TestRemoveChunkImageRemovesWithoutProbing`); storage: P-S3 bodyless 404/403 cells of
+  `TestS3StorageExistenceChecksDistinguishMissingFromFailure`, P-GCS
+  `TestGCSStorageObjectExistsDistinguishesMissingFromFailure`, P-MEM `TestMemoryStorage_ObjectExists`, P-MINIO
+  (integration) `TestMinioStorage_ObjectExistsOnANeverCreatedBucket`.

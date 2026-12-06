@@ -110,13 +110,12 @@ func replacementLeaseValid(ctx context.Context, docID string) bool {
 }
 
 // documentMetadataExists reports whether docID has a stored metadata record.
-// A lookup failure counts as absent, as in the fork's update path, which then
-// inserts.
-func (s *DocumentService) documentMetadataExists(ctx context.Context, kbID, tenantID, docID string) bool {
+// A lookup failure is returned, never read as absent: an absent record skips
+// the replacement lease check.
+func (s *DocumentService) documentMetadataExists(ctx context.Context, kbID, tenantID, docID string) (bool, error) {
 	result, err := s.metadataSvc.SearchMetadata(ctx, kbID, tenantID, []string{docID}, 1)
 	if err != nil {
-		common.Warn("metadata: existence check failed; treating as absent", zap.String("docID", docID), zap.Error(err))
-		return false
+		return false, err
 	}
-	return result != nil && len(result.MetadataRecords) > 0
+	return result != nil && len(result.MetadataRecords) > 0, nil
 }

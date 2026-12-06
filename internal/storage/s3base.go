@@ -181,20 +181,6 @@ func (b *s3Base) Remove(ctx context.Context, bucket, fnm string, tenantID ...str
 	return nil
 }
 
-// ObjExist checks if an object exists.
-func (b *s3Base) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	bucket, fnm = b.resolve(bucket, fnm)
-
-	if _, err := b.client().HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(fnm),
-	}); err != nil {
-		return false
-	}
-
-	return true
-}
-
 // ObjectExists distinguishes a missing object from a storage error.
 func (b *s3Base) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
 	bucket, fnm = b.resolve(bucket, fnm)

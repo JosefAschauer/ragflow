@@ -951,7 +951,7 @@ func (s *DocumentService) deleteDocumentChunkImages(ctx context.Context, indexNa
 				continue
 			}
 			imageKey, ok := chunkImageStorageKey(datasetID, chunk)
-			if !ok || !storageImpl.ObjExist(batchCtx, datasetID, imageKey) {
+			if !ok {
 				continue
 			}
 			if err := storageImpl.Remove(batchCtx, datasetID, imageKey); err != nil {
