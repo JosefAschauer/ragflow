@@ -691,7 +691,7 @@
    "rag/graphrag/config.py": "b7d5fb05bfa9cc06e500967ec3639b0b5d40be74a9b325ed393a3844d7352a20",
    "rag/svr/task_executor_refactor/chunk_post_processor.py": "8dbf775b7fd25f3f1a0a5e094c27702bb84df96f264e4f6080ad7294bc893cf0",
    "rag/utils/ocr_config.py": "6e95d2187e73c0497863baa6e1776026b8683afbcf7f7e8b2be02218be9ef92e",
-   "rag/utils/vision_rag.py": "6e84ecedb7ea69719e087af33e6ba0fe5e7079006c0c00750e057ef1515d64ec"
+   "rag/utils/vision_rag.py": "359fa474072ebac9cf61525594842800e220562825f9dfeb35108d091d34f6ef"
   }
  },
  "helpers": {

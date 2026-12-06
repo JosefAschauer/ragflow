@@ -1,0 +1,36 @@
+collected 8 test/unit_test/rag/utils/test_sideways_detector_inv316.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 8 items
+
+test/unit_test/rag/utils/test_sideways_detector_inv316.py F.F.F...       [100%]
+
+=================================== FAILURES ===================================
+________ test_p1_inv316_the_rc417_fixture_stays_upright_in_both_callers ________
+test/unit_test/rag/utils/test_sideways_detector_inv316.py:55: in test_p1_inv316_the_rc417_fixture_stays_upright_in_both_callers
+    assert hashlib.md5(_FIXTURE.read_bytes()).hexdigest() == _FIXTURE_MD5
+                       ^^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_abc.py:625: in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+/root/.local/share/uv/python/cpython-3.13.11-linux-x86_64-gnu/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/v/test/unit_test/rag/utils/fixtures/rc408_wraps.pdf'
+_________ test_p3_inv316_a_scan_edge_strip_does_not_turn_upright_lines _________
+test/unit_test/rag/utils/test_sideways_detector_inv316.py:79: in test_p3_inv316_a_scan_edge_strip_does_not_turn_upright_lines
+    assert sideways_line_structure(page)[0] is False
+E   assert True is False
+__________________ test_p5_inv316_an_edge_tie_is_not_sideways __________________
+test/unit_test/rag/utils/test_sideways_detector_inv316.py:96: in test_p5_inv316_an_edge_tie_is_not_sideways
+    assert sideways_line_structure(square)[0] is False
+E   assert True is False
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/utils/test_sideways_detector_inv316.py::test_p1_inv316_the_rc417_fixture_stays_upright_in_both_callers
+FAILED test/unit_test/rag/utils/test_sideways_detector_inv316.py::test_p3_inv316_a_scan_edge_strip_does_not_turn_upright_lines
+FAILED test/unit_test/rag/utils/test_sideways_detector_inv316.py::test_p5_inv316_an_edge_tie_is_not_sideways
+========================= 3 failed, 5 passed in 2.57s ==========================

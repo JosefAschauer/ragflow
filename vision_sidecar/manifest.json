@@ -5829,9 +5829,18 @@
       "sha256": "f75e98780c883c815022d4b6700fd8489486a7e6ac33f3d8fc838bc272f58afc"
     },
     "test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py": {
-      "bytes": 5482,
+      "bytes": 5795,
       "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
-      "sha256": "0d394cf8a740c35c3e37d92d4ce1706c08790b288b9a77cc0fc80cbf953407df"
+      "lab_change": {
+        "fork_sha256": "0d394cf8a740c35c3e37d92d4ce1706c08790b288b9a77cc0fc80cbf953407df",
+        "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+        "reason": "RC-344 pins re-targeted at the lab writer: the cells run through `_chars_text` (RC-128; the fork's `_insert_word_spaces` is not taken) and the call-site check names `__ocr`'s `self._chars_text(box_chars, page_chars=chars)` (R1, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-344",
+          "RC-128"
+        ]
+      },
+      "sha256": "b89823fd6cafc0c2fcf9a6d20d4d91cd6d692939acb38174600dd050688fd8c7"
     },
     "test/unit_test/deepdoc/parser/test_rc408_wrap_separator.py": {
       "bytes": 7037,
@@ -5844,9 +5853,18 @@
       "sha256": "0802894067dda902c6167e2627b8bce216d68e03b5773b06082448e4c9fabd18"
     },
     "test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py": {
-      "bytes": 2560,
+      "bytes": 2704,
       "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
-      "sha256": "847929571ec2aef6ac15745ce70ad1cc126d2cf1a398594e8e7d2f0b2e8ca9c3"
+      "lab_change": {
+        "fork_sha256": "847929571ec2aef6ac15745ce70ad1cc126d2cf1a398594e8e7d2f0b2e8ca9c3",
+        "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+        "reason": "the call-site check asserts the lab writer's `if cls._keeps_text_layer_space(text):` in `_chars_text` (RC-128) instead of the fork's box-text loop (R1, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-285",
+          "RC-128"
+        ]
+      },
+      "sha256": "ba024fb449cdb481cf03d8d9d0a88fbfb59fde1d6c6625f65903ef2ddb4c64ab"
     },
     "test/unit_test/deepdoc/parser/test_txt_parser.py": {
       "bytes": 4633,
@@ -6910,6 +6928,20 @@
       "bytes": 7164,
       "commit": "317a1ee0213bc66c23185f5267c1f33e67592f90",
       "sha256": "c26a553e15623783b4538810762ebfa509909b61dc0ee2561ed73ab93e999930"
+    },
+    "test/unit_test/rag/svr/test_rc410_chunk_order.py": {
+      "bytes": 24074,
+      "commit": "de13f98db067d12eaf29cdf8e9f6323d1c228a39",
+      "lab_change": {
+        "fork_sha256": "5ca63d48d962ebc2142e3274e3e523e2db23dd3962fb70c4a5140de132b2fa1f",
+        "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+        "reason": "the resync case patches `KnowledgebaseService.get_by_id`, which the lab document_service reads, instead of `get_vision_state`/`get_vision_generation` (fork RC-267 6a21c9db9, held until P-RC267) (R1, docs/develop/audits/r1_revendor_20261206/README.md)",
+        "register": [
+          "RC-410",
+          "RC-267"
+        ]
+      },
+      "sha256": "6169db557ed2b83f3cb67f43bee317f2dd29aa5cd48fd769ba7ecb14e0c4bb73"
     },
     "test/unit_test/rag/svr/test_structural_vision_ocr.py": {
       "bytes": 3111,

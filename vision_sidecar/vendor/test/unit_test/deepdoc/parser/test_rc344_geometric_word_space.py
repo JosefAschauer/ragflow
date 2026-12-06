@@ -1,8 +1,8 @@
 """RC-344: a geometric gap next to a glyph of a script written without word spaces is not a word boundary.
 
-``RAGFlowPdfParser._insert_word_spaces`` invents a space when the x-gap to the next glyph exceeds a quarter of the
-mean glyph width. It must not do that when either glyph holds a character of ``_CJK_PATTERN`` or of
-``_UNSPACED_SCRIPT_CHAR`` (Line_Break ID / SA / CJ): Thai, Lao, Khmer, Myanmar, Han, kana, pictographs, fullwidth
+Lab (RC-128): ``RAGFlowPdfParser._chars_text`` writes the box text and invents a space when the advance gap to the
+next glyph exceeds a quarter of the mean glyph advance (the fork's ``_insert_word_spaces`` is not taken). It must
+not do that when either glyph holds a character of ``_CJK_PATTERN`` or of ``_UNSPACED_SCRIPT_CHAR`` (Line_Break ID / SA / CJ): Thai, Lao, Khmer, Myanmar, Han, kana, pictographs, fullwidth
 forms, and Hangul (kept, RC-351). Cells G1-G23 are the lab's Go cells (``TestLineToTextBoxGapGuardByScript``,
 ``internal/deepdoc/parser/pdf/layout/chars_boxes_test.go``), same names and values. Invariant 296; record
 ``docs/develop/audits/prodbug_round4_20261025/rc344_design_plan_20261203.md``.
@@ -21,13 +21,14 @@ GAP = 2.0  # threshold is 0.25 * 5.0 = 1.25 pt, so every gap here is above it
 
 
 def _join(*glyphs):
-    """Lay out ``glyphs`` (one pdfplumber char each, possibly multi-character text) with a GAP pt gap between them."""
+    """Lay out ``glyphs`` (one pdfplumber char each, possibly multi-character text) with a GAP pt gap between them on
+    one upright line and return ``_chars_text``'s text of it."""
     chars, x = [], 0.0
     for text in glyphs:
-        chars.append({"text": text, "x0": x, "x1": x + GLYPH_W, "width": GLYPH_W})
+        chars.append({"text": text, "x0": x, "x1": x + GLYPH_W, "top": 100.0, "bottom": 110.0, "width": GLYPH_W,
+                      "height": 10.0, "upright": True})
         x += GLYPH_W + GAP
-    RAGFlowPdfParser._insert_word_spaces(chars)
-    return "".join(c["text"] for c in chars)
+    return RAGFlowPdfParser._chars_text(chars)
 
 
 GO_CELLS = [
@@ -108,17 +109,18 @@ def test_d1_decision_cells(left, right, want):
 
 
 def test_the_ocr_path_calls_the_writer():
-    # __img_ocr inside __images__ is the only production caller; a value pin cannot see the call being dropped.
-    # Parsed, not text-matched, so a commented-out call does not pass.
-    tree = ast.parse(textwrap.dedent(inspect.getsource(RAGFlowPdfParser.__images__)))
+    # Lab: __ocr is the only production caller (each detection box's chars); a value pin cannot see the call being
+    # dropped. Parsed, not text-matched, so a commented-out call does not pass.
+    tree = ast.parse(textwrap.dedent(inspect.getsource(RAGFlowPdfParser._RAGFlowPdfParser__ocr)))
     calls = [
         n
         for n in ast.walk(tree)
         if isinstance(n, ast.Call)
         and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "_insert_word_spaces"
+        and n.func.attr == "_chars_text"
         and isinstance(n.func.value, ast.Name)
         and n.func.value.id == "self"
-        and [a.id for a in n.args if isinstance(a, ast.Name)] == ["chars"]
+        and [a.id for a in n.args if isinstance(a, ast.Name)] == ["box_chars"]
+        and [(k.arg, getattr(k.value, "id", None)) for k in n.keywords] == [("page_chars", "chars")]
     ]
     assert len(calls) == 1

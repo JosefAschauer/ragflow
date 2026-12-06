@@ -61,6 +61,10 @@ RC247_COMMIT = "121177aa2037cf2910c8e11cfb31e91f95127d64"
 # with their pins; vision_pipeline.py also carries fc9848db9's backward-compatible `lexicon=None`
 # (audits/vendor_1128_20261128/plan.md unit A)
 VENDOR1128_COMMIT = "317a1ee0213bc66c23185f5267c1f33e67592f90"
+# 2026-12-06 R1 re-vendor at the fork's de13f98db: the parser component (RC-129 c1, RC-389/393/394, RC-344, RC-408),
+# RC-410 (chunk_service.py, sections.py; task_executor.py and vision_rag.py take only 5166002f3's hunks) and the
+# RC-417 detector (page_orientation.py, landscape.py), with their pins (audits/r1_revendor_20261206/)
+R1_COMMIT = "de13f98db067d12eaf29cdf8e9f6323d1c228a39"
 # the one-shot format-2 migration (design §5); absent inside the lab image, where only vision_sidecar is mounted
 MIGRATE = vendor.BASE.parent / "docs/develop/audits/vision_critical_path_20261018/vendor_per_file_commit/migrate_format2.py"
 
@@ -163,22 +167,28 @@ class VendorTests(unittest.TestCase):
             "1ed9258bdd7a118eaf991a2d8eb05c355e046f64406e1b5bc300ad17cb9f8ff2", ["RC-119", "RC-239", "RC-247"]),
         "deepdoc/parser/epub_parser.py": ("aec46be06e0b3b754ec2c9a3f22b2a9229ef3b357fedb0a1aeaa03f548bd7fc5", ["RC-49"]),
         "deepdoc/parser/pdf_parser.py": (
-            "fab6e8c462ad94bfad127a56769e284832d22c8b2d0a38e101b07f014058a523", ["RC-128", "RC-285", "RC-329", "RC-344", "RC-408"]),
+            "bdb497d08fd93bc3dab690caa4803bc083af1b6415497657f07a98b2c9863a1a", ["RC-128", "RC-285", "RC-329", "RC-344", "RC-408"]),
         "deepdoc/parser/text_provenance.py": (
             "8d5aed0da0384deba36deb5383be9e8454b071673173fa56bb0744f32b07553a", ["RC-128"]),
-        "rag/app/naive.py": ("b49f20f7d887259738b499890fbaedebb13fe5bc2454b79c2ac23462d4940e20", ["RC-49"]),
+        "rag/app/naive.py": ("89431450664936ef0b64ea77881307c3752de4afcaeba68ea6d0053d1556dd77", ["RC-49"]),
         "rag/llm/cv_model.py": ("74bae051e25d4f6cec11f89a4e61c4bd65dc2dc3fe7ada7963c26d574e74ddee", ["RC-154"]),
         "rag/svr/task_executor.py": (
-            "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49", "RC-269"]),
+            "d20c0c2a785877cd5826b68e74c671ad600f1e4273abf7a2142fa33209bdaa86", ["RC-49", "RC-269", "RC-410"]),
         "rag/svr/task_executor_refactor/chunk_builder.py": (
             "d6dffe9e08f58994ba826d73572a3a2dece1e1f1fc31b7f8f264289928d7061a", ["RC-49"]),
         "rag/svr/task_executor_refactor/task_handler.py": (
             "40e2e8f6b43a91589d6528a0266ff080a21554774bb515a311c4997cbc792790", ["RC-49"]),
         "rag/utils/base64_image.py": ("edd88b0fe0bd5333c5c80e1a06db395499274b5e012f5eac445b121fd52ba3be", ["RC-49"]),
         "rag/utils/vision_rag.py": (
-            "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8", ["RC-247", "RC-269"]),
+            "3442b036f22596af4cb50148437074711d8be167060fa398c25a63e1d157e7f8", ["RC-247", "RC-269", "RC-410"]),
         "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": (
-            "f524e0daa76d7043069a41734decad5666e3adacc38db3b3193e39cad5ea0ae3", ["RC-128"]),
+            "af247cef3c8a5041ddfe3585135313351e1b8f27820fffadb3d3c981246ba4f2", ["RC-128"]),
+        "test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py": (
+            "0d394cf8a740c35c3e37d92d4ce1706c08790b288b9a77cc0fc80cbf953407df", ["RC-344", "RC-128"]),
+        "test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py": (
+            "847929571ec2aef6ac15745ce70ad1cc126d2cf1a398594e8e7d2f0b2e8ca9c3", ["RC-285", "RC-128"]),
+        "test/unit_test/rag/svr/test_rc410_chunk_order.py": (
+            "5ca63d48d962ebc2142e3274e3e523e2db23dd3962fb70c4a5140de132b2fa1f", ["RC-410", "RC-267"]),
         "test/unit_test/deepdoc/test_epub_images.py": (
             "9b3bf5de31bb3a9b5d7248fa32432627fa6d66f965e0ef71aa1a751d942f7319", ["RC-49"]),
         "test/unit_test/rag/svr/test_task_executor.py": (
@@ -450,6 +460,53 @@ class VendorTests(unittest.TestCase):
             VENDOR1128_COMMIT, "e2d530bd0fb63b621e04fe9232ef5f8db2328b953d70f893160d5b7d6c00b00d"),
         "test/unit_test/rag/utils/test_symbol_map_listing_r10.py": (
             VENDOR1128_COMMIT, "a467aa75ffd241c6256f59cdc9ffa34f1cd0a053b8ece08e33e66b073a527b36"),
+        # R1 (fork de13f98db); the pdf_parser/naive/garbled-test and three pin entries are lab changes (LAB_CHANGES)
+        "deepdoc/parser/figure_parser.py": (
+            R1_COMMIT, "26fe175640a70f516cc14def4dbabc2263b00541ce6449ee684770d384fce2e9"),
+        "deepdoc/parser/landscape.py": (
+            R1_COMMIT, "4668c946290588fb0818a668a1ab2b07688efb027bb98eeed2d06839e8b9a946"),
+        "deepdoc/parser/mineru_parser.py": (
+            R1_COMMIT, "8174043f855a00fa252782cef62a1196b7b534bb561f196bf627c13a8555e884"),
+        "deepdoc/parser/pdf_parser.py": (
+            R1_COMMIT, "bdb497d08fd93bc3dab690caa4803bc083af1b6415497657f07a98b2c9863a1a"),
+        "deepdoc/vision/layout_recognizer.py": (
+            R1_COMMIT, "7f8c0c99f22290d2e6fad2d43cb41b1194e15211bac8acefad550ae2dafaa4ea"),
+        "rag/app/book.py": (
+            R1_COMMIT, "8e7ecfb49558788e18aff15a9d7639600c493648e2d8aab312b1a90240c037bd"),
+        "rag/app/manual.py": (
+            R1_COMMIT, "ba7c8b13b4ba04fa161a0a27fafa73e94a4952a1b9afcebfbfe9f46ee85fe6f6"),
+        "rag/app/naive.py": (
+            R1_COMMIT, "89431450664936ef0b64ea77881307c3752de4afcaeba68ea6d0053d1556dd77"),
+        "rag/app/paper.py": (
+            R1_COMMIT, "ba179c722863eeaaa153abc377ef2039de8e454821d07af0be0d8cf164779c57"),
+        "rag/nlp/__init__.py": (
+            R1_COMMIT, "3b3ca6e281ddc1c1dd5aa6506a5ef663fae0de547f5ab0b11e8f5ad583ddc1f7"),
+        "rag/svr/task_executor_refactor/chunk_service.py": (
+            R1_COMMIT, "0ac7993b989427082ccc0820e738d65ee6356b85cd50f5e2ec9fec034825a6f7"),
+        "rag/utils/page_orientation.py": (
+            R1_COMMIT, "7bee4d7d412ee9c9d7eb1593b9fa8483ffb4752189f6bd15a10db4630424e996"),
+        "rag/utils/sections.py": (
+            R1_COMMIT, "7ddd9d3d989e6591fc3c95cd9b6d7a5d90842b4760d11d6e86af4650df19e264"),
+        "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": (
+            R1_COMMIT, "af247cef3c8a5041ddfe3585135313351e1b8f27820fffadb3d3c981246ba4f2"),
+        "test/unit_test/deepdoc/parser/test_pdf_parser_table_coordinates.py": (
+            R1_COMMIT, "f75e98780c883c815022d4b6700fd8489486a7e6ac33f3d8fc838bc272f58afc"),
+        "test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py": (
+            R1_COMMIT, "0d394cf8a740c35c3e37d92d4ce1706c08790b288b9a77cc0fc80cbf953407df"),
+        "test/unit_test/deepdoc/parser/test_rc408_wrap_separator.py": (
+            R1_COMMIT, "1b21a8147033731f7872ad3542bb71abb4eaae6405a871f4a8e89f143a024176"),
+        "test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py": (
+            R1_COMMIT, "847929571ec2aef6ac15745ce70ad1cc126d2cf1a398594e8e7d2f0b2e8ca9c3"),
+        "test/unit_test/deepdoc/vision/test_rc389_placeholder_page_number.py": (
+            R1_COMMIT, "0da767d716b43ea4d5e7d42e3c808f69484f721a93ca98546bfe4d914839e160"),
+        "test/unit_test/rag/svr/test_rc410_chunk_order.py": (
+            R1_COMMIT, "5ca63d48d962ebc2142e3274e3e523e2db23dd3962fb70c4a5140de132b2fa1f"),
+        "test/unit_test/rag/test_naive_dispatch.py": (
+            R1_COMMIT, "c3368bc6a09f3c3d9054516c99a79a1d0ec71afbf004a164ac756fbc320c2f8e"),
+        "test/unit_test/rag/test_rc394_context_page_base.py": (
+            R1_COMMIT, "81cb7aeec0f6bc1ed79307805f0e3e6771f4d0d0a16aa98a089ea95c484d80d2"),
+        "test/unit_test/rag/utils/test_sideways_detector_inv316.py": (
+            R1_COMMIT, "5f14c68cbe9ddcd975d6622cbc43736e9f46aed70d3bb817ffc526de4d180a75"),
     }
 
     def test_lab_changes_are_exactly_the_recorded_ones(self):

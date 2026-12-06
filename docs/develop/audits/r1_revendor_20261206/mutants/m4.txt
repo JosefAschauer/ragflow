@@ -1,0 +1,24 @@
+collected 43 test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py
+collected 57 test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 100 items
+
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py ....... [  7%]
+...................................F                                     [ 43%]
+test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py ......... [ 52%]
+................................................                         [100%]
+
+=================================== FAILURES ===================================
+______________________ test_the_ocr_path_calls_the_writer ______________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:126: in test_the_ocr_path_calls_the_writer
+    assert len(calls) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+=========================== short test summary info ============================
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_the_ocr_path_calls_the_writer
+========================= 1 failed, 99 passed in 8.12s =========================

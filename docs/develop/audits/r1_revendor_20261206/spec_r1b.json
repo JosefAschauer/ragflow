@@ -1,0 +1,29 @@
+{
+ "test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+  "register": [
+   "RC-344",
+   "RC-128"
+  ],
+  "reason": "RC-344 pins re-targeted at the lab writer: the cells run through `_chars_text` (RC-128; the fork's `_insert_word_spaces` is not taken) and the call-site check names `__ocr`'s `self._chars_text(box_chars, page_chars=chars)` (R1, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+  "register": [
+   "RC-285",
+   "RC-128"
+  ],
+  "reason": "the call-site check asserts the lab writer's `if cls._keeps_text_layer_space(text):` in `_chars_text` (RC-128) instead of the fork's box-text loop (R1, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "test/unit_test/rag/svr/test_rc410_chunk_order.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+  "register": [
+   "RC-410",
+   "RC-267"
+  ],
+  "reason": "the resync case patches `KnowledgebaseService.get_by_id`, which the lab document_service reads, instead of `get_vision_state`/`get_vision_generation` (fork RC-267 6a21c9db9, held until P-RC267) (R1, docs/develop/audits/r1_revendor_20261206/README.md)"
+ }
+}

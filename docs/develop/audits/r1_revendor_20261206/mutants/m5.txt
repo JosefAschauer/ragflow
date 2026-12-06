@@ -1,0 +1,113 @@
+collected 40 test/unit_test/rag/svr/test_rc410_chunk_order.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 40 items
+
+test/unit_test/rag/svr/test_rc410_chunk_order.py ............FF..FF..... [ 57%]
+..FFF.FF.FFF.....                                                        [100%]
+
+=================================== FAILURES ===================================
+__________________ test_pin5_string_ordinals_sort_numerically __________________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:278: in test_pin5_string_ordinals_sort_numerically
+    assert _ids(vision_page_order([_c("ten", "10"), _c("nine", "9")])) == ["nine", "ten"]
+E   AssertionError: assert ['ten', 'nine'] == ['nine', 'ten']
+E     
+E     At index 0 diff: 'ten' != 'nine'
+E     Use -v to get more diff
+____ test_pin6_sub_ordinal_breaks_a_tie_and_equal_keys_keep_creation_order _____
+test/unit_test/rag/svr/test_rc410_chunk_order.py:282: in test_pin6_sub_ordinal_breaks_a_tie_and_equal_keys_keep_creation_order
+    assert _ids(vision_page_order([_c("b", 5, 2), _c("a", 5, 1)])) == ["a", "b"]
+E   AssertionError: assert ['b', 'a'] == ['a', 'b']
+E     
+E     At index 0 diff: 'b' != 'a'
+E     Use -v to get more diff
+_____________ test_pin13_a_primary_ordinal_zero_counts_as_present ______________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:296: in test_pin13_a_primary_ordinal_zero_counts_as_present
+    assert _ids(vision_page_order([_c("five", 5), _c("zero", 0)])) == ["zero", "five"]
+E   AssertionError: assert ['five', 'zero'] == ['zero', 'five']
+E     
+E     At index 0 diff: 'five' != 'zero'
+E     Use -v to get more diff
+____________ test_pin14_a_list_wrapped_ordinal_is_read_as_its_value ____________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:301: in test_pin14_a_list_wrapped_ordinal_is_read_as_its_value
+    assert _ids(vision_page_order([_c("b", [20]), _c("a", ["10"])])) == ["a", "b"]
+E   AssertionError: assert ['b', 'a'] == ['a', 'b']
+E     
+E     At index 0 diff: 'b' != 'a'
+E     Use -v to get more diff
+_______________ test_pin16_string_sub_ordinals_sort_numerically ________________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:310: in test_pin16_string_sub_ordinals_sort_numerically
+    assert _ids(vision_page_order([_c("ten", 5, "10"), _c("nine", 5, "9")])) == ["nine", "ten"]
+E   AssertionError: assert ['ten', 'nine'] == ['nine', 'ten']
+E     
+E     At index 0 diff: 'ten' != 'nine'
+E     Use -v to get more diff
+__ test_pin17_a_missing_sub_ordinal_ties_with_zero_and_creation_order_decides __
+test/unit_test/rag/svr/test_rc410_chunk_order.py:316: in test_pin17_a_missing_sub_ordinal_ties_with_zero_and_creation_order_decides
+    assert _ids(vision_page_order([_c("one", 5, 1), _c("missing", 5)])) == ["missing", "one"], "missing is 0, not larger"
+E   AssertionError: missing is 0, not larger
+E   assert ['one', 'missing'] == ['missing', 'one']
+E     
+E     At index 0 diff: 'one' != 'missing'
+E     Use -v to get more diff
+_ test_pin17b_a_list_wrapped_sub_ordinal_is_read_and_an_unparseable_one_falls_back _
+test/unit_test/rag/svr/test_rc410_chunk_order.py:320: in test_pin17b_a_list_wrapped_sub_ordinal_is_read_and_an_unparseable_one_falls_back
+    assert _ids(vision_page_order([_c("b", 5, [2]), _c("a", 5, ["1"])])) == ["a", "b"]
+E   AssertionError: assert ['b', 'a'] == ['a', 'b']
+E     
+E     At index 0 diff: 'b' != 'a'
+E     Use -v to get more diff
+_ test_pin19_a_picture_batch_with_a_sub_ordinal_above_zero_sorts_after_its_siblings _
+test/unit_test/rag/svr/test_rc410_chunk_order.py:335: in test_pin19_a_picture_batch_with_a_sub_ordinal_above_zero_sorts_after_its_siblings
+    assert _ids(vision_page_order([picture, _c("para-a", 30, 0), _c("para-b", 30, 1)])) == ["para-a", "para-b", "picture"]
+E   AssertionError: assert ['picture', '...-a', 'para-b'] == ['para-a', 'p...b', 'picture']
+E     
+E     At index 0 diff: 'picture' != 'para-a'
+E     Use -v to get more diff
+______________ test_pin20_merged_prose_sorts_by_its_start_ordinal ______________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:345: in test_pin20_merged_prose_sorts_by_its_start_ordinal
+    assert _ids(vision_page_order([table, prose])) == ["prose", "table"]
+E   AssertionError: assert ['table', 'prose'] == ['prose', 'table']
+E     
+E     At index 0 diff: 'table' != 'prose'
+E     Use -v to get more diff
+__________ test_pin4_a_table_emitted_first_lands_at_its_flow_position __________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:395: in test_pin4_a_table_emitted_first_lands_at_its_flow_position
+    assert page[VISION_SOURCE_CHUNK_IDS_FIELD] == ["p10", "p20", "table"]
+E   AssertionError: assert ['table', 'p10', 'p20'] == ['p10', 'p20', 'table']
+E     
+E     At index 0 diff: 'table' != 'p10'
+E     Use -v to get more diff
+_________ test_pin9_a_multi_page_chunk_is_sorted_on_both_of_its_pages __________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:404: in test_pin9_a_multi_page_chunk_is_sorted_on_both_of_its_pages
+    assert pages[1][VISION_SOURCE_CHUNK_IDS_FIELD] == ["p10", "span"]
+E   AssertionError: assert ['span', 'p10'] == ['p10', 'span']
+E     
+E     At index 0 diff: 'span' != 'p10'
+E     Use -v to get more diff
+________ test_pin10_text_order_equals_id_order_with_dedupe_and_fallback ________
+test/unit_test/rag/svr/test_rc410_chunk_order.py:417: in test_pin10_text_order_equals_id_order_with_dedupe_and_fallback
+    assert page[VISION_SOURCE_CHUNK_IDS_FIELD] == ["twin-b", "p20", "twin-a"], "both ids are kept"
+E   AssertionError: both ids are kept
+E   assert ['twin-a', 'p20', 'twin-b'] == ['twin-b', 'p20', 'twin-a']
+E     
+E     At index 0 diff: 'twin-a' != 'twin-b'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin5_string_ordinals_sort_numerically
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin6_sub_ordinal_breaks_a_tie_and_equal_keys_keep_creation_order
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin13_a_primary_ordinal_zero_counts_as_present
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin14_a_list_wrapped_ordinal_is_read_as_its_value
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin16_string_sub_ordinals_sort_numerically
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin17_a_missing_sub_ordinal_ties_with_zero_and_creation_order_decides
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin17b_a_list_wrapped_sub_ordinal_is_read_and_an_unparseable_one_falls_back
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin19_a_picture_batch_with_a_sub_ordinal_above_zero_sorts_after_its_siblings
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin20_merged_prose_sorts_by_its_start_ordinal
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin4_a_table_emitted_first_lands_at_its_flow_position
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin9_a_multi_page_chunk_is_sorted_on_both_of_its_pages
+FAILED test/unit_test/rag/svr/test_rc410_chunk_order.py::test_pin10_text_order_equals_id_order_with_dedupe_and_fallback
+======================== 12 failed, 28 passed in 19.11s ========================

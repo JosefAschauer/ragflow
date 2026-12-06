@@ -1,0 +1,50 @@
+test_the_lab_copy_is_the_fork_fixture (test_rc417_sideways_detector.FixtureTests.test_the_lab_copy_is_the_fork_fixture) ... ok
+test_p1_the_fixture_stays_upright_in_both_callers (test_rc417_sideways_detector.SidewaysDetectorTests.test_p1_the_fixture_stays_upright_in_both_callers) ... FAIL
+test_rc478_the_decision_agrees_at_216_and_648_dpi (test_rc417_sideways_detector.SidewaysDetectorTests.test_rc478_the_decision_agrees_at_216_and_648_dpi) ... 
+  test_rc478_the_decision_agrees_at_216_and_648_dpi (test_rc417_sideways_detector.SidewaysDetectorTests.test_rc478_the_decision_agrees_at_216_and_648_dpi) (dpi=216, turn='0') ... FAIL
+  test_rc478_the_decision_agrees_at_216_and_648_dpi (test_rc417_sideways_detector.SidewaysDetectorTests.test_rc478_the_decision_agrees_at_216_and_648_dpi) (dpi=648, turn='0') ... FAIL
+test_the_frame_dpi_is_216 (test_rc417_sideways_detector.SidewaysDetectorTests.test_the_frame_dpi_is_216) ... ok
+
+======================================================================
+FAIL: test_p1_the_fixture_stays_upright_in_both_callers (test_rc417_sideways_detector.SidewaysDetectorTests.test_p1_the_fixture_stays_upright_in_both_callers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_rc417_sideways_detector.py", line 97, in test_p1_the_fixture_stays_upright_in_both_callers
+    self.assertIs(cell["sideways"], False)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not False
+
+======================================================================
+FAIL: test_rc478_the_decision_agrees_at_216_and_648_dpi (test_rc417_sideways_detector.SidewaysDetectorTests.test_rc478_the_decision_agrees_at_216_and_648_dpi) (dpi=216, turn='0')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_rc417_sideways_detector.py", line 110, in test_rc478_the_decision_agrees_at_216_and_648_dpi
+    self.assertEqual(self.got["cells"]["%d/%s" % (dpi, turn)], cell)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'components': [True, False], 'sideways': True, 'kept': False} != {'components': [True, False], 'sideways': False, 'kept': True}
+- {'components': [True, False], 'kept': False, 'sideways': True}
+?                                       ^^^^               ^^^
+
++ {'components': [True, False], 'kept': True, 'sideways': False}
+?                                       ^^^               ^^^^
+
+
+======================================================================
+FAIL: test_rc478_the_decision_agrees_at_216_and_648_dpi (test_rc417_sideways_detector.SidewaysDetectorTests.test_rc478_the_decision_agrees_at_216_and_648_dpi) (dpi=648, turn='0')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/sidecar/test_rc417_sideways_detector.py", line 110, in test_rc478_the_decision_agrees_at_216_and_648_dpi
+    self.assertEqual(self.got["cells"]["%d/%s" % (dpi, turn)], cell)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'components': [True, False], 'sideways': True, 'kept': False} != {'components': [True, False], 'sideways': False, 'kept': True}
+- {'components': [True, False], 'kept': False, 'sideways': True}
+?                                       ^^^^               ^^^
+
++ {'components': [True, False], 'kept': True, 'sideways': False}
+?                                       ^^^               ^^^^
+
+
+----------------------------------------------------------------------
+Ran 4 tests in 26.088s
+
+FAILED (failures=3)

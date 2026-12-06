@@ -51,6 +51,7 @@ def test_space_after_unspaced_base_or_whitespace_is_dropped(prev_text):
 
 
 def test_the_box_text_loop_uses_the_rule():
+    # Lab (RC-128): the box text is written by ``_chars_text``, which keeps an encoded space by the rule.
     src = inspect.getsource(RAGFlowPdfParser)
-    assert 'if self._keeps_text_layer_space(b["text"]):' in src
+    assert "if cls._keeps_text_layer_space(text):" in inspect.getsource(RAGFlowPdfParser._chars_text)
     assert 're.match(r"[0-9a-zA-Zа-яА-Я,.?;:!%%]", b["text"][-1])' not in src

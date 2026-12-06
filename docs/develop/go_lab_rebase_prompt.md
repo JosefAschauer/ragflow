@@ -4482,3 +4482,27 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   `TestS3StorageExistenceChecksDistinguishMissingFromFailure`, P-GCS
   `TestGCSStorageObjectExistsDistinguishesMissingFromFailure`, P-MEM `TestMemoryStorage_ObjectExists`, P-MINIO
   (integration) `TestMinioStorage_ObjectExistsOnANeverCreatedBucket`.
+
+## L105 — Sidecar R1 re-vendor at fork de13f98db: parsers, RC-410, RC-417 (2026-12-06)
+
+Record: `audits/r1_revendor_20261206/README.md`; plan `audits/revendor_enum_20261205/ENUMERATION.md` §3 R1.
+
+- Plain entries at `de13f98db` (`R1_COMMIT` in `test_vendor.py`): the parser component (`figure_parser.py`,
+  `mineru_parser.py`, `layout_recognizer.py`, `book/manual/paper.py`, `rag/nlp/__init__.py`), `chunk_service.py`,
+  `sections.py`, `page_orientation.py` (RC-417, invariant 316), `landscape.py`, and their fork pins. A rebase moves
+  them as fork blobs.
+- Lab changes over the `de13f98db` blob:
+  - `pdf_parser.py`: RC-128 `_chars_text` and RC-329. The helper definitions are the fork's. The fork's
+    `_insert_word_spaces` path is not taken.
+  - `naive.py`: RC-49.
+  - `test_pdf_garbled_detection.py`: RC-128.
+  - Three pins pointed at the lab: `test_rc344_geometric_word_space.py` and `test_text_layer_space_rc129c1.py` on
+    `_chars_text`, and `test_rc410_chunk_order.py`, whose resync case patches `get_by_id` until P-RC267.
+  - A rebase re-ports these. It never takes the fork blob over them.
+- `task_executor.py` and `vision_rag.py` stay lab changes on the base bytes, with `5166002f3`'s RC-410 hunks only. R2
+  takes the rest of their fork history.
+- The fork pin `test_sideways_detector_inv316.py` is vendored unchanged. Its P1 cell reads a PDF fixture that the
+  allowlist does not take, so it fails in `forktest.sh` by design. P1 and the RC-478 216/648 dpi parity run in
+  `test_rc417_sideways_detector.py` against `testdata/rc417/rc408_wraps.pdf`.
+- `scripts/backfill_vision_frames.py` (RC-417's refusal, `cbc680fa2`) and its pin wait for R2. The script carries
+  RC-267 step 4.

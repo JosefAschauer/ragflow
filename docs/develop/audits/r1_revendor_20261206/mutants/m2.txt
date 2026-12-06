@@ -1,0 +1,144 @@
+collected 43 test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py
+collected 57 test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.11, pytest-9.0.2, pluggy-1.6.0
+rootdir: /tmp/v
+configfile: pyproject.toml
+plugins: Faker-40.27.0, anyio-4.12.1, hypothesis-6.150.1, xdist-3.8.0, asyncio-1.4.0, langsmith-0.12.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 100 items
+
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py ....... [  7%]
+......F.F.F.FF.FF...FF.F.F.F..F.F...                                     [ 43%]
+test/unit_test/deepdoc/parser/test_text_layer_space_rc129c1.py ......... [ 52%]
+................................................                         [100%]
+
+=================================== FAILURES ===================================
+________________________ test_go_cells[latin then thai] ________________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ก' == 'Aก'
+E     
+E     - Aก
+E     + A ก
+E     ?  +
+________________________ test_go_cells[latin then lao] _________________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ກ' == 'Aກ'
+E     
+E     - Aກ
+E     + A ກ
+E     ?  +
+_______________________ test_go_cells[latin then khmer] ________________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ក' == 'Aក'
+E     
+E     - Aក
+E     + A ក
+E     ?  +
+______________________ test_go_cells[latin then myanmar] _______________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A က' == 'Aက'
+E     
+E     - Aက
+E     + A က
+E     ?  +
+_______________________ test_go_cells[latin then emoji] ________________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ☕' == 'A☕'
+E     
+E     - A☕
+E     + A ☕
+E     ?  +
+_______________________ test_go_cells[latin then hangul] _______________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:63: in test_go_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A 가' == 'A가'
+E     
+E     - A가
+E     + A 가
+E     ?  +
+_______________________ test_fork_cells[latin then han] ________________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:83: in test_fork_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A 乙' == 'A乙'
+E     
+E     - A乙
+E     + A 乙
+E     ?  +
+_________________ test_fork_cells[multi-char thai last, right] _________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:83: in test_fork_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A aก' == 'Aaก'
+E     
+E     - Aaก
+E     + A aก
+E     ?  +
+________________ test_fork_cells[multi-char hangul last, right] ________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:83: in test_fork_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A a가' == 'Aa가'
+E     
+E     - Aa가
+E     + A a가
+E     ?  +
+________________ test_fork_cells[multi-char thai middle, right] ________________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:83: in test_fork_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A aกb' == 'Aaกb'
+E     
+E     - Aaกb
+E     + A aกb
+E     ?  +
+_______________ test_fork_cells[multi-char hangul middle, right] _______________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:83: in test_fork_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A a가b' == 'Aa가b'
+E     
+E     - Aa가b
+E     + A a가b
+E     ?  +
+____________ test_d1_decision_cells[latin then fullwidth ampersand] ____________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:108: in test_d1_decision_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ＆' == 'A＆'
+E     
+E     - A＆
+E     + A ＆
+E     ?  +
+__________ test_d1_decision_cells[latin then fullwidth hyphen-minus] ___________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:108: in test_d1_decision_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A －' == 'A－'
+E     
+E     - A－
+E     + A －
+E     ?  +
+_____________ test_d1_decision_cells[latin then fullwidth solidus] _____________
+test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py:108: in test_d1_decision_cells
+    assert _join(left, right) == want
+E   AssertionError: assert 'A ／' == 'A／'
+E     
+E     - A／
+E     + A ／
+E     ?  +
+=========================== short test summary info ============================
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then thai]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then lao]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then khmer]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then myanmar]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then emoji]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_go_cells[latin then hangul]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_fork_cells[latin then han]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_fork_cells[multi-char thai last, right]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_fork_cells[multi-char hangul last, right]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_fork_cells[multi-char thai middle, right]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_fork_cells[multi-char hangul middle, right]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_d1_decision_cells[latin then fullwidth ampersand]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_d1_decision_cells[latin then fullwidth hyphen-minus]
+FAILED test/unit_test/deepdoc/parser/test_rc344_geometric_word_space.py::test_d1_decision_cells[latin then fullwidth solidus]
+======================== 14 failed, 86 passed in 8.29s =========================

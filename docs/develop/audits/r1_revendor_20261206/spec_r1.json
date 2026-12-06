@@ -1,0 +1,50 @@
+{
+ "deepdoc/parser/pdf_parser.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/revendor_enum_20261205/ENUMERATION.md",
+  "register": [
+   "RC-128",
+   "RC-285",
+   "RC-329",
+   "RC-344",
+   "RC-408"
+  ],
+  "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped; RC-329: `__ocr` keeps the page's upright whitespace glyphs and each box's text extent, `_text_merge` inserts one space where an encoded whitespace glyph lies between the two texts on the line (`_boundary_space`; plan docs/develop/audits/rc329_rc285_space_20261128/design.md); RC-285/RC-344/RC-408: `_chars_text` (RC-128) applies the fork's `_keeps_text_layer_space` (invariant 286), `_has_unspaced_script` (invariant 296) and `_wrap_separator` (invariant 297) on its own glyph walk; the helper definitions are the fork's bytes and the fork's `_insert_word_spaces` path is not taken (`_chars_text` replaces it) (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "rag/app/naive.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2_rc49_design.md",
+  "register": [
+   "RC-49"
+  ],
+  "reason": "RC-49: the EPUB branch makes every image its own image chunk between the text runs, one reading-order ordinal per chunk, caption/context text, one parse message about images; RC-49 P2b: a captionless EPUB image keeps empty text when the derived epub_vision_indexes key is set (its region vision unit is built); otherwise the fallback text as before (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "test/unit_test/deepdoc/parser/test_pdf_garbled_detection.py": {
+  "mode": "reported",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/rc128/design.md",
+  "register": [
+   "RC-128"
+  ],
+  "reason": "RC-128: each PDF page reads its own text layer unless it is hidden over or under a scan; no char dropped (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "rag/svr/task_executor.py": {
+  "mode": "carry",
+  "plan": "docs/develop/audits/vision_critical_path_20261018/artifact_enrichment/p2b_crowding_design.md",
+  "register": [
+   "RC-49",
+   "RC-269",
+   "RC-410"
+  ],
+  "reason": "RC-49 P2b: vision_sidecar_required is the one vision gate; merge_vision_indexes_parser_config attaches the decision to the chunk-time parser config; region images skipped for an unreadable image are counted, reported and returned by run_vision_sidecar; RC-269: fork b92b6e154's two _effective_vision_parser_config hunks (import + dataset-defaulted mirror) applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B); RC-410: fork 5166002f3's hunks only (the `vision_page_order` import and call; `docs` in creation-index order, invariant 298) applied on these bytes (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)"
+ },
+ "rag/utils/vision_rag.py": {
+  "mode": "carry",
+  "plan": "docs/develop/audits/rc247_lab_port_20261126/plan.md",
+  "register": [
+   "RC-247",
+   "RC-269",
+   "RC-410"
+  ],
+  "reason": "RC-247: fork 7639b5cf2's two hunks (the six ingestion keys in VISION_PARSER_CONFIG_KEYS; vision_autocrop_threshold reads a stored 0 as 0) applied on the base 22bb64331, not the fork blob, because the fork blob also carries c4ac83413's vision_section_panel_max_pages, whose test reads chat_api.py, which the lab holds at base (RC-216, rebase prompt L74); retires when the lab takes c4ac83413; RC-269: fork b92b6e154's VISION_DATASET_DEFAULTED_KEYS hunk applied on these bytes (plan docs/develop/audits/vendor_1128_20261128/plan.md, unit B); RC-410: fork 5166002f3's hunks only (`_flow_sub_ordinal` and `vision_page_order`, invariant 298) applied on these bytes (R1 re-port over fork de13f98db, docs/develop/audits/r1_revendor_20261206/README.md)"
+ }
+}
