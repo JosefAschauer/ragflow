@@ -171,8 +171,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   The fix re-vendors prod `5166002f3` before go-live ingest and Phase 8 (see the entry).
   RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
   text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
-  vision page points (see the entry). The fix is fork code: prod fixes it and the lab re-vendors (it can share the
-  RC-389/RC-410 pass).
+  vision page points (see the entry). The fix is fork code: prod fixed it (`cbc680fa2`, invariant 316; on prod main
+  `de13f98db`, live 2026-12-06), and the lab re-vendors it in R1 (open).
   RC-489 (registered A, provisional, 2026-12-05): in canonical enrich, a swallowed probe error empties the GROUP
   load, and the unconditional GC then deletes every GROUP point of the document. The run reports done and is never
   retried. Fix route: re-vendor prod's C3-F5 U4 before go-live enrichment (see the entry).
@@ -6987,6 +6987,20 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       page-point order rebuild, paused PARTIAL) does not gate it (relayed).
     - This fixture could not judge the RC-408 fork-side runtime check. A second fixture with a 475 pt column, which
       the detector leaves upright (row_var 22072 > col_var 3286), closed it on 2026-12-04 (`rc408_lab/runtime2/`).
+  - **Prod: FIXED and live (relayed 2026-12-06; commits checked read-only by the lab).**
+    - Fix: `cbc680fa2` (invariant 316). A raster counts as sideways only when the variance test and the edge test
+      agree, and the frame backfill refuses pages the old test may have turned. Files: `rag/utils/page_orientation.py`,
+      `scripts/backfill_vision_frames.py` and the pin `test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py`.
+      `8188b2d27` changes only a docstring in `deepdoc/parser/landscape.py`.
+    - Merged into prod main (`feat/artifact-enrichment-p1`) as `de13f98db`, which is the prod HEAD and has the plan
+      pin `55f918263` as an ancestor. Live in `ragflow_test` from 10:55Z (relayed).
+    - Pin files at `de13f98db`: `test/unit_test/rag/utils/test_sideways_detector_inv316.py`,
+      `test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py` and the fixture
+      `test/unit_test/rag/utils/fixtures/rc408_wraps.pdf`.
+  - **Lab: open. R1 is unblocked; vendor from `de13f98db`** (`revendor_enum_20261205/ENUMERATION.md` §R1).
+    - `scripts/backfill_vision_frames.py` is in the lab manifest, so R1 carries it as well as `page_orientation.py`
+      and `landscape.py`. The §R1 text names only the latter two.
+    - The fixture route is §R1 option (i), unless the operator decides otherwise.
 - **RC-418 (lab Go, pre-existing, severity open, candidate: the Go text layer drops Thai combining marks; found
   2026-12-04 by the RC-408 runtime check; observed, mechanism not located):**
   - Observed: on an upstream-kind dataset, the same fixture's Thai paragraph keeps 0 of its 17 combining marks
@@ -7518,6 +7532,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     and `wiki_incremental` `:3019` are INTENTIONAL: no cancel reaches them. `chunk_post_processor` `:1276` is LOW
     (log label only): `progress_cb(-1)` at `:1299` re-raises the cancel through `set_progress`. The failure swallows
     at skill `:647`, wiki MAP `:1123` and `wiki_incremental` `:3019` were not judged.
+  - Prod gate (relayed 2026-12-06): the awk anchors of `verify_vision_rebase.sh` block 209 were broken on prod main
+    from this fix (`4a3dfbe46`) on. Pre-existing. Fixed by `0508fbf76` on the C3-F5 branch, which reached prod main with
+    the merge `9f3e98352`.
 - **RC-443 (upstream Python, pre-existing, severity open, candidate: the skill generator swallows RAPTOR's
   max_errors abort and reports success; found 2026-12-04 by the prod session's cancel scan, follow-up `600a3c4d4`,
   relayed; code read in prod):**
