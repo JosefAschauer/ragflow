@@ -111,11 +111,11 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     - RC-499: a swallowed wiki page-history delete. In Go the history is never deleted, so this is a parity decision.
     - RC-500: wiki reset marker orphans; no Go twin.
   - Wiki twin check: `audits/register_c3f5_u4_relay_20261206/wiki_twin.md`.
-  - RC-501 (C), RC-502 (C) and RC-503 (C, provisional), relayed by prod from its C3-F5 U6 work:
+  - RC-501 (C), RC-502 (C) and RC-503 (C), relayed by prod from its C3-F5 U6 work:
     - RC-501: the Infinity search swallows `get_table` errors;
     - RC-502: ES/OpenSearch ignore `_shards.failed`;
-    - RC-503: Qdrant offset paging skips a row under deletes. It stays provisional until the upstream
-      `ChunkStore.list` offset callers are listed.
+    - RC-503: Qdrant offset paging skips a row under deletes. It was settled as C on 2026-12-06, once the
+      `ChunkStore.list` offset callers were listed (`rc503_offset_callers.md`).
   - Store twin check: `audits/register_c3f5_u4_relay_20261206/u6_store_twin.md`.
   - RC-504, RC-505 and RC-506 (all D) and RC-507, relayed by prod from its C3-F5 U5s storage survey:
     - RC-504: Azure SPN `obj_exist` is always False;
@@ -8657,7 +8657,23 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Where (prod): `rag/utils/qdrant_conn.py:1772`, `:1791`, `:1802`, `:534-536`. In the artifact GC a skipped live
     row's image becomes an orphan candidate once it is older than `min_age`.
   - Production status: open, suspected, not in C3-F5.
-  - Lab: **C, provisional** (`u6_store_twin.md`, E3).
+  - Lab: **C** (settled 2026-12-06; was C, provisional; `u6_store_twin.md`, E3, and
+    `audits/register_c3f5_u4_relay_20261206/rc503_offset_callers.md`).
+    - **Settlement (2026-12-06):** every live engine `Search` loop with `Offset > 0` is listed in
+      `rc503_offset_callers.md`.
+      - A plain listing reaches `ChunkStore.list` only for upstream (no fork-profile) datasets. The router
+        (`engine/fork_qdrant_router.go:257-272`, `surfaceOfScope` at `:221-238`) sends fork-profile scopes to the
+        bounded engine, which pages by cursor; the lead read these lines.
+      - No loop deletes or updates the rows it read and then advances the offset. The mutating loops collect first
+        and mutate after the last page, or re-read at offset 0.
+      - A skip therefore needs a concurrent delete, reparse or availability flip on the same filter. It costs a leak,
+        stale wiki or nav state, or a retryable miss; never a deleted live row. That is C.
+      - Residual, inferred and not read:
+        - that compile paths run on upstream-kind datasets;
+        - that the structure merge runs under the per-dataset write lock (`consumer.go:1728`);
+        - that no document lock stops a concurrent reparse on upstream-kind datasets.
+
+        If one of these fails, the class is re-checked.
     - Vendored, reached: the canonical enrich callers page by offset with an empty `OrderByExpr`:
       - `gc_stale_group_points` (`artifact_enrichment.py:1889-1906`);
       - `load_ordered_chunks_for_enrichment` (`:170-197`);
