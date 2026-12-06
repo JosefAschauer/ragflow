@@ -1,7 +1,7 @@
 # RC-507 Go half and RC-510: implementation record (2026-12-06)
 
 This implements design r3 (`design.md`) on branch `rc507/go`, in worktree `/home/jo/rf/ragflow_go-rc507`, from
-`46ab9b700`. The code, the pins and rebase rule L104 are commit `b67ff4366`. Nothing was pushed or deployed, and no
+`c1905fa8c`. The code, the pins and rebase rule L104 are commit `aa788abe1`. Nothing was pushed or deployed, and no
 container was recreated.
 
 ## Impact checked
@@ -205,7 +205,7 @@ The integration run:
     name `web`.
   - Lab MinIO answers `NoSuchBucket` (`The specified bucket does not exist`) for a never-created bucket. Design §1
     says minio-go maps it to `NoSuchKey`. Both codes are mapped, so the result is the same.
-- **Unit baseline:** 169 `ok` here against the lead's 168 on `prc267/go`. No base count was taken on `46ab9b700`.
+- **Unit baseline:** 169 `ok` here against the lead's 168 on `prc267/go`. No base count was taken on `c1905fa8c`.
 - **Not done here (out of scope, design §6):** the RC-507 "Smaller" items. These are `MinioStorage.Remove` on
   `NoSuchBucket`, and `ObjectSize` / `Stat` reading a missing bucket as an absent object.
 
@@ -226,3 +226,23 @@ Record: `diff_sol_r1.md`. The production code has no defects.
     `minio.bucket` is empty, which is its value in `conf/service_conf.yaml`.
 
   None of these signals a regression. Each design mutant is still killed.
+
+## Commit IDs re-authored (2026-12-06)
+
+Between 02:10 and about 03:00 UTC, a prod gate run wrote a test identity ("Rebase Test") into the shared
+`.git/config`. The commits below picked it up. They were re-authored by plumbing: the trees, messages and author
+dates are unchanged, and nothing had been pushed.
+
+The review records (`design_sol_r1.md`, `design_sol_r2.md`, `diff_sol_r1.md`) keep the IDs they were written
+against. Map:
+
+| Old | New | Branch |
+|---|---|---|
+| `f961cbac4` | `b62d9e152` | `rc507/go`, design r1 |
+| `cc84fd3d8` | `06d480366` | `rc507/go`, design r2 |
+| `46ab9b700` | `c1905fa8c` | `rc507/go`, design r3 |
+| `b67ff4366` | `aa788abe1` | `rc507/go`, fix |
+| `fec76aa23` | `4b3344dff` | `rc507/go`, implementation record |
+| `b8b673654` | `7a82f705d` | `rc507/go`, diff review r1 (its author was already correct; re-parented only) |
+| `8e690ead8` | `e4f6bccad` | `spike/go-qdrant-rc1`, RC-503 |
+| `8c5e5c1a8` | `605130b6d` | `spike/go-qdrant-rc1`, RC-510 and RC-511 |

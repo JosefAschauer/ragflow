@@ -268,7 +268,7 @@ These are RC-507's "Smaller" items. The register update after this unit is a **p
 
   An error after step 3, such as a `Search` or `Remove` error in step 4, returns. A retry then finds no generated
   rows, so `variants` is empty and `PublishDeleted` is skipped (`:496-498`): the document cleanup event is lost.
-  It is registered as **RC-511** (`8c5e5c1a8`) and is not fixed in this unit. This unit **adds a trigger** for it:
+  It is registered as **RC-511** (`605130b6d`) and is not fixed in this unit. This unit **adds a trigger** for it:
   P1 now returns `Remove` errors that the old probe swallowed (D4, sol r2 R2-2). The RC-511 entry gets that
   note when this unit merges.
 
