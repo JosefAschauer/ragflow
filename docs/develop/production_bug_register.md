@@ -91,7 +91,8 @@ RC-479 (C; its delete half B in P-RC267, 2026-12-05).
 
 Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twin audits
 (`audits/register_c3_relay_20261205/`):
-- **A, provisional:** RC-489, the lab-reached enrichment GC loss.
+- **A, provisional:** RC-489, the lab-reached enrichment GC loss. Moved A → B on 2026-12-06 (U0 re-vendor; see "U0 re-vendor
+  moves" below).
 - **C:**
   - RC-490;
   - RC-493 to RC-495, all lab Go: purge before the row reset, broker delivery exhaustion, storage-probe swallows.
@@ -101,7 +102,8 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
   - RC-482 (provisional);
   - RC-483 to RC-486;
   - RC-487, with a Go residual for (ii) (C);
-  - RC-488, except unit G (C), F45 (RC-489) and F72/F73 (RC-490); units E, F and G2 are provisional;
+  - RC-488, except unit G (C; B in P-RC267/U0 since 2026-12-06), F45 (RC-489) and F72/F73 (RC-490); units E, F
+    and G2 are provisional;
   - RC-491 (provisional) and RC-492;
   - RC-496 (registered later the same day from prod's C3-F5 U3 relay: the image scan stops at an image-free page).
 - Registered 2026-12-06:
@@ -158,6 +160,18 @@ same day on a second fixture that the RC-417 detector leaves upright, see the en
 moved A → D on 2026-12-01 (see the entry). RC-157 (A) and RC-139 (B) moved to
 DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c090b5`. The tally includes every move.
 
+U0 re-vendor moves (2026-12-06). The source is the trigger record `docs/develop/audits/u0_revendor_20261206/u0x_triggers.md`
+and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad8d`. The bytes are vendored from prod
+`de13f98db` on `u0/revendor`, which is merged only at U12 (P-RC267 PLAN D4), so no move below is live in the lab yet.
+- RC-489 moved A → B. RC-369, RC-213, RC-384, RC-252, RC-255, RC-256, RC-436, RC-433 and RC-488's unit G moved C → B.
+  All are in P-RC267/U0 and go to DONE at the U12 deploy; RC-489 also needs its lab cell first (see the entry).
+  As with RC-377 and RC-479, the C-list lines of the C → B ids stay where they are, each with a "B in P-RC267/U0"
+  note, until DONE.
+- RC-141 moved C → D. Its entry has said D since 2026-12-04, and the C-list line was stale.
+- The other fired triggers are answered in their entries with no class move: RC-57, RC-95, RC-142, RC-189, RC-259,
+  RC-270, RC-296, RC-307, RC-308, RC-312, RC-313, RC-314, RC-378, RC-390, RC-392, RC-417, RC-458 and RC-498.
+- The tally below does not count these moves.
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -175,9 +189,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
   vision page points (see the entry). The fix is fork code: prod fixed it (`cbc680fa2`, invariant 316; on prod main
   `de13f98db`, live 2026-12-06), and the lab re-vendors it in R1 (open).
-  RC-489 (registered A, provisional, 2026-12-05): in canonical enrich, a swallowed probe error empties the GROUP
-  load, and the unconditional GC then deletes every GROUP point of the document. The run reports done and is never
-  retried. Fix route: re-vendor prod's C3-F5 U4 before go-live enrichment (see the entry).
+  RC-489 (registered A, provisional, 2026-12-05; **moved A → B on 2026-12-06**, see the B list): in canonical enrich,
+  a swallowed probe error empties the GROUP load, and the unconditional GC then deletes every GROUP point of the
+  document. The run reports done and is never retried. Fix route: re-vendor prod's C3-F5 U4 before go-live
+  enrichment (see the entry).
   The earlier A entry was
   RC-157: `ListFolderByParentID` lacked `id != parent_id`, so the
   `/changes` scan recursed without bound on a self-parented root. Production fixed it on 2026-11-18. It was classed
@@ -193,6 +208,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376, RC-377, and RC-479's delete half (plan r3,
     2026-12-05: `audits/prc267_go_plan_20261205/PLAN.md` D8).
+  - P-RC267/U0 is the re-vendor of prod `de13f98db` on `u0/revendor`. It holds RC-489 (A → B) and RC-369, RC-213,
+    RC-384, RC-252, RC-255, RC-256, RC-436, RC-433 and RC-488 G (each C → B), all moved on 2026-12-06. Each goes to
+    DONE at the U12 deploy. RC-489 also needs its lab cell before DONE (see the entry).
 - **UNSETTLED:**
   - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
     document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
@@ -216,14 +234,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-52: an embedding provider instance base_url is changed or renamed (the P-DEPLOY owned-Jina switch), or
     production fixes it.
   - RC-57: a go-live dataset enables artifact_enrichment_enabled with chunk_token_num != 0 or a non-Docling layout,
-    or the next re-vendor of the enrichment code.
+    or the next re-vendor of the enrichment code. Fired 2026-12-06 (U0 re-vendor at `de13f98db`): not fixed in the
+    fork, re-checked unchanged; re-armed.
   - RC-71: the next change to forksettings PlanDocumentPatch, or production fixes it.
   - RC-83: the operator puts chunk editing in go-live scope, or the next change to chunk.go List.
   - RC-85: a dialog enables toc_enhance, or the operator decides the chat-settings surface.
   - RC-90: a lab path writes get_fields output back to Qdrant (skills or any rewrite), or a consumer reads an int
     field from get_fields without coercion.
   - RC-93: a dialog enables use_kg, or structure rows exist in a KG-queried dataset.
-  - RC-95: the next change to the vendored test harness, or a re-vendor of those test files.
+  - RC-95: the next change to the vendored test harness, or a re-vendor of those test files. Fired 2026-12-06 (U0,
+    the three vendored files): unchanged, they fail alone and pass in the batch on both sides; re-armed.
   - RC-100: a dataset gets a compilation template whose kind is changed, or structure KB use appears in the census.
   - RC-101: a vision/enrichment task fails with 'object read failed', or the P-DEPLOY backup/restore drill reports
     missing objects.
@@ -254,9 +274,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     rewrite.
   - RC-140: canonical_plan/LOCAL_LAYOUT_PARSERS admits a layout beyond DeepDOC/Docling (P-PARSERS lifts the refusal),
     or a dataset selects Mistral OCR.
-  - RC-141: a skill-generation or RAPTOR task is created in the lab, or the next re-vendor of
-    dataset_skill_generator.py.
-  - RC-142: the next change to harness/forktest.sh, or a re-vendor that adds api.apps-dependent pins.
+  - RC-142: the next change to harness/forktest.sh, or a re-vendor that adds api.apps-dependent pins. Fired
+    2026-12-06 (U0 adds 12 such pins): they cannot be compared per id in the harness, a gap and not a pass (see the
+    entry); re-armed.
   - RC-143: the next re-vendor or edit of test_dialog_service_chat_tail_round3.py.
   - RC-145: the fork finds a prompt/validation fix, or the faithfulness check is measured to miss these.
   - RC-148: a second same-name knowledgebase folder can exist in one tenant (e.g. per-user dataset folders), or the
@@ -288,10 +308,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-272: a writer other than the validated settings route can store a non-finite vision_search_stages, or a lab
     row holds one.
   - RC-273: the next change to harness/q1_fake_gateway.py or gen_retrieval_goldens.py (stage-3 / S23s goldens).
-  - RC-270: a re-vendor of docker/jina_runtime/server.py past prod 9d657566c.
+  - RC-270: a re-vendor of docker/jina_runtime/server.py past prod 9d657566c. Fired 2026-12-06 (U0): the vendored
+    dtype pin now fails as in prod (stale pin, test-only); stays C until prod re-targets the pin.
   - RC-271: the lab unit suite is run under xdist (-n).
   - RC-259: an enumeration of the ~74 default-gather sites, or the next re-vendor of
-    agent_api/canvas/chat_model/chunk_post_processor gather_settled sites.
+    agent_api/canvas/chat_model/chunk_post_processor gather_settled sites. Fired 2026-12-06 (second arm): the
+    remaining inv-276 sites are in the U0 vendor; the first arm (the enumeration) stays open.
   - RC-262: verifyProviderModel starts persisting a verification result.
   - RC-286: the operator deletes a user whose datasets can still receive uploads or connector syncs (or P-SYNC syncs
     into such datasets).
@@ -299,21 +321,27 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     route.
   - RC-294: the RC-129 measured-gap design starts, or prod fixes RC-294 (next re-vendor of pdf_parser.py).
   - RC-295: prod fixes the RC-127 sibling readers (next re-vendor of follow_up.py / dialog_service.py).
-  - RC-296: the lab unit suite runs test_delete_datasets.py alone, or the next re-vendor of its stubs.
+  - RC-296: the lab unit suite runs test_delete_datasets.py alone, or the next re-vendor of its stubs. Fired
+    2026-12-06 (U0): run alone it still fails on the missing `STRUCTURE_GRAPH` stub on both sides; re-armed.
   - RC-301: prod confirms the replayed put, or a lab parse leaves an image object after a terminal purge.
   - RC-302: the lab unit suite runs these files alone, or the next re-vendor of the stubs.
   - RC-303: a tenant adds a Replicate model.
   - RC-304: a tenant adds a Baidu model.
   - RC-305: a tenant adds a Baidu model.
   - RC-307: the next re-vendor of vision_pipeline.py/llm_service.py carrying prod's RC-255 fix, or an idle-timeout
-    abort observed on a vision answer.
-  - RC-308: an enrichment VLM call hangs, or the next re-vendor of rag/llm/cv_model.py.
+    abort observed on a vision answer. Fired 2026-12-06 (U0 re-vendor at `de13f98db`): not fixed in the fork,
+    re-checked unchanged; re-armed.
+  - RC-308: an enrichment VLM call hangs, or the next re-vendor of rag/llm/cv_model.py. Fired 2026-12-06 (U0
+    re-vendor at `de13f98db`): not fixed in the fork, re-checked unchanged; re-armed.
   - RC-309: a dialog configures a Bedrock rerank model.
   - RC-310: a dialog configures a HuggingFace rerank model.
   - RC-311: a dataset is found with vision enabled and parser_config {}.
-  - RC-312: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
-  - RC-313: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
-  - RC-314: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py.
+  - RC-312: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py. Fired
+    2026-12-06 (U0 re-vendor at `de13f98db`): not fixed in the fork, re-checked unchanged; re-armed.
+  - RC-313: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py. Fired
+    2026-12-06 (U0 re-vendor at `de13f98db`): not fixed in the fork, re-checked unchanged; re-armed.
+  - RC-314: a chat selects several vision datasets with different configs, or the next re-vendor of rag/nlp/search.py. Fired
+    2026-12-06 (U0 re-vendor at `de13f98db`): not fixed in the fork, re-checked unchanged; re-armed.
   - RC-319: P-PARSERS admits the table parser on fork datasets, or the RC-183 field_map writer lands.
   - RC-320: an upstream-kind dataset is used with auto-metadata, or the next change to service/dataset/metadata.go.
   - RC-327: the lab unit suite runs them in one process after other files, or the next re-vendor of the stubs.
@@ -341,6 +369,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     citation misattribution, or the next change to the helper.
   - RC-369: prod fixes RC-369/RC-213 (next re-vendor of dialog_service.py; apply the Go mirror in think_tag.go in the
     same unit), or a lost-first-token answer is observed. FIRED 2026-12-03 (prod D-A live); RC-384 rides with it.
+    Acted on 2026-12-06 in U0 (vendor and the Go mirror `ddfc12973` on `u0/revendor`, live at U12); now B in
+    P-RC267/U0.
   - RC-370: a search app or searchbot Ask is enabled in go-live, or the operator rules on follow-fork vs
     keep-upstream.
   - RC-371: a Go route binds a ToolCallSession, or the OpenAI-compatible route is enabled for go-live clients.
@@ -357,13 +387,18 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - RC-347: TTS is enabled for go-live chat (the Go tts refusal is lifted), or an iOS client without MediaSource is in
     scope.
   - RC-252: a lab/prod tenant adds a Baidu Yiyan model, or the next re-vendor of chat_model.py brings fork 8a8e9c580.
+    Fired 2026-12-06: the U0 vendor bytes carry the fix (`8a8e9c580`), not shown by a run (see the entry); B in
+    P-RC267/U0, DONE at U12.
   - RC-253: a Go route or channel binds a ToolCallSession/tools into the sidecar async_chat.
   - RC-255: a census dialog enables vision hit expansion with multimodal answering off, or the invariant-277
-    re-vendor (with RC-256/252/254/257).
+    re-vendor (with RC-256/252/254/257). Fired 2026-12-06: fixed in the U0 vendor (`8a8e9c580`); B in P-RC267/U0,
+    DONE at U12.
   - RC-256: the next re-vendor of cv_model.py carrying prod's 8a8e9c580 fix, or an idle-timeout abort of a vision
-    answer during a CV retry back-off.
+    answer during a CV retry back-off. Fired 2026-12-06: fixed in the U0 vendor (`8a8e9c580`); B in P-RC267/U0,
+    DONE at U12.
   - RC-257: a dialog's rerank model is on the HuggingFace factory.
   - RC-213: prod fixes RC-213/RC-369 (next re-vendor of dialog_service.py), or a missing runaway notice is observed.
+    Fired 2026-12-06: fixed in the fork with RC-369 (inv 294); B in P-RC267/U0, with RC-369 at U12.
   - RC-219: a lab dataset answers through a streamed CV model (VLM answer goal), or prod ships a CV stream retry (next
     re-vendor of cv_model.py).
   - RC-220: a lab/prod tenant adds an MWS or native Google (google-genai) chat model.
@@ -372,7 +407,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     test run becomes a gate.
   - RC-195: the operator rules on OP4 (refuse vs skip), or file-manager use appears in go-live.
   - RC-197: a client uploads several files with 255-rune colliding names, or the next change to file_upload.go.
-  - RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate.
+  - RC-189: the next re-vendor of document_service.py or that test, or the fork test run becomes a gate. Fired
+    2026-12-06 (U0): both ids pass before and after, in the batch and alone, so the run neither shows the defect
+    nor evidences prod's RC-469 fix (see the entry); re-armed.
   - RC-477 (provisional): a lab parse shows a residual sideways fire, or prod designs the text-layer check (re-vendor
     it). The R1 fixture re-runs are done, with no fire (2026-12-06).
   - RC-478: a lab document takes the 648 dpi `__images__` retry with vision frames on, or the next change to the frame
@@ -382,7 +419,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     reported after a delete-reparse.
   - RC-487 (ii): prod decides its C2 rule.
   - RC-472 (imported-document Go residual, provisional): the lab-data import is used for a go-live dataset.
-  - RC-488 G: prod's C3-F5 fix is taken at a re-vendor, or a lab store-outage drill.
+  - RC-488 G: prod's C3-F5 fix is taken at a re-vendor, or a lab store-outage drill. Fired 2026-12-06: prod's C3-F5
+    U4 strict GC probe is in the U0 vendor; now B in P-RC267/U0.
   - RC-490: prod confirms F72/F73, or a lab A/B shows a doubled group citation.
   - RC-493: a fork reset failure is reported, or the next change to the fork reset.
   - RC-494: a task is stuck after a broker or DB outage, or a NATS outage drill runs before go-live.
@@ -392,7 +430,7 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Vendored, no call path from a sidecar mode: RC-7, RC-20, RC-72, RC-73, RC-74, RC-75, RC-77, RC-78, RC-79, RC-80,
     RC-81, RC-82, RC-86, RC-87, RC-88, RC-89, RC-91, RC-92, RC-94, RC-96, RC-150, RC-151, RC-165, RC-176, RC-177,
     RC-178, RC-179, RC-180, RC-260, RC-288, RC-290, RC-297, RC-298, RC-299, RC-300, RC-306, RC-315, RC-322, RC-325,
-    RC-326, RC-339, RC-340, RC-341, RC-221, RC-199, RC-200.
+    RC-326, RC-339, RC-340, RC-341, RC-221, RC-199, RC-200, RC-141 (C → D 2026-12-06, see "U0 re-vendor moves").
   - Production-only: RC-39, RC-58, RC-110, RC-155, RC-245.
   - Not vendored: RC-56, RC-66, RC-268, RC-248, RC-317.
   - Vendored, branch guarded off in the modes: RC-63, RC-76, RC-105, RC-337.
@@ -2334,6 +2372,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - **Lab:** same behaviour (vendored code unchanged); the lab TCM copy is a faithful 512/Docling copy, so the A2/A3
     VLM sample and the TCM backfill would make no calls and form no groups under the current config. Not fixed in the
     lab yet. Operator 2026-11-02: the lab TCM copy moves to element grouping (re-parse), see RC-58 for its VLM.
+  - Lab, U0 re-vendor (`de13f98db` on `u0/revendor`, 2026-12-06, not live until U12): re-checked, not fixed in the
+    fork. The ungrouped-by-config gate (`artifact_enrichment.py:158`) and the done message that names no cause
+    (`task_handler.py:993`) are unchanged. Class C unchanged; the trigger re-arms for the next enrichment re-vendor.
 - **RC-58 (observed 2026-11-02 in production, read-only; production configuration; not fixed):** the residual-VLM
   model of TCM, Psychology and music points at a server that is down and, if restarted, would serve another model.
   - **Where:** `tenant_model` `62812a38b00c11f1b27127838a5dd4f4` = `Qwen/Qwen2.5-VL-3B-Instruct-AWQ` (type 9) on
@@ -2636,6 +2677,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   `test/unit_test/rag/prompts/test_vision_figure_prompt.py` (4), `test_generator_message_fit_in.py` (5);
   `test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py` (3 errors). Not in the rebase gate.
   **Solution:** triage per file (stub drift is the usual cause).
+  - Lab, U0 (2026-12-06): the three vendored files were re-recorded at `de13f98db` with unchanged bytes. Run alone,
+    the same ids fail on both sides (4 FAILED, 5 FAILED, 3 ERROR); in the batch they pass on both. Unchanged, class
+    C, test-only. The five `test/testcases/` files are not vendored, and the harness arm did not fire in U0.
 - **RC-96 (code-read + read-only process/MySQL check 2026-11-03; fork; latent):** `queue_raptor_o_graphrag_tasks`
   queues to `te.<prio>.<task type>` (`document_service.py` ~2271), and executors consume only their own `-t` type.
   Production runs `common`, `graphrag` and `visual_graph` executors only. A structure merge task (`structure_graph`,
@@ -3324,6 +3368,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - **Fixed in prod 2026-12-04** (`4f3484646`, with RC-443, invariant 308; live after the 23:59 UTC executor restart):
     `run_corpus2skill` builds `Raptor` with `threshold=0.1`. Re-vendor: drop the `CLOSURE_RESIDUE` line (see
     RC-443).
+  - Lab, U0 (2026-12-06): fixed in the vendored bytes (`dataset_skill_generator.py` at `de13f98db`,
+    `threshold=0.1`). The `CLOSURE_RESIDUE` line is dropped. `test_skill_raptor_abort_inv308.py` passes (25, new),
+    and so does the `test_vendor` closure check. Class D unchanged: no canonical mode reaches the skill generator. The
+    triage C-list line was stale and is removed. The vendored copy is fork-equal from U12.
 - **RC-142 (`api.apps` import order; lab fork-test runner `--lab-services`, 2026-11-14; fork code; pre-existing;
   not fixed):** `api/apps/restful_apis/evaluation_api.py:25` and `coverage_api.py:28` import
   `_resolve_kb_embedding_model_config` from `chunk_api`, whose route decorators use `manager` (`chunk_api.py:312`),
@@ -3342,6 +3390,17 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - Every deploy that ships them is exposed, so the fix lands in ragflow_p1 before or with that deploy.
     - Not yet explained: why the 2026-11-12 deploy of `20f1a44f6` left them out of `/ragflow`, although the fork has
       had them since `e384d1594`. To check before the next deploy.
+  - Lab, U0 (2026-12-06): fired. U0 adds 12 vendored pins that import `api.apps` (the list is in `u0x_triggers.md`
+    on `u0/revendor`).
+    - The files that need lab services were run one at a time with `--lab-services`, as R1 did. Every file shared
+      by both sides fails collection there the same way on both: on `NameError: name 'manager'`, and
+      `wire_contracts` on its missing fixture.
+    - Of the 12 new pins, `test_rc262_run_verification_cancel.py` runs: 10 passed, 1 error on `manager`.
+      `test_api_tier_defaults_rc278_279.py` ran in the batch and all 19 ids ERROR on the unvendored fixture
+      `test/testcases/configs.py`. The others fail collection on `manager`.
+    - So these pins cannot be compared per id in this harness. That is a gap, not a pass.
+    - Class C (fork code, depends on glob order). The trigger re-arms for the next re-vendor that adds such pins, or
+      a `forktest.sh` change.
 - **RC-143 (fork test needs a live MySQL; same run; fork test code; pre-existing; not fixed):**
   `test/unit_test/api/db/services/test_dialog_service_chat_tail_round3.py` `_text_turn` does not patch
   `vision_pipeline._detect_symbol_domains` (unlike `test_dialog_service_final_answer.py:85`), so the unit test calls
@@ -5323,6 +5382,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidates, not scheduled. Lab: open, candidates.
   - Production confirms (2026-11-28, batch 2b): `test_the_hf_runtime_passes_its_dtype_on_every_device` fails at
     fork HEAD.
+  - Lab, U0 (2026-12-06): `docker/jina_runtime/server.py` was re-vendored at `de13f98db`, past `9d657566c`. It no
+    longer has `MODEL_KWARGS`; the dtype now goes through `load_jina_v4(..., dtype=DTYPE, ...)`
+    (`server.py:101-103`). The vendored pin `test_text_provenance.py::test_the_hf_runtime_passes_its_dtype_on_every_device`
+    went from PASSED to FAILED in the U0 gate, as predicted. It now fails in the lab as in prod: a stale pin,
+    test-only. Class C. The fix follows prod's re-target of the pin.
 - **RC-266 to RC-269 (fork, candidates; found 2026-11-25 by prod's RC-247 work (invariant 262, fork `7639b5cf2`),
   reported by the ragflow_p1 session):** fork line numbers are prod's; lab reach not yet read (read with the RC-247
   lab port).
@@ -5457,6 +5521,13 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       (`test_rc259_store_ops_settle.py` not vendored).
     - RC-261 **FIXED** (batch 2, fork `b92b6e154`, invariants 278-282): new `rag/utils/lock_lease.py` `RenewingLockLease`
       around `delete_nav_node`, `upsert_dataset_nav_doc` and `remove_dataset_nav_doc`. **DEPLOYED 2026-11-28.**
+  - Lab, U0 re-vendor (`de13f98db` on `u0/revendor`, 2026-12-06; live at U12): the remaining inv-276 sites are
+    vendored with `test_rc259_store_ops_settle.py`. They are `agent_api`, `canvas`, the `chat_model` `_exec_tool`
+    batches and `chunk_post_processor`. The lab copy now equals prod's PARTIAL, and the four RC-259 test files pass
+    in the gate.
+    - Reach is unchanged. The `chunk_post_processor` shape is reached only through `TaskHandler.handle`. The tool
+      batches are reached only with tools bound, which Go refuses.
+    - Class C. Trigger: an enumeration of the remaining default-gather sites.
 - **RC-245 (fork, prod only, Low: the prod gate `verify_vision_rebase.sh` failed on stale lines; reported by the
   ragflow_p1 session 2026-11-22):**
   - Bug: two gate blocks failed while the code was correct.
@@ -5706,6 +5777,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Where: `rag/conftest.py` leaks a session-wide `pdf_parser` stub; `test_delete_datasets.py` fails alone (the
     `PipelineTaskType` stub lacks `STRUCTURE_GRAPH`); `test_file_routes.py` has 11 ImportErrors on `owns_file_row`.
   - Production status: open, candidate. Lab: not checked.
+  - Lab, U0 (2026-12-06): `test_delete_datasets.py` was re-vendored at `de13f98db`, and its `common.constants` stub
+    still has no `STRUCTURE_GRAPH`. Run alone, it fails 3 ids before and 15 after. The 12 extra are new ids, and no
+    shared id changes outcome. All fail on this signature; in the batch every id passes. Unchanged by U0, still open.
+    The `rag/conftest.py` and `test_file_routes.py` halves were not touched. Class C, test-only.
 - **RC-297 (fork, pre-existing, Medium, candidate: a renew call in flight when `_RenewingLockLease.__aexit__` cancels the renewal task can return False and be dropped, so a phase can report success after ownership was lost; found 2026-11-27 by the ragflow_p1 session's window work, sol review of RC-263/264):**
   - Where: the GraphRAG `_RenewingLockLease` (`rag/graphrag/general/index.py`).
   - Production status: open, candidate. Lab: not checked (vendored code, no reach today per RC-263).
@@ -5752,9 +5827,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 - **RC-307 (fork, pre-existing, Low, candidate: TTS cache hits and the `expand_vision_hits` image load report no liveness; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the TTS cache path and the image load in `expand_vision_hits` (see RC-254, RC-255).
   - Production status: open, candidate. Lab: not checked.
+  - Lab (checked at the U0 re-vendor, 2026-12-06): the image load in `expand_vision_hits` is reached on the fork
+    answer path and still reports no liveness (`vision_pipeline.py:6303`). The TTS cache half is not reached: Go
+    refuses `prompt_config.tts`. Class C. Trigger: a prod RC-307 fix (next re-vendor), or an observed idle-timeout
+    abort.
 - **RC-308 (fork, pre-existing, Low, candidate: the cv OpenAI clients have no timeout and no `max_retries`; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the cv OpenAI client constructors in `cv_model.py` (see RC-256).
   - Production status: open, candidate. Lab: not checked.
+  - Lab (checked at the U0 re-vendor, 2026-12-06): reached through `OpenRouterCV(GptV4)` (`cv_model.py:443-444`: no
+    explicit `timeout` or `max_retries`, so the OpenAI SDK defaults apply, 600 s and 2 retries). Not fixed in the fork. Class C. Trigger: a prod RC-308 fix (next `cv_model.py`
+    re-vendor), or an enrichment VLM call that hangs.
 - **RC-309 (fork, pre-existing, Low, candidate: Bedrock rerank pagination is silent; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the Bedrock rerank model (see RC-257).
   - Production status: open, candidate. Lab: not checked.
@@ -5767,12 +5849,19 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 - **RC-312 (fork, pre-existing, Low, candidate: C-2, a cascade is sent to a vision-off dataset that still has points; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the multi-KB vision query path (see RC-266).
   - Production status: open, candidate. Lab: not checked.
+  - Lab (checked at the U0 re-vendor, 2026-12-06): the vendored `search.py` at `de13f98db` carries RC-266's split.
+    It still sends a uniform cascade to every selected dataset (`search.py:632`, `:651`); not fixed in the fork. Class
+    C. Trigger: a go-live chat with several vision datasets, or a prod C-2 fix (next `search.py` re-vendor).
 - **RC-313 (fork, pre-existing, Low, candidate: C-3, the prefetch k, threshold, rescore, topk and candidate_k come from the first config; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the multi-KB vision query path (see RC-266).
   - Production status: open, candidate. Lab: not checked.
+  - Lab (checked at the U0 re-vendor, 2026-12-06): still reads the first config (`search.py:536`, `:589-590`,
+    `:616-618`, `:640`); not fixed in the fork. Class C; trigger as RC-312.
 - **RC-314 (fork, pre-existing, Low, candidate: C-4, duplicate points mix their rank and payload; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: the vision query fusion (see RC-266).
   - Production status: open, candidate. Lab: not checked.
+  - Lab (checked at the U0 re-vendor, 2026-12-06): unchanged in the vendored `search.py` (`:668-678`); not fixed in
+    the fork. Class C; trigger as RC-312.
 - **RC-315 (fork, pre-existing, Low, candidate: C-6, `spin_acquire` blocks the event loop; found 2026-11-28 by the ragflow_p1 session's window work):**
   - Where: `spin_acquire` (see RC-267).
   - Production status: open, candidate. Lab: not checked.
@@ -6351,6 +6440,12 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     3. Re-vendor `dialog_service.py`.
 
     Not yet scheduled in the lab work order.
+  - **Lab, U0 (2026-12-06): C → B in P-RC267/U0.** The trigger was acted on in U0:
+    - `dialog_service.py` and `cv_model.py` were re-vendored at `de13f98db`.
+    - The Go mirror (`NextThinkDelta`, every chunk a delta) landed on `u0/revendor` (`ddfc12973`, sol code r1;
+      producer list `u0g_producers.md`).
+    - Gate: the vendored `test_rc369_stream_deltas.py` passes (21, new) and so does the Go `internal/service` set.
+    - Both halves go live together at U12 (U0 is not merged before U12), then DONE.
 - **RC-384 (fork + lab vendored, pre-existing, Low-Medium, candidate: cv `Base.async_chat_streamly` turns a finished
   answer into an error when the stop chunk has content and `usage=None`; found 2026-12-02 by the prod RC-369 sol r1,
   checked locally by the prod session, relayed):**
@@ -6368,6 +6463,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - **Closed in production 2026-12-03** with RC-369 (relayed). cv `Base` reads the stop-chunk usage None-safe:
     `tk_count += resp.usage.total_tokens if resp.usage is not None else 0`. Lab: the trigger has fired; it lands with
     RC-369's `cv_model.py` re-vendor.
+  - Lab, U0 (2026-12-06): fixed in the vendored `cv_model.py` re-port (`:354`, usage read None-safe; the RC-154 lab
+    change is kept). C → B in P-RC267/U0, DONE at the U12 deploy.
 - **RC-385 (fork + lab vendored, pre-existing, Medium, candidate: `AnthropicCV` streaming is broken; found 2026-12-02
   by the prod RC-369 sol r1, checked locally by the prod session, relayed):**
   - Where: prod `cv_model.py:1297`; lab vendored `:1312`. `self.async_client.messages.create(...)` is not awaited.
@@ -6984,7 +7081,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       `render_pdf_page_range` → `_page_geometry` (`rag/utils/pdf_render_isolated.py:107`).
     - The stored image stays unturned. The page gets no vision frame: the no-frame reason is
       `sideways raster (DeepDoc uprights it before OCR)` (`rag/utils/vision_frame.py:59-60`).
-    - Lab reach from a canonical mode was not traced.
+    - Lab reach from a canonical mode: traced statically on 2026-12-05/06 (`audits/revendor_enum_20261205/ENUMERATION.md`
+      §8; `u0_revendor_20261206/reach_trace.md` on `u0/revendor`, re-traced at U0 HEAD). `canonical_index.py:954` →
+      `task_executor.py` `run_vision_sidecar` → `build_vision_points` → `_build_vision_units` →
+      `_render_vision_units` → `render_pdf_pages_isolated` → (spawned child) `_render_with_geometry` →
+      `render_pdf_page_range` → `_page_geometry` → `sideways_line_structure`, for frame parsers only.
   - Production status: open, **confirmed in prod** (read-only probe, 2026-12-04; record ragflow_p1 `9a0fb6cc1`,
     `docs/develop/audits/prodbug_round4_20261025/rc417_prod_probe_20261204.md`; live parse code since `e167b23bc`).
     - Detector on the fixture: True, with the same row/column variance; the raster comes out 2526x1786.
@@ -7024,6 +7125,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       recreated 14:46Z, in-container md5s equal the repo.
     - `scripts/backfill_vision_frames.py` stays in R2 (correcting the line above that said R1 carries it): the lab
       entry predates RC-267 step 4 (`6a21c9db9`), which lies between it and `cbc680fa2`. No lab path runs the script.
+    - U0 (2026-12-06, live at U12): `scripts/backfill_vision_frames.py` was re-vendored at `de13f98db` with
+      `cbc680fa2`. Its pin `test_backfill_turned_at_parse_inv316.py` is new in U0, and its p8-p11 cells fail in the
+      forktest harness on the missing fixture `rc408_wraps.pdf` (predicted), so it pins nothing in the lab. No lab
+      path runs the script.
     - Pins: the fork's `test_sideways_detector_inv316.py` (vendored; its P1 cell fails in `forktest.sh` because the
       allowlist cannot take `fixtures/rc408_wraps.pdf`) and the lab module `vision_sidecar/test_rc417_sideways_detector.py`
       with the fixture at `vision_sidecar/testdata/rc417/` (option (i)). Mutant M1 (variance test alone) killed.
@@ -7351,6 +7456,11 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Lab: **C**. No data loss or wrong answer while no legacy collection exists. Trigger: the next re-vendor of
     `rag/visual_graph.py` carries `b3508c03b` and its pins. Re-pointed 2026-12-05: that file has RC-267 history, so
     it moves in unit R2 of `audits/revendor_enum_20261205/ENUMERATION.md`, not in the RC-417/RC-389 pass (R1).
+  - Lab, U0 (2026-12-06; R2 of the enumeration, as re-pointed): `visual_graph.py` was re-vendored at `de13f98db` with
+    `b3508c03b` (inv 302). A probe read error now fails the build instead of reading as absent; only a clean False
+    moves on to the legacy collection (`visual_graph.py:1931-1939`). The 5 aftermath cells pass
+    (`test_visual_graph.py` goes from 33 to 38 passed), and the pre-existing failures are unchanged on both sides.
+    C → B in P-RC267/U0, DONE at the U12 deploy.
 - **RC-434 (prod gate script, pre-existing, Low, fixed in prod: `scripts/verify_vision_rebase.sh` honoured an
   operator-set `PYTEST_ADDOPTS`; found 2026-12-04 by the prod session, relayed; code read):**
   - Where: `run_pytest` (ragflow_p1 `scripts/verify_vision_rebase.sh:84-87`, read-only) runs pytest in the caller's
@@ -7434,6 +7544,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Go twin: none. `ChunkStore.InsertChunks` (`internal/engine/qdrant/chunkstore.go:338`) makes one attempt per batch,
     and `Client.request` (`connector.go:76`) does not retry, so every error it returns is fresh.
   - Lab: **C**. Trigger: the next re-vendor of `rag/utils/qdrant_conn.py` carries `78280760c` and its pins.
+  - Lab, U0 (2026-12-06): fixed in the vendored `qdrant_conn.py` (`78280760c`, inv 303). A successful retry returns
+    `[]` (`:1861-1862`). `test_qdrant_conn.py` goes from 56 to 58 passed. C → B in P-RC267/U0, DONE at the U12
+    deploy.
 - **RC-437 (prod tests, pre-existing, Low, candidate: two order-dependent unit tests; found 2026-12-04 by the prod
   session, relayed):**
   - Observed in prod: `test_rc261_lock_lease.py::test_t10…` and
@@ -8469,7 +8582,10 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     - **Vendored, reached through canonical enrich only:**
       - G, the enrichment GC: **C.** Stale GROUP points are kept, which affects ranking only. Trigger: prod's fix taken
         at the re-vendor, or a lab store-outage drill.
-      - F45: **RC-489, A, provisional.**
+        **U0 (2026-12-06): C → B in P-RC267/U0.** The vendored C3-F5 U4 strict GC probes (`probe_group_gc_indexes`,
+        inv 318) fail the run before any delete instead of skipping the GC. The vendored
+        `test_executor_guarded_probes_u4_inv318.py` passes. DONE at the U12 deploy.
+      - F45: **RC-489, A, provisional** (B in P-RC267/U0 since 2026-12-06, see RC-489).
       - F72/F73: RC-490.
       - Path: `canonical_enrich.py:992` → `TaskHandler._run_artifact_enrichment`, over the vendored
         `QdrantConnection` (`:972`), whose `index_exist` swallows (`vendor/rag/utils/qdrant_conn.py:1320-1325`).
@@ -8539,6 +8655,19 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     vision" holds for each collection whose probe succeeds.
   - Permanence: `forkrun/enrichment.go:231-233` creates no row when the stored version matches, before the rearm path
     (`:239-243`), and the sweep kinds (`:578-585`) select no done row.
+  - **Lab, U0 (2026-12-06): A → B in P-RC267/U0.**
+    - Prod's C3-F5 U4 (`e59340677`, inv 318) is vendored on `u0/revendor`. A failed text probe in
+      `load_ordered_chunks_for_enrichment` now raises before the GC and the stamp (`artifact_enrichment.py:163`,
+      `index_exist_strict`). The config gate stays first (`:158`), so the legitimate empty load still drops every
+      group.
+    - Go is unchanged: the raise reaches it as a backend failure, and with no stamp written `ClassifyEnrichment`
+      answers waiting/unavailable, not done (`enrich_failure.go:313`, `:364-369`).
+    - Gate evidence: the vendored `test_executor_guarded_probes_u4_inv318.py` passes (41, new), and
+      `test_artifact_enrichment.py` goes from 160 to 164 passed.
+    - No lab cell pins it yet: the double in `vision_sidecar/test_canonical_enrich.py` has no `index_exist_strict`.
+      The `prc267/go` rebase adds the double and one cell: the text probe raises, the mode reports a sidecar
+      failure, and there is no GROUP delete and no stamp. That cell is binding before DONE.
+    - DONE at the U12 deploy (U0 is not merged before U12).
 - **RC-490 (fork Python, lab-reached, pre-existing, Low (ranking duplicate), suspected in prod, same shape in the
   vendored copy: the vision twin GROUP survives an enrichment fallback; prod C3-F5 F72/F73):**
   - Where (vendored):
@@ -8696,6 +8825,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
       full GROUP delete) and RC-473 (the storage GC).
     - P-RC267 note: until the vision name carries the run's generation (P-RC267 U3/U4), a gateway refusal of a
       mismatched vision name is one trigger.
+  - Lab, U0 re-vendor (2026-12-06, live at U12):
+    - Probe half fixed in the vendored bytes (C3-F5 U4 `probe_group_gc_indexes`, inv 318). Both GC probes run
+      before the first delete (`task_handler.py:920`), and `gc_stale_member_stamps` takes `present` instead of
+      probing again.
+    - The search/delete half stays open, class C. A vision `search` or `delete` raise after the text deletes
+      (`artifact_enrichment.py:1917-1944`) still loses the removed set. `QdrantConnection.search` runs its own strict
+      existence check (`qdrant_conn.py:1626`), so a probe failure inside that search, or inside the member-stamp
+      search (`artifact_enrichment.py:1985-1990`), raises the same way. Class C unchanged.
 - **RC-499 (fork Python, pre-existing, Low (retained page history), confirmed in source by prod, not reproduced: in the
   wiki incremental run a failed page-history delete is only logged and the run still commits the map; relayed by prod
   from its C3-F5 U4 work on 2026-12-06):**
@@ -9104,6 +9241,14 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     (RC-472's reorder is a separate prod unit, see RC-464).
     Prod fix pending (RC-464 entry). At the re-vendor, re-check this half: a backend failure on the answer
     gateway's `search` then raises instead of returning empty.
+  - Lab, U0 (2026-12-06; live at U12):
+    - `search` half: the vendored `QdrantConnection.search` raises on a failed existence check (inv 315,
+      `qdrant_conn.py:1626`). A backend failure on the answer gateway's `search` is now the fork's exception, not an
+      empty answer. Lab pin: `test_canonical_query.py::test_backend_failure_at_the_text_exists_raises_as_in_the_fork`.
+      Gate: `test_qdrant_strict_probe_inv315.py` (8) and `test_index_exist_strict_inv318.py` (28) pass, both new.
+    - `index_exist` half: stays open by contract. The S27 skip in `get_flatted_meta_by_kbs`
+      (`doc_metadata_service.py:941-942`) is unchanged at `de13f98db`.
+    - The vendored half stays C, provisional, and the Go skill-indexer residual is untouched.
 - **RC-455 (fork Python, pre-existing, severity open, candidate: the tree-template build swallows every exception,
   including RAPTOR's `max_errors` abort; a lead from the prod session's RC-443 plan r2, prod `4e4bdce99`, relayed;
   lines read in prod):**
@@ -9275,6 +9420,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Production status: open, candidate (code reading, not observed). Lab: class C. Trigger: a lab non-stream
     `GptV4`-family image call returns no usage, or RC-369's `cv_model.py` re-vendor (fix it in that unit if prod has
     fixed it by then).
+  - Lab, U0 (2026-12-06): `cv_model.py` was re-vendored at `de13f98db`. Prod has not fixed RC-390, so the unguarded
+    read stays (`cv_model.py:316`). Class C unchanged. Trigger now: a prod fix (next `cv_model.py` re-vendor), or an
+    observed non-stream image call with no usage.
 - **RC-391 (fork + lab vendored, pre-existing, Low, candidate: `OllamaCV` yields its token count before the done
   chunk's content, so content on the done chunk is lost; found 2026-12-03 by the prod session, relayed):**
   - Where: `OllamaCV` streaming in `rag/llm/cv_model.py`. The bundle wrappers stop at the first `int` (prod
@@ -9288,6 +9436,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     the same defect as RC-369's C6, on paths that no caller reaches (prod reach check).
   - Production status: open, candidate, unreached. Lab: class C. Trigger: a caller of a sync `chat_streamly` twin
     appears, or the next re-vendor of `chat_model.py`.
+  - Lab, U0 (2026-12-06): `chat_model.py` was re-vendored at `de13f98db`. The sync twins still repeat their last
+    delta in the error tail (`chat_model.py:1477`, LocalLLM `:1522`, `:1619`, `:2274`). No caller outside `test/` was found
+    before or after. Class C unchanged; the trigger re-arms for the next `chat_model.py` re-vendor or a new caller.
 - **RC-370 (lab Go, pre-existing, Low, candidate: Go Ask disables thinking and drops a reasoning channel the fork keeps;
   found 2026-11-30 by the RC-352 acceptance):**
   - Where: `AskService.run` (`internal/service/ask_service.go:268-273`, upstream `87417d083`) sends `Thinking: false`
@@ -9397,6 +9548,9 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     investigated.
   - Lab: the file is vendored (`manifest.json`). Class **C**, lab harness: trigger the next re-vendor or change of
     that test or of the module it imports.
+  - Lab, U0 (2026-12-06): fired. The test and `document_api_service.py` were re-vendored at `de13f98db`. Both ids
+    pass before and after, in the batch and alone, so the lab never showed the ImportError and the run does not
+    evidence RC-469. Class C unchanged; see RC-189.
 - **RC-379 (fork test harness, pre-existing, Low, candidate: collecting a dataset-service harness reads the configured
   Qdrant; reported 2026-12-01 by the prod session, RC-357 review R2):**
   - A harness that imports the real `api.apps.services.dataset_api_service` (for example `test_rc267_u9_route.py`,
@@ -9685,6 +9839,16 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
     retry back-off), RC-257 **FIXED** (`HuggingfaceRerank.post` reports per batch). RC-253: **no reach in prod**
     (tools bind only from the body, which RC-258 refuses; `rag_agent` is non-stream; the canvas has no reporter), so no
     change. Lab: open as above; the lab follows when vendored.
+  - Lab, U0 re-vendor (`de13f98db` on `u0/revendor`, 2026-12-06): `chat_model.py`, `llm_service.py` and
+    `cv_model.py` carry `8a8e9c580` (inv 277). RC-252, RC-255 and RC-256 move C → B in P-RC267/U0 and are DONE at
+    the U12 deploy.
+    - RC-255: `describe_with_prompt` reports in `finally` (`llm_service.py:402-405`). The vendored
+      `test_rc255_describe_liveness.py` passes (4, new).
+    - RC-256: the retry back-off reports (`cv_model.py:328-330`). `test_rc256_cv_retry_liveness.py` passes (4,
+      new).
+    - RC-252: the bytes carry the fix, but no run evidences it. Its pin `test_rc252_baidu_stream_liveness.py`
+      imports `api.apps` and does not collect in the lab harness (RC-142). There is no lab Baidu model, so there is
+      no runtime check either.
 - **RC-210 (fork, pre-existing: a mid-stream retry re-sends partial text; found by sol (r1 F2) during RC-144; reported
   by the ragflow_p1 session 2026-11-18):**
   - Where: `Base.async_chat_streamly` in `rag/llm/chat_model.py`, the retry loop around `_async_chat_streamly`.
@@ -9839,6 +10003,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
   - Reach: only when the leading deltas equal the whole accumulated text. Token-sized deltas after the first do not
     hit it.
   - Production status: open.
+  - Lab, U0 (2026-12-06): fixed in the fork by RC-369's D-A (inv 294): `_think_delta_events` has no prefix check.
+    The lab takes it with RC-369 at U12 (vendored bytes on `u0/revendor`). C → B in P-RC267/U0.
 - **RC-217 (fork, pre-existing: a tools-stream retry can re-run tools; found 2026-11-19 during the RC-210/212
   enumeration; reported by the ragflow_p1 session):**
   - Where: `Base.async_chat_streamly_with_tools` (`rag/llm/chat_model.py:957-1072`) and
@@ -10208,6 +10374,9 @@ ragflow_p1 session 2026-11-17). Evidence for all eight, in ragflow_p1:
   later test.) Observed again by the ragflow_p1 session on 2026-11-18, during RC-144, with the same error
   (`(unknown location)`). It is identical on a clean HEAD worktree, run alone or in a suite, and was not caused by
   RC-144. Production status: open.
+  - Lab, U0 (2026-12-06): the test was re-vendored at `de13f98db` with prod's RC-469 stub fix (`404f33dd4`). Both ids
+    pass in the lab before (`411318905`) and after, in the batch and alone. The lab run shows neither the ImportError
+    nor a change, so it does not evidence RC-469's fix. Class C unchanged; the trigger re-arms. Same as RC-378.
 - **RC-190 (fork data: the TCM Test dataset's `knowledgebase.embd_id` (2c388462…) points to a `tenant_llm` row of type
   `ocr` (MinerU), not an embedding model; reported by the ragflow_p1 session 2026-11-17; not chased):** Fix direction:
   trace how the id was written, and which embedding model the dataset's chunks were actually encoded with.
