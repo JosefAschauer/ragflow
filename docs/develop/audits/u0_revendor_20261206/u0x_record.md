@@ -109,9 +109,9 @@ After: 36 exit 0. The changes, each checked by its failure text, not only its co
 
 - Cross-check against `prc267/go` (`u4_implementation.md` §5 table, the U4 trial vendor): the failure counts
   of admit, enrich, index_vision, vg, probe, retrieval_goldens, plan (3 F, 144 E) and query (15 F, 8 E) equal the
-  trial's, and U4 clears each except the class-(b)/(c) cells named above. `test_canonical_validate`: the same 21
-  ids as the trial; 25 error headers against the trial's 24 (the extra one is `tearDownClass`), all after the
-  refused start.
+  trial's, and U4 clears each except the class-(b)/(c) cells named above. `test_canonical_validate`: 21 ids
+  change, the trial's count was 1 failure and 24 errors (its ids were not kept); here 25 error headers (one is
+  `tearDownClass`), all after the refused start.
 - `test_canonical_answer`, `test_fork_embedding_check`, `test_q1e_prod`: ok on both sides; U0-P's new cells there
   are subtests of existing ids.
 - `test_q1e_window`: 19 failures on both sides, the same ids.
@@ -125,6 +125,12 @@ native packages `build.sh` adds). 9677 → 9689 id lines. The only differences a
 `…FinalIsForkVisibleForm` tests, and `TestAskServiceFinalIsForkVisibleForm/cumulative_chunks`, replaced (U0-G
 record). No outcome changed on an id present on both sides.
 
+Importers of `internal/service` (advisor's scope check; no package outside `internal/service` calls `NextThinkDelta`
+or `StreamThinkTagDelta`, but handlers reach them through the service): the 18 packages that import it (`admin`,
+`agent/retrievalbridge`, `channels`, `dao`, `forkquery/labdata`, `handler`, `handler/components_testpkg`,
+`ingestion/{forkrun,service,task}`, `router`, `server/{api,bootstrap,ingestor}`, `service/{chunk,dataset,document}`,
+`syncer`) are `ok` on both sides, and their 5741 per-id outcomes are identical (`u0x/go2.sh`, `u0x/go2_pk_*.txt`).
+
 ### 2.3 Host checks
 
 - `vendor_tool.py verify`: verified on both sides (1393 files before, 1452 after; the same two recorded
@@ -137,7 +143,9 @@ record). No outcome changed on an id present on both sides.
 
 ### 2.4 forktest, batches (`u0x/ft_{before,after}.json`, `u0x/ft_diff.json`)
 
-Final composition, the same rule on both sides (`u0x/*.list`): deepdoc alone; `misc`, `agent`, `common`, `api`, `rag`.
+`parse_ft.py` fails unless its per-outcome counts equal each batch's pytest summary line; every batch passes that
+check on both sides (the first version dropped two skip lines whose reason text ends in `)`, the same on both sides;
+the diff did not change). Final composition, the same rule on both sides (`u0x/*.list`): deepdoc alone; `misc`, `agent`, `common`, `api`, `rag`.
 Three files left their batch during the run because one file stops pytest collection for its whole batch
 (`forktest.sh` exits 4), and each behaves the same on both sides:
 
@@ -154,7 +162,7 @@ They run alone with `--lab-services` (§2.5).
 
 | | before | after |
 |---|---|---|
-| ids | 9015 (8908 passed, 80 failed, 27 skipped) | 9902 (9753 passed, 92 failed, 30 error, 27 skipped) |
+| ids | 9015 (8908 passed, 80 failed, 29 skipped) | 9902 (9753 passed, 92 failed, 30 error, 29 skipped) |
 
 - **Changed outcome on an id present on both sides: one.**
   `deepdoc/test_text_provenance.py::test_the_hf_runtime_passes_its_dtype_on_every_device`, PASSED → FAILED,
@@ -189,14 +197,14 @@ They run alone with `--lab-services` (§2.5).
 
 ### 2.5 forktest, files run alone (`u0x/out_*/labsvc/`, `u0x/out_*/alone/`)
 
-- **`--lab-services`, one file per run** (16 before, 18 after: the 15 shared non-collectors, the 11 new ones,
-  `test_sse_response_timeout.py`, `wiring/test_wire_contracts.py`, and after only `test_rc262_run_verification_cancel.py`
-  and `test_structure_merge_writes_inv303.py`, both new in U0):
+- **`--lab-services`, one file per run** (16 before: the 15 shared non-collectors and `test_sse_response_timeout.py`; 29 after: those 16, the 11 new
+  non-collectors, `test_rc262_run_verification_cancel.py` and `test_structure_merge_writes_inv303.py`, both new in U0.
+  `wiring/test_wire_contracts.py` is one of the 15):
   - Every file shared by both sides fails the same way on both: `NameError: name 'manager' is not defined` at
     collection. The route modules expect the `manager` global that the app's page registration injects. The
     exception is `wire_contracts`, which fails on its missing fixture. So **these files cannot be compared per id in
-    this harness**, on either side. This is a gap, not a pass. R1 (06-12-06) collected 10 of its 17 such files;
-    this run's composition differs (R1 ran these files in its one big batch).
+    this harness**, on either side. This is a gap, not a pass. The same limit as R1: R1 ran its 17 lab-services files one by one, 7 did not collect, all on this
+    `manager` error, and all 7 are among the 15 here.
   - New files: all but two fail collection the same way (`manager`), and `test_grounding_unit_locator_inv231.py`
     fails on the unvendored `test.benchmark`. `test_rc262_run_verification_cancel.py`: 10 passed, 1 error (`manager`).
     `test_structure_merge_writes_inv303.py`: 15 passed, `aftermath_r1`/`r2` fail on `manager` and
@@ -222,7 +230,7 @@ They run alone with `--lab-services` (§2.5).
 | RC-141 | `test_skill_raptor_abort_inv308.py` 25 passed (new); `test_vendor` closure residue ok | fixed |
 | RC-270 | its pin PASSED → FAILED | (r), as predicted: the vendored `server.py` dropped `MODEL_KWARGS` and the pin was not updated by the fork |
 | RC-296 | §2.5 | unchanged, still open |
-| RC-189 / RC-378 | 2 passed on both sides, batch and alone | no change; the predicted fail → pass did not occur, because both already pass before |
+| RC-189 / RC-378 | 2 passed on both sides, batch and alone | no change; the predicted fail → pass did not occur, because both already pass before. The trigger record's row and its proposed sentence are wrong (corrected there) |
 | RC-436 | `test_qdrant_conn.py` 56 → 58 passed | fixed |
 | RC-433 | `test_visual_graph.py` 33 → 38 passed (the 5 aftermath cells), the same 2 FAILED ids on both sides; `test_visual_graph_refresh.py` the same 13 FAILED ids on both; `test_canonical_vg` (a) | the RC-433 cells pass; the pre-existing failures are unchanged |
 | RC-458 (`search` half) | `test_qdrant_strict_probe_inv315.py` 8, `test_index_exist_strict_inv318.py` 28 passed (new); the RC-464 text-half id passes in the suite | fixed |
@@ -232,7 +240,11 @@ They run alone with `--lab-services` (§2.5).
 
 ## 3. Gate verdict
 
-- **No class (d).** Every changed outcome, vanished id and added failure is classed:
+- **Per id:** `u0x/classes.tsv` (205 rows, generated in code from `suite_*.json` and `ft_*.json`, none unclassed)
+  is the binding list of class-(a) ids for the `prc267/go` rebase and of class-(c) ids for U7/U8.
+- **Verdict: no class (d), conditional on the review accepting three classes this record adds** (the review's first
+  question). Read literally, DESIGN §5's (a)-(d) would class each of them (d). Every changed outcome, vanished id and
+  added failure is classed:
   - (a) U4 slots, sidecar suite (§2.1);
   - (b) U0-P re-pins, which pass;
   - (c) U7/U8: `test_canonical_validate`, `test_fork_settings_golden`, the RC-357 cell;
@@ -241,7 +253,8 @@ They run alone with `--lab-services` (§2.5).
   - environment: missing fixtures, `api.apps`/`manager` collection and RC-95/RC-296 order dependence, the same on
     both sides.
 - **Deviations from DESIGN §5, for the review:**
-  - Classes (r) and (f) are added by this record.
+  - Classes (r), (f) and "environment" are added by this record. "Environment" covers missing fixtures and new
+    ids that fail on `api.apps` (`KeyError: 'hosts'`, `manager`) in this harness; §0 named only missing fixtures.
   - Three missing fixtures were not listed before the run (§2.4).
   - The lab-services files cannot be compared per id in this harness (§2.5). R1 compared some of its files there.
 - **Exit check (PLAN §3 U0):** U0-S found 3 CHANGED rows (DESIGN §5.1). PLAN returns to review for them before the
@@ -250,6 +263,13 @@ They run alone with `--lab-services` (§2.5).
   - On `prc267/go` at the rebase: `test_canonical_plan.py:986`, then the digest (`u0p_record.md` §4); the
     `test_canonical_enrich` double gains `index_exist_strict`, plus RC-489's lab cell (trigger record F4).
   - U7/U8: the (c) ids above, and the fork's removed store-step tests (§2.4), whose Go mirrors still exist.
-  - Register edit (lab, separate unit): the proposed sentences in `u0x_triggers.md`, with the results of §2.6.
+  - Register edit (lab, separate unit): the proposed sentences in `u0x_triggers.md`, with the results of §2.6. They
+    were written by a read-only agent before the run; the register unit re-checks each against code before use.
     That includes RC-270 as a new lab observation: the fork's own pin fails against the fork's own `server.py` at
     `de13f98db`, so it is a prod-side defect to relay.
+
+## 4. Housekeeping checks
+
+- Lab services: all 45 `--lab-services` runs print `removed what the run created (database 1, user 1, network 1,
+  qdrant 1)`, none prints `cleanup FAILED`; afterwards the lab MySQL has 0 `forktest%` schemas and 0 `forktest%`
+  users, and docker has 0 `forktest` containers or networks.

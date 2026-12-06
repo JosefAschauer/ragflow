@@ -1,0 +1,206 @@
+source	id	before	after	class
+suite	test_canonical_abstain.LabExportTests.test_a_failed_strict_probe_fails_the_export_with_no_records	None	ok	b U0-P/U0-T new cell, passes
+suite	test_canonical_admit.AdmitModeTests.test_verdicts_equal_plan_modes	ok	ERROR	a S-PLAN
+suite	test_canonical_enrich.LabBatchFailureTests.test_a_failed_content_batch_ends_the_run_with_its_code	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_a_failed_bind_ends_the_run_on_the_embedding_resource	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_a_failed_group_write_ends_the_run_on_the_embedding_resource	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_a_lane_model_refused_in_go_still_writes_the_deterministic_groups	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_a_lane_model_refused_in_go_without_candidates_stamps	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_cap_stops_the_lane_and_the_version_is_not_stamped	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_cap_zero_makes_no_call	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_document_without_ordinals_stamps_zero_groups	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_dry_run_discovers_without_the_handler_a_model_or_a_write	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_embedding_endpoint_served_the_probe_and_the_writers	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_every_resource_call_is_journaled_and_ended	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_generation_disagreement_and_stale_stamp_end_the_process_by_name	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_handler_returning_before_the_lock_is_abandoned_not_lease_lost	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_happy_path_writes_groups_panels_stamps_and_the_version	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_heading_prefix_rollback_reaches_the_store_and_a_refusal_ends_the_run	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_install_order_engine_settings_and_storage_replacement	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_lease_lost_on_the_second_renew	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_model_error_stops_the_lane_after_the_failed_call	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_reparse_before_gc_abandons_without_delete_or_stamp	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_rows_changed_zero_with_the_version_served_is_done	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_settled_decisions_are_reused_not_called	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_slots_disagreeing_with_the_forks_predicates_are_refused_before_any_installer	ok	None	a S-ENR
+suite	test_canonical_enrich.LabEnrichTests.test_vision_document_writes_the_vision_group_and_deletes_the_text_twin	ok	None	a S-ENR
+suite	test_canonical_enrich.LabStubLaneTests.test_an_error_text_answer_stops_the_lane_through_the_stub	ok	None	a S-ENR
+suite	test_canonical_enrich.LabStubLaneTests.test_cap_stops_the_lane_through_the_stub	ok	None	a S-ENR
+suite	test_canonical_enrich.LabStubLaneTests.test_settled_decisions_are_reused_and_the_one_unsettled_candidate_reaches_the_stub	ok	None	a S-ENR
+suite	test_canonical_index_vision.LabRuntimeTests.test_epub_without_images_succeeds_with_no_points	ok	FAIL	a S-IDX
+suite	test_canonical_index_vision.P2bLabTests.test_p10c_the_result_counts_the_skipped_region_images	ok	FAIL	a S-IDX
+suite	test_canonical_index_vision.P2bLabTests.test_p10e_the_result_is_what_go_validates	ok	ERROR	a S-IDX
+suite	test_canonical_index_vision.P2bLabTests.test_p10f_lab_the_failure_text_keeps_the_skip_count_after_a_later_failure	ok	FAIL	a S-IDX
+suite	test_canonical_index_vision.P2bLabTests.test_p7d_the_index_decision_admits_the_flagged_epub_and_builds_the_region_unit	ok	FAIL	a S-IDX
+suite	test_canonical_plan.ForkPlanTests.test_cli_isolated_round_trip	ok	FAIL	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_composite_layout_ids	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_digest_equals_direct_fork_call	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_effective_config_mirrors_the_datasets_defaulted_keys	ok	FAIL	c RC-357/U8
+suite	test_canonical_plan.ForkPlanTests.test_enrichment_verdict_equals_the_forks_functions	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_epub_is_admitted_text_only_without_the_flag	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_epub_layout_and_figure_description	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_epub_needs_the_one_predicate	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_epub_other_stages_still_refuse	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_epub_runs_region_vision_under_the_flag	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_extras_verdict	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_extras_verdict_keys_are_checked	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_figure_description_verdict	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_fork_twelve_page_split	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_heading_prefix_is_refused_by_name	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_non_pdf_and_resume	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_other_stages_still_refuse_beside_vision	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_other_types_follow_the_forks_vision_gate	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_paged_document_zeroes_counts_through_reset_chunk_counts	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_plan_flag_equals_index_mode_decision	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_plan_ranges_stay_inside_the_pages	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_refusal_predicates	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_task_page_size_override	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_toc_flag_is_the_forks_predicate	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_toc_follows_the_forks_naive_predicate_on_the_parser_id_it_is_sent	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_toc_is_admitted_and_ranges_are_what_queue_tasks_queues	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_vision_admits_adaptive_scope_on_pdf	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_vision_admitted_scope	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_vision_gate_equals_the_executors	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_vision_refusals_name_the_reason	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_vlm_model_shape_is_refused_by_name_only_while_the_lane_would_run	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_zero_pages_is_a_valid_empty_plan	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.ForkPlanTests.test_zero_range_document_is_failed_by_the_fork_with_its_message	ok	ERROR	a S-PLAN
+suite	test_canonical_plan.PlanBoundaryTests.test_enrichment_golden_sources_are_the_vendored_files	ok	FAIL	b blocked by a (u0p_record §4)
+suite	test_canonical_probe.ProbeWorkerTests.test_b_w4_w5_retrievals_equal_the_forks_job_retrievals	ok	FAIL	a S-PRB
+suite	test_canonical_probe.ProbeWorkerTests.test_f_the_generator_prints_the_committed_golden	ok	FAIL	a S-PRB
+suite	test_canonical_query.KeyWorkerTests.test_keys_are_read_once_at_start	ok	ERROR	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_backend_failure_at_a_swallow_site_stays_fork_behaviour	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_backend_failure_at_the_text_exists_raises_as_in_the_fork	None	ok	b U0-P/U0-T new cell, passes
+suite	test_canonical_query.QueryWorkerTests.test_boundary_answers_and_reuse	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_refusal_at_every_swallow_site_surfaces_and_the_worker_answers_next	ok	ERROR	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_rerank_fallback_on_every_result	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_t8_children_t9_groups_t13_stop_characters	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_v1_vision	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_v2_vision_rerank_reads_images_through_the_gateway	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_vg0_master_gate_sends_no_relation_scroll	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_vg1_visual_graph_neighbours_equal_the_golden	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_vg2_cross_document_neighbour_under_document_ids_is_dropped	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_vg_relation_scroll_continues_by_the_chain_rule	ok	FAIL	a S-QRY
+suite	test_canonical_query.QueryWorkerTests.test_vision_settings_are_the_primary_key_first_datasets	ok	FAIL	a S-QRY
+suite	test_canonical_query.RealModelTests.test_real_splade_and_real_client_construction	ok	FAIL	a S-QRY
+suite	test_canonical_query.StagesThreeTests.test_with_global_splits_stage_one_and_returns_points_with_and_without_it	ok	FAIL	a S-QRY
+suite	test_canonical_query.StagesThreeTests.test_without_global_sends_the_two_stage_body	ok	FAIL	a S-QRY
+suite	test_canonical_validate.ExtractionTests.test_route_functions_are_pinned	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ProtocolTests.test_protocol_error_after_ready_ends_the_worker_and_eof_is_clean	ok	FAIL	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_body_decoding	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_create_full_dump_with_aliases_and_defaults	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_document_body_and_model	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_document_body_decoding	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_document_form_limits_are_the_forks	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_document_messages	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_document_normaliser_equals_the_golden	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_exceptions_the_route_does_not_catch	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_ext_envelope_travels_as_validated	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_golden_validated_flags	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_lone_surrogate_is_a_boundary	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_non_finite_number_is_a_boundary	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_ready_frame	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_request_frame_failure_is_a_boundary	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_strict_types_see_the_raw_bytes	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_the_request_model_types_the_ext_envelope	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_update_partial_dump	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_update_path_id	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_validate.ValidateWorkerTests.test_vision_selection_is_checked_on_create_only	ok	ERROR	c U7/U8 (route_drift)
+suite	test_canonical_vg.LabBuildTests.test_a_fork_exception_is_status_error_with_its_text	ok	FAIL	a S-VG
+suite	test_fork_settings_golden.CommittedGoldenTests.test_source_digests_equal_the_manifest	ok	FAIL	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.ForkValidatorTests.test_validated_tags_match_the_fork_request_models	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_changed_helper_changes_the_golden	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_statement_between_the_config_and_reparse_blocks_stops_generation	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_swallowed_harness_name_error_stops_generation	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_attribute_error_stops_generation	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_swallowed_stub_signature_mismatch_stops_generation	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_a_vendored_file_off_the_manifest_refuses_generation	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_fork_settings_golden.GeneratorTests.test_golden_is_what_the_vendored_helpers_return	ok	None	c U7/U8 (_vision_schema_settings)
+suite	test_retrieval_goldens.RetrievalGoldenTests.test_goldens_are_what_the_vendored_route_answers	ok	FAIL	a fixture (gen_retrieval_goldens)
+suite	test_vendor.ClosureTests.test_a_module_key_is_never_accepted	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.ClosureTests.test_a_re_port_is_closed_over_the_bytes_that_land	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.ClosureTests.test_an_accepted_closure_key_is_exact	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.ClosureTests.test_an_accepted_count_is_the_excess_over_the_residue	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.ClosureTests.test_an_accepted_key_on_the_command_line	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_a_re_port_is_refused_without_its_preconditions	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_a_re_port_lands_its_bytes_over_the_fork_blob_under_the_supplied_record	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_a_re_port_of_a_plain_entry_and_of_an_unmoved_lab_change_under_all	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_an_unmoved_lab_change_is_retired_only_by_its_own_flag	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_an_unmoved_retire_is_refused_for_anything_else	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_re_ported_bytes_pass_the_metadata_review	None	ok	b U0-P/U0-T new cell, passes
+suite	test_vendor.UpdateTests.test_the_decision_flags_on_the_command_line	None	ok	b U0-P/U0-T new cell, passes
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_create_cells_pass_against_the_server[test_parser_config_empty]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_create_cells_pass_against_the_server[test_parser_config_none]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_create_cells_pass_against_the_server[test_parser_config_unset]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_update_cells_pass_against_the_server[test_parser_config_empty]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_update_cells_pass_against_the_server[test_parser_config_empty_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_update_cells_pass_against_the_server[test_parser_config_none]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_update_cells_pass_against_the_server[test_parser_config_none_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_http_update_cells_pass_against_the_server[test_parser_config_unset_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_naive_defaults_table_matches_the_server	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_restful_update_defaults_cell_passes_against_the_server	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_create_cells_pass_against_the_server[test_parser_config_empty]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_create_cells_pass_against_the_server[test_parser_config_none]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_create_cells_pass_against_the_server[test_parser_config_unset]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_empty_parser_config_object_sends_and_stores_the_client_defaults	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_update_cells_pass_against_the_server[test_parser_config_empty]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_update_cells_pass_against_the_server[test_parser_config_empty_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_update_cells_pass_against_the_server[test_parser_config_none]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_update_cells_pass_against_the_server[test_parser_config_none_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_api_tier_defaults_rc278_279.py::test_sdk_update_cells_pass_against_the_server[test_parser_config_unset_with_chunk_method_change]	None	ERROR	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_dataset_api_service.py::test_api_tier_switch_expectation_matches_the_server	None	FAILED	env missing fixture test/testcases/configs.py (not predicted)
+forktest	test/unit_test/api/apps/services/test_dataset_api_service.py::test_update_dataset_clears_sparse_vectors_in_per_kb_and_legacy_collections	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_n1_a_drop_that_did_not_happen_refuses[f-set-17]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_n1_a_drop_that_did_not_happen_refuses[stages-step]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_n1_a_point_written_between_the_count_and_the_drop_refuses	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s10_the_f_set_17_reset_uses_the_owners_collection_too	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s11_the_f_set_17_reset_fires_first_and_the_stages_step_does_not_follow	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s12_an_existence_read_error_refuses_never_absent[f-set-17]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s12_an_existence_read_error_refuses_never_absent[stages-step]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s13_vision_off_together_with_three_stages_makes_no_read	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s2_s3_an_absent_collection_is_allowed_unless_a_parse_is_active[False-True]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s2_s3_an_absent_collection_is_allowed_unless_a_parse_is_active[True-False]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s6_an_empty_collection_without_the_vector_is_dropped_then_allowed	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_s8_three_to_two_on_an_empty_dataset_with_points_is_allowed_without_a_read	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc247_stage_guard.py::test_the_real_helpers_apply_the_table[False-0-True-False]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v1_success_returns_the_result	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v2_probe_exception_is_a_failure_tuple	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v3_inner_timeout_is_a_failure_tuple_and_the_probe_is_settled	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v3b_timeout_error_raised_by_the_probe_is_reported_as_a_timeout	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v3c_an_expired_deadline_never_starts_the_probe[-1]	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v3c_an_expired_deadline_never_starts_the_probe[0]	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v4_outer_cancel_propagates_after_the_probe_settled	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v5_probe_that_cancels_itself_is_a_failure_tuple	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v6_enclosing_timeout_expiry_is_a_timeout_at_the_enclosing_scope	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v7_stale_cancel_count_does_not_turn_a_self_cancelled_probe_into_a_caller_cancel	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_rc262_run_verification_cancel.py::test_v8_cancelled_verify_api_key_starts_no_further_probe	None	ERROR	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_a_failed_store_step_refuses_and_saves_nothing[quant-change1]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_a_failed_store_step_refuses_and_saves_nothing[sparse-change0]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_a_failing_quantization_step_loses_no_sparse_vector	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_an_empty_dataset_under_a_running_parse_is_not_reset	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_empty_dataset_vision_change_resets_its_own_collection	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_empty_dataset_with_leftover_points_refuses	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/apps/services/test_settings_prodbug_fixes.py::test_successful_store_steps_then_the_row_write	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/db/services/test_rc267_u6_readers.py::test_navigation_backfill_reads_the_generation_before_the_scan_and_compares_before_the_writes	None	FAILED	env missing fixture scripts/*.py (not predicted)
+forktest	test/unit_test/api/db/services/test_storage_artifact_gc.py::test_page_img_ids_stops_at_guard_and_logs_warning	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/api/db/test_rc267_vision_generation_columns.py::test_script_apply_adds_and_checks_after	None	FAILED	env missing fixture scripts/*.py (not predicted)
+forktest	test/unit_test/api/db/test_rc267_vision_generation_columns.py::test_script_apply_fails_when_the_default_is_still_missing	None	FAILED	env missing fixture scripts/*.py (not predicted)
+forktest	test/unit_test/api/db/test_rc267_vision_generation_columns.py::test_script_dry_run_writes_nothing_and_reports_pending	None	FAILED	env missing fixture scripts/*.py (not predicted)
+forktest	test/unit_test/deepdoc/test_text_provenance.py::test_the_hf_runtime_passes_its_dtype_on_every_device	PASSED	FAILED	r RC-270
+forktest	test/unit_test/rag/svr/task_executor_refactor/test_structure_merge_writes_inv303.py::test_aftermath_r1_runner_releases_the_gate_of_a_failed_flush	None	FAILED	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/rag/svr/task_executor_refactor/test_structure_merge_writes_inv303.py::test_aftermath_r2_runner_releases_the_gate_of_a_flush_that_failed_before_it	None	FAILED	env api.apps at test time (KeyError 'hosts')
+forktest	test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py::test_p10_inv316_only_the_turned_page_of_a_document_is_refused	None	FAILED	env missing fixture rc408_wraps.pdf (predicted)
+forktest	test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py::test_p11_inv316_a_failure_closing_the_pdf_refuses_every_page	None	FAILED	env missing fixture rc408_wraps.pdf (predicted)
+forktest	test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py::test_p8_inv316_a_page_the_variance_test_turned_gets_no_frame	None	FAILED	env missing fixture rc408_wraps.pdf (predicted)
+forktest	test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py::test_p9_inv316_a_failed_measurement_refuses_the_page	None	FAILED	env missing fixture rc408_wraps.pdf (predicted)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[delete-args7]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get-args4]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get_aggregation-args12]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get_doc_ids-args9]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get_fields-args10]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get_highlight-args11]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[get_total-args8]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[insert-args5]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[search-args3]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[sql-args13]	PASSED	None	f fork test edit (file = de13f98db blob)
+forktest	test/unit_test/rag/utils/test_gaussdb_conn.py::test_tc_cfg_319_base_unimplemented_interfaces_fail_fast[update-args6]	PASSED	None	f fork test edit (file = de13f98db blob)
