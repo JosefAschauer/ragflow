@@ -1661,29 +1661,34 @@ func TestStoreChunkImageReplaceOverwritesExistingImage(t *testing.T) {
 	}
 }
 
-func TestRemoveChunkImageSkipsMissingObject(t *testing.T) {
-	mockStorage := &chunkImageStorage{exists: false}
-	factory := storage.GetStorageFactory()
-	originalStorage := factory.GetStorage()
-	factory.SetStorage(mockStorage)
-	t.Cleanup(func() {
-		factory.SetStorage(originalStorage)
-	})
+// P-C3 (RC-507): the removal is one unconditional Remove, which tolerates a
+// missing object. No probe runs first, so a failing probe cannot skip it. The
+// Remove-error cell is TestUpdateChunkMarksWikiDirtyWhenImageRemovalFails's.
+func TestRemoveChunkImageRemovesWithoutProbing(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		storage *chunkImageStorage
+	}{
+		{"missing object", &chunkImageStorage{exists: false}},
+		{"present object", &chunkImageStorage{exists: true}},
+		{"present object, failing probe", &chunkImageStorage{exists: true, existsErr: errors.New("stat down")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			factory := storage.GetStorageFactory()
+			originalStorage := factory.GetStorage()
+			factory.SetStorage(tc.storage)
+			t.Cleanup(func() {
+				factory.SetStorage(originalStorage)
+			})
 
-	svc := &ChunkService{}
-	if err := svc.removeChunkImage(t.Context(), "kb-1", "chunk-1"); err != nil {
-		t.Fatalf("removeChunkImage() error = %v", err)
-	}
-	if mockStorage.removeCalls != 0 {
-		t.Fatalf("remove calls = %d, want 0 for a missing object", mockStorage.removeCalls)
-	}
-
-	mockStorage.exists = true
-	if err := svc.removeChunkImage(t.Context(), "kb-1", "chunk-1"); err != nil {
-		t.Fatalf("removeChunkImage() error = %v", err)
-	}
-	if mockStorage.removeCalls != 1 {
-		t.Fatalf("remove calls = %d, want 1", mockStorage.removeCalls)
+			svc := &ChunkService{}
+			if err := svc.removeChunkImage(t.Context(), "kb-1", "chunk-1"); err != nil {
+				t.Fatalf("removeChunkImage() error = %v", err)
+			}
+			if tc.storage.removeCalls != 1 {
+				t.Fatalf("remove calls = %d, want 1", tc.storage.removeCalls)
+			}
+		})
 	}
 }
 
@@ -2348,6 +2353,7 @@ func (e *updateChunkTestEngine) UpdateChunks(_ context.Context, condition, newVa
 
 type chunkImageStorage struct {
 	exists      bool
+	existsErr   error // ObjectExists answers (false, existsErr) when set
 	oldBinary   []byte
 	putCalls    int
 	removeCalls int
@@ -2368,9 +2374,6 @@ func (s *chunkImageStorage) Remove(ctx context.Context, bucket, fnm string, tena
 	s.removeCalls++
 	return nil
 }
-func (s *chunkImageStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	return s.exists
-}
 
 // ListObjects lists all objects in a bucket
 func (s *chunkImageStorage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
@@ -2383,6 +2386,9 @@ func (s *chunkImageStorage) BucketExists(ctx context.Context, bucket string) boo
 func (s *chunkImageStorage) RemoveBucket(ctx context.Context, bucket string) error      { return nil }
 func (s *chunkImageStorage) RemoveEmptyBucket(ctx context.Context, bucket string) error { return nil }
 func (s *chunkImageStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
+	if s.existsErr != nil {
+		return false, s.existsErr
+	}
 	return s.exists, nil
 }
 func (s *chunkImageStorage) BucketExistsWithError(ctx context.Context, bucket string) (bool, error) {

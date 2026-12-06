@@ -127,7 +127,7 @@ func testCreateSpacePurge(t *testing.T, caller string) {
 	if stale != 0 {
 		t.Fatalf("%d stale rows stay", stale)
 	}
-	if store.ObjExist(ctx, "stale-space", location) {
+	if objectPresent(t, store, "stale-space", location) {
 		t.Fatal("the stale File's object stays")
 	}
 	var spaces int64
@@ -245,4 +245,15 @@ func TestSpaceWriteErrorCode(t *testing.T) {
 			t.Errorf("%s: %d, want %d", name, got, tc.want)
 		}
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

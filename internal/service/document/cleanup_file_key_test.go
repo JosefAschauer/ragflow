@@ -56,7 +56,7 @@ func (f *linkFixture) fileRows(id string) int64 {
 func TestCleanupFileReferencesRemovesAnUnnamedObject(t *testing.T) {
 	f := cleanupKeyFixture(t)
 	f.cleanup()
-	if f.store.ObjExist(t.Context(), "kb-b", "k.pdf") {
+	if objectPresent(t, f.store, "kb-b", "k.pdf") {
 		t.Fatal("object kept, want it removed")
 	}
 	if f.fileRows("doc-file") != 0 {

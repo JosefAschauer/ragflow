@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,20 +17,36 @@ import (
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	"ragflow/internal/storage"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // faultStorage is a MemoryStorage whose reads and writes can be made to fail.
 type faultStorage struct {
 	storage.Storage
+	existsErr  error // ObjectExists answers (false, existsErr), even for a stored object
 	getErr     error
 	removeErr  error
 	putErr     error
 	putErrFrom int // the putErrFrom-th Put (1-based) and every later one fail; 0 never
 	puts       int
+	gets       int
 	removes    int
+	probed     []string // bucket/key of every ObjectExists call
+}
+
+func (s *faultStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
+	s.probed = append(s.probed, bucket+"/"+fnm)
+	if s.existsErr != nil {
+		return false, s.existsErr
+	}
+	return s.Storage.ObjectExists(ctx, bucket, fnm)
 }
 
 func (s *faultStorage) Get(ctx context.Context, bucket, fnm string, tenantID ...string) ([]byte, error) {
+	s.gets++
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
@@ -65,7 +82,7 @@ func installImageStorage(t *testing.T) *faultStorage {
 // object reads (bucket, key) from the underlying store, bypassing the faults.
 func (s *faultStorage) object(t *testing.T, bucket, key string) ([]byte, bool) {
 	t.Helper()
-	if !s.Storage.ObjExist(context.Background(), bucket, key) {
+	if !objectPresent(t, s.Storage, bucket, key) {
 		return nil, false
 	}
 	data, err := s.Storage.Get(context.Background(), bucket, key)
@@ -288,6 +305,114 @@ func TestStoreChunkImageFailsWhenThePriorObjectCannotBeRead(t *testing.T) {
 	}
 }
 
+// P-C1e (RC-507): a failing existence probe fails the store before any read or
+// write, in both modes. storeChunkImage returns the probe error; its callers
+// answer "Failed to store chunk image" and have no restore to run.
+func TestStoreChunkImageFailsWhenTheProbeFails(t *testing.T) {
+	probeErr := errors.New("stat down")
+	existing := mustEncodePNG(t, image.Rect(0, 0, 2, 2))
+	setup := func(t *testing.T, key string) *faultStorage {
+		fs := installImageStorage(t)
+		fs.seed(t, "kb-1", key, existing)
+		fs.existsErr = probeErr
+		return fs
+	}
+	untouched := func(t *testing.T, fs *faultStorage, key string) {
+		t.Helper()
+		if want := []string{"kb-1/" + key}; !slices.Equal(fs.probed, want) {
+			t.Fatalf("probed = %v, want %v", fs.probed, want)
+		}
+		if fs.gets != 0 || fs.puts != 0 || fs.removes != 0 {
+			t.Fatalf("gets %d, puts %d, removes %d; want no read, no write and no restore", fs.gets, fs.puts, fs.removes)
+		}
+		if got, ok := fs.object(t, "kb-1", key); !ok || !bytes.Equal(got, existing) {
+			t.Fatalf("the stored image changed (present %v)", ok)
+		}
+	}
+	for _, mode := range []string{imageUpdateModeAppend, imageUpdateModeReplace} {
+		t.Run("storeChunkImage "+mode, func(t *testing.T) {
+			fs := setup(t, "chunk-1")
+			svc := &ChunkService{}
+			prior, err := svc.storeChunkImage(t.Context(), "kb-1", "chunk-1", mustEncodePNG(t, image.Rect(0, 0, 1, 1)), mode)
+			if !errors.Is(err, probeErr) || prior.stored {
+				t.Fatalf("store under a failing probe: prior %+v err %v, want the probe error", prior, err)
+			}
+			untouched(t, fs, "chunk-1")
+		})
+		t.Run("UpdateChunk "+mode, func(t *testing.T) {
+			fs := setup(t, "chunk-1")
+			err := runUpdateChunkWithImage(t, mode, nil)
+			if err == nil || err.Error() != "Failed to store chunk image" {
+				t.Fatalf("UpdateChunk() error = %v, want \"Failed to store chunk image\"", err)
+			}
+			untouched(t, fs, "chunk-1")
+		})
+	}
+	t.Run("AddChunk append", func(t *testing.T) {
+		fs := setup(t, addChunkKey())
+		err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{}, true)
+		if err == nil || err.Error() != "Failed to store chunk image" {
+			t.Fatalf("AddChunk() error = %v, want \"Failed to store chunk image\"", err)
+		}
+		untouched(t, fs, addChunkKey())
+	})
+}
+
+// P-C2 (RC-507): the restore of a store that found no prior object removes the
+// stored object with one unconditional Remove, so a probe failing at restore
+// time cannot keep it; a Remove error is logged.
+func TestAddChunkRestoreRemovesWithoutProbing(t *testing.T) {
+	t.Run("probe failing at restore", func(t *testing.T) {
+		fs := installImageStorage(t)
+		err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{
+			engine:  &addChunkTestEngine{insertErr: errors.New("insert refused")},
+			onEmbed: func() { fs.existsErr = errors.New("stat down") },
+		}, true)
+		if err == nil || !strings.Contains(err.Error(), "insert refused") {
+			t.Fatalf("AddChunk() = %v; want the insert refusal", err)
+		}
+		if fs.removes != 1 {
+			t.Fatalf("removes = %d, want the one restore", fs.removes)
+		}
+		if _, ok := fs.object(t, "kb-1", addChunkKey()); ok {
+			t.Fatal("the refused chunk's image object stayed")
+		}
+	})
+	t.Run("remove error is logged", func(t *testing.T) {
+		fs := installImageStorage(t)
+		fs.removeErr = errors.New("remove down")
+		previousLogger, previousSugar := common.Logger, common.Sugar
+		var previousLevel string
+		if previousLogger != nil {
+			previousLevel = common.GetLogLevel()
+		}
+		t.Cleanup(func() {
+			common.Logger, common.Sugar = previousLogger, previousSugar
+			if previousLevel != "" {
+				if err := common.SetLogLevel(previousLevel); err != nil {
+					t.Errorf("restore log level: %v", err)
+				}
+			}
+		})
+		// common.Error reads the shared AtomicLevel, which a zap observer alone
+		// does not initialize. Empty FileOutput keeps the fixture file-free.
+		if err := common.InitLogger("warn", common.FileOutput{}, ""); err != nil {
+			t.Fatalf("initialize test logger: %v", err)
+		}
+		core, logs := observer.New(zapcore.ErrorLevel)
+		common.Logger = zap.New(core)
+		common.Sugar = common.Logger.Sugar()
+		err := runAddChunkWithImage(t, t.Context(), addChunkImageCase{engine: &addChunkTestEngine{insertErr: errors.New("insert refused")}}, true)
+		if err == nil || !strings.Contains(err.Error(), "insert refused") {
+			t.Fatalf("AddChunk() = %v; want the insert refusal", err)
+		}
+		entries := logs.FilterMessageSnippet("failed to restore the image of a refused chunk write").All()
+		if len(entries) != 1 || !strings.Contains(entries[0].Message, "remove down") {
+			t.Fatalf("restore logs = %v, want one carrying the Remove error", entries)
+		}
+	})
+}
+
 type refusingUpdateEngine struct {
 	updateChunkTestEngine
 	updateErr error
@@ -408,4 +533,15 @@ func TestUpdateChunkRestoresAfterTheRequestContextEnds(t *testing.T) {
 	if got, ok := fs.object(t, "kb-1", "chunk-1"); !ok || !bytes.Equal(got, existing) {
 		t.Fatal("the restore ran on the cancelled request context and left the new image")
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

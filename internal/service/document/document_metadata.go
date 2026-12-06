@@ -62,7 +62,11 @@ func (s *DocumentService) SetDocumentMetadata(ctx context.Context, docID string,
 	}
 
 	meta = common.SplitCombinedMetadataValues(meta)
-	if s.documentMetadataExists(ctx, doc.KbID, tenantID, docID) && !replacementLeaseValid(ctx, docID) {
+	exists, err := s.documentMetadataExists(ctx, doc.KbID, tenantID, docID)
+	if err != nil {
+		return fmt.Errorf("check stored metadata: %w", err)
+	}
+	if exists && !replacementLeaseValid(ctx, docID) {
 		return ErrMetadataLeaseLost
 	}
 	if err = s.docEngine.UpdateMetadata(ctx, docID, doc.KbID, meta, tenantID); err != nil {
@@ -549,7 +553,11 @@ func (s *DocumentService) replaceDocumentMetadata(ctx context.Context, docID str
 		if err != nil {
 			return fmt.Errorf("failed to get tenant ID: %w", err)
 		}
-		if s.documentMetadataExists(ctx, doc.KbID, tenantID, docID) && !replacementLeaseValid(ctx, docID) {
+		exists, err := s.documentMetadataExists(ctx, doc.KbID, tenantID, docID)
+		if err != nil {
+			return fmt.Errorf("check stored metadata: %w", err)
+		}
+		if exists && !replacementLeaseValid(ctx, docID) {
 			return ErrMetadataLeaseLost
 		}
 		if err := s.DeleteDocumentAllMetadata(ctx, docID); err != nil {

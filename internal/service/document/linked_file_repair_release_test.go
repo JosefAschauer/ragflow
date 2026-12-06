@@ -40,7 +40,7 @@ func TestRepairLinkedFilesKeepsAnObjectACommitItemNames(t *testing.T) {
 	if r.fileRows("F") != 0 {
 		t.Fatal("F's row is still there")
 	}
-	if !r.store.ObjExist(t.Context(), "P", key) {
+	if !objectPresent(t, r.store, "P", key) {
 		t.Fatal("the object a commit item names was removed")
 	}
 }
@@ -61,7 +61,7 @@ func TestRepairLinkedFilesKeepsTheObjectWhenTheRowDeleteFails(t *testing.T) {
 	if e := entryOf(t, report, RepairOwnerGone, "F"); e.Applied {
 		t.Fatalf("entry = %+v, want not applied", e)
 	}
-	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if r.fileRows("F") != 1 || !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("the failed row delete lost the row or the object")
 	}
 }

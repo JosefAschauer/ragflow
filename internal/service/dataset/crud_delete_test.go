@@ -63,10 +63,10 @@ func TestDeleteDatasetRemovesTemporaryFiles(t *testing.T) {
 	if err := service.deleteDataset(t.Context(), kb); err != nil {
 		t.Fatalf("delete dataset with temporary file: %v", err)
 	}
-	if store.ObjExist(t.Context(), "kb-1", "temporary") {
+	if objectPresent(t, store, "kb-1", "temporary") {
 		t.Fatal("dataset deletion retained a temporary object")
 	}
-	if store.ObjExist(t.Context(), "kb-1", "tracked") {
+	if objectPresent(t, store, "kb-1", "tracked") {
 		t.Fatal("dataset deletion retained a document object")
 	}
 	if store.BucketExists(t.Context(), "kb-1") {
@@ -147,7 +147,7 @@ func TestDeleteDatasetRefusesALiveForkRunFirst(t *testing.T) {
 	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
 		t.Fatalf("error = %v; want ErrLeaseUnavailable", err)
 	}
-	if !store.ObjExist(t.Context(), "kb-1", "tracked") {
+	if !objectPresent(t, store, "kb-1", "tracked") {
 		t.Fatal("a source object was removed under a live fork run")
 	}
 	var count int64
@@ -157,4 +157,15 @@ func TestDeleteDatasetRefusesALiveForkRunFirst(t *testing.T) {
 	if keys.raised != 0 || len(keys.fences) != 0 {
 		t.Fatalf("bump-pending raised %d, fences %v; the run-lease refusal must precede the visual-graph bump", keys.raised, keys.fences)
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

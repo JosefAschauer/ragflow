@@ -213,28 +213,6 @@ func (m *MinioStorage) Remove(ctx context.Context, bucket, fnm string, tenantID 
 	return nil
 }
 
-// ObjExist checks if an object exists in MinIO
-func (m *MinioStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	bucket, fnm = m.resolveBucketAndPath(bucket, fnm)
-
-	exists, err := m.client.BucketExists(ctx, bucket)
-	if err != nil || !exists {
-		return false
-	}
-
-	_, err = m.client.StatObject(ctx, bucket, fnm, minio.StatObjectOptions{})
-	if err != nil {
-		errResponse := minio.ToErrorResponse(err)
-		if errResponse.Code == "NoSuchKey" || errResponse.Code == "NoSuchBucket" {
-			return false
-		}
-		common.Warn("Failed to stat object", zap.String("bucket", bucket), zap.String("key", fnm), zap.Error(err))
-		return false
-	}
-
-	return true
-}
-
 func (m *MinioStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
 	bucket, fnm = m.resolveBucketAndPath(bucket, fnm)
 	_, err := m.client.StatObject(ctx, bucket, fnm, minio.StatObjectOptions{})

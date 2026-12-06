@@ -151,7 +151,7 @@ func TestOSSStorageRemoveMissingObjectIsNoOp(t *testing.T) {
 	}
 }
 
-func TestOSSStorageObjExistDistinguishesPresent(t *testing.T) {
+func TestOSSStorageObjectExistsDistinguishesPresent(t *testing.T) {
 	o := newOSSTestStorage(func(req *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(req.URL.Path, "/there") {
 			return s3Response(200, ""), nil
@@ -159,11 +159,11 @@ func TestOSSStorageObjExistDistinguishesPresent(t *testing.T) {
 		return s3Response(404, `<Error><Code>NoSuchKey</Code></Error>`), nil
 	}, "", "")
 
-	if !o.ObjExist(context.Background(), "bucket", "there") {
-		t.Error("ObjExist(there) = false, want true")
+	if exists, err := o.ObjectExists(context.Background(), "bucket", "there"); !exists || err != nil {
+		t.Errorf("ObjectExists(there) = (%v, %v), want (true, nil)", exists, err)
 	}
-	if o.ObjExist(context.Background(), "bucket", "absent") {
-		t.Error("ObjExist(absent) = true, want false")
+	if exists, err := o.ObjectExists(context.Background(), "bucket", "absent"); exists || err != nil {
+		t.Errorf("ObjectExists(absent) = (%v, %v), want (false, nil)", exists, err)
 	}
 }
 

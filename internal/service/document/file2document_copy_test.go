@@ -41,10 +41,25 @@ import (
 	"ragflow/internal/storage"
 )
 
-// copySpyStorage counts Copy calls on top of the memory storage.
+// copySpyStorage counts Copy calls on top of the memory storage. existsErr
+// fails ObjectExists for a bucket/key, even when it is occupied; probed
+// records the probed keys (single-goroutine tests only).
 type copySpyStorage struct {
 	storage.Storage
-	copies atomic.Int32
+	copies    atomic.Int32
+	existsErr map[string]error
+	probed    []string
+}
+
+func (s *copySpyStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
+	key := bucket + "/" + fnm
+	if s.existsErr != nil {
+		s.probed = append(s.probed, key)
+		if err := s.existsErr[key]; err != nil {
+			return false, err
+		}
+	}
+	return s.Storage.ObjectExists(ctx, bucket, fnm)
 }
 
 func (s *copySpyStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {

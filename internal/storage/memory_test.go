@@ -17,6 +17,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -34,6 +35,17 @@ func newTestMemory(t *testing.T) *MemoryStorage {
 		t.Fatalf("NewMemoryStorage did not return *MemoryStorage")
 	}
 	return ms
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }
 
 func TestMemoryStorage_PutGet(t *testing.T) {
@@ -80,25 +92,33 @@ func TestMemoryStorage_GetMissing(t *testing.T) {
 	}
 }
 
-func TestMemoryStorage_ObjExist(t *testing.T) {
+// P-MEM (RC-507): missing keys and buckets are (false, nil); a cancelled
+// context is an error, never "absent".
+func TestMemoryStorage_ObjectExists(t *testing.T) {
 	ms := newTestMemory(t)
 	ctx := t.Context()
 
-	if ms.ObjExist(ctx, "b1", "k1") {
-		t.Fatalf("ObjExist on empty bucket returned true")
+	if objectPresent(t, ms, "b1", "k1") {
+		t.Fatalf("ObjectExists on empty bucket returned true")
 	}
 
 	if err := ms.Put(ctx, "b1", "k1", []byte("v")); err != nil {
 		t.Fatalf("Put failed: %v", err)
 	}
-	if !ms.ObjExist(ctx, "b1", "k1") {
-		t.Fatalf("ObjExist after Put returned false")
+	if !objectPresent(t, ms, "b1", "k1") {
+		t.Fatalf("ObjectExists after Put returned false")
 	}
-	if ms.ObjExist(ctx, "b1", "other") {
-		t.Fatalf("ObjExist for sibling key returned true")
+	if objectPresent(t, ms, "b1", "other") {
+		t.Fatalf("ObjectExists for sibling key returned true")
 	}
-	if ms.ObjExist(ctx, "other-bucket", "k1") {
-		t.Fatalf("ObjExist for sibling bucket returned true")
+	if objectPresent(t, ms, "other-bucket", "k1") {
+		t.Fatalf("ObjectExists for sibling bucket returned true")
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if exists, err := ms.ObjectExists(cancelled, "b1", "k1"); exists || !errors.Is(err, context.Canceled) {
+		t.Fatalf("ObjectExists on a cancelled context = (%v, %v), want (false, context.Canceled)", exists, err)
 	}
 }
 
@@ -117,8 +137,8 @@ func TestMemoryStorage_Remove(t *testing.T) {
 	if err := ms.Remove(ctx, "b1", "k1"); err != nil {
 		t.Fatalf("Remove failed: %v", err)
 	}
-	if ms.ObjExist(ctx, "b1", "k1") {
-		t.Fatalf("ObjExist after Remove returned true")
+	if objectPresent(t, ms, "b1", "k1") {
+		t.Fatalf("ObjectExists after Remove returned true")
 	}
 
 	// Removing the same key again must not error.
@@ -165,7 +185,7 @@ func TestMemoryStorage_RemoveEmptyBucket(t *testing.T) {
 	if err := ms.RemoveEmptyBucket(ctx, "bucket"); err == nil {
 		t.Fatal("RemoveEmptyBucket removed a nonempty bucket")
 	}
-	if !ms.ObjExist(ctx, "bucket", "file") {
+	if !objectPresent(t, ms, "bucket", "file") {
 		t.Fatal("RemoveEmptyBucket removed the file")
 	}
 	if err := ms.Remove(ctx, "bucket", "file"); err != nil {
@@ -191,10 +211,10 @@ func TestMemoryStorage_CopyMove(t *testing.T) {
 	if !ms.Copy(ctx, "src", "k", "dst", "k2") {
 		t.Fatalf("Copy returned false on existing source")
 	}
-	if !ms.ObjExist(ctx, "src", "k") {
+	if !objectPresent(t, ms, "src", "k") {
 		t.Fatalf("source missing after Copy")
 	}
-	if !ms.ObjExist(ctx, "dst", "k2") {
+	if !objectPresent(t, ms, "dst", "k2") {
 		t.Fatalf("destination missing after Copy")
 	}
 	got, err := ms.Get(ctx, "dst", "k2")

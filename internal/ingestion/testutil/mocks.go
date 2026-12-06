@@ -19,7 +19,6 @@ package testutil
 import (
 	"context"
 	"errors"
-	"time"
 
 	doctype "ragflow/internal/deepdoc/parser/type"
 	"ragflow/internal/entity"
@@ -75,86 +74,6 @@ func (m *MockFileDAO) GetByID(id string) (*entity.File, error) {
 	}
 	return f, nil
 }
-
-// ──────────────────────────────────────────────────────────
-// Mock Storage Implementation
-// ──────────────────────────────────────────────────────────
-
-// MockStorage is a complete mock implementation of storage.Storage interface.
-type MockStorage struct {
-	Data         map[string][]byte
-	Err          error
-	PutCallCount int
-	PutBucket    string
-	PutFnm       string
-	PutData      []byte
-}
-
-// NewMockStorage creates a new MockStorage with the given data.
-func NewMockStorage(data map[string][]byte) *MockStorage {
-	return &MockStorage{Data: data}
-}
-
-// NewMockStorageWithError creates a new MockStorage that returns the given error.
-func NewMockStorageWithError(err error) *MockStorage {
-	return &MockStorage{Err: err}
-}
-
-func (m *MockStorage) Type() string { return "mock_storage" }
-
-func (m *MockStorage) Health() bool { return true }
-
-func (m *MockStorage) Get(bucket, objectName string, tenantID ...string) ([]byte, error) {
-	if m.Err != nil {
-		return nil, m.Err
-	}
-	key := bucket + "/" + objectName
-	if len(tenantID) > 0 && tenantID[0] != "" {
-		key = tenantID[0] + "/" + key
-	}
-	d, ok := m.Data[key]
-	if !ok {
-		d, ok = m.Data[objectName]
-	}
-	return d, nil
-}
-
-func (m *MockStorage) Put(bucket, fnm string, binary []byte, tenantID ...string) error {
-	if m.Err != nil {
-		return m.Err
-	}
-	m.PutCallCount++
-	m.PutBucket = bucket
-	m.PutFnm = fnm
-	m.PutData = binary
-	return nil
-}
-
-func (m *MockStorage) Remove(bucket, fnm string, tenantID ...string) error { return nil }
-
-func (m *MockStorage) ObjExist(bucket, fnm string, tenantID ...string) bool { return true }
-
-func (m *MockStorage) GetPresignedURL(bucket, fnm string, expires time.Duration, tenantID ...string) (string, error) {
-	return "", nil
-}
-
-func (m *MockStorage) BucketExists(bucket string) bool { return true }
-
-func (m *MockStorage) RemoveBucket(bucket string) error { return nil }
-
-func (m *MockStorage) Copy(srcBucket, srcPath, destBucket, destPath string) bool { return true }
-
-func (m *MockStorage) Move(srcBucket, srcPath, destBucket, destPath string) bool { return true }
-
-func (m *MockStorage) ListObjects(bucket string, tenantID ...string) ([]string, error) {
-	var objects []string
-	for key := range m.Data {
-		objects = append(objects, key)
-	}
-	return objects, nil
-}
-
-func (m *MockStorage) Close() error { return nil }
 
 // ──────────────────────────────────────────────────────────
 // Mock PDF Parser Implementation

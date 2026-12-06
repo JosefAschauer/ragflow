@@ -76,9 +76,9 @@ type Storage interface {
 	// Remove removes an object from storage
 	Remove(ctx context.Context, bucket, fnm string, tenantID ...string) error
 
-	// ObjExist checks if an object exists
-	ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool
-	// ObjectExists distinguishes a missing object from a storage error
+	// ObjectExists is the only existence probe. A missing object or bucket is
+	// (false, nil); any other stat failure is (false, err), which a caller must
+	// never read as "absent".
 	ObjectExists(ctx context.Context, bucket, fnm string) (bool, error)
 
 	// ListObjects list all objects of the bucket

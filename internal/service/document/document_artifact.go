@@ -150,7 +150,11 @@ func (s *DocumentService) GetDocumentArtifact(ctx context.Context, filename stri
 	}
 
 	bucket := common.SandboxArtifactBucket()
-	if !storageImpl.ObjExist(ctx, bucket, basename) {
+	exists, err := storageImpl.ObjectExists(ctx, bucket, basename)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
 		return nil, ErrArtifactNotFound
 	}
 

@@ -281,7 +281,7 @@ func TestDeleteDatasetFenceRefusalChangesNothing(t *testing.T) {
 	if f.keys.raised != 1 || f.keys.lowered != 1 {
 		t.Fatalf("bump-pending raised %d, lowered %d; want 1, 1", f.keys.raised, f.keys.lowered)
 	}
-	if !f.store.ObjExist(t.Context(), "kb-1", "tracked") {
+	if !objectPresent(t, f.store, "kb-1", "tracked") {
 		t.Fatal("a source object was removed after the fence refusal")
 	}
 	if len(f.engine.wipes) != 0 || f.engine.vg1Rows("kb-1") != 2 {

@@ -125,7 +125,7 @@ func TestRepairLinkedFilesReleasesAnOwnerGoneFile(t *testing.T) {
 	if err != nil || deleted != 1 {
 		t.Fatalf("DeleteDocuments = %d, %v; want D2 deleted", deleted, err)
 	}
-	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if r.fileRows("F") != 1 || !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("precondition: document delete removed the LOCAL File or its object")
 	}
 
@@ -133,7 +133,7 @@ func TestRepairLinkedFilesReleasesAnOwnerGoneFile(t *testing.T) {
 	if got := r.ownerGoneEntries(dry); len(dry.Entries) != 1 || len(got) != 1 || got[0].FileID != "F" || got[0].Bucket != "P" || got[0].Key != "f.pdf" {
 		t.Fatalf("dry run entries = %+v, want one owner-gone entry for F at P/f.pdf", dry.Entries)
 	}
-	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if r.fileRows("F") != 1 || !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("the dry run wrote")
 	}
 
@@ -141,7 +141,7 @@ func TestRepairLinkedFilesReleasesAnOwnerGoneFile(t *testing.T) {
 	if e := entryOf(t, applied, RepairOwnerGone, "F"); !e.Applied || e.Result != "" || e.Note != "" {
 		t.Fatalf("applied entry = %+v, want applied without a note", e)
 	}
-	if r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("P/f.pdf is still there")
 	}
 	if r.fileRows("F") != 0 {
@@ -182,7 +182,7 @@ func TestRepairLinkedFilesKeepsALocalFileWithALiveOwner(t *testing.T) {
 			if len(report.Entries) != 0 {
 				t.Fatalf("entries = %+v, want none", report.Entries)
 			}
-			if r.fileRows("X") != 1 || !r.store.ObjExist(t.Context(), "P", "x.pdf") {
+			if r.fileRows("X") != 1 || !objectPresent(t, r.store, "P", "x.pdf") {
 				t.Fatal("the File or its object was removed")
 			}
 		})
@@ -198,7 +198,7 @@ func TestRepairLinkedFilesKeepsAYoungOwnerGoneFile(t *testing.T) {
 	if len(report.Entries) != 0 {
 		t.Fatalf("entries = %+v, want none", report.Entries)
 	}
-	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if r.fileRows("F") != 1 || !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("the young File or its object was removed")
 	}
 }
@@ -242,7 +242,7 @@ func TestRepairLinkedFilesScopedRunSkipsOwnerGone(t *testing.T) {
 	if len(report.Entries) != 0 {
 		t.Fatalf("entries = %+v, want none in a scoped run", report.Entries)
 	}
-	if r.fileRows("F") != 1 || !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if r.fileRows("F") != 1 || !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("a scoped run released the File")
 	}
 }
@@ -261,7 +261,7 @@ func TestRepairLinkedFilesKeepsTheBucketOfAFolderStillNamed(t *testing.T) {
 	if len(r.ownerGoneEntries(report)) != 1 {
 		t.Fatalf("entries = %+v, want only F owner-gone", report.Entries)
 	}
-	if r.store.ObjExist(t.Context(), "P", "f.pdf") || r.fileRows("F") != 0 {
+	if objectPresent(t, r.store, "P", "f.pdf") || r.fileRows("F") != 0 {
 		t.Fatal("F's object or row is still there")
 	}
 	if len(r.guard.emptyBuckets) != 0 {
@@ -283,7 +283,7 @@ func TestRepairLinkedFilesKeepsTheBucketOfALiveFolderRow(t *testing.T) {
 	if e := entryOf(t, report, RepairOwnerGone, "F"); !e.Applied || e.Result != "" {
 		t.Fatalf("entry = %+v, want applied", e)
 	}
-	if r.store.ObjExist(t.Context(), "P", "f.pdf") || r.fileRows("F") != 0 {
+	if objectPresent(t, r.store, "P", "f.pdf") || r.fileRows("F") != 0 {
 		t.Fatal("F's object or row is still there")
 	}
 	if len(r.guard.emptyBuckets) != 0 {
@@ -308,7 +308,7 @@ func TestRepairLinkedFilesKeepsAnObjectAnotherFileNames(t *testing.T) {
 	if r.fileRows("F") != 0 {
 		t.Fatal("F's row is still there")
 	}
-	if !r.store.ObjExist(t.Context(), "P", "f.pdf") {
+	if !objectPresent(t, r.store, "P", "f.pdf") {
 		t.Fatal("the object G names was removed")
 	}
 }

@@ -78,8 +78,12 @@ func (g *objectGuardStorage) ObjectExists(ctx context.Context, bucket, fnm strin
 }
 
 func (g *objectGuardStorage) Copy(ctx context.Context, srcBucket, srcPath, destBucket, destPath string) bool {
-	if g.armed && g.Storage.ObjExist(ctx, destBucket, destPath) {
-		g.t.Errorf("repair copied over the object %s/%s", destBucket, destPath)
+	if g.armed {
+		if exists, err := g.Storage.ObjectExists(ctx, destBucket, destPath); err != nil {
+			g.t.Errorf("probe %s/%s before the copy: %v", destBucket, destPath, err)
+		} else if exists {
+			g.t.Errorf("repair copied over the object %s/%s", destBucket, destPath)
+		}
 	}
 	return g.Storage.Copy(ctx, srcBucket, srcPath, destBucket, destPath)
 }

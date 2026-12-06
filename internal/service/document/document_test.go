@@ -90,6 +90,13 @@ type fakeUploadStorage struct {
 	objects  map[string][]byte
 	afterPut func()
 	getCalls int
+	// existsErr fails ObjectExists for a bucket/key, even when it is occupied;
+	// probed records every key ObjectExists was asked about.
+	existsErr   map[string]error
+	probed      []string
+	puts        []string
+	removeErr   error
+	removeCalls int
 }
 
 func newFakeUploadStorage() *fakeUploadStorage {
@@ -101,6 +108,7 @@ func (f *fakeUploadStorage) Health(_ context.Context) bool { return true }
 func (f *fakeUploadStorage) key(bucket, fnm string) string { return bucket + "/" + fnm }
 func (f *fakeUploadStorage) Put(ctx context.Context, bucket, fnm string, binary []byte, tenantID ...string) error {
 	f.mu.Lock()
+	f.puts = append(f.puts, f.key(bucket, fnm))
 	f.objects[f.key(bucket, fnm)] = append([]byte(nil), binary...)
 	f.mu.Unlock()
 	if f.afterPut != nil {
@@ -132,14 +140,12 @@ func (e *imageOwnershipEngine) Search(_ context.Context, req *types.SearchReques
 func (f *fakeUploadStorage) Remove(ctx context.Context, bucket, fnm string, tenantID ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.removeCalls++
+	if f.removeErr != nil {
+		return f.removeErr
+	}
 	delete(f.objects, f.key(bucket, fnm))
 	return nil
-}
-func (f *fakeUploadStorage) ObjExist(ctx context.Context, bucket, fnm string, tenantID ...string) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	_, ok := f.objects[f.key(bucket, fnm)]
-	return ok
 }
 func (f *fakeUploadStorage) ListObjects(ctx context.Context, bucket string, tenantID ...string) ([]string, error) {
 	return []string{}, nil
@@ -151,7 +157,15 @@ func (f *fakeUploadStorage) BucketExists(ctx context.Context, bucket string) boo
 func (f *fakeUploadStorage) RemoveBucket(ctx context.Context, bucket string) error      { return nil }
 func (f *fakeUploadStorage) RemoveEmptyBucket(ctx context.Context, bucket string) error { return nil }
 func (f *fakeUploadStorage) ObjectExists(ctx context.Context, bucket, fnm string) (bool, error) {
-	return f.ObjExist(ctx, bucket, fnm), nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := f.key(bucket, fnm)
+	f.probed = append(f.probed, key)
+	if err := f.existsErr[key]; err != nil {
+		return false, err
+	}
+	_, ok := f.objects[key]
+	return ok, nil
 }
 func (f *fakeUploadStorage) BucketExistsWithError(ctx context.Context, bucket string) (bool, error) {
 	return true, nil
@@ -1147,7 +1161,7 @@ func TestDeleteDocumentFull_CleansUpFile2Document(t *testing.T) {
 	if len(files) != 0 {
 		t.Fatalf("expected 0 files, got %d", len(files))
 	}
-	if store.ObjExist(ctx, "kb-1", loc) {
+	if objectPresent(t, store, "kb-1", loc) {
 		t.Fatal("document blob should be deleted")
 	}
 }
@@ -3757,7 +3771,7 @@ func TestClearDocumentParseResultsDeletesSourceChunkImages(t *testing.T) {
 	if err := svc.clearDocumentParseResults(t.Context(), doc, "tenant-1", taskTerminalMessageSuperseded); err != nil {
 		t.Fatalf("clearDocumentParseResults failed: %v", err)
 	}
-	if imageStore.ObjExist(t.Context(), "kb-1", "image-001") {
+	if objectPresent(t, imageStore, "kb-1", "image-001") {
 		t.Fatal("source chunk image still exists after cleanup")
 	}
 }
@@ -6149,7 +6163,7 @@ func TestRemoveDocumentKeepFilePreservesFileRecord(t *testing.T) {
 		t.Fatalf("file2document mapping should survive, got %d", len(mappings))
 	}
 	// Storage blob should still exist.
-	if !store.ObjExist(t.Context(), "kb-1", loc) {
+	if !objectPresent(t, store, "kb-1", loc) {
 		t.Fatal("storage blob should survive")
 	}
 }
@@ -6320,4 +6334,15 @@ func TestRenameDocumentChunkStore(t *testing.T) {
 			}
 		})
 	}
+}
+
+// objectPresent probes (bucket, key) with ObjectExists and fails the test on a
+// probe error, so an assertion never reads a storage fault as "absent".
+func objectPresent(t *testing.T, s storage.Storage, bucket, key string) bool {
+	t.Helper()
+	exists, err := s.ObjectExists(t.Context(), bucket, key)
+	if err != nil {
+		t.Fatalf("ObjectExists(%s/%s): %v", bucket, key, err)
+	}
+	return exists
 }

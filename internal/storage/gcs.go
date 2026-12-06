@@ -117,19 +117,6 @@ func (m *GCSStorage) Remove(ctx context.Context, bucketName, objectName string, 
 	return nil
 }
 
-// ObjExist checks if an object exists in GCS
-func (m *GCSStorage) ObjExist(ctx context.Context, bucketName, objectName string, tenantID ...string) bool {
-
-	obj := m.client.Bucket(bucketName).Object(objectName)
-
-	_, err := obj.Attrs(ctx)
-	if err != nil {
-		return false
-	}
-
-	return true
-}
-
 func (m *GCSStorage) ObjectExists(ctx context.Context, bucketName, objectName string) (bool, error) {
 	_, err := m.client.Bucket(bucketName).Object(objectName).Attrs(ctx)
 	if err == nil {
