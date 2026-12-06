@@ -402,3 +402,36 @@ func TestRemoveReasoningContent(t *testing.T) {
 		})
 	}
 }
+
+// TestNextThinkDeltaEveryChunkIsADelta pins RC-369 D-A (fork invariant 294,
+// prod cells C1/C2): a chunk that starts with all the text so far is new text,
+// not a cumulative snapshot.
+func TestNextThinkDeltaEveryChunkIsADelta(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		chunks []string
+		want   string
+	}{
+		{"C1", []string{"The", "There"}, "TheThere"},
+		{"C2", []string{"1", "1"}, "11"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &ThinkStreamState{}
+			var deltas []ThinkDelta
+			for _, c := range tc.chunks {
+				deltas = append(deltas, NextThinkDelta(state, c, 16)...)
+			}
+			deltas = append(deltas, FlushRemaining(state)...)
+			var text strings.Builder
+			for _, d := range deltas {
+				if d.Kind != ThinkDeltaText {
+					t.Fatalf("unexpected marker %q", d.Value)
+				}
+				text.WriteString(d.Value)
+			}
+			if text.String() != tc.want || state.fullText != tc.want {
+				t.Fatalf("text = %q, fullText = %q, want %q", text.String(), state.fullText, tc.want)
+			}
+		})
+	}
+}

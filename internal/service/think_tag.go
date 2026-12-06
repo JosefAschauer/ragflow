@@ -35,8 +35,6 @@ var stripThinkReplacer = strings.NewReplacer("<think>", "", "</think>", "")
 type ThinkStreamState struct {
 	// fullText accumulates all text received so far.
 	fullText string
-	// lastModelFull is the previous model-full snapshot for diffing
-	lastModelFull string
 	// inThink is true when we are currently inside a <think> block.
 	inThink bool
 	// closePending defers emission of </think> when no visible text follows the tag
@@ -86,12 +84,8 @@ func (s *ThinkStreamState) EnterReasoning() (deltas []ThinkDelta, entered bool) 
 	}
 	s.inReasoning = true
 	s.fullText += "<think>"
-	// The fork's driver yields the tag as a stream chunk, so it is part of
-	// last_model_full too (without it a content chunk that starts with the
-	// reasoning so far would pass the cumulative-prefix check and be cut), and
-	// the parser is inside the think block (a <think> within the reasoning
-	// opens nothing).
-	s.lastModelFull += "<think>"
+	// The parser is inside the think block: a <think> within the reasoning
+	// opens nothing.
 	s.inThink = true
 	return deltas, true
 }
@@ -106,7 +100,6 @@ func (s *ThinkStreamState) ExitReasoning() bool {
 	}
 	s.inReasoning = false
 	s.fullText += "</think>"
-	s.lastModelFull += "</think>"
 	s.inThink = false
 	return true
 }
@@ -190,27 +183,17 @@ func tagPrefixLen(s string) int {
 }
 
 // NextThinkDelta processes the next chunk of LLM output and returns any
-// visible text or tag boundary markers that should be emitted.
+// visible text or tag boundary markers that should be emitted. Every chunk is
+// a delta (the fork's _think_delta_events, RC-369 / invariant 294): a chunk
+// that starts with the text so far is new text, not a cumulative snapshot.
 func NextThinkDelta(state *ThinkStreamState, chunk string, minTokens int) []ThinkDelta {
-	if state == nil {
+	if state == nil || chunk == "" {
 		return nil
 	}
-
-	var newPart string
-	if strings.HasPrefix(chunk, state.lastModelFull) {
-		newPart = chunk[len(state.lastModelFull):]
-		state.lastModelFull = chunk
-	} else {
-		newPart = chunk
-		state.lastModelFull += chunk
-	}
-	if newPart == "" {
-		return nil
-	}
-	state.fullText += newPart
+	state.fullText += chunk
 
 	// Prepend carry from previous chunk that may complete a partial tag.
-	pending := state.carry + newPart
+	pending := state.carry + chunk
 	state.carry = ""
 
 	// Check if pending ends with a partial <think> or </think> prefix.
@@ -360,9 +343,8 @@ func FlushRemaining(state *ThinkStreamState) []ThinkDelta {
 // StreamThinkTagDelta takes a channel of raw LLM text chunks and produces a
 // channel of structured deltas.  When ctx is cancelled (e.g. client
 // disconnect), the goroutine drains the input channel silently and exits.
-// The returned function reports the parser's raw text, think tags included
-// and cumulative chunks counted once; call it only after the delta channel is
-// closed.
+// The returned function reports the parser's raw text, think tags included;
+// call it only after the delta channel is closed.
 func StreamThinkTagDelta(ctx context.Context, chunks <-chan string, minTokens int) (<-chan ThinkDelta, func() string) {
 	out := make(chan ThinkDelta, 32)
 	state := &ThinkStreamState{}

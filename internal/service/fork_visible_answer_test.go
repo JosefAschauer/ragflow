@@ -159,6 +159,8 @@ func TestAsyncChatStreamFinalIsForkVisibleForm(t *testing.T) {
 		{name: "S0 plain", stream: []scriptedStep{{answer: "A"}}, want: "A"},
 		{name: "S1 tool path", stream: []scriptedStep{{reason: "T"}, {answer: "A"}}, tools: true, want: "<think>T</think>\n\nA"},
 		{name: "S0 tool path", stream: []scriptedStep{{answer: "A"}}, tools: true, want: "A"},
+		{name: "C1 delta starting with the text so far", stream: []scriptedStep{{answer: "The"}, {answer: "There"}}, want: "TheThere"},
+		{name: "C2 repeated delta", stream: []scriptedStep{{answer: "1"}, {answer: "1"}}, want: "11"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chat, ctx := scriptedChatFixture(t, &scriptedChatDriver{stream: tc.stream}, true)
@@ -265,6 +267,8 @@ func TestAsyncChatSoloStreamFinalIsForkVisibleForm(t *testing.T) {
 		{name: "S1 inline tags", stream: []scriptedStep{{answer: "<think>T</think>A"}}, want: "<think>T</think>\n\nA"},
 		{name: "S2 reasoning only", stream: []scriptedStep{{answer: "<think>T</think>"}}, want: "<think>T</think>\n\n"},
 		{name: "S8 trailing block", stream: []scriptedStep{{answer: "A<think>T</think>"}}, want: "<think>AT</think>\n\n"},
+		{name: "C1 delta starting with the text so far", stream: []scriptedStep{{answer: "The"}, {answer: "There"}}, want: "TheThere"},
+		{name: "C2 repeated delta", stream: []scriptedStep{{answer: "1"}, {answer: "1"}}, want: "11"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chat, ctx := scriptedChatFixture(t, &scriptedChatDriver{stream: tc.stream}, false)
@@ -505,8 +509,9 @@ func TestChatCompletionsNonStreamAnswerDropsReasoning(t *testing.T) {
 // P-U5: the Ask final is the fork form of the parser's raw text
 // (dialog_service.py:5253, last_state.full_text). A reasoning-only answer keeps
 // its think block (the fork's markdown normalizer would also strip the trailing
-// blank line; Go never ran it). A short stray closer and cumulative chunks
-// keep reasoning and answer apart.
+// blank line; Go never ran it). A short stray closer keeps reasoning and
+// answer apart. C1/C2 (RC-369, invariant 294): every chunk is a delta, so a
+// chunk that starts with the text so far is appended whole.
 func TestAskServiceFinalIsForkVisibleForm(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -516,7 +521,8 @@ func TestAskServiceFinalIsForkVisibleForm(t *testing.T) {
 		{name: "S1 tagged chunks", chunks: []string{"<think>", "T", "</think>", "A"}, want: "<think>T</think>\n\nA"},
 		{name: "S2 reasoning only", chunks: []string{"<think>T</think>"}, want: "<think>T</think>\n\n"},
 		{name: "S6 short stray closer", chunks: []string{"T</think>A"}, want: "<think>T</think>\n\nA"},
-		{name: "cumulative chunks", chunks: []string{"<think>T</think>", "<think>T</think>A"}, want: "<think>T</think>\n\nA"},
+		{name: "C1 delta starting with the text so far", chunks: []string{"The", "There"}, want: "TheThere"},
+		{name: "C2 repeated delta", chunks: []string{"1", "1"}, want: "11"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ret := &fakeRetriever{result: &RetrievalTestResponse{

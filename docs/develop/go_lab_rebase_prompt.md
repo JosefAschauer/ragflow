@@ -4404,7 +4404,7 @@ Record: `audits/rc343_inbox_hyphen_20261129/design.md` (v3).
   tags become `StartToThink`/`EndToThink` results; `BufferAnswerDelta` is gone), and every marker of every parser
   call is forwarded in order. `think_tag.go`: `EnterReasoning` returns the deltas the fork's parser emits for the
   driver's `<think>` chunk (a deferred close, the buffered answer, the open marker unless already in think) and puts
-  the tag into `lastModelFull` and the parser into think; `ExitReasoning` the same for `</think>`; `endReasoning`
+  the parser into think (`lastModelFull` is gone, L106); `ExitReasoning` the same for `</think>`; `endReasoning`
   sends one `EndToThink` only while the block is open; `NextThinkDelta` emits a close only when in think (fork
   `in_think` guard; also reaches Ask through `StreamThinkTagDelta`).
 - `openai_chat.go` `openAIStreamEvents`: Answer between the markers is `reasoning_content`, otherwise `content`
@@ -4512,3 +4512,16 @@ Record: `audits/r1_revendor_20261206/README.md`; plan `audits/revendor_enum_2026
   `test_rc417_sideways_detector.py` against `testdata/rc417/rc408_wraps.pdf`.
 - `scripts/backfill_vision_frames.py` (RC-417's refusal, `cbc680fa2`) and its pin wait for R2. The script carries
   RC-267 step 4.
+
+## L106 — The think parser treats every chunk as a delta (register RC-369, fork invariant 294; U0-G; 2026-12-06)
+
+- `think_tag.go` `NextThinkDelta` appends every non-empty chunk to `fullText` and parses it whole, as the fork's
+  `_think_delta_events` does since RC-369 D-A (vendored `dialog_service.py:5024-5030`). There is no cumulative-prefix
+  check and no `lastModelFull` state; `EnterReasoning`/`ExitReasoning` write the tags into `fullText` only.
+- Why it is safe: no Go producer reaching the parser yields cumulative text or an error tail that repeats sent text
+  (`audits/u0_revendor_20261206/u0g_producers.md` r2). A rebase must not bring the prefix check back; a new producer
+  that yields cumulative text is diffed at the producer, not in the parser.
+- Pins: C1 `The`,`There` → `TheThere` and C2 `1`,`1` → `11` in `think_tag_test.go`
+  (`TestNextThinkDeltaEveryChunkIsADelta`), `rc352_think_routing_test.go` (`TestPlainStreamThinkSequence`, both plain
+  paths) and `fork_visible_answer_test.go` (Ask, AsyncChat and AsyncChatSolo finals). Record
+  `audits/u0_revendor_20261206/u0g_design.md` (sol r1 `review_sol_u0g_design_r1.md`).
