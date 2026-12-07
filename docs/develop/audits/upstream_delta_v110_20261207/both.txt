@@ -6,6 +6,7 @@ docker/entrypoint.sh
 docker/launch_backend_service.sh
 go.mod
 internal/admin/service.go
+internal/admin/user_delete.go
 internal/admin/user_delete_test.go
 internal/agent/runtime/retrieval.go
 internal/agent/tool/agentic_search.go
@@ -79,6 +80,7 @@ internal/ingestion/task/pipeline_executor.go
 internal/ingestion/testutil/helpers.go
 internal/router/router.go
 internal/router/router_test.go
+internal/server/admin/server.go
 internal/server/api/server.go
 internal/server/bootstrap/args.go
 internal/server/bootstrap/bootstrap.go
@@ -124,6 +126,7 @@ internal/service/dataset/service.go
 internal/service/dataset/setup_test.go
 internal/service/dataset/update.go
 internal/service/dataset/update_test.go
+internal/service/dataset_artifact_service.go
 internal/service/document/document.go
 internal/service/document/document_apply_parser_config.go
 internal/service/document/document_apply_parser_config_test.go
@@ -222,6 +225,7 @@ web/src/locales/zh-traditional.ts
 web/src/locales/zh.ts
 web/src/pages/agent/canvas/node/card.test.tsx
 web/src/pages/agent/utils/pipeline-connection.test.ts
+web/src/pages/agent/version-dialog/index.test.tsx
 web/src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts
 web/src/pages/dataset/dataset/cancel-parsing-dropdown.test.tsx
 web/src/pages/dataset/dataset/change-parser-dialog.test.tsx
@@ -245,6 +249,7 @@ web/src/pages/next-chats/chat/app-settings/use-chat-setting-schema.tsx
 web/src/pages/next-chats/chat/chat-box/next-multiple-chat-box.test.tsx
 web/src/pages/next-chats/chat/chat-box/next-multiple-chat-box.tsx
 web/src/pages/next-searches/hooks.ts
+web/src/pages/user-setting/compilation-templates/edit-next/utils.test.ts
 web/src/pages/user-setting/setting-model/provider-schema/field-config/local-llm-configs.test.ts
 web/src/routes.tsx
 web/src/services/knowledge-service.ts

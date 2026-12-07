@@ -151,8 +151,10 @@ def git(*args):
 
 
 def write_both(out, tip):
-    lab = set(git("diff", "--name-only", BASE, "HEAD").split())
-    up = set(git("diff", "--name-only", BASE, tip).split())
+    # --no-renames: a lab-edited file that upstream renamed counts on both sides (its old path is an upstream delete);
+    # with rename detection it was missing (D2 U4_DEPLOY_3: internal/admin/user_delete.go -> service/user_delete.go).
+    lab = set(git("diff", "--no-renames", "--name-only", BASE, "HEAD").split())
+    up = set(git("diff", "--no-renames", "--name-only", BASE, tip).split())
     with open(f"{out}/both.txt", "w") as fh:
         fh.write("\n".join(sorted(lab & up)) + "\n")
 
