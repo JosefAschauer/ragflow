@@ -211,6 +211,45 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertEqual(self.case("_vision_change_decision", "sparse off to on, current points")["output"],
                          ["in_place", None])
 
+    def test_converge_cases(self):
+        # RC-357 / RC-377 (P-RC267 U8-G): the fixed case lists of the four converge families.
+        names = lambda helper: [c["name"] for c in self.helpers[helper]["cases"]]  # noqa: E731
+        self.assertEqual(names("_converge_failure_text"),
+                         ["%s, %s" % (mode, read) for mode in ("none", "int8", "binary")
+                          for read in ("not read", "mismatch", "collection level")])
+        shapes = ("no handle", "CONVERGED", "UNCONVERGED", "UNCONVERGED on a mode the saved config does not hold",
+                  "UNKNOWN, the reader failed", "UNKNOWN, the first row read failed", "UNKNOWN, collection level",
+                  "not finished", "not finished, saved config without the key")
+        self.assertEqual(names("_converge_response_text, _post_commit_result"),
+                         ["%s, over a %s" % (shape, result) for shape in shapes for result in ("success", "failure")])
+        self.assertEqual(names("_converge"), [
+            "collection absent", "collection equal", "generation 1, collection equal", "the reader fails",
+            "the row read fails", "row gone", "vision off: false", "vision off: null", "vision off: absent",
+            "vision off: 0", "vision off: empty config", "vision on: 1", "vision on: the string false",
+            "collection level", "differing mode: one write, then the read confirms",
+            "mismatch: one write, then the read confirms", "null mode reads none: one write",
+            "absent mode reads none: equal", "an unknown mode reads none: equal",
+            "the write does not take: two writes, then UNCONVERGED",
+            "the mode changed between passes: the stall count starts again",
+            "the generation moved with the same mode: the stall count starts again",
+            "the write fails but was applied",
+            "the write fails and did not apply: written again, then the read confirms",
+            "a bump before the write: the write gets a 404, the next pass reads the new generation",
+            "a row delete before the write: the next pass finds the row gone",
+            "a stale overwrite between passes: repaired, ends on the newest row",
+            "many new passes in a row: no cap",
+            "vision off on a later pass: the earlier read is kept",
+            "the row read fails on a later pass: the earlier mode and read are kept",
+            "the reader fails on a later pass: the earlier read is kept",
+            "collection level on a later pass",
+            "collection level on the third pass: UNKNOWN before the stall rule"])
+        self.assertEqual(names("update_dataset PageRank failure text"), [
+            "a positive value, a store error", "a positive value, the store refused", "0, a store error",
+            "0, the store refused"])
+        stall = self.case("_converge", "the write does not take: two writes, then UNCONVERGED")["output"]
+        self.assertEqual([call[0] for call in stall["calls"]].count("write"), 2)
+        self.assertEqual(stall["outcome"][0], "UNCONVERGED")
+
     def test_validated_tags_are_route_inputs(self):
         tagged = {(helper, c["name"]) for helper, c in self.all_cases() if "validated" in c}
         for helper, name in tagged:

@@ -54,7 +54,7 @@ func VisionAdmission(config map[string]any) (enabled bool, refused []string, set
 	if mode == "off" {
 		model = ""
 	}
-	return true, nil, map[string]string{"vision_quantization": visionQuantization(config), "vision_sparse_mode": mode,
+	return true, nil, map[string]string{"vision_quantization": VisionQuantization(config), "vision_sparse_mode": mode,
 		"vision_sparse_model_id": model, "vision_retrieval_id": refText}
 }
 
@@ -153,7 +153,7 @@ func VisionSchemaInputsOf(config map[string]any) (VisionSchemaInputs, error) {
 	if !truthy(sparseModel) {
 		sparseModel = ""
 	}
-	return VisionSchemaInputs{Enable: truthy(config["enable_vision_rag"]), Model: model, Quantization: visionQuantization(config),
+	return VisionSchemaInputs{Enable: truthy(config["enable_vision_rag"]), Model: model, Quantization: VisionQuantization(config),
 		SparseMode: mode, SparseModel: sparseModel, Stages: stages}, nil
 }
 

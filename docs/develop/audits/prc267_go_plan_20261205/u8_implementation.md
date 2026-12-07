@@ -317,20 +317,136 @@ final pins.
   behaviour at a mode boundary so far; this is due with step 6.
 - Not run since step 3: the `service/dataset` integration tier. Only the compile-only all-tags check covers it.
 
-## Resume point and open risks (after step 4)
+## Step 5: the rest of U8-G (the four helper families, the Go functions, the regenerated golden)
 
-Next: step 5, the rest of U8-G. That is the full case lists per family on the step 1 generator (`u8g/step1_generator.patch`
-is the start), the regenerated golden, `ConvergeFailureText`, `ConvergeResponseText`, `PostCommitMessage`,
-`ConvergeDeadline`, `ConvergeVisionQuantization` (with `ConvergeRow` and `ConvergeOutcome`), `PageRankNotAppliedText`,
-the exported `VisionQuantization` in `internal/forksettings/converge.go`, the runners and `portedPieces` rows (15 new
-pieces, step 1 list), and the sidecar test's fixed case-name lists (`test_fork_settings_golden.py`). Then steps 6-8.
+Implementer session 2 (this and later steps). Serena: the server's instructions are in the session, but no Serena
+tool is callable (none in the tool list); not run. Method values and callbacks are closed by literal sweeps.
 
-Bindings for step 5 and later:
-- The runner of the response-text and post-commit family must call the same Go function the route will call in
-  step 7 (the "no handle" and "success becomes refusal" rules included). If the runner re-implements them, the
-  golden pins the test, not the code.
-- The regenerated golden's other readers need a run in step 5's commit: `TestForkGuardSettingsGolden`, and the
-  sidecar `test_canonical_validate` and `test_fork_settings_golden` (lab image, scratch copy).
+### Impact
+
+- `codegraph callers visionQuantization`: `VisionAdmission` `vision.go:57`, `VisionSchemaInputsOf` `vision.go:156`, as
+  §0. Exported as `VisionQuantization`, body unchanged; `git grep 'isionQuantization('` over `internal/forksettings`:
+  the two callers and the definition, nothing else.
+- New symbols only otherwise (no caller yet): `ConvergeVisionQuantization`, `ConvergeFailureText`,
+  `ConvergeResponseText`, `PostCommitMessage`, `PageRankNotAppliedText`, `ConvergeOutcome`, `ConvergeRow`,
+  `ConvergeDeadline`, `ConvergeConverged/Unconverged/Unknown`.
+- Readers of the golden (`git grep -l fork_settings_golden` outside `docs/`): `internal/forksettings/golden_test.go`,
+  `internal/service/dataset/fork_guard_golden_test.go` (`TestForkGuardSettingsGolden`),
+  `vision_sidecar/test_fork_settings_golden.py`, `vision_sidecar/test_canonical_validate.py`; `forksettings.go` and
+  `README.md` are prose. All four were run. Fixed helper lists outside the generator (`git grep _vision_change_decision`):
+  only `test_fork_settings_golden.py` holds one; no helper-name list in `ports_test.go`.
+- `golden_test.go` now imports `internal/engine/qdrant` for the collection-name closure; qdrant imports only `common`
+  and `engine/types`, and the package compiles (no cycle). §5's open item "the golden runner's imports" is closed.
+
+### What changed
+
+- Generator (`vision_sidecar/harness/gen_fork_settings_golden.py`): the step 1 patch plus the full case lists of the
+  four families (`converge_cases`). `header.sources` adds `vision_quantization_converge.py`; `header.extracted` adds the
+  15 step 1 pieces; `header.cuts` adds `_converge` and the PageRank write-back. No existing helper and no existing
+  piece changed (checked by a `python3 -B` diff of the regenerated golden against the control).
+- Golden: regenerated, sha256 `6264639e…70ff`.
+- `internal/forksettings/converge.go`: the end states, `ConvergeDeadline` (10 s), `ConvergeOutcome` (prod's None is
+  `""` in `Mode` and `Read`), `ConvergeRow`, `ConvergeVisionQuantization` (with prod's `except Exception` branch as a
+  `recover`: UNKNOWN, `unexpected error: <value>`, the seen mode and read), `ConvergeFailureText`,
+  `ConvergeResponseText`, `PostCommitMessage`, `PageRankNotAppliedText`. `visionQuantization` is exported.
+- **Deviation from R7's signature (binding of step 4's resume notes):** `ConvergeResponseText(submitted bool, outcome
+  *ConvergeOutcome, savedConfig map[string]any, deadline time.Duration)`. R7's form (a nil outcome is "not finished")
+  cannot say "no handle", so the "no handle" rule would have lived in the route and the runner. It takes the saved
+  config, not a mode, so `vision_quantization(saved_parser_config)` is inside the function too. `PostCommitMessage(ok,
+  message, text) (bool, string)` decides "success becomes refusal" and the join with one space. The route (step 7)
+  calls exactly these two; the code of a kept failure stays the route's.
+- Runners (`golden_test.go`): `_converge_failure_text`, `_converge_response_text, _post_commit_result`
+  (`runConvergeResponse`: JSON decoding, `""`/null mapping, and the two calls; no rule), `_converge` (`runConverge`:
+  scripted closures, the collection closure is `qdrant.VisionName` as the service will name it, a script that runs
+  out or is left over fails the case), `update_dataset PageRank failure text`. 15 `portedPieces` rows.
+- `converge_test.go` (new, unit): b15 (the name cannot be built, first pass and a later pass) and a step that panics
+  (the earlier read kept); prod's `except Exception` exits, which the golden cannot drive.
+- `test_fork_settings_golden.py`: `test_converge_cases`, the fixed case lists of the four families plus the stall
+  case's two writes.
+
+### Shape table (step 5 cells; one golden case or unit pin per cell)
+
+| Cell | Input shape | Path | Pin |
+|---|---|---|---|
+| b1 | collection absent | `!exists` | `_converge/collection absent` |
+| b2 | equal (generation 0, generation 1) | `state == mode` | `collection equal`, `generation 1, collection equal` |
+| b3 | the reader fails | read error | `the reader fails` |
+| b4 | the row read fails | row error, no store call | `the row read fails` |
+| b5 | row gone | `!found`, mode null | `row gone` |
+| b6 | vision off: false, null, absent, 0, empty config; on: 1, the string "false" | `truthy` | `vision off: …` ×5, `vision on: …` ×2 |
+| b7 | collection level (first pass, a later pass, the third pass) | the check before the stall rule | `collection level`, `… on a later pass`, `… on the third pass: UNKNOWN before the stall rule` |
+| b8 | differing mode; `mismatch`; null and absent and unknown mode read `none` | write, next pass reads | `differing mode …`, `mismatch …`, `null mode …`, `absent mode …`, `an unknown mode …` |
+| b9 | the write does not take | two writes, then UNCONVERGED | `the write does not take …` |
+| b10 | the mode changes; the generation moves with the same mode | `is_new` resets the count | the two `… the stall count starts again` |
+| b11 | the write fails but applied; fails and not applied | write error ignored, read again | `the write fails but was applied`, `the write fails and did not apply …` |
+| b12 | a bump before the write (404); a row delete before the write | next pass | `a bump before the write …`, `a row delete before the write …` |
+| b13 | a stale overwrite | repaired on the newest row | `a stale overwrite …` |
+| b14 | seven new passes | no cap | `many new passes in a row: no cap` |
+| carry | vision off, row read failure, reader failure on a later pass | the seen mode and read | the three `… on a later pass` cases |
+| b15 | the name cannot be built (first, later pass) | `unexpected error` | `TestConvergeVisionQuantizationUnexpectedErrors/b15 …` ×2 |
+| panic | a step panics on a later pass | the `recover` | `…/the reader panics on a later pass …` |
+| D3 text | none, int8, binary × not read, `mismatch`, collection level | "Save again" except collection level | `_converge_failure_text` ×9 |
+| response | no handle; CONVERGED; UNCONVERGED; UNCONVERGED on another mode; UNKNOWN reader, first row read (null mode), collection level; not finished; not finished without the key — each over a success and a failure | `ConvergeResponseText`, `PostCommitMessage` | `_converge_response_text, _post_commit_result` ×18 |
+| PageRank | positive, 0 × a store error, "the store refused the update" | `PageRankNotAppliedText` | ×4 |
+
+Not pinned, no Go path: prod's "not a Qdrant store" exit of `_converge` (Go submits nothing without a store, R3) and
+"submit raised" / a future that raises (`_converge_response_text`'s `outcome is None` branch).
+
+### Mutants (read-only overlays of `converge.go`; `-run 'TestGoldenCases|TestConvergeVisionQuantizationUnexpectedErrors'`)
+
+A first battery had one survivor, m5e (the collection-level check moved after the stall rule): no case reached a
+collection-level read at a stall count of 2. The case "collection level on the third pass" was added to the generator,
+the golden regenerated, and all 19 mutants rerun on the final pin set: 19 killed, 0 compile errors.
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m5a | stall threshold 1 | 5 `_converge` cases (stall, both resets, write not applied, third-pass collection level) |
+| m5b | stall threshold 3 | the stall case, both resets |
+| m5c | `is_new` ignores the generation | `the generation moved with the same mode …` |
+| m5d | a write error ends the loop | the 2 write-failure cases, bump, row delete |
+| m5e | collection-level check after the stall rule | `collection level on the third pass …` |
+| m5f | "Save again" on collection level | `_converge_failure_text` ×3 collection level, 2 response cases |
+| m5g | the failure join without the space | 7 "over a failure" response cases |
+| m5h | no handle yields a text | `no handle` ×2 |
+| m5i | a row-read failure drops the seen mode and read | `the row read fails on a later pass …` |
+| m5j | the text ignores the outcome's mode | `UNCONVERGED on a mode the saved config does not hold` ×2 |
+| m5k | `enable_vision_rag == true` | `vision on: 1`, `vision on: the string false` |
+| m5l | a success with a text stays a success | 7 "over a success" response cases |
+| m5n | row gone keeps the seen mode | `a row delete before the write …` |
+| m5o | absent keeps the earlier read | `a bump before the write …` |
+| m5p | no `recover` | the panic pin |
+| m5q | the PageRank text without "Retry." | PageRank ×4 |
+| m5r | CONVERGED yields a text | `CONVERGED` ×2 |
+| m5s | the mode read raw (no `VisionQuantization`) | empty config, null, absent, unknown mode |
+| m5t | the name error without "unexpected error: " | b15 ×2 |
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `git archive HEAD vision_sidecar` (HEAD `b0d15bb44`) → `ctl/`; `gen.sh ctl/vision_sidecar ctl.json` | rc 0; sha256 `e5c12dd0…`, `cmp` equal to the committed golden (control) |
+| `patch -p2 < u8g/step1_generator.patch` on a copy, `gen.sh` | rc 0; sha256 `0844a07f…`, equal to `u8g/step1.sha256` |
+| the full case lists, `gen.sh` (first try) | rc 1: the harness's "writes script ran out" (a case scripted the wrong final read); case fixed |
+| `gen.sh` with the final lists | rc 0, stderr empty, sha256 `6264639e…70ff` |
+| `python3 -B` diff of the golden against the control | 4 new helpers, 15 new pieces, 1 new source, 2 new cuts; nothing else changed |
+| `git apply` of the scratch diff to the worktree generator, then `cmp` with the scratch generator | equal |
+| `go-lab-test.sh -v -run TestGolden ./internal/forksettings/` | rc 0; new cases PASS: 9 + 18 + 33 + 4 |
+| `go-lab-test.sh -v -run TestConvergeVisionQuantizationUnexpectedErrors ./internal/forksettings/` | rc 0, 3 PASS |
+| `mut/run.sh` (19 overlays) | first battery 18 killed, m5e survived; final battery 19 × rc 1 |
+| lab image, scratch copy of the worktree `vision_sidecar`, `-m unittest test_fork_settings_golden` / `test_canonical_validate` | `Ran 32` OK / `Ran 31` OK |
+| `python3 -B vendor_tool.py verify` (scratch copy) | `"verified": true`, 1452 files |
+| `go-lab-test.sh ./internal/forksettings/... ./internal/engine/qdrant/ ./internal/service/dataset/` | rc 0, all `ok` (`TestForkGuardSettingsGolden` included) |
+| `gofmt -l internal/forksettings` | nothing |
+
+## Resume point and open risks (after step 5)
+
+Next: step 6, U8-b (the worker and `VisionConvergeRow`). Then steps 7-8.
+
+Bindings for step 6 and later:
+- The route (step 7) calls `forksettings.ConvergeResponseText` and `PostCommitMessage`, nothing else, for the text and
+  the result; it keeps only the code of a failure that already has one.
+- The worker passes the write error to its own log and to nothing else (`ConvergeVisionQuantization` ignores it); the
+  rule already recovers a panic in a step.
 - Step 8 reruns m2a-m2c after the A3 split.
 
 Open risks:

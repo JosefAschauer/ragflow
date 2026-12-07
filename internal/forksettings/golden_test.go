@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"ragflow/internal/common"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 )
 
@@ -87,9 +88,25 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"validate_document_update_fields":                              {"fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767", "validateDocumentUpdateFields"},
 	"validate_immutable_fields":                                    {"f37466b60623d85faa81a1de609c78d961d5c9136efaf2c25683ef19f3984556", "validateImmutableFields, isClose"},
 	"vision_index_name":                                            {"6fae01f50355f8448e3baca33f6b7c200198d16dd9e706e189866a7315f4f619", "qdrant.VisionName, LegacyVisionName (internal/engine/qdrant)"},
-	"vision_quantization":                                          {"680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d", "visionQuantization, pyvalue.Lower"},
+	"vision_quantization":                                          {"680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d", "VisionQuantization, pyvalue.Lower"},
 	"vision_search_stages":                                         {"5a90b8abb20baac4c43b1d592e6b4800a6c0ca16c04dbde6eae1c6ef294ea95e", "VisionSearchStages, pyInt"},
-	"vision_token_pool":                                            {"d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb", "none: the fork only logs a token-pool change (no store step, no decision)"},
+	// RC-357 / RC-377 (P-RC267 U8-G): the converge rule and the route's texts.
+	"VISION_GENERATION_MAX":                {"693766ccf0a729d50c5318f10eb9e1395a958b4fd03b18e0728c2448984983ec", "qdrant.MaxVisionGeneration (internal/engine/qdrant)"},
+	"_checked_generation":                  {"4313c3f4a1b71300623f4ffd762d05b8c46c67a7b22b0e33dcd4fffcbedf5435", "qdrant.VisionName's generation bound (internal/engine/qdrant)"},
+	"CONVERGED":                            {"ae44680eeb7e44fdb4f56c3e0cfac4aae1cc169f8d4c185a6965a7760860ee5d", "ConvergeConverged"},
+	"UNCONVERGED":                          {"ea23f2b38baa5f5a068a8b962b4e3062543dbd60a53a1634582b94898ee859e8", "ConvergeUnconverged"},
+	"UNKNOWN":                              {"ea018c48ccd92169de5efdbc8dafc3059837b6c2813807ffa1781a255d3f3803", "ConvergeUnknown"},
+	"COLLECTION_LEVEL":                     {"4ae03e95546caff2359bf9dd28e9f8426354abb6631b952775e082203137cc71", "VisionStateUnknownCollectionLevel"},
+	"ConvergeOutcome":                      {"02490a79c1e7b389949ef0ff45d2d360b4fe8abe26ccb272bcaa6c555dadd139", "ConvergeOutcome (None is \"\")"},
+	"_converge":                            {"9b9c39a7a2946c585b57cddd62af87794111e2bbfdc296fee827f079ebfc2d1f", "ConvergeVisionQuantization (its recover is converge_vision_quantization's unexpected-error branch)"},
+	"_VISION_CONVERGE_DEADLINE_S":          {"6761a337888e089f0585c7bfd21503d03eb70631da57c540de85f1a6169691e5", "ConvergeDeadline"},
+	"_VISION_COLLECTION_LEVEL":             {"252f3b958c9df89f5d6952120d82e753fe12b49d1ed40924379070b1730b5351", "VisionStateUnknownCollectionLevel"},
+	"_ConvergeHandle":                      {"7a3e54ea06a74f1f26da06f80028f42e95f182d651b1d792d096eb4dca9797c9", "ConvergeResponseText's submitted and outcome (the route's handle; a submit cannot fail in Go)"},
+	"_converge_failure_text":               {"ad5e25b93f94c5705ea44ca0f309da6690d85058ee43eaeb1c30119f45f9468d", "ConvergeFailureText"},
+	"_converge_response_text":              {"54dbbb226dc8ac88bc975b2d378e48425c6082aa8de9bb574b607af29cb2409c", "ConvergeResponseText (the text after the route's one look at the outcome)"},
+	"_post_commit_result":                  {"aa2bf4143bb8fe6a7739bafad6f4284dbc89c2f28eb0e7e129609a80e5a5ddc6", "PostCommitMessage"},
+	"update_dataset PageRank failure text": {"aeb9c72214d545c50bd652cc8852f9705e5e2b3f3b5acc3b49156c82e682485f", "PageRankNotAppliedText"},
+	"vision_token_pool":                    {"d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb", "none: the fork only logs a token-pool change (no store step, no decision)"},
 }
 
 type goldenCase struct {
@@ -585,6 +602,14 @@ func goldenRunners() map[string]runner {
 		"_merge_parser_config": func(t *testing.T, g *golden, in map[string]any) result {
 			return result{out: mergeParserConfig(obj(in["stored"]), obj(in["incoming"]))}
 		},
+		"_converge_failure_text": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: ConvergeFailureText(str(in["mode"]), str(in["reason"]), str(in["read"]))}
+		},
+		"_converge_response_text, _post_commit_result": runConvergeResponse,
+		"_converge": runConverge,
+		"update_dataset PageRank failure text": func(t *testing.T, g *golden, in map[string]any) result {
+			return result{out: PageRankNotAppliedText(fixtureInt(t, in["pagerank"]), str(in["error"]))}
+		},
 		"update_dataset ext + auto_metadata_config block": func(t *testing.T, g *golden, in map[string]any) result {
 			req := obj(in["req"])
 			ext := get(req, "ext", map[string]any{})
@@ -865,5 +890,100 @@ func runDocumentPatch(t *testing.T, g *golden, in map[string]any) result {
 	return result{out: map[string]any{
 		"return": refusalOut(refusal), "ocr_override_changed": plan.OCROverrideChanged,
 		"template_group_changed": plan.TemplateGroupChanged, "calls": r.calls, "stored_after": r.stored,
+	}}
+}
+
+// ----- the converge (RC-357, P-RC267 U8-G) -----------------------------------
+
+// pyNone is the golden's null for an outcome field the port holds as "".
+func pyNone(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// runConvergeResponse is the generator's call_converge_response: the route's
+// text for one handle shape, then the result rule over one route result. A
+// handle is null (none submitted), {finished: false} or {finished: true,
+// outcome: [state, mode, read, reason]}.
+func runConvergeResponse(t *testing.T, g *golden, in map[string]any) result {
+	var outcome *ConvergeOutcome
+	handle, submitted := in["handle"].(map[string]any)
+	if submitted && handle["finished"] == true {
+		o := sliceOf(handle["outcome"])
+		outcome = &ConvergeOutcome{State: str(o[0]), Mode: str(o[1]), Read: str(o[2]), Reason: str(o[3])}
+	}
+	text := ConvergeResponseText(submitted, outcome, obj(in["saved_parser_config"]), ConvergeDeadline)
+	routeResult := sliceOf(in["result"])
+	ok := routeResult[0] == true
+	message := ""
+	if !ok {
+		message = str(routeResult[1])
+	}
+	after := []any{true, routeResult[1]}
+	if okAfter, messageAfter := PostCommitMessage(ok, message, text); !okAfter {
+		after = []any{false, messageAfter}
+	}
+	return result{out: map[string]any{"text": pyNone(text), "result": after}}
+}
+
+// runConverge is the generator's call_converge: the rule on scripted row
+// reads, reader and writer answers, the collection named by qdrant.VisionName
+// as the service names it. The output is the outcome and the calls in order.
+func runConverge(t *testing.T, g *golden, in map[string]any) result {
+	datasetID := str(in["dataset_id"])
+	scripts := map[string][]any{"rows": sliceOf(in["rows"]), "reads": sliceOf(in["reads"]), "writes": sliceOf(in["writes"])}
+	next := func(kind string) map[string]any {
+		if len(scripts[kind]) == 0 {
+			t.Fatalf("the case's %s script ran out", kind)
+		}
+		step := obj(scripts[kind][0])
+		scripts[kind] = scripts[kind][1:]
+		return step
+	}
+	calls := []any{}
+	out := ConvergeVisionQuantization(
+		func() (ConvergeRow, bool, error) {
+			calls = append(calls, []any{"read_row", datasetID})
+			step := next("rows")
+			if raised, ok := step["raises"]; ok {
+				return ConvergeRow{}, false, errors.New(str(raised))
+			}
+			if step["gone"] == true {
+				return ConvergeRow{}, false, nil
+			}
+			return ConvergeRow{TenantID: str(step["tenant_id"]), Generation: fixtureInt(t, step["generation"]),
+				Config: obj(step["parser_config"])}, true, nil
+		},
+		func(row ConvergeRow) (string, error) {
+			return qdrant.VisionName(row.TenantID, datasetID, row.Generation)
+		},
+		func(collection string) (string, bool, error) {
+			calls = append(calls, []any{"read", collection})
+			step := next("reads")
+			if raised, ok := step["raises"]; ok {
+				return "", false, errors.New(str(raised))
+			}
+			if step["state"] == nil {
+				return "", false, nil
+			}
+			return str(step["state"]), true, nil
+		},
+		func(collection, mode string) error {
+			calls = append(calls, []any{"write", collection, mode})
+			if raised, ok := next("writes")["raises"]; ok {
+				return errors.New(str(raised))
+			}
+			return nil
+		},
+	)
+	for kind, left := range scripts {
+		if len(left) > 0 {
+			t.Fatalf("converge case: %s script left over: %v", kind, left)
+		}
+	}
+	return result{out: map[string]any{
+		"outcome": []any{out.State, pyNone(out.Mode), pyNone(out.Read), out.Reason}, "calls": calls,
 	}}
 }

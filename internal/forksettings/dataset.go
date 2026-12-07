@@ -344,9 +344,9 @@ func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (string, error)
 	return "", nil
 }
 
-// visionQuantization ports vision_quantization (vision_rag.py): none, int8
+// VisionQuantization ports vision_quantization (vision_rag.py): none, int8
 // or binary; anything else is none.
-func visionQuantization(parserConfig map[string]any) string {
+func VisionQuantization(parserConfig map[string]any) string {
 	raw := get(parserConfig, "vision_quantization", "none")
 	s, ok := raw.(string)
 	if !truthy(raw) || !ok {

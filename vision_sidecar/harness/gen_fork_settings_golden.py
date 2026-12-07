@@ -58,7 +58,9 @@ import __future__
 import ast
 import asyncio
 import builtins
+import concurrent.futures
 import copy
+import dataclasses
 import functools
 import hashlib
 import inspect
@@ -330,6 +332,16 @@ def define(piece, rel, name):
     return NS[name]
 
 
+def define_decorated(piece, rel, name):
+    """`define` for a decorated class or function: the piece starts at its first decorator."""
+    node = top(rel, name)
+    first = min([d.lineno for d in node.decorator_list] + [node.lineno])
+    code = textwrap.dedent("".join(source(rel)[0].splitlines(keepends=True)[first - 1:node.end_lineno]))
+    EXTRACTED[piece] = {"file": rel, "lines": [first, node.end_lineno], "sha256": sha256(code.encode())}
+    exec_code(code, rel)
+    return NS[name]
+
+
 def wrap(piece, rel, signature, nodes, ret, kind="def"):
     """Define `signature` whose body is the verbatim `nodes` (re-indented), then `ret`; `kind` "async def" for a
     block that awaits."""
@@ -403,6 +415,24 @@ def extract():
         define(name, vision_rag, name)
     IMPORTS["rag.utils.vision_rag"] = {name: NS[name] for name in ("VISION_PARSER_CONFIG_KEYS", "vision_quantization",
                                                                    "vision_token_pool", "vision_search_stages")}
+    # RC-357 (P-RC267 U8-G): the converge names the current generation's collection.
+    for name in ("VISION_GENERATION_MAX", "_checked_generation"):
+        define(name, vision_rag, name)
+    IMPORTS["rag.utils.vision_rag"]["vision_index_name"] = NS["vision_index_name"]
+
+    # RC-357 (P-RC267 U8-G): the converge rule. `_read_row` (the database) and the store are cut: a case scripts the
+    # row reads, the reader's answers and the writer's, and the output records every call in order.
+    converge = "api/db/services/vision_quantization_converge.py"
+    sys.modules.setdefault(NS["__name__"], types.ModuleType(NS["__name__"]))  # dataclasses reads the class's module
+    NS["dataclass"] = dataclasses.dataclass
+    for name in ("CONVERGED", "UNCONVERGED", "UNKNOWN", "COLLECTION_LEVEL"):
+        define(name, converge, name)
+    define_decorated("ConvergeOutcome", converge, "ConvergeOutcome")
+    define("_converge", converge, "_converge")
+    CUTS["_converge"] = [
+        {"statement": "_read_row(dataset_id)", "reason": "the dataset row (database): the case's `rows` script"},
+        {"statement": "store.vision_quantization_state(collection) / store.set_vision_quantization(collection, mode)",
+         "reason": "the Qdrant reader and writer: the case's `reads` and `writes` scripts"}]
 
     dataset_service = "api/apps/services/dataset_api_service.py"
     define("_deployment_limit", dataset_service, "_deployment_limit")
@@ -428,6 +458,36 @@ def extract():
                    "parse-active refusal of a bump (database): `current_points`, `legacy_points` and `has_global` "
                    "are per-case inputs"}]
     update_dataset = top(dataset_service, "update_dataset")
+
+    # RC-357 (P-RC267 U8-G): the settings route's converge texts and result rule. `time.monotonic` is a fixed clock
+    # (MONOTONIC_NOW), so a step that has not finished is past its deadline and is never waited for.
+    for name in ("_VISION_CONVERGE_DEADLINE_S", "_VISION_COLLECTION_LEVEL", "_converge_failure_text",
+                 "_converge_response_text", "_post_commit_result"):
+        define(name, dataset_service, name)
+    define_decorated("_ConvergeHandle", dataset_service, "_ConvergeHandle")
+    NS["asyncio"] = asyncio
+    NS["time"] = types.SimpleNamespace(monotonic=lambda: MONOTONIC_NOW)
+    # RC-377 (sol r1 F-E): the PageRank failure text, an f-string inside update_dataset's `if error:` block.
+    _, on_pagerank = stmt_with_test(dataset_service, update_dataset, "pagerank_changed")
+    on_error = [n for n in on_pagerank.body if if_test(dataset_service, n) == "error"]
+    if len(on_error) != 1 or len(on_error[0].body) != 2:
+        raise SystemExit("update_dataset: the PageRank failure block changed")
+    piece = "update_dataset PageRank failure text"
+    cut(piece, dataset_service, on_error[0].body[0], 'KnowledgebaseService.update_by_id(kb.id, {"pagerank": kb.pagerank})',
+        "the write-back (database); the lab writes back by compare-and-set (P-RC267 U8 A8)")
+    returned = on_error[0].body[1]
+    call = getattr(getattr(returned, "value", None), "value", None)
+    if not (isinstance(returned, ast.Return) and isinstance(returned.value, ast.Await) and isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name) and call.func.id == "_post_commit_result"
+            and isinstance(call.args[0], ast.Tuple) and len(call.args[0].elts) == 2
+            and isinstance(call.args[0].elts[1], ast.JoinedStr)):
+        raise SystemExit("update_dataset: the PageRank failure no longer returns _post_commit_result((False, f\"...\"))")
+    text_node = call.args[0].elts[1]
+    text_src = ast.get_source_segment(source(dataset_service)[0], text_node)
+    EXTRACTED[piece] = {"file": dataset_service, "lines": [text_node.lineno, text_node.end_lineno],
+                        "sha256": sha256(text_src.encode())}
+    exec_code("def pagerank_not_applied_text(req, error):\n    return %s\n" % text_src, dataset_service)
+
     i_ext = stmt_index(dataset_service, update_dataset, 'ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))')
     ext_block = update_dataset.body[i_ext:i_ext + 5]
     expect(dataset_service, ext_block[1], "if ext_err:\n    return False, ext_err", "update_dataset ext refusal")
@@ -910,6 +970,75 @@ def call_vision_decision(old_cfg, new_cfg, current_points, legacy_points, has_gl
     return decision
 
 
+MONOTONIC_NOW = 1000.0  # the route helpers' fixed clock
+
+
+class ScriptedError(Exception):
+    """A converge fixture's scripted failure; its text is the case's."""
+
+
+def script_step(script, kind):
+    """The next scripted answer; a script that runs out is a harness fault (the fork's `except` would hide it)."""
+    if not script:
+        HARNESS_FAULTS.append(RuntimeError("the case's %s script ran out" % kind))
+        raise HARNESS_FAULTS[-1]
+    return script.pop(0)
+
+
+def call_converge(dataset_id, rows, reads, writes):
+    """_converge on scripted answers. `rows`: per row read {tenant_id, generation, parser_config} (as `_read_row`
+    returns it), {gone: true} or {raises: text}; `reads`: per state read {state} (null: absent, a 404) or {raises};
+    `writes`: per write {} or {raises}. Output: the outcome [state, mode, read, reason] and the calls in order."""
+    calls, rows, reads, writes = [], list(rows), list(reads), list(writes)
+
+    def read_row(ds):
+        calls.append(["read_row", ds])
+        step = script_step(rows, "rows")
+        if "raises" in step:
+            raise ScriptedError(step["raises"])
+        if step.get("gone"):
+            return None
+        return step["tenant_id"], step["generation"], step["parser_config"]
+
+    class Store:
+        def vision_quantization_state(self, collection):
+            calls.append(["read", collection])
+            step = script_step(reads, "reads")
+            if "raises" in step:
+                raise ScriptedError(step["raises"])
+            return step["state"]
+
+        def set_vision_quantization(self, collection, mode):
+            calls.append(["write", collection, mode])
+            step = script_step(writes, "writes")
+            if "raises" in step:
+                raise ScriptedError(step["raises"])
+
+    outcome = NS["_converge"](dataset_id, Store(), read_row, {"mode": None, "read": None})
+    if rows or reads or writes:
+        raise SystemExit("converge case: script left over (rows %r, reads %r, writes %r)" % (rows, reads, writes))
+    return {"outcome": [outcome.state, outcome.mode, outcome.read, outcome.reason], "calls": calls}
+
+
+def converge_handle(handle):
+    """A submitted converge step: null (none submitted), {finished: false} (past the deadline, still running) or
+    {finished: true, outcome: [state, mode, read, reason]}."""
+    if handle is None:
+        return None
+    future = concurrent.futures.Future()
+    if handle["finished"]:
+        future.set_result(NS["ConvergeOutcome"](*handle["outcome"]))
+    return NS["_ConvergeHandle"](future, MONOTONIC_NOW - NS["_VISION_CONVERGE_DEADLINE_S"])
+
+
+def call_converge_response(handle, saved_parser_config, result):
+    """_converge_response_text and _post_commit_result over one handle shape and one route result (`[true, data]` or
+    `[false, message]`)."""
+    text = asyncio.run(NS["_converge_response_text"](converge_handle(handle), saved_parser_config))
+    after = asyncio.run(NS["_post_commit_result"](tuple(result), converge_handle(handle), saved_parser_config))
+    return {"text": text, "result": list(after)}
+
+
 def call_embedding_guard(req, kb, resolved, check, env=None):
     """The embd_id block and the pagerank refusal (update_dataset) on the validated request: the candidate is
     available and not a tenant model id, `resolved` is resolve_model_id's answer, `check` check_embedding's
@@ -1251,6 +1380,137 @@ def naive_snapshot():
     snapshot = call_get_parser_config("naive", None)
     snapshot["llm_id"] = "chat-model@inst@Provider"
     return snapshot
+
+
+CONVERGE_TENANT = "0123456789abcdef0123456789abcdef"
+CONVERGE_DATASET = "fedcba9876543210fedcba9876543210"
+
+
+def converge_cases(helper):
+    """RC-357 (P-RC267 U8-G): the converge rule and the route's texts, prod's test_rc357_converge.py and
+    test_rc357_route.py as the model."""
+    h = helper("_converge_failure_text", ["api/apps/services/dataset_api_service.py:_converge_failure_text"],
+               lambda mode, reason, read: NS["_converge_failure_text"](mode, reason, read),
+               note="RC-357 D3: the committed-save text of a converge that did not end CONVERGED")
+    for mode in ("none", "int8", "binary"):
+        h.case("%s, not read" % mode, mode=mode, read=None,
+               reason="the vision collection c could not be read (connection refused)")
+        h.case("%s, mismatch" % mode, mode=mode, read="mismatch",
+               reason="the vision collection c still reads 'mismatch' after a repeated write")
+        h.case("%s, collection level" % mode, mode=mode, read="unknown-collection-level",
+               reason="the vision collection c has a collection-level quantization config, which needs an operator fix")
+
+    h = helper("_converge_response_text, _post_commit_result",
+               ["api/apps/services/dataset_api_service.py:_converge_response_text, _post_commit_result, "
+                "_converge_failure_text, _ConvergeHandle, _VISION_CONVERGE_DEADLINE_S"],
+               call_converge_response,
+               note="RC-357 D3: the route's text for a converge handle (null: none submitted; not finished: past the "
+                    "deadline) and the result after a committed save (`[true, data]` or `[false, message]`)")
+    saved = {"enable_vision_rag": True, "vision_quantization": "int8"}
+    handles = [
+        ("no handle", None, saved),
+        ("CONVERGED", {"finished": True, "outcome": ["CONVERGED", "int8", "int8", "collection matches the row"]}, saved),
+        ("UNCONVERGED", {"finished": True, "outcome": [
+            "UNCONVERGED", "int8", "mismatch", "the vision collection c still reads 'mismatch' after a repeated write"]},
+         saved),
+        ("UNCONVERGED on a mode the saved config does not hold", {"finished": True, "outcome": [
+            "UNCONVERGED", "binary", "none", "the vision collection c still reads 'none' after a repeated write"]}, saved),
+        ("UNKNOWN, the reader failed", {"finished": True, "outcome": [
+            "UNKNOWN", "int8", None, "the vision collection c could not be read (connection refused)"]}, saved),
+        ("UNKNOWN, the first row read failed", {"finished": True, "outcome": [
+            "UNKNOWN", None, None, "the dataset row could not be read (lost connection)"]}, saved),
+        ("UNKNOWN, collection level", {"finished": True, "outcome": [
+            "UNKNOWN", "int8", "unknown-collection-level",
+            "the vision collection c has a collection-level quantization config, which needs an operator fix"]}, saved),
+        ("not finished", {"finished": False}, saved),
+        ("not finished, saved config without the key", {"finished": False}, {"enable_vision_rag": True}),
+    ]
+    for shape, handle, config in handles:
+        h.case("%s, over a success" % shape, handle=handle, saved_parser_config=config, result=[True, {"id": "d"}])
+        h.case("%s, over a failure" % shape, handle=handle, saved_parser_config=config,
+               result=[False, "Database operation failed"])
+
+    def row(generation, mode, **extra):
+        return {"tenant_id": CONVERGE_TENANT, "generation": generation,
+                "parser_config": dict({"enable_vision_rag": True, "vision_quantization": mode}, **extra)}
+
+    h = helper("_converge", ["api/db/services/vision_quantization_converge.py:_converge, ConvergeOutcome",
+                             "rag/utils/vision_rag.py:vision_index_name, vision_quantization"],
+               call_converge,
+               note="RC-357: the converge rule on scripted row reads, reader and writer answers; output the outcome "
+                    "[state, mode, read, reason] and the calls in order")
+
+    def converge_case(name, rows, reads=(), writes=()):
+        h.case(name, dataset_id=CONVERGE_DATASET, rows=list(rows), reads=list(reads), writes=list(writes))
+
+    absent, failed = {"state": None}, {"raises": "connection refused"}
+
+    def state(value):
+        return {"state": value}
+
+    converge_case("collection absent", [row(0, "int8")], [absent])
+    converge_case("collection equal", [row(0, "int8")], [state("int8")])
+    converge_case("generation 1, collection equal", [row(1, "binary")], [state("binary")])
+    converge_case("the reader fails", [row(0, "int8")], [failed])
+    converge_case("the row read fails", [{"raises": "lost connection"}])
+    converge_case("row gone", [{"gone": True}])
+    converge_case("vision off: false", [row(0, "int8", enable_vision_rag=False)])
+    converge_case("vision off: null", [row(0, "int8", enable_vision_rag=None)])
+    converge_case("vision off: absent", [{"tenant_id": CONVERGE_TENANT, "generation": 0,
+                                          "parser_config": {"vision_quantization": "int8"}}])
+    converge_case("vision off: 0", [row(0, "int8", enable_vision_rag=0)])
+    converge_case("vision off: empty config", [{"tenant_id": CONVERGE_TENANT, "generation": 0, "parser_config": {}}])
+    converge_case("vision on: 1", [row(0, "int8", enable_vision_rag=1)], [state("int8")])
+    converge_case("vision on: the string false", [row(0, "int8", enable_vision_rag="false")], [state("int8")])
+    converge_case("collection level", [row(0, "int8")], [state("unknown-collection-level")])
+    converge_case("differing mode: one write, then the read confirms", [row(0, "int8")] * 2,
+                  [state("none"), state("int8")], [{}])
+    converge_case("mismatch: one write, then the read confirms", [row(0, "binary")] * 2,
+                  [state("mismatch"), state("binary")], [{}])
+    converge_case("null mode reads none: one write", [row(0, None)] * 2, [state("int8"), state("none")], [{}])
+    converge_case("absent mode reads none: equal", [{"tenant_id": CONVERGE_TENANT, "generation": 0,
+                                                     "parser_config": {"enable_vision_rag": True}}], [state("none")])
+    converge_case("an unknown mode reads none: equal", [row(0, "product")], [state("none")])
+    converge_case("the write does not take: two writes, then UNCONVERGED", [row(0, "int8")] * 3,
+                  [state("none")] * 3, [{}, {}])
+    converge_case("the mode changed between passes: the stall count starts again",
+                  [row(0, "int8")] * 2 + [row(0, "binary")] * 3, [state("none")] * 5, [{}] * 4)
+    converge_case("the generation moved with the same mode: the stall count starts again",
+                  [row(0, "int8")] * 2 + [row(1, "int8")] * 3, [state("none")] * 5, [{}] * 4)
+    converge_case("the write fails but was applied", [row(0, "int8")] * 2, [state("none"), state("int8")],
+                  [{"raises": "timed out"}])
+    converge_case("the write fails and did not apply: written again, then the read confirms", [row(0, "int8")] * 3,
+                  [state("none"), state("none"), state("int8")], [{"raises": "timed out"}, {}])
+    converge_case("a bump before the write: the write gets a 404, the next pass reads the new generation",
+                  [row(0, "int8"), row(1, "int8")], [state("none"), absent], [{"raises": "404 Not Found"}])
+    converge_case("a row delete before the write: the next pass finds the row gone",
+                  [row(0, "int8"), {"gone": True}], [state("none")], [{"raises": "404 Not Found"}])
+    converge_case("a stale overwrite between passes: repaired, ends on the newest row",
+                  [row(0, "int8"), row(0, "binary"), row(0, "binary")], [state("none"), state("int8"), state("binary")],
+                  [{}, {}])
+    converge_case("many new passes in a row: no cap",
+                  [row(g, ("int8", "binary")[g % 2]) for g in range(7)],
+                  [state("none")] * 6 + [state("int8")], [{}] * 6)
+    converge_case("vision off on a later pass: the earlier read is kept",
+                  [row(0, "int8"), row(0, "int8", enable_vision_rag=False)], [state("none")], [{}])
+    converge_case("the row read fails on a later pass: the earlier mode and read are kept",
+                  [row(0, "int8"), {"raises": "lost connection"}], [state("none")], [{}])
+    converge_case("the reader fails on a later pass: the earlier read is kept", [row(0, "int8")] * 2,
+                  [state("mismatch"), failed], [{}])
+    converge_case("collection level on a later pass", [row(0, "int8")] * 2,
+                  [state("none"), state("unknown-collection-level")], [{}])
+    converge_case("collection level on the third pass: UNKNOWN before the stall rule", [row(0, "int8")] * 3,
+                  [state("none"), state("none"), state("unknown-collection-level")], [{}, {}])
+
+    h = helper("update_dataset PageRank failure text",
+               ["api/apps/services/dataset_api_service.py:update_dataset (the PageRank failure text)"],
+               lambda pagerank, error: NS["pagerank_not_applied_text"]({"pagerank": pagerank}, error),
+               note="RC-377 (sol r1 F-E): the answer after a failed PageRank store call; the lab's reason is the "
+                    "store error's text (P-RC267 U8 A10)")
+    h.case("a positive value, a store error", pagerank=5, error="index not found")
+    h.case("a positive value, the store refused", pagerank=50, error="the store refused the update")
+    h.case("0, a store error", pagerank=0, error="connection reset")
+    h.case("0, the store refused", pagerank=0, error="the store refused the update")
 
 
 def build():
@@ -1622,6 +1882,8 @@ def build():
     h.case("current and legacy points add up", old_cfg=v_on,
            new_cfg=dict(v_on, vision_retrieval_id="other-model@inst@Provider"), current_points=4, legacy_points=5,
            has_global=None)
+
+    converge_cases(helper)
 
     def chunk_block(req, kb):
         return call_dataset_block("update_dataset_chunk_method_block", req, kb)

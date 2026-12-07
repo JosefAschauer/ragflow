@@ -54,6 +54,16 @@
      "statement": "cls.update_by_id"
     }
    ],
+   "_converge": [
+    {
+     "reason": "the dataset row (database): the case's `rows` script",
+     "statement": "_read_row(dataset_id)"
+    },
+    {
+     "reason": "the Qdrant reader and writer: the case's `reads` and `writes` scripts",
+     "statement": "store.vision_quantization_state(collection) / store.set_vision_quantization(collection, mode)"
+    }
+   ],
    "_graphrag_effective_limits": [
     {
      "reason": "database and model registry reads: per-case fixtures",
@@ -86,6 +96,12 @@
     {
      "reason": "purges chunks, tasks and counters: recorded, refusal is a fixture; its carried config write is applied to the row and recorded right after it (_write_reset_fields)",
      "statement": "reset_document_for_reparse(...)"
+    }
+   ],
+   "update_dataset PageRank failure text": [
+    {
+     "reason": "the write-back (database); the lab writes back by compare-and-set (P-RC267 U8 A8)",
+     "statement": "KnowledgebaseService.update_by_id(kb.id, {\"pagerank\": kb.pagerank})"
     }
    ],
    "update_dataset ext + auto_metadata_config block": [
@@ -178,6 +194,30 @@
      352
     ],
     "sha256": "b72a223a6bf3f43e62b80a084bf27088322e319689be8d33c145fe7f662ae2ed"
+   },
+   "COLLECTION_LEVEL": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     42,
+     42
+    ],
+    "sha256": "4ae03e95546caff2359bf9dd28e9f8426354abb6631b952775e082203137cc71"
+   },
+   "CONVERGED": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     37,
+     37
+    ],
+    "sha256": "ae44680eeb7e44fdb4f56c3e0cfac4aae1cc169f8d4c185a6965a7760860ee5d"
+   },
+   "ConvergeOutcome": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     49,
+     54
+    ],
+    "sha256": "02490a79c1e7b389949ef0ff45d2d360b4fe8abe26ccb272bcaa6c555dadd139"
    },
    "CreateDatasetReq (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
@@ -275,6 +315,22 @@
     ],
     "sha256": "a504360867f2387b9f7a79b1c5334593d17e28cb8d562d282f3cf42e10e687e5"
    },
+   "UNCONVERGED": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     38,
+     38
+    ],
+    "sha256": "ea23f2b38baa5f5a068a8b962b4e3062543dbd60a53a1634582b94898ee859e8"
+   },
+   "UNKNOWN": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     39,
+     39
+    ],
+    "sha256": "ea018c48ccd92169de5efdbc8dafc3059837b6c2813807ffa1781a255d3f3803"
+   },
    "UpdateDatasetReq (validation, F-b)": {
     "file": "api/utils/validation_utils.py",
     "lines": [
@@ -299,6 +355,14 @@
     ],
     "sha256": "8f24a4c6779361bad507d780a5e59ea5bc84128c777cdf4a6aaf84231f47a6a0"
    },
+   "VISION_GENERATION_MAX": {
+    "file": "rag/utils/vision_rag.py",
+    "lines": [
+     116,
+     116
+    ],
+    "sha256": "693766ccf0a729d50c5318f10eb9e1395a958b4fd03b18e0728c2448984983ec"
+   },
    "VISION_PARSER_CONFIG_KEYS": {
     "file": "rag/utils/vision_rag.py",
     "lines": [
@@ -306,6 +370,14 @@
      385
     ],
     "sha256": "b18f6e6405315d3136829b5bc79b71886b8278b34d621bf00e771051324fe500"
+   },
+   "_ConvergeHandle": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     799,
+     805
+    ],
+    "sha256": "7a3e54ea06a74f1f26da06f80028f42e95f182d651b1d792d096eb4dca9797c9"
    },
    "_DATASET_EXT_FIELDS": {
     "file": "api/apps/services/dataset_api_service.py",
@@ -315,6 +387,22 @@
     ],
     "sha256": "165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d"
    },
+   "_VISION_COLLECTION_LEVEL": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     796,
+     796
+    ],
+    "sha256": "252f3b958c9df89f5d6952120d82e753fe12b49d1ed40924379070b1730b5351"
+   },
+   "_VISION_CONVERGE_DEADLINE_S": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     793,
+     793
+    ],
+    "sha256": "6761a337888e089f0585c7bfd21503d03eb70631da57c540de85f1a6169691e5"
+   },
    "_auto_metadata_parser_fields": {
     "file": "api/apps/services/dataset_api_service.py",
     "lines": [
@@ -323,6 +411,14 @@
     ],
     "sha256": "2e5a05632e613df6b56e10371fa2007cb6e46cf22c8e10f6c93c64cbe56b0265"
    },
+   "_checked_generation": {
+    "file": "rag/utils/vision_rag.py",
+    "lines": [
+     121,
+     126
+    ],
+    "sha256": "4313c3f4a1b71300623f4ffd762d05b8c46c67a7b22b0e33dcd4fffcbedf5435"
+   },
    "_compilation_template_group_id_changed": {
     "file": "api/apps/restful_apis/document_api.py",
     "lines": [
@@ -330,6 +426,30 @@
      141
     ],
     "sha256": "cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b"
+   },
+   "_converge": {
+    "file": "api/db/services/vision_quantization_converge.py",
+    "lines": [
+     88,
+     134
+    ],
+    "sha256": "9b9c39a7a2946c585b57cddd62af87794111e2bbfdc296fee827f079ebfc2d1f"
+   },
+   "_converge_failure_text": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     830,
+     834
+    ],
+    "sha256": "ad5e25b93f94c5705ea44ca0f309da6690d85058ee43eaeb1c30119f45f9468d"
+   },
+   "_converge_response_text": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     837,
+     867
+    ],
+    "sha256": "54dbbb226dc8ac88bc975b2d378e48425c6082aa8de9bb574b607af29cb2409c"
    },
    "_dataset_ext_fields": {
     "file": "api/apps/services/dataset_api_service.py",
@@ -418,6 +538,14 @@
      476
     ],
     "sha256": "58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22"
+   },
+   "_post_commit_result": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     870,
+     877
+    ],
+    "sha256": "aa2bf4143bb8fe6a7739bafad6f4284dbc89c2f28eb0e7e129609a80e5a5ddc6"
    },
    "_propagate_vision_settings_to_unparsed_documents": {
     "file": "api/apps/services/dataset_api_service.py",
@@ -562,6 +690,14 @@
      145
     ],
     "sha256": "b1250fb09855fb2f29677cd541a3c6698b204642f3346b0378ac6789028484b1"
+   },
+   "update_dataset PageRank failure text": {
+    "file": "api/apps/services/dataset_api_service.py",
+    "lines": [
+     1112,
+     1112
+    ],
+    "sha256": "aeb9c72214d545c50bd652cc8852f9705e5e2b3f3b5acc3b49156c82e682485f"
    },
    "update_dataset chunk-method block": {
     "file": "api/apps/services/dataset_api_service.py",
@@ -722,6 +858,7 @@
    "api/constants.py": "29e619aca479ccee64a5f921acd236991377afeb9808041a368c6f0be1ce5ad6",
    "api/db/__init__.py": "10e7c59da39f7ac902221e371d9f043b68649966226b4c3ec0013dd7a178b9e6",
    "api/db/services/document_service.py": "e3f41ff978aa1c9daab830fba45330b84426759973373bbe3f0ae7f75a100aed",
+   "api/db/services/vision_quantization_converge.py": "48c2f7b10f2f54ae5c537f03ac6c2673244de8063e392fa0dbc6b360d874fff8",
    "api/utils/api_utils.py": "502ac55e418f768658c16c8b0a05bff470a4a12531410bfc8c3f324e1b91a9a2",
    "api/utils/validation_utils.py": "42a9ed1e09e5f38bc7b6bdf15c92897475477f4acd103f4db4c407dd608448aa",
    "common/constants.py": "d43247c8ceed76b8fcc0ab64d37402c276ea3bbe5bbbebc982508de34f3437b8",
@@ -1586,6 +1723,2657 @@
    "note": null,
    "sources": [
     "api/apps/restful_apis/document_api.py:_compilation_template_group_id_changed"
+   ]
+  },
+  "_converge": {
+   "cases": [
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": null
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "collection absent",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "collection absent"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "collection equal",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "binary"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "generation 1, collection equal",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "binary",
+       "binary",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "raises": "connection refused"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "the reader fails",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       null,
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision could not be read (connection refused)"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "raises": "lost connection"
+       }
+      ],
+      "writes": []
+     },
+     "name": "the row read fails",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       null,
+       null,
+       "the dataset row could not be read (lost connection)"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "gone": true
+       }
+      ],
+      "writes": []
+     },
+     "name": "row gone",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       null,
+       null,
+       "dataset row gone"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": false,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision off: false",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": null,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision off: null",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision off: absent",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": 0,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision off: 0",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {},
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision off: empty config",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "none",
+       null,
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": 1,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision on: 1",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": "false",
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "vision on: the string false",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "unknown-collection-level"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "collection level",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       "unknown-collection-level",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision has a collection-level quantization config, which needs an operator fix"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "differing mode: one write, then the read confirms",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "mismatch"
+       },
+       {
+        "state": "binary"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "mismatch: one write, then the read confirms",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "binary",
+       "binary",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "int8"
+       },
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": null
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": null
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "null mode reads none: one write",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "none"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "none",
+       "none",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "absent mode reads none: equal",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "none",
+       "none",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "product"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": []
+     },
+     "name": "an unknown mode reads none: equal",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "none",
+       "none",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {}
+      ]
+     },
+     "name": "the write does not take: two writes, then UNCONVERGED",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNCONVERGED",
+       "int8",
+       "none",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision still reads 'none' after a repeated write"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {},
+       {},
+       {}
+      ]
+     },
+     "name": "the mode changed between passes: the stall count starts again",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNCONVERGED",
+       "binary",
+       "none",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision still reads 'none' after a repeated write"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {},
+       {},
+       {}
+      ]
+     },
+     "name": "the generation moved with the same mode: the stall count starts again",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ]
+      ],
+      "outcome": [
+       "UNCONVERGED",
+       "int8",
+       "none",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision still reads 'none' after a repeated write"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {
+        "raises": "timed out"
+       }
+      ]
+     },
+     "name": "the write fails but was applied",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {
+        "raises": "timed out"
+       },
+       {}
+      ]
+     },
+     "name": "the write fails and did not apply: written again, then the read confirms",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": null
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {
+        "raises": "404 Not Found"
+       }
+      ]
+     },
+     "name": "a bump before the write: the write gets a 404, the next pass reads the new generation",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       null,
+       "collection absent"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "gone": true
+       }
+      ],
+      "writes": [
+       {
+        "raises": "404 Not Found"
+       }
+      ]
+     },
+     "name": "a row delete before the write: the next pass finds the row gone",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       null,
+       "none",
+       "dataset row gone"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       },
+       {
+        "state": "binary"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {}
+      ]
+     },
+     "name": "a stale overwrite between passes: repaired, ends on the newest row",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "binary",
+       "binary",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 1,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 2,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 3,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 4,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 5,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "binary"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 6,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {},
+       {},
+       {},
+       {},
+       {}
+      ]
+     },
+     "name": "many new passes in a row: no cap",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g1_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g2_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g3_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g3_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g4_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g4_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g5_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g5_vision",
+        "binary"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_g6_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": false,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "vision off on a later pass: the earlier read is kept",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "none",
+       "vision off"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "raises": "lost connection"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "the row read fails on a later pass: the earlier mode and read are kept",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       "none",
+       "the dataset row could not be read (lost connection)"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "mismatch"
+       },
+       {
+        "raises": "connection refused"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "the reader fails on a later pass: the earlier read is kept",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       "mismatch",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision could not be read (connection refused)"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "unknown-collection-level"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "collection level on a later pass",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       "unknown-collection-level",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision has a collection-level quantization config, which needs an operator fix"
+      ]
+     }
+    },
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "none"
+       },
+       {
+        "state": "unknown-collection-level"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {},
+       {}
+      ]
+     },
+     "name": "collection level on the third pass: UNKNOWN before the stall rule",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "UNKNOWN",
+       "int8",
+       "unknown-collection-level",
+       "the vision collection ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision has a collection-level quantization config, which needs an operator fix"
+      ]
+     }
+    }
+   ],
+   "note": "RC-357: the converge rule on scripted row reads, reader and writer answers; output the outcome [state, mode, read, reason] and the calls in order",
+   "sources": [
+    "api/db/services/vision_quantization_converge.py:_converge, ConvergeOutcome",
+    "rag/utils/vision_rag.py:vision_index_name, vision_quantization"
+   ]
+  },
+  "_converge_failure_text": {
+   "cases": [
+    {
+     "input": {
+      "mode": "none",
+      "read": null,
+      "reason": "the vision collection c could not be read (connection refused)"
+     },
+     "name": "none, not read",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'none' (the vision collection c could not be read (connection refused)). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "none",
+      "read": "mismatch",
+      "reason": "the vision collection c still reads 'mismatch' after a repeated write"
+     },
+     "name": "none, mismatch",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'none' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "none",
+      "read": "unknown-collection-level",
+      "reason": "the vision collection c has a collection-level quantization config, which needs an operator fix"
+     },
+     "name": "none, collection level",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'none' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+    },
+    {
+     "input": {
+      "mode": "int8",
+      "read": null,
+      "reason": "the vision collection c could not be read (connection refused)"
+     },
+     "name": "int8, not read",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c could not be read (connection refused)). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "int8",
+      "read": "mismatch",
+      "reason": "the vision collection c still reads 'mismatch' after a repeated write"
+     },
+     "name": "int8, mismatch",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "int8",
+      "read": "unknown-collection-level",
+      "reason": "the vision collection c has a collection-level quantization config, which needs an operator fix"
+     },
+     "name": "int8, collection level",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+    },
+    {
+     "input": {
+      "mode": "binary",
+      "read": null,
+      "reason": "the vision collection c could not be read (connection refused)"
+     },
+     "name": "binary, not read",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c could not be read (connection refused)). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "binary",
+      "read": "mismatch",
+      "reason": "the vision collection c still reads 'mismatch' after a repeated write"
+     },
+     "name": "binary, mismatch",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+    },
+    {
+     "input": {
+      "mode": "binary",
+      "read": "unknown-collection-level",
+      "reason": "the vision collection c has a collection-level quantization config, which needs an operator fix"
+     },
+     "name": "binary, collection level",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+    }
+   ],
+   "note": "RC-357 D3: the committed-save text of a converge that did not end CONVERGED",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:_converge_failure_text"
+   ]
+  },
+  "_converge_response_text, _post_commit_result": {
+   "cases": [
+    {
+     "input": {
+      "handle": null,
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "no handle, over a success",
+     "output": {
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "text": null
+     }
+    },
+    {
+     "input": {
+      "handle": null,
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "no handle, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "text": null
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "CONVERGED",
+        "int8",
+        "int8",
+        "collection matches the row"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "CONVERGED, over a success",
+     "output": {
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "text": null
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "CONVERGED",
+        "int8",
+        "int8",
+        "collection matches the row"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "CONVERGED, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "text": null
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNCONVERGED",
+        "int8",
+        "mismatch",
+        "the vision collection c still reads 'mismatch' after a repeated write"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNCONVERGED, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNCONVERGED",
+        "int8",
+        "mismatch",
+        "the vision collection c still reads 'mismatch' after a repeated write"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNCONVERGED, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNCONVERGED",
+        "binary",
+        "none",
+        "the vision collection c still reads 'none' after a repeated write"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNCONVERGED on a mode the saved config does not hold, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c still reads 'none' after a repeated write). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c still reads 'none' after a repeated write). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNCONVERGED",
+        "binary",
+        "none",
+        "the vision collection c still reads 'none' after a repeated write"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNCONVERGED on a mode the saved config does not hold, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c still reads 'none' after a repeated write). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'binary' (the vision collection c still reads 'none' after a repeated write). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        "int8",
+        null,
+        "the vision collection c could not be read (connection refused)"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, the reader failed, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c could not be read (connection refused)). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c could not be read (connection refused)). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        "int8",
+        null,
+        "the vision collection c could not be read (connection refused)"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, the reader failed, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c could not be read (connection refused)). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c could not be read (connection refused)). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        null,
+        null,
+        "the dataset row could not be read (lost connection)"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, the first row read failed, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the dataset row could not be read (lost connection)). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the dataset row could not be read (lost connection)). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        null,
+        null,
+        "the dataset row could not be read (lost connection)"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, the first row read failed, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the dataset row could not be read (lost connection)). Save again to apply it."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the dataset row could not be read (lost connection)). Save again to apply it."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        "int8",
+        "unknown-collection-level",
+        "the vision collection c has a collection-level quantization config, which needs an operator fix"
+       ]
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, collection level, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": true,
+       "outcome": [
+        "UNKNOWN",
+        "int8",
+        "unknown-collection-level",
+        "the vision collection c has a collection-level quantization config, which needs an operator fix"
+       ]
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "UNKNOWN, collection level, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+      ],
+      "text": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c has a collection-level quantization config, which needs an operator fix)."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": false
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "not finished, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+      ],
+      "text": "The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": false
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "not finished, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+      ],
+      "text": "The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": false
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true
+      }
+     },
+     "name": "not finished, saved config without the key, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved; the vision collection's quantization change to 'none' was not confirmed within 10 s and continues in the background."
+      ],
+      "text": "The settings were saved; the vision collection's quantization change to 'none' was not confirmed within 10 s and continues in the background."
+     }
+    },
+    {
+     "input": {
+      "handle": {
+       "finished": false
+      },
+      "result": [
+       false,
+       "Database operation failed"
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true
+      }
+     },
+     "name": "not finished, saved config without the key, over a failure",
+     "output": {
+      "result": [
+       false,
+       "Database operation failed The settings were saved; the vision collection's quantization change to 'none' was not confirmed within 10 s and continues in the background."
+      ],
+      "text": "The settings were saved; the vision collection's quantization change to 'none' was not confirmed within 10 s and continues in the background."
+     }
+    }
+   ],
+   "note": "RC-357 D3: the route's text for a converge handle (null: none submitted; not finished: past the deadline) and the result after a committed save (`[true, data]` or `[false, message]`)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:_converge_response_text, _post_commit_result, _converge_failure_text, _ConvergeHandle, _VISION_CONVERGE_DEADLINE_S"
    ]
   },
   "_effective_vision_stages": {
@@ -70283,6 +73071,46 @@
    "note": "called as the PATCH route calls it: `remove_keys` the PATCH's removed keys (a list), `carry_config` false only when a config reset follows on the same method, no deferred_defaults. `calls` are the reset (its carried write recorded right after it), get_parser_config and DocumentService.update_parser_config calls; stored_after is the row",
    "sources": [
     "api/apps/services/document_api_service.py:update_chunk_method"
+   ]
+  },
+  "update_dataset PageRank failure text": {
+   "cases": [
+    {
+     "input": {
+      "error": "index not found",
+      "pagerank": 5
+     },
+     "name": "a positive value, a store error",
+     "output": "PageRank 5 was not applied to the dataset's chunks (index not found); the other settings were saved. Retry."
+    },
+    {
+     "input": {
+      "error": "the store refused the update",
+      "pagerank": 50
+     },
+     "name": "a positive value, the store refused",
+     "output": "PageRank 50 was not applied to the dataset's chunks (the store refused the update); the other settings were saved. Retry."
+    },
+    {
+     "input": {
+      "error": "connection reset",
+      "pagerank": 0
+     },
+     "name": "0, a store error",
+     "output": "PageRank 0 was not applied to the dataset's chunks (connection reset); the other settings were saved. Retry."
+    },
+    {
+     "input": {
+      "error": "the store refused the update",
+      "pagerank": 0
+     },
+     "name": "0, the store refused",
+     "output": "PageRank 0 was not applied to the dataset's chunks (the store refused the update); the other settings were saved. Retry."
+    }
+   ],
+   "note": "RC-377 (sol r1 F-E): the answer after a failed PageRank store call; the lab's reason is the store error's text (P-RC267 U8 A10)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:update_dataset (the PageRank failure text)"
    ]
   },
   "update_dataset chunk-method block": {
