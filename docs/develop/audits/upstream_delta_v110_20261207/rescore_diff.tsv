@@ -174,6 +174,7 @@ U4_DEPLOY	f7c269c31	kind	fix	refactor	Feat: unify VLM model type naming (#22687)
 U4_DEPLOY	fc356f03d	kind	refactor	delete	refactor(ingestion): remove standalone pipeline previews (#22917)	
 U5_INGEST	0976cf30e	replaces	yes	no	fix: enforce permissions for compilation resources (#22922)	rule
 U5_INGEST	0cef432bd	lab_conflict	semantic	textual	refactor(ingestor): remove unused supportedDocTypes and RegisterSupportedType (#22736)	
+U5_INGEST	17046f665	replaces	no	yes	fix(ingestion): recover orphaned STOPPING tasks and settle abandoned leases (#22986)	rule
 U5_INGEST	18a0b0b4f	lab_conflict	none	semantic	refactor(compilation): reserve timeline backend for enterprise (#22536)	
 U5_INGEST	2f5334c39	kind	fix	feature	Batch per-request document and permission lookups in handlers (#22493)	
 U5_INGEST	3b0e4d04e	kind	feature	fix	feat: align tenant model defaults and resource access (#22993)	
@@ -187,6 +188,7 @@ U5_INGEST	5f108feb5	lab_conflict	none	semantic	fix(navigation tree): Match nav s
 U5_INGEST	64bc9f3f4	replaces	yes	no	refactor(ingestion): remove retired parser options (#22147)	rule
 U5_INGEST	64bc9f3f4	lab_conflict	semantic	textual	refactor(ingestion): remove retired parser options (#22147)	
 U5_INGEST	64bc9f3f4	kind	delete	refactor	refactor(ingestion): remove retired parser options (#22147)	
+U5_INGEST	6810f0447	replaces	no	yes	fix(dataset): delete ingestion tasks and logs when deleting a dataset (#22180)	rule
 U5_INGEST	915373e68	kind	fix	refactor	Batch dataset authorization and metadata lookups to remove N+1 queries (#22789)	
 U5_INGEST	943cc4d71	kind	feature	fix	Inject user/tenant display names into ingest log context (#22237)	
 U5_INGEST	b305b6561	kind	feature	fix	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	

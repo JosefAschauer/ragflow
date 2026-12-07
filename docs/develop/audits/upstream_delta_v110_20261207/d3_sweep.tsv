@@ -49,7 +49,6 @@ U5_INGEST	1c66920c2	no	re-seat	no package; import block
 U5_INGEST	22ea6f46d	no	keep-ours	no package; the lab rewrote deleteFileRow (rows first, L50); the commit drops the ObjectExists pre-check from the v1.0.0 shape
 U5_INGEST	3b0e4d04e	no	drift	listFiles: accessUserID argument to post-v1.0.0 GetByPfIDForOwner beside the lab QueryScope
 U5_INGEST	4651debf1	no	drift	no package; post-v1.0.0 version baseline in AddChunk
-U5_INGEST	6810f0447	no	drift	DeleteDatasets pre-image is the f4d99ab4f form (DatasetCleanupPlan; that row is yes, R3). Semantic for D5: the commit adds a document FOR UPDATE read inside the delete transaction, beside the lab's RC-172 folder locks (L83 lock order)
 U5_INGEST	7ae00b872	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
 U5_INGEST	807b1c7c0	no	drift	apply: recordParseVersion (post-v1.0.0, 4572889e8) gains dropped-chunk deletion beside the lab mergeDocMetadata; the metadata write path is unchanged
 U5_INGEST	854171bd0	no	drift	test: the commit edits a post-v1.0.0 test body

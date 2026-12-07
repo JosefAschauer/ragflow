@@ -142,6 +142,35 @@ cites its evidence.
       block.
     - **Route-around** (commits that add a writer which bypasses a lab guard, which this control cannot see): see
       the route-around result below.
+  - **Route-around result (2026-12-07).** `d3_routearound.md` is the explorer's enumeration. For five guard families
+    it lists each raw-primitive call site at `43ee1ef65` that is new against HEAD, and attributes it to a commit:
+    - L6, metadata lock and lease;
+    - L44, folder-bucket object removal;
+    - L24, run lease;
+    - L30, retrieval refusal;
+    - L48, folder row lock.
+
+    None of the lab guards exists at the tag. The lead's adjudication:
+    - **New `yes` (R3, route-around).** Both are in `d3_manual.jsonl`, with cause `rule` in `d3_causes.tsv`.
+      - `17046f665` U5: startup `recoverStoppingTasks` finalizes every STOPPING task through the new
+        `FinalizeStoppingTask`, outside the L24 lease.
+      - `6810f0447` U5: dataset delete's `stopDatasetIngestionTasks` writes RUNNING/STOPPING tasks to stopped after
+        a timeout, without the lease. Its `d3_sweep.tsv` line is withdrawn.
+    - **`no`.**
+      - L24: `d913e2dab` `stopIngestionTasks` and `RequestStop` only request a stop, which the leased delivery
+        finalizes. `eabd5a2a2` (`retryWithFreshRunIdentity`, FAILED/STOPPED → CREATED) moves no task to RUNNING.
+      - L30: `b0398e802`'s two new nlp retrieval callers are covered, because the HEAD refusal (`guardFork`) sits
+        inside nlp `Search`, the callee.
+    - **Already `yes` on their commits' rows.** The L6, L44 and L48 hits belong to `4572889e8`, `f4d99ab4f`,
+      `a4b05638c` and `ef2e601d7`.
+    - **Lab divergence, not upstream additions.** Some sites are already present at `db1cd5929`:
+      - `22ea6f46d`'s `removeFileObject` (keep-ours in the sweep);
+      - the `crud.go` `kb_id` metadata delete.
+    - **Unsettled attribution.** The commit for `file_folder.go:813` and `document_upload.go:327` (L48) is
+      function-level only. Both functions belong to `a4b05638c` and `4572889e8`, which are already `yes`.
+
+    After the result: 35 `yes` rows. P-PARSERS 5→7 and P-RFCHAT 15→16; all five packages are still **WAIT/ADOPT**.
+    `merge.py`, `rescore_diff.py` (13 flips, each with a cause) and `d3_sweep_check.py` exit 0.
   - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
     v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
     - no community equivalent remains at the tag;
