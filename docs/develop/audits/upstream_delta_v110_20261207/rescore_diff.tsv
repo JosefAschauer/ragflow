@@ -178,6 +178,7 @@ U5_INGEST	18a0b0b4f	lab_conflict	none	semantic	refactor(compilation): reserve ti
 U5_INGEST	2f5334c39	kind	fix	feature	Batch per-request document and permission lookups in handlers (#22493)	
 U5_INGEST	3b0e4d04e	kind	feature	fix	feat: align tenant model defaults and resource access (#22993)	
 U5_INGEST	3d9a070f8	replaces	yes	no	fix(metadata): correct type conversion and save behavior (#22655)	rule
+U5_INGEST	4572889e8	replaces	no	yes	feat(ee-sync): dataset versioning (#22520)	rule
 U5_INGEST	49ced7475	lab_conflict	none	semantic	Fix: Derive source_doc_ids from doc_id for doc-level structure graph rows (#22977)	
 U5_INGEST	49d1b629f	lab_conflict	semantic	none	fix(parser): preserve Office routing for registered extensions (#22226)	
 U5_INGEST	4ac51b18d	lab_conflict	semantic	textual	feat(ingest): add structured component and page/chunk progress pipeline (#22715)	

@@ -110,12 +110,29 @@ cites its evidence.
     merge cost, carried by `lab_conflict`.
   - Not `yes`: upstream changing upstream-authored code that the lab calls unchanged (`semantic` at most), or a new
     upstream capability the lab lacks.
-  - **Lab site = lab-written (2026-12-07, D3 part 2).** A site cited for R1-R3 counts only when the lab wrote it:
-    `d3_sites.py` → `d3_sites.tsv` blames each cited `path:line` over `db1cd5929..HEAD`, and a line whose commit is an
-    ancestor of `db1cd5929` is v1.0.0 code that the lab carries unchanged. A v1.0.0 site never makes a row `yes`. If a
-    commit deletes or moves to ee a v1.0.0 capability, whether the lab loses something it needs is decided in R-del
-    (D2b, `rdel_candidates.tsv`), not here. For R3, a hunk-header function name shared by both sides is only a pointer:
-    the lab's diff must be inside the function body the commit restructures.
+  - **Lab site = lab-written (2026-12-07, D3 part 2), for R2, R3 and R1 pins.** For a twin (R2), a restructured
+    function (R3) or a pin (R1), a cited site counts only when the lab wrote it. `d3_sites.py` → `d3_sites.tsv` blames
+    each cited `path:line` over `db1cd5929..HEAD`; a line whose commit is an ancestor of `db1cd5929` is v1.0.0 code
+    that the lab carries unchanged.
+    - For R3, a function name in a hunk header that both sides share is only a pointer. Either the lab's diff is
+      inside the function body the commit restructures, or the commit routes the write path around a callee that
+      holds lab behaviour (`4572889e8` U5).
+    - Control: `d3_labconflict.py` → `d3_labconflict.tsv` lists the per-commit conflict blocks whose ours side holds
+      lab-written lines.
+  - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
+    v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
+    - no community equivalent remains at the tag;
+    - the lab tree reaches the capability on a go-live package path: it registers it, routes to it, or a lab default
+      enables it.
+
+    The 12-01 rows `8d301ed26` and `c451c648a` are this case: their connectors are registered in
+    `syncer/connector/builtin.go:31,53` (P-SYNC). Not `yes` under this test:
+    - a relocation or rename whose callers the commit updates (`8f44fe50c`, `SetInferenceLimit`);
+    - a removal that leaves the behaviour the lab configures (`eeeda3604`: every lab template sets the removed option
+      to `false`).
+
+    R-del (D2b) applies this test to `rdel_candidates.tsv`. A `d3_manual.jsonl` line marked "R-del pending" keeps
+    its value only until R-del rules on its key.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
   has no cause, when a cause names no listed change, or when a cause is outside this list):
   - `lab`: a lab change since `2ce26aad7`.
