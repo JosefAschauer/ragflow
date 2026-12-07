@@ -1,0 +1,350 @@
+# P-RC267 U7 design: the route bump (2026-12-07, r1, unreviewed)
+
+Written by a Fable planner (read-only, at `prc267/go` `f5a203a88`, with U6 in flight in the same tree); saved by the
+lead. It implements PLAN.md (r3c) §2 D1, §3 row U7 and §4 row U7. The enumeration is `u7_enum.md`; §0 closes its
+UNVERIFIED items. **Two findings need a lead ruling before code (§2 C1, C2).**
+
+## 0. Impact (CodeGraph `callers`, confirmed by grep; code read at `f5a203a88`)
+
+**Deleted**
+
+| Symbol | Site | Callers | Consequence |
+|---|---|---|---|
+| `runForkVisionSteps` | `fork_vision_settings.go:483` | `updateForkDatasetVision:293` only | deleted with its three refusal texts |
+| `forkVisionSteps.ran` | `:311` | `updateForkDatasetVision:303` only | deleted with the "(the vision store steps already ran …)" suffix (`:303-306`) |
+| `forkVisionSteps`, `visionCollectionState` | `:215`, `:328` | plan, run, `applyInTx` | replaced by `forkVisionPlan` (R3) |
+| `forkVisionChange.wipeSparse`, `.quantization`, `.rewriteOnly`, `.stagesRaised` | `:145-163` | `decideForkVision`, plan, `equal` | replaced by the two V7 input sets (R2) |
+| `modelName` | `:471` | plan `:460-461` only | deleted: full-id compare |
+| `forksettings.PlanVisionStoreSteps`, `VisionStorePlan` | `forksettings/dataset.go:345-378` | `planForkDatasetConfig` (`fork_routes.go:792`), `golden_test.go:608` `runVisionStore` | deleted; `planForkDatasetConfig` returns only its refusal |
+| `forksettings.stripProvider` | `dataset.go:380` | `PlanVisionGuard:337` only | deleted (RC-332) |
+| `forksettings.VisionStagesRaised` | `vision.go:126` | `decideForkVision:190`, `vision_test.go:114` | deleted; the raise is `old.Stages < 3 <= new.Stages` on the effective stages |
+| `qdrant.Client.VisionCollectionState` | `qdrant/vision.go:192` | the route (`:396`), three tests | deleted with `vision_state_test.go` (C3) |
+| `qdrant.Client.DeleteSparseVectorsByDataset` and its `VisionStore` entry | `storage.go:390`, `vision.go:27` | route `:497`, `storage_test.go:303,307`, `conformance_integration_test.go:231` | deleted with those test parts |
+| `forkVisionStore` methods except one | `:41-47` | plan and run | the interface keeps `CountVisionPoints` only |
+
+**Changed**
+
+| Symbol | Callers | Change |
+|---|---|---|
+| `decideForkVision` (`:178`) | `updateForkDatasetPass` (`fork_routes.go:552`) | fills the V7 inputs; loses `steps` |
+| `planForkVisionSteps` → `planForkVision` (`:356`) | `updateForkDatasetVision:289` | counts, refusals, bump and record decision; no store write |
+| `forkVisionHeld.applyInTx` (`:514`) | `updateForkDatasetPass` (`fork_routes.go:561`) | generation check, compare-and-set, record, fence |
+| `updateForkDatasetVision` (`:263`) | `UpdateForkDataset` (`fork_routes.go:482`) | the store-step call and the suffix go |
+| `planForkDatasetConfig` (`fork_routes.go:766`) | `updateForkDatasetPass:544` | return type |
+| `forksettings.PlanVisionGuard` (`dataset.go:312`) | `planForkDatasetConfig:770`, `golden_test.go:597` | full-id compare (RC-332) |
+
+**Kept, changed caller set:** `SetVisionQuantization`, `InspectVisionCollection` (no production caller between U7 and
+U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-and-drop); `ReadVisionState` /
+`WriteVisionState` (`applyInTx` stays the only production writer of `settings_generation`).
+
+**Writer list for the new guards:**
+
+- **Dataset vision settings (`fork_dataset_profile.parser_config`):** `UpdateForkDataset` (only from
+  `handler/dataset.go:595`, PUT `/datasets/<id>`) is the only writer the new refusals can fail. `backfillForkDataset`
+  (`dao/migration.go:1567`, `--migrate`) completes absent keys with defaults (no lock, no fence, as today; an absent
+  V7 key and its default read the same; pin B22). `CreateForkDataset` (`fork_routes.go:356`): generation 0, no
+  collection. Lab-data importer (`labdata/importer.go:654-660`): `Create` + `SetVisionSettings`; the column is U10's.
+- **The vision record:** `WriteVisionState` (route) and `SetVisionSettings` (`forkrun/store.go:106`, run gate and importer).
+- **`knowledgebase.vision_generation`:** after U7 the compare-and-set in `applyInTx` is the only writer, besides the
+  two creates (default 0) and the importer (U10).
+- No whole-struct `Save` of `Knowledgebase` in the route (`fork_routes.go:700` is a map `Updates`).
+
+## 1. Sites and decisions
+
+### R1. A filtered exact count
+
+`(c *Client) CountVisionPoints(ctx, collection, datasetID string) (int, error)` in `qdrant/vision.go`, the port of
+`count_points_exact` (`qdrant_conn.py:1294-1306`):
+
+- One `POST /collections/<c>/points/count` with `{"exact": true}`, plus `"filter": {"must": [matchKey("kb_id",
+  datasetID)]}` when `datasetID != ""`. No `CollectionExists` probe. A 404 is 0; any other error is returned, as is
+  an answer without `count`.
+- Refused before any request: a name `ParseVisionName` rejects; a legacy name with an empty `datasetID`; a
+  per-dataset name with a non-empty `datasetID`.
+- The route counts the current generation whole and the legacy collection by `kb_id` (prod `:474-478`).
+- UNVERIFIED: a `kb_id` payload index on the lab's legacy collections, and a strict-mode refusal of an unindexed
+  filtered count. B18 runs it on `qdrant-go`. Legacy points without `kb_id` are not counted, as in prod.
+
+### R2. The decision: prod's pure functions in `forksettings`
+
+New in `internal/forksettings/vision.go`, replacing `PlanVisionStoreSteps`:
+
+- `VisionSchemaInputs{Enable bool; Model string; Quantization string; SparseMode, SparseModel any; Stages int}` and
+  `VisionSchemaInputsOf(cfg)`, the port of `_vision_schema_inputs` (`:371-383`): Python truthiness; `Model` the full
+  id; quantization normalised; the sparse pair raw (`value or "off"`, `value or ""`), compared with `pyEqual`;
+  `Stages` = `EffectiveVisionStages` (overflow keeps `fork_vision_settings_stages`).
+- `VisionChangeInert(old, new)`: `_vision_off_change_is_inert` (`:413-420`).
+- `VisionChangeDecision(old, new, currentPoints, legacyPoints)` → none / bump / in place / refuse, in prod's order
+  (`:423-452`): (1) equal or inert → none; (2) model changed and `current + legacy > 0` → refuse; (3) sparse pair
+  changed, old mode not `"off"`, `current + legacy > 0` → refuse; (4) `current == 0` → bump; (5) `old.Stages < 3 <=
+  new.Stages` → refuse (RC-333; no `has_global` input: the lab deviation); (6) in place.
+- `PlanVisionGuard` compares full ids (prod `:969-976`); the golden case "provider part change only, with chunks:
+  allowed" becomes a refusal.
+
+| Rule | Go text | Against prod |
+|---|---|---|
+| model, by points | `Cannot change vision retrieval model from '%s' to '%s' while the dataset holds %d vision point(s). Delete all documents first or create a new dataset.` | verbatim (`:439-440`) |
+| S2 | `Vision sparse settings cannot change from %s to %s while the dataset holds %d vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset.` (each `%s` the Python repr of the pair, `pyvalue.Repr`) | verbatim (`:442-444`) |
+| stage raise | `Vision search stages cannot change to 3 while the dataset's vision collection holds %d point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with 3 stages. (lab refusal fork_vision_settings_stages_points)` | differs: prod refuses only without the vector, with a text false for 3→2→3 |
+| count error | `Vision settings were not applied: the dataset's vision collections could not be read (%v).` | verbatim (`:490`) |
+| count timeout | `Vision settings were not applied: the dataset's vision collections could not be read within 10 s. Retry.` | verbatim (`:487-488`) |
+| active run | `refusalVisionRunning`, unchanged | differs: prod refuses only a bump, on RUNNING/SCHEDULE documents; the lab refuses every vision-key change (V22-8, kept) |
+| lost compare-and-set, changed re-plan | `refusalVisionConcurrent`, unchanged | prod raises `GenerationMoved` |
+| generation at the maximum | `the dataset's vision generation cannot advance past %d (lab refusal fork_vision_generation_limit)` | lab only |
+| chunk-count guards | `PlanVisionGuard`, unchanged texts | verbatim, golden-bound |
+| unrecorded collection | `fork_vision_settings_unrecorded`, unchanged | lab only |
+| record names another model | `the dataset's recorded vision settings name '%s' but its config names '%s', and its vision collection holds points (lab refusal fork_vision_settings_model)` | lab only; full id |
+
+Texts that go: "could not be reset", "Vision quantization '%s' was not applied …", "clearing the old sparse
+vectors …", the "store steps already ran" suffix, and the two `fork_vision_store` read texts.
+
+### R3. The route's flow
+
+- **`VisionKeysChanged`** (any vision key) triggers the vision path as today (V22-8, the tenant lock, two passes,
+  `settings_generation` + 1, propagation). **The V7 inputs** decide the count, the bump and the refusals. A V7
+  change is always a vision-key change, never the reverse.
+- `forkVisionChange` = `{changed []string; settings map[string]string; old, next VisionSchemaInputs; schema bool}`
+  (`schema`: inputs differ and not inert). `equal` compares all of it, including the **old** inputs.
+- `forkVisionPlan` = `{read bool; generation int32; bump bool; record map[string]string; keep bool}`.
+
+Order in `updateForkDatasetVision`:
+
+1. `refuseActiveForkRuns`; the tenant index lock (exclusive, `forkSettingsLock`); `refuseActiveForkRuns` again; the
+   first pass again under the lock (as today, `:265-288`).
+2. `planForkVision` (under the lock, outside any MySQL transaction):
+   - no vision store → `fork_vision_store`, as today;
+   - **step 0:** `!change.schema` → `keep = true`; no database read, no store request (a non-V7 key, F13's rewrite
+     alone, the inert off/off change);
+   - read `kb.VisionGeneration` (`kbDAO.GetByID`) and the record; names `VisionName(tenant, kb, generation)` and
+     `LegacyVisionName(tenant)`;
+   - the two counts, sequential, under one `context.WithTimeout(held, 10*time.Second)`;
+   - `VisionChangeDecision`: refuse → the text; bump → refuse at `MaxVisionGeneration`, else `bump = true`,
+     `record = nil`; in place → today's record decision (`:453-464`) without `present`: vision off after → `keep`;
+     empty record → `fork_vision_settings_unrecorded`; record's full model differs → `fork_vision_settings_model`;
+     otherwise `record = change.settings`.
+3. `applyInTx`, inside `UpdateConfig`'s transaction (knowledgebase row `FOR UPDATE`, then profile row `FOR UPDATE`):
+   - `!change.equal(h.change)` → `refusalVisionConcurrent` (the `chunkZero` compare goes, D1);
+   - `plan.read && kb.VisionGeneration != plan.generation` → `refusalVisionConcurrent`;
+   - `plan.bump` → `UPDATE knowledgebase SET vision_generation = vision_generation + 1 WHERE id = ? AND
+     vision_generation = ?` via a new `KnowledgebaseDAO.BumpVisionGeneration(ctx, tx, id string, from int32) (bool,
+     error)` (`UpdateColumn` with `gorm.Expr`, which skips the `update_time` hook, `entity/base.go:92`); an error is
+     "Database operation failed"; `RowsAffected != 1` is `refusalVisionConcurrent`; a DryRun probe pins the statement
+     (B19);
+   - `ReadVisionState`; unless `keep`, `state.Record = plan.record`; `state.Generation++`; `WriteVisionState`;
+   - propagation and the enrichment mark, as today.
+4. No store step runs anywhere. The bump creates and drops no collection; the old generation's empty collection
+   stays (PLAN §5 gap; removed by the dataset delete's list-and-drop).
+
+- **Invariant (binding 7):** the compare-and-set runs only inside `applyInTx`, which always runs
+  `state.Generation++` in the same transaction.
+- **U6 L2 (binding 1):** the bump is reachable only through decision step 4, `current == 0`.
+- A second-pass `*forkEmbeddingPending` keeps today's answer (`route.MessageDatabaseFailed`, `:297-301`).
+
+### R4. Lock order (unchanged; U7 adds no lock)
+
+Kvrocks tenant index lock (exclusive) → MySQL transaction: `knowledgebase` row X → `fork_dataset_profile` row X →
+`fork_document_config` rows → `task` rows. The compare-and-set updates the row already held. The Qdrant counts run
+under the tenant lock, outside the transaction (prod reads under its row lock). Index, enrichment and visual-graph
+calls hold the tenant lock; purge only deletes; toggles only set payload; so a count of 0 cannot become non-zero
+while the lease holds. U9's gate takes the same first lock; the route takes no `ingestion_task` row lock. Not
+verified: no other path holds a `knowledgebase` row lock while waiting for the tenant lock (U9's lock survey).
+
+### R5. What a run sees
+
+A run that read `(N, S)` before the commit meets `ErrSettingsChanged` at its next fenced index call
+(`sidecar.go:454-470`). After a bump the record is nil, and the first gN ingest records its snapshot
+(`visionSettingsGate`, `sidecar.go:547-556`). After an in-place change the record equals `VisionAdmission(next)`'s
+settings, so `compareVisionSettings` passes (B11).
+
+### R6. RC-332: the full id at `PlanVisionGuard`, the point-count model rule and the record refusal.
+
+### R7. Deleted: §0's first table; the F-SET-16/F-SET-17 comment blocks (`:28-37`, `:333-355`, `:476-482`); the
+"empty-collection drop" sentence of `refuseActiveForkRuns`' comment; the "store steps" wording in `UpdateForkDataset`
+and `updateForkDatasetPass` comments.
+
+### R8. The seam for U8
+
+- `updateForkDatasetPass` returns `(data, nil)` at three commit points (`fork_routes.go:479`,
+  `fork_vision_settings.go:283`, `:296`); U7 leaves them plain.
+- After U7 alone an in-place quantization change with points commits config and record and nothing PATCHes the
+  collection (B13 pins "no store write"; U8 inverts). U7 does not deploy without U8 (D4).
+- Errors after the commit (`fork_routes.go:745-752`) are unchanged; D3's committed-save text is U8's.
+- **Binding 5: U8 owns `vision_quantization` as a dataset-defaulted key.** Go writes no default today;
+  `visionRunKeys` (`:98`) still refuses a null dataset quantization. U7 only reads null as `none` in
+  `VisionSchemaInputs`.
+
+### R9. Test migration
+
+- `fork_vision_settings_test.go`: `visionFakes` implements `CountVisionPoints` only (journal `count <collection>`,
+  `points` keyed by collection and `kb_id`). `TestUpdateForkDatasetVisionStoreSteps` becomes the decision table:
+
+  | Row today | After U7 |
+  |---|---|
+  | "F13 rewrite alone …" | step 0: `lock`, `unlock`; record kept |
+  | "vision off over an unrecorded collection keeps it" | step 0 |
+  | "adaptive scope …", "retrieval-only key …" | step 0 |
+  | "sparse off, per-dataset only", "sparse off, both" | with points: S2 refusal; 0 points: bump |
+  | "sparse off, no collection", "quantization, no collection" | bump |
+  | "quantization in place" | points > 0: in place, record written, no PATCH |
+  | "quantization and sparse off … (F-SET-16)" | deleted |
+  | "model change with no chunks drops …", "vision off with no chunks drops …" | bump; no drop |
+
+  `TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect` keeps every row except "points with a zero chunk count"
+  (prod model text; journal `lock, count, count, unlock`) and the store-failure rows (count error / timeout).
+  `…ReplansUnderTheLock` gains an old-side V7 case.
+- `fork_vision_stage_test.go`: S-err → count error; S-abs, S-empty, S-predrop → bump; S-has (global vector, 4
+  points) → **refused** (RC-333); S-pts → refused, new text; S-noread 3→2 with points → in place with two counts;
+  S-noread other key / vision off 2→3 → step 0; S-on3 → refused, new text; S-active unchanged; S-orphan → prod's
+  model refusal. `stageRefusal` loses the collection argument.
+- `fork_vision_settings_integration_test.go`: both rewritten on `qdrant-go` (B18, B20). `forkmode_off_test.go:201-205`
+  kept. `qdrant/vision_state_test.go` deleted; the `DeleteSparseVectorsByDataset` parts of `storage_test.go` and
+  `conformance_integration_test.go:231` deleted. `forksettings/vision_test.go`: `TestVisionStagesRaised` replaced.
+  U6's E18 replaced by B21.
+- **The golden (bindings 3, 4; depends on C2):** the generator drops `_vision_schema_settings`,
+  `_apply_vision_store_changes`, their `CUTS` and the store-steps `expect`; defines `_vision_schema_inputs`,
+  `_vision_off_change_is_inert`, `_vision_change_decision` (pure); replaces the 17-case store helper with a
+  `_vision_change_decision` helper (inputs `old_cfg, new_cfg, current_points, legacy_points, has_global` → `[decision,
+  message]`; cases each V7 input × {0/0, 0/legacy, current > 0}, inert cells, S2 off→on, stage raise with
+  `has_global` true/false; prod's `in_place` on a stage raise with points declared as `lab_output` deviations). Go:
+  `runVisionStore` → `runVisionDecision`; `portedPieces` updated. The stale `_apply_vision_store_changes` digest
+  (`c01b4544…`, fork `22bb64331`) goes only with a regenerated golden.
+- **Class-(c) rows:**
+
+  | Rows | Cause | Green when |
+  |---|---|---|
+  | 20 `test_canonical_validate` (`route_drift`) | the `update_document` pin only (C1) | the `ROUTE_FUNCTIONS["update_document"]` re-pin |
+  | 9 `test_fork_settings_golden` | the first of several generator stops (C2) | U7's generator edits **and** the non-vision re-anchoring |
+  | 1 `test_canonical_plan` (RC-357) | `VISION_DATASET_DEFAULTED_KEYS` gained `vision_quantization` | U8 |
+
+## 2. Clarifications against PLAN
+
+- **C1 (lead ruling). `route_drift` is the document route, not the dataset route.** With `canonical_validate`'s own
+  rule, `dataset_api.create` and `dataset_api.update` equal their pins (`3fb133d1…`, `1507c264…`);
+  `document_api.update_document` is `ae97ba30…` against `9542bc59…`. `u4_design.md:99` wrongly attributes it to the
+  dataset route. The drift is prod's RC-120 (invariant 232); every hunk lies after `UpdateDocumentReq(**req)`, and
+  `dataset_api.py`, `api_utils.py`, `validation_utils.py` are unchanged since `a4750ba1f`, so a re-pin is sound for
+  the validator. **Open:** Go's document PATCH (`PlanDocumentPatch`) parity with RC-120 (PLAN D8: RC-71/RC-272 fire
+  only if `PlanDocumentPatch` changes, "not planned"). Until the re-pin the validate worker refuses at start, so U12
+  cannot deploy a working fork settings route without it.
+- **C2 (lead ruling). The fork-settings golden cannot be regenerated for vision alone.**
+
+  | Generator stop | Cause | Owner |
+  |---|---|---|
+  | `_vision_schema_settings`, `_apply_vision_store_changes` not found; the store-steps `expect` | RC-267 | U7 |
+  | `update_dataset`: `config_builder = None` (line 977) breaks `i_chunk == i_guard + 1`; the blocks build `config_builder` closures (`copy` needed) | RC-267 re-merge | U7 (re-anchor) |
+  | `vision_index_name` digest | RC-267 signature | U7 (hash) |
+  | `DocumentService.update_parser_config`: 5 statements, generator unpacks 10; merge moved to `merge_parser_config` | not RC-267 | not U7 |
+  | `update_chunk_method`: new signature (`remove_keys`, `carry_config`, `deferred_defaults`) | RC-120 | not U7 |
+  | `update_document`: one combined `if`, `if config_patch:`, the reset block before the write | RC-120 | not U7 |
+
+  Go's `TestGoldenCases` is strict both ways (`golden_test.go:231-240`), so `PlanVisionStoreSteps` cannot be deleted
+  while the committed golden carries `_apply_vision_store_changes`. The planner's proposal: U7 ends with a commit
+  "U7-G" (generator vision edits, regenerated golden, `runVisionDecision`, `portedPieces`) that needs the three
+  non-U7 stops resolved first, recommended as a predecessor unit (RC-120 + `merge_parser_config` re-port: generator
+  anchors plus the Go document PATCH, with its own enumeration), which also owns C1's re-pin. Until U7-G, the Go
+  decision port is bound by a table test transcribed from the vendored `_vision_change_decision`, and
+  `PlanVisionStoreSteps` with its runner stays as listed test-only residue. Alternative: record the RC-120 document
+  cases as declared deviations (`lab_output`), which needs a Python model of the lab's current order (size unknown).
+- **C3.** D8's RC-333 row says "schema read for the stage raise"; D1 and §4 say "whatever the schema". This design
+  follows D1/§4: no schema read; `VisionCollectionState` is deleted.
+- **C4.** The RC-377 suffix dies in U7 with `ran()` (no store step before the commit); U8 keeps only the
+  committed-save texts.
+- **C5.** §4's "off→on is allowed" is the sparse mode (prod step 3), not the enable flag. Turning vision on with
+  points is in place unless the stage rule refuses it.
+- **C6. Behaviour changes beyond D1's list (prod's order):** a change with chunks but 0 vision points and an absent
+  collection now bumps; a model change with points answers prod's point-count text; a V7 change with vision off and
+  a model or sparse change makes the reads (prod's inert rule).
+- **C7.** The record decision's `!present` arm becomes the bump arm, and step 0 keeps the record without a read, so
+  "collection absent → record cleared" no longer happens on a non-V7 change; the run gate re-records on an absent
+  collection.
+- **C8.** U6's E18 is replaced by B21.
+
+## 3. Failure states
+
+| State | The caller sees | Committed |
+|---|---|---|
+| refusal in the first pass | the refusal | nothing |
+| active ingestion task (before or under the lock) | `refusalVisionRunning` | nothing |
+| tenant lock busy / error | `refusalVisionBusy` / `fork_vision_settings_lock` | nothing |
+| no vision store | `fork_vision_store` | nothing |
+| a count fails / exceeds 10 s | prod's read texts | nothing |
+| model, S2, stage, record, limit refusal | R2's text | nothing |
+| re-plan differs, locked generation differs, compare-and-set matches 0 rows | `refusalVisionConcurrent` | nothing (rollback) |
+| any statement after the compare-and-set fails | today's refusal for that step | nothing: bump and `settings_generation` roll back together |
+| the lease lapses during the transaction | "Database operation failed" | nothing |
+| the lease lapses and another writer adds points between count and commit (W4) | success | the bump; the other run's points sit in the old generation, unread; its fenced call or U9's gate fails it (recorded gap, D6/D7) |
+| an error after the commit | today's error | the save incl. the bump (U8 gives D3's text) |
+| process death before / after the commit | connection error | nothing / the save (a resend is step 0) |
+| in-place quantization change with points | success | config and record; the collection keeps its old quantization until U8 |
+
+## 4. Pins (one per PLAN §4 U7 cell; written first; each mutation-checked)
+
+N = 22; decoys M = 3: a non-V7 vision key, an inert off/off change, another dataset's legacy points.
+
+| # | Cell | Tier |
+|---|---|---|
+| B1 | each V7 input on 0 current points bumps (enable on→off and off→on, model, quantization, sparse mode, sparse model, stages 2→3 and 3→2): `vision_generation` + 1, `settings_generation` + 1, record nil | unit (SQLite) |
+| B2 | step 0 (`vision_topk`, `vision_adaptive_scope`, F13 rewrite): zero store requests, `vision_generation` unchanged, `settings_generation` + 1, record kept | unit |
+| B3 | 0 current + legacy points: model refused (text carries the legacy count), S2 refused | unit |
+| B4 | 0 current + legacy points: quantization, stages and enable bump | unit |
+| B5 | with points, model refused on the full id (`m@a@P` → `m@b@P2`), at chunk count 0 (point rule) and > 0 (`PlanVisionGuard`) | unit + forksettings |
+| B6 | with points, S2 refused (`sentence_transformers` → `off`, and a model-id change); exact text with the tuple repr | unit |
+| B7 | with points, sparse off→on: in place, record written | unit |
+| B8 | stage raise refused whatever the schema: 3 with points → 2 (in place) → 3 (refused); plain 2→3 with points; 0 points bumps | unit |
+| B9 | counts: current unfiltered, legacy with `kb_id`; another dataset's legacy points do not count | unit (wire) + B18 |
+| B10 | inert: vision off before and after with a quantization or stages change → no read, no bump; off/off with a model change → read; bump at 0, refused with points | unit |
+| B11 | in place with points writes the record = `VisionAdmission(next)`'s settings | unit |
+| B12 | lost compare-and-set (hook between plan and second pass moves `vision_generation`) → `refusalVisionConcurrent`; config, record, `settings_generation` unchanged | unit |
+| B13 | no store write before the commit: real `*qdrant.Client` on `httptest` through `forkVisionStoreOf`; across a bump, an in-place quantization change and a refusal, only `POST …/points/count` | unit |
+| B14 | active run refused, before the lock and when created while waiting (existing rows) | unit |
+| B15 | invariant under failure: a bump whose propagation fails leaves both generations unchanged | unit |
+| B16 | count error and timeout: prod's texts, nothing saved | unit |
+| B17 | `CountVisionPoints` wire: bodies; 404 → 0; 500 → error; no `count` → error; non-vision name, legacy without dataset id, per-dataset with one → error, no request | unit (qdrant) |
+| B18 | on `qdrant-go`: absent → 0; legacy collection with two datasets' points → the filtered count of one | integration |
+| B19 | DryRun: `BumpVisionGeneration` renders exactly the compare-and-set, string-bound id, no `update_time` | unit (dao) |
+| B20 | on `qdrant-go` through the route: empty g0 + quantization change → row at 1, g0 still present, no g1 created; with a point → S2 refused, and a quantization change leaves the collection config untouched (U8 inverts) | integration |
+| B21 | dataset at 17: the plan counts `…_g17_vision`; g0 and g3 collections with points do not refuse the bump (replaces U6 E18) | unit |
+| B22 | re-plan covers the old side (stored sparse mode changes between plan and second pass → `refusalVisionConcurrent`); the migrate backfill's default completion leaves `VisionSchemaInputsOf` unchanged for absent vision keys | unit |
+
+| Mutant | Killed by |
+|---|---|
+| bump without `state.Generation++`, or the fence write in another transaction | B1, B15 |
+| the bump keeps the record | B1 |
+| step 0 makes a count | B2, B10 |
+| the inert rule ignores the model | B10 |
+| model or S2 rule counts `current` only | B3 |
+| the bump rule uses `current + legacy` | B4 |
+| model compare strips the provider (either site) | B5 |
+| S2 refuses when the old mode is `off` | B7 |
+| S2 text without the tuple repr | B6 |
+| the stage rule consults a schema flag or is skipped | B8 |
+| legacy count unfiltered / current count filtered | B9, B18 |
+| in place does not write the record | B11 |
+| compare-and-set without the `vision_generation = ?` predicate, or `RowsAffected` unchecked | B12 |
+| the locked-generation compare removed | B12 variant |
+| a `DELETE` or `PATCH` before the commit | B13 |
+| the under-lock V22-8 check removed | B14 |
+| a count error read as 0 / a 500 read as 0 | B16 / B17 |
+| the name built at generation 0 | B21 |
+| `equal` ignores the old inputs | B22 |
+| `Update` instead of `UpdateColumn` | B19 |
+
+## 5. Done criteria
+
+- Every cell pinned and its mutant killed; the table in the implementation record.
+- `docker/go-lab-test.sh` green for `./internal/engine/qdrant/... ./internal/forksettings/... ./internal/service/dataset/...
+  ./internal/dao/...`, then `./internal/...` with no failure against the tip's baseline.
+- B18 and B20 on `qdrant-go` by container network, never `localhost:6333`.
+- `grep` finds no `runForkVisionSteps`, `PlanVisionStoreSteps`, `DeleteSparseVectorsByDataset`,
+  `VisionCollectionState` or `stripProvider` in `internal/` (the C2 exception until U7-G, if ruled so).
+- U2's `"_vision"` grep pin; the all-tags compile check (RC-497 known); the `build-u2adm/bin-prc267` build links.
+- Sidecar: after U7-G `test_fork_settings_golden` green; `test_canonical_validate` green after C1's re-pin; the
+  `test_canonical_plan` RC-357 row stays for U8.
+- C1 and C2 ruled and recorded. Commits after U6 lands (shared files `qdrant/vision.go`, `fork_vision_settings.go`).
+
+## 6. Review
+
+- **This design:** one sol pass (`TIER: regular`) on R2's order against `dataset_api_service.py:423-495`, R3's
+  second pass and the invariant, C1/C2's evidence, pins against §4; findings to `u7_sol_r1_findings.md`.
+- **The diff:** sol (`u7_diff_sol_r1.md`), then the astra pass of PLAN §6 on U7: the count-to-commit window under the
+  tenant lock, the W4 row of §3, the fence relation of R5.
