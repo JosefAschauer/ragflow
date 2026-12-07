@@ -1,4 +1,6 @@
-# P-RC267 U8 design: RC-357 converge and the RC-377 PageRank port (2026-12-07, r1 draft, unreviewed)
+# P-RC267 U8 design: RC-357 converge and the RC-377 PageRank port (2026-12-07, r1b: lead rulings in §6, unreviewed)
+
+**Read §6 first: the lead's rulings override §1-§4 where they differ.**
 
 Written by a planner (read-only on the code, at `prc267/go` `fef598f8d`, code identical to `5b079e042`). It implements
 PLAN.md (r3c) §2 D6, §3 row U8 and §4 row U8, read with §7 "U7 design amendment" C4 and `u7_design.md` R8 Binding 5.
@@ -579,3 +581,147 @@ prod's "a raising tail propagates" (24) has none either (the three post-commit e
   vendored code and test names were.
 - **Serena** was not run; method values were closed by a literal grep (§0).
 - **Line numbers of prod's design and plan** are at the prod checkout's current state, not at a pinned commit.
+
+## 6. Lead rulings (r1b, 2026-12-07; binding over §1-§4 where they differ)
+
+The lead re-read R2, R5, R9 and §0 against the code, and two explorer sweeps closed §5 items
+(`/tmp/claude-1000/s/606702452269/scratchpad/u8_sweep_{a,b}.md`, summarised here because the scratchpad is not durable).
+
+### Facts closed after the draft
+
+- **No run-side reader of live quantization (sweep A).** The Go ingest gate compares the recorded settings snapshot,
+  not the live collection (`forkrun/sidecar.go:548-587`; `collectionExists` `:611-620` is `/exists` only). The
+  gateway's `checkVisionCreate` (`forkindex/visiongateway.go:168-186`) sees only a create PUT, which Python does not
+  send for an existing collection (vendored `qdrant_conn.py:1181-1183`). On an existing collection `create_vision_idx`
+  calls `_vision_schema_matches` (`:1156-1178`), which reads neither `quantization_config` nor `on_disk`. Search takes
+  rescore parameters from the request (`:715-730`). So the window between the commit and CONVERGED (and an
+  UNCONVERGED end) fails no ingest, upsert or search. The converge is the only live reader that acts.
+- **Prod's per-call bound is 10 s.** `QdrantClient(timeout=self.timeout)` (`qdrant_conn.py:107-115`), `self.timeout =
+  int(conf.get("timeout", 10))`, default `common/settings.py:443-450`. Go's client defaults to 15 s
+  (`connector.go:69-71`) unless the engine passes `qdrantConfig.Timeout` (`engine/global.go:75-76`).
+- **Prod answers a PageRank change on an absent text collection as a failure** (lead, read, not run): `update`
+  (`qdrant_conn.py:1870`) skips its schema checks when `index_exist` is false, then scrolls the missing collection
+  (`_iter_scroll_points` has no existence guard). The error is caught and logged, and `update` returns `False`
+  (`:1870-1920`). The route answers "the store refused the update" and writes back (`dataset_api_service.py:1104-1113`).
+- **Creator shapes (lead, read).** The sidecar create through the gateway must equal `expectedMultivector`
+  (`visiongateway.go:150-163`): no config and no `on_disk` for none; config plus `on_disk: true` for int8 and binary.
+  The new reader reads those shapes as their mode.
+- **Prod's three post-commit exits** (`dataset_api_service.py:1104-1132`): a PageRank failure is `(False, text)` plus
+  the converge text; the row re-read missing is `(False, "Dataset updated failed")` plus the converge text; a
+  raising tail propagates (the handler's `OperationalError` → 102 "Database operation failed", with no converge
+  text).
+- **Binding 5 reach (sweep B).** Only the two Go rows `fork_vision_settings_test.go:435-437` and `:468-470` expect
+  the unset refusal on `vision_quantization`. No JSON fixture or golden holds a null `vision_quantization` or expects
+  the refusal text. The Go goldens (`fork_settings_golden_test.go`, `fork_guard_golden_test.go`,
+  `forksettings/golden_test.go`) and the integration golden (`fork_routes_integration_test.go:147-184`) do not flip.
+  Stale prose: `go_lab_rebase_prompt.md:2230` (U8-e). The ledger line `go_migration_execution.md:2662` and the
+  2026-10 audits are dated records and stay as they are.
+- **Prod's impl ledger** (`rc357_impl_ledger_20261201.md`, sweep B), the items Go must match:
+  - D3 names the **locked** row's mode (sol r1 R1, `:266-269`): §3 c4.
+  - "Finished" is read **once** (astra A1, `:297-301`): R2 already says so; add pin c15 below.
+  - The `unknown-collection-level` text says "needs an operator fix" instead of "save again" (`:98`). It comes out
+    of the golden with `ConvergeFailureText`.
+  - Pin 17 was built over six shapes, not four (`:126-128`): §3 e4 takes all six.
+  - The R3 gap (gRPC 404) does not apply: Go's client is REST only.
+
+### Rulings on Q1-Q7
+
+- **Q1 (A2): taken, at 10 s, as prod's client bound.** It is prod's per-request Qdrant timeout, not a Go
+  invention. A2 is reworded: Go puts prod's 10 s client bound on each store call explicitly, and the same bound on
+  the row read, which prod leaves to the database driver. **Tie with the wait:** a call's timeout starts after the
+  submit (a slot is taken and the row read first), so a hung first read ends after the route's deadline. The route
+  answers the "continues in the background" text, and the converge later ends UNKNOWN and logs it. Pin c9 keeps a
+  call timeout shorter than the shortened deadline in one case, and longer in another, so both orders are fixed.
+- **Q2: 102, following prod.** `forkDatasetResponse` (`fork_routes.go:409-418`) fails only on a database error of
+  `ProfileConfig`. On the update path that error answers `forkRefusal(CodeDataError, route.MessageDatabaseFailed)`
+  ("Database operation failed", prod's handler text for a raising tail), with the converge text appended per PLAN D6
+  ("errors after the commit answer with D3's committed-save text"). This departs from prod's raising tail, which
+  carries no converge text: amendment **A9**. `CreateForkDataset`'s use of `forkDatasetResponse` (`:370`) is left
+  as it is, so the change is made at the update call site (`:750-752`). Prod's "row gone" cell ("Dataset updated
+  failed") has no Go path: `ProfileConfig` reads `fork == false` for a missing profile and answers success.
+- **Q3: not a question; PLAN D6 binds it, and prod agrees** (fact above). The reason text: prod's `update` swallows the
+  store error, so prod prints "the store refused the update". Go prints `ErrIndexNotFound`'s own text through
+  `PageRankNotAppliedText(n, reason)`. The reason is outside the golden's fixed text, and the golden case pins the
+  frame. This is recorded as **A10**: Go's reason is the store error's text, where prod's Qdrant path always
+  says "the store refused the update".
+- **Q4: compare-and-set write-back (amendment A8).** `UPDATE knowledgebase SET pagerank = <old> WHERE id = ? AND
+  pagerank = <n>`. The draft's reason for rejecting it does not hold. When the compare-and-set loses, another save
+  has committed a different value and made its own store call. A retry of `n` then differs from the row and reaches
+  the chunks. Zero affected rows means a lost race or a deleted row, never "unchanged": old ≠ n, and the lab DSN has
+  no `clientFoundRows` (`internal/dao/database.go:331`), but the value changes anyway. Zero rows is logged at WARN
+  and answered like a successful write-back (the PageRank text). Interleaving that prod's unconditional form gets
+  wrong: save A (old 0 → 5) commits; save B (5 → 7) commits and its store call applies 7; A's store call fails and A
+  writes 0 back. The row says 0 and the chunks hold 7. Prod's form: register **RC-545** (prod open, lab: fixed
+  by A8).
+  - New pin **d9**: a concurrent save moves the row from `n` to `m` between A's failed store call and its write-back.
+    The row keeps `m`, there is a WARN log, and A answers the PageRank text.
+- **Q5 (A4): the rule and the texts, with a failure state per family.** Each of the four helper families
+  (`ConvergeFailureText`, `ConvergeResponseText` and `PostCommitMessage`, `ConvergeVisionQuantization`,
+  `PageRankNotAppliedText`) is its own step. When a family cannot be cut or driven, that family alone falls back,
+  and the others stay in the golden. For the rule, the fallback is Go unit pins of §3 b1-b14, each citing its
+  `test_rc357_converge.py` case. For a text, it is a Go constant whose test reads the vendored source line. The
+  fallback is recorded in the implementation log. **Order change:** U8-G's control run, plus one case per family,
+  is the first step of the implementation, before U8-e, because U8-b, U8-c and U8-d read its output.
+- **Q6: accepted as a recorded gap** (prod behaves the same: its `update_by_id` raising is a raising tail). It goes
+  to U11's records.
+- **Q7: the "absent" default is accepted, plus one fixture-level guard.** `visionFakes`, `rendezvousStore` and
+  `blockingStore` fail the test on a converge write that no row scripted (`t.Errorf` from the fake, through the
+  fixture's `t`).
+
+### Amendments A1-A7: accepted, with these riders
+
+- **A2:** as Q1.
+- **A3:** the upstream tolerance pin (§3 d4, plus d5) lands first, green on the unchanged helper, before the split.
+  No such pin exists today (§0).
+- **A6:** the code 102 also covers Q2's exit (A9).
+
+### Draft corrections
+
+- **Home of the state strings.** `internal/forksettings` exports `VisionStateMismatch = "mismatch"` and
+  `VisionStateUnknownCollectionLevel = "unknown-collection-level"`, next to the rule that compares them and the
+  golden that pins them. `internal/engine/qdrant` does not import `forksettings`; its reader returns the same
+  literals. A qdrant-package test (`package qdrant_test`, which may import `forksettings`, with no cycle: neither
+  package imports the other today) asserts equality with the exported constants. R5's "exported constants of the
+  qdrant package" is replaced by this.
+- **R4 wording.** `VisionConvergeRow(ctx, kbID)` takes **no** `*gorm.DB`. It uses `dao.DB.WithContext(ctx)` itself,
+  so a caller cannot hand it a transaction. The signature in R4's first bullet is corrected by this line.
+- **Drain reach.** The wait-group drain is registered as a cleanup by every test whose service exposes a vision
+  store and reaches a committed `UpdateForkDataset`: `visionFixture` users (the stage tests included), B13 and its
+  `httptest` siblings, `TestUpdateForkDatasetVisionCountsUnderOneDeadline`, and the two integration tests. The
+  implementer lists them, from `codegraph callers UpdateForkDataset` crossed with a grep of `forkVisionStoreOf =`
+  and `VisionStore()`, in the implementation log before writing the cleanup. A package-level `TestMain` drain is the
+  backstop.
+- **Post-commit time.** The write-back gets its own 5 s bound (`context.WithTimeout(context.WithoutCancel(ctx), 5 s)`),
+  not 30 s. The worst case after the commit is the store call (≤ 30 s, on the request context), the write-back
+  (≤ 5 s) and the join (≤ 10 s from the submit, which runs before the store call, so it adds nothing once the
+  store call has taken 10 s). That is at most 35 s. Without a lifted deadline it is inside the server's 180 s
+  `WriteTimeout` (`server/api/server.go:467`). With the embedding check's lifted deadline, the store call ends by
+  the context deadline, because it runs on the request context. The write-back and the join's remainder then fit the
+  30 s `route.WriteMargin` (`handler/fork_embedding_check.go:27-38`). Pin d6 is unchanged.
+
+### PLAN §4 row U8 → cells
+
+| PLAN §4 U8 bullet | Cells |
+|---|---|
+| equal → no PATCH | b2, a1 |
+| differing → PATCH, then read | b8, c1 |
+| unchanged resend over an unconverged collection → converges | c3 |
+| stall → UNCONVERGED text | b9, c8 |
+| deadline → committed text | c9 |
+| strict reader rows | a1-a11, a14 |
+| RC-377: store failure reported, same-value retry repairs | d1, d2, d6, d9 |
+| absent text collection is not success | d3 |
+| post-commit errors carry the committed-save text | d7, c12 (with Q2's 102) |
+| upstream `UpdateDataset` tolerates `ErrIndexNotFound`, no write-back | d4, d5 |
+
+New cell **c15**: the converge ends between two looks at "finished". The route reads it once, and the text matches
+the outcome it read (prod astra A1).
+
+### Order (replaces §2's)
+
+U8-G control run plus one case per family → U8-d's upstream pin (d4, d5, green on today's code) → U8-e → U8-a → the
+rest of U8-G → U8-b → U8-c → U8-d.
+
+### Register
+
+- **RC-545** (new, this session): prod's unconditional PageRank write-back can overwrite a concurrent save (Q4).
