@@ -973,12 +973,14 @@ class ForkPlanTests(unittest.TestCase):
         self.assertEqual(vision_rag.VISION_DATASET_DEFAULTED_KEYS,
                          {"vision_search_stages", "vision_use_toolkit", "vision_quantization"})
         # RC-357 D5 (P-RC267 U8 e4): the quantization mirrors a non-empty dataset config too, so the document's own
-        # value never decides it; an empty dataset config keeps the document's value.
+        # value never decides it; an empty or missing dataset config keeps the document's value. e4 takes prod pin
+        # 17's six shapes; its absent and None dataset configs coincide here (one argument, kb_config None).
         int8_doc = {"vision_quantization": "int8"}
         for kb, expected in (({"enable_vision_rag": True}, {}),
                              ({"enable_vision_rag": True, "vision_quantization": None}, {"vision_quantization": None}),
                              ({"enable_vision_rag": True, "vision_quantization": "none"}, {"vision_quantization": "none"}),
-                             ({}, {"vision_quantization": "int8"})):
+                             ({}, {"vision_quantization": "int8"}),
+                             (None, {"vision_quantization": "int8"})):
             with self.subTest(quantization_kb=kb):
                 effective = cp.effective_vision_config(int8_doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
                                                        vision_rag.VISION_DATASET_DEFAULTED_KEYS)

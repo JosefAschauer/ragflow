@@ -41,9 +41,11 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// The route cells of the converge (P-RC267 U8-c, design §3 c1-c13, R10, §7
-// F2, F3; lead ruling L1): every committed save submits the converge at the
-// commit, and UpdateForkDataset joins it once, outside the tenant lock,
+// The route cells of the converge (P-RC267 U8-c, design §3 c1-c12, §6 c15,
+// R10, §7 F2, F3; lead ruling L1; c16 from the Neon r1 pin round; c13 is in
+// fork_vision_settings_test.go, c14 in the integration test): every
+// committed save submits the converge at the commit, and UpdateForkDataset
+// joins it once, outside the tenant lock,
 // through forksettings.ConvergeResponseText and PostCommitMessage. The texts
 // are compared whole, so a changed rule or text in either function fails a
 // route cell as well as the golden.
@@ -407,6 +409,35 @@ func TestForkVisionConvergeC10C11Generations(t *testing.T) {
 		}
 		journalIs(t, "converge journal", fakes.convergeJournal(), []string{"read " + convergeG1 + " gen=1 vg=1"})
 	})
+}
+
+// c16 (U8 Neon r1 pin round, P1): the vision change disappears between the
+// lock-free first pass and the lock (here a concurrent save stores the sent
+// mode when the lock is taken), so the first pass again under the lock is an
+// ordinary update and commits without a plan. The route joins that pass's
+// converge: a converge whose reader fails turns the success into 102 with
+// its text, and the save (the description) is committed.
+func TestForkVisionConvergeC16TheLockPassCommits(t *testing.T) {
+	svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
+	observeLogs(t)
+	fakes.points[convergeG0] = 2
+	fakes.readErr = errors.New("qdrant down")
+	concurrent := visionStored(t, map[string]any{"vision_quantization": "int8"})
+	fakes.onAcquire = func() {
+		fakes.onAcquire = nil
+		if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", concurrent, "kb-f").Error; err != nil {
+			t.Error(err)
+		}
+	}
+	_, err := convergePut(t, svc, `{"description":"d","parser_config":{"vision_quantization":"int8"}}`)
+	refusedWith(t, err, common.CodeDataError, textReaderFailed)
+	if kb := kbRow(t, db, "kb-f"); kb.Description == nil || *kb.Description != "d" {
+		t.Fatalf("description = %v; want the save committed", kb.Description)
+	}
+	// No count: the pass under the lock found no vision change and planned
+	// nothing (a save without one keeps the settings generation).
+	journalIs(t, "lock journal", fakes.journal, []string{"lock gen=0", "unlock gen=0"})
+	journalIs(t, "converge journal", fakes.convergeJournal(), []string{"read " + convergeG0 + " gen=0 vg=0"})
 }
 
 // failForkResponseRead fails forkDatasetResponse's profile read (the one

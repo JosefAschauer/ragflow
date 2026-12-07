@@ -220,6 +220,21 @@ func TestForkVisionConvergeWorker(t *testing.T) {
 		}
 	})
 
+	t.Run("b21 a row read past the call timeout ends UNKNOWN", func(t *testing.T) {
+		convergeFixture(t, convergeInt8)
+		shortenCallTimeout(t, 50*time.Millisecond)
+		hangConvergeRowRead(t)
+		store := &scriptedConvergeStore{read: func(context.Context, int) (string, bool, error) { return "int8", true, nil }}
+		got := finished(t, submitForkVisionConverge(t.Context(), store, "kb-f"))
+		want := "the dataset row could not be read (context deadline exceeded)"
+		if got.State != "UNKNOWN" || got.Reason != want {
+			t.Fatalf("outcome %+v; want UNKNOWN, %q", got, want)
+		}
+		if j := store.journal(); len(j) != 0 {
+			t.Fatalf("store calls %q; want none after the row read failed", j)
+		}
+	})
+
 	t.Run("b21 a write past the call timeout is logged and read again", func(t *testing.T) {
 		logs := convergeFixture(t, convergeInt8)
 		shortenCallTimeout(t, 50*time.Millisecond)
@@ -459,6 +474,31 @@ func blockUntilDone(ctx context.Context) error {
 		return ctx.Err()
 	case <-time.After(5 * time.Second):
 		return errors.New("the call had no timeout")
+	}
+}
+
+// hangConvergeRowRead makes the converge's row read on dao.DB (the one
+// query that selects knowledgebase.tenant_id with the vision generation)
+// hang until its statement context ends, and fail with that context's
+// error.
+func hangConvergeRowRead(t *testing.T) {
+	t.Helper()
+	const name = "test:u8-b21-row-read"
+	if err := dao.DB.Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		if strings.Contains(fmt.Sprintf("%v %+v", tx.Statement.Selects, tx.Statement.Clauses["SELECT"]), "knowledgebase.tenant_id, knowledgebase.vision_generation") {
+			_ = tx.AddError(blockUntilDone(tx.Statement.Context))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dao.DB.Callback().Query().Remove(name) })
+}
+
+// TestForkVisionConvergeCallTimeoutIsProds pins the bound of each converge
+// call at prod's Qdrant client timeout.
+func TestForkVisionConvergeCallTimeoutIsProds(t *testing.T) {
+	if forkVisionConvergeCallTimeout != 10*time.Second {
+		t.Fatalf("converge call timeout = %v, want prod's 10 s", forkVisionConvergeCallTimeout)
 	}
 }
 

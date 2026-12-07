@@ -381,7 +381,7 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 			"tenant_vision_retrieval_id": nil}, body: `{"vision_topk":7}`, journal: stepZeroJournal, outcome: keep},
 		"e6: absent quantization, stored and sent, a stages change with points": {stored: map[string]any{"vision_quantization": absentKey,
 			"vision_search_stages": 3}, chunks: 5, points: currentPoints(4), body: `{"vision_search_stages":2}`, journal: bumped,
-			outcome: inPlace, after: map[string]any{"vision_search_stages": 2, "vision_quantization": nil}, quant: "none"},
+			outcome: inPlace, after: map[string]any{"vision_search_stages": 2, "vision_quantization": absentKey}, quant: "none"},
 		// B2: step 0.
 		"F13 rewrite alone over a stored null quantization": {stored: map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
 			chunks: 5, before: visionRecord(map[string]string{"vision_quantization": "int8"}), points: currentPoints(3),
@@ -482,9 +482,22 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 			if body == nil {
 				_ = json.Unmarshal([]byte(c.body), &body)
 			}
+			// absentKey: the key is not stored; any other value (null too):
+			// the key is stored with that value.
+			stored, err := forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
+			if err != nil {
+				t.Fatal(err)
+			}
 			for key, want := range body {
-				if got := fmt.Sprint(storedKey(t, key)); got != fmt.Sprint(want) {
-					t.Fatalf("stored %s = %v, want %v", key, got, want)
+				got, present := stored[key]
+				if want == absentKey {
+					if present {
+						t.Fatalf("stored %s = %v, want it absent", key, got)
+					}
+					continue
+				}
+				if !present || fmt.Sprint(got) != fmt.Sprint(want) {
+					t.Fatalf("stored %s = %v (present %v), want %v", key, got, present, want)
 				}
 			}
 		})
