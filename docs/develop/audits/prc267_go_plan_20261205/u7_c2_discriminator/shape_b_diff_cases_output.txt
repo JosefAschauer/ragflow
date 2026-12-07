@@ -1,0 +1,81 @@
+helper                                                        total  equal differ missing  new
+DocumentService.trigger_enrichment_backfill_on_config_change     12     12      0       0    0
+DocumentService.update_parser_config (pure part)                 17     17      0       0    0
+METHOD_INDEPENDENT_FORK_KEYS                                      1      1      0       0    0
+VISION_PARSER_CONFIG_KEYS                                         1      1      0       0    0
+_apply_vision_store_changes (helper MISSING)                     17      0      0      17    0
+_compilation_template_group_id_changed                            6      6      0       0    0
+_effective_vision_stages                                         40     40      0       0    0
+_flatten_parser_config_ext                                       33     33      0       0    0
+_merge_parser_config                                              6      6      0       0    0
+_normalize_legacy_raptor_config                                   9      9      0       0    0
+_normalize_parser_config_compilation_template_group_ids           6      6      0       0    0
+_parser_config_compilation_template_group_ids                     8      8      0       0    0
+_propagate_vision_settings_to_unparsed_documents                 83     83      0       0    0
+_run_sync apply_kb block                                          7      7      0       0    0
+deep_merge                                                        8      8      0       0    0
+document PATCH config path                                      122    116      6       0    0
+document_ocr_override_changed                                    10     10      0       0    0
+get_parser_config                                                77     77      0       0    0
+graphrag_effective_limits                                        42     42      0       0    0
+merge_document_parser_config                                     10     10      0       0    0
+normalize_ocr_config                                              6      6      0       0    0
+remap_dictionary_keys                                             4      4      0       0    0
+turn2jsonschema                                                  65     65      0       0    0
+update_chunk_method                                              11      3      8       0    0
+update_dataset chunk-method block                                36     36      0       0    0
+update_dataset embedding guard block                              7      7      0       0    0
+update_dataset ext + auto_metadata_config block                  19     19      0       0    0
+update_dataset parser_config block                               48     48      0       0    0
+update_dataset vision guard block                                16     15      1       0    0
+update_metadata_config write                                     16     16      0       0    0
+validate_document_update_fields                                  40     40      0       0    0
+vision_search_stages                                             26     26      0       0    0
+TOTAL                                                           809    777     15      17    0
+
+committed RC-120-marked cases: differing 0, equal 21
+committed unmarked cases:      differing 15, equal 756
+cases whose input changed (compared anyway): 0 []
+
+-- _apply_vision_store_changes: MISSING 17 ['vision off before: no step', 'enable on a dataset without chunks: no step', 'sparse mode change clears both collections', 'sparse model change', 'sparse change without chunks still clears', 'quantization change applied in place', 'quantization and sparse change: quantization first', 'quantization change, store without set_vision_quantization', 'quantization change not applied by the store', 'stored quantization spelled differently, same mode', 'quantization with a dotted capital I is no mode (str.lower full mapping)', 'token pool change: no store step', 'disable without chunks: no step', 'UI: defaults save over a vision dataset', 'UI: vision on save over the same vision dataset', 'RC-247: stages 2 -> 3 makes no step on this store', 'RC-247: stages 3 -> 2 makes no step']
+-- _apply_vision_store_changes: NEW 0 []
+
+== document PATCH config path: 6 differing
+  - chunk_method only, switch to book
+      .output.calls[call names]
+        committed: ["reparse_blocked", "reset_document_for_reparse", "get_parser_config", "DocumentService.update_parser_config"]
+        new:       ["reparse_blocked", "get_parser_config", "reset_document_for_reparse", "DocumentService.update_parser_config"]
+  - chunk_method only, switch to resume
+      .output.calls[call names]
+        committed: ["reparse_blocked", "reset_document_for_reparse", "get_parser_config", "DocumentService.update_parser_config"]
+        new:       ["reparse_blocked", "get_parser_config", "reset_document_for_reparse", "DocumentService.update_parser_config"]
+  - chunk_method only, switch to tag
+      .output.calls[call names]
+        committed: ["reparse_blocked", "reset_document_for_reparse", "get_parser_config", "DocumentService.update_parser_config"]
+        new:       ["reparse_blocked", "get_parser_config", "reset_document_for_reparse", "DocumentService.update_parser_config"]
+
+== update_chunk_method: 8 differing
+  - method change, no parser_config
+      .output.calls[call names]
+        committed: ["reset_document_for_reparse", "get_parser_config", "DocumentService.update_parser_config"]
+        new:       ["get_parser_config", "reset_document_for_reparse", "DocumentService.update_parser_config"]
+  - method change with parser_config: reset only
+      .output.calls[call names]
+        committed: ["reset_document_for_reparse"]
+        new:       ["reset_document_for_reparse", "DocumentService.update_parser_config"]
+      .output.stored_after.chunk_token_num
+        committed: 1024
+        new:       256
+  - same method, document on a pipeline
+      .output.calls[call names]
+        committed: ["reset_document_for_reparse"]
+        new:       ["reset_document_for_reparse", "DocumentService.update_parser_config"]
+      .output.stored_after.chunk_token_num
+        committed: 1024
+        new:       256
+
+== update_dataset vision guard block: 1 differing
+  - provider part change only, with chunks: allowed
+      .output.return
+        committed: null
+        new:       [false, "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'vis-model@other@Provider2' when the dataset already contains 7 chunk(s). Delete all documents first or create a new dataset."]

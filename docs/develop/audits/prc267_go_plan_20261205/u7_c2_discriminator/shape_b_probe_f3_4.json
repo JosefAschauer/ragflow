@@ -1,0 +1,61 @@
+[
+ {
+  "input": {
+   "doc": {
+    "parser_id": "naive"
+   },
+   "req": {
+    "chunk_method": "book",
+    "parser_config": {}
+   },
+   "reset_refuses": false,
+   "stored": {}
+  },
+  "name": "PROBE F3-4: stored config empty, method switch with empty parser_config",
+  "output": {
+   "calls": [
+    {
+     "call": "reparse_blocked"
+    },
+    {
+     "call": "get_parser_config",
+     "chunk_method": "book"
+    },
+    {
+     "call": "reset_document_for_reparse",
+     "parser_id": "book",
+     "pipeline_id": ""
+    },
+    {
+     "call": "DocumentService.update_parser_config"
+    }
+   ],
+   "ocr_override_changed": false,
+   "return": null,
+   "stored_after": {
+    "enable_vision_rag": false,
+    "graphrag": {
+     "use_graphrag": false
+    },
+    "image_context_size": 0,
+    "raptor": {
+     "use_raptor": false
+    },
+    "table_context_size": 0,
+    "tenant_vision_retrieval_id": null,
+    "vision_answer_expansion": false,
+    "vision_batch_size": 8,
+    "vision_candidate_k": 128,
+    "vision_page_dpi": 144,
+    "vision_retrieval_id": null,
+    "vision_rrf_k": 60,
+    "vision_rrf_weights": "0.25,0.10,0.65",
+    "vision_sparse_mode": "sentence_transformers",
+    "vision_sparse_model_id": "naver/splade-v3-distilbert",
+    "vision_sparse_topk": 24,
+    "vision_topk": 20
+   },
+   "template_group_changed": false
+  }
+ }
+]

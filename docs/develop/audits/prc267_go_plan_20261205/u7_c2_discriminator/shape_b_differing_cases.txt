@@ -1,0 +1,56 @@
+[document PATCH config path] chunk_method only, switch to book
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reparse_blocked', False), ('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('reparse_blocked', False), ('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[document PATCH config path] chunk_method only, switch to resume
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reparse_blocked', False), ('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('reparse_blocked', False), ('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[document PATCH config path] chunk_method only, switch to tag
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reparse_blocked', False), ('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('reparse_blocked', False), ('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[document PATCH config path] chunk_method only, switch to audio
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reparse_blocked', False), ('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('reparse_blocked', False), ('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[document PATCH config path] stored config empty, chunk_method with empty parser_config
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('DocumentService.update_parser_config', False), ('DocumentService.trigger_enrichment_backfill_on_config_change', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('DocumentService.update_parser_config', False), ('DocumentService.trigger_enrichment_backfill_on_config_change', False), ('DocumentService.update_parser_config', False)]
+[document PATCH config path] stored legacy ext removed by a chunk_method-only PATCH
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reparse_blocked', False), ('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('reparse_blocked', False), ('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] method change, no parser_config
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] method change with parser_config: reset only
+   effectful_equal=False stored_equal=False return_equal=True
+   committed=[('reset_document_for_reparse', False)]
+   new      =[('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] same method, document on a pipeline
+   effectful_equal=False stored_equal=False return_equal=True
+   committed=[('reset_document_for_reparse', False)]
+   new      =[('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] method change, reset refuses
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', True)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', True)]
+[update_chunk_method] switch to tag, no parser_config: raptor deleted
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] switch to audio, no parser_config
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] stored config empty, method change
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
+[update_chunk_method] method change over a partial raptor: nested defaults added
+   effectful_equal=True stored_equal=True return_equal=True
+   committed=[('reset_document_for_reparse', False), ('get_parser_config', False), ('DocumentService.update_parser_config', False)]
+   new      =[('get_parser_config', False), ('reset_document_for_reparse', False), ('DocumentService.update_parser_config', False)]
