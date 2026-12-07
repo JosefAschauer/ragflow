@@ -1290,6 +1290,7 @@ class Conn:
         self.vision = {pid: dict(p) for pid, p in spec.get("vision_points", {}).items()}
         self.vision_exists = spec.get("vision_collection", False)
         self.refuse_canonical = spec.get("refuse_canonical_insert", False)
+        self.strict_probe_fails = spec.get("strict_probe_fails")
         self.canonical_ids = {row["id"] for row in spec["chunks"]}
         self.log = log
 
@@ -1298,6 +1299,14 @@ class Conn:
 
     def index_exist(self, name, kb=None):
         self.log["index_exist"].append(name)
+        return True if name == TEXT_INDEX else (self.vision_exists if name == VISION_INDEX else False)
+
+    def index_exist_strict(self, name, kb=None):
+        # Invariant 318: the loader and the GC probe with the raising existence read; journaled under its own
+        # name with the collection it is asked, so a cell can tell which probe ran on which name.
+        self.log["index_exist_strict"].append(name)
+        if name == self.strict_probe_fails:
+            raise ConnectionError("probe failed")
         return True if name == TEXT_INDEX else (self.vision_exists if name == VISION_INDEX else False)
 
     def search(self, fields, highlight, condition, match, order_by, offset, limit, index, kbs):
@@ -1492,7 +1501,7 @@ def one(spec):
     if spec.get("stamped_before"):
         # P57: the column already holds the fork's expected version (a crash after the UPDATE, redelivered).
         spec["stored_version"] = vision_rag.expected_artifact_enrichment_version(parsed["task"]["parser_config"], parsed["task"]["kb_parser_config"])
-    LOG = {k: [] for k in ("index_exist", "searches", "inserts", "set_payload", "delete_payload", "deletes", "retrieves", "gets",
+    LOG = {k: [] for k in ("index_exist", "index_exist_strict", "searches", "inserts", "set_payload", "delete_payload", "deletes", "retrieves", "gets",
                            "doc_served", "version", "decision_get", "decision_put", "exists", "object_get", "object_put",
                            "resources")}
     LOG["renewals"] = 0
@@ -1804,6 +1813,10 @@ class LabEnrichTests(unittest.TestCase):
         self.assertEqual(vision_inserts[0]["index"], named)
         touched = {e["index"] for key in ("inserts", "deletes", "set_payload", "delete_payload", "searches") for e in log[key]}
         self.assertEqual(touched - {"ragflow_tenant"}, {named})
+        # The GC's strict probe (invariant 318) names the same collection; a GC handed another generation would
+        # probe that name, read "absent" and skip the vision GC without an error.
+        self.assertIn(named, log["index_exist_strict"])
+        self.assertEqual(set(log["index_exist_strict"]) - {"ragflow_tenant"}, {named})
         self.assertTrue({"vision_dense_vec", "vision_late_vec", "artifact_group_region_ids", "source_chunk_ids_kwd"} <= set(vision_inserts[0]["keys"]), vision_inserts[0]["keys"])
         gid = vision_inserts[0]["id"]
         self.assertIn({"index": "ragflow_tenant", "condition": {"id": gid}}, log["deletes"])
@@ -1913,6 +1926,29 @@ class LabBatchFailureTests(unittest.TestCase):
         self.assertIn(["embedding", "ok", False], log["resources"])
         self.assertEqual(log["resources"][-2:], [["embedding", "begin", False], ["embedding", "end", False]])
         self.assertEqual(log["version"], [])
+
+
+class LabProbeFailureTests(unittest.TestCase):
+    """RC-489 (invariant 318): the loader's strict text probe raises. Read as "no index", a failed probe would
+    ungroup the document, and the GC would then delete every GROUP point. A stale GROUP point waits for the GC."""
+    runs: dict
+
+    @classmethod
+    def setUpClass(cls):
+        rows = fixture_chunks()
+        cls.chat = FakeChat({})
+        with FakeEmbed() as embed, cls.chat as chat:
+            cls.runs = run_lab([spec("text_probe_fails", with_chunks(enrich_request(), rows), extra_points=[stale_group_point()],
+                                     strict_probe_fails="ragflow_tenant")], chat, embed, timeout=240)
+
+    def test_a_failed_text_probe_fails_the_run_before_any_delete_or_stamp(self):
+        run = self.runs["text_probe_fails"]
+        log = run["log"]
+        self.assertIsNone(run["outcome"])
+        self.assertEqual(run["error"][:2], ["ConnectionError", "probe failed"])
+        self.assertTrue(run["error"][2].startswith("runtime_failure:ConnectionError:"), run["error"])
+        self.assertEqual(log["index_exist_strict"], ["ragflow_tenant"])
+        self.assertEqual((log["deletes"], log["inserts"], log["set_payload"], log["delete_payload"], log["version"]), ([], [], [], [], []))
 
 
 class StubServer:
