@@ -10,6 +10,7 @@ import (
 	"ragflow/internal/permission"
 	permissionresponse "ragflow/internal/permission/response"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"ragflow/internal/common"
@@ -568,6 +569,9 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 	var linked []*dao.ConnectorDatasetListItem
 	var scheduledTaskIDs []string
 	var pagerank *datasetPagerankUpdate
+	// pagerankOld is the locked row's PageRank, written back when the store
+	// call fails.
+	var pagerankOld int64
 	var routeErr *validate.RouteError
 	var pending *forkVisionPending
 	refuse := func(r *validate.RouteError) error {
@@ -747,6 +751,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 					return refuse(forkRefusal(common.CodeDataError, "'pagerank' can only be set when doc_engine is elasticsearch"))
 				}
 				pagerank = &datasetPagerankUpdate{value: n, index: fmt.Sprintf("ragflow_%s", kb.TenantID), datasetID: kb.ID}
+				pagerankOld = kb.Pagerank
 				updates["pagerank"] = n
 			}
 		}
@@ -804,16 +809,55 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 	}
 	publishDatasetSyncerTasks(scheduledTaskIDs)
 	if pagerank != nil {
-		if err := d.updateDatasetPagerankChunks(ctx, *pagerank); err != nil {
-			return nil, forkRefusal(common.CodeServerError, err.Error())
+		// The fork's strict PageRank step (RC-377, P-RC267 U8 R9): every
+		// store error fails, a missing text index included.
+		if err := d.writeDatasetPagerankChunks(ctx, *pagerank); err != nil {
+			return nil, forkPagerankNotApplied(ctx, *pagerank, pagerankOld, err)
 		}
 	}
 	data, err := d.forkDatasetResponse(ctx, updated)
 	if err != nil {
-		return nil, err
+		// After the commit (P-RC267 U8 A9): prod's handler answer for a
+		// raising tail, which the join follows with the converge's text.
+		return nil, forkRefusal(common.CodeDataError, route.MessageDatabaseFailed)
 	}
 	data["connectors"] = datasetConnectorsOrEmpty(linked)
 	return data, nil
+}
+
+// forkPagerankWriteBackTimeout bounds the PageRank write-back, which runs
+// detached from the request (P-RC267 U8 §6 "Post-commit time"). Tests shorten
+// it.
+var forkPagerankWriteBackTimeout = 5 * time.Second
+
+// forkPagerankNotApplied answers a failed PageRank store call after the
+// commit: the locked row's old value goes back where the row still holds
+// the saved value (P-RC267 U8 A8: a compare-and-set, so a save that
+// committed another value since keeps it), so the same request sent again
+// reaches the chunks. A write-back that finds another value is logged and
+// answered like a done one; a write-back that fails answers "Database
+// operation failed" and leaves the saved value with the chunks unchanged.
+func forkPagerankNotApplied(ctx context.Context, update datasetPagerankUpdate, old int64, storeErr error) *validate.RouteError {
+	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forkPagerankWriteBackTimeout)
+	defer cancel()
+	result := writeBackForkPagerank(dao.DB.WithContext(backCtx), update, old)
+	if result.Error != nil {
+		common.Error("RC-377: writing the dataset's PageRank back failed; the row keeps the value the chunks did not get", result.Error,
+			zap.String("dataset", update.datasetID), zap.Int64("pagerank", update.value), zap.Int64("old", old))
+		return forkRefusal(common.CodeDataError, route.MessageDatabaseFailed)
+	}
+	if result.RowsAffected == 0 {
+		common.Warn("RC-377: the dataset's PageRank changed before the write-back; the newer value stays",
+			zap.String("dataset", update.datasetID), zap.Int64("pagerank", update.value), zap.Int64("old", old))
+	}
+	return forkRefusal(common.CodeDataError, forksettings.PageRankNotAppliedText(update.value, storeErr.Error()))
+}
+
+// writeBackForkPagerank is the write-back statement: UPDATE knowledgebase SET
+// pagerank = old WHERE id = ? AND pagerank = the saved value, every value
+// bound.
+func writeBackForkPagerank(db *gorm.DB, update datasetPagerankUpdate, old int64) *gorm.DB {
+	return db.Model(&entity.Knowledgebase{}).Where("id = ? AND pagerank = ?", update.datasetID, update.value).UpdateColumn("pagerank", old)
 }
 
 // planForkDatasetConfig runs update_dataset's config blocks on work (the

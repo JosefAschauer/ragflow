@@ -428,17 +428,18 @@ func failForkResponseRead(t *testing.T, db *gorm.DB) {
 	t.Cleanup(func() { _ = db.Callback().Query().Remove(name) })
 }
 
-// c12: the response read fails after the commit: with an UNCONVERGED
-// converge the failure's message, one space, then the text, with the
-// failure's code; with a CONVERGED one the failure alone.
+// c12 (with A9): the response read fails after the commit: 102 "Database
+// operation failed" (prod's handler answer), then with an UNCONVERGED
+// converge one space and the text, the failure's code kept; with a
+// CONVERGED one the failure alone.
 func TestForkVisionConvergeC12ResponseReadFails(t *testing.T) {
 	for name, c := range map[string]struct {
 		collection string
 		stuck      bool
 		want       string
 	}{
-		"UNCONVERGED": {collection: "none", stuck: true, want: "database operation failed " + textStalled},
-		"CONVERGED":   {collection: "int8", want: "database operation failed"},
+		"UNCONVERGED": {collection: "none", stuck: true, want: "Database operation failed " + textStalled},
+		"CONVERGED":   {collection: "int8", want: "Database operation failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_quantization": "int8"}), 5, nil)
@@ -448,7 +449,7 @@ func TestForkVisionConvergeC12ResponseReadFails(t *testing.T) {
 			fakes.stuck = c.stuck
 			failForkResponseRead(t, db)
 			_, err := convergePut(t, svc, `{"description":"d"}`)
-			refusedWith(t, err, common.CodeServerError, c.want)
+			refusedWith(t, err, common.CodeDataError, c.want)
 		})
 	}
 }

@@ -591,21 +591,28 @@ func renameDatasetFolder(ctx context.Context, tx *gorm.DB, kb *entity.Knowledgeb
 	return common.CodeSuccess, nil
 }
 
+// updateDatasetPagerankChunks is the upstream route's PageRank step: the
+// store call, with a missing text index tolerated.
 func (d *DatasetService) updateDatasetPagerankChunks(ctx context.Context, update datasetPagerankUpdate) error {
-	newCtx, cancel := context.WithTimeout(ctx, datasetPagerankUpdateTimeout)
-	defer cancel()
-	var err error
-	if update.value > 0 {
-		err = d.docEngine.UpdateChunks(newCtx, map[string]interface{}{"kb_id": update.datasetID}, map[string]interface{}{common.PAGERANK_FLD: update.value}, update.index, update.datasetID)
-	} else {
-		err = d.docEngine.UpdateChunks(newCtx, map[string]interface{}{"exists": common.PAGERANK_FLD}, map[string]interface{}{"remove": common.PAGERANK_FLD}, update.index, update.datasetID)
-	}
+	err := d.writeDatasetPagerankChunks(ctx, update)
 	if errors.Is(err, types.ErrIndexNotFound) {
 		// Python's docStoreConn.update logs and returns False on a missing
 		// index; the dataset-level pagerank update tolerates it.
 		return nil
 	}
 	return err
+}
+
+// writeDatasetPagerankChunks is the PageRank store call of both update
+// routes, under its 30 s bound on ctx: the value set on the dataset's chunks,
+// or removed for 0. It returns the store's error as it is.
+func (d *DatasetService) writeDatasetPagerankChunks(ctx context.Context, update datasetPagerankUpdate) error {
+	newCtx, cancel := context.WithTimeout(ctx, datasetPagerankUpdateTimeout)
+	defer cancel()
+	if update.value > 0 {
+		return d.docEngine.UpdateChunks(newCtx, map[string]interface{}{"kb_id": update.datasetID}, map[string]interface{}{common.PAGERANK_FLD: update.value}, update.index, update.datasetID)
+	}
+	return d.docEngine.UpdateChunks(newCtx, map[string]interface{}{"exists": common.PAGERANK_FLD}, map[string]interface{}{"remove": common.PAGERANK_FLD}, update.index, update.datasetID)
 }
 
 type datasetSyncTaskPublisher interface {

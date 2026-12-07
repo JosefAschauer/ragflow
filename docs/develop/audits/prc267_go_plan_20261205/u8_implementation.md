@@ -756,3 +756,138 @@ the default "absent") needs the sidecar worker and was not run in step 7; step 8
 - c1(a)'s mutant (submit before the transaction) is killed by timing in principle (the goroutine reads before the
   commit, or SQLite refuses the read while the write transaction is open); it died in 5 of 5 runs.
 - `TestMain`'s backstop fails the package after 30 s; a converge blocked without a release would show there, not hang.
+
+## Step 8: U8-d, the fork route's strict PageRank step (implementer session 3)
+
+### Impact (before any edit, at `885d11b75`)
+
+| Symbol | Callers (`codegraph callers`) | Effect of the change |
+|---|---|---|
+| `updateDatasetPagerankChunks` (`update.go`) | `UpdateDataset` (upstream route), `updateForkDatasetPass` (fork route) | A3 split: the store call moves to `writeDatasetPagerankChunks` (raw error); `updateDatasetPagerankChunks` keeps the upstream tolerance of `ErrIndexNotFound`. The fork route now calls the strict half; `UpdateDataset` is unchanged (d4, d5) |
+| `datasetPagerankUpdate` | instantiated by `UpdateDataset`, `updateForkDatasetPass`; read by `updateDatasetPagerankChunks` | read by the new write-back too; shape unchanged |
+| `forkDatasetResponse` | `CreateForkDataset`, `updateForkDatasetPass` | unchanged; A9 changes only the update call site's answer (102 "Database operation failed"); `CreateForkDataset`'s handling is untouched |
+| `UpdateForkDataset` | `handler` (the fork PUT), `TestLinkRacingDatasetRenameHasOneVictimOnMySQL` (`service/document`, integration) | the PageRank failure and the response failure answer 102; the document cell rerun (below) |
+
+Writers of `knowledgebase.pagerank` the write-back can meet: `UpdateDataset` (`update.go`), the fork route itself,
+and the create and importer paths (a new row, never the locked one). The write-back is a compare-and-set
+(`WHERE id = ? AND pagerank = <n>`), so it can only lose to a newer value, never overwrite one; it fails no write
+of another writer.
+
+### What changed
+
+- `update.go`: A3 split, behaviour unchanged. `writeDatasetPagerankChunks(ctx, update) error` carries the 30 s bound
+  and the two `UpdateChunks` calls; `updateDatasetPagerankChunks` calls it and swallows `types.ErrIndexNotFound`.
+  m2a-m2c (step 2) rerun on the split: all killed.
+- `fork_routes.go`:
+  - the route keeps the locked row's PageRank (`pagerankOld`) where it builds the update; after the commit it calls
+    `writeDatasetPagerankChunks` (strict: a missing text index fails too, d3).
+  - a failure goes to `forkPagerankNotApplied`: on `context.WithTimeout(context.WithoutCancel(ctx), 5 s)` it runs
+    `writeBackForkPagerank`, `UPDATE knowledgebase SET pagerank=<old> WHERE id=? AND pagerank=<n>`, every value
+    bound. Error: one ERROR log (`dataset`, `pagerank`, `old`) and 102 "Database operation failed". 0 rows: a WARN,
+    the newer value stays, and the PageRank text. Otherwise 102 with `forksettings.PageRankNotAppliedText(n, reason)`.
+  - A9: a failed response read on the update route answers 102 `route.MessageDatabaseFailed` ("Database operation
+    failed"), prod's handler answer; `CreateForkDataset` unchanged.
+  - Both answers go through step 7's `forkSave.answer`, so the converge text follows after the one join (d7, d10).
+- DryRun probe of the write-back (`TestForkPagerankWriteBackStatement`): ``UPDATE `knowledgebase` SET `pagerank`=?
+  WHERE id = ? AND pagerank = ?`` with vars `[3 kb-f 5]` (old, id, saved). GORM adds no `updated_at`
+  (`UpdateColumn`).
+
+### Shape table (step 8 cells)
+
+| Cell | Input shape | Path | Pin |
+|---|---|---|---|
+| d1 | store fails; value 5 over 3; value 0 over 3 | strict call, write-back lands, PageRank text | `TestForkPagerankFailureWritesBack/d1_*` ×2 |
+| d2 | the same request again after d1 / d3 | store called again, success, row holds `n` | the second half of every `TestForkPagerankFailureWritesBack` subtest |
+| d3 | `ErrIndexNotFound` (bare; wrapped, value 0) | strict: as d1 | `…/d3_*` ×2 |
+| d4, d5 | upstream `UpdateDataset` | unchanged (step 2) | `TestUpdateDatasetPagerankStoreAnswers` |
+| d6 | the request is cancelled inside `UpdateChunks` | the detached write-back still lands; d2 repairs | `TestForkPagerankWriteBackSurvivesACancelledRequest` |
+| d7 | PageRank fails + converge UNCONVERGED; still running (wait 0.1 s); CONVERGED | PageRank text + " " + converge text; + "continues"; alone | `TestForkPagerankAnswerCarriesTheConvergeText/d7_*` ×3 |
+| d8 | the write-back fails (armed GORM Update callback) | 102 "Database operation failed", one ERROR log with dataset, both values; row keeps `n` | `TestForkPagerankWriteBackFails` |
+| d9 | a save commits 7 between the failed store call and the write-back | the compare-and-set affects 0 rows, WARN, row keeps 7, PageRank text | `TestForkPagerankWriteBackKeepsAConcurrentSave` (SQLite); `…OnMySQL` (lab MySQL, with a control that writes back) |
+| d10 | the write-back fails + converge UNCONVERGED | "Database operation failed" + " " + converge text | `…AnswerCarriesTheConvergeText/d10_*` |
+| A9 | the response read fails (c12) | 102 "Database operation failed"[ + converge text] | `TestForkVisionConvergeC12ResponseReadFails` ×2 (updated) |
+| R9 statement | the write-back's SQL and bound | DryRun form; 5 s | `TestForkPagerankWriteBackStatement` |
+
+d7/d10 gate the store call until the converge's journal reaches its expected length (or the converge read has
+started, for "still running"), so the write-back never meets a converge read on the shared-cache SQLite ("table is
+locked"); the gate is test-side only.
+
+### Mutants (read-only overlays of `fork_routes.go`; `-run 'TestForkPagerank|TestForkVisionConverge|TestUpdateDatasetPagerank|TestUpdateForkDatasetVision'`)
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m8a | the fork route calls the tolerant `updateDatasetPagerankChunks` | d3 ×2 |
+| m8b | unconditional write-back (`WHERE id = ? AND ? = ?`) | d9 (SQLite), the statement pin; d9 on MySQL (separate run) |
+| m8c | the write-back on the request ctx | d6 |
+| m8d | no write-back (DryRun session) | d1 ×2, d3 ×2, d7 ×3 |
+| m8e | the old value is the saved value | d1, d3, d7 (7 subtests) |
+| m8f | a lost compare-and-set answers "Database operation failed" | d9 |
+| m8g | a failed write-back answers the PageRank text | d10 |
+| m8h | the ERROR log drops its fields | d8 |
+| m8i | the WARN drops its fields | d9 |
+| m8j | A9 reverted (500 "database operation failed") | c12 ×2 |
+| m8k | the PageRank answer code 500 | d1, d3, d7 (7 subtests) |
+| m8l | the PageRank text drops the store's reason | d1, d3, d7 (7 subtests) |
+| m8n | a PageRank failure drops the converge handle | d7 UNCONVERGED, d7 still running, d10 |
+| m7m (rerun) | a kept failure loses its code | c15 |
+| m5g (rerun, `converge.go`) | step 5's text mutant | d7 ×2, d10, c12 |
+
+All 15 killed, 0 build errors, on the final pin set. The wrong-timeout mutant of the brief is covered by the
+statement pin's bound check (`forkPagerankWriteBackTimeout == 5 s`) rather than by timing.
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run 'TestUpdateDatasetPagerank' ./internal/service/dataset/` after the A3 split; m2a-m2c overlays | rc 0; 3 × killed |
+| `go-lab-test.sh -v -run 'TestForkPagerank\|TestForkVisionConvergeC12\|TestUpdateDatasetPagerank' ./internal/service/dataset/` | rc 0, every cell PASS |
+| `go-lab-mysql-it.sh -v -run 'TestForkPagerankWriteBackKeepsAConcurrentSaveOnMySQL\|TestForkVisionConvergeReadsTheRowOnEveryPassOnMySQL' ./internal/service/dataset/` | both PASS, `ok`; rc 1 is `deepdoc/native`'s missing testdata (known); database and user removed |
+| the d9 MySQL cell with the m8b overlay | FAIL "row pagerank 0; want the concurrent save's 7"; database and user removed |
+| mutant batch (`mut8/run.sh`) | as the table |
+| `go-lab-test.sh ./internal/service/dataset/ ./internal/handler/ ./internal/forksettings/... ./internal/dao/ ./internal/engine/qdrant/` | rc 0, all `ok` |
+| `GO_LAB_TEST_NETWORK=ragflow-go-lab_qdrant-go-private BUILDER_EXTRA="… QDRANT_CONFORMANCE_PREFIX=ragflow_conformance_u8s8it19723d48" go-lab-test.sh -tags integration -v ./internal/service/dataset/` | rc 0, 341 top-level PASS; skips: the MySQL cells (own runner), the two real-validator tests (own runner), three tests skipped by their own conditions; no `conformance` collection left on `172.20.0.2:6333` |
+| `go-lab-mysql-it.sh -v ./internal/service/dataset/` | `ok ragflow/internal/service/dataset`; every `…OnMySQL` PASS; the rc 1 and FAIL lines are `deepdoc/native` testdata (known); database and user removed |
+| `go-lab-mysql-it.sh -v -run TestLinkRacingDatasetRenameHasOneVictimOnMySQL ./internal/service/document/` (the other `UpdateForkDataset` caller) | PASS, `ok` |
+| `go-lab-test.sh -tags cgo,static,integration -c -o /build/tmp/u8s8_dataset.test ./internal/service/dataset` | rc 0 |
+| real-validator tests (below) | see "Real validator" |
+| offline `bash build.sh --go` (README recipe, source = this worktree read-only, `bin` = `build-u2adm/bin-prc267u8`) | rc 0; `ragflow_server` sha256 `be5f39a0d979fc41…`, `ragflow-cli` built |
+| `readelf -p .comment ragflow_server` | `Linker: Ubuntu LLD 20.1.8` |
+| `--entrypoint /b/ragflow_server ragflow-go-lab-app:local --{api,admin,ingestor,syncer} --help` | each rc 1 (the intended help exit) with `Usage: /b/ragflow_server --<mode> [OPTIONS]` |
+| `gofmt -l internal/` | nothing |
+
+### Real validator
+
+The `-c` binary ran in `ragflow-go-lab-app:local` with `--volumes-from ragflow-go-app-ingestor-1 --user 0:1000
+--network none --cap-drop ALL`, `FORK_VALIDATE_PYTHON=/lab-python/bin/python FORK_VALIDATE_SIDECAR=/sidecar`,
+`PYTHONDONTWRITEBYTECODE=1`, the worker started with `-B`; SQLite in memory, no lab database.
+
+| Sidecar at `/sidecar` | `…SettingsGoldensWithTheRealValidator` | `…DatasetRoutesWithTheRealValidator` |
+|---|---|---|
+| the main checkout's (live mount; older: `canonical_validate.py` at `19b9e93bc`) | PASS ×3 | FAIL at `fork_routes_integration_test.go:68`: `create = 'ext' may only set similarity_threshold, vector_similarity_weight; refused: description` |
+| this worktree's (`-v <worktree>/vision_sidecar:/sidecar:ro`) | PASS ×3 | the same FAIL |
+
+The goldens test installs `visionFakes`, so it drains and converges (step 7's F3) against the real validator: green.
+The routes failure is pre-existing, not U8's: it is `CreateForkDataset` with `"ext":{"description":…}`, a path U8
+does not touch; the refusal is the sidecar's `ext` allowlist (in place since `5f9b2af99`, 2026-10-26); neither the
+test file nor `canonical_validate.py` changed in `5e32962f4..HEAD`; it fails the same on the older live sidecar.
+Reported to the lead, not fixed.
+
+Two earlier attempts did not reach a result and are disclosed: the lab interpreter without the ingestor's mounts and
+the worktree sidecar at `/src/vision_sidecar` both ended in "no worker has started" after the 120 s startup budget
+(cause not diagnosed; a direct `python -B canonical_validate.py` from `/src/vision_sidecar` reached its start frame,
+so the import is not it; the documented `/sidecar` path works).
+
+### Disclosures (step 8)
+
+- One `python3 -B` text edit to the new test file (imports and two unused-variable fixes); every other change used
+  Edit/Write.
+- The brief's "wrong timeout" mutant is pinned by value, not by timing (above).
+
+### Open risks (step 8)
+
+- d8's state is unrepairable by the route itself: the row keeps `n` while the store did not take it; the answer is
+  102 "Database operation failed" and one ERROR log with both values (§6 Q6). The same request again repairs it.
+- The compare-and-set compares the value only (A8): a save that writes `n` again between the failed call and the
+  write-back is undone to the old value (A-B-A, RC-545's residual).
+- `RowsAffected == 0` reads as "lost the race". The update exists only when `n != old`, so a matched row always
+  changes and reports 1 with or without `clientFoundRows`; the MySQL d9 cell (lab DSN) pins both outcomes.
