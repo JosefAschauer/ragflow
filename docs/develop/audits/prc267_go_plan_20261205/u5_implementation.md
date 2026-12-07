@@ -1,6 +1,10 @@
 # P-RC267 U5 implementation record (2026-12-07)
 
-Implements `u5_design.md` r2b, including the §8 binding fixes from sol r2, on `prc267/go` from `5f5432429`.
+Implements `u5_design.md` r2b, including the §8 binding fixes from sol r2, on `prc267/go`. Code and pins are commit `d282c21d2`.
+Its parent is `f809746d9`, not the briefed `5f5432429`, because the lead committed `51114c28a` (U6 design) and
+`f809746d9` (U7 enumeration) in between. Those two are docs-only (`git diff --stat 5f5432429 f809746d9`: three
+files under `docs/develop/audits/`). The test runs below were made on the `5f5432429` code plus this diff, which
+is the same code.
 Nothing was deployed. No lab data was written. No container other than throwaway test containers was started.
 The lab MySQL was read by the answer cells and by `LabDatabaseTests`. `go-lab-mysql-it.sh` created and dropped
 its own throwaway database.
@@ -99,7 +103,7 @@ are U6's `engine/qdrant/vision_lifecycle.go:14` and `engine/qdrant/vision.go:232
 | P5 | one tenant, datasets at 17 and 0 × admission. Admit `_g17`, `_KB1_vision` and legacy. Refuse g0, g16 and g18 of KBV and g1 of KB1, on the exists, search, group-scroll and by-id shapes. Forwarded count = admitted count | `TestDelegationAdmitsEachDatasetsGenerationOnly` |
 | P6 | 2 tenants × 2 datasets (17, 3) × `build` | `TestDelegationNamesTheCrossProductAtEachDatasetsGeneration` |
 | P7 | generation −1 × `Register` (vision on): the codec's error and no entry | `TestDelegationRefusesAGenerationTheCodecRefuses` |
-| P7b | vision off, −1 × worker refusal | existing U4 Q12 (unchanged, green in the module run) |
+| P7b | vision off, −1 × worker refusal | existing U4 Q12, `test_canonical_query.RequestTests.test_refusals` (`with_kb(vision_generation=-1)` → `vision_generation`, `test_canonical_query.py:383`); module run: `test_refusals (test_canonical_query.RequestTests.test_refusals) ... ok` |
 | P8 | probe binding, KBV@0 and KBV3@17 × `_vision_collection_names` | `VisionGenerationProbeTests.test_p8_…` |
 | P8w | KBV@17 and KBV3@3 × query, probe and answer workers. Each dataset's own-generation query answers that dataset's seeded vision ids. Wrong names never requested. Vision-derived chunks of both | `test_p8w_…` in the three worker classes |
 | P9 / P11 / P13 | frame row at 3, collection at g4, g3 absent × query, probe and answer. No g4 request. Only `exists` on g3. g3 before each legacy probe (`sites` per mode). Legacy hits | `test_p9_…`, `test_p11_…`, `test_p13_…` |
@@ -158,7 +162,8 @@ All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
   - `--- PASS: TestDBStoreMySQLCollation`
 
   The script's rc=1 comes from `internal/deepdoc/native`, which the script always appends. Its integration tests
-  need gitignored PNG fixtures (`testdata/page0.png: no such file`) that this worktree does not have. That is
+  need PNG fixtures (`testdata/page0.png: no such file`) that this worktree does not have
+  (`git check-ignore -v`: `.gitignore:293:internal/deepdoc/native/testdata`). That is
   environmental and not a U5 package. Before D1, the first run failed both MySQL tests with
   `Error 1044 … Access denied … to database 'forkquery_it'`.
 - **All-tags compile:** `BUILDER_EXTRA="-e RAGFLOW_GO_TAGS=integration,e2e,manual" … -run '^$' ./internal/...
@@ -236,10 +241,42 @@ All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
   M9b cover.
 - **G3 (environmental):** in the answer-mode run on the DB network, `LabDatabaseTests.test_a20_*` fails only on
   `masked` listing `knowledgebase.vision_generation` and `task.vision_generation`. The lab database does not have
-  U1's migration. `EXPECTED_MASKED` was not touched. This clears when the lab gets U1's `--migrate`. The masking
-  also shows that the answer cells read no generation live: none ended in
-  `schema_divergent:knowledgebase.vision_generation`.
+  U1's migration. `EXPECTED_MASKED` was not touched. This clears when the lab gets U1's `--migrate`. No answer
+  cell ended in `schema_divergent:knowledgebase.vision_generation`, although that column is masked on this
+  database.
 - **G4 (environmental):** the `internal/deepdoc/native` integration tests need gitignored fixtures that a
   worktree lacks, so `go-lab-mysql-it.sh` exits 1 in any worktree.
 - **G5:** codegraph's `callers VisionName` misses `registry.go:253` and the forkrun/forkindex callers, which is
   the callback/selector miss class. The §0 exit check rests on grep.
+
+## 8. Reproduction
+
+The sidecar cells run in the lab image with the README's lab-runtime command. The answer cells also need the lab
+database network and the answer secret:
+
+```
+docker run --rm --network ragflow-go-lab_qdrant-go-private --volumes-from ragflow-go-app-ingestor-1 --user 0:1000 \
+  -v /home/jo/rf/config_go/symbol_maps:/config/symbol_maps:ro \
+  -v <worktree>/internal/forkquery/labdata:/internal/forkquery/labdata:ro \
+  -v <worktree>/internal/forkquery/testdata:/internal/forkquery/testdata:ro \
+  -v <worktree>/internal/ingestion/forkindex/testdata:/internal/ingestion/forkindex/testdata:ro \
+  -v <worktree>/internal/pyvalue/testdata:/internal/pyvalue/testdata:ro \
+  -v <worktree>/internal/forkeval/abstain/testdata:/internal/forkeval/abstain/testdata:ro \
+  -v <worktree>/internal/deepdoc/parser/pdf/layout:/internal/deepdoc/parser/pdf/layout:ro \
+  -v <worktree>/vision_sidecar:/sidecar:ro \
+  -v /home/jo/rf/config_go/secrets/answer-db-password:/run/secrets/answer-db-password:ro \
+  --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -w /sidecar -e PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint /lab-python/bin/python ragflow-go-lab-app:local -B -m unittest -v \
+  test_canonical_answer.VisionGenerationAnswerWorkerTests
+```
+
+- Query and probe cells: the same command with `--network none` and without the secret mount. The ids are
+  `test_canonical_query.VisionGenerationQueryWorkerTests`, `test_canonical_probe.VisionGenerationProbeTests` and
+  `test_canonical_probe.VisionGenerationProbeWorkerTests`.
+- Sidecar mutants M9 and M9b: copy `vision_sidecar/canonical_query.py` and replace line 555's return with
+  `rows[pid].vision_generation + 1` (M9) or `return {}` (M9b). Add `-v <copy>:/sidecar/canonical_query.py:ro`.
+- Go mutants: write the mutated copy of the file and run the pin set (`-v -run '<pins>'` on `./internal/forkquery/`,
+  `./internal/forkquery/route/` and `./internal/service/`) through `docker/go-lab-test.sh` with
+  `BUILDER_EXTRA="--mount type=bind,src=<copy>,dst=/src/<path>,readonly"`. For P1m, use `docker/go-lab-mysql-it.sh`
+  with `-run '^TestDBStoreReadsEachRowsVisionGenerationMySQL$' ./internal/forkquery/route/`.
+- Review: the diff review of design §6 (sol, `u5_diff_sol_r1.md`) has not been run.
