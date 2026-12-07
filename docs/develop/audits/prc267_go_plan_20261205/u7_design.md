@@ -57,14 +57,51 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
   (`fix/rc120-reset-retry`, merged `9942d66ea`). The `update_document` drift comes from later prod commits that
   reorder the reset inside the route (U0 `reach_trace.md` row 6, `840ffaca9`, on `u0/revendor`: "NO GO CHANGE";
   validate runs only the statements before `UpdateDocumentReq`). The Go twin of prod's C3 reset work was handled
-  in the register twin pass (RC-522..531, `register_twin_20261206/`). Still to do before ruling: recompute the three
-  route digests with `canonical_validate`'s rule and diff `update_document` between the pinned bytes and the tip.
-- **C2 discriminator, still to run:** re-anchor the generator's three non-vision stops in a scratch copy of
-  `vision_sidecar` (lab image, not the worktree), regenerate, and diff the non-vision cases against the committed
-  golden. No case output change → a small harness-only predecessor unit (generator, C1 re-pin, regenerated golden;
-  sol regular; no Go change), landed before U7 so U7 deletes `PlanVisionStoreSteps` and regenerates in one piece.
-  Any document case change → `PlanDocumentPatch` no longer matches vendored prod: its own enumeration, a register
-  entry, a PLAN §7 amendment, flagged to the operator (it is on U12's critical path).
+  in the register twin pass (RC-522..531, `register_twin_20261206/`).
+- **C1 validator half: SETTLED (2026-12-07, next lead session).** The three route digests were recomputed with
+  `canonical_validate.definition`'s rule (an `ast` cut from the first decorator, dedented, sha256) at `072467749`:
+  - `create` is `3fb133d1…` and `update` is `1507c264…`, both equal to their pins.
+  - `update_document` is `ae97ba30765f26ed609baab72ff3a29b2d7c085d0e5f8474f707e61613204858`, against the pin
+    `9542bc59…`.
+  - The pinned bytes reproduce exactly: `a4750ba1f`'s vendored `document_api.py` gives `9542bc59…`.
+  - Diff of `update_document`, pin → tip: two hunks, both after line 130. `UpdateDocumentReq(**req)` is line 74 in
+    both. The comment at the RC-59 stop changed, and the RC-120 reorder arrived: the resets now run before
+    `meta_fields`, the rename and the config write, and they carry the config write (`carried`); `update_chunk_method`
+    takes `remove_keys`, `carry_config` and `deferred_defaults`; the write runs only `if not reparse_needed`, and
+    the deferred defaults are written after it.
+  - `check_routes(vendor)` at the tip raises `route_drift` as pinned. With only that digest re-pinned it passes, so
+    the bindings and the null-name text are intact.
+  - `test_canonical_validate`, run in the lab image on scratch `git archive` copies:
+    - At the tip: 31 run, 1 failure, 24 errors. The errors are 20 test names, one of them with 5 subtests, and
+      they include `test_route_functions_are_pinned`.
+    - With only the `update_document` pin replaced by `ae97ba30…`: 31 run, OK.
+  - Consequence: the validator re-pin is sound. The `PlanDocumentPatch` parity half stays open; C2's result
+    decides it.
+  - The RC-120 Go fix (`9942d66ea`) declared an `RC-120` lab rule in `gen_fork_settings_golden.py` `DEVIATIONS`.
+    Its design (`vision_critical_path_20261018/rc120_reset_retry_design.md` §5.5) already said that this re-vendor
+    "is not a digest-only step": it re-anchors the generator, decides the recorded call shape (a reset that
+    carries the write, or a separate write call), regenerates the golden, and removes the deviation.
+- **C2 discriminator (advisor ruling 2026-12-07): the compared value and three outcome classes, fixed before the run.**
+  - Setup: a scratch copy of `vision_sidecar` in the lab image, not the worktree.
+  - Control first: the unmodified generator at the commit that last regenerated the golden must reproduce it
+    byte for byte in that setup.
+  - Then handle U7's vision stops in the scratch copy: drop the store-steps cases, re-anchor `update_dataset`
+    properly, and re-hash `vision_index_name`. Re-anchor the three non-vision stops. Record prod's calls verbatim.
+  - The compared value, per case: the new fork output (no lab rule) against the committed `lab_output` if the case
+    has one, else the committed output. Diff by case family with a script.
+  - The classes:
+    - **(a) Equal everywhere:** the RC-120 rule retires, and a harness-only predecessor unit follows (generator,
+      C1 re-pin, regenerated golden; sol regular; no Go change), landed before U7.
+    - **(b) Differs only in the call shape §5.5 anticipated** (a reset carrying `parser_config`/`remove_keys`
+      against a separate write after the last reset): harness-only is still possible, with the rule rewritten for
+      the new anchors. That keeps a deviation §5.5 planned to remove, so it needs an explicit ruling and a record.
+    - **(c) Any other difference** (which calls are made, their order, the `reparse_needed` gating, the deferred
+      defaults, the chunk-method carry): its own enumeration, a register entry, a PLAN §7 amendment, and a flag
+      to the operator (it is on U12's critical path).
+  - Coverage check: does the replay record `meta_fields` and the rename? If not, a clean diff says nothing about the
+    tip moving the resets ahead of them (RC-121). Settle that by reading Go's order in `fork_document_update.go`
+    against `fork_rc120_test.go`.
+  - The scratch generator edits are saved as a patch in this directory.
 - **On close:** C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did.
 
 ## 1. Sites and decisions
