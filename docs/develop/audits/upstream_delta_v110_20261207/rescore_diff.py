@@ -1,9 +1,11 @@
 """Control for the full re-exploration: 12-01 merged.tsv against the new one, per (unit, sha).
 
-Usage: python3 -B rescore_diff.py <old merged.tsv> <new merged.tsv> <out rescore_diff.tsv>
+Usage: python3 -B rescore_diff.py <old merged.tsv> <new merged.tsv> <out rescore_diff.tsv> [<causes.tsv>]
 Lists every 12-01 key whose replaces, lab_conflict, kind or packages changed, and every 12-01 key missing from the
-new file. Keys only in the new file (commits after f4ffbe063) are not listed. The cause column is left empty for the
-lead (D3): lab change, upstream change, or label noise. Prints the counts; exits 0.
+new file. Keys only in the new file (commits after f4ffbe063) are not listed.
+The cause column comes from causes.tsv (unit, sha, changed, cause, evidence; DESIGN.md "D3 lead adjudication" lists
+the causes). With a causes file, exits 1 when a replaces flip has no cause, when a cause names no listed change, or
+when a cause is outside the list; otherwise prints the counts and exits 0.
 """
 import csv
 import sys
@@ -21,6 +23,16 @@ def load(path):
 
 
 old, new = load(sys.argv[1]), load(sys.argv[2])
+CAUSES = {"lab", "upstream", "noise", "rule", "unit"}
+causes, errors = {}, []
+if len(sys.argv) > 4:
+    for c in csv.DictReader(open(sys.argv[4]), delimiter="\t"):
+        k = (c["unit"], c["sha"], c["changed"])
+        if k in causes:
+            errors.append(f"duplicate cause {k}")
+        if c["cause"] not in CAUSES or not c["evidence"].strip():
+            errors.append(f"cause {k}: {c['cause']!r} not in {sorted(CAUSES)} or no evidence")
+        causes[k] = c["cause"]
 rows = []
 for key in sorted(old):
     o, n = old[key], new.get(key)
@@ -29,7 +41,7 @@ for key in sorted(old):
         continue
     for f in FIELDS:
         if o[f] != n[f]:
-            rows.append((*key, f, o[f], n[f], o["subject"], ""))
+            rows.append((*key, f, o[f], n[f], o["subject"], causes.get((*key, f), "")))
 with open(sys.argv[3], "w") as fh:
     fh.write("unit\tsha\tchanged\told\tnew\tsubject\tcause\n")
     for r in rows:
@@ -39,3 +51,9 @@ for r in rows:
     by[r[2]] = by.get(r[2], 0) + 1
 flips = sum(1 for r in rows if r[2] == "replaces")
 print(f"old {len(old)}, new {len(new)}, changes {len(rows)} {by}, replaces flips {flips}")
+if len(sys.argv) > 4:
+    listed = {(r[0], r[1], r[2]) for r in rows}
+    errors += [f"replaces flip without a cause {r[0]} {r[1]}" for r in rows if r[2] == "replaces" and not r[6]]
+    errors += [f"cause names no listed change {k}" for k in causes if k not in listed]
+    print("\n".join(errors) or "causes: no errors")
+    sys.exit(1 if errors else 0)

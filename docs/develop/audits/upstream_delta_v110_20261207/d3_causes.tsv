@@ -1,0 +1,11 @@
+unit	sha	changed	cause	evidence
+U1_PARSERS	5e5589ddb	replaces	unit	the model_type bit collision is scored on the U4_DEPLOY row, which owns entity/types.go (d3_manual R1); 12-01 had its override on the U1 row
+U4_DEPLOY	5e5589ddb	replaces	unit	R1 model_type bit collision now on the row owning entity/types.go (lab ModelTypeVisionRetrieval 1<<7, VisionRerank 1<<8, Decision 1<<9 vs tag Decision 1<<7, Scoring 1<<8)
+U1_PARSERS	92e93c40d	replaces	unit	the U1 unit file internal/server/deepdoc/server.go is not lab-modified; the startup rewrite is scored yes on the U4_DEPLOY row
+U3_CHAT	deb00e3c6	replaces	rule	R2: service/user_delete.go is upstream's rename of admin/user_delete.go (ef2e601d7); the lab deletes external data under a fork guard before the transaction (admin/user_delete.go:149-166), upstream defers it to after the commit; 12-01 compared the renamed file only
+U4_DEPLOY	e5a51b680	replaces	rule	the lab's only build.sh hunk is run() (build.sh:1156, d3_sites.tsv); native-lib provisioning is v1.0.0 code the lab carries unchanged
+U5_INGEST	64bc9f3f4	replaces	rule	the U5 unit files take only isPresentationFile (.dps/.dpt); the 12-01 html4excel basis is in common/parser_config.go (not lab-modified) and lab-only forksettings/parser_config.go, which the merge does not touch (d3_manual U4 line)
+U4_DEPLOY	d6fd68a88	replaces	rule	R3: kingpin replaces the flag.FlagSet in parseArgsFrom, where the lab carries eight flags and their checks; 12-01 scored the hunks as textual only
+U5_INGEST	3d9a070f8	replaces	rule	not R3: the commit adds a failure counter to BatchUpdateDocumentMetadatas, whose loop the lab wraps in WithDocumentMetadataLock (re-seat), and changes v1.0.0 patchDocumentMetadata and normalizeDocumentMetadataUpdateValue; the 12-01 basis (lab doc_state.go merge semantics) belongs to efa2e4c31, which stays yes
+U5_INGEST	0976cf30e	replaces	rule	not R3: the commit adds source_doc_ids fields to GetWikiGraph and the skill tree; the lab's GetWikiGraph hunk is the keyword-search refusal at the top, which stays as written (re-seat)
+U3_CHAT	50c63934d	replaces	rule	not R1/R3: the deleted mode 6/7 engines (planExplorerAuditorRag, iterativeSynthesis, engineInstalled) are post-v1.0.0 upstream code (0 hits at db1cd5929); the lab's reasoning-level handling is untouched

@@ -110,6 +110,20 @@ cites its evidence.
     merge cost, carried by `lab_conflict`.
   - Not `yes`: upstream changing upstream-authored code that the lab calls unchanged (`semantic` at most), or a new
     upstream capability the lab lacks.
+  - **Lab site = lab-written (2026-12-07, D3 part 2).** A site cited for R1-R3 counts only when the lab wrote it:
+    `d3_sites.py` → `d3_sites.tsv` blames each cited `path:line` over `db1cd5929..HEAD`, and a line whose commit is an
+    ancestor of `db1cd5929` is v1.0.0 code that the lab carries unchanged. A v1.0.0 site never makes a row `yes`. If a
+    commit deletes or moves to ee a v1.0.0 capability, whether the lab loses something it needs is decided in R-del
+    (D2b, `rdel_candidates.tsv`), not here. For R3, a hunk-header function name shared by both sides is only a pointer:
+    the lab's diff must be inside the function body the commit restructures.
+- **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
+  has no cause, when a cause names no listed change, or when a cause is outside this list):
+  - `lab`: a lab change since `2ce26aad7`.
+  - `upstream`: an upstream change after `f4ffbe063`.
+  - `noise`: label noise.
+  - `rule`: the 12-01 row was judged without R1-R3 or the lab-written-site test.
+  - `unit`: the same finding is scored on the sha's other unit row, the one that owns the lab file.
+  A flip that a new override returns to its 12-01 value leaves the diff. Its evidence stays in `d3_manual.jsonl`.
 - **Corrected premise:** the tenant model-group table drop (`dropModelGroupTables`) is upstream v1.0.0 code
   (`db1cd5929` `dao/migration.go:91`), not a lab drop; the lab has no failover code of its own (its `model_factory.go`
   diff is `runtimeModelFields`; `llm.go` is unmodified). The model-group failover family is `no`, except where a row
