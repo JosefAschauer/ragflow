@@ -1815,7 +1815,7 @@ def assert_mixed_generations(test, ok, chunks, recorded, seeded):
     test.assertTrue([i for i in images if i.startswith(fg.KBV3 + "-") and i.endswith("-g3.png")], images)
 
 
-def assert_bump_window(test, ok, chunks, recorded, empty, sites=4):
+def assert_bump_window(test, ok, chunks, recorded, empty, sites=4, payload_reads=1):
     """P9-P14 (C1, C2, sol r2 F8 rest): the request names the frame row's generation (g3) and never the bump's (g4);
     an absent g3 is only probed for existence, an empty one is searched and read by id (each enabled by-id branch) and
     answers nothing; nothing raises and the answer holds the legacy collection's hits. `sites` counts the readers
@@ -1843,6 +1843,9 @@ def assert_bump_window(test, ok, chunks, recorded, empty, sites=4):
         test.assertGreaterEqual(len(queries), 2, [r["kind"] for r in on_g3])  # the MaxSim and the sparse leg
         test.assertEqual([r["answered"] for r in queries], [[]] * len(queries))
         test.assertIn("scroll", [r["kind"] for r in on_g3])  # the group annotation's lookup
+        # Payload-only by-id reads of g3: the neighbour fetch, plus answer mode's _fetch_page_frames (u5_diff_sol_r1
+        # U5-01: a set membership test would let one read stand for both).
+        test.assertEqual(len([r for r in on_g3 if (r["kind"], with_vector(r)) == ("retrieve", False)]), payload_reads)
     else:
         test.assertEqual({r["kind"] for r in on_g3}, {"exists"})
     images = [ch.get("image_id") or "" for ch in chunks]

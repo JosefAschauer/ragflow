@@ -2320,7 +2320,8 @@ class VisionGenerationAnswerWorkerTests(unittest.TestCase):
     def test_p14_bump_window_empty_collection(self):
         from test_canonical_query import GEN_M, U5_VG, assert_bump_window, bump_world
         chunks, _ = self.ask([self.fg.KBV], {self.fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=True))
-        assert_bump_window(self, True, chunks, self.gateway.recorded(), empty=True, sites=self.SITES)
+        assert_bump_window(self, True, chunks, self.gateway.recorded(), empty=True, sites=self.SITES,
+                           payload_reads=2)
 
 
 class RouteCopyDriftTests(unittest.TestCase):

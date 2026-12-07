@@ -15,7 +15,7 @@ import (
 
 // visionShapeRequests are the request shapes the gateway admits on a vision
 // collection (u5_design.md §1 S4): the existence probe, the vision search
-// (S19/S20), the group scroll (S22) and the by-id read (S25). Each body
+// (S19 MaxSim with prefetch, S20 sparse), the group scroll (S22) and the by-id read (S25). Each body
 // filters on KBV, a delegated dataset.
 func visionShapeRequests(t *testing.T) map[string]struct {
 	method, suffix string
@@ -23,6 +23,7 @@ func visionShapeRequests(t *testing.T) map[string]struct {
 } {
 	t.Helper()
 	search := recorded(t, "V1", "_vision/points/query", 0)
+	sparse := recorded(t, "V1", "_vision/points/query", 2)
 	group := recorded(t, "V1", "_vision/points/scroll", 0)
 	byID := recordedSuffix(t, "VG", "_vision/points", 0)
 	return map[string]struct {
@@ -31,6 +32,7 @@ func visionShapeRequests(t *testing.T) map[string]struct {
 	}{
 		"exists":        {http.MethodGet, "/exists", nil},
 		"vision search": {http.MethodPost, "/points/query", search.bytes()},
+		"sparse search": {http.MethodPost, "/points/query", sparse.bytes()},
 		"group scroll":  {http.MethodPost, "/points/scroll", group.bytes()},
 		"by-id read":    {http.MethodPost, "/points", byID.bytes()},
 	}

@@ -280,3 +280,18 @@ docker run --rm --network ragflow-go-lab_qdrant-go-private --volumes-from ragflo
   `BUILDER_EXTRA="--mount type=bind,src=<copy>,dst=/src/<path>,readonly"`. For P1m, use `docker/go-lab-mysql-it.sh`
   with `-run '^TestDBStoreReadsEachRowsVisionGenerationMySQL$' ./internal/forkquery/route/`.
 - Review: the diff review of design §6 (sol, `u5_diff_sol_r1.md`) has not been run.
+
+## 9. Diff review and close (lead, 2026-12-07)
+
+- **sol r1** (`u5_diff_sol_r1.md`, on `2e833f58b`): **SHIP WITH FIXES**, U5-01 and U5-02 (Low, test-only). The
+  production change is correct and minimal; no existing test is weakened; D1, D2 and G1 are recorded as ruled.
+- **Fixes (lead):**
+  - U5-02: P5 now also sends V1's S20 sparse vision query (`recorded(t, "V1", "_vision/points/query", 2)`), so the
+    S19/S20 claim holds. `go-lab-test.sh -v -run 'TestDelegation|TestRegistry' ./internal/forkquery/` rc=0;
+    `--- PASS: TestDelegationAdmitsEachDatasetsGenerationOnly/sparse_search`.
+  - U5-01: `assert_bump_window` takes `payload_reads` and checks the exact count of payload-only by-id reads of
+    an empty g3: 1 in query and probe (the neighbour fetch), 2 in answer (plus `_fetch_page_frames`). P14 passes
+    `payload_reads=2`. Query and probe worker cells: `Ran 6 tests … OK`; answer worker cells on the lab DB network:
+    `Ran 3 tests … OK`. A log without the page-frame read has 1 and fails the `assertEqual`.
+- **Remaining risk:** G1 (accepted) and G2; neither is a regression. U5 is closed for review; it deploys only with
+  U12 (D4).
