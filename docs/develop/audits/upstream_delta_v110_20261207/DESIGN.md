@@ -92,6 +92,38 @@ cites its evidence.
   new `conflict_map.py`.
 - `BRIEF.md` and `BRIEF_U6.md` are rewritten for `43ee1ef65`: no `origin/main`, new counts, and the U6 row list below.
 
+## D3 lead adjudication (2026-12-07)
+
+- **Tools.** `d3_overrides.py` builds `lead_overrides.jsonl` from the explorer rows: mechanical patches (kind spelling,
+  `lab_conflict` = textual iff the overlap is non-empty) and then `d3_manual.jsonl` (one line per key, each with its
+  evidence). `d3_evidence.py` → `d3_evidence.tsv` (per unknown row and unit file: upstream and lab line counts, Go
+  functions both touch). `d3_mergefile.py` → `d3_mergefile.tsv` (per-commit `git merge-file` of each lab-modified unit
+  file: conflict blocks and the functions they sit in; an approximation, because a commit's pre-image can contain
+  earlier upstream commits).
+- **`replaces_lab_approach: yes` rule**, applied to every unknown row and to every manual `yes`:
+  - R1: upstream deletes, moves to ee, or re-allocates something lab code registers, calls as a capability, or pins
+    (a lab site is cited). A signature change that lab callers simply follow is `semantic`, not R1.
+  - R2: upstream implements a capability for which the lab has its own lab-authored implementation (a twin).
+  - R3: upstream restructures a function in which the lab carries behaviour of its own (lab diff in that function),
+    so the lab behaviour must be re-implemented in the new structure. Conflicts that only re-seat lab hunks, and
+    restructures of post-v1.0.0 upstream code the lab never had (pre-image not at lab HEAD), are not R3: they are
+    merge cost, carried by `lab_conflict`.
+  - Not `yes`: upstream changing upstream-authored code that the lab calls unchanged (`semantic` at most), or a new
+    upstream capability the lab lacks.
+- **Corrected premise:** the tenant model-group table drop (`dropModelGroupTables`) is upstream v1.0.0 code
+  (`db1cd5929` `dao/migration.go:91`), not a lab drop; the lab has no failover code of its own (its `model_factory.go`
+  diff is `runtimeModelFields`; `llm.go` is unmodified). The model-group failover family is `no`, except where a row
+  meets R3 (`530fbd88c` U3).
+- **`18b1637b0` is not a contradiction:** the U4_DEPLOY row (`yes`: `InitDB()` loses its migrate argument, new
+  `internal/migration` runner, modes refuse to start without `--migrate`, replacing the lab migrate path and its
+  `migrateEnrichmentVerdicts` step) and the U5_INGEST row (`no`: its only unit file is the test helper
+  `ingestion/testutil/helpers.go`) score different unit files.
+- **Explorer output rewritten after commit:** the U4_DEPLOY_3 explorer of the previous session was still running and
+  rewrote `out_U4_DEPLOY_3.jsonl` after `936f03fd6` (8 rows differ: `f9a53a377` and `e5a51b680` `yes`→`no`,
+  `80f3d4759` `unknown`→`no`, `64bc9f3f4` `unknown`→`yes`, four label changes). Its hand-back gives evidence for each;
+  the lead adopted the rewrite as the explorer's final output, except `64bc9f3f4` U4, overridden to `no` in
+  `d3_manual.jsonl`.
+
 ## Units
 
 | Unit | Input | Output | Failure state |

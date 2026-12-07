@@ -1,0 +1,118 @@
+unit	sha	file	conflicts	conflict_funcs
+U3_CHAT	1a008f30d	internal/service/chat_session.go	0	
+U3_CHAT	1a008f30d	internal/service/model_factory.go	1	resolveDefaultConfig
+U3_CHAT	2205244c4	internal/service/chat_session.go	1	ChatCompletions
+U3_CHAT	2205244c4	internal/service/chat_session_test.go	0	
+U3_CHAT	2c1adcfd3	internal/service/bot_completion.go	0	
+U3_CHAT	2c1adcfd3	internal/service/bot_completion_history_test.go	0	
+U3_CHAT	2c1adcfd3	internal/service/citation.go	1	tokens
+U3_CHAT	2c1adcfd3	internal/service/citation_test.go	0	
+U3_CHAT	2ea8720a4	internal/service/model_factory.go	1	resolveDefaultConfig
+U3_CHAT	31d14ecd4	internal/service/chat_pipeline.go	0	
+U3_CHAT	31d14ecd4	internal/service/model_factory.go	0	
+U3_CHAT	44cb0253c	internal/dao/chat_session.go	0	
+U3_CHAT	530fbd88c	internal/service/chat_pipeline.go	3	AsyncChat,AsyncChatSolo,sender
+U3_CHAT	5a6266f81	internal/service/chat_pipeline.go	4	AsyncChat,AsyncChatSolo
+U3_CHAT	5a6266f81	internal/service/nlp/retrieval.go	0	
+U3_CHAT	5e69d088d	internal/router/router.go	0	
+U3_CHAT	5e69d088d	internal/service/bot_completion.go	0	
+U3_CHAT	5e69d088d	internal/service/chat.go	1	updateChatREST
+U3_CHAT	5e69d088d	internal/service/chat_pipeline.go	2	AsyncChat,resolveReasoningLevel
+U3_CHAT	5e69d088d	internal/service/chat_pipeline_test.go	0	
+U3_CHAT	5e69d088d	internal/service/chat_rest_update_test.go	0	
+U3_CHAT	5e69d088d	internal/service/chat_session.go	2	(top),ChatCompletions
+U3_CHAT	5e69d088d	internal/service/chat_session_test.go	0	
+U3_CHAT	5e69d088d	internal/service/model_factory.go	0	
+U3_CHAT	5e69d088d	internal/service/nlp/query_builder.go	0	
+U3_CHAT	6a449a876	internal/service/chat.go	2	(top),ListChats
+U3_CHAT	6a449a876	internal/service/model_factory.go	0	
+U3_CHAT	9fb2f318d	internal/entity/models/types.go	0	
+U3_CHAT	9fb2f318d	internal/service/model_service_test.go	0	
+U3_CHAT	aa97649ef	internal/service/chat_pipeline.go	0	
+U3_CHAT	aa97649ef	internal/service/chat_pipeline_test.go	0	
+U3_CHAT	b0398e802	internal/service/chat_pipeline.go	2	AsyncChat
+U3_CHAT	cf95b3292	internal/entity/models/types.go	0	
+U3_CHAT	cf95b3292	internal/service/chat_pipeline.go	6	AsyncChat,AsyncChatSolo
+U3_CHAT	cf95b3292	internal/service/model_factory.go	6	NewChatModel,NewDefaultChatModel,NewEmbeddingModel,NewDefaultEmbeddingModel,NewRerankModel,NewDefaultRerankModel
+U3_CHAT	fae8c42b0	internal/dao/chat_session.go	0	
+U3_CHAT	fae8c42b0	internal/service/bot_completion.go	1	(top)
+U3_CHAT	fae8c42b0	internal/service/bot_completion_history_test.go	1	TestStreamChatbotTurn_FinalFrameAndPersistenceUseRawStreamText
+U3_CHAT	fae8c42b0	internal/service/chat_session.go	3	GetSession,UpdateSession,ChatCompletions
+U4_DEPLOY	05c239a8c	internal/dao/migration.go	0	
+U4_DEPLOY	05c239a8c	internal/dao/migration_test.go	0	
+U4_DEPLOY	11830e87e	docker/entrypoint.sh	3	(top)
+U4_DEPLOY	13c5024ed	cmd/ragflow_server.go	3	(top),main
+U4_DEPLOY	2d1f74084	docker/entrypoint.sh	1	(top)
+U4_DEPLOY	301303deb	cmd/ragflow_server.go	2	main,runServices
+U4_DEPLOY	44cb0253c	internal/dao/database.go	3	InitDB
+U4_DEPLOY	4572889e8	internal/dao/database.go	1	autoMigrateModels
+U4_DEPLOY	4572889e8	internal/entity/dataset.go	1	IsLocalFileSource
+U4_DEPLOY	4572889e8	internal/entity/document.go	1	(top)
+U4_DEPLOY	45dcb7fe5	build.sh	5	(top)
+U4_DEPLOY	4df4e9bbf	cmd/ragflow_server.go	2	main
+U4_DEPLOY	505623d4e	cmd/ragflow_server.go	2	parseArgsFrom
+U4_DEPLOY	505623d4e	internal/server/bootstrap/args.go	1	(top)
+U4_DEPLOY	5d234f50b	internal/dao/migration.go	3	RunMigrations,modifyColumnTypes,normalizeColumnType
+U4_DEPLOY	5e5589ddb	internal/entity/types.go	1	(top)
+U4_DEPLOY	60d466f44	internal/entity/dataset.go	0	
+U4_DEPLOY	60d466f44	internal/service/test_helpers_test.go	0	
+U4_DEPLOY	643dd1ee2	docker/entrypoint.sh	5	(top)
+U4_DEPLOY	64810b84e	internal/dao/database.go	0	
+U4_DEPLOY	72ea8b06d	internal/server/api/server.go	1	startServer
+U4_DEPLOY	7c032b97e	cmd/ragflow_server.go	9	parseArgsFrom,main,runServer,runMode
+U4_DEPLOY	a03c717cc	internal/dao/database.go	1	Migrator
+U4_DEPLOY	a64844c50	internal/common/http.go	3	getMaxConfiguredBytes,GetSchemeSafeHTTPClient,buildSchemeSafeHTTPClient
+U4_DEPLOY	b98ff475e	internal/storage/minio.go	0	
+U4_DEPLOY	b98ff475e	internal/storage/s3base.go	1	ObjectExists
+U4_DEPLOY	b98ff475e	internal/storage/types.go	0	
+U4_DEPLOY	ba52de97e	internal/dao/database.go	4	(top),quoteMetaDSNValue,InitDB
+U4_DEPLOY	c556a5909	.gitignore	0	
+U4_DEPLOY	c556a5909	internal/dao/migration.go	0	
+U4_DEPLOY	d3ab150b0	cmd/ragflow_server.go	2	main
+U4_DEPLOY	dd7018cd8	cmd/ragflow_server.go	2	main
+U4_DEPLOY	dd7018cd8	internal/server/config/ingestor_config.go	1	ParseIngestorConfig
+U4_DEPLOY	f28d155eb	cmd/ragflow_server.go	7	parseArgsFrom,printHelpTo,main
+U4_DEPLOY	f28d155eb	docker/entrypoint.sh	1	(top)
+U4_DEPLOY	f28d155eb	internal/common/status_message.go	1	(top)
+U4_DEPLOY	f28d155eb	internal/server/api/server.go	3	(top),startServer
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/args.go	1	(top)
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/bootstrap.go	0	
+U5_INGEST	31d14ecd4	internal/handler/searchbot.go	0	
+U5_INGEST	31d14ecd4	internal/service/chunk/chunk.go	3	RetrievalTest
+U5_INGEST	31d14ecd4	internal/service/dataset/search.go	3	SearchDatasets
+U5_INGEST	31d14ecd4	internal/service/search.go	0	
+U5_INGEST	4ac51b18d	internal/ingestion/service/ingestion_service.go	0	
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_service.go	6	SetEventEmitter,emitLifecycleEvent,emitLifecycleEventAsync,createAndEnqueueWithKBCache
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_service_test.go	0	
+U5_INGEST	4cf73f254	internal/service/dataset_artifact_service.go	2	ListWikiPages,UpdateWikiPage
+U5_INGEST	5a6266f81	internal/service/dataset/search.go	1	SearchDatasets
+U5_INGEST	5cc37f896	internal/handler/dataset.go	2	CreateDataset
+U5_INGEST	5cc37f896	internal/handler/document.go	0	
+U5_INGEST	5cc37f896	internal/handler/document_apply_parser_config.go	0	
+U5_INGEST	5cc37f896	internal/handler/file.go	0	
+U5_INGEST	5cc37f896	internal/handler/file_commit.go	0	
+U5_INGEST	5cc37f896	internal/handler/searchbot.go	0	
+U5_INGEST	6c97c7002	internal/ingestion/service/ingestion_service.go	3	handleAndExecute,defaultRunDocumentTask
+U5_INGEST	72ea8b06d	internal/ingestion/arch_test.go	0	
+U5_INGEST	72ea8b06d	internal/ingestion/task/pipeline_executor.go	0	
+U5_INGEST	72ea8b06d	internal/service/chunk/chunk.go	9	searchConfigMap,SwitchChunks,UpdateChunk,RemoveChunks,AddChunk
+U5_INGEST	72ea8b06d	internal/service/chunk/chunk_test.go	1	TestUpdateChunkMarksWikiDirtyWhenImageRemovalFails
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_service.go	-	added or deleted by the commit
+U5_INGEST	72ea8b06d	internal/service/document/document_crud.go	4	DeleteDocument,DeleteDocuments,RemoveDocumentKeepFile
+U5_INGEST	72ea8b06d	internal/service/document/wiki_refresh.go	0	
+U5_INGEST	943cc4d71	internal/service/document/document_test.go	0	
+U5_INGEST	943cc4d71	internal/service/ingestion_task_service.go	1	enrichIngestIdentity
+U5_INGEST	943cc4d71	internal/service/ingestion_task_service_test.go	0	
+U5_INGEST	a013dff57	internal/handler/document.go	0	
+U5_INGEST	a013dff57	internal/service/document/document.go	0	
+U5_INGEST	a013dff57	internal/service/document/document_artifact.go	0	
+U5_INGEST	a013dff57	internal/service/document/document_crud.go	0	
+U5_INGEST	a013dff57	internal/service/document/document_parse.go	0	
+U5_INGEST	b0398e802	internal/service/dataset/search.go	2	SearchDatasets
+U5_INGEST	ce5622d25	internal/handler/dataset.go	0	
+U5_INGEST	ce5622d25	internal/ingestion/service/ingestion_service.go	6	(top),runTask,markTerminalProgress,completeTask,defaultRunDocumentTask
+U5_INGEST	ce5622d25	internal/service/dataset/service.go	2	(top)
+U5_INGEST	cf95b3292	internal/service/chunk/chunk.go	1	RetrievalTest
+U5_INGEST	cf95b3292	internal/service/dataset/search.go	1	SearchDatasets
+U5_INGEST	f4d99ab4f	internal/service/dataset/crud.go	11	DeleteDatasets,DeleteDatasetTx,wipeVisualGraphAfterDelete
+U5_INGEST	f4d99ab4f	internal/service/dataset/crud_delete_test.go	4	TestDeleteDatasetRemovesTemporaryFiles,TestDeleteDatasetContinuesWhenStorageIsMissing

@@ -1,0 +1,388 @@
+unit	sha	file	up_stat	lab_stat	at_head	up_funcs	lab_funcs	shared_funcs
+U1_PARSERS	5ee1ed2eb	internal/ingestion/component/document_storage.go	+5/-4	0	yes	ResolveDocumentStorage		
+U1_PARSERS	5ee1ed2eb	internal/ingestion/component/parser.go	+15/-12	0	yes	Invoke,readParserBinary,reportParserWarnings		
+U1_PARSERS	5ee1ed2eb	internal/ingestion/component/stub.go	+16/-0	0	no	attachResumeHook		
+U1_PARSERS	92e93c40d	internal/server/deepdoc/server.go	+6/-8	0	yes	RegisterNativeDeepDoc		
+U1_PARSERS	d5f7f92e8	internal/ingestion/component/pdf_vision_dispatch.go	+371/-23	0	yes	dispatchMonkeyOCRv2PDF,monkeyOCRv2EmbeddedImage,monkeyOCRv2ExtractSections,monkeyOCRv2RequestTimeout,monkeyOCRv2Texts		
+U1_PARSERS	d5f7f92e8	internal/ingestion/component/pdf_vision_dispatch_test.go	+341/-4	0	yes	TestMineruStreamKeepsCancellationWhileReadingErrorResponse,TestMonkeyOCRv2ExtractSectionsEmbedsZIPImage,TestMonkeyOCRv2ExtractSectionsUsesNativeJSON		
+U3_CHAT	1a008f30d	internal/service/chat_session.go	+38/-18	+249/-71	yes	ChatCompletions	ChatCompletions,DeleteSessions,allocateFeedbackDeltas,getSessionMessagesAsSlice,isChatSessionNotFound,removeSessionUploadFiles,stringSliceFromValue	ChatCompletions
+U3_CHAT	1a008f30d	internal/service/model_factory.go	+21/-0	+87/-1	yes	DefaultModelReference	resolveTenantModel	
+U3_CHAT	2205244c4	internal/entity/chat.go	+1/-1	0	yes			
+U3_CHAT	2205244c4	internal/handler/chat.go	+1/-0	0	yes	GetChat		
+U3_CHAT	2205244c4	internal/service/chat_session.go	+19/-22	+249/-71	yes	ChatCompletions,CreateSession,DeleteSessionMessage,DeleteSessions,GetSession,ListChatSessions,UpdateMessageFeedback	ChatCompletions,DeleteSessions,allocateFeedbackDeltas,getSessionMessagesAsSlice,isChatSessionNotFound,removeSessionUploadFiles,stringSliceFromValue	ChatCompletions,DeleteSessions
+U3_CHAT	2205244c4	internal/service/chat_session_permissions_stub.go	+36/-0	0	no			
+U3_CHAT	2205244c4	internal/service/chat_session_test.go	+1/-1	+109/-18	yes	TestListChatSessions_Success	GetDialogByID,TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals,TestChatCompletionsModelIDOverrideUsesModelResolver,TestChatCompletionsPassesRequestUserIDToPipeline,TestChatCompletionsPersistsAnswerDetailsForHistory,TestChatCompletionsStreamFinalCarriesDecoratedReference,TestChatCompletions_AppendOnly,TestChatCompletions_CancelledNonStreamDoesNotPersistBlankTurn,TestChatCompletions_SharedSessionReadonlyForTeammate	
+U3_CHAT	22ea6f46d	internal/service/user_delete.go	+3/-25	0	no	deleteExternalData		
+U3_CHAT	22ea6f46d	internal/service/user_delete_test.go	+10/-40	0	no	Remove,TestDeleteUserContinuesWhenStorageItemsAreMissing,TestDeleteUserStopsOnStorageCheckError		
+U3_CHAT	22ea6f46d	internal/service/user_delete_toctou_test.go	+166/-0	0	no			
+U3_CHAT	2c1adcfd3	internal/service/bot_completion.go	+10/-14	+40/-13	yes	ChatbotCompletion,streamChatbotTurn	ChatbotCompletion,WriteChatbotFrame,streamChatbotTurn	ChatbotCompletion,streamChatbotTurn
+U3_CHAT	2c1adcfd3	internal/service/bot_completion_history_test.go	+46/-8	+115/-0	yes	TestStreamChatbotTurn_FinalFrameAndPersistenceUseRawStreamText,seedStreamTurnSession		
+U3_CHAT	2c1adcfd3	internal/service/citation.go	+51/-6	+202/-160	yes	RepairBadCitationFormats,stripCitations,write	InsertCitations,InsertCitationsWithVectors,applyCitations,cosineSimMatrix,dot,sentenceSplit,splitAnswer,vecNorm	
+U3_CHAT	2c1adcfd3	internal/service/citation_test.go	+22/-0	+295/-208	yes	TestCitationStreamFilter,TestRepairBadCitationFormats	TestBuildAgenticReferenceRetainsWebChunkCitations,TestCosineSimMatrix,TestDot,TestFindCitations_NoMatch,TestSentenceSplit_Chinese,TestSentenceSplit_PlainText,TestSentenceSplit_SingleSentence,TestSplitAnswer_Arabic,TestSplitAnswer_Basic,TestSplitAnswer_Chinese,TestSplitAnswer_CodeBlock,TestSplitAnswer_Empty,TestSplitAnswer_Japanese,TestSplitAnswer_Korean,TestSplitAnswer_ShortSentencesFiltered,TestVecNorm	
+U3_CHAT	2ea8720a4	internal/service/model_factory.go	+3/-0	+87/-1	yes	DefaultModelRefPreservingGroup	resolveTenantModel	
+U3_CHAT	31d14ecd4	internal/entity/models/base_model.go	+13/-6	0	yes	Error,IsRequestRejected		
+U3_CHAT	31d14ecd4	internal/entity/models/base_model_test.go	+17/-9	0	yes	TestBuildRequestBodyJSONMode,TestIsRequestRejected		
+U3_CHAT	31d14ecd4	internal/service/aux_chat_failover.go	+145/-0	0	no			
+U3_CHAT	31d14ecd4	internal/service/aux_chat_failover_test.go	+65/-0	0	no			
+U3_CHAT	31d14ecd4	internal/service/chat_pipeline.go	+13/-1	+256/-275	yes	AsyncChat	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat
+U3_CHAT	31d14ecd4	internal/service/generator.go	+19/-17	0	yes	CrossLanguages		
+U3_CHAT	31d14ecd4	internal/service/model_call.go	+15/-13	0	yes	AudioSpeech,AudioSpeechForTenant,AudioSpeechStream,ChatToModelStreamWithSender,ChatToModelWithMessages,EmbedText,OCRFile,RerankDocument,TranscribeAudio,TranscribeAudioStream		
+U3_CHAT	31d14ecd4	internal/service/model_chat.go	+64/-1	0	yes	ChatStream		
+U3_CHAT	31d14ecd4	internal/service/model_factory.go	+9/-0	+87/-1	yes	resolveDefaultConfig	resolveTenantModel	
+U3_CHAT	31d14ecd4	internal/service/related_question.go	+10/-13	0	yes	GenerateRelatedQuestions		
+U3_CHAT	44cb0253c	internal/dao/api_for_conversation.go	+21/-7	0	yes	Create,GetBySessionID,GetMetadataBySessionID,Stats		
+U3_CHAT	44cb0253c	internal/dao/api_token_test.go	+3/-3	0	yes	TestAPI4ConversationDAOGetBySessionID,TestAPI4ConversationDAOGetBySessionIDNoRows,TestAPI4ConversationDAOGetBySessionIDWrongAgent		
+U3_CHAT	44cb0253c	internal/dao/chat_session.go	+1/-5	+34/-0	yes	ListAgentSessions	GetDialogByID	
+U3_CHAT	44cb0253c	internal/entity/api_for_conversation.go	+16/-14	0	yes			
+U3_CHAT	44cb0253c	internal/handler/session_history_test.go	+18/-9	0	yes	TestGetAgentSessionIncludeDSL		
+U3_CHAT	4b605f2db	internal/entity/models/failover_flip_test.go	+303/-0	0	no			
+U3_CHAT	4b605f2db	internal/entity/models/llm.go	+83/-12	0	yes	Generate,NewFailoverEinoChatModel,Stream,WithToolChoice,WithTools,toolCallsFromInternal		
+U3_CHAT	530fbd88c	internal/service/chat_pipeline.go	+295/-169	+256/-275	yes	AsyncChat,AsyncChatSolo,planExplorerAuditorRag	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat,AsyncChatSolo
+U3_CHAT	5a6266f81	internal/dao/model_group_failover_invoke.go	+102/-0	0	no			
+U3_CHAT	5a6266f81	internal/service/chat_pipeline.go	+104/-126	+256/-275	yes	AsyncChat,AsyncChatSolo	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat,AsyncChatSolo
+U3_CHAT	5a6266f81	internal/service/model_call.go	+263/-116	0	yes	AudioSpeech,AudioSpeechForTenant,AudioSpeechStream,ChatToModelStreamWithSender,ChatToModelWithMessages,EmbedText,OCRFile,ParseFile,RerankDocument,TranscribeAudio,TranscribeAudioStream		
+U3_CHAT	5a6266f81	internal/service/nlp/retrieval.go	+21/-2	+32/-3	yes	GetVector,scoreSearchResult	FetchChunkVectors,NewRetrievalService,Search,scoreSearchResult	scoreSearchResult
+U3_CHAT	5e69d088d	internal/modelcontext/context_length.go	+36/-1	0	yes	ResolveModelContentLength		
+U3_CHAT	5e69d088d	internal/modelcontext/context_length_test.go	+18/-0	0	yes	TestResolveModelContentLength_LegacyCompositeDoesNotGuessBetweenActiveInsta		
+U3_CHAT	5e69d088d	internal/retrievalaccount/account.go	+168/-0	0	no			
+U3_CHAT	5e69d088d	internal/router/router.go	+7/-0	+64/-2	yes	Setup	Setup	Setup
+U3_CHAT	5e69d088d	internal/service/bot.go	+3/-2	0	yes			
+U3_CHAT	5e69d088d	internal/service/bot_completion.go	+7/-7	+40/-13	yes	ChatbotCompletion	ChatbotCompletion,WriteChatbotFrame,streamChatbotTurn	ChatbotCompletion
+U3_CHAT	5e69d088d	internal/service/chat.go	+27/-1	+248/-73	yes	mergeJSONMap,updateChatREST	BulkDeleteChats,Create,resolveCreateLLMID,resolveRESTLLMID,resolveRESTRerankID,updateChatREST,validateCreateDatasetIDs,validateRESTDatasetIDs	updateChatREST
+U3_CHAT	5e69d088d	internal/service/chat_pipeline.go	+830/-51	+256/-275	yes	AsyncChat,decorateAnswer,factoryFromLLMID,kbTenantIDStrings,normalizeInternetFlag,resolveReasoningLevel	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat,decorateAnswer,resolveReasoningLevel
+U3_CHAT	5e69d088d	internal/service/chat_pipeline_test.go	+118/-22	+23/-2	yes	TestAgenticDispatchRequiresKnowledgeBaseScope,TestQuoteEnabledNeedsBothSourcesToAgree,TestResolveReasoningLevelReadsAgenticLevel	TestAsyncChatEmptyResponseQuoteDisabled,TestDecorateAnswer_CitesThinkBlock,TestDecorateAnswer_InvalidKeySuffix,TestDecorateAnswer_LeavesCanonicalMarkers,TestDecorateAnswer_PreCheckSkipsInsertCitations,TestDecorateAnswer_QuoteDisabledKeepsChunks,TestDecorateAnswer_RepairNotRunWhenNoQuote,TestDecorateAnswer_RepairRunsWhenQuote,TestDecorateAnswer_ThinkMarkersPreserved,TestDecorateAnswer_TimerFormatAlwaysEmitted,TestDecorateAnswer_VectorStrippedFromReference,TestSynthesizeTTS_CutsAtFiveHundredCharacters	
+U3_CHAT	5e69d088d	internal/service/chat_pipeline_usage_test.go	+1/-1	0	yes	TestAsyncChatResultCostWireKeys		
+U3_CHAT	5e69d088d	internal/service/chat_rest_update_test.go	+50/-0	+29/-0	yes	TestChatServicePatchChatMergesPromptConfigAndLLMSetting	setupChatRESTUpdateServiceTestDB	
+U3_CHAT	5e69d088d	internal/service/chat_session.go	+261/-26	+249/-71	yes	ChatCompletions,DeleteSessions,accumulateNonStreamAnswer,appendAssistantToSession,buildSessionPayload,compactSessionAssistant,sseMarshalChunk	ChatCompletions,DeleteSessions,allocateFeedbackDeltas,getSessionMessagesAsSlice,isChatSessionNotFound,removeSessionUploadFiles,stringSliceFromValue	ChatCompletions,DeleteSessions
+U3_CHAT	5e69d088d	internal/service/chat_session_test.go	+90/-1	+109/-18	yes	TestChatCompletionsPersistsAnswerDetailsForHistory,TestChatCompletions_CancelledNonStreamDoesNotPersistBlankTurn	GetDialogByID,TestApplyChunkFeedback_RelevanceDistributesOneVoteBySignals,TestChatCompletionsModelIDOverrideUsesModelResolver,TestChatCompletionsPassesRequestUserIDToPipeline,TestChatCompletionsPersistsAnswerDetailsForHistory,TestChatCompletionsStreamFinalCarriesDecoratedReference,TestChatCompletions_AppendOnly,TestChatCompletions_CancelledNonStreamDoesNotPersistBlankTurn,TestChatCompletions_SharedSessionReadonlyForTeammate	TestChatCompletionsPersistsAnswerDetailsForHistory,TestChatCompletions_CancelledNonStreamDoesNotPersistBlankTurn
+U3_CHAT	5e69d088d	internal/service/model_factory.go	+54/-0	+87/-1	yes	modelTypesFromBitmask	resolveTenantModel	
+U3_CHAT	5e69d088d	internal/service/nlp/query_builder.go	+4/-4	+6/-0	yes	InitQueryBuilder,NewQueryBuilder	NewQueryBuilder	NewQueryBuilder
+U3_CHAT	5e69d088d	internal/service/nlp/query_builder_test.go	+4/-4	0	yes	TestNewQueryBuilder,TestQueryBuilder_Paragraph		
+U3_CHAT	5e69d088d	internal/service/nlp/term_weight_test.go	+25/-0	0	yes	TestWeightsDependOnlyOnTheTerm		
+U3_CHAT	6a449a876	internal/dao/chat.go	+14/-1	0	yes	ListByResourceIDs		
+U3_CHAT	6a449a876	internal/permission/database_source.go	+9/-52	0	yes	GetMembership,NewDatabaseChecker,agentSessionResource,chatChannelResource,chatSessionResource,connectorResource,fileResource,loadAgentSessions,loadCanvases,loadChatSessions,loadChats,loadConnectors,loadDatasets,loadDocuments,loadFileDatasetIDs,loadFiles,loadMemories,loadSearchApps,loadSyncTaskMappings,loadSyncTasks,syncTaskResource		
+U3_CHAT	6a449a876	internal/permission/database_source_test.go	+8/-1	0	yes	TestCheckerQueryScopeFallsBackToAuthorizedIDs,TestDatasetAndDocumentQueryScopesUseResourceOwners		
+U3_CHAT	6a449a876	internal/permission/file_query_scope_test.go	+6/-1	0	yes	TestFileQueryScopeFiltersInSQLAndReturnsBatchAccessMasks		
+U3_CHAT	6a449a876	internal/permission/integration_resources.go	+0/-14	0	yes	loadChatChannels,loadMCPServerTenants,loadSkillSpaceFolders,loadSkillSpaces		
+U3_CHAT	6a449a876	internal/permission/model_resources.go	+4/-14	0	yes	loadModelInstances,loadModelProviders,loadTenantModels,loadTenantOwnerIDs,modelInstanceResource,modelProviderResource,tenantModelResource		
+U3_CHAT	6a449a876	internal/permission/policy.go	+27/-50	0	yes	CheckDependencies,CheckResourcePermission,FilterResources,ResolveAccesses,Scope		
+U3_CHAT	6a449a876	internal/permission/policy_test.go	+12/-12	0	yes	TestCommunityPolicyChecksDependencyForBothUserAndEntryOwner,TestCommunityPolicyFeatureDoesNotRequireTenantContext,TestCommunityPolicyRequiresUserIdentity,TestCommunityPolicyResolvesResourceTenant,TestCommunityPolicyScopeUsesParentResourceTenant,TestCommunityPolicySharedResourceNeedsNoActiveTenant,TestCommunityPolicyUsesResourceTenantInsteadOfActiveTenant		
+U3_CHAT	6a449a876	internal/permission/query_scope.go	+58/-0	0	yes	Apply,ListReadableDocumentIDs		
+U3_CHAT	6a449a876	internal/permission/stub.go	+3/-0	0	yes	isTenantRoleID		
+U3_CHAT	6a449a876	internal/permission/types.go	+17/-48	0	yes	CheckDependencies,CheckDependency,CheckResourcePermission,ResolveAccesses		
+U3_CHAT	6a449a876	internal/service/chat.go	+54/-24	+248/-73	yes	ListChats,getDatasetNamesAndIDs	BulkDeleteChats,Create,resolveCreateLLMID,resolveRESTLLMID,resolveRESTRerankID,updateChatREST,validateCreateDatasetIDs,validateRESTDatasetIDs	
+U3_CHAT	6a449a876	internal/service/model_factory.go	+36/-9	+87/-1	yes	resolveModelRecords	resolveTenantModel	
+U3_CHAT	72ea8b06d	internal/service/nav_merge_llm.go	+1/-1	0	yes			
+U3_CHAT	89422d064	internal/service/user_tenant.go	+38/-0	0	yes	ListDefaultModels,SetModelSettings		
+U3_CHAT	9fb2f318d	internal/entity/models/paddleocr.go	+11/-93	0	yes	OCRFile,ShowTask		
+U3_CHAT	9fb2f318d	internal/entity/models/paddleocr_common.go	+106/-0	0	no			
+U3_CHAT	9fb2f318d	internal/entity/models/paddleocr_local.go	+6/-14	0	yes	OCRFile		
+U3_CHAT	9fb2f318d	internal/entity/models/paddleocr_test.go	+84/-24	0	yes	TestOCRUploadFilename,TestPaddleOCRConfigFromAPIKey,TestPaddleOCRLocalListModels,TestPaddleOCRLocalModelOCRFileResolvesPayload,TestPaddleOCRModelOCRFileUnwrapsAPIKeyPayload		
+U3_CHAT	9fb2f318d	internal/entity/models/types.go	+0/-1	+6/-0	yes			
+U3_CHAT	9fb2f318d	internal/service/model_service.go	+0/-4	0	yes			
+U3_CHAT	9fb2f318d	internal/service/model_service_test.go	+31/-0	+171/-0	yes	TestMonkeyOCRv2EnvConfig	TestDropProviderInstancesRollsBackWhenInstanceDeleteFails,setupModelProviderServiceTestDB	
+U3_CHAT	aa97649ef	internal/service/chat_pipeline.go	+75/-43	+256/-275	yes	AsyncChat,BuildChatConfig,buildLLMModelConfig,emptyResponseApplies,enrichChunksWithMetadata,getLLMModelConfig,kbPrompt	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat
+U3_CHAT	aa97649ef	internal/service/chat_pipeline_test.go	+196/-0	+23/-2	yes	TestClampChatConfigMaxTokensUsesRemainingBudget	TestAsyncChatEmptyResponseQuoteDisabled,TestDecorateAnswer_CitesThinkBlock,TestDecorateAnswer_InvalidKeySuffix,TestDecorateAnswer_LeavesCanonicalMarkers,TestDecorateAnswer_PreCheckSkipsInsertCitations,TestDecorateAnswer_QuoteDisabledKeepsChunks,TestDecorateAnswer_RepairNotRunWhenNoQuote,TestDecorateAnswer_RepairRunsWhenQuote,TestDecorateAnswer_ThinkMarkersPreserved,TestDecorateAnswer_TimerFormatAlwaysEmitted,TestDecorateAnswer_VectorStrippedFromReference,TestSynthesizeTTS_CutsAtFiveHundredCharacters	
+U3_CHAT	b0398e802	internal/entity/models/base_model.go	+18/-0	0	yes	Error		
+U3_CHAT	b0398e802	internal/entity/models/base_model_test.go	+34/-0	0	yes	TestBuildRequestBodyJSONMode		
+U3_CHAT	b0398e802	internal/service/chat_pipeline.go	+93/-22	+256/-275	yes	AsyncChat,getModels,synthesizeTTS	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat,synthesizeTTS
+U3_CHAT	b0398e802	internal/service/nlp/retrieval_failover.go	+64/-0	0	no			
+U3_CHAT	b0398e802	internal/service/nlp/retrieval_failover_test.go	+103/-0	0	no			
+U3_CHAT	cf95b3292	internal/dao/model_group_failover_invoke.go	+60/-21	0	no	InvokeWithGroupFailover		
+U3_CHAT	cf95b3292	internal/dao/model_group_failover_invoke_test.go	+197/-0	0	no			
+U3_CHAT	cf95b3292	internal/entity/models/llm_test.go	+1/-1	0	yes	TestChatThinkingDefaultsAcrossInvocationPaths		
+U3_CHAT	cf95b3292	internal/entity/models/rerank_model_test.go	+2/-2	0	yes	TestRerankModelQuotaKeyNamesDeployment		
+U3_CHAT	cf95b3292	internal/entity/models/types.go	+56/-14	+6/-0	yes	NewASRModel,NewASRModelWithInfo,NewChatModel,NewChatModelWithInfo,NewEmbeddingModel,NewEmbeddingModelWithInfo,NewOCRModel,NewOCRModelWithInfo,NewRerankModel,NewRerankModelWithInfo,NewTTSModel,NewTTSModelWithInfo		
+U3_CHAT	cf95b3292	internal/service/aux_chat_failover.go	+2/-1	0	no	Invoke		
+U3_CHAT	cf95b3292	internal/service/chat_pipeline.go	+9/-17	+256/-275	yes	AsyncChat,AsyncChatSolo	AsyncChat,AsyncChatSolo,NewChatPipelineService,decorateAnswer,langfuseExtractTimeElapsed,resolveReasoningLevel,synthesizeTTS	AsyncChat,AsyncChatSolo
+U3_CHAT	cf95b3292	internal/service/model_call.go	+22/-6	0	yes	AudioSpeech,AudioSpeechForTenant,AudioSpeechStream,ChatToModelStreamWithSender,ChatToModelWithMessages,EmbedText,OCRFile,RerankDocument,TranscribeAudio,TranscribeAudioStream		
+U3_CHAT	cf95b3292	internal/service/model_chat.go	+2/-1	0	yes	ChatStream		
+U3_CHAT	cf95b3292	internal/service/model_factory.go	+11/-11	+87/-1	yes	NewASRModel,NewChatModel,NewDefaultASRModel,NewDefaultChatModel,NewDefaultEmbeddingModel,NewDefaultRerankModel,NewDefaultTTSModel,NewEmbeddingModel,NewOCRModel,NewRerankModel,NewTTSModel	resolveTenantModel	
+U3_CHAT	db991202c	internal/entity/models/google.go	+4/-0	0	yes	ChatStreamlyWithSender		
+U3_CHAT	db991202c	internal/entity/models/google_test.go	+34/-0	0	yes	stringPtr		
+U3_CHAT	db991202c	internal/entity/models/llm.go	+6/-0	0	yes	Name		
+U3_CHAT	deb00e3c6	internal/service/user_delete.go	+43/-22	0	no	Delete,deleteExternalData,namedDocument		
+U3_CHAT	deb00e3c6	internal/service/user_delete_postcommit_test.go	+165/-0	0	no			
+U3_CHAT	deb00e3c6	internal/service/user_delete_test.go	+48/-15	0	no	TestDeleteUserContinuesWhenStorageItemsAreMissing,TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails,TestDeleteUserKeepsUserWhenExternalCleanupFails,TestDeleteUserRemovesOwnedDataAndJoinedDocuments,TestDeleteUserRollsBackDatabaseCleanup		
+U3_CHAT	e0977976f	internal/handler/api_token.go	+3/-0	0	yes	CreateKey		
+U3_CHAT	e0977976f	internal/handler/api_token_limit_test.go	+3/-0	0	no	TestCreateKeyQuotaReturnsBadRequest		
+U3_CHAT	f7c269c31	internal/service/user_tenant.go	+2/-2	0	yes	ListDefaultModels,defaultModelFields		
+U3_CHAT	fae8c42b0	internal/dao/api_for_conversation.go	+18/-13	0	yes	Stats		
+U3_CHAT	fae8c42b0	internal/dao/chat_session.go	+1/-1	+34/-0	yes	ListAgentSessionNames	GetDialogByID	
+U3_CHAT	fae8c42b0	internal/entity/api_for_conversation.go	+6/-0	0	yes	TableName		
+U3_CHAT	fae8c42b0	internal/entity/chat.go	+1/-0	0	yes			
+U3_CHAT	fae8c42b0	internal/service/bot.go	+25/-10	0	yes	AgentbotCompletion,NewBotService		
+U3_CHAT	fae8c42b0	internal/service/bot_completion.go	+24/-19	+40/-13	yes	ChatbotCompletion,parseChatbotTurns,persistChatbotQuestion,persistChatbotTurn,streamChatbotTurn	ChatbotCompletion,WriteChatbotFrame,streamChatbotTurn	ChatbotCompletion,streamChatbotTurn
+U3_CHAT	fae8c42b0	internal/service/bot_completion_history_test.go	+94/-37	+115/-0	yes	TestBotService_ChatbotCompletion_NewSessionSkipsLLM,TestPersistChatbotTurn_AppendsPairAndReference,TestPersistChatbotTurn_ConcurrentSameSession,TestPersistChatbotTurn_NilReferenceDefaultsToEmpty,TestStreamChatbotTurn_AuthoritativeFinalReplacesStreamedAnswer,TestStreamChatbotTurn_ContextCancellationUnblocksFullChannel,TestStreamChatbotTurn_ErrorAfterDeltasKeptOnWire,TestStreamChatbotTurn_ErrorKeptOnWireAndNotPersisted,TestStreamChatbotTurn_FinalFrameAndPersistenceUseRawStreamText,TestStreamChatbotTurn_ReasoningFieldForwardedAsStreamText,TestStreamChatbotTurn_SingleShotFinalKeepsText,TestStreamChatbotTurn_ThinkMarkersPersistedAsTags,WriteHeader,seedStreamTurnSession		
+U3_CHAT	fae8c42b0	internal/service/chat_session.go	+25/-3	+249/-71	yes	ChatCompletions,DeleteSessionMessage,DeleteSessions,GetSession,UpdateMessageFeedback,UpdateSession	ChatCompletions,DeleteSessions,allocateFeedbackDeltas,getSessionMessagesAsSlice,isChatSessionNotFound,removeSessionUploadFiles,stringSliceFromValue	ChatCompletions,DeleteSessions
+U4_DEPLOY	05c239a8c	internal/dao/migration.go	+50/-15	+371/-22	yes	applyColumnSpec,discardOrphanedColumnValues,modifyColumnTypes,tenantModelIDColumnSpecs	addColumnIfNotExists,applyColumnSpec,createIngestionLogIndexIfMissing,migrateIngestionLogRunIdentity,migrateIngestionTaskPipelineLogID,migrateKnowledgebaseNameUnique	applyColumnSpec
+U4_DEPLOY	05c239a8c	internal/dao/migration_integration_test.go	+150/-3	0	yes	TestMigrateColumnWidths_Integration,TestModifyColumnTypesHealsLegacyTenantModelIDColumns_Integration,columnLength		
+U4_DEPLOY	05c239a8c	internal/dao/migration_test.go	+51/-17	+7/-4	yes	TestDiscardOrphanedColumnValuesResetsOnlyOrphans,TestModifyColumnTypesSkipsVastbase,TestTenantModelIDColumnSpecsMirrorsBackfillFields	TestIsDuplicateColumnErrorClassification	
+U4_DEPLOY	0d202fac1	internal/service/dataset/stub.go	+8/-17	0	yes	accessUserContext,deleteDatasetChunkRuntimeTxEE,deleteDatasetMetadataStatesEE,recordDatasetConfigVersionTxEE,seedDatasetBaselineVersionTxEE		
+U4_DEPLOY	0d202fac1	internal/service/memory.go	+3/-0	0	yes	ListMemoryFilters		
+U4_DEPLOY	0d202fac1	internal/service/memory_message_test.go	+7/-9	0	yes	TestListMemoriesFallsBackToRawModelIDWithoutTenantModelID,TestListMemoriesUsesTenantModelIDForDisplayName,TestListMemoryFiltersKeepsCanonicalFacetOrder,TestListMemoryFiltersUsesAccessibleMemoryAggregates		
+U4_DEPLOY	0d202fac1	internal/service/stub.go	+0/-2	0	yes	authorizeModelMetadataReadEE		
+U4_DEPLOY	11830e87e	docker/entrypoint.sh	+6/-4	+4/-3	yes			
+U4_DEPLOY	13c5024ed	cmd/backends_default.go	+0/-33	0	no			
+U4_DEPLOY	13c5024ed	cmd/backends_desktop.go	+0/-96	0	no			
+U4_DEPLOY	13c5024ed	cmd/ragflow_server.go	+3/-2	+276/-82	yes	main	main,parseArgsFrom,printHelp	main
+U4_DEPLOY	13c5024ed	cmd/ui_default.go	+0/-35	0	no			
+U4_DEPLOY	13c5024ed	cmd/ui_desktop.go	+0/-112	0	no			
+U4_DEPLOY	2d1f74084	docker/README.md	+1/-1	0	yes			
+U4_DEPLOY	2d1f74084	docker/entrypoint.sh	+28/-20	+4/-3	yes			
+U4_DEPLOY	301303deb	cmd/ragflow_server.go	+2/-2	+276/-82	yes	runServer,runServices	main,parseArgsFrom,printHelp	
+U4_DEPLOY	301303deb	internal/development.md	+9/-0	0	yes			
+U4_DEPLOY	301303deb	internal/server/chatter/server.go	+9/-34	0	no	Run		
+U4_DEPLOY	301303deb	internal/server/chatter/server_test.go	+1/-1	0	no	TestRunRequiresSharedRuntimeCache		
+U4_DEPLOY	44cb0253c	internal/dao/agent_session_dsl_migration.go	+147/-0	0	no			
+U4_DEPLOY	44cb0253c	internal/dao/agent_session_dsl_migration_test.go	+109/-0	0	no			
+U4_DEPLOY	44cb0253c	internal/dao/database.go	+14/-3	+120/-78	yes	InitDB	InitDB,autoMigrateModels,autoMigrateRuntimeModels,buildVastbaseMetaDSN	InitDB
+U4_DEPLOY	44cb0253c	internal/entity/canvas.go	+1/-0	0	yes			
+U4_DEPLOY	4572889e8	internal/common/task_default_community.go	+1/-1	0	no			
+U4_DEPLOY	4572889e8	internal/dao/database.go	+18/-0	+120/-78	yes	InitDB,autoMigrateModels,autoMigrateRuntimeModels	InitDB,autoMigrateModels,autoMigrateRuntimeModels,buildVastbaseMetaDSN	InitDB,autoMigrateModels,autoMigrateRuntimeModels
+U4_DEPLOY	4572889e8	internal/dao/database_test.go	+35/-0	0	yes	TestAutoMigrateRuntimeModelsCreatesGoRuntimeTables		
+U4_DEPLOY	4572889e8	internal/dao/stub.go	+25/-0	0	yes	billingDataModelsEE		
+U4_DEPLOY	4572889e8	internal/engine/nats/consumer_selfheal_test.go	+12/-2	0	yes	TestIsConsumerGoneErr,TestPullMessages_RecreatesConsumerWhenItDisappears		
+U4_DEPLOY	4572889e8	internal/engine/nats/stream_config_test.go	+78/-4	0	yes	TestInitMigratesLegacyStreamConfig,TestPublishTaskDeliversRepeatedTaskIDs		
+U4_DEPLOY	4572889e8	internal/engine/nats/stream_migrate.go	+39/-4	0	yes	ensureStreamConfig		
+U4_DEPLOY	4572889e8	internal/entity/base.go	+43/-0	0	yes	autoModelTime		
+U4_DEPLOY	4572889e8	internal/entity/dataset.go	+18/-14	+55/-0	yes			
+U4_DEPLOY	4572889e8	internal/entity/dataset_version_change.go	+163/-0	0	no			
+U4_DEPLOY	4572889e8	internal/entity/dataset_version_kinds.go	+141/-0	0	no			
+U4_DEPLOY	4572889e8	internal/entity/document.go	+55/-1	+13/-5	yes	TableName		
+U4_DEPLOY	4572889e8	internal/entity/document_ingestion_status_test.go	+28/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/chunk/stub.go	+72/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/chunk/stub_test.go	+29/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/chunkversion/stub.go	+75/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/dataset/stub.go	+30/-12	0	yes	accessUserContext,datasetTestExtraModels,datasetTestMembershipRole,grantDatasetTestResource		
+U4_DEPLOY	4572889e8	internal/service/dataset/stub_test.go	+41/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/datasetversion/stub.go	+95/-0	0	no			
+U4_DEPLOY	4572889e8	internal/service/document/stub.go	+115/-3	0	yes	cleanupPreviewArtifactsEE		
+U4_DEPLOY	4572889e8	internal/service/document/stub_test.go	+40/-0	0	no			
+U4_DEPLOY	4572889e8	internal/storage/remove.go	+51/-0	0	no			
+U4_DEPLOY	4572889e8	internal/utility/diff.go	+181/-0	0	no			
+U4_DEPLOY	4572889e8	internal/utility/diff_test.go	+63/-0	0	no			
+U4_DEPLOY	45dcb7fe5	build.sh	+50/-11	+5/-0	yes			
+U4_DEPLOY	45dcb7fe5	tools/buildguard/ort_variant_guard_test.go	+363/-0	0	no			
+U4_DEPLOY	45dcb7fe5	tools/scripts/download_dev_deps.py	+82/-10	0	yes			
+U4_DEPLOY	45dcb7fe5	tools/scripts/ort_present.sh	+11/-6	0	no			
+U4_DEPLOY	45dcb7fe5	tools/scripts/ort_variant.sh	+43/-0	0	no			
+U4_DEPLOY	45dcb7fe5	tools/scripts/test_download_dev_deps.py	+108/-0	0	yes			
+U4_DEPLOY	4df4e9bbf	cmd/ragflow_server.go	+2/-6	+276/-82	yes	runServer	main,parseArgsFrom,printHelp	
+U4_DEPLOY	4df4e9bbf	cmd/stub.go	+1/-1	0	yes	runEEServices		
+U4_DEPLOY	4df4e9bbf	internal/server/chatter/server.go	+33/-1	0	no	Run		
+U4_DEPLOY	505623d4e	cmd/ragflow_server.go	+4/-0	+276/-82	yes	parseArgsFrom	main,parseArgsFrom,printHelp	parseArgsFrom
+U4_DEPLOY	505623d4e	internal/common/environments.go	+4/-0	0	yes			
+U4_DEPLOY	505623d4e	internal/server/bootstrap/args.go	+4/-0	+19/-1	yes			
+U4_DEPLOY	5d234f50b	internal/dao/migration.go	+114/-0	+371/-22	yes	RunMigrations,applyColumnSpec,modifyColumnTypes	addColumnIfNotExists,applyColumnSpec,createIngestionLogIndexIfMissing,migrateIngestionLogRunIdentity,migrateIngestionTaskPipelineLogID,migrateKnowledgebaseNameUnique	applyColumnSpec
+U4_DEPLOY	5d234f50b	internal/dao/model_migration.go	+43/-0	0	yes	dedupTenantModelInstances,migrateTenantModelInstances		
+U4_DEPLOY	5e5589ddb	internal/dao/model_migration.go	+5/-1	0	yes			
+U4_DEPLOY	5e5589ddb	internal/dao/tenant_default_models_migration.go	+3/-0	0	yes			
+U4_DEPLOY	5e5589ddb	internal/entity/types.go	+12/-3	+25/-5	yes	HumanReadable,ModelTypeFromString,String	HumanReadable,ModelTypeFromString,String	HumanReadable,ModelTypeFromString,String
+U4_DEPLOY	60d466f44	internal/entity/dataset.go	+2/-0	+55/-0	yes			
+U4_DEPLOY	60d466f44	internal/service/chunk/chunk_permissions_stub_test.go	+31/-0	0	no			
+U4_DEPLOY	60d466f44	internal/service/dataset/stub.go	+8/-1	0	yes			
+U4_DEPLOY	60d466f44	internal/service/memory.go	+17/-19	0	yes	ListMemories,ListMemoryFilters,memoryWithAccess		
+U4_DEPLOY	60d466f44	internal/service/memory_message_owner_tenant_test.go	+5/-2	0	yes	TestUpdateMemoryTeamMemberResolvesModelsAgainstOwnerTenant		
+U4_DEPLOY	60d466f44	internal/service/memory_message_test.go	+25/-75	0	yes	TestListMemoriesFallsBackToRawModelIDWithoutTenantModelID,TestListMemoriesKeepsJoinedTenantFilter,TestListMemoriesRejectsUnjoinedTenantFilter,TestListMemoriesUsesTenantModelIDForDisplayName,TestListMemoryFiltersKeepsCanonicalFacetOrder,TestListMemoryFiltersUsesAccessibleMemoryAggregates		
+U4_DEPLOY	60d466f44	internal/service/stub.go	+33/-0	0	yes	pickGroupModel		
+U4_DEPLOY	60d466f44	internal/service/test_helpers_test.go	+2/-0	+3/-0	yes	insertTestDoc,insertTestKB	setupServiceTestDB	
+U4_DEPLOY	643dd1ee2	docker/entrypoint.sh	+4/-7	+4/-3	yes			
+U4_DEPLOY	64810b84e	conf/service_conf.yaml	+3/-0	0	yes			
+U4_DEPLOY	64810b84e	docker/.env	+3/-0	0	yes			
+U4_DEPLOY	64810b84e	docker/service_conf.yaml.template	+1/-0	0	yes			
+U4_DEPLOY	64810b84e	internal/dao/database.go	+26/-9	+120/-78	yes	InitDB,quoteMetaDSNValue	InitDB,autoMigrateModels,autoMigrateRuntimeModels,buildVastbaseMetaDSN	InitDB
+U4_DEPLOY	64810b84e	internal/dao/database_test.go	+26/-0	0	yes	TestAutoMigrateLeavesEnterpriseEvaluationHistoryUntouched		
+U4_DEPLOY	64810b84e	internal/server/config/database_config.go	+9/-0	0	yes	ExportConfigs,parseMySQLConfig		
+U4_DEPLOY	72ea8b06d	internal/entity/dataset_version_kinds.go	+27/-0	0	no			
+U4_DEPLOY	72ea8b06d	internal/entity/wiki_document_dirty.go	+18/-4	0	yes			
+U4_DEPLOY	72ea8b06d	internal/ingestion/knowledge_compile/consumer.go	+6/-0	0	yes	processBatch		
+U4_DEPLOY	72ea8b06d	internal/ingestion/knowledge_compile/stub.go	+24/-0	0	no	newWikiPageVersionRecorder		
+U4_DEPLOY	72ea8b06d	internal/server/api/server.go	+2/-1	+72/-1	yes	Run	startServer	
+U4_DEPLOY	72ea8b06d	internal/service/chunk/stub.go	+16/-0	0	no	chunkSwitchMoves		
+U4_DEPLOY	72ea8b06d	internal/service/chunkversion/stub.go	+16/-0	0	no	PurgeDocumentHistoryEE		
+U4_DEPLOY	72ea8b06d	internal/service/datasetversion/stub.go	+7/-0	0	no	WithActor		
+U4_DEPLOY	72ea8b06d	internal/service/document/stub.go	+8/-0	0	yes	RestoreDocumentStatusAtEE		
+U4_DEPLOY	72ea8b06d	internal/service/helper_convergence_behavior_test.go	+0/-13	0	no			
+U4_DEPLOY	72ea8b06d	internal/service/stub.go	+0/-2	0	yes	additionalBuiltinTemplates		
+U4_DEPLOY	72ea8b06d	internal/utility/helper_convergence_c_test.go	+2/-2	0	no			
+U4_DEPLOY	7c032b97e	cmd/ragflow_server.go	+28/-48	+276/-82	yes	main,parseArgsFrom,runMode,runService,runServices	main,parseArgsFrom,printHelp	main,parseArgsFrom
+U4_DEPLOY	7c032b97e	cmd/ragflow_server_integration_test.go	+1/-1	0	no	TestSingleProcessStartupAndShutdown		
+U4_DEPLOY	7c032b97e	cmd/stub.go	+22/-0	0	yes			
+U4_DEPLOY	7c032b97e	internal/server/bootstrap/runtime.go	+0/-37	0	yes	SetIngestLog		
+U4_DEPLOY	7c032b97e	internal/server/bootstrap/runtime_test.go	+19/-48	0	no	TestHeartbeatReportersKeepSeparateIdentities		
+U4_DEPLOY	7c032b97e	internal/server/bootstrap/stub.go	+31/-0	0	no			
+U4_DEPLOY	a03c717cc	internal/dao/database.go	+121/-1	+120/-78	yes	mysqlColumnPolicy	InitDB,autoMigrateModels,autoMigrateRuntimeModels,buildVastbaseMetaDSN	
+U4_DEPLOY	a64844c50	docker/.env	+4/-0	0	yes			
+U4_DEPLOY	a64844c50	internal/common/environments.go	+1/-0	0	yes			
+U4_DEPLOY	a64844c50	internal/common/http.go	+20/-3	+29/-0	yes	newSchemeSafeHTTPClient	allZero	
+U4_DEPLOY	a64844c50	internal/common/http_test.go	+23/-2	0	yes	resetSharedHTTPClients		
+U4_DEPLOY	b98ff475e	internal/storage/doc.go	+1/-1	0	yes			
+U4_DEPLOY	b98ff475e	internal/storage/list_objects_test.go	+256/-0	0	no			
+U4_DEPLOY	b98ff475e	internal/storage/minio.go	+4/-3	+18/-31	yes	ListObjects	Copy,ObjectExists,Remove	
+U4_DEPLOY	b98ff475e	internal/storage/oss.go	+9/-0	0	yes	createBucket		
+U4_DEPLOY	b98ff475e	internal/storage/s3base.go	+22/-10	+41/-25	yes	ListObjects,ObjectExists	BucketExistsWithError,Copy,ObjectExists,Remove	ObjectExists
+U4_DEPLOY	b98ff475e	internal/storage/types.go	+1/-1	+20/-6	yes			
+U4_DEPLOY	ba52de97e	conf/service_conf.yaml	+4/-2	0	yes			
+U4_DEPLOY	ba52de97e	docker/.env	+4/-1	0	yes			
+U4_DEPLOY	ba52de97e	docker/service_conf.yaml.template	+1/-0	0	yes			
+U4_DEPLOY	ba52de97e	internal/dao/database.go	+53/-8	+120/-78	yes	InitDB,buildMySQLMetaDSN,quoteMetaDSNValue	InitDB,autoMigrateModels,autoMigrateRuntimeModels,buildVastbaseMetaDSN	InitDB
+U4_DEPLOY	ba52de97e	internal/dao/database_mysql_ca_test.go	+133/-0	0	no			
+U4_DEPLOY	ba52de97e	internal/dao/database_test.go	+8/-2	0	yes	TestBuildMySQLMetaDSN		
+U4_DEPLOY	ba52de97e	internal/server/config/database_config.go	+10/-2	0	yes	ExportConfigs,parseMySQLConfig		
+U4_DEPLOY	ba52de97e	internal/server/config/database_mysql_test.go	+56/-0	0	no			
+U4_DEPLOY	c556a5909	.gitignore	+4/-0	+6/-0	yes			
+U4_DEPLOY	c556a5909	internal/dao/migration.go	+24/-15	+371/-22	yes	RunMigrations,dropModelGroupTables	addColumnIfNotExists,applyColumnSpec,createIngestionLogIndexIfMissing,migrateIngestionLogRunIdentity,migrateIngestionTaskPipelineLogID,migrateKnowledgebaseNameUnique	
+U4_DEPLOY	c556a5909	internal/dao/migration_model_group_drop_test.go	+89/-0	0	no			
+U4_DEPLOY	c556a5909	internal/dao/transaction/stub.go	+35/-0	0	no			
+U4_DEPLOY	d3ab150b0	cmd/ragflow_server.go	+2/-2	+276/-82	yes	runServer,startStandaloneService	main,parseArgsFrom,printHelp	
+U4_DEPLOY	d3ab150b0	conf/service_conf.yaml	+2/-0	0	yes			
+U4_DEPLOY	d3ab150b0	docker/service_conf.yaml.template	+2/-0	0	yes			
+U4_DEPLOY	d3ab150b0	internal/common/environments.go	+3/-0	0	yes			
+U4_DEPLOY	d3ab150b0	internal/server/config/syncer_config.go	+51/-2	0	yes	GetSyncerConfig,ParseSyncerConfig		
+U4_DEPLOY	dd7018cd8	cmd/ragflow_server.go	+2/-2	+276/-82	yes	runServer,startStandaloneService	main,parseArgsFrom,printHelp	
+U4_DEPLOY	dd7018cd8	conf/service_conf.yaml	+2/-0	0	yes			
+U4_DEPLOY	dd7018cd8	docker/service_conf.yaml.template	+2/-0	0	yes			
+U4_DEPLOY	dd7018cd8	internal/common/constants.go	+8/-0	0	yes			
+U4_DEPLOY	dd7018cd8	internal/common/environments.go	+7/-0	0	yes			
+U4_DEPLOY	dd7018cd8	internal/server/config/ingestor_config.go	+36/-3	+12/-0	yes	GetIngestLogConfig,ParseIngestorConfig	ParseIngestorConfig	ParseIngestorConfig
+U4_DEPLOY	dd7018cd8	internal/server/ingestor/server.go	+57/-2	0	yes	Run,logTokenizerCounters		
+U4_DEPLOY	f28d155eb	cmd/args_flag_test.go	+29/-1	0	yes	TestParseArgsModeBoolSynonyms,TestParseArgsModeFlags		
+U4_DEPLOY	f28d155eb	cmd/ragflow_server.go	+50/-22	+276/-82	yes	main,parseArgsFrom,printHelp	main,parseArgsFrom,printHelp	main,parseArgsFrom,printHelp
+U4_DEPLOY	f28d155eb	cmd/ragflow_server_help_test.go	+13/-0	0	no	TestPrintHelpIngestorDocumentsIngestorTier		
+U4_DEPLOY	f28d155eb	docker/README.md	+31/-0	0	yes			
+U4_DEPLOY	f28d155eb	docker/entrypoint.sh	+17/-2	+4/-3	yes			
+U4_DEPLOY	f28d155eb	internal/admin/state.go	+2/-0	0	yes	UpdateServerInfo		
+U4_DEPLOY	f28d155eb	internal/common/status_message.go	+1/-0	+11/-9	yes			
+U4_DEPLOY	f28d155eb	internal/server/api/server.go	+23/-162	+72/-1	yes	Run,shutdownHTTPServer,startServer	startServer	startServer
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/agent.go	+118/-0	0	no			
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/args.go	+3/-1	+19/-1	yes			
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/bootstrap.go	+4/-2	+15/-1	yes	GetServerType,ResolveServerName,TempServerName	GetServerType,ResolveServerName,TempServerName	GetServerType,ResolveServerName,TempServerName
+U4_DEPLOY	f28d155eb	internal/server/bootstrap/bootstrap_test.go	+9/-2	0	yes	TestResolveServerNameDefaults,TestResolveServerNameNameOverrideWins,TestResolveServerNamePortIgnoredForNonHTTPModes,TestTempServerName		
+U4_DEPLOY	f28d155eb	internal/server/chatter/server.go	+55/-0	0	no			
+U4_DEPLOY	f28d155eb	internal/server/chatter/server_test.go	+30/-0	0	no			
+U5_INGEST	31d14ecd4	internal/handler/search.go	+1/-1	0	yes	Completion		
+U5_INGEST	31d14ecd4	internal/handler/searchbot.go	+13/-3	+4/-1	yes	Ask	Ask	Ask
+U5_INGEST	31d14ecd4	internal/ingestion/task/knowledge_compiler_wiring.go	+10/-6	0	yes	Chat,Encode		
+U5_INGEST	31d14ecd4	internal/service/chunk/chunk.go	+184/-135	+203/-45	yes	RetrievalTest	AddChunk,NewChunkService,Parse,RetrievalTest,StopParsing,UpdateChunk,decrementChunkStats,removeChunkImage,storeChunkImage	RetrievalTest
+U5_INGEST	31d14ecd4	internal/service/dataset/search.go	+18/-27	+68/-13	yes	SearchDatasets	SearchDatasets,formatDatasetSearchChunks	SearchDatasets
+U5_INGEST	31d14ecd4	internal/service/metadata_filter.go	+20/-4	0	yes	ApplyMetaDataFilter,chatMetadataDocIDs,metaKeyDescriptions		
+U5_INGEST	31d14ecd4	internal/service/metadata_filter_descriptions_test.go	+2/-2	0	no	TestApplyMetaDataFilter_AutoPassesKeyDescriptions,TestApplyMetaDataFilter_SemiAutoDescribesSelectedKeysOnly		
+U5_INGEST	31d14ecd4	internal/service/metadata_filter_test.go	+2/-2	0	yes	TestApplyMetaDataFilter_SeparatesNoNarrowingFromNoMatch		
+U5_INGEST	31d14ecd4	internal/service/search.go	+14/-2	+30/-0	yes	PrepareCompletion	UpdateSearch	
+U5_INGEST	4ac51b18d	internal/ingestion/service/component_emit_test.go	+55/-0	0	no			
+U5_INGEST	4ac51b18d	internal/ingestion/service/handle_and_execute_test.go	+1/-1	0	yes	findRunning		
+U5_INGEST	4ac51b18d	internal/ingestion/service/ingestion_service.go	+16/-0	+198/-14	yes	defaultRunDocumentTask	NewIngestor,Stop,completeTask,defaultRunDocumentTask,handleAndExecute,markTerminalProgress,runTask,settleMessage,start	defaultRunDocumentTask
+U5_INGEST	4ac51b18d	internal/ingestion/service/progress_detail_emitter_test.go	+65/-0	0	no			
+U5_INGEST	4ac51b18d	internal/ingestion/service/progress_sink.go	+37/-0	0	yes	OnComponentProgress		
+U5_INGEST	4ac51b18d	internal/ingestion/service/progress_sink_concurrency_test.go	+160/-0	0	no			
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_emit_names_test.go	+2/-2	0	yes	TestEmitLifecycleEventCarriesContextIdentity		
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_event_test.go	+8/-8	0	yes	TestEmitLifecycleEventForwardsToEmitter,TestEmitLifecycleEventNilEmitterIsNoop,TestSetEventEmitterSwapsSink		
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_service.go	+15/-15	+167/-9	yes	MarkCompleted,MarkStopped,PrepareValidatedRun,TransitionTaskToRunning,createAndEnqueueWithKBCache,emitLifecycleEvent,emitLifecycleEventAsync,markFailed,markScheduledAfterPublish,stopActiveTask,supersedeUnstartedTask	MarkCompleted,PrepareDocumentTaskForCleanup,PrepareValidatedRun,TransitionTaskToRunning,supersedeUnstartedTask	MarkCompleted,PrepareValidatedRun,TransitionTaskToRunning,supersedeUnstartedTask
+U5_INGEST	4ac51b18d	internal/service/ingestion_task_service_test.go	+3/-3	+95/-5	yes	TestIngestionTaskServiceMarkFailedCarriesReason,TestPrepareValidatedRunEmitsRunningEventWithFreshClaimTime	TestIngestionTaskServiceAdvanceRejectsMissingIdentity,TestPrepareValidatedRunResetsDocumentProgress	
+U5_INGEST	4cf73f254	internal/ingestion/task/knowledge_compiler_wiring.go	+4/-0	0	yes	replaceLockedDirtyWikiProducts		
+U5_INGEST	4cf73f254	internal/service/dataset_artifact_service.go	+19/-9	+19/-2	yes	GetWikiPage,ListWikiPages,ListWikiPagesWithSourceAccess,ListWikiTopics,UpdateWikiPage,wikiPageRestoreFields,wikiTopicsWithKeywordPages	GetWikiGraph,searchCompiledWithMatch	
+U5_INGEST	4cf73f254	internal/service/dataset_artifact_wiki_restore_test.go	+2/-2	0	no	TestWikiPageRestoreFieldsWritesOnlyWhatTheSnapshotCarries		
+U5_INGEST	5a6266f81	internal/ingestion/task/embedder.go	+95/-8	0	yes	Encode,embedWithRetry,encodeIsolating,limiter,newEmbedderResolver		
+U5_INGEST	5a6266f81	internal/ingestion/task/knowledge_compiler_wiring.go	+102/-71	0	yes	Chat,Encode,newKnowledgeCompilerDepsResolver		
+U5_INGEST	5a6266f81	internal/service/dataset/embedding.go	+137/-80	0	yes	CheckEmbedding,probeEmbeddingDimension		
+U5_INGEST	5a6266f81	internal/service/dataset/search.go	+131/-55	+68/-13	yes	SearchDatasets	SearchDatasets,formatDatasetSearchChunks	SearchDatasets
+U5_INGEST	5cc37f896	internal/handler/chunk.go	+23/-0	0	yes	AddChunk,Parse,RemoveChunks,StopParsing,SwitchChunks,UpdateChunk		
+U5_INGEST	5cc37f896	internal/handler/dataset.go	+33/-90	+170/-21	yes	CreateDataset,DeleteDatasets,SearchDataset,SearchDatasets,UpdateDataset,UpdateDocumentMetadataConfig,UpdateMetadataConfig	CheckEmbedding,CreateDataset,ListDatasets,NewDatasetsHandler,UpdateDataset	CreateDataset,UpdateDataset
+U5_INGEST	5cc37f896	internal/handler/dataset_artifact.go	+12/-0	0	yes	DeleteDocumentGraph,DeleteSkill,DeleteSkills,UpdateArtifact		
+U5_INGEST	5cc37f896	internal/handler/document.go	+88/-58	+164/-23	yes	BatchUpdateDocumentStatus,DeleteDocument,DeleteDocuments,Ingest,MetadataBatchUpdate,RemoveIngestionTasks,StartIngestionTask,StopIngestionTasks,StopParseDocuments,UpdateDatasetDocument,UpdateDocument,UpdateDocumentMetadatas,UploadDocuments,UploadInfo,handleBatchUpdateDocumentMetadatas,uploadEmptyDocument,uploadLocalDocuments,uploadWebDocument	ListDocuments,UpdateDatasetDocument,mapDocumentListItem,parseDocumentListOptions,uploadEmptyDocument,uploadLocalDocuments,uploadWebDocument	UpdateDatasetDocument,uploadEmptyDocument,uploadLocalDocuments,uploadWebDocument
+U5_INGEST	5cc37f896	internal/handler/document_apply_parser_config.go	+3/-0	+7/-1	yes	ApplyDatasetParserConfig	ApplyDatasetParserConfig	ApplyDatasetParserConfig
+U5_INGEST	5cc37f896	internal/handler/file.go	+5/-22	+26/-8	yes	LinkToDatasets	DeleteFiles,MoveFiles,UploadFile,respondFileServiceError	
+U5_INGEST	5cc37f896	internal/handler/file_commit.go	+6/-0	+14/-4	yes	CreateCommit	CreateCommit	CreateCommit
+U5_INGEST	5cc37f896	internal/handler/search.go	+14/-0	0	yes	Completion,CreateSearch,DeleteSearch,UpdateSearch		
+U5_INGEST	5cc37f896	internal/handler/searchbot.go	+15/-0	+4/-1	yes	Ask,MindMap,RetrievalTest	Ask	Ask
+U5_INGEST	6c97c7002	internal/ingestion/service/handle_and_execute_test.go	+59/-0	0	yes			
+U5_INGEST	6c97c7002	internal/ingestion/service/ingestion_service.go	+21/-3	+198/-14	yes	defaultRunDocumentTask,handleAndExecute	NewIngestor,Stop,completeTask,defaultRunDocumentTask,handleAndExecute,markTerminalProgress,runTask,settleMessage,start	defaultRunDocumentTask,handleAndExecute
+U5_INGEST	6c97c7002	internal/ingestion/service/progress_kv.go	+22/-0	0	no	progressTerminalStatus		
+U5_INGEST	6c97c7002	internal/ingestion/service/progress_kv_test.go	+50/-0	0	no			
+U5_INGEST	6c97c7002	internal/ingestion/service/progress_snapshot_buffer.go	+11/-8	0	no	flush,newProgressSnapshotBuffer		
+U5_INGEST	6c97c7002	internal/ingestion/service/progress_snapshot_buffer_test.go	+28/-8	0	no	BenchmarkSnapshotBufferDetail,TestProgressSinkBufferedDetailFlushesOnClose,TestSnapshotBufferClearsAfterFlush,TestSnapshotBufferCoalescesBeforeFlush,Update		
+U5_INGEST	6c97c7002	internal/progressstore/progress.go	+106/-15	0	no	MarkTerminal,SetPhase,Update,isTerminal,newSnapshot,save		
+U5_INGEST	6c97c7002	internal/progressstore/progress_attempt_test.go	+238/-0	0	no			
+U5_INGEST	6c97c7002	internal/progressstore/progress_test.go	+32/-28	0	no	BenchmarkStoreUpdate,SetObj,TestLateUpdateCannotRevertTerminal,TestLoadTreatsRedisNilAsMissing,TestMarkTerminalCreatesSnapshotWhenAbsent,TestMarkTerminalUsesLiveContext,TestSetPhaseAndMarkTerminal,TestUnitTagSurvivesRoundTrip,TestUpdateCreatesSnapshotOnFirstWrite,TestUpdateIsMonotonicWithinUnit,TestUpdateKeepsUnitsIndependent,TestUpdateSkipsWriteWhenSnapshotReadFails,TestUpdateSkipsWriteWhenUnchanged		
+U5_INGEST	6c97c7002	internal/service/dataset/progress.go	+13/-2	0	no	GetIngestionProgress,latestActiveStage,mergeProgressSnapshot		
+U5_INGEST	6c97c7002	internal/service/dataset/progress_test.go	+67/-7	0	no	TestMergeProgressFallsBackToLastStageWhenAllDone,TestMergeProgressFallsBackWhenSnapshotHasNoActiveUnit,TestMergeProgressFallsBackWhenSnapshotMissing,TestMergeProgressSelectsLatestRunningStage,TestMergeProgressSelectsRunningStageNotCompletedOne,TestMergeProgressTerminalCarriesChunkCount,TestMergeProgressUsesActiveUnit		
+U5_INGEST	72ea8b06d	internal/dao/retry.go	+115/-0	0	no			
+U5_INGEST	72ea8b06d	internal/dao/retry_test.go	+140/-0	0	no			
+U5_INGEST	72ea8b06d	internal/engine/types/compilation.go	+87/-0	0	yes	CompilationRowType		
+U5_INGEST	72ea8b06d	internal/engine/types/walker.go	+56/-0	0	no			
+U5_INGEST	72ea8b06d	internal/engine/walk.go	+106/-0	0	no			
+U5_INGEST	72ea8b06d	internal/engine/walk_test.go	+187/-0	0	no			
+U5_INGEST	72ea8b06d	internal/handler/dataset_artifact.go	+13/-12	0	yes	GetArtifactGraph,GetDocumentGraph,ListArtifactTopics,ListStructures,filterDocumentStructureSources,filterStructureSources,sourceIDsFromMap		
+U5_INGEST	72ea8b06d	internal/handler/dataset_artifact_wiki_version.go	+4/-2	0	no			
+U5_INGEST	72ea8b06d	internal/ingestion/arch_test.go	+6/-0	+10/-0	yes			
+U5_INGEST	72ea8b06d	internal/ingestion/task/knowledge_compiler_wiring.go	+271/-4	0	yes	anyFloat,compileDirtyWikiDocument,init,replaceLockedDirtyWikiProducts		
+U5_INGEST	72ea8b06d	internal/ingestion/task/pipeline_executor.go	+69/-0	+18/-12	yes	markCompiledProductsHidden,processOutput,reconcileDocumentCompiledProducts	processOutput,reconcileDocumentCompiledProducts	processOutput,reconcileDocumentCompiledProducts
+U5_INGEST	72ea8b06d	internal/ingestion/task/stub.go	+10/-0	0	no	configurePreview		
+U5_INGEST	72ea8b06d	internal/service/chunk/chunk.go	+125/-59	+203/-45	yes	AddChunk,List,RemoveChunks,SwitchChunks,UpdateChunk,markWikiDirty	AddChunk,NewChunkService,Parse,RetrievalTest,StopParsing,UpdateChunk,decrementChunkStats,removeChunkImage,storeChunkImage	AddChunk,UpdateChunk
+U5_INGEST	72ea8b06d	internal/service/chunk/chunk_permissions_test.go	+2/-2	0	yes	TestChunkManagementDatasetPermissions		
+U5_INGEST	72ea8b06d	internal/service/chunk/chunk_test.go	+14/-2	+43/-32	yes	TestRemoveChunksRejectsInvalidDatasetBeforeMutation,TestUpdateChunkRemoveModeStillMarksWikiDirty,UpdateChunks	Copy,ObjectExists,Remove,TestChunkImageOperationsShareThePerChunkLock,TestRemoveChunkImageSkipsMissingObject,TestStoreChunkImageMergesExistingImage,TestStoreChunkImageReplaceOverwritesExistingImage,newParseTestService	
+U5_INGEST	72ea8b06d	internal/service/chunkversion/snapshot.go	+7/-1	0	no			
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_body_test.go	+0/-51	0	yes			
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_keyword_integration_test.go	+0/-149	0	yes			
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_service.go	+0/-1836	+19/-2	yes		GetWikiGraph,searchCompiledWithMatch	
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_topic_test.go	+0/-163	0	yes			
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_wiki_alteration_test.go	+0/-416	0	no			
+U5_INGEST	72ea8b06d	internal/service/dataset_artifact_wiki_restore_test.go	+0/-167	0	no			
+U5_INGEST	72ea8b06d	internal/service/dataset_structure_graph.go	+0/-1497	0	yes			
+U5_INGEST	72ea8b06d	internal/service/dataset_structure_graph_test.go	+0/-207	0	yes			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/embed.go	+79/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/embed_test.go	+329/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service.go	+1999/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service_body_test.go	+51/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service_keyword_integration_test.go	+149/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service_topic_test.go	+186/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service_wiki_alteration_test.go	+449/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/service_wiki_restore_test.go	+167/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/structure_graph.go	+1497/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/structure_graph_test.go	+221/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/stub.go	+20/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetartifact/test_helpers_test.go	+171/-0	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetversion/kind.go	+11/-7	0	no			
+U5_INGEST	72ea8b06d	internal/service/datasetversion/kind_test.go	+10/-0	0	no	TestIsContentKind,TestRestoresContent		
+U5_INGEST	72ea8b06d	internal/service/document/document_crud.go	+34/-7	+115/-23	yes	DeleteDocument,RemoveDocumentKeepFile,deleteDocuments	InsertDocument,RemoveDocumentKeepFile,cleanupFileReferences,deleteDocRecordWithCounters,deleteDocumentFull	RemoveDocumentKeepFile
+U5_INGEST	72ea8b06d	internal/service/document/wiki_refresh.go	+1/-1	+32/-7	yes	markDocumentWikiDirty	loadAvailabilityToggleChunkIDs,updateDocumentChunkAvailability	
+U5_INGEST	943cc4d71	internal/ingestion/service/handle_and_execute_test.go	+19/-1	0	yes	TestHandleAndExecute_RunningEventCarriesWorkerName,findRunning		
+U5_INGEST	943cc4d71	internal/service/document/document_test.go	+8/-1	+524/-23	yes	setupServiceTestDB	Copy,Get,ObjectExists,Put,Remove,SearchMetadata,TestBatchUpdateDocumentMetadatasMatchesPythonSemantics,TestClearDocumentParseResultsDeletesSourceChunkImages,TestDeleteDocumentFull_CleansUpFile2Document,TestFileDeleteRemovesLinkedDocument,TestGetDocumentPreview_AccessControl,TestRemoveDocumentKeepFilePreservesFileRecord,TestRenameDocumentChunkStore,TestSetDocumentMetadataMergesMetadataRow,TestUpdateDatasetDocumentPropagatesMetadataDeleteFailure,TestUpdateDatasetDocumentRejectsZeroImmutableFields,TestUpdateDatasetDocumentSavesVisionModelAcrossFileTypes,TestUploadEmptyDocument_CreatesVirtualDocumentAndFileLink,setupServiceTestDBWithDSN,testDocumentService	
+U5_INGEST	943cc4d71	internal/service/ingestion_task_emit_names_test.go	+6/-0	0	yes	TestEmitLifecycleEventCarriesContextIdentity		
+U5_INGEST	943cc4d71	internal/service/ingestion_task_event_test.go	+6/-0	0	yes	TestEmitLifecycleEventForwardsToEmitter,TestSetEventEmitterSwapsSink		
+U5_INGEST	943cc4d71	internal/service/ingestion_task_service.go	+108/-7	+167/-9	yes	SetEventEmitter,emitLifecycleEvent	MarkCompleted,PrepareDocumentTaskForCleanup,PrepareValidatedRun,TransitionTaskToRunning,supersedeUnstartedTask	
+U5_INGEST	943cc4d71	internal/service/ingestion_task_service_test.go	+17/-0	+95/-5	yes	TestIngestionTaskServiceMarkFailedCarriesReason,TestPrepareValidatedRunEmitsRunningEventWithFreshClaimTime,last	TestIngestionTaskServiceAdvanceRejectsMissingIdentity,TestPrepareValidatedRunResetsDocumentProgress	
+U5_INGEST	a013dff57	internal/handler/document.go	+2/-0	+164/-23	yes	GetDocumentPreview	ListDocuments,UpdateDatasetDocument,mapDocumentListItem,parseDocumentListOptions,uploadEmptyDocument,uploadLocalDocuments,uploadWebDocument	
+U5_INGEST	a013dff57	internal/service/document/document.go	+3/-0	+39/-5	yes		NewDocumentService	
+U5_INGEST	a013dff57	internal/service/document/document_artifact.go	+45/-5	+5/-1	yes	GetDocumentPreview,docPreviewText	GetDocumentArtifact	
+U5_INGEST	a013dff57	internal/service/document/document_crud.go	+5/-0	+115/-23	yes	RemoveDocumentKeepFile,deleteDocumentFull	InsertDocument,RemoveDocumentKeepFile,cleanupFileReferences,deleteDocRecordWithCounters,deleteDocumentFull	RemoveDocumentKeepFile,deleteDocumentFull
+U5_INGEST	a013dff57	internal/service/document/document_parse.go	+1/-0	+256/-45	yes	clearDocumentParseResults	AssertIngestionTasksTerminal,StartParseDocuments,cleanupDocumentTask,clearDocumentAndKBCountersForRerun,clearDocumentParseResults,deleteDocumentChunkImages,updateDocumentStatusOnly	clearDocumentParseResults
+U5_INGEST	a572e095e	internal/ingestion/task/knowledge_compiler_wiki_reconcile_test.go	+625/-0	0	no			
+U5_INGEST	a572e095e	internal/ingestion/task/knowledge_compiler_wiring.go	+135/-35	0	yes	clearWikiActiveStates,compileDirtyWikiDocument,loadActiveSourceChunks,persistDirtyWikiActiveStates,replaceDirtyWikiProducts		
+U5_INGEST	ae8e667d6	internal/service/dataset/progress.go	+31/-0	0	no	latestActiveStage,mergeProgressSnapshot		
+U5_INGEST	ae8e667d6	internal/service/dataset/progress_test.go	+139/-4	0	no	TestMergeProgressFallsBackWhenSnapshotHasNoActiveUnit,TestMergeProgressTerminalCarriesChunkCount		
+U5_INGEST	b0398e802	internal/service/dataset/search.go	+2/-19	+68/-13	yes	SearchDatasets	SearchDatasets,formatDatasetSearchChunks	SearchDatasets
+U5_INGEST	ce5622d25	internal/handler/dataset.go	+16/-0	+170/-21	yes	GetIngestionLog	CheckEmbedding,CreateDataset,ListDatasets,NewDatasetsHandler,UpdateDataset	
+U5_INGEST	ce5622d25	internal/ingestion/service/ingestion_service.go	+38/-17	+198/-14	yes	completeOrSettle,completeTask,defaultRunDocumentTask,isTerminalTransitionError,markTerminalProgress,runTask,settleToTerminal	NewIngestor,Stop,completeTask,defaultRunDocumentTask,handleAndExecute,markTerminalProgress,runTask,settleMessage,start	completeTask,defaultRunDocumentTask,markTerminalProgress,runTask
+U5_INGEST	ce5622d25	internal/ingestion/service/progress_kv.go	+70/-0	0	no			
+U5_INGEST	ce5622d25	internal/ingestion/service/progress_kv_test.go	+58/-0	0	no			
+U5_INGEST	ce5622d25	internal/ingestion/service/progress_sink.go	+27/-8	0	yes	OnComponentProgress,OnProgressDetail,flush		
+U5_INGEST	ce5622d25	internal/ingestion/service/progress_snapshot_buffer.go	+114/-0	0	no			
+U5_INGEST	ce5622d25	internal/ingestion/service/progress_snapshot_buffer_test.go	+128/-0	0	no			
+U5_INGEST	ce5622d25	internal/ingestion/service/run_task_test.go	+11/-0	0	yes	TestRunTask_PipelineSucceedsConcurrentStopSettlesStopped		
+U5_INGEST	ce5622d25	internal/progressstore/progress.go	+277/-0	0	no			
+U5_INGEST	ce5622d25	internal/progressstore/progress_test.go	+405/-0	0	no			
+U5_INGEST	ce5622d25	internal/service/dataset/progress.go	+160/-0	0	no			
+U5_INGEST	ce5622d25	internal/service/dataset/progress_test.go	+146/-0	0	no			
+U5_INGEST	ce5622d25	internal/service/dataset/service.go	+4/-0	+17/-0	yes	NewDatasetService	NewDatasetService	NewDatasetService
+U5_INGEST	cf95b3292	internal/ingestion/task/embedder.go	+30/-6	0	yes	embedWithFailover,embedWithRetry,swapModel		
+U5_INGEST	cf95b3292	internal/ingestion/task/knowledge_compiler_wiring.go	+4/-2	0	yes	Chat,Encode		
+U5_INGEST	cf95b3292	internal/service/chunk/chunk.go	+5/-0	+203/-45	yes	RetrievalTest	AddChunk,NewChunkService,Parse,RetrievalTest,StopParsing,UpdateChunk,decrementChunkStats,removeChunkImage,storeChunkImage	RetrievalTest
+U5_INGEST	cf95b3292	internal/service/dataset/embedding.go	+2/-1	0	yes	CheckEmbedding,probeEmbeddingDimension		
+U5_INGEST	cf95b3292	internal/service/dataset/search.go	+5/-0	+68/-13	yes	SearchDatasets	SearchDatasets,formatDatasetSearchChunks	SearchDatasets
+U5_INGEST	f323f2093	internal/ingestion/task/knowledge_compiler_wiring.go	+15/-39	0	yes	FindPagesBySourceChunks,FindSimilarPages,GetPageBySlug,wikiPageCandidateFromRow		
+U5_INGEST	f323f2093	internal/ingestion/task/knowledge_compiler_wiring_test.go	+35/-60	0	yes	GetChunk,Search,TestWikiPageStoreReadsBody		
+U5_INGEST	f4d99ab4f	internal/service/dataset/crud.go	+91/-57	+380/-85	yes	DeleteDatasets,deleteDataset,documentNameAndID	CreateDataset,DeleteDatasets,GetDataset,ListDatasets,deleteDataset,deleteDatasetEngineData,extractDocIDs	DeleteDatasets,deleteDataset
+U5_INGEST	f4d99ab4f	internal/service/dataset/crud_delete_projection_test.go	+13/-1	0	no	TestDeleteDatasetProjectsDocumentColumns		
+U5_INGEST	f4d99ab4f	internal/service/dataset/crud_delete_test.go	+262/-3	+69/-4	yes	TestDeleteDatasetContinuesWhenStorageIsMissing,TestDeleteDatasetRemovesTemporaryFiles	TestDeleteDatasetContinuesWhenStorageIsMissing,TestDeleteDatasetRemovesTemporaryFiles	TestDeleteDatasetContinuesWhenStorageIsMissing,TestDeleteDatasetRemovesTemporaryFiles
