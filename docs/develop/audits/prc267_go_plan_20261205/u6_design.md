@@ -1,4 +1,4 @@
-# P-RC267 U6 design: the vision lifecycle at an explicit generation (2026-12-07, r2: sol r1 U6-01..08 applied, `u6_sol_r1_findings.md`)
+# P-RC267 U6 design: the vision lifecycle at an explicit generation (2026-12-07, r2b: sol r1 U6-01..08 applied; sol r2 SHIP WITH FIXES, binding fixes in §7)
 
 This design implements PLAN.md (r3c, operator-approved 2026-12-05) §2 D7 ("Delete"; the stamped purge's U6 half),
 §3 row U6 and §4 row U6. It was written at `prc267/go` `6cbddc28d`. The caller enumeration is `u6_enum.md` (same
@@ -195,3 +195,28 @@ dataset's name), or admits the legacy name (E11); the drop loop stops at the fir
   each marked "(sol r1 U6-nn)".
 - **Lead rulings:** U6-01 record-only (pre-existing, narrowed by U6; a register entry at U11). U6-02 keeps Go's
   first-failure batch semantics, recorded as a difference from prod.
+- **sol r2** (gpt-6.2-sol, `u6_sol_r2_findings.md`, on r2 `5eb49d635`): **SHIP WITH FIXES**. U6-01..04 and U6-08
+  closed; U6-05..07 partial; U6-R2-01..04 new. The two-round cap is reached; §7 binds the implementer.
+
+## 7. Binding fixes from sol r2 (on the implementer)
+
+- **U6-R2-04 (Medium): three existing tests break, and they must not be made green by weakening the gate.**
+  - `service/dataset/crud_vision_delete_test.go:97` `TestDeleteDatasetDropsVisionData` and
+    `admin/user_delete_test.go:459` `TestDeleteUserDropsOwnedDatasetVision` use non-hex ids (`tenant-1`/`kb-1`,
+    `user-1`/`own-kb`, `team`/`team-kb`). `OwnsVisionCollection` accepts only 32-hex ids. Their fakes answer
+    `GET /collections` with `{"result":true}`, which L4 treats as a listing error. Move both to 32-hex ids and give
+    their fakes a real collection list.
+  - `crud_vision_delete_test.go:120` `TestDeleteDatasetWithoutForkProfileNeverReachesVision` asserts the old
+    profile gate. It is **replaced** by E21, not patched.
+  - The E11, E15u, E17 and E21 fixtures use 32-hex ids.
+  - Gating on the profile, or loosening `OwnsVisionCollection`, to keep an old test green is the E21 or E11 mutant,
+    and is refused.
+- **U6-R2-01 (Medium):** E20 also covers `VisionDocumentImageIDs`: with `…_g17_vision` absent, a legacy point
+  carrying an `img_id` is still returned (the purger removes its object, `purge.go:101-113`).
+- **U6-R2-02:** the E1b mutant reads "sends a request before the encode check" (a request counter observes it).
+- **U6-R2-03:** the context comparison is `crud.go:759` and `user_delete.go:592` only (the visual-graph wipe at
+  `crud.go:778` uses `VGFencedTxTimeout`). Add a pin: with the request context already cancelled when the row
+  transaction commits, the post-commit drop still runs (dataset delete and user delete).
+- **U6-06 rest:** §0's "only U10's literal 0" also allows U5's `registry.go:248` if U5 has not landed (as §4 says).
+- **L2 wording:** the sweep skips a stale candidate (`fork_document.go:443-445`) rather than failing closed; the
+  outcome is the same.
