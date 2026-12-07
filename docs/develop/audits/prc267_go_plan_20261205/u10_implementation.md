@@ -141,3 +141,27 @@ The mutant copies and the per-mutant logs (`run_M*.log`) are in the implementer'
 - **Serena not run** (not in this agent's tool set). The impact is closed by the package-wide `git grep` for calls and method values, and by the absence of any `labdata` importer outside the package.
 - **Manual-tagged tests not compiled** (`export_manual_test.go`, `import_manual_test.go`, `textvectors_manual_test.go`, `//go:build manual`). A grep shows that none of them calls `mustStores`, `mustVisionCollection`, `visionCollection`, `.Stores(`, `newSnapshotFixture` or `buildExportTables`.
 - **Codegraph gaps.** The `mustStores` callers in `export_snapshot_test.go` were missing from the brief's impact list. They are covered here.
+
+## Fix round 1 (Neon diff r1)
+
+Neon diff r1 returned SHIP with notes, and the lead verified four items. They are fixed in commit `dc237a4b4`, which touches tests only (`vision_generation_test.go`, `selection_test.go`). No production line changed, so only the new mutants were run. The worktree was never mutated; each mutant was a read-only overlay.
+
+| Item | Change |
+|---|---|
+| 1. I2 (a) and (e) were applied only to the first dataset, and that mutant survived | `TestCheckVisionCollectionsKeepsEachDatasetsGeneration` gains two negative cases. In both, the dataset later in `sortedKeys(kbs)` order (`fixtureKB2`, asserted to sort after `fixtureKB`) breaks the rule: (a) its store names g0 while its row is at g3; (e) its `TenantID` is another tenant. Each case asserts I2's exact message |
+| 2. The E4 settings lookup read the first dataset's collection info, and that mutant survived | `TestExportKeepsEachDatasetsGeneration`: the g3 dataset's `parser_config` now has `vision_quantization` `binary`, and its g3 collection info has `quantization_config` on `vision_dense` and `vision_late`. The test asserts each dataset's own `VisionSettings` (`none` for kb1, `binary` for kb2) |
+| 3. E4 swapped for a lax parse | No test, by the lead's decision. The mutant is **equivalent at the run level**. `checkCachedRows` holds `e.tables["knowledgebase"]` equal to the before snapshot's rows, which E3 has already parsed strictly. So any row E3 accepted is the same string E4 reads, and a lax parse cannot see a value the strict parse refused |
+| 4. Hygiene | `sortedStrings` now sorts a copy with `sort.Strings`. The doc comments of `mustStores` and `mustVisionCollection` name the generation parameter |
+
+### Mutants (overlay, full package, `-v -count=1`)
+
+| # | Mutant | Pre-fix tests (`38f456a08`) | Fix-round tests (`dc237a4b4`) |
+|---|---|---|---|
+| M19 | I2 (a) name check and (e) tenant check applied only to the first dataset (`if i == 0 && …` on both) | **survives**: exit 0, RUN 123 / PASS 123 | killed, RUN 123 / FAIL 1: `--- FAIL: TestCheckVisionCollectionsKeepsEachDatasetsGeneration`, `vision_generation_test.go:395: the second dataset's store at another generation: <nil>; want "import: manifest vision collection …_229fa2d4…_vision does not match dataset 229fa2d4… generation 3"` |
+| M19e | (e) tenant check only, first dataset only (shows that the (e) assertion bites on its own) | not run | killed, RUN 123 / FAIL 1: `--- FAIL: TestCheckVisionCollectionsKeepsEachDatasetsGeneration`, `vision_generation_test.go:399: the second dataset of another tenant: <nil>; want "import: dataset 229fa2d4… has tenant_id 28ae692a…, the export's tenant is 18ae692a…"` |
+| M20 | E4 settings lookup uses the first selected dataset's vision collection (`visionCollection(sel.TenantID, sel.Datasets[0].ID, generations[sel.Datasets[0].ID])`) | **survives**: exit 0, RUN 123 / PASS 123 | killed, RUN 123 / FAIL 1: `--- FAIL: TestExportKeepsEachDatasetsGeneration`, `vision_generation_test.go:328: export stores: export: dataset Psychology vision settings: vision_quantization "none" does not match the collection's vision_dense quantization_config` |
+
+### Runs
+
+- `gofmt -l internal/forkquery/labdata/`: empty.
+- Full package, `-v -count=1`, at `dc237a4b4`: exit 0, `=== RUN` 123, `--- PASS` 123, `--- FAIL` 0. The count is unchanged because the new cases are assertions inside existing tests.
