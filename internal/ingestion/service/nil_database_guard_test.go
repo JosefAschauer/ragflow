@@ -52,3 +52,21 @@ func TestRunTaskToleratesNilDatabase(t *testing.T) {
 		ID: "task-1", DocumentID: "doc-1", DatasetID: "kb-1", PipelineLogID: &runID,
 	})
 }
+
+// The stamped half (P-RC267 U9 §8 P35): a fork run's stamp sends the
+// completion through the DONE gate, which must degrade the same way.
+func TestRunTaskToleratesNilDatabaseWithAStamp(t *testing.T) {
+	defer testutil.ReplaceDBForTest(t, nil)()
+
+	runID := "run-1"
+	ingestor := newUnitIngestor("test", 1, []string{"pdf"})
+	ingestor.runDocumentTask = func(_ context.Context, task *entity.IngestionTask) error {
+		ingestor.setPendingVisionStamp(task.ID, 4)
+		return nil
+	}
+	if ingestor.runTask(context.Background(), &entity.IngestionTask{
+		ID: "task-1", DocumentID: "doc-1", DatasetID: "kb-1", PipelineLogID: &runID,
+	}) {
+		t.Fatal("runTask settled a stamped task without a database")
+	}
+}

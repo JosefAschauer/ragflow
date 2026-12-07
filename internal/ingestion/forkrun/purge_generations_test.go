@@ -74,6 +74,24 @@ func TestPurgeCoversTheLedgersGeneration(t *testing.T) {
 	}
 }
 
+// P1 dedup (review r1): two ledger rows at the same non-current generation g0
+// read and delete at g0 once.
+func TestPurgeReadsARepeatedLedgerGenerationOnce(t *testing.T) {
+	db := purgeDB(t)
+	seedVisionKB(t, db, 1)
+	stampLedger(t, db, 0)
+	if err := db.Create(&entity.Task{ID: "range-2", DocID: "doc-1", VisionGeneration: 0}).Error; err != nil {
+		t.Fatal(err)
+	}
+	vision := newGenerationVision(map[int64][]string{0: {"kb1-page-g0"}, 1: {"kb1-page-g1"}})
+	if _, err := purgeWith(t, db, vision); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(vision.readAt, []int64{1, 0}) || !reflect.DeepEqual(vision.deletedAt, []int64{1, 0}) {
+		t.Fatalf("images read at %v, points deleted at %v; want one call per generation, [1 0]", vision.readAt, vision.deletedAt)
+	}
+}
+
 // P2: ledger and dataset at the same generation: one call per method.
 func TestPurgeAtOneGenerationCallsOnce(t *testing.T) {
 	db := purgeDB(t)

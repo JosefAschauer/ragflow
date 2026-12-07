@@ -15,6 +15,7 @@ import (
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // The DONE gate MarkCompletedIfGeneration (P-RC267 U9 §3.2, design §8 P5-P11,
@@ -186,15 +187,30 @@ func TestGateToleratesANilDatabase(t *testing.T) {
 }
 
 // P11: the gate's one transaction locks the task row, then the knowledgebase
-// row (L18), and on the MySQL dialect the reads are FOR UPDATE and FOR SHARE
-// by primary key.
+// row (L18), with the strengths per table read off the gate's own statements
+// (the task row FOR UPDATE, the knowledgebase row FOR SHARE); on the MySQL
+// dialect the reads are FOR UPDATE and FOR SHARE by primary key.
 func TestGateLockOrder(t *testing.T) {
 	svc, _, _ := gateFixture(t, common.RUNNING)
 	rec := locktest.Record(t, dao.DB)
+	var strengths []string
+	if err := dao.DB.Callback().Query().Before("gorm:query").Register("test:lock-strength", func(tx *gorm.DB) {
+		if c, ok := tx.Statement.Clauses["FOR"]; ok {
+			if locking, ok := c.Expression.(clause.Locking); ok {
+				strengths = append(strengths, tx.Statement.Table+" "+locking.Strength)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dao.DB.Callback().Query().Remove("test:lock-strength") })
 	if err := svc.MarkCompletedIfGeneration(context.Background(), "task-1", 4); err != nil {
 		t.Fatal(err)
 	}
 	rec.AssertFirstTouches(t, []string{"ingestion_task", "knowledgebase"})
+	if want := []string{"ingestion_task UPDATE", "knowledgebase SHARE"}; strings.Join(strengths, ",") != strings.Join(want, ",") {
+		t.Fatalf("the gate's locking reads %v; want %v", strengths, want)
+	}
 
 	db, err := gorm.Open(mysql.New(mysql.Config{DSN: "u:p@tcp(127.0.0.1:1)/ragflow", SkipInitializeWithVersion: true}),
 		&gorm.Config{DryRun: true, DisableAutomaticPing: true})
