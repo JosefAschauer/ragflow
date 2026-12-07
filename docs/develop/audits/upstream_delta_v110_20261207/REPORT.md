@@ -2,7 +2,8 @@
 
 WP17 step 1, unit D5. Read-only: no merge, no worktree, no code change. Design: `DESIGN.md` (r3, Neon r1 and r2
 applied). The evidence for every ruling below is in DESIGN "D3 lead adjudication"; this report points to it and does
-not argue it again. Report review: one Neon round (pending). The merge plan is WP17 step 2, with an astra review.
+not argue it again. Report review: one Neon round (`review_report_neon_r1.md`, APPROVE WITH CHANGES, 5 of 5 findings
+valid and applied; both precedent rulings confirmed). The merge plan is WP17 step 2, with an astra review.
 
 - Upstream: GA tag `v1.1.0` = `43ee1ef65`. Merge base with the lab: `db1cd5929` = `v1.0.0`. The range holds 716
   non-merge commits and no merge commits.
@@ -59,20 +60,22 @@ Each is named here so that step 2 does not decide it implicitly. None is decided
    three callers move from `NewLockingDatabaseChecker` (`FOR UPDATE` on the resource and membership rows) to
    `NewDatabaseChecker`. The checks still run inside the transaction, and the dataset row stays locked. Only
    serialisation against concurrent membership and canvas changes goes. The lab's `fork_routes.go:582` (HEAD,
-   `lockAccessibleDatasetForUpdate`) depends only on the dataset-row lock, which stays. This is also a question for
-   the step 2 astra pass.
+   `lockAccessibleDatasetForUpdate`) depends only on the dataset-row lock, which stays. The ruling that this is
+   `guard-weakened` and not `yes` was made by precedent and confirmed in the Neon report round
+   (`review_report_neon_r1.md`). It is also a question for the step 2 astra pass.
 5. **Document-graph delete, `0976cf30e`: report the CE gap upstream or not.** The lab keeps the check either way
    (must-keep 1); whether to report it upstream is the operator's call.
 6. **Error-text redaction, `085dc5e88`: keep the lab's redaction or adopt upstream's wrapped errors.** At the tag,
    REST error bodies carry wrapped internal causes (examples: "get connector: %w", "Database operation failed: %w"),
    which reverses v1.0.0's no-leak sentinels. Lab tests pin the redaction (`handler/error_response_test.go`,
    `handler/chunk_test.go` `TestChunkHandlerAddChunkHidesServerErrorDetails`, `handler/document_test.go`,
-   `handler/searchbot_detail_test.go`). Kept at `no` by R-del (the redaction pins are v1.0.0 upstream tests,
-   `22a058f56`); the behaviour change is the decision.
+   `handler/searchbot_detail_test.go`). The rows are `no`: by the lab-written-site test the pins are v1.0.0
+   upstream tests (`22a058f56`), not lab sites, and under R-del the commit is class `in-place-edit` (no check or path
+   leaves CE). The behaviour change is the decision.
 7. **The other capabilities that leave CE** (section below): for each, keep a lab copy or accept the ee stub.
 8. **The tag's access model** (section below): adopt it as a whole, with the lab web moved to upstream's request
    shapes, or keep v1.0.0 semantics in named places. The precedent ruling that these are D5 items and not R-del `yes`
-   is for the Neon round to confirm.
+   was confirmed in the Neon report round.
 
 ## Must-keeps for step 2
 
@@ -195,7 +198,8 @@ The v1.0.0 parser always emits json, and the other formats occur only in testdat
 ## Access and behaviour changes at the tag
 
 These are narrowings or reshapes of access, and API or scoring changes. They are D5 items, not R-del `yes`, by
-precedent (`2205244c4`, `d913e2dab`), for the Neon round to confirm. The precedent does not claim every path has a
+precedent (`2205244c4`, `d913e2dab`), confirmed in the Neon report round: each fails R-del condition 1, because the
+tag keeps a working CE check or a CE replacement (`review_report_neon_r1.md`, Q1a). The precedent does not claim every path has a
 replacement: the OR → AND change has none for a document's creator who lacks dataset access.
 
 - **`60d466f44` (cross-user access).**
@@ -302,8 +306,9 @@ not `yes` (for example `92e93c40d` and `4572889e8` under P-SYNC).
 - By package (a file can count in more than one): P-RFCHAT 31, P-DEPLOY 24, P-SYNC 5, P-PARSERS 4, P-XLANG 2.
   **56 files have no package**, so no verdict sees them; `web/` alone holds 23.
 - By unit: U5_INGEST 37, OUT 34, U4_DEPLOY 28, U3_CHAT 12, U2_SYNC 5, U1_PARSERS 1.
-- By directory, the largest: `web/` 23, `service/document` 12, `service/file` 7, `service/dataset` 5, then
-  `agent/tool`, `service/nlp`, `server/config` and `ingestion/service` with 3 each.
+- By containing directory (files directly in it), the largest: `internal/service/document` 12,
+  `internal/service` 10, `internal/handler` 9, `internal/service/file` 7, `web/src/pages/dataset/dataset` 7,
+  `internal/dao` 5, `internal/service/dataset` 5, `internal/storage` 4. `web/` as a whole holds 23.
 - Coverage of the commits: 442 of the 716 have a unit row (738 rows). 270 touch only OUT files, and 4 are pathless.
 
 ## Register rows (U6, `u6_register_a.jsonl` and `u6_register_b.jsonl`)
@@ -328,8 +333,10 @@ not `yes` (for example `92e93c40d` and `4572889e8` under P-SYNC).
   - RC-100: the file moved to `datasetartifact/structure_graph.go`; the defect persists.
   - RC-349: upstream adds a running-task guard and parser-config history around the same unlocked read-merge-write.
   - RC-181: upstream fixes `min_score` for OpenSearch and openGauss only; the lab's Qdrant still ignores it.
-- **Defect present at the tag, no Go counterpart in the lab** (15 rows, Python or vendored): RC-381, RC-382, RC-395,
-  RC-398, RC-411, RC-412, RC-413, RC-424, RC-428, RC-495, RC-532, RC-546, RC-548, RC-556, RC-557.
+- **Go defects present at the tag; the lab owns the fix** (15 rows). Here the registered defect is itself in lab Go
+  code, so `go_counterpart_defect_lab` is `n/a`: RC-381, RC-382, RC-395, RC-398, RC-411, RC-412, RC-413, RC-424,
+  RC-428, RC-495, RC-532, RC-546, RC-548, RC-556, RC-557. With the 12 rows above, 27 defects at the tag stay with the
+  lab.
 - **No defect at the tag and no D candidacy** (44 rows, among them RC-199 and RC-288; listed in the jsonl).
 - **Unsettled (10 rows, `defect_at_tag: unknown`), each with what is missing:**
   - RC-122: the lease order in `ingestion_service.go` (20 upstream commits) was not re-derived.

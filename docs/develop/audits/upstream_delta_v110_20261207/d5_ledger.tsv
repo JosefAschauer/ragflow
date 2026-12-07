@@ -34,16 +34,16 @@ L32	07zzz	2205244c4	session create Use, GetSession Update, delete-all per-sessio
 L33	07zzz	d913e2dab	provider lookup, credential masks, handler dataset checks move into services; CheckDocumentWrite AND unverified	Access and behaviour changes at the tag	unverified-part
 L34	07zzzz	64bc9f3f4	WPS formats removed outright; keep-or-accept is the operator's call; office parsers reading WPS content unverified	Operator decisions	unverified-part
 L35	07zzzz	60d466f44	U4 canvas-scoped memory list becomes access_user_id scoping; lab web sends canvas_id	Access and behaviour changes at the tag	verified
-L36	07zzzz	551ef9272	markdown, text and html chunker payloads refused; only testdata used them	Access and behaviour changes at the tag	verified
+L36	07zzzz	551ef9272	markdown, text and html chunker payloads refused; only testdata used them	Capabilities that leave CE	verified
 L37	07zzzz	L3-limit	a semantic label is cause-checked, not claim-checked	Method, coverage and limits	verified
 L38	07zzzz	carrier-rule	carrier rule checked on two precedents only	Method, coverage and limits	verified
 L39	07zzzzz	60d466f44-U5	CheckDocumentAccess OR to AND; resources drop status valid; search list drops owner_id alias	Access and behaviour changes at the tag	verified
 L40	07zzzzz	60d466f44-U2	connector list narrows to per-user (access_user_id)	Access and behaviour changes at the tag	verified
 L41	07zzzzz	60d466f44-U3	resource owner moves from tenant to user	Access and behaviour changes at the tag	verified
 L42	07zzzzz	2205244c4-U4	UpdateMemory needs CheckFeature memory write plus Manage or Owner	Access and behaviour changes at the tag	verified
-L43	07zzzzz	precedent-ruling	access-semantics changes go to D5, not R-del yes (for Neon to confirm)	Operator decisions	ruling
+L43	07zzzzz	precedent-ruling	access-semantics changes go to D5, not R-del yes (confirmed, Neon report r1 Q1a)	Operator decisions	ruling-confirmed
 L44	07zzzzzz	2caf41445	canvas-scoped dataset list removed (relocation); merge with 60d466f44 and the web path	Access and behaviour changes at the tag	verified
-L45	07zzzzzz	6a449a876	guard-weakened: UpdateDataset permission row locks dropped; keep-or-accept is the operator's call, astra question	Operator decisions	ruling
+L45	07zzzzzz	6a449a876	guard-weakened: UpdateDataset permission row locks dropped; keep-or-accept is the operator's call, astra question (ruling confirmed, Neon report r1 Q1b)	Operator decisions	ruling-confirmed
 L46	07zzzzzz	b1366ee70	total_datasets becomes the RespondSuccessList total key	Access and behaviour changes at the tag	verified
 L47	07zzzzzz	a44bf489e	model-group routes :group_name to :group_id	Access and behaviour changes at the tag	verified
 L48	07zzzzzz	3b0e4d04e	API keys owner to member; file listing takes an accessUserID	Access and behaviour changes at the tag	verified
