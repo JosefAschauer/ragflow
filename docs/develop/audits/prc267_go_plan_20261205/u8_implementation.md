@@ -590,3 +590,169 @@ vision store and a save commits.
 | real `*qdrant.Client` on the lab Qdrant (`fork_vision_settings_integration_test.go:112`) | `TestIntegrationForkVisionBumpOnQdrant`, `TestIntegrationForkVisionInPlaceOnQdrant` (integration tag) | their fixture |
 | an engine with `VisionStore()` (`crud_vision_delete_test.go:30`, `visionDatasetEngine`) | none: no file using it calls `UpdateForkDataset` (as §0) | – |
 | every other `UpdateForkDataset` test | default probe, no engine with `VisionStore()`: no converge | `TestMain` backstop only |
+
+## Step 7: U8-c, the route (implementer session 3)
+
+### Impact (before any edit, at `e8f31b95b`)
+
+`codegraph sync`, then `codegraph callers` for every symbol touched:
+
+| Symbol | Callers | Delta |
+|---|---|---|
+| `UpdateForkDataset` | handler `dataset.go:595` (interface `:59`, fake `fork_settings_test.go:76`); 43 callers in `internal/service/dataset`: 39 tests and the helpers `forkRename`, `putEmbedding`, `updateDataset`, `qdrantVisionRoute.updateErr` | none against the list above |
+| `updateForkDatasetPass` | `UpdateForkDataset` `:480`; `updateForkDatasetVision` `:281, :291` | none; both take the new `*forkSave` |
+| `updateForkDatasetVision` | `UpdateForkDataset` `:483` | none |
+| `submitForkVisionConverge` | `TestForkVisionConvergeWorker` only | the route becomes its first production caller |
+| `forkVisionStoreOf` (a function variable) | `planForkVision` (reference); `TestForkVisionStoreProbeFollowsForkMode`; the assignments at `fork_vision_settings_test.go:158, 598, 748, 832` and `fork_vision_settings_integration_test.go:112` (literal grep; CodeGraph lists only the reference) | none |
+| `installVisionFakes` | `visionFixture`, `TestUpdateForkDatasetReverifiesTheVisionReference`, `TestIntegrationForkSettingsGoldensWithTheRealValidator` | none |
+| `forkDatasetResponse`, `updateDatasetPagerankChunks` | as §0 | not touched in step 7 |
+
+The drain-reach list was checked against `codegraph callers UpdateForkDataset --limit 100` and the four helpers'
+callers (`forkRename`: three rename tests on `forkUpdateFixture`, no store; `putEmbedding`: the guard tests, only
+`TestForkGuardOnTheVisionPath` and the two rename tests on `visionFixture`; `updateDataset`: the marker tests, all on
+`visionFixture`; `updateErr`: the two qdrant integration tests). It holds as written. Serena: not callable in this
+session either (no tool in the list); the function-variable references were closed by the literal grep above.
+
+Writers: step 7 adds no guard that can fail a write. The only new write is the converge's PATCH of the committed
+generation's vision collection (§0); the route's answer changes after the commit only.
+
+### Lead rulings recorded here
+
+- **L1 (R7 signature deviation accepted).** The route calls exactly `forksettings.ConvergeResponseText(submitted,
+  outcome, savedConfig, deadline)` and `forksettings.PostCommitMessage(ok, message, text)`, the functions the golden
+  runner calls, in `forkSave.answer` (`fork_routes.go`), with no rule of its own. Pinned: the route cells compare the
+  whole text, over a success and over a failure; each step 5 function mutant below fails a route cell as well as the
+  golden (m5f, m5g, m5h, m5j, m5l, m5r, m5s).
+- **L2 (R1 recover).** `submitForkVisionConverge`'s goroutine: `Done()`, then after the slot is taken the slot
+  release, then `close(handle.done)`, then the recover, all deferred, so the recover runs first, sets the outcome and
+  `done` closes on every path. The end-state ERROR log moved out of `runForkVisionConverge` into the goroutine
+  (`logForkVisionConvergeEnd`), so a panic there is "after the rule". The recovered outcome is UNKNOWN, `unexpected
+  error: <value>`, with the rule's mode and read (the rule's own recover keeps them the same way). The recovered end is
+  logged through `logForkVisionConvergeRecovered`, which drops a second panic: the motivating panic is the logger's
+  own (RC-548), so logging it again unguarded would end the process. Seam: none added; the pin swaps `common.Logger`
+  for a zap core that panics on ERROR entries.
+- **b17 worker half (first test cell).** Met with the step 6 resume note's shape, not a per-call scripted row read:
+  `runForkVisionConverge` has no row-read seam and none was added. The scripted store's write commits a new mode and
+  `vision_generation` in its own transaction; pass 2 must read the new row. Unit (SQLite) and MySQL (lab harness,
+  `mysqltest.Open`, commit on a separate `*sql.Conn`) cells.
+
+### What changed
+
+- `fork_vision_converge.go`: L2 (above); `forkVisionConvergeDeadline` (package variable, `forksettings.ConvergeDeadline`).
+- `fork_vision_settings.go`: `forkVisionStore` embeds `forkVisionConvergeStore`; `updateForkDatasetVision` passes the
+  save record to its two passes.
+- `fork_routes.go`:
+  - `UpdateForkDataset` creates a `forkSave`, runs the former body (now `updateForkDataset`) and returns
+    `save.answer(data, err)`: one join site that every exit reaches, outside every lock (the vision path's `defer
+    release()` has run).
+  - `forkSave.answer`: `wait(forkVisionConvergeDeadline)` once, then the two `forksettings` functions. A success that
+    gets a text becomes `forkRefusal(102, text)`; a failure keeps its code (a copy of its `RouteError`) with the joined
+    message. A non-route error is returned as it is (no post-commit exit returns one).
+  - `updateForkDatasetPass`: the `UpdateConfig` callback keeps the committed `next` (the locked row's config when the
+    request has no `parser_config`); right after the transaction returned nil, before the syncer publish,
+    `save.config = committed` and, when `forkVisionStoreOf(d.docEngine)` is non-nil, `save.converge =
+    submitForkVisionConverge(ctx, store, updated.ID)`.
+- Tests:
+  - `fork_vision_settings_test.go`: `visionFakes` gains the converge side (R10, Q7): `collections` (state by name, a
+    missing name is absent), `writes` (any other write is `t.Errorf` through the fixture's `t`), `stuck`, `readErr`,
+    `beforeRead`, `onRelease`, and its own journal `converge` (each entry with the settings generation and kb-f's
+    `vision_generation`). `installVisionFakes` registers the drain after the store restore (F3). `rendezvousStore` and
+    `blockingStore` embed `countOnlyConverge` (absent; a write fails the test). e1's row asserts the converge journal.
+    `TestUpdateForkDatasetWithoutVisionChangeTakesNoLock` asserts the converge's one read. B13 is renamed
+    `TestUpdateForkDatasetVisionCountsThenConverges` (its old name claimed "only counts") and inverted (c13); its
+    fixture drains.
+  - `fork_vision_settings_integration_test.go`: the qdrant fixture drains; c14: in place reads int8 with the strict
+    reader and `InspectVisionCollection`; the bump leaves g0 at `none`.
+  - `fork_vision_converge_test.go`: b17 unit cell; the L2 pin (`panicOnErrorCore`).
+  - `fork_vision_converge_route_test.go` (new): `TestMain` (bounded 30 s backstop drain), the default deadline, c1-c12,
+    c15, the drain cell.
+  - `fork_vision_converge_mysql_integration_test.go` (new, `integration`): b17 on MySQL.
+
+### Shape table (step 7 cells)
+
+| Cell | Input shape | Path | Pin |
+|---|---|---|---|
+| L2 | a panic after the rule: the ERROR log panics once; always | goroutine recover, deferred close/slot/Done | `TestForkVisionConvergeRecoversAPanicAfterTheRule` ×2 |
+| b17 (worker) | a save commits mode binary and generation 1 between pass 1 and pass 2 | `readRow` on every pass | `TestForkVisionConvergeWorkerReadsTheRowOnEveryPass` (unit); `…OnMySQL` (integration, lab MySQL) |
+| default | the route's wait | `forkVisionConvergeDeadline` | `TestForkVisionConvergeDeadlineIsProds` |
+| c1, R10 (F2) | in place, int8 over none with points, vision path | (a) every converge entry at settings gen 1; (b) the first converge read waits for `unlock` and the route still answers success within a 2 s wait | `TestForkVisionConvergeC1AfterTheCommitAndTheUnlock` |
+| c2 | first-pass refusal; plan refusal under the lock; lost compare-and-set | no submit | `…C2RefusalsSubmitNothing` ×3 |
+| c3 | unchanged resend over a `none` collection, direct path | submit on the direct path; write | `…C3C5DirectPath/c3` |
+| c4 | no `parser_config`, converge past the wait | the saved (locked) config names the "continues" text | `…C4SaveWithoutParserConfig` |
+| c5 | stored vision off; no vision store (fork mode off: `TestForkVisionStoreProbeFollowsForkMode`) | rule stops before the store; no submit | `…C3C5DirectPath/c5` ×2 |
+| c6 | reader fails; same request again | 102 "Save again"; row committed; then converges | `…C6C8EndStates/c6` |
+| c7 | collection-level | 102 without "Save again" | `…/c7` |
+| c8 | write never takes | 102 UNCONVERGED; 2 writes, 3 reads | `…/c8` |
+| c9 (Q1) | (a) wait 0.1 s < call timeout; (b) call timeout 50 ms < wait 3 s | (a) "continues … 0.1 s", lock free, converge still running, later UNKNOWN logged; (b) the UNKNOWN text | `…C9PastTheDeadline/a`, `/b` |
+| c10 | enable over points, collection on another mode | write the row's mode | `…C10C11Generations/c10` |
+| c11 | bump | reads g1 (absent); nothing names g0 | `…/c11` |
+| c12 | response read fails; UNCONVERGED; CONVERGED | the failure's code (500 until step 8's A9) and message, one space, the text; the failure alone | `…C12ResponseReadFails` ×2 |
+| c13 | B13 on a real client: bump; in place; refused model change | counts then GET g1 (404); counts, GET, PATCH, GET; counts only | `TestUpdateForkDatasetVisionCountsThenConverges` |
+| c14 | lab Qdrant: in place with a point; the bump | g0 reads int8 (both readers); g0 stays none, no g1 | `TestIntegrationForkVisionInPlaceOnQdrant`, `…BumpOnQdrant` |
+| c15 | a handle finished but submitted an hour ago (over a success, a failure, a saved config on another mode); a running handle; no handle | the route answers what `wait` read once, never the clock | `…C15TheRouteAnswersWhatItRead` |
+| e1 (converge half) | ext null over an int8 collection with points | the converge writes `none` | `TestUpdateForkDatasetVisionDecision/e1` |
+| F3 drain | a converge released by the test's own cleanup that then needs 300 ms | `installVisionFakes`' drain | `TestForkVisionConvergeFixturesDrain` |
+
+c15's mechanism (one look) is step 6's `TestForkVisionConvergeHandleWait`; the route cell pins that the route answers
+from that look and never from the clock. The design §3 c-table is implemented whole (c2-c8, c10, c11 as well as the
+cells the brief named): c13 and c14 are forced (the B13 `httptest` server and the in-place integration test went red
+once the submit was live), and the rest are cheap on the same fake. Stated assumption, for the lead.
+
+### Mutants (read-only overlays; `-run 'TestForkVisionConverge|TestUpdateForkDatasetVision|TestUpdateForkDatasetWithoutVisionChangeTakesNoLock'`)
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m7a | no goroutine recover | process panic (`the logger broke`); the L2 pin |
+| m7b | `close(done)` not deferred (after the log) | L2 ×2 (the converge never ends) |
+| m7c | slot release not deferred | L2 ×2 (slots held) |
+| m7d | the recovered end's log unguarded | process panic (`recovered, repanicked`) on "always panics" |
+| m7e | `Done()` not deferred | L2 (the drain does not return), then the package timeout |
+| m7f | `readRow` caches the first row | b17 unit; b17 MySQL |
+| m7g | submit before the commit check, refused passes too | c1, c2 ×3, c9a, c10/c11, … (12 failing tests or subtests) |
+| m7h | submit only on the vision path | c3, c4, c6-c8, c12 |
+| m7i | the join inside `updateForkDatasetVision` (under the lock) | c1 |
+| m7j | the saved config is the request's `parser_config` | c4 |
+| m7k | the join waits `forksettings.ConvergeDeadline`, not the variable | c4, c9a, the drain cell |
+| m7l | the answer drops a finished outcome past the deadline (the clock) | c15 |
+| m7m | a kept failure loses its code | c12 ×2, c15 |
+| m7o | submit with a nil store | c5 no store |
+| m7p | `installVisionFakes` without the drain | the drain cell |
+| m7r | the converge names generation 0 (route-level m6f) | c11 (with Q7's `t.Errorf`: "a converge write that no row scripted"), b18, b17, c13 |
+| m7t | submit before the transaction (`-count=5`) | c1, c2, c9, c10/c11, c13, e1: 5 of 5 runs |
+| m5f, m5g, m5h, m5j, m5l, m5r, m5s (L1) | step 5's function mutants of `converge.go` | c7; c12, c15; c2, c5, c15; c15; c4, c6-c9; c1, c3, c5; e1 |
+
+All 24 killed, 0 build errors on the final set (m7j's first copy left `committed` unused and was rebuilt). The L2 and
+b17 mutants were rerun on the final pin set (`-timeout=150s` for m7e).
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run TestForkVisionConverge ./internal/service/dataset/` (L2, b17 unit) | rc 0 |
+| the same with overlays m7a-m7f | 6 × rc 1 (as the table) |
+| `go-lab-test.sh -v -run 'TestForkVisionConverge\|TestUpdateForkDatasetVision\|TestUpdateForkDatasetWithoutVisionChangeTakesNoLock' ./internal/service/dataset/` | first rc 1 (c10: the vision guard refuses an enable over chunks; the cell now has no chunks), then rc 0, 130 PASS lines |
+| `go-lab-test.sh ./internal/service/dataset/ ./internal/handler/ ./internal/forksettings/...` | rc 0, all `ok` |
+| `GO_LAB_TEST_NETWORK=ragflow-go-lab_qdrant-go-private BUILDER_EXTRA="-e QDRANT_CONFORMANCE_ENDPOINT=http://qdrant-go:6333 -e QDRANT_CONFORMANCE_PREFIX=ragflow_conformance_u8s7c1413c44585" go-lab-test.sh -tags integration -v -run TestIntegrationForkVision ./internal/service/dataset/` | rc 0, both PASS on Qdrant 1.19.0; host probe of `172.20.0.2:6333/collections`: no `conformance` collection left |
+| `go-lab-mysql-it.sh -v -run TestForkVisionConvergeReadsTheRowOnEveryPassOnMySQL ./internal/service/dataset/` | `ok ragflow/internal/service/dataset`, PASS; the script's rc 1 is `deepdoc/native`'s missing testdata (known); database and user removed |
+| the same with the m7f overlay | FAIL (UNCONVERGED on the cached row); database and user removed |
+| mutant batches (`mut7/run.sh`) | as the table |
+| `gofmt -l internal/service/dataset/` | nothing |
+
+`TestIntegrationForkSettingsGoldensWithTheRealValidator` (installs `visionFakes`, so it drains and converges against
+the default "absent") needs the sidecar worker and was not run in step 7; step 8's integration tier covers it.
+
+### Disclosures (step 7)
+
+- Shell text edits to test sources: two `python3 -B` replacements (`fork_vision_converge_test.go` imports;
+  `rendezvousStore`/`blockingStore` and four small fixes in the new route test file). Every other change used
+  Edit/Write.
+- The first mutant runner wrote its six logs into the worktree root (a relative path); they were moved to the
+  scratchpad before any commit and are not committed.
+
+### Open risks (step 7)
+
+- The vision path's join waits after the PageRank store call and the response read (R2); the "within 10 s" deadline
+  counts from the submit, so it adds nothing once those took 10 s (§6 "Post-commit time").
+- c1(a)'s mutant (submit before the transaction) is killed by timing in principle (the goroutine reads before the
+  commit, or SQLite refuses the read while the write transaction is open); it died in 5 of 5 runs.
+- `TestMain`'s backstop fails the package after 30 s; a converge blocked without a release would show there, not hang.

@@ -39,10 +39,11 @@ import (
 // the next settings generation and the propagation to unparsed documents.
 // No vision store request writes.
 
-// forkVisionStore is the part of the Qdrant vision store the plan reads;
-// *qdrant.Client implements it.
+// forkVisionStore is the part of the Qdrant vision store the plan reads and
+// the converge reads and writes; *qdrant.Client implements it.
 type forkVisionStore interface {
 	CountVisionPoints(ctx context.Context, collection, datasetID string) (int, error)
+	forkVisionConvergeStore
 }
 
 var _ forkVisionStore = (*qdrant.Client)(nil)
@@ -257,9 +258,10 @@ func refuseActiveForkRuns(ctx context.Context, kbID string) *validate.RouteError
 // again under it, the plan, then the second pass under the lock. Every pass
 // carries the update's embedding verdict; a pass before the plan that needs
 // another check returns *forkEmbeddingPending to the caller, the pass after
-// it answers it as a database failure.
+// it answers it as a database failure. A pass that commits records its
+// converge in save; the caller joins it after the lock is released.
 func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
-	pending *forkVisionPending, verdict *forkEmbeddingVerdict) (map[string]interface{}, error) {
+	pending *forkVisionPending, verdict *forkEmbeddingVerdict, save *forkSave) (map[string]interface{}, error) {
 	if r := refuseActiveForkRuns(ctx, pending.kbID); r != nil {
 		return nil, r
 	}
@@ -278,7 +280,7 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 	// refusal answers on the state the plan reads, so only the gap between the
 	// plan and the second pass remains, which that pass re-plans. Without a
 	// vision change any more it is an ordinary update and commits.
-	data, err := d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, nil, verdict)
+	data, err := d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, nil, verdict, save)
 	var again *forkVisionPending
 	if !errors.As(err, &again) {
 		return data, err
@@ -288,7 +290,7 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 	if r != nil {
 		return nil, r
 	}
-	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, plan: plan}, verdict)
+	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, plan: plan}, verdict, save)
 	if embedding := (*forkEmbeddingPending)(nil); errors.As(err, &embedding) {
 		// The embedding pair changed after the plan: no second check runs
 		// under the held lock.

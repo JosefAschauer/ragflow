@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
+	"gorm.io/gorm"
 )
 
 // drainForkVisionConverges registers, as a cleanup, the wait for every
@@ -300,6 +302,123 @@ func TestForkVisionConvergeWorker(t *testing.T) {
 			t.Fatalf("store calls saw a live context %v; want three true", live)
 		}
 	})
+}
+
+// TestForkVisionConvergeWorkerReadsTheRowOnEveryPass pins b17's worker half
+// (lead ruling, step 7): a save commits a new mode and vision generation
+// between pass 1 and pass 2 (here inside the scripted write, on dao.DB, in
+// its own transaction); pass 2 reads the new row, names the new
+// generation's collection and converges on the new mode.
+func TestForkVisionConvergeWorkerReadsTheRowOnEveryPass(t *testing.T) {
+	convergeFixture(t, convergeInt8)
+	committed := false
+	store := &scriptedConvergeStore{
+		read: func(context.Context, int) (string, bool, error) {
+			if !committed {
+				return "none", true, nil
+			}
+			return "binary", true, nil
+		},
+		write: func(context.Context) error {
+			if committed {
+				return nil
+			}
+			committed = true
+			return dao.DB.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Exec("UPDATE knowledgebase SET vision_generation = 1 WHERE id = ?", "kb-f").Error; err != nil {
+					return err
+				}
+				return tx.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?",
+					`{"enable_vision_rag":true,"vision_quantization":"binary"}`, "kb-f").Error
+			})
+		},
+	}
+	got := finished(t, submitForkVisionConverge(t.Context(), store, "kb-f"))
+	if got != (forksettings.ConvergeOutcome{State: "CONVERGED", Mode: "binary", Read: "binary", Reason: "collection matches the row"}) {
+		t.Fatalf("outcome %+v", got)
+	}
+	want := []string{"read ragflow_tenant-1_kb-f_vision", "write ragflow_tenant-1_kb-f_vision int8", "read ragflow_tenant-1_kb-f_g1_vision"}
+	if j := store.journal(); strings.Join(j, "|") != strings.Join(want, "|") {
+		t.Fatalf("store calls %q, want %q", j, want)
+	}
+}
+
+// panickingLogs routes common.Logger to an observer whose ERROR entries
+// panic the first times times (a negative times: always), as a broken logger
+// would (RC-548).
+func panickingLogs(t *testing.T, times int32) *observer.ObservedLogs {
+	t.Helper()
+	logs := observeLogs(t)
+	remaining := &atomic.Int32{}
+	remaining.Store(times)
+	common.Logger = zap.New(panicOnErrorCore{Core: common.Logger.Core(), remaining: remaining})
+	return logs
+}
+
+type panicOnErrorCore struct {
+	zapcore.Core
+	remaining *atomic.Int32
+}
+
+func (c panicOnErrorCore) With(fields []zapcore.Field) zapcore.Core {
+	return panicOnErrorCore{Core: c.Core.With(fields), remaining: c.remaining}
+}
+
+func (c panicOnErrorCore) Check(entry zapcore.Entry, checked *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if c.Enabled(entry.Level) {
+		return checked.AddCore(entry, c)
+	}
+	return checked
+}
+
+func (c panicOnErrorCore) Write(entry zapcore.Entry, fields []zapcore.Field) error {
+	if entry.Level == zapcore.ErrorLevel && (c.remaining.Load() < 0 || c.remaining.Add(-1) >= 0) {
+		panic("the logger broke")
+	}
+	return c.Core.Write(entry, fields)
+}
+
+// TestForkVisionConvergeRecoversAPanicAfterTheRule pins lead ruling L2 (R1):
+// a panic after the rule (here the end-state ERROR log) ends UNKNOWN with
+// "unexpected error: <value>" and the rule's mode and read; done closes, the
+// slot is freed and the drain returns. When the logger panics once, the
+// recovered end is logged; when it always panics, the second panic is
+// dropped and the process lives.
+func TestForkVisionConvergeRecoversAPanicAfterTheRule(t *testing.T) {
+	for name, times := range map[string]int32{"the logger panics once": 1, "the logger always panics": -1} {
+		t.Run(name, func(t *testing.T) {
+			forkUpdateFixture(t, convergeInt8, 0)
+			logs := panickingLogs(t, times)
+			drainForkVisionConverges(t)
+			store := &scriptedConvergeStore{read: func(context.Context, int) (string, bool, error) { return "none", true, nil }}
+			got := finished(t, submitForkVisionConverge(t.Context(), store, "kb-f"))
+			want := forksettings.ConvergeOutcome{State: "UNKNOWN", Mode: "int8", Read: "none", Reason: "unexpected error: the logger broke"}
+			if got != want {
+				t.Fatalf("outcome %+v, want %+v", got, want)
+			}
+			drained := make(chan struct{})
+			go func() {
+				forkVisionConverges.Wait()
+				close(drained)
+			}()
+			select {
+			case <-drained:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the drain did not return after the converge panicked")
+			}
+			if n := len(forkVisionConvergeSlots); n != 0 {
+				t.Fatalf("%d slots held after the converge ended; want 0", n)
+			}
+			e := errorLogs(logs)
+			if times > 0 {
+				if len(e) != 1 || e[0].ContextMap()["reason"] != want.Reason || e[0].ContextMap()["state"] != "UNKNOWN" {
+					t.Fatalf("ERROR logs %v; want the recovered UNKNOWN once", e)
+				}
+			} else if len(e) != 0 {
+				t.Fatalf("ERROR logs %v; want none from a logger that always panics", e)
+			}
+		})
+	}
 }
 
 // TestForkVisionConvergeHandleWait pins the route's one look at a handle:

@@ -458,8 +458,59 @@ func componentScopedSettings(body []byte) bool {
 // try-acquired, the vision change is planned under it, and a second pass
 // re-plans on the locked rows and commits the config with the vision record,
 // a vision generation bump when the plan decided one, the new settings
-// generation and the propagation to unparsed documents.
+// generation and the propagation to unparsed documents. A committed save
+// submits the vision quantization converge (RC-357); the answer joins it
+// once, here, outside every lock (P-RC267 U8 R2).
 func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
+	save := &forkSave{}
+	data, err := d.updateForkDataset(ctx, datasetID, tenantID, contentType, body, save)
+	return save.answer(data, err)
+}
+
+// forkSave records an update's committed pass: the converge it submitted
+// (nil without a vision store) and the parser_config it committed. A pass
+// that rolls back leaves it empty.
+type forkSave struct {
+	converge *forkVisionConvergeHandle
+	config   map[string]any
+}
+
+// answer waits for the save's converge until forkVisionConvergeDeadline
+// after the submit, reads "finished" once, and applies prod's
+// _converge_response_text and _post_commit_result to the route's result: a
+// converge that did not end CONVERGED (or has not finished) turns a success
+// into a refusal (code 102) with its text and follows a failure's own
+// message, whose code is kept. No converge leaves the result as it is.
+func (s *forkSave) answer(data map[string]interface{}, err error) (map[string]interface{}, error) {
+	var outcome *forksettings.ConvergeOutcome
+	if s.converge != nil {
+		outcome = s.converge.wait(forkVisionConvergeDeadline)
+	}
+	text := forksettings.ConvergeResponseText(s.converge != nil, outcome, s.config, forkVisionConvergeDeadline)
+	var failure *validate.RouteError
+	message := ""
+	if err != nil {
+		if !errors.As(err, &failure) {
+			// Not a route answer: no post-commit exit returns one.
+			return data, err
+		}
+		message = failure.Message
+	}
+	ok, message := forksettings.PostCommitMessage(err == nil, message, text)
+	switch {
+	case ok:
+		return data, nil
+	case failure == nil:
+		return nil, forkRefusal(common.CodeDataError, message)
+	default:
+		kept := *failure
+		kept.Message = message
+		return nil, &kept
+	}
+}
+
+func (d *DatasetService) updateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte,
+	save *forkSave) (map[string]interface{}, error) {
 	if componentScopedSettings(body) {
 		return nil, forkRefusal(common.CodeDataError, errForkSettingsPage)
 	}
@@ -477,10 +528,10 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 	// lock, and the update re-runs with its verdict.
 	var verdict *forkEmbeddingVerdict
 	for checks := 0; ; checks++ {
-		data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil, verdict)
+		data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil, verdict, save)
 		var pending *forkVisionPending
 		if errors.As(err, &pending) {
-			data, err = d.updateForkDatasetVision(ctx, datasetID, tenantID, req, ext, pending, verdict)
+			data, err = d.updateForkDatasetVision(ctx, datasetID, tenantID, req, ext, pending, verdict, save)
 		}
 		var embedding *forkEmbeddingPending
 		if !errors.As(err, &embedding) {
@@ -508,10 +559,12 @@ const forkEmbeddingChecks = 2
 // plan decided) the vision change is re-planned on the locked config and
 // must equal the one the plan was decided for. An embedding change of a
 // dataset with chunks rolls back with *forkEmbeddingPending unless verdict
-// passed the check for the same pair.
+// passed the check for the same pair. A pass that commits submits the
+// converge and records it, with the committed parser_config, in save.
 func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
-	held *forkVisionHeld, verdict *forkEmbeddingVerdict) (map[string]interface{}, error) {
+	held *forkVisionHeld, verdict *forkEmbeddingVerdict, save *forkSave) (map[string]interface{}, error) {
 	var updated *entity.Knowledgebase
+	var committed map[string]any
 	var linked []*dao.ConnectorDatasetListItem
 	var scheduledTaskIDs []string
 	var pagerank *datasetPagerankUpdate
@@ -572,6 +625,7 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 					return nil, err
 				}
 			}
+			committed = next
 			return next, nil
 		})
 		if configErr != nil {
@@ -740,6 +794,13 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			return nil, signal
 		}
 		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
+	}
+	// The one commit point (P-RC267 U8 R2, R3): every committed save submits
+	// the converge when the engine has a vision store, with nothing between
+	// the commit and the submit that could skip it.
+	save.config = committed
+	if store := forkVisionStoreOf(d.docEngine); store != nil {
+		save.converge = submitForkVisionConverge(ctx, store, updated.ID)
 	}
 	publishDatasetSyncerTasks(scheduledTaskIDs)
 	if pagerank != nil {

@@ -56,9 +56,90 @@ type visionFakes struct {
 	// taken.
 	beforeCount func()
 	onAcquire   func()
+	// onRelease runs when the lock is released.
+	onRelease func()
 	// currentDone and currentFailed order the legacy count after the
 	// current one.
 	currentDone, currentFailed bool
+
+	// The converge's side (P-RC267 U8 R10, Q7), journalled in converge with
+	// the settings generation and kb-f's vision generation at that moment.
+	// collections holds a vision collection's quantization state by name; a
+	// missing name is absent (the default: the converge ends CONVERGED with
+	// no write). writes are the writes the row expects ("<collection>
+	// <mode>"): any other write fails the test through t. A scripted write
+	// sets the collection's state unless stuck. readErr fails every read;
+	// beforeRead runs before each read, and its error is the read's.
+	converge    []string
+	collections map[string]string
+	writes      []string
+	stuck       bool
+	readErr     error
+	beforeRead  func(ctx context.Context) error
+	t           *testing.T
+}
+
+func (f *visionFakes) noteConverge(entry string) {
+	gen := f.generation()
+	var vision []int32
+	_ = dao.DB.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").Pluck("vision_generation", &vision).Error
+	vg := int32(-1)
+	if len(vision) == 1 {
+		vg = vision[0]
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.converge = append(f.converge, fmt.Sprintf("%s gen=%d vg=%d", entry, gen, vg))
+}
+
+func (f *visionFakes) convergeJournal() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.converge)
+}
+
+func (f *visionFakes) VisionQuantizationState(ctx context.Context, collection string) (string, bool, error) {
+	if f.beforeRead != nil {
+		if err := f.beforeRead(ctx); err != nil {
+			f.noteConverge("read " + collection)
+			return "", false, err
+		}
+	}
+	f.noteConverge("read " + collection)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.readErr != nil {
+		return "", false, f.readErr
+	}
+	state, exists := f.collections[collection]
+	return state, exists, nil
+}
+
+func (f *visionFakes) SetVisionQuantization(_ context.Context, collection, mode string) error {
+	f.noteConverge("write " + collection + " " + mode)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.Contains(f.writes, collection+" "+mode) {
+		f.t.Errorf("a converge write that no row scripted: %s %s", collection, mode)
+		return errors.New("unscripted converge write")
+	}
+	if !f.stuck {
+		f.collections[collection] = mode
+	}
+	return nil
+}
+
+// countOnlyConverge is the converge's side of a store that only counts:
+// every vision collection is absent, and a write fails the test (Q7).
+type countOnlyConverge struct{ t *testing.T }
+
+func (countOnlyConverge) VisionQuantizationState(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+func (c countOnlyConverge) SetVisionQuantization(_ context.Context, collection, mode string) error {
+	c.t.Errorf("a converge write that no row scripted: %s %s", collection, mode)
+	return errors.New("unscripted converge write")
 }
 
 func (f *visionFakes) generation() int64 {
@@ -127,6 +208,9 @@ func (l fakeSettingsLock) AcquireWithin(context.Context) (bool, error) {
 func (l fakeSettingsLock) Renew(context.Context) bool { return true }
 func (l fakeSettingsLock) Release(context.Context) bool {
 	l.f.note("unlock")
+	if l.f.onRelease != nil {
+		l.f.onRelease()
+	}
 	return true
 }
 
@@ -149,12 +233,15 @@ func visionFixture(t *testing.T, stored string, chunks int64, record map[string]
 }
 
 // installVisionFakes replaces the vision store and the tenant lock with
-// journalling fakes.
+// journalling fakes, and drains the converges before they are restored
+// (P-RC267 U8 §7 F3). A test that blocks a converge releases it in a
+// cleanup registered after this one, so the release runs first.
 func installVisionFakes(t *testing.T) *visionFakes {
 	t.Helper()
-	fakes := &visionFakes{points: map[string]int{}, fail: map[string]error{}}
+	fakes := &visionFakes{points: map[string]int{}, fail: map[string]error{}, collections: map[string]string{}, t: t}
 	previousStore, previousLock := forkVisionStoreOf, forkSettingsLock
 	t.Cleanup(func() { forkVisionStoreOf, forkSettingsLock = previousStore, previousLock })
+	drainForkVisionConverges(t)
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return fakes }
 	forkSettingsLock = func(tenantID string) forkrun.SlotLock {
 		fakes.tenants = append(fakes.tenants, tenantID)
@@ -274,13 +361,22 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 		after map[string]any
 		// quant, when set, is the in-place record's vision_quantization.
 		quant string
+		// collections and writes script the converge (visionFakes);
+		// converge, when set, is its journal.
+		collections map[string]string
+		writes      []string
+		converge    []string
 	}{
 		// P-RC267 U8 Binding 5 (e1, e2, e6): a null or absent quantization
 		// is admitted and reads none.
 		"e1: quantization set to null through ext over int8 with points": {stored: map[string]any{"vision_quantization": "int8"},
 			chunks: 5, before: visionRecord(map[string]string{"vision_quantization": "int8"}), points: currentPoints(3),
 			body: `{"ext":{"vision_quantization":null}}`, journal: bumped, outcome: inPlace,
-			after: map[string]any{"vision_quantization": nil}, quant: "none"},
+			after: map[string]any{"vision_quantization": nil}, quant: "none",
+			// The converge writes none over the int8 collection.
+			collections: map[string]string{perDatasetVision: "int8"}, writes: []string{perDatasetVision + " none"},
+			converge: []string{"read " + perDatasetVision + " gen=1 vg=0", "write " + perDatasetVision + " none gen=1 vg=0",
+				"read " + perDatasetVision + " gen=1 vg=0"}},
 		"e2: stored null quantization and tenant id, a vision-key save": {stored: map[string]any{"vision_quantization": nil,
 			"tenant_vision_retrieval_id": nil}, body: `{"vision_topk":7}`, journal: stepZeroJournal, outcome: keep},
 		"e6: absent quantization, stored and sent, a stages change with points": {stored: map[string]any{"vision_quantization": absentKey,
@@ -339,12 +435,17 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 			}
 			svc, db, fakes := visionFixture(t, visionStored(t, c.stored), c.chunks, before)
 			maps.Copy(fakes.points, c.points)
+			maps.Copy(fakes.collections, c.collections)
+			fakes.writes = c.writes
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+c.body+`}`, `{}`)}})
 			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 				t.Fatalf("PUT = %v", err)
 			}
 			if !reflect.DeepEqual(fakes.journal, c.journal) {
 				t.Fatalf("journal =\n%s\nwant\n%s", strings.Join(fakes.journal, "\n"), strings.Join(c.journal, "\n"))
+			}
+			if got := fakes.convergeJournal(); c.converge != nil && !slices.Equal(got, c.converge) {
+				t.Fatalf("converge journal =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(c.converge, "\n"))
 			}
 			if !reflect.DeepEqual(fakes.tenants, []string{"tenant-1"}) {
 				t.Fatalf("lock tenants = %v", fakes.tenants)
@@ -705,6 +806,7 @@ func TestUpdateForkDatasetVisionBumpRollsBackWithTheSave(t *testing.T) {
 // rendezvousStore answers a count only once both counts have started: a plan
 // that counts one after the other waits for the deadline.
 type rendezvousStore struct {
+	countOnlyConverge
 	mu   sync.Mutex
 	seen int
 	both chan struct{}
@@ -725,7 +827,7 @@ func (s *rendezvousStore) CountVisionPoints(ctx context.Context, _, _ string) (i
 }
 
 // blockingStore answers no count before its context ends.
-type blockingStore struct{}
+type blockingStore struct{ countOnlyConverge }
 
 func (blockingStore) CountVisionPoints(ctx context.Context, _, _ string) (int, error) {
 	<-ctx.Done()
@@ -751,7 +853,7 @@ func TestUpdateForkDatasetVisionCountsUnderOneDeadline(t *testing.T) {
 		return db, err
 	}
 	t.Run("concurrent", func(t *testing.T) {
-		db, err := put(t, &rendezvousStore{both: make(chan struct{})})
+		db, err := put(t, &rendezvousStore{countOnlyConverge: countOnlyConverge{t}, both: make(chan struct{})})
 		if err != nil {
 			t.Fatalf("PUT = %v", err)
 		}
@@ -760,7 +862,7 @@ func TestUpdateForkDatasetVisionCountsUnderOneDeadline(t *testing.T) {
 		}
 	})
 	t.Run("past the deadline", func(t *testing.T) {
-		db, err := put(t, blockingStore{})
+		db, err := put(t, blockingStore{countOnlyConverge{t}})
 		const want = "Vision settings were not applied: the dataset's vision collections could not be read within 0.5 s. Retry."
 		if r := routeError(t, err); r.Message != want {
 			t.Fatalf("answer = %q, want %q", r.Message, want)
@@ -771,12 +873,14 @@ func TestUpdateForkDatasetVisionCountsUnderOneDeadline(t *testing.T) {
 	})
 }
 
-// TestUpdateForkDatasetVisionSendsOnlyCounts pins B13: through
-// forkVisionStoreOf on a real *qdrant.Client, a bump, an in-place
-// quantization change and a refused model change send only POST
-// .../points/count: the current generation's collection whole and the legacy
-// one by kb_id, never a write.
-func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
+// TestUpdateForkDatasetVisionCountsThenConverges pins B13 with the converge
+// (P-RC267 U8 c13): through forkVisionStoreOf on a real *qdrant.Client, the
+// plan sends only POST .../points/count (the current generation's collection
+// whole and the legacy one by kb_id) and no write; after the commit the
+// converge reads the committed generation's collection and writes only when
+// it differs. A bump: counts, then GET of the new generation (404). In place:
+// counts, GET, PATCH, GET. A refused model change: counts only.
+func TestUpdateForkDatasetVisionCountsThenConverges(t *testing.T) {
 	const tenant, kb = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
 	g0, err := qdrant.VisionName(tenant, kb, 0)
 	if err != nil {
@@ -790,15 +894,51 @@ func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
 	var mu sync.Mutex
 	var requests []string
 	points := map[string]int{}
+	// modes are the collections that exist, by name, with their quantization.
+	modes := map[string]string{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		text, _ := json.Marshal(body)
+		name := strings.TrimPrefix(r.URL.Path, "/collections/")
 		mu.Lock()
-		requests = append(requests, r.Method+" "+r.URL.Path+" "+string(text))
-		n := points[r.URL.Path]
-		mu.Unlock()
-		_, _ = fmt.Fprintf(w, `{"status":"ok","result":{"count":%d}}`, n)
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodGet:
+			requests = append(requests, "GET "+r.URL.Path)
+			mode, ok := modes[name]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = fmt.Fprint(w, `{"status":{"error":"Not found"}}`)
+				return
+			}
+			vector := map[string]any{"size": 8, "distance": "Cosine", "multivector_config": map[string]any{"comparator": "max_sim"}}
+			switch mode {
+			case "int8":
+				vector["quantization_config"], vector["on_disk"] = map[string]any{"scalar": map[string]any{"type": "int8", "always_ram": true}}, true
+			case "binary":
+				vector["quantization_config"], vector["on_disk"] = map[string]any{"binary": map[string]any{"always_ram": true}}, true
+			}
+			info, _ := json.Marshal(map[string]any{"status": "ok", "result": map[string]any{"config": map[string]any{"params": map[string]any{
+				"vectors": map[string]any{qdrant.VisionDenseVector: vector, qdrant.VisionLateVector: vector}}}}})
+			_, _ = w.Write(info)
+		case http.MethodPatch:
+			dense, _ := body["vectors"].(map[string]any)[qdrant.VisionDenseVector].(map[string]any)
+			mode := "none"
+			if quant, ok := dense["quantization_config"].(map[string]any); ok {
+				if _, ok := quant["scalar"]; ok {
+					mode = "int8"
+				} else if _, ok := quant["binary"]; ok {
+					mode = "binary"
+				}
+			}
+			requests = append(requests, "PATCH "+r.URL.Path+" "+mode)
+			modes[name] = mode
+			_, _ = fmt.Fprint(w, `{"status":"ok","result":true}`)
+		default:
+			text, _ := json.Marshal(body)
+			requests = append(requests, r.Method+" "+r.URL.Path+" "+string(text))
+			_, _ = fmt.Fprintf(w, `{"status":"ok","result":{"count":%d}}`, points[r.URL.Path])
+		}
 	}))
 	t.Cleanup(server.Close)
 	client, err := qdrant.NewClient(server.URL, nil)
@@ -829,6 +969,7 @@ func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
 	t.Cleanup(func() {
 		forkVisionStoreOf, forkSettingsLock, forkVisionModelID = previousStore, previousLock, previousModel
 	})
+	drainForkVisionConverges(t)
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return client }
 	forkSettingsLock = func(string) forkrun.SlotLock { return fakeSettingsSlots(&visionFakes{}) }
 	forkVisionModelID = func(context.Context, string, string) (string, error) { return "tm-1", nil }
@@ -837,37 +978,50 @@ func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
 		_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), tenant, tenant), kb, tenant, nil, []byte(`{}`))
 		return err
 	}
-	check := func(current string) {
+	check := func(current string, converge ...string) {
 		t.Helper()
-		want := []string{"POST /collections/" + current + "/points/count {\"exact\":true}",
+		counts := []string{"POST /collections/" + current + "/points/count {\"exact\":true}",
 			"POST /collections/" + legacy + "/points/count {\"exact\":true,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"value\":\"" + kb + "\"}}]}}"}
 		mu.Lock()
 		got := slices.Clone(requests)
 		requests = nil
 		mu.Unlock()
-		// The two counts are concurrent: compare them as a set.
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Fatalf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		// The two counts are concurrent: compare them as a set; the
+		// converge's requests follow them, in order.
+		if len(got) < len(counts) {
+			t.Fatalf("requests =\n%s\nwant the two counts first", strings.Join(got, "\n"))
+		}
+		gotCounts := slices.Clone(got[:len(counts)])
+		slices.Sort(gotCounts)
+		slices.Sort(counts)
+		if !slices.Equal(gotCounts, counts) || !slices.Equal(got[len(counts):], converge) {
+			t.Fatalf("requests =\n%s\nwant the counts\n%s\nthen\n%s", strings.Join(got, "\n"), strings.Join(counts, "\n"), strings.Join(converge, "\n"))
 		}
 	}
 
+	modes[g0] = "none"
 	if err := update(`{"vision_quantization":"int8"}`); err != nil {
 		t.Fatalf("bump: %v", err)
 	}
-	check(g0)
+	check(g0, "GET /collections/"+g1)
 	if got := kbRow(t, db, kb).VisionGeneration; got != 1 {
 		t.Fatalf("vision generation = %d, want 1", got)
 	}
 	points["/collections/"+g1+"/points/count"] = 3
+	modes[g1] = "int8"
 	if err := profiles.SetVisionSettings(t.Context(), db, kb, visionRecord(map[string]string{"vision_quantization": "int8"})); err != nil {
 		t.Fatal(err)
 	}
 	if err := update(`{"vision_quantization":"binary"}`); err != nil {
 		t.Fatalf("in place: %v", err)
 	}
-	check(g1)
+	check(g1, "GET /collections/"+g1, "PATCH /collections/"+g1+" binary", "GET /collections/"+g1)
+	mu.Lock()
+	old := modes[g0]
+	mu.Unlock()
+	if old != "none" {
+		t.Fatalf("the old generation's collection reads %q; want it untouched", old)
+	}
 	// A zero chunk count: the vision guard leaves the model change to the
 	// plan's point rule.
 	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", kb).Update("chunk_num", 0).Error; err != nil {
@@ -884,7 +1038,9 @@ func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
 
 // TestUpdateForkDatasetWithoutVisionChangeTakesNoLock pins that an update
 // that changes no VISION_PARSER_CONFIG_KEYS key neither takes the tenant
-// lock nor touches the store, the record or the generation.
+// lock nor counts, nor touches the record or the generation; only the
+// converge reads the committed generation's collection after the commit
+// (P-RC267 U8 R3).
 func TestUpdateForkDatasetWithoutVisionChangeTakesNoLock(t *testing.T) {
 	svc, _, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"description":"d","parser_config":{"chunk_token_num":64}}`, `{}`)}})
@@ -893,6 +1049,9 @@ func TestUpdateForkDatasetWithoutVisionChangeTakesNoLock(t *testing.T) {
 	}
 	if len(fakes.journal) != 0 || storedKey(t, "chunk_token_num") != json.Number("64") {
 		t.Fatalf("journal %v; chunk_token_num %v", fakes.journal, storedKey(t, "chunk_token_num"))
+	}
+	if got := fakes.convergeJournal(); !slices.Equal(got, []string{"read " + perDatasetVision + " gen=0 vg=0"}) {
+		t.Fatalf("converge journal %v; want one read of the current collection after the commit", got)
 	}
 	if state := visionState(t); state.Generation != 0 || !maps.Equal(state.Record, visionRecord(nil)) {
 		t.Fatalf("state = %+v", state)

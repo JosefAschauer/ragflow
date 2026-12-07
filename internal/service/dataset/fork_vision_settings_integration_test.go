@@ -109,6 +109,9 @@ func newQdrantVisionRoute(t *testing.T, role string) *qdrantVisionRoute {
 	t.Cleanup(func() {
 		forkVisionStoreOf, forkSettingsLock, forkVisionModelID = previousStore, previousLock, previousModel
 	})
+	// The converges end before the store, the database and the collections
+	// are restored (P-RC267 U8 §7 F3).
+	drainForkVisionConverges(t)
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return client }
 	fakes := &visionFakes{}
 	forkSettingsLock = func(string) forkrun.SlotLock { return fakeSettingsSlots(fakes) }
@@ -192,13 +195,18 @@ func TestIntegrationForkVisionBumpOnQdrant(t *testing.T) {
 	if !r.exists(r.g0) || r.exists(r.g1) {
 		t.Fatalf("g0 exists %v, g1 exists %v; want g0 kept and no g1", r.exists(r.g0), r.exists(r.g1))
 	}
+	// The converge read the new generation (absent) and wrote nothing: g0
+	// keeps its mode (P-RC267 U8 c14).
+	if state, exists, err := r.client.VisionQuantizationState(r.ctx, r.g0); err != nil || !exists || state != "none" {
+		t.Fatalf("g0 state after the bump = %q, %v, %v; want none", state, exists, err)
+	}
 }
 
 // B20 (P-RC267 U7) on the lab Qdrant through the route: with a point of the
 // dataset in the current collection, a sparse change is refused by S2 with
 // nothing saved, and a quantization change goes on in place (the record
-// written) while the collection's own quantization stays as it was (U8
-// applies it).
+// written), and the converge brings the collection to the saved mode
+// (P-RC267 U8 c14): the strict reader and InspectVisionCollection read int8.
 func TestIntegrationForkVisionInPlaceOnQdrant(t *testing.T) {
 	r := newQdrantVisionRoute(t, "inplace")
 	r.create(r.g0, "none")
@@ -220,7 +228,10 @@ func TestIntegrationForkVisionInPlaceOnQdrant(t *testing.T) {
 	if got := r.state().Record; !maps.Equal(got, visionRecord(map[string]string{"vision_quantization": "int8"})) {
 		t.Fatalf("record = %v", got)
 	}
-	if schema, exists, err := r.client.InspectVisionCollection(r.ctx, r.g0); err != nil || !exists || schema.Quantization != "none" {
-		t.Fatalf("collection after the in-place change = %+v, %v, %v; want its quantization untouched", schema, exists, err)
+	if state, exists, err := r.client.VisionQuantizationState(r.ctx, r.g0); err != nil || !exists || state != "int8" {
+		t.Fatalf("collection state after the in-place change = %q, %v, %v; want int8", state, exists, err)
+	}
+	if schema, exists, err := r.client.InspectVisionCollection(r.ctx, r.g0); err != nil || !exists || schema.Quantization != "int8" {
+		t.Fatalf("collection after the in-place change = %+v, %v, %v; want int8", schema, exists, err)
 	}
 }
