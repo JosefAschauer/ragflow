@@ -1,0 +1,65 @@
+P-XLANG: write-set 15 files; changed upstream 0; trial-merge conflicts 0; replaces commits none
+P-RFCHAT: write-set 13 files; changed upstream 6; trial-merge conflicts 2; replaces commits ['5e69d088d', '753c8f94e']
+   upstream-changed: internal/handler/api_token.go
+   upstream-changed: internal/handler/chat_session.go  [CONFLICT]
+   upstream-changed: internal/router/router.go
+   upstream-changed: internal/service/api_token.go
+   upstream-changed: internal/service/api_token_test.go
+   upstream-changed: internal/service/chat_session.go  [CONFLICT]
+P-PARSERS: write-set 161 files; changed upstream 2; trial-merge conflicts 1; replaces commits ['4572889e8', 'efa2e4c31']
+   upstream-changed: internal/ingestion/pipeline/builtin_registry.go
+   upstream-changed: internal/ingestion/service/doc_state.go  [CONFLICT]
+P-SYNC: write-set 114 files; changed upstream 39; trial-merge conflicts 3; replaces commits ['4572889e8', '8d301ed26', '92e93c40d', 'a4b05638c', 'c451c648a']
+   upstream-changed: internal/server/syncer/server.go  [CONFLICT]
+   upstream-changed: internal/service/document/sync_document.go  [CONFLICT]
+   upstream-changed: internal/syncer/connector/azure_blob.go
+   upstream-changed: internal/syncer/connector/box.go
+   upstream-changed: internal/syncer/connector/builtin.go
+   upstream-changed: internal/syncer/connector/dingtalk_ai_table.go
+   upstream-changed: internal/syncer/connector/dingtalk_ai_table_test.go
+   upstream-changed: internal/syncer/connector/discord.go
+   upstream-changed: internal/syncer/connector/dropbox.go
+   upstream-changed: internal/syncer/connector/feishu_wiki.go
+   upstream-changed: internal/syncer/connector/feishu_wiki_test.go
+   upstream-changed: internal/syncer/connector/fingerprint.go
+   upstream-changed: internal/syncer/connector/github.go
+   upstream-changed: internal/syncer/connector/gitlab.go
+   upstream-changed: internal/syncer/connector/google_cloud_storage.go
+   upstream-changed: internal/syncer/connector/google_drive.go
+   upstream-changed: internal/syncer/connector/imap.go
+   upstream-changed: internal/syncer/connector/models.go
+   upstream-changed: internal/syncer/connector/moodle.go
+   upstream-changed: internal/syncer/connector/mysql.go
+   upstream-changed: internal/syncer/connector/mysql_test.go
+   upstream-changed: internal/syncer/connector/oci_storage.go
+   upstream-changed: internal/syncer/connector/postgresql.go
+   upstream-changed: internal/syncer/connector/postgresql_test.go
+   upstream-changed: internal/syncer/connector/r2.go
+   upstream-changed: internal/syncer/connector/registry_test.go
+   upstream-changed: internal/syncer/connector/rest_api.go  [CONFLICT]
+   upstream-changed: internal/syncer/connector/s3.go
+   upstream-changed: internal/syncer/connector/salesforce.go
+   upstream-changed: internal/syncer/connector/ssrf.go
+   upstream-changed: internal/syncer/connector/webdav.go
+   upstream-changed: internal/syncer/connector/zotero.go
+   upstream-changed: internal/syncer/job_executor.go
+   upstream-changed: internal/syncer/job_executor_test.go
+   upstream-changed: internal/syncer/prune_runner.go
+   upstream-changed: internal/syncer/sync_runner.go
+   upstream-changed: internal/syncer/syncer_test.go
+   upstream-changed: internal/syncer/task_coordinator.go
+   upstream-changed: internal/syncer/task_worker.go
+P-DEPLOY: write-set 105 files; changed upstream 13; trial-merge conflicts 5; replaces commits ['18b1637b0', '7c032b97e', '92e93c40d', 'd6fd68a88']
+   upstream-changed: build.sh  [CONFLICT]
+   upstream-changed: cmd/ragflow_server.go  [CONFLICT]
+   upstream-changed: docker/.env
+   upstream-changed: docker/README.md
+   upstream-changed: docker/docker-compose-base.yml
+   upstream-changed: docker/docker-compose.yml
+   upstream-changed: docker/entrypoint.sh  [CONFLICT]
+   upstream-changed: docker/launch_backend_service.sh  [CONFLICT]
+   upstream-changed: docker/service_conf.yaml.template
+   upstream-changed: internal/server/bootstrap/args.go  [CONFLICT]
+   upstream-changed: internal/server/bootstrap/bootstrap.go
+   upstream-changed: internal/server/bootstrap/bootstrap_test.go
+   upstream-changed: internal/server/bootstrap/runtime.go
