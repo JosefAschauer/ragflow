@@ -1,0 +1,11 @@
+internal/engine/global.go	content	hunks=3	lab_lines=42	tag_lines=2
+internal/handler/dataset.go	content	hunks=2	lab_lines=31	tag_lines=16
+internal/ingestion/pipeline/builtin_registry_test.go	content	hunks=2	lab_lines=11	tag_lines=67
+internal/ingestion/service/doc_state.go	content	hunks=4	lab_lines=53	tag_lines=31
+internal/ingestion/service/doc_state_test.go	content	hunks=1	lab_lines=5	tag_lines=63
+internal/ingestion/service/ingestion_service.go	content	hunks=9	lab_lines=72	tag_lines=57
+internal/service/dataset/crud.go	content	hunks=17	lab_lines=267	tag_lines=97
+internal/service/dataset/crud_delete_test.go	content	hunks=5	lab_lines=64	tag_lines=379
+internal/service/dataset/search.go	content	hunks=1	lab_lines=42	tag_lines=3
+internal/service/dataset/service.go	content	hunks=1	lab_lines=10	tag_lines=2
+internal/service/dataset/setup_test.go	content	hunks=1	lab_lines=1	tag_lines=6
