@@ -1,248 +1,367 @@
-# WP17 step 2: merge plan, lab HEAD × upstream `v1.1.0` (draft r1, 2026-12-07)
+# WP17 step 2: merge plan, lab HEAD × upstream `v1.1.0` (r2, 2026-12-07)
 
-Status: **draft for review**. No hunk is resolved until this plan has passed review: Neon on the whole plan, and one
-astra pass on §5 only (`feedback_rebase_plan_first_astra`, `feedback_neon_default_reviewer`). Step 1's audit is
-`../upstream_delta_v110_20261207/REPORT.md` (the "REPORT"). The evidence files are in `inputs/`; every ruling below
-names the file and section that carry its evidence.
+**Status: r2.** r1 had two reviews:
+- **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings, all lead-checked.
+- **One astra pass on §5, SHIP WITH FIXES** (`review_plan_astra_r1.md`): A3a, A4, A5, A7 and A8 changed the plan;
+  A2 and A6 were SOUND.
+
+The changes are listed in §9, finding by finding. No hunk is resolved before r2 passes Neon r2, the last round under
+the two-round cap. Step 1's audit is `../upstream_delta_v110_20261207/REPORT.md` (the "REPORT"). The evidence is in
+`inputs/`, and every ruling names its source there.
 
 ## 0. Hard facts (lead-verified this session unless marked)
 
-- Lab code base `5df5bd9ce` (branch `spike/go-qdrant-rc1`; commits after it are docs only). Upstream GA tag `v1.1.0` =
-  `43ee1ef65`. Merge base `v1.0.0` = `db1cd5929`. Lab upstream merges happen at GA tags only (`feedback_merge_only_on_releases`).
-- Trial merge: worktree `/home/jo/rf/ragflow_go-wp17`, branch `wp17/merge-v110`, `git merge --no-commit --no-ff v1.1.0`
-  (in progress, uncommitted, used read-only by the analysts). It has 117 conflicted paths: 104 content conflicts,
-  10 modify/delete, 1 rename/rename and 1 add/add (cluster in §3 G4). There are 262 marker hunks; their lab sides
-  hold 3,850 lines and their tag sides 3,512. Source: `inputs/hunks.tsv` (`inputs/hunks.py`). The per-file analyses
-  group the files: G1 startup/deploy (24 files), G2a dataset and ingestion (11), G2b document, file and sync (28),
-  G3 chat, chunk and user delete (31), G4 web (23).
-- CodeGraph indexes the main checkout only. Agents in the worktree must run `codegraph init` there or query the main
-  tree. A fresh index of the worktree was built at creation, before the merge.
-- `vision_sidecar/` is bind-mounted live into the lab app containers. This merge changes no sidecar file except the
-  harness and test files named in §4.
-- The lab app starts from `docker/compose.go-app.yml`; each container names one mode (G1, "Lab start surfaces").
-- Not verified: the lab DB's legacy migration marker and whether `user_canvas_version.session_snapshot` exists.
-  §6 checks both with one SELECT each before the first `--migrate`.
+**Code and branches**
+- Lab code base: `5df5bd9ce` on `spike/go-qdrant-rc1`; later commits are docs only.
+- Upstream GA tag `v1.1.0` = `43ee1ef65`; merge base `v1.0.0` = `db1cd5929`.
+- Lab merges take GA tags only (`feedback_merge_only_on_releases`).
+
+**Trial merge**
+- Worktree `/home/jo/rf/ragflow_go-wp17`, branch `wp17/merge-v110`. It holds `git merge --no-commit --no-ff v1.1.0`,
+  in progress, uncommitted, and read-only for the analysts.
+- 117 conflicted paths (`inputs/hunks.tsv`, `inputs/hunks.py`):
+  - 104 content conflicts and 10 modify/delete.
+  - One rename/rename + add/add cluster of 3 paths (§3 G4).
+- 262 marker hunks: the lab sides hold 3,850 lines, the tag sides 3,512.
+- Analysis groups:
+  - G1: startup and deploy (24 files)
+  - G2a: dataset and ingestion (11)
+  - G2b: document, file and sync (28)
+  - G3: chat, chunk and user delete (31)
+  - G4: web (23)
+
+**Tooling and environment**
+- CodeGraph indexes the main checkout only. In the worktree, run `codegraph init` there or query the main tree.
+- The lab app runs from `docker/compose.go-app.yml` with three containers: `api`, `ingestor` and `admin`. There is no
+  syncer container. Each container names one mode.
+- `vision_sidecar/` is bind-mounted live into those containers. The only sidecar file this merge changes is
+  `vision_sidecar/test_canonical_answer.py`, with the `LAB_GAPS` update in §4 C47. Edit it only after the preflight
+  that no ingestion task is RUNNING.
+- The lab DB is an existing database in the lab layout. It holds 27 fork datasets and the `model_type.layout` marker.
+  It is not fresh.
+
+**Not verified:** the lab DB's legacy migration marker, and whether `user_canvas_version.session_snapshot` exists.
+§6.2 checks both with one SELECT each.
 
 ## 1. Rulings
 
-Each ruling is an assumption that review may overturn. It names its evidence and the check that would flip it.
-Rulings marked **OP** need the operator, and none of them blocks the merge commit.
+Every ruling is an assumption that review may overturn, and each names the check that would flip it. Rows marked
+**OP** need the operator; none of them blocks the merge commit.
+
+**How kept capabilities are carried (applies to D1, D3b, D7).** AGENTS.md "Enterprise stubs" allows `//go:build !ee`
+files only as minimal stubs. Such a stub returns a zero value or an error, for a capability the shared code
+*cannot implement open-source*. A capability the lab keeps can be implemented open-source, so it is ordinary lab code:
+- The code lives in lab-owned, untagged files with lab names, for example `internal/service/file/file_commit.go` kept
+  and `internal/handler/stub.go` left untouched.
+- Each call site of upstream's ee seam calls the lab function instead. This is a one-line divergence per call site,
+  recorded in the L-section of §7 U14.
+- Upstream's `stub.go` files stay byte-identical. No body goes behind an `!ee` seam, so the stub rule stands.
 
 | # | Question | Ruling | Evidence | Flips if |
 |---|---|---|---|---|
-| D1 | File commits (`753c8f94e`) | **Keep.** Lab-owned `//go:build !ee` files implement upstream's seams (`registerWikiPageVersionRoutesEE`, `recordWikiPageEditVersionEE`, `newWikiPageVersionRecorder`, `fileCommitDataModelsEE`, `deleteFileCommitsEE`). Those functions leave upstream's `stub.go` files; the rest of each stub file stays. RC-157 is not a D candidate. | Production has it in Python and in Go. RC-153/157/158/163/171/193 and `dao/file_object.go` are built on `FileCommitItem` (`inputs/wp17s2_capabilities.md` §1, `inputs/res_G2b.md` "File commits"). | AGENTS.md "Enterprise stubs" is read as forbidding lab CE bodies behind ee seams. The reading here: a kept capability is fork code, not enterprise code, and the rule forbids carrying *ee* code (`*_ee.go`, `//go:build ee`). |
-| D2 | Model-type bits (`5e5589ddb`) | **`ModelTypeScoring = 1<<10`.** Vision bits stay at 128 and 256, `Decision` at 512. Nothing in lab data moves. `dao/model_migration.go`'s `modelTypeStringToBit` uses the entity constants, not literals, and gets a pin. The model-type layout migration keeps refusing a database that carries 256 or 512 from a foreign layout; no such database exists, because the lab is a fresh deployment. | `internal/entity/types.go:22-56` (read this session); `inputs/wp17s2_bits_errors.md`; `inputs/res_G1.md` "D2". The sidecar's `VISION_RERANK = 256` is at `vision_sidecar/vendor/common/constants.py:111`. | A reader iterates bits up to a fixed mask. None was found (`wp17s2_bits_errors.md` 1e). |
-| D3 | WPS formats (`64bc9f3f4`) | **Take the removal.** `.dps`/`.dpt` leave the lab web template lists too. | Production does not parse WPS; office_oxide reads only MS formats; no WPS fixture exists (`wp17s2_capabilities.md` §7). | — |
-| D3b | `html4excel` and `task_page_size`, removed by the same commit | **Keep them as lab-owned.** The fork-profile UI uses `excel-to-html-form-field.tsx`, the `html4excel` and `taskPageSize*` locale keys, and the Go parser option. | `inputs/res_G4.md` "Clean-merged but wrong" 1; `wp17s2_capabilities.md` "Findings not in the REPORT". | — |
-| D4 | `6a449a876` permission row locks | **Take `NewDatabaseChecker`. Keep the dataset-row lock** (must-keep 5), with a new pin. | REPORT decision 4. No lab writer of membership or canvas rows needs serialising against `UpdateDataset` (none enumerated); this is **astra question A6**. | Astra finds a lab writer that needs that serialisation. |
-| D5 OP | Report the document-graph delete CE gap upstream | Operator's call; it is outward-facing. The lab restores the check either way (§2 M1). | REPORT decision 5. | — |
-| D6 | Error-text redaction (`085dc5e88`) | **Adopt upstream**, including its inverted tests. Then enumerate the lab-written error values that now reach an `err.Error()` body and check them for credentials, DSNs and paths; redact those per site (unit U9). | No central responder can hold the redaction: `handler/error.go` `jsonInternalError` still redacts at the tag, but about 30 sites changed (`wp17s2_bits_errors.md` Part 2; `res_G3.md` row 4). | U9 finds a secret-bearing class that is not per-site. |
-| D7 | Other capabilities leaving CE | **Keep:** DingTalk AI Table, Timeline compile kind, heartbeat sender, pipeline preview. **Drop:** Feishu Wiki. Pipeline preview is the largest lab-owned surface (about 93 files and 6.5k lines upstream deleted) and is its own unit (U8), landing before the deploy. | Production has each kept item: DingTalk `sync_data_source.py:2079`, timeline `structure.py:2547`, preview `canvas_app.py:226`. Heartbeat: the lab runs one container per mode, and the admin Service Status page shows api, ingestor and syncer only through heartbeats (`wp17s2_capabilities.md`). Feishu Wiki is absent from production. | The operator excludes pipeline preview (scope memory says "unused ≠ drop", so the default is keep). |
-| D8 | The tag's access model (`60d466f44` family, `2caf41445`, `2205244c4`, `d913e2dab`, `3b0e4d04e`) | **Adopt it whole**, with the web moved to upstream's request shapes (`canvas_id` → `access_user_id`, `total_datasets` → `total`, `owner_ids`, `group_id`). This follows the D14 precedent: operator 2026-10-23, "follow upstream's permissioning" (L29). The new deviations from the fork rule are recorded under L29: owner = creator, tenant admins count as members, document access requires both checks (AND). **`AccessibleE`** (forkquery) is replaced by the tag's permission path, so list and retrieval cannot disagree (mismatches M1-M6 in `inputs/wp17s2_residual.md` R5). | `inputs/wp17s2_access.md` A1-A3 (A1 "members lose session reads" is false; A2 is partly true); `wp17s2_ledger_a.md` L01; `wp17s2_residual.md` R5. | Review finds that the M3 or M5 rows grant read access across users that L29 forbids. Then those cells keep a lab check, each with a pin. |
-| G1-a | Lab schema steps after the merge | **One idempotent lab hook** (`fork steps`) that `migration.Migrate` runs on every `--migrate` under the lock, after the numbered steps, with its own markers. `NeedsMigration` answers "needed" while a lab marker is missing. The start gates that move out of `InitDB` (`requireForkSettingsBackfill`, `requireVisionGeneration`, the enrichment verdicts) read those markers. Pin: a second `--migrate` on an already-versioned DB still applies a new lab step. | `inputs/res_G1.md` G1-a: after the first run the tag's runner runs numbered steps only, and lab-numbered files would collide. | — |
-| G1-b | Migrate lock | **The tag's lock and name, with the lab's watcher.** Only `internal/migration/lock.go` holds a lock; `withMigrateLock`, `migrateLockName` and `migrateSchema` are deleted. The 30-minute wait goes, because modes no longer migrate on start, so the tag's try-lock is kept. The loss watcher (`IS_USED_LOCK = CONNECTION_ID()`, cancel the migrate) is ported, because the migration runs on other pool connections while the lock sits on one pinned connection. Lab pins are re-targeted to `migration.Migrate` (list in `res_G1.md` G1-b). | `inputs/wp17s2_residual.md` R9; `res_G1.md` G1-b. | — |
-| G1-c | Standalone (no-mode) process | **Refused while fork mode is on**, with a pin and a row on the ledger's deferred-refusal list. **Chatter is allowed.** Its channel turns reach the completion route, so the lab's channel refusal is re-seated: a body with `channel_context` sets `forkBody = nil` and keeps HEAD's refusal of channel messages over fork datasets, before the channel session row is written. | `res_G1.md` G1-c; `wp17s2_residual.md` R8 (chatter needs no admitters or fork start checks). | — |
-| G1-d | `--port` is never assigned in the tag's `runServer` | **Fix it in a separate, pinned commit after the merge commit (U10).** The heartbeat server names depend on it. | Confirmed: `wp17s2_residual.md` R9, `res_G1.md` G1-d. | — |
-| DX | Dataset-delete commit boundary (`f4d99ab4f`) | **Keep the lab boundary** (G2a default): external removals run before the row transaction and return their errors. Fold in the tag's stop phase (datasets without a fork profile), the `ingestion_task`/`ingestion_task_log` lock and delete, and the ee hooks. The exported `DeleteDatasetTx`/`CleanupDatasetExternal`/`DatasetCleanupPlan` and their three tests are dropped. Their only CE caller is `DeleteDatasets` (`wp17s2_residual.md` R1). | The advisor's default was the tag's split, unless a lab pin on a dataset without a fork profile requires pre-commit removal that returns its error. One does: `TestDeleteDatasetStopsOnAFailedStoreDrop` (`crud_store_drop_test.go:161`), and L23 (`go_lab_rebase_prompt.md:1269-1270`) says "return engine delete errors … so a failed delete is retryable". Upstream fixed a different defect (a caller-owned outer transaction), and CE has no such caller. | An ee caller of `DeleteDatasetTx` must be supported. The enterprise repository is not visible here and is out of scope. |
-| DX-u | User-delete boundary (`deb00e3c6`) | **The tag's `DeleteTx` + `CleanupUserExternal` split, with a fork block before the transaction** (blocked-task refusal, Qdrant memory refusal, fork run leases, `forkGuard.Purge()`, legacy-vision deletes), as `res_G3.md` "User deletion" proposes. The two deletes differ on purpose. User delete has no lab pin that requires pre-commit removal of non-fork data to return its error (to be confirmed by U1's pin check), so the tag's shape stands. **Astra question A3.** | `res_G3.md` row 3. | U1 finds such a pin. Then user delete takes DX's shape. |
-| DY | Force-STOP during dataset delete (`6810f0447`) | **A dataset with a fork profile gets no stop phase.** The run-lease guard refuses a live run, and no write happens before it. | `res_G2a.md` LOCKS §3. | — |
-| DZ | `recoverStoppingTasks` (`17046f665`) bypasses L24 | **Per fork-profile task: take the run lease, skip if it is unavailable.** The fork sweep tick (30 s) also finalises fork-profile STOPPING tasks under the lease, because a crashed holder's lease lives up to 5 min. | `inputs/wp17s2_register.md` RC-494; `res_G2a.md` LOCKS §3. | — |
-| DL | `leaseForkRun` and the tag's `taskRootCtx` | **`leaseForkRun` takes `taskRootCtx` as its parent.** The attempt context (`ingestprogress.WithAttempt`) derives from the lease context, so a lost lease still cancels the run. | `wp17s2_register.md` RC-122. | — |
-| DC | Chunk images in chunk add and edit (`9e73e0ce7`, content-addressed keys) | **Fork datasets are refused before the image store and the embedding call.** For datasets without a fork profile, keep the lab's immediate delete of a replaced or removed image. The tag's document delete does not remove chunk images by prefix (`wp17s2_residual.md` R7), so the tag's retention would leak. | `res_G3.md` row 2; R7. | Upstream adds a prefix or history sweep. |
-| DM | Chat final store (`5e69d088d` vs RC-356) | **Both rules apply.** The lab rule decides `content`; the tag's `content_display` is written only where it differs. | `res_G3.md` row 1. | — |
-| DB | Title boosts (`5e69d088d`, QueryBuilder ^10/^5 → ^2/^2) | **The merge commit keeps the lab's QueryBuilder ^10/^5 as a pinned divergence.** Taking ^2 refuses every QueryBuilder text match on the Qdrant ChunkStore (`sameLexicalFieldSet`, `chunkstore_search.go:87`) until the lab collections are reindexed. Unit U11 takes ^2, bumps `lexicalSpecVersion`, updates `chunkstore_search_test.go:36` and reindexes. **OP:** the reindex is a lab-data apply. | `wp17s2_residual.md` R3. | — |
-| DR | `removeDroppedChunks` (`807b1c7c0`) on fork documents | **Explicit fork refusal plus a pin.** Today only an empty `TenantID` keeps it off fork documents, and an ee build would delete fork rows outside L23. | `res_G2a.md` doc_state; REPORT "Other merge-critical facts". | — |
-| DV | `image2text` → `vlm` (`f7c269c31`, `044fe82f8`) | **Take it.** No canonical sidecar mode reads the Go string, and `tenant_model.model_type` is an int. The lab web literals `'vision'`/`'image2text'` become `'vlm'` (G4 note 3). Producer and consumer change together in `chat_pipeline` and `agentic_pipeline`. | `wp17s2_residual.md` R2. | — |
+| D1 | File commits (`753c8f94e`) | **Keep** as lab code (rule above). The 2026-12-07 deletions come back: service, DAO, entity, handler, routes, `dao/file_commit.go`, `file_commit_page_test.go`, and the web wiki-history UI (`version-history-sheet`, `wiki-commit-modal`, `wiki-version-diff-panel`, `use-wiki-version`, `use-commit-artifact`). HEAD's `recordWikiPageCommits` keeps its own call site; it is not mapped onto `pageVersionRecorder`. User delete keeps `commitIDs` and `lockReleasedObjects` in the lab's order (L51). The call site calls the lab's commit deletion, not `deleteFileCommitsEE`. RC-157 is not a D candidate. | Production has file commits, in Python and in Go. RC-153/157/158/163/171/193 and `dao/file_object.go` build on `FileCommitItem` (`inputs/wp17s2_capabilities.md` §1; `inputs/res_G2b.md` "File commits"; Neon F5). | — |
+| D2 | Model-type bits (`5e5589ddb`) | **`ModelTypeScoring = 1<<10`.** Vision bits stay at 128 and 256, `Decision` at 512, and no lab row moves. `dao/model_migration.go`'s `modelTypeStringToBit` uses the entity constants (merged literals 128/256 at `:66-67` are wrong) and gets a pin. The `types.go:66` comment is fixed. The layout migration's Cell C (`len(r128)==0`) writes the lab marker before Cell E checks bits 256 and 512. A foreign v1.1.0 DB that holds only scoring=256 rows would therefore be marked as lab layout. **The Cell C check for 256/512 is added (U2)** so that such a DB is refused, not misread. | `internal/entity/types.go:22-56`; `wp17s2_bits_errors.md`; `res_G1.md` "D2"; `model_type_layout_migration.go:403-429` (Neon F7). | — |
+| D3 | WPS formats (`64bc9f3f4`) | **Take the removal.** The merged web has no WPS list left to change (`res_G4.md:136`). | Production does not parse WPS; office_oxide reads only MS formats (`wp17s2_capabilities.md` §7). | — |
+| D3b | `html4excel` and `task_page_size`, removed by the same commit | **Keep both, Go and web**, as lab code in the merge commit. Go: `parser_config.go`, the csv/xls/xlsx parsers, `office_table_render.go`, and the parser-config migration entries. Web: `excel-to-html-form-field.tsx`, the `html4excel` and `taskPageSize*` locale keys (all locales, ratchet `locale-keys.test.ts`), and the type fields. | Fork-profile UI uses them (`res_G4.md` notes 1 and 146); Go deletions clean-merge (Neon F3). | U3 finds the fork-profile Go validators never read `html4excel`. Then the Go half is upstream-only and still kept, under scope memory "all upstream features". |
+| D4 | `6a449a876` permission row locks | **Take `NewDatabaseChecker`. Keep the dataset-row lock** at both `lockAccessibleDatasetForUpdate` sites (`update.go:187`, `:641`). | REPORT decision 4; astra A6 SOUND (no lab writer relies on the permission-row locks). | — |
+| D5 OP | Report the document-graph delete CE gap upstream | Operator's call, because it is outward-facing. The lab restores the check either way (C1). | REPORT decision 5. | — |
+| D6 | Error-text redaction (`085dc5e88`) | **Adopt upstream**, inverted tests included. `config_getallconfigs_test.go` hunk 1 (`TestPrintAllMasksCredentials`) keeps its masking: it masks config, not error text. U10 enumerates the lab-written error values that now reach an `err.Error()` body, checks them for credentials, DSNs and paths, and redacts those sites one by one. | No central responder can carry the redaction (`wp17s2_bits_errors.md` Part 2; `res_G3.md` row 4; `res_G1.md:161`). | U10 finds a secret-bearing class that is not per-site. Then D6 goes back to review. |
+| D7 | Other capabilities leaving CE | **Keep:** DingTalk AI Table, Timeline compile kind, the heartbeat sender, and pipeline preview. **Drop:** Feishu Wiki. All are lab code (rule above). Heartbeat goes in the merge commit. DingTalk (U7), Timeline (U8) and preview (U9) are separate commits before the deploy. | Production has DingTalk (`sync_data_source.py:2079`), timeline (`structure.py:2547`) and preview (`canvas_app.py:226`). The heartbeat sender is an upstream v1.0.0 Go feature; production reports status from Python (Redis), not through a Go sender. Without it, the admin Service Status page loses the lab's `api` and `ingestor` rows (`wp17s2_capabilities.md`). Scope memory: every upstream feature stays, "unused ≠ drop". | **OP-able:** pipeline preview is the largest surface (about 93 files and 6.5k lines). The default is keep. The operator may exclude it, and that is recorded as a deferred refusal. |
+| D8 | The tag's access model | **Adopt it whole**, with the web on upstream's request shapes (D14 precedent, L29). Two exceptions: **M3** and **A1's `GetSession` narrowing**. **`AccessibleE`/`IsJoinedTenant`** have five lab callers: `forkquery/registry.go:396`, `forkquery/route/store.go:90,241`, `forkrun/chatmodel.go:261`, `service/dataset/fork_embedding_check.go:173`. Each moves to the tag's permission checker (unit U4). L29's pins are rewritten for the new rule. L29 records these deviations from the fork rule: owner = creator; tenant admins count as members; document access requires both checks (AND); M1, M2, M4, M5 and M6 (`wp17s2_residual.md` R5); and A1's narrowing (a chat owner who did not create a session loses non-embed `GetSession`). **M3, a creator who left the tenant keeping owner access by id, keeps a lab check:** the owner path requires an active membership in the dataset's tenant. It is one lab hunk in `resolveResourceForUser`, with a pin. | `wp17s2_access.md` A1-A3; `wp17s2_ledger_a.md` L01; R5; Neon F4. M3 is what the r1 flip condition named. | Review finds another cell that grants read access across users. |
+| G1-a | Lab schema steps after the merge | **One idempotent lab hook** (`fork steps`). `migration.Migrate` runs it on every `--migrate`, under the lock and after the numbered steps. `NeedsMigration` also answers "needed" when a lab step's readiness check fails. The readiness checks are each lab step's own test, not only markers: `requireVisionGeneration` checks columns with `migrator.HasColumn`; `checkEnrichmentVerdicts` reads `task` rows; fork settings use their marker. **`migrateModelTypeLayout` stays first inside `MigrateLegacy`**, ahead of `RunMigrations`/AutoMigrate (L38 unit 8); the hook never runs it. Pin: a second `--migrate` on an already-versioned DB applies a new lab step. | `res_G1.md` G1-a; Neon F6; `vision_generation_migration.go:43-52`; `cmd/enrichment_verdicts.go:26-31`. | — |
+| G1-b | Migrate lock | **One lock, in `internal/migration/lock.go`, under the tag's name, with the lab's semantics.** A blocking acquire with `migrateLockTimeout` (30 min), not the tag's `GET_LOCK(…, 0)`. The loss watcher stays (`IS_USED_LOCK = CONNECTION_ID()`), and so does the release handling. **The watched context reaches every step:** `run` becomes `func(ctx, *gorm.DB) error`, and the watched ctx goes to the baseline, the numbered steps, the lab hook and `recordVersion` (astra A8). `withMigrateLock`, `migrateLockName` and `migrateSchema` are deleted. The lab pins move to `migration.Migrate` (`TestConcurrentMigratesRunOneAfterTheOtherOnMySQL`, `TestMigrateStopsWhenItsLockSessionDies`, `TestMigrateLockRunsWithoutALockOffMySQL`, plus callers listed in `res_G1.md` G1-b). New pin: the next step stops after the lock is lost. | Must-keep 3; `scripts/restart_ingestor.sh:34` runs `--migrate` while the old ingestor is still up (read); astra A8 (`v1.1.0 runner.go:71-118` passes the caller's ctx; read); Neon F2. | — |
+| G1-c | Standalone (no-mode) process and chatter | **Standalone is refused while fork mode is on**, with a pin and a row on the deferred-refusal list. **Chatter is allowed.** Channel turns over fork datasets are refused inside `PrepareChatChannelCompletion`, **before `GetOrCreateForChannel` writes the channel session**, which is C23. In addition, a body with `channel_context` sets `forkBody = nil` in the completion handler. Chatter needs a `--chatter` service in compose only if channels are wanted; not in this merge. | `res_G1.md` G1-c; R8; Neon F9. | — |
+| G1-d | `--port` is never assigned in the tag's `runServer` | **Fix it in its own pinned commit (U11).** Pin: `--api --port N` binds N, and `ResolveServerName` gives `api_server_N`. | `wp17s2_residual.md` R9; `res_G1.md` G1-d (read). | — |
+| DX | Dataset-delete commit boundary (`f4d99ab4f`) | **Keep the lab boundary.** External removals run before the row transaction and return their errors. Folded in: the tag's stop phase (datasets without a fork profile), the `ingestion_task`/`ingestion_task_log` lock and delete, and the ee hooks. Dropped: the exported `DeleteDatasetTx`, `CleanupDatasetExternal` and `DatasetCleanupPlan`, with their tests, including `crud_delete_projection_test.go:109,125` (C38). | The advisor's default was the tag's split, unless a lab pin on a dataset without a fork profile requires a pre-commit removal that returns its error. `TestDeleteDatasetStopsOnAFailedStoreDrop` (`crud_store_drop_test.go:161`) is such a pin; L23 at `:1269-1270` says the same. The only CE caller is `DeleteDatasets` (R1). | — |
+| DX-u | User-delete boundary (`deb00e3c6`) | **The tag's `DeleteTx` + `CleanupUserExternal` names and transaction, with the lab's boundary for stores.** Before the transaction, in the fork pre-stage: the blocked-task refusal, the Qdrant memory refusal, the fork run leases, `forkGuard.Purge()`, the legacy-vision deletes, and **every per-dataset `DropChunkStore` while the profile rows exist** (fork-profile datasets in the bounded engine; upstream stores, first drop). After the commit, in `CleanupUserExternal`: the tag's remaining external cleanup, the upstream-store re-drop, vision drops, the kept-file log and the file-object release. The row transaction is wrapped in `RetryLockConflicts`. | Astra A3a and Neon F1 agree: a post-commit drop routes to the upstream surface once the profile row is gone. Lab pins: `TestDeleteUserDropsBeforeTheProfileRowGoes` (`user_delete_router_order_test.go:34`, read), `TestDeleteUserDropsUpstreamStoresAgainAfterTheCommit`, `TestDeleteUserPostCommitDropFailureIsLogged`, `TestDeleteUserRemovesTheDeletedDatasetsVisualGraph`. Upstream's `TestDeleteUserKeepsUserWhenDatasetBucketRemovalFails` is the tag's own reversal and is taken as the tag has it (astra A3b). | — |
+| DY | Force-STOP during dataset delete (`6810f0447`) | **A dataset with a fork profile gets no stop phase.** The run-lease guard refuses a live run, and nothing is written before it. | `res_G2a.md` LOCKS §3. | — |
+| DZ | `recoverStoppingTasks` (`17046f665`) bypasses L24 | **For each fork-profile task: take the run lease, or skip the task when the lease is unavailable.** The fork sweep tick (30 s) also finalises fork-profile STOPPING tasks under the lease. | `wp17s2_register.md` RC-494; astra A7 SOUND. | — |
+| DL | `leaseForkRun` and the tag's `taskRootCtx` | **`leaseForkRun` takes `taskRootCtx`, and all three of its returns use it**: no DB, no profile, and the lease. The attempt context derives from the lease context. | RC-122; astra A7 note, confirmed at `fork_document.go:330-342`. | — |
+| DC | Chunk images and fork datasets in chunk add and edit (`9e73e0ce7`) | **Fork datasets are refused in `PrecheckAddChunk`/`PrecheckUpdateChunk`**, the synchronous half that answers before the tag's `200 processing`. They are refused again in `AddChunk`/`UpdateChunk`, before the image store and the embedding call. Datasets without a fork profile keep the lab's immediate delete of a replaced or removed image. The delete targets the old key derived from `currentImageID`, only when `oldKey != newKey` (content-addressed keys). | `res_G3.md` row 2; R7 (the tag's document delete never sweeps images by prefix); Neon F9 (`handler/chunk.go:599-612,763-789` at the tag). | Upstream adds a prefix or history sweep. |
+| DM | Chat final store (`5e69d088d` vs RC-356) | **Both rules apply.** The lab rule decides `content`. The tag's `content_display` is written only where it differs. | `res_G3.md` row 1. | — |
+| DB | Title boosts (`5e69d088d`, QueryBuilder ^10/^5 → ^2/^2) | **The merge commit keeps ^10/^5 as a pinned divergence.** The clean-merged `nlp/query_builder.go` and `query_builder_test.go` (`:33-34,386-387`) are reverted to ^10/^5. U12 takes ^2/^2 in both files, `chunkstore_lexical.go:40-41`, `lexicalSpecVersion` and `chunkstore_search_test.go:36`, and decides the empty-Fields behaviour (R3). **OP:** U12's reindex. | `wp17s2_residual.md` R3; Neon F8. | — |
+| DR | `removeDroppedChunks` (`807b1c7c0`) on fork documents | **Explicit fork refusal, with a pin.** | `res_G2a.md`; REPORT. | — |
+| DV | `image2text` → `vlm` (`f7c269c31`, `044fe82f8`) | **Take it.** Lab web `'vision'`/`'image2text'` literals become `'vlm'`. `chat_pipeline`/`agentic_pipeline` producer and consumer change together. | R2; G4 note 3. | — |
+| DS | Sync name re-align (`8d301ed26`, outside `lockDocumentParse`) | **It goes inside `ensureSyncDocumentPostWrite`**, which already holds `lockDocumentParse(docID)`. Do not wrap the two in a second lock: the mutex is not reentrant. This overrides `res_G2b.md` hunk 1, which left the re-align unlocked. | Neon F11.1 (`sync_document.go:586-595`, `document_parse.go:44-82` in the worktree). | — |
+| DA | `deleteDocRecordWithCounters` order (tag body) | **Move the mapping delete to just after the mapping read**, giving file2document → document → knowledgebase → fork config. That order matches `RebuildConnector`, dataset delete and user delete. | Astra A4, with a concrete interleaving (`v1.1.0 document_crud.go:618,643` against `connector.go:332,352`). | — |
+| DK | `ensureKBFolder`'s new owner update of a folder row (knowledgebase X → folder X) | **Change the owner in its own transaction, after `ensureKBFolder`'s knowledgebase transaction commits.** The mapped branch of `addFileFromKB` (both implementations) is tx { `LockParentFolder` → update }. | Astra A5: deadlock interleaving against dataset delete R1/R7. | — |
 
-## 2. Must-keeps and pins
+## 2. Pins
 
-**Pre-merge pins, written and mutation-checked on HEAD (unit U0) before the merge resumes.** A red pin after the
-merge then means a lost guard, not a new test.
+**Pre-merge pins (U0).** They are written and mutation-checked on HEAD, on `wp17/merge-v110`, after the worktree's
+`git merge --abort`. A red pin after the merge then means a lost guard.
 
-| Pin | Guards | Today | Unit U0 writes |
-|---|---|---|---|
-| P-M1 | Document-graph delete permission (must-keep 1) | NO-PIN. `dataset_artifact.go` merges clean and loses `datasetOwner` (`inputs/wp17s2_pins.md` M1). | Handler test: a caller without dataset access gets 403 on `DELETE /datasets/:id/documents/:doc/structure/graph`. After the merge the check comes back as a call-site check in the handler, not a stub body. |
-| P-M5 | Dataset-row lock in `UpdateDataset` | Partial (fork route only). | `UpdateDataset` takes a locking read on `knowledgebase` before its writes, in the same transaction (the shape of `TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock`). |
-| P-M2b | RC-325 lock in `addFileFromKB`, real row-lock behaviour | sqlite only (it pins the call, not the blocking) | Optional MySQL integration twin: blocked while another tx holds the folder `FOR UPDATE`. U0 writes it only if `go-lab-test` integration is available that day; otherwise it is recorded as a gap. |
-| existing | L6, L24 (19 tests), L48 (`TestUpload_UP4_ParentGoneUnderTheLock` "folder create" covers `CreateFolder`, `wp17s2_residual.md` R6), L83 unit order pins, M6 (chat fork guards, dataset delete purge, vision and VG, server flags) | EXISTS by name (`inputs/wp17s2_pins.tsv`) | U0 runs each named pin green on HEAD and mutation-checks the M1-M6 ones (one mutant per guard). |
+| Pin | Guards | What U0 writes or does |
+|---|---|---|
+| P-M1 | Must-keep 1, graph-delete permission | Handler test: a caller without dataset read access gets **HEAD's actual contract**. That contract is `respondPermissionError(c, err, false)` → `common.RespondError` with the permission code in the JSON body (`dataset_artifact.go:71-74`, `handler/common.go:37-39`), not HTTP 403. |
+| P-M5 | Must-keep 5 | Locking read on `knowledgebase` before the writes in the same transaction, at both `lockAccessibleDatasetForUpdate` sites (`update.go:187`, `:641`). |
+| P-M2b | Must-keep 2, real row-lock blocking | MySQL integration test: `addFileFromKB` blocks while another transaction holds the folder `FOR UPDATE`. **Required.** If the integration tier is unavailable, U0 stops (failure state). |
+| P-L6b | Must-keep 3 / L6, lease loss | `loseLease = true` on the batch metadata path, `ErrMetadataLeaseLost` refused. A post-merge twin covers `patchDocumentMetadata`. |
+| P-M6c | Must-keep 3, migrate lock wiring | `--migrate` runs through the lock (HEAD: `InitDB` → `withMigrateLock`). Re-targeted after the merge to `runServer --migrate` → `migration.Migrate`. |
+| stale names | L18, L19, L33, L38, L53 | U0 maps every stale pin name in `wp17s2_pins.md:36-44` to the current test, two of them already identified, and corrects `go_lab_rebase_prompt.md` in U0's commit. |
+| existing | L6, L24 (19 tests), L48 (`TestUpload_UP4_ParentGoneUnderTheLock` "folder create"/"upload into a new subfolder", R6), L83 unit order pins, M6 (chat fork guards, dataset delete purge, vision and VG, server flags), `ErrFileLinked` | Run each one green on HEAD, and mutation-check the must-keep ones, one mutant per guard. |
 
-**Post-merge pins**, written in the units that change the code (§7). Each names its guard:
+**Post-merge pins**, written in the units that change the code (§7). Each line names its guard.
 
-- `recoverStoppingTasks` leaves a STOPPING fork task alone while its run lease is held (DZ).
-- A lost lease cancels the attempt context (DL).
-- The mapped branch of `addFileFromKB` (both implementations) runs under `LockParentFolder` in one tx (must-keep 2).
-- `ForkQdrantRouter` either implements neither `ChunkGrouper` nor `RowWalker`, or routes them as `Search` does (must-keep 4).
-- `removeDroppedChunks` refuses fork documents (DR).
-- `modelTypeStringToBit` matches the entity constants (D2).
-- The lab migration hook runs on a second `--migrate` (G1-a).
-- The migrate lock cancels on loss (G1-b, re-targeted pins).
-- Standalone mode is refused under fork mode (G1-c).
-- A channel turn over a fork dataset is refused before any write (G1-c).
-- fork_eval on the real `DatabaseChecker`: owner = creator, tenant-owner-not-creator, admin on a team dataset (L01, encoding D8's semantics).
-- Fork datasets are refused before derive in chunk add and edit (DC).
-- QueryBuilder title boosts are pinned at ^10/^5 until U11 (DB).
+- **Leases and contexts**
+  - DZ: a held run lease leaves a STOPPING fork task alone.
+  - DL: a lost lease cancels the attempt context.
+  - DL: a run without a fork profile keeps the `taskRootCtx` values.
+- **Folder and document writes**
+  - Must-keep 2: the mapped branch of `addFileFromKB` runs under `LockParentFolder` in one transaction, in both
+    implementations.
+  - DK: the owner update runs in its own transaction.
+  - DA: the mapping delete runs before the document delete.
+  - L6 twin: `patchDocumentMetadata` refuses a replacement without a lease, and `BatchUpdateDocumentMetadatas` counts
+    a lease refusal as `failed` → `CodeServerError`.
+- **Engine and chunk paths**
+  - Must-keep 4: `forkQdrantRouter` implements neither `ChunkGrouper` nor `RowWalker`, **and** `engine.WalkRows` falls
+    back to `Search` and refuses fork datasets.
+  - DR: `removeDroppedChunks` refuses fork documents.
+  - DC: fork datasets are refused in `Precheck*` and in `AddChunk`/`UpdateChunk`, and the old image key is deleted
+    only on a change.
+  - DB: QueryBuilder title boosts are ^10/^5 until U12.
+- **Migrations**
+  - D2: `modelTypeStringToBit` equals the entity constants, and Cell C refuses 256/512.
+  - G1-a: a second `--migrate` applies a new lab step, and `migrateModelTypeLayout` runs first.
+  - G1-b: the migrate lock waits, cancels on loss, and the next step stops.
+- **Modes and channels**
+  - G1-c: standalone is refused under fork mode, and a channel turn over a fork dataset is refused before
+    `GetOrCreateForChannel`. The RC-352 think flag in `consumeChatChannelRESTStream` (L100) has its own pin.
+- **Access (D8)**
+  - fork_eval on the real `DatabaseChecker`: owner = creator, tenant-owner-not-creator, admin on a team dataset.
+  - M1-M6 cells, one pin each; the M3 lab check has its own.
+  - The `AccessibleE` callers answer like the checker.
+- **Capabilities and preserved behaviour**
+  - D1: file-commit routes, user-delete commit release (L51), and the wiki-history web UI.
+  - D3b: the parser option and web field.
+  - D7: the heartbeat reports in the lab build; DingTalk registered; the Timeline kind compiles; the preview runs.
+  - DM: content and `content_display`.
+  - DV: `vlm`.
+  - C11: no duplicate dataset folders.
+  - C21: one `cleanupPreviewArtifacts` call in the clear path.
+  - Admin `Bootstrap` returns its error (L33).
+  - `docToRawMap(doc, forkConfig)` in `document_upload.go`.
 
 ## 3. Conflict resolution tables
 
-The per-hunk tables are the five `inputs/res_G*.md` files: one row per hunk, with lab side, tag side, resolution,
-dependency, pin at risk and confidence. They apply as written, **except for the overrides below**, which follow §1:
+The per-hunk tables are the five `inputs/res_G*.md` files. They apply as written, **except for the overrides below**,
+which follow §1.
 
-- **All groups:** a row that "depends on D2" takes 1<<10 for Scoring. No row renumbers the vision bits.
-- **G1** (`res_G1.md`): G1-a, G1-b, G1-c and G1-d as ruled in §1. The heartbeat sender is kept (D7). Its CE body
-  goes in a lab-owned `bootstrap` file, and `TestStartHeartbeatDoesNotReportInCommunityEdition` is replaced by a pin
-  that the lab build reports.
-- **G2a** (`res_G2a.md`): DX = its default, DY = its default, DR = refusal plus pin. The `crud_delete_test.go` hunks
-  follow its default; it adds P1-P3. Q3 (inserters that lock a `document` after an `ingestion_task`) is **astra
-  question A2**.
-- **G2b** (`res_G2b.md`): D1 = option A (keep, behind the seams). D3 = take. D6 = adopt. D8 = adopt. Its "Undefined
-  symbols" list is part of the merge commit. The `deleteDocRecordWithCounters` mapping-delete order is **astra
-  question A4**; the fix is taken only if astra confirms the reversed order against `RebuildConnector`.
-- **G3** (`res_G3.md`): rows 1-6 as ruled (DM, DC, DX-u, D6, D1, D2/DV). The `mysql_session.go` deletion is kept and
-  `acquireSyncDocumentLock` goes, together with G2b's `sync_document.go` row. The inline vector vocabulary is
-  refactored to `common.VectorColumnName` at the 4 remaining Qdrant sites, with no exemption.
-- **G4** (`res_G4.md`): the enrichment override becomes a dropdown item (its recommendation). Excel-to-HTML is
-  restored (D3b). `graphrag`/`raptor` go into a separate lab type for `fork_parser_config`; the shared `Parserconfig`
-  is upstream's. The viewer takes the tag's exact-case compare, unless RC-203 pins case-insensitivity; then it is
-  case-insensitive (check the RC-203 pin first). `package-lock.json`: take the tag's file, then
-  `npm install --package-lock-only` (`reference_lab_web_jest`).
+- **All groups:** a D2 row takes 1<<10 for Scoring, and no row renumbers the vision bits. The capability rule of §1
+  applies to every kept capability.
+- **G1:**
+  - G1-a/b/c/d as ruled.
+  - Heartbeat kept as lab code. `TestStartHeartbeatDoesNotReportInCommunityEdition` is replaced by a pin that the lab
+    build reports.
+  - `config_getallconfigs_test.go` hunk 1 keeps the credential masking (D6 row).
+- **G2a:** DX, DY, DR as ruled. `crud_delete_test.go` follows its default and adds P1-P3. Q4 (Search App reranker
+  tenant on the fork branch) and the fork branch's skip of `ListReadableDocumentIDs` (`res_G2a.md:186`) go to §8 as
+  U1 checks.
+- **G2b:**
+  - D1 as ruled above (lab code, call-site seams); its "option A, behind the seams" wording is replaced.
+  - D3 take; D6 and D8 adopt.
+  - The "Undefined symbols" list is part of the merge commit.
+  - DA and DK as ruled.
+  - DS overrides hunk 1.
+  - Q3 (L34 vocabulary against `outline`/`summary`/`enriched`) and the DAO `opts.AccessScope` on the fork document
+    list (`res_G2b.md:358-360`) go to U1.
+- **G3:**
+  - Rows 1-6 as ruled: DM, DC, DX-u (replacing its post-commit store drop), D6, D1 (commit deletion kept, not
+    `deleteFileCommitsEE`), D2/DV.
+  - The `mysql_session.go` deletion is kept, and `acquireSyncDocumentLock` goes together with G2b's
+    `sync_document.go` row.
+  - Inline vectors use `common.VectorColumnName` at the 4 Qdrant sites.
+  - `res_G3.md:274` (`ChunkStore` write path against `deriveFieldsFromDSL` keys) goes to U1.
+- **G4:**
+  - The enrichment override becomes a dropdown item.
+  - D3b restores the Excel-to-HTML field and its keys in all locales.
+  - `graphrag`/`raptor` go into a lab type for `fork_parser_config`, and the shared `Parserconfig` is upstream's.
+    This supersedes `res_G4.md` note 2.
+  - **The viewer keeps the case-insensitive check:** HEAD pins `['html','htm','HTM']`
+    (`web/src/pages/document-viewer/index.test.tsx:42`).
+  - `package-lock.json`: take the tag's lock, then `npm install --package-lock-only`.
+  - `tenant_id`/`user_id` on the fork detail response (`res_G4.md:191`) goes to U1.
 
 ## 4. Clean-merged but wrong (no conflict marker shows these)
 
-Each item is in the merge commit unless marked. The sources are the group files' "clean-merged" sections and the
-dropped-line sweep (`inputs/dropped_lines.py`: per lab-touched file, every lab-added line the merged tree carries
-fewer times than HEAD; 13 clean-merged files flagged, most of them multi-line test strings, false positives).
+All rows land in the merge commit (U3) unless the Unit column names another unit. The sources are the group files,
+the dropped-line sweep (`inputs/dropped_lines.py`) and REPORT "Other merge-critical facts".
 
-| # | Where | What | Fix | Source |
+| # | Where | What | Fix | Unit |
 |---|---|---|---|---|
-| C1 | `handler/dataset_artifact.go` | Graph delete loses its dataset check; the `!ee` stub allows everything | Call-site `datasetOwner` check before `checkDocumentGraphWrite` (P-M1) | pins M1 |
-| C2 | `cmd/ragflow_server.go` | Lab argument checks merged below the kingpin parse: `seen` and `helpFlag` undefined; mode list fixed; after the `--help` return | Re-seat into `runServer` / kingpin; per-command help pin | G1 |
-| C3 | `cmd/` + `NewDocumentService` | `InitializePublisher` is installed by no process | Re-place it in `runServer` | G1 |
-| C4 | `cmd/*_test.go` | Tests read `main`'s body; the work is in `runServer` now | Re-target | G1 |
-| C5 | `dao/database.go` | `requireForkSettingsBackfill` and `requireVisionGeneration` sit in `InitDB`, which modes no longer call for schema | Move them to start checks that read the G1-a markers | G1 |
-| C6 | `forkrun/vision_replay_manual_test.go:315` | `dao.InitDB(ctx, false)`: old signature, `manual` tag | Update | G1 |
-| C7 | `admin` bootstrap | `ApplyDefaultTenantInviteEnabled` gone (`0c5ff25a2`) | Drop the call; keep the lab `Bootstrap`/`createOwnerTenant` | G1 |
-| C8 | `docker/compose.go-app.yml:182` | `--init-superuser` is no longer a flag | Drop it | G1 |
-| C9 | `service/file/file_folder.go:1132,1251` | Calls `Storage.Move`, which the lab removed (L47) | Lab move path | G1, G2b |
-| C10 | `22ea6f46d` in `file_delete.go`, `user_delete.go` | Existence probes dropped before deletes | Check against L44/L50/L51/RC-507; keep the lab's fail-closed form | G1 |
-| C11 | `dao/file.go` `newAFileFromDataset` | HEAD's `return existingFiles[0], nil` dropped outside markers → duplicate folders | Tag owner match plus the L49 same-owner dedupe | G2b |
-| C12 | `document_upload.go` / `dao/file.go` `addFileFromKB` | The tag's mapped-branch `UPDATE file` has no tx and no lock; `kbFileRows` lost its `ownerUserID` parameter | tx { `LockParentFolder` → update } in both (§5 A5) | G2b |
-| C13 | `document_metadata.go` | `patchDocumentMetadata` / `writeDocumentMetadataStore` write outside the L6 lock and lease; `splitCombinedDocumentMetadataValues` undefined | Re-seat under the lock and lease (§5 A5); `common.SplitCombinedMetadataValues` | G2b |
-| C14 | `sync_document.go:534`, `document_upload.go:210` | `removeObjectBestEffort` remains | `storage.RemoveBlob` | G2b |
-| C15 | tag tests `file_move_unique_test.go`, `file_delete_toctou_test.go`; `chunk.go`; two dataset tests | Use `ObjExist` / `removeFileObject`, which the lab removed | Adapt to the lab storage interface | G2b, G3 |
-| C16 | `handler/dataset.go:592` (wt) | `operationLog` use, removed at the tag | Strip it | G2a |
-| C17 | `fork_document.go:298` | `newDocStateUpdater` now takes `(db, docEngine)`, and `apply` returns an error that is discarded | Update the call; handle the error | ledger L16, G2a Q6 |
-| C18 | `doc_state.go` | `UpdateMetadataTo(nil)` returns nil → the managed-key removal on empty metadata wipes the record | Use an empty-map target | G2a |
-| C19 | `ingestion_service.go` | `recoverStoppingTasks` is unleased; `leaseForkRun` on `e.ctx`; the Nack hunk lands in the lab-modified `settleMessage` | DZ, DL; check the hunk placement | register, G2a |
-| C20 | `ingestion_service.go`, `ingestion_task_service.go` | `03c422f7a` removes the Redis cancel flag; lab-modified sites still call it | Take the removals; confirm a lease-lost cancel is still told apart from a user stop (G2a Q5) | register |
-| C21 | `document_parse.go` | `cleanupPreviewArtifacts` (`a013dff57`) targets the wrapper's old body; the lab body is `clearParseResults` | Exactly one call, in `clearParseResults`, after the counters release; the lab's form without `ObjExist` survives (grep check) | register RC-511 |
-| C22 | `chat_*.go` | The `onDelta` closures call the old bool `EnterReasoning`; failover must rebind `plain.state` | Fix per G3 | G3 |
-| C23 | `chat_channel.go` | The fork guard must move into `PrepareChatChannelCompletion`; the RC-352 think flag into `consumeChatChannelRESTStream` | Re-seat (G1-c) | G3, R8 |
-| C24 | `service/user_delete.go` (moved) | `servicepkg.` qualifiers; lab field names; `commitIDs` undeclared; 11 `admin/user_delete_*_test.go` files stranded in package `admin` | Move them to package `service`; D1 keep | G3 |
-| C25 | `grep_service.go` | `toChunks` undefined | Per G3 | G3 |
-| C26 | `feature_gate_test.go:137`, `chunk_image_restore_test.go`, a tag `ChatCompletions` call | Moved package / old signature / extra `nil` argument | Adapt | G3 |
-| C27 | `validateRESTDatasetIDs` | Duplicate `datasetIDs` declaration | Remove one | G3 |
-| C28 | web | `excel-to-html-form-field.tsx` and the `html4excel`/`taskPageSize*` keys deleted; `Parserconfig` loses `graphrag`/`raptor`; `'vision'`/`'image2text'` literals; `total_datasets` mock; `previewHtmlFile` mock; enrichment-override pins click without opening the menu (522 then passes vacuously) | Per G4 notes 1-7 | G4 |
-| C29 | web | The tag's "no edits while processing" guard (`818960c75`) misses the fork `ChunkMethodDialog`; two dataset-detail query keys | Extend the guard to the fork dialog if the Go guard covers the fork PATCH route (check); refresh both keys | G4 8-9 |
-| C30 | `sync_document.go` (`8d301ed26`) | Name re-align on unchanged content writes outside `lockDocumentParse` | Move it under the lock | G2b LOCKS 5, capabilities |
-| C31 | `qdrant/chunkstore*.go`, `docengine.go` (4 sites) | `TestNoInlineVectorColumnVocabulary` | `common.VectorColumnName` | G3 |
-| C32 | `docker/launch_backend_service.sh` | Deleted at the tag; `errForkSettingsNotBackfilled` names it | Take the deletion; reword the error | G1 |
-| C33 | `internal/syncer/server.go` | The syncer server moved (`682b80f7d`); the lab's `Admitters` comment | Carry the comment; post-merge `git grep -n Admitters internal/syncer internal/server` shows no install | register RC-68 |
+| C1 | `handler/dataset_artifact.go` | Graph delete loses its dataset check, and the `!ee` stub allows everything | Call-site `datasetOwner` check before `checkDocumentGraphWrite` (P-M1) | U3 |
+| C2 | `cmd/ragflow_server.go` | Lab argument checks merged below the kingpin parse: `seen` and `helpFlag` undefined, the mode list is fixed, and they run after the `--help` return | Re-seat into `runServer`/kingpin; per-command help pin | U3 |
+| C3 | `cmd/` + `NewDocumentService` | No process installs `InitializePublisher` | Re-place it in `runServer` | U3 |
+| C4 | `cmd/*_test.go` | Tests read `main`'s body, which is now in `runServer` | Re-target | U3 |
+| C5 | `dao/database.go` | `requireForkSettingsBackfill`, `requireVisionGeneration` in `InitDB` | Start checks that use G1-a's readiness checks | U3 |
+| C6 | `forkrun/vision_replay_manual_test.go:315` | `dao.InitDB(ctx, false)` (old signature, `manual` tag) | Update | U3 |
+| C7 | admin bootstrap | `ApplyDefaultTenantInviteEnabled` gone (`0c5ff25a2`) | Drop the call; keep `Bootstrap`/`createOwnerTenant` and its error return (L33) | U3 |
+| C8 | `docker/compose.go-app.yml:182` | `--init-superuser` is no longer a flag | Drop it | U3 |
+| C9 | `service/file/file_folder.go:1132,1251` | `Storage.Move`, which the lab removed (L47) | Lab move path | U3 |
+| C10 | `22ea6f46d` in `file_delete.go`, `user_delete.go` | Existence probes dropped before deletes | Keep the lab's fail-closed form (L44, L50, L51, RC-507) | U3 |
+| C11 | `dao/file.go` `newAFileFromDataset` | HEAD's `return existingFiles[0], nil` dropped outside the markers | The tag's owner match plus the L49 same-owner dedupe | U3 |
+| C12 | `addFileFromKB` (both) | Mapped-branch `UPDATE file` with no tx or lock; `kbFileRows` lost `ownerUserID` | tx { `LockParentFolder` → update } (DK) | U3 |
+| C13 | `document_metadata.go` | `patchDocumentMetadata`/`writeDocumentMetadataStore` write outside L6; `splitCombinedDocumentMetadataValues` undefined | Re-seat under the lock and lease; `common.SplitCombinedMetadataValues` | U3 |
+| C14 | `sync_document.go:534`, `document_upload.go:210` | `removeObjectBestEffort` | `storage.RemoveBlob` | U3 |
+| C15 | `file_move_unique_test.go`, `file_delete_toctou_test.go`, `chunk.go`, two dataset tests | `ObjExist`/`removeFileObject`, which the lab removed | Adapt to the lab storage interface | U3 |
+| C16 | `handler/dataset.go:417,592` | `operationLog` uses, including the clean-merged `datasetAppQuotaRefused` helper | Strip them | U3 |
+| C17 | `ingestion_service.go:237`; `fork_document.go:298` | `newDocStateUpdater` now takes `(db, docEngine)`; `apply`'s new error is discarded | Update the call; handle the error | U3 |
+| C18 | `doc_state.go` | `UpdateMetadataTo(nil)` → the managed-key removal wipes the record | Empty-map target | U3 |
+| C19 | `ingestion_service.go` | `recoverStoppingTasks` unleased; `leaseForkRun` on `e.ctx`; the Nack hunk sits in the lab-modified `settleMessage` | DZ, DL; check placement | U3 |
+| C20 | `ingestion_service.go`, `ingestion_task_service.go` | `03c422f7a` removes the Redis cancel flag | Take it; confirm a lease-lost cancel stays distinct from a user stop (pin) | U3 |
+| C21 | `document_parse.go` | `cleanupPreviewArtifacts` targets the wrapper's old body | One call, in `clearParseResults`, after the counters release; the lab form without `ObjExist` survives | U3 |
+| C22 | `chat_*.go` | The `onDelta` closures call the old bool `EnterReasoning`; failover must rebind `plain.state` | Per G3 | U3 |
+| C23 | `chat_channel.go`, `chat_channel_rest.go` | The fork guard is missing from `PrepareChatChannelCompletion`; RC-352 is missing from `consumeChatChannelRESTStream` | Re-seat both (G1-c) | U3 |
+| C24 | `service/user_delete.go` (moved) | `servicepkg.` qualifiers, lab field names, `commitIDs`; 11 stranded `admin/user_delete_*_test.go` files | Move to package `service`; D1; DX-u | U3 |
+| C25 | `grep_service.go` | `toChunks` undefined | Per G3 | U3 |
+| C26 | `feature_gate_test.go:137`, `chunk_image_restore_test.go`, a tag `ChatCompletions` call | Moved package, old signature, extra `nil` | Adapt | U3 |
+| C27 | `validateRESTDatasetIDs` | Duplicate `datasetIDs` | Remove one | U3 |
+| C28 | web | D3b component and keys; `'vision'`/`'image2text'` literals; the `total_datasets` mock; the `previewHtmlFile` mock; enrichment-override pins that click without opening the menu (`:522` passes vacuously) | Per G4 notes 1, 3-7 | U3 |
+| C29 | web | `818960c75`'s processing guard misses the fork `ChunkMethodDialog`; two dataset-detail query keys | Extend the guard if the Go guard covers the fork PATCH route (U1); refresh both keys | U3 |
+| C30 | `sync_document.go` | The name re-align is unlocked | DS | U3 |
+| C31 | `qdrant/chunkstore*.go`, `docengine.go` (4 sites) | `TestNoInlineVectorColumnVocabulary` | `common.VectorColumnName` | U3 |
+| C32 | `docker/launch_backend_service.sh` | Deleted at the tag; `errForkSettingsNotBackfilled` names it | Take the deletion; reword the error | U3 |
+| C33 | `internal/syncer/server.go` | The syncer server moved; the lab's `Admitters` comment | Carry the comment; check with `git grep -n Admitters internal/syncer internal/server` | U3 |
+| C34 | `internal/engine/backends_default.go`, `global.go` | No `case "qdrant":` (startup fails "unsupported doc engine type"); unused `net/http`/`time` | Re-seat the lab Qdrant case; drop the imports | U3 |
+| C35 | `dao/model_migration.go:66-67`, `entity/types.go:66` | `"decision":128`, `"scoring":256` literals; stale comment | D2 | U3 |
+| C36 | `service/chat.go:568,1417` | `llmSettingModelType` leaves `modelType` unused | Per `res_G3.md:35` | U3 |
+| C37 | `chat_fork_test.go:1052` | `TestChannelMessageRefusesForkChatBeforeTheSession` uses removed `ChatChannelService` members | Re-target to `PrepareChatChannelCompletion` (C23) | U3 |
+| C38 | `crud_delete_projection_test.go:109,125,152` | Calls `DeleteDatasetTx`/`CleanupDatasetExternal`/`ObjExist` | Adapt to DX's `deleteDataset` | U3 |
+| C39 | `document/cleanup_file_key_test.go:40` | Calls the deleted `cleanupFileReferences` | Per `res_G2b.md:213-214` | U3 |
+| C40 | `agentic_rag/deep_read_paging_test.go:140` | Removed `tenantID` arg; `IndexNamesFor` mapping | Per `res_G3.md:98,100` | U3 |
+| C41 | `ingestion/service/nil_database_guard_test.go:62` | 3-arg `newUnitIngestor` | 2-arg form (`0cef432bd`) | U3 |
+| C42 | lab callers of changed upstream signatures | `NewIngestor` (`0cef432bd`), `BuildIngestLog` (`4ac51b18d`, `28f95b106`), `DeleteStale` callback (`dc9b63ea7`), `chunkcache.Store.DeleteMany` (`8d074e5a5`; the lab kvrocks client lacks it), `modelcontext` import path (`270c86f57`), `GetOwnerFilterByQuery` (`6a449a876`) | Follow each; implement `DeleteMany` on the lab kvrocks client | U3 |
+| C43 | web tests | `parsing-status-cell.test.tsx:149,387` render `ParsingStatusCell`; `dataset/setting/index.test.tsx` needs the `useFetchDatasetPipelineConfiguration` mock | Retarget to `ParseCell`; add the mock | U3 |
+| C44 | web types/locales | `hooks/parser-config-utils.ts`, `interfaces/{database,request}/document.ts`, `locales/zh.ts` (L77 ratchet) | Per `res_G4.md:146,193`; U3 owns the locales | U3 |
+| C45 | `nlp/query_builder.go`, `query_builder_test.go` | Clean-merged ^2/^2 | Revert to ^10/^5 (DB) | U3 |
+| C46 | D1/D7 clean-deleted files | File-commit Go and web files; DingTalk connector, registration and web card; Timeline kind, chain and template; preview handlers and web sheets | Restore as lab code: D1 in U3; DingTalk U7, Timeline U8, preview U9 | U3, U7-U9 |
+| C47 | `vision_sidecar/test_canonical_answer.py:395` | `LAB_GAPS["api_4_conversation"]` lacks `dsl` and `version_title` after `migrateAgentSessionVersions` | Add them (bind-mount preflight first) | U13 |
+| C48 | `forkquery`, `forkrun`, `fork_embedding_check.go` | The five `AccessibleE`/`IsJoinedTenant` callers | D8 | U4 |
 
-The sweep's limit: it sees only lines the lab *added*. A base line the lab relies on that upstream deleted (C11) is
-found only by reading the hunks. G2b found C11 that way.
+The sweep only sees lines the lab *added*. A base line the lab relies on that upstream deleted, such as C11, shows up
+only when the hunks are read.
 
-## 5. Locks and transactions (scope of the astra pass)
+## 5. Locks and transactions (astra r1 applied)
 
-This is the only section the astra reviewer sees with a narrow brief. The material is in `res_G2a.md` "LOCKS AND
-TRANSACTIONS" §1-4 (dataset delete phases A/B/C, row-lock steps R1-R10, cross-path order, force-STOP) and
-`res_G2b.md` "LOCKS AND TRANSACTIONS" 1-6. The DX ruling is G2a's default, which is what those sections describe.
+The material is `res_G2a.md` "LOCKS AND TRANSACTIONS" (DX phases A/B/C, R1-R10) and `res_G2b.md` "LOCKS AND
+TRANSACTIONS" 1-6, with these astra results applied:
+- **A1:** DX adds no new cycle. **R4's EXPLAIN on lab MySQL is still open** and must come back before U3 commits: U1
+  runs it, read-only.
+- **A2:** sound.
+- **A3:** applied in DX-u.
+- **A4:** applied as DA.
+- **A5:** applied as DK.
+- **A6:** sound.
+- **A7:** sound, with DL's three returns.
+- **A8:** applied in G1-b.
 
-Questions for astra, each with its fixed answer shape (UNIT, VERDICT, REASON, EVIDENCE, SCOPE):
+**Defects that already exist at HEAD** go to the production bug register through the lab register writer, recorded in
+U14. Each entry carries class and interleaving from `review_plan_astra_r1.md`:
+- (a) User delete against dataset delete, a file/mapping lock inversion on datasets without a fork profile (A1).
+- (b) Dataset rename against dataset delete, a knowledgebase/folder inversion (`update.go:641-643,587` against
+  `crud.go:670,727`).
+- (c) The 2-second window of the migrate-lock watcher (A8).
 
-- **A1.** Dataset delete under DX: is the R1→R10 order free of cycles against upload (`InsertDocument`,
-  `addFileFromKB`), `ensureRunIdentity`, the `6810f0447` event writers (`insertEventOnDB`), admin user delete and
-  connector rebuild? Does R4 (`ingestion_task` `FOR UPDATE` by `dataset_id ORDER BY id`) lock what it intends?
-  EXPLAIN is pending (G2a Q7).
-- **A2.** Does any writer insert an `ingestion_task` and then lock or update a `document` in the same tx (G2a Q3)?
-- **A3.** User delete under DX-u: the fork block before `DeleteTx`, `RetryLockConflicts` around the row tx, and the
-  lab's post-commit steps in `CleanupUserExternal`. Is the leases-held window correct? Is anything unrecoverable if
-  the post-commit steps fail?
-- **A4.** `deleteDocRecordWithCounters` (tag body) against `RebuildConnector`: are file2document and document taken
-  in opposite orders? If so, is moving the mapping delete up the fix?
-- **A5.** `addFileFromKB` mapped branch: is tx { `LockParentFolder` → update } enough? Does `ensureKBFolder`'s new
-  update of a folder row (knowledgebase X, then folder X) invert against the L53 link copy (folder X, then
-  knowledgebase counters)?
-- **A6.** D4: does any lab writer rely on `FOR UPDATE` on the permission and membership rows inside `UpdateDataset`?
-- **A7.** DZ and DL: `recoverStoppingTasks` under a per-task lease plus the sweep re-drive. Is `leaseForkRun` on
-  `taskRootCtx`, with the attempt context derived from it, correct against redelivery, `03c422f7a` (STOPPING as the
-  single cancel signal) and the Nack-on-abandoned-lease hunks?
-- **A8.** G1-b: the tag's `GET_LOCK` try-lock on one pinned connection plus the ported loss watcher. Is
-  cancel-on-loss enough when the migration runs on other pool connections?
+The merge does not fix them; they are not regressions.
 
-## 6. Migration runbook (lab DB only; deploy-time, unit U12)
+## 6. Migration runbook (lab DB only; deploy-time, unit U13)
 
-This is `res_G1.md` "MIGRATION RUNBOOK" with the §1 rulings applied:
-
-1. Preflight: no RUNNING ingestion tasks and no running `artifact_enrichment` `task` rows
-   (`feedback_deploy_preflight_task_rows`).
-2. Read-only: one SELECT each for the legacy marker and the `user_canvas_version.session_snapshot` column. Count the
-   rows `migrateAgentSessionVersions` will touch: `api_4_conversation`, the drafts with `session_snapshot=true`, and
-   `agent_checkpoint_workflow`.
+1. Preflight: no RUNNING ingestion tasks, and no running `artifact_enrichment` `task` rows.
+2. Read-only checks:
+   - one SELECT each for the legacy marker and the `user_canvas_version.session_snapshot` column;
+   - counts of the rows `migrateAgentSessionVersions` touches: `api_4_conversation`, drafts with
+     `session_snapshot=true`, and `agent_checkpoint_workflow`.
 3. Back up the lab DB (dump), then stop the app containers.
-4. Dry run on a copy of the dump in a throwaway MySQL: the merged binary's `--migrate`. Compare the step-2 counts.
-5. **OP:** the operator's OK for the real `--migrate` on the lab DB. It is a lab-data apply
-   (`feedback_ask_fable_before_operator`).
+4. Dry run on a copy of the dump in a throwaway MySQL. Run the merged binary's `--migrate` and compare the step-2
+   counts.
+5. **OP:** the operator's OK for the real `--migrate` on the lab DB. It is a lab-data apply.
 6. `docker compose -f docker/compose.go-app.yml run --rm --no-deps api --migrate -f /ragflow-go/lab-conf/service_conf.yaml`.
-   The first run executes the baseline (`MigrateLegacy`, including `af492ba97` `v1.0.0.2`, the agent-session step
-   and the five column widenings), then the lab hook (G1-a).
-7. Recreate the app containers (`compose.go-app.yml`, without `--init-superuser`). Smoke one retrieval per test
-   dataset. Scan the API and ingestor logs for `byte drift|traceback|panic`. The admin Service Status page shows
-   api, ingestor and syncer (heartbeat, D7).
-8. Rollback = restore the dump. The pre-merge binary's downgrade check reads the deleted marker and would start, so
-   the old binary is never run against the migrated DB.
+   - The first run executes the baseline: `MigrateLegacy` with `migrateModelTypeLayout` first, the `af492ba97`
+     `v1.0.0.2` step, the agent-session step and the five widenings.
+   - Then it runs the lab hook (G1-a).
+7. Recreate `api`, `ingestor` and `admin` without `--init-superuser`.
+   - Smoke one retrieval per test dataset.
+   - Scan the API and ingestor logs for `byte drift|traceback|panic`.
+   - The admin Service Status page shows `api` and `ingestor` (D7).
+   - Apply C47 after the preflight.
+8. Rollback means restoring the dump. Never run the old binary against the migrated DB: its downgrade check reads the
+   deleted marker and would start.
 
-Sidecar side: no Peewee edit is needed. No canonical mode reaches `migrate_db` or the widening code. Never point
-`harness/oracle_run.py` at the lab DB; it would narrow the size-35 columns back to 32 (G1).
+On the sidecar side, no Peewee edit is needed. Never point `harness/oracle_run.py` at the lab DB.
 
 ## 7. Units
 
-One implementer works the merge in `/home/jo/rf/ragflow_go-wp17`. The merge commit is one commit, so U2-U7 are
-ordered steps inside it, each with its own package-scoped test run. U8 onwards are separate commits on the same
-branch, after the merge commit. Nothing is deployed until every pin in §2 is green.
+One implementer works in `/home/jo/rf/ragflow_go-wp17`. A merge commit is one commit, so U2-U3 are phases inside it.
+U4 onwards are separate commits on the same branch. Every commit that changes an invariant's code updates
+`go_lab_rebase_prompt.md` **in the same commit** (`feedback_update_rebase_doc`). Nothing deploys before U14's verifier
+run and every §2 pin is green.
 
 | Unit | Job | Input | Output | Failure state | Depends on |
 |---|---|---|---|---|---|
-| U0 | Pre-merge pins on HEAD (first `git merge --abort` in the worktree; the pins land on `wp17/merge-v110` before the merge) | §2 | P-M1, P-M5 (P-M2b if available) written and mutation-checked; every existing named pin run green | A named pin red on HEAD: stop and register it (it is pre-existing), then carry on | — |
-| U1 | Fact checks the plan left open | §8 "Unverified" | Answers appended to this plan: RC-203 viewer pin, user-delete pin for DX-u, Go guard on the fork PATCH route (C29), EXPLAIN of R4 on lab MySQL (read-only) | An answer flips a ruling: back to review for that row only | — |
-| U2 | Re-run the merge on the latest lab code; startup, CLI, config, migrations (G1, §1 G1-a/b/c) | `res_G1.md`, §3, §4 C2-C8, C32 | `cmd/` and `internal/server/` compile; G1 pins green | Compile or pin red: fix inside U2; a third failed fix-verify cycle stops the merge | U0, U1 |
-| U3 | Schema and entities (D2, widenings, `model_migration` map) | `res_G1.md`, D2 | `internal/entity`, `internal/dao` compile; D2 pin | as U2 | U2 |
-| U4 | Dataset and ingestion (G2a; DX, DY, DZ, DL, DR) | `res_G2a.md`, §5 | `service/dataset`, `ingestion/service` green, with P1-P3 and the DZ/DL/DR pins | as U2 | U3 |
-| U5 | Document, file, sync (G2b; D1 seams, C9-C15, C21, C30) | `res_G2b.md` | `service/document`, `service/file`, `dao`, `syncer` green | as U2 | U3 |
-| U6 | Chat, chunk, user delete, retrieval (G3; DM, DC, DX-u, DB, DV, C22-C27, C31) | `res_G3.md` | `service`, `service/chunk`, `service/nlp`, `handler` green; `TestNoInlineVectorColumnVocabulary` green | as U2 | U3, U5 (`sync_document` / `mysql_session` row) |
-| U7 | Web (G4, C28-C29) and the merge commit | `res_G4.md` | `web` jest + tsc (baseline 66), lint; `bash build.sh --go`; full unit tier; the merge commit | Any red: stays in U7 | U4, U5, U6 |
-| U8 | Pipeline preview kept (D7) | the deleted upstream files (`fc356f03d`) | Lab-owned `!ee` implementation behind the tag's seams, web run and log sheets, pins | Partial: no deploy until it is complete | U7 |
-| U9 | D6 follow-up: secret-bearing errors | `085dc5e88` sites | List of lab-written error values reaching bodies; per-site redaction with pins | — | U7 |
-| U10 | `--port` fix | G1-d | Pinned commit | — | U7 |
-| U11 | Title boosts ^2 on Qdrant (DB) | R3 | Spec ^2/^2, `lexicalSpecVersion` bump, test; **reindex = OP** | No reindex OK: U11 stays unmerged and the divergence pin stays | U7 |
-| U12 | Deploy (§6) | merged binary and image | Lab running on the merged build, smoke and log scan clean | Migration or smoke fails: restore the dump (§6.8) | U7, U8, U9, U10 |
-| U13 | Records | — | `go_lab_rebase_prompt.md`: new L-section "v1.1.0 merge decisions" (§1); amended L6, L18, L23, L24, L29 (D8 deviations), L38 (D2); deferred-refusal row (G1-c); `rebase-invariant-verifier` run; ledger checkpoint; register items for C-candidates (A4 fix if confirmed, RC-68 re-scope after a second read, RC-494 narrowed) | — | U7 (in the merge commit or the commit directly after it) |
+| U0 | Pre-merge pins on HEAD | §2 pre-merge table | `git merge --abort` in the worktree. P-M1, P-M5, P-M2b, P-L6b and P-M6c written. Each must-keep pin mutation-checked, with a mutant that goes red. Stale pin names mapped. One commit with the doc fixes. | (a) A named pin is red on HEAD: register it as pre-existing and carry on. (b) A mutant survives: strengthen the pin before going on. (c) The integration tier is unavailable for P-M2b: stop. | — |
+| U1 | Open fact checks | §8 "Unverified" | One answer per item, appended to §8. Items: R4 EXPLAIN; the Go `818960c75` guard on the fork PATCH route; Q4 reranker tenant; the `ListReadableDocumentIDs` fork skip; L34 vocabulary; the DAO `AccessScope` on the fork list; the `ChunkStore` derive keys; `tenant_id`/`user_id` on the fork detail; the RC-68 second read | An answer flips a ruling: that row alone goes back to review | — |
+| U2 | Resolve every conflict marker, bottom-up along the Go package graph | §3, `res_G*.md`, §1 | No markers left, applied by layer: (1) `entity`, `common`, `utility`, `storage`, `config`, `bootstrap`; (2) `dao`, `engine`, `migration`; (3) `service`; (4) `service/{dataset,document,file,chunk,nlp,datasetartifact}`; (5) `ingestion`, `syncer`, `agent`, `agentic_rag`, `handler`, `router`, `admin`; (6) `server`, `cmd`; (7) web | A resolution needs a ruling §1 lacks: stop that file and send it to the advisor; the rest continues | U0, U1 |
+| U3 | Make the merge build and pass, then commit it | U2 tree, §4 (U3 rows), §2 post-merge pins for U3 | `bash build.sh --go`. Package-scoped `--test` in the U2 layer order. Full unit tier. Every tagged tier compiles (`build.sh --test-{integration-go,manual,e2e} -run '^$' ./...`, L38). Web jest + tsc (baseline 66) + lint. The binary's help for each mode, and `ld.lld` checked. `dropped_lines.py` rerun with every row explained. The `go_lab_rebase_prompt.md` updates (U14 list) for code in this commit. The merge commit. | A red check is fixed inside U3. A third failed fix-verify cycle on one item stops and goes back with its output. | U2 |
+| U4 | D8 `AccessibleE` callers and M3 | C48, §1 D8 | Five callers on the checker, the M3 lab check, M1-M6 and L29 pins, the L29 doc | as U3 | U3 |
+| U5 | — (merged into U3 in r2) | | | | |
+| U6 | — (merged into U3 in r2) | | | | |
+| U7 | DingTalk AI Table kept (D7) | `8d301ed26` deleted files | Lab connector, registration, web card, tests | Partial: no deploy | U3 |
+| U8 | Timeline compile kind kept (D7) | `18a0b0b4f` (29 files) | Kind, chain, template, tests | Partial: no deploy | U3 |
+| U9 | Pipeline preview kept (D7) | `fc356f03d` (about 93 files) | Lab code at the call sites of `handler/stub.go:122-130`, `service/stub.go:450` and `ingestion/task/stub.go`. Web run and log sheets. Go and web tests green. | Partial: no deploy. An operator exclusion is recorded as a deferred refusal. | U3 |
+| U10 | D6 follow-up | `085dc5e88` sites | List of lab-written error values that reach bodies; per-site redaction with pins | A non-per-site class sends D6 back to review | U3 |
+| U11 | `--port` fix | G1-d | Pinned commit | — (one-line fix; red pin = fix it) | U3 |
+| U12 | Title boosts ^2 on Qdrant (DB) | R3, C45 | `query_builder.go`, `query_builder_test.go`, `chunkstore_lexical.go:40-41` at ^2/^2; `lexicalSpecVersion` bump; `chunkstore_search_test.go:36`; the empty-Fields decision; reindex **OP** | No reindex OK: U12 stays unmerged and the divergence pin stays | U3 |
+| U13 | Deploy (§6) | merged binary and image | Lab on the merged build; smoke and log scan clean; C47 | Migration or smoke fails: restore the dump (§6.8) | U3, U4, U7-U11, U14 |
+| U14 | Records and verification | every unit's commits | `go_lab_rebase_prompt.md` new L-section "v1.1.0 merge decisions" (§1). Amended L-sections: L6, L18, L23, L24, L29, L32, L33, L36, L37, L38, L42, L48, L51, L100, L101, L104; each lands in the commit that changes its code. Deferred-refusal row (G1-c). `rebase-invariant-verifier` run. Ledger checkpoint. Register entries for §5 (a)-(c), RC-494 narrowed, and RC-68 after U1. | Verifier red: the named invariant goes back to its unit; no deploy | U3, U4, U7-U12 |
 
-## 8. DONE criteria
+## 8. DONE criteria, unverified items, operator items
 
-- Every §2 pin is green on the merge branch, and the pins that U0 mutation-checked still go red under the same
-  mutant.
-- The full unit tier and `bash build.sh --go` pass. Run the binary's help for each mode (`--api`, `--admin`,
-  `--ingestor`, `--syncer`, `--chatter`) and check the selected `ld.lld`. Integration tier for the packages with
-  MySQL pins (L83, migrate lock, M2b).
-- `rebase-invariant-verifier` reports no lost invariant. `go_lab_rebase_prompt.md` is updated in the same commit as
-  the code it describes (`feedback_update_rebase_doc`).
-- `dropped_lines.py` re-run on the merge commit: every remaining row is explained in §4 or is a fixture false positive.
-- §6 has run on the lab, and the smoke and log scan are clean.
+**DONE:**
+- Every §2 pin is green, and each U0-mutated pin still fails under its mutant.
+- U3's checks pass, including all tagged tiers.
+- `rebase-invariant-verifier` reports no lost invariant.
+- `dropped_lines.py` leaves no unexplained row.
+- §6 has run on the lab, with smoke and log scan clean.
 
-**Unverified, carried into U1:** RC-203 case-insensitivity pin; a user-delete pin requiring pre-commit removal; the
-Go 818960c75 guard on the fork PATCH route; the R4 EXPLAIN; the lab DB marker and `session_snapshot` (§6.2);
-`2205244c4` behaviour for chat owners who are not session creators (accepted under D8); the RC-68 register re-scope
-(two reports read it differently; the register line stays until a second read).
+**Unverified (U1):**
+- R4 EXPLAIN.
+- The Go `818960c75` guard on the fork PATCH route.
+- `res_G2a.md` Q4 and the `ListReadableDocumentIDs` fork skip.
+- `res_G2b.md` Q3 and `AccessScope`.
+- `res_G3.md:274` derive keys.
+- `res_G4.md:191` detail fields.
+- The lab DB marker and `session_snapshot` (§6.2).
+- RC-68's register re-scope; the register line stays until a second read.
 
-**Operator items (none blocks the merge commit):** D5 (report the CE gap upstream); the U11 reindex; the §6.5 lab
-`--migrate` apply.
+**Operator items (none blocks the merge commit):**
+- D5: report the CE gap upstream.
+- D7: an optional exclusion of pipeline preview.
+- U12: the reindex.
+- §6.5: the lab `--migrate` apply.
+
+## 9. r1 → r2 changes
+
+| Finding | Change |
+|---|---|
+| Neon F1, astra A3a | DX-u: drops before the transaction while profile rows exist; lab pins named |
+| Neon F2, astra A8 | G1-b: keep the lab's waiting lock and watcher in `internal/migration/lock.go`; watched ctx to every step |
+| Neon F3 | D3b covers Go too; D7 evidence corrected (heartbeat, no syncer container); restoration units U7-U9; C46 |
+| Neon F4 | D8: `AccessibleE` unit U4 (C48); M3 keeps a lab check; A1 narrowing recorded |
+| Neon F5 | Capability rule: lab code at call sites, upstream stubs untouched; D1 file list, recorder and L51 order |
+| Neon F6 | G1-a: readiness checks, not markers only; `migrateModelTypeLayout` first |
+| Neon F7 | D2: Cell C gap fixed in code; lab DB lineage corrected (§0) |
+| Neon F8 | DB: revert `query_builder.go`/`_test.go` (C45); U12 lists both |
+| Neon F9 | G1-c: refusal inside `PrepareChatChannelCompletion`; DC: `Precheck*` + `currentImageID` key rule |
+| Neon F10 | §4 C34-C47 added; C16 and C17 locations corrected |
+| Neon F11 | DS (no second lock); G4 `Parserconfig` consistent; open items moved to U1 |
+| Neon F12 | §2 rebuilt: P-M1 JSON contract, P-M5 both sites, P-M2b required, P-L6b, P-M6c, stale names, post-merge pins per ruling |
+| Neon F13 | U2/U3 rebuilt: all markers bottom-up, then build and test; U5/U6 folded in |
+| Neon F14 | Every C row has a unit |
+| Neon F15 | Doc updates in the same commit; U13 depends on U14; amended L-list expanded |
+| Neon F16 | Failure states filled; all tagged tiers compile in U3; U9 seams named; U11 pin named |
+| Neon F17 | §0 counts: the cluster is 3 paths |
+| Neon F18 | §0 sidecar file named (C47) |
+| Neon F19 | §6.7 expects `api` and `ingestor` |
+| Astra A4, A5, A7 | DA, DK, DL |
+| Astra A1 (pre-existing), A8 window | §5 register items (a)-(c) |
