@@ -438,15 +438,99 @@ the golden regenerated, and all 19 mutants rerun on the final pin set: 19 killed
 | `go-lab-test.sh ./internal/forksettings/... ./internal/engine/qdrant/ ./internal/service/dataset/` | rc 0, all `ok` (`TestForkGuardSettingsGolden` included) |
 | `gofmt -l internal/forksettings` | nothing |
 
-## Resume point and open risks (after step 5)
+Post-commit check (step 5's commit `de696b2eb`): `git archive de696b2eb vision_sidecar`, `gen.sh` on it: rc 0, stderr
+empty, `cmp` equal to the committed golden.
 
-Next: step 6, U8-b (the worker and `VisionConvergeRow`). Then steps 7-8.
+## Step 6: U8-b, the worker and the row read
 
-Bindings for step 6 and later:
-- The route (step 7) calls `forksettings.ConvergeResponseText` and `PostCommitMessage`, nothing else, for the text and
-  the result; it keeps only the code of a failure that already has one.
-- The worker passes the write error to its own log and to nothing else (`ConvergeVisionQuantization` ignores it); the
-  rule already recovers a panic in a step.
+### Impact
+
+- New symbols only: `ForkProfileDAO.VisionConvergeRow` (and its unexported `visionConvergeRow`, which takes the
+  `*gorm.DB` so the test can log the statement; the exported method has no `*gorm.DB` parameter and passes `dao.DB`,
+  §6 "R4 wording"), `forkVisionConvergeStore`, `submitForkVisionConverge`, `forkVisionConvergeHandle.wait`,
+  `runForkVisionConverge`, `forkVisionConvergeSlots`, `forkVisionConvergeCallTimeout`, `forkVisionConverges`. No
+  production caller yet: the route submits in step 7. `codegraph callers ConvergeVisionQuantization`: now
+  `runForkVisionConverge` (and the golden runner).
+- `forkVisionStore` is **not** widened in this step. The worker takes its own two-method interface
+  (`forkVisionConvergeStore`, `*qdrant.Client` asserted), so `visionFakes`, `rendezvousStore` and `blockingStore` do not
+  change until step 7, which embeds it in `forkVisionStore`.
+- Writers: the worker writes only the Qdrant collection's quantization (§0 writer list); it writes no database row and
+  adds no guard that can fail a write.
+
+### What changed
+
+- `internal/dao/fork_profile.go`: `VisionConvergeRow(ctx, kbID) (tenantID, generation int32, config, found, err)`: one
+  SELECT of `knowledgebase.tenant_id`, `knowledgebase.vision_generation`, `fork_dataset_profile.parser_config` over
+  the `GetWithVisionGeneration` join, decoded with `forksettings.DecodeConfig`; a NULL config is `{}`; an undecodable
+  config is `errStoredForkConfig`; no row is not found.
+- `internal/service/dataset/fork_vision_converge.go` (new): the submit (detached `context.WithoutCancel`, the wait
+  group, a slot of 4 taken without a bound), the per-call timeout (10 s, a package variable) on the row read, the
+  state read and the write, a WARN log per failed write, one ERROR log (`common.Error`, fields dataset, state, mode,
+  read, reason) per end state other than CONVERGED, the collection named only by `qdrant.VisionName(row tenant, kbID,
+  row generation)`. The handle's `wait(deadline)` counts from the submit and reads "finished" once (c15's mechanism;
+  the route cell is step 7's).
+- The panic recovery is the rule's (step 5); the goroutine adds none.
+
+### Shape table (step 6 cells)
+
+| Cell | Input shape | Path | Pin |
+|---|---|---|---|
+| b16 | a row; a missing dataset; a profile without a knowledgebase row; NULL config; undecodable config; the statement (run and DryRun) | `visionConvergeRow` | `TestForkProfileVisionConvergeRow` (SQLite) |
+| b17 | a save commits on another connection between two reads | the read on `DB`, no transaction | the same check, last block; `TestForkProfileVisionConvergeRowOnMySQL` (lab MySQL) |
+| b18 | CONVERGED; UNCONVERGED | the ERROR log; the row's generation names the collection | `TestForkVisionConvergeWorker/b18 …` ×2 |
+| b19 | the reader panics | UNKNOWN on the handle, one ERROR log | `…/b19 …` |
+| b20 | five submits, four blocked in the reader | the slot | `…/b20 …` |
+| b21 | the reader, then the writer, past a 50 ms call timeout | UNKNOWN; WARN and a further read | `…/b21 …` ×2 |
+| b22 | the request context cancelled after the submit | the detached context | `…/b22 …` (every store call sees a live context) |
+| R10 | a converge still running | the wait group | `…/R10 the drain waits for a running converge` |
+| wait | finished; submitted a minute ago and running; finishing inside the deadline | `wait` | `TestForkVisionConvergeHandleWait` |
+
+### Mutants (15; read-only overlays; all killed, 0 build errors)
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m6a | no slot | b20 |
+| m6q | a full slot channel ends the converge at once | b20 |
+| m6b | the converge on the request context | b22 |
+| m6c | no call timeout on the read | b21 read |
+| m6c2 | no call timeout on the write | b21 write |
+| m6d | no ERROR log | b18 UNCONVERGED, b19 |
+| m6e | an ERROR log on CONVERGED too | b18 CONVERGED |
+| m6f | generation 0 always | b18 CONVERGED (`_g3_` name) |
+| m6g | no WARN on a failed write | b21 write |
+| m6h | the deadline counts from the wait, not the submit | `TestForkVisionConvergeHandleWait` |
+| m6i | a running converge reads as finished | `TestForkVisionConvergeHandleWait` |
+| m6p | no wait group | R10 |
+| m6j | no join (tenant and generation not read) | `TestForkProfileVisionConvergeRow` |
+| m6k | a missing row is found | `TestForkProfileVisionConvergeRow` |
+| m6l | an undecodable config reads empty | `TestForkProfileVisionConvergeRow` |
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run 'TestForkProfileVisionConvergeRow\|TestForkProfileGetWithVisionGeneration\|TestForkProfileGenerations' ./internal/dao/` | rc 0, PASS |
+| `go-lab-test.sh -v -run TestForkVisionConverge ./internal/service/dataset/` (first try) | rc 1: `common.Error` dereferences the unset `atomicLevel` when a test swaps `common.Logger` without `InitLogger`. The test helper now calls `common.InitLogger("info", …)` once; production always initialises it |
+| the same, final | rc 0, 8 + 1 PASS |
+| `mut6/run.sh` (15 overlays) | 15 × rc 1, 0 build errors |
+| `GO_LAB_BUILD=… go-lab-mysql-it.sh -v -run 'TestForkProfileVisionConvergeRowOnMySQL\|TestForkProfileGetWithVisionGenerationOnMySQL' ./internal/dao/` | `ok ragflow/internal/dao`, both PASS; the script's rc 1 is `deepdoc/native`'s missing gitignored testdata (known) |
+| the offline builder (`docker/README.go-lab-build.md` mounts, `bin` → `build-u2adm/bin-prc267u8`, this worktree read-only), `bash build.sh --go` | rc 0; `ragflow_server` sha256 `8a4585d7…c8d4`, `ragflow-cli` built |
+| `readelf -p .comment ragflow_server` | `Ubuntu LLD 20.1.8` |
+| `ragflow_server --api/--admin/--ingestor/--syncer --help` (app image, `--entrypoint`, read-only bind of the new binary) | each prints its usage (`Usage: /b/ragflow_server --<mode> [OPTIONS]`) |
+| `go-lab-test.sh ./internal/dao/ ./internal/service/dataset/ ./internal/forksettings/... ./internal/engine/qdrant/` | rc 0, all `ok` |
+| `gofmt -l internal/dao internal/service/dataset` | nothing |
+
+## Resume point and open risks (after step 6)
+
+Next: step 7, U8-c (the route). Then step 8.
+
+Bindings for step 7 and later:
+- The route calls `forksettings.ConvergeResponseText` and `PostCommitMessage`, nothing else, for the text and the
+  result; it keeps only the code of a failure that already has one.
+- `forkVisionStore` embeds `forkVisionConvergeStore`; the submit is `submitForkVisionConverge(ctx,
+  forkVisionStoreOf(d.docEngine), kbID)` only when that store is non-nil; the join is `handle.wait(forkVisionConvergeDeadline)`.
+- `drainForkVisionConverges(t)` (in `fork_vision_converge_test.go`) is the drain the fakes and fixtures register; a
+  test that swaps `common.Logger` uses `observeLogs`.
 - Step 8 reruns m2a-m2c after the A3 split.
 
 Open risks:

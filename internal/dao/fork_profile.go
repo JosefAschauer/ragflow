@@ -119,6 +119,38 @@ func (ForkProfileDAO) GetWithVisionGeneration(ctx context.Context, db *gorm.DB, 
 	return &rows[0].ForkDatasetProfile, rows[0].VisionGeneration, nil
 }
 
+// VisionConvergeRow is the vision quantization converge's row read (RC-357
+// _read_row; P-RC267 U8 R4): the owner tenant, the vision generation and the
+// fork config, from one statement over the join GetWithVisionGeneration uses,
+// decoded as readProfileConfig does. It runs on DB itself, never on a caller's
+// transaction, so a save committed on another connection is seen by the next
+// read. found is false when the dataset or its profile is gone.
+func (ForkProfileDAO) VisionConvergeRow(ctx context.Context, kbID string) (tenantID string, generation int32, config map[string]any, found bool, err error) {
+	return visionConvergeRow(ctx, DB, kbID)
+}
+
+func visionConvergeRow(ctx context.Context, db *gorm.DB, kbID string) (string, int32, map[string]any, bool, error) {
+	var rows []struct {
+		TenantID         string         `gorm:"column:tenant_id"`
+		VisionGeneration int32          `gorm:"column:vision_generation"`
+		ParserConfig     sql.NullString `gorm:"column:parser_config"`
+	}
+	if err := db.WithContext(ctx).Model(&entity.ForkDatasetProfile{}).
+		Select("knowledgebase.tenant_id, knowledgebase.vision_generation, fork_dataset_profile.parser_config").
+		Joins("INNER JOIN knowledgebase ON knowledgebase.id = fork_dataset_profile.kb_id").
+		Where("fork_dataset_profile.kb_id = ?", kbID).Limit(1).Find(&rows).Error; err != nil {
+		return "", 0, nil, false, err
+	}
+	if len(rows) == 0 {
+		return "", 0, nil, false, nil
+	}
+	config, err := forksettings.DecodeConfig([]byte(rows[0].ParserConfig.String))
+	if err != nil {
+		return "", 0, nil, false, fmt.Errorf("dataset %s fork config: %w: %w", kbID, errStoredForkConfig, err)
+	}
+	return rows[0].TenantID, rows[0].VisionGeneration, config, true, nil
+}
+
 // Generations returns the dataset's settings generation and its
 // knowledgebase's vision_generation from one statement (P-RC267 D2). A
 // dataset without a fork profile or a knowledgebase row is an error.

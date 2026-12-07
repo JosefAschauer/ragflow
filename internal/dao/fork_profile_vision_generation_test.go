@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -117,6 +118,95 @@ func checkGenerations(t *testing.T, db *gorm.DB) {
 			t.Fatalf("%s: Generations err = %v; want the no-profile error", kb, err)
 		}
 	}
+}
+
+// checkVisionConvergeRow is b16 and b17 (P-RC267 U8) on db: the converge's row
+// read takes the owner tenant, the vision generation and the decoded fork
+// config from one joined SELECT on DB; a missing dataset or profile is not
+// found; a NULL config is empty; an undecodable config is the stored-config
+// error; a save committed on another connection between two reads is seen
+// by the second.
+func checkVisionConvergeRow(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	ctx := t.Context()
+	profiles := NewForkProfileDAO()
+	seedVisionGenerationRows(t, db)
+	previous := DB
+	DB = db
+	t.Cleanup(func() { DB = previous })
+
+	tenantID, generation, config, found, err := profiles.VisionConvergeRow(ctx, "kb-1")
+	want := map[string]any{"vision_retrieval_id": "m@i@p", "layout_recognize": "DeepDOC"}
+	if err != nil || !found || tenantID != "t" || generation != 7 || !reflect.DeepEqual(config, want) {
+		t.Fatalf("VisionConvergeRow = %q, %d, %v, %v, %v; want t, 7, %v, found", tenantID, generation, config, found, err, want)
+	}
+	for _, dryRun := range []bool{false, true} {
+		statements := logged(db, dryRun, func(db *gorm.DB) { _, _, _, _, _ = visionConvergeRow(ctx, db, "kb-1") })
+		requireOneJoinedStatement(t, "VisionConvergeRow", statements)
+		for _, column := range []string{"knowledgebase.tenant_id", "fork_dataset_profile.parser_config"} {
+			if !strings.Contains(statements[0], column) {
+				t.Fatalf("VisionConvergeRow statement %q does not read %s", statements[0], column)
+			}
+		}
+	}
+	for _, kb := range []string{"missing", "kb-orphan"} {
+		if tenantID, generation, config, found, err := profiles.VisionConvergeRow(ctx, kb); err != nil || found ||
+			tenantID != "" || generation != 0 || config != nil {
+			t.Fatalf("%s: VisionConvergeRow = %q, %d, %v, %v, %v; want not found", kb, tenantID, generation, config, found, err)
+		}
+	}
+
+	for _, row := range []any{
+		&entity.ForkDatasetProfile{KbID: "kb-null", Profile: entity.ForkProfileV1},
+		&entity.ForkDatasetProfile{KbID: "kb-bad", Profile: entity.ForkProfileV1},
+		&entity.Knowledgebase{ID: "kb-null", TenantID: "t", Name: "n2", EmbdID: "e", Permission: "me", CreatedBy: "u", ParserID: "general"},
+		&entity.Knowledgebase{ID: "kb-bad", TenantID: "t", Name: "n3", EmbdID: "e", Permission: "me", CreatedBy: "u", ParserID: "general"},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = NULL WHERE kb_id = ?", "kb-null").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", "{", "kb-bad").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, config, found, err := profiles.VisionConvergeRow(ctx, "kb-null"); err != nil || !found || len(config) != 0 || config == nil {
+		t.Fatalf("kb-null: VisionConvergeRow config %v, found %v, err %v; want an empty config", config, found, err)
+	}
+	if _, _, _, found, err := profiles.VisionConvergeRow(ctx, "kb-bad"); !errors.Is(err, errStoredForkConfig) || found {
+		t.Fatalf("kb-bad: VisionConvergeRow found %v, err %v; want the stored-config error", found, err)
+	}
+
+	// b17: a save on another connection commits between two reads.
+	other, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := other.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?",
+		`{"enable_vision_rag":true,"vision_quantization":"binary"}`, "kb-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE knowledgebase SET vision_generation = 8 WHERE id = ?", "kb-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_, generation, config, found, err = profiles.VisionConvergeRow(ctx, "kb-1")
+	if err != nil || !found || generation != 8 || config["vision_quantization"] != "binary" {
+		t.Fatalf("after the commit: VisionConvergeRow = %d, %v, %v, %v; want generation 8 and binary", generation, config, found, err)
+	}
+}
+
+// TestForkProfileVisionConvergeRow pins b16, b17 (P-RC267 U8) on SQLite.
+func TestForkProfileVisionConvergeRow(t *testing.T) {
+	checkVisionConvergeRow(t, setupForkSettingsDB(t))
 }
 
 // TestForkProfileGetWithVisionGeneration pins P1 (P-RC267 U3) on SQLite.

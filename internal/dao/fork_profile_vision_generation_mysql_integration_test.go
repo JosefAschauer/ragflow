@@ -30,3 +30,7 @@ func TestForkProfileGetWithVisionGenerationOnMySQL(t *testing.T) {
 func TestForkProfileGenerationsOnMySQL(t *testing.T) {
 	checkGenerations(t, visionGenerationReadsMySQL(t, "rc267_u3_p2"))
 }
+
+func TestForkProfileVisionConvergeRowOnMySQL(t *testing.T) {
+	checkVisionConvergeRow(t, visionGenerationReadsMySQL(t, "rc267_u8_b16"))
+}
