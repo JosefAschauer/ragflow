@@ -2,8 +2,8 @@
 
 Usage: python3 -B merge.py <out_dir>
 Inputs: commits_U*.tsv (the required (unit, sha) set), code_rows.jsonl, out_*.jsonl (explorers), lead_overrides.jsonl
-(optional; the lead settles explorer rows; each must replace an existing row and pass the schema check, or it is an
-error and is not applied).
+(optional; the lead settles explorer rows; each must replace an existing row, appear once and pass the schema check,
+or it is an error and is not applied). The schema check runs on the final row set, after overrides.
 Writes merged.tsv and verdicts.md, then exits 1 on any missing, duplicate or unknown (unit, sha), or a schema error;
 otherwise exits 2 when any package is UNSETTLED, and 0 when none is.
 
@@ -50,11 +50,12 @@ for src in sources:
         if key in rows:
             errors.append(f"{src}:{n} duplicate row {key}")
             continue
-        if r.get("kind") not in KINDS or r.get("lab_conflict") not in CONFLICT or r.get("replaces_lab_approach") not in REPLACE:
-            errors.append(f"{src}:{n} schema {key}: kind={r.get('kind')} conflict={r.get('lab_conflict')} replaces={r.get('replaces_lab_approach')}")
+        r["_src"] = f"{src}:{n}"
         rows[key] = r
 overrides = 0
-# Optional; every row is schema-checked, and a row that overrides no existing row is an error and is not applied.
+overridden = set()
+# Optional; every row is schema-checked, and a row that overrides no existing row, or a key overridden twice, is an
+# error and is not applied.
 ov_path = f"{out}/lead_overrides.jsonl"
 for n, line in enumerate(open(ov_path) if os.path.exists(ov_path) else [], 1):
     if not line.strip():
@@ -68,11 +69,20 @@ for n, line in enumerate(open(ov_path) if os.path.exists(ov_path) else [], 1):
     if key not in rows:
         errors.append(f"lead_overrides:{n} overrides no explorer row {key}")
         continue
+    if key in overridden:
+        errors.append(f"lead_overrides:{n} duplicate override {key}")
+        continue
     if r.get("kind") not in KINDS or r.get("lab_conflict") not in CONFLICT or r.get("replaces_lab_approach") not in REPLACE:
         errors.append(f"lead_overrides:{n} schema {key}: kind={r.get('kind')} conflict={r.get('lab_conflict')} replaces={r.get('replaces_lab_approach')}")
         continue
+    r["_src"] = f"lead_overrides:{n}"
     rows[key] = r
+    overridden.add(key)
     overrides += 1
+# Schema check on the final row set, after overrides: an explorer row an override corrects is not an error.
+for key, r in rows.items():
+    if r.get("kind") not in KINDS or r.get("lab_conflict") not in CONFLICT or r.get("replaces_lab_approach") not in REPLACE:
+        errors.append(f"{r['_src']} schema {key}: kind={r.get('kind')} conflict={r.get('lab_conflict')} replaces={r.get('replaces_lab_approach')}")
 missing = sorted(set(required) - set(rows))
 errors += [f"missing row {k}" for k in missing]
 

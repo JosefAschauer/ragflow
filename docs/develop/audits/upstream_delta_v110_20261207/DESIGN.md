@@ -83,6 +83,10 @@ cites its evidence.
   - A non-empty residual exits 1.
 - `merge.py`: `lead_overrides.jsonl` is optional and schema-checked, and an unknown override key is an error that is
   not applied. The script exits 2 when any package is UNSETTLED, after writing its outputs.
+  - **D3 correction (2026-12-07):** the schema check ran on explorer rows before overrides and its errors were never
+    cleared, so a corrected row still failed with exit 1. It now runs once on the final row set, after overrides, and
+    a key overridden twice is an error (before, the last one won silently). Controls: the 12-01 replay is still
+    byte-identical; one `feat` override clears exactly one schema error (39 → 38); a duplicate override is reported.
 - `write_sets.py` reads the conflict list as non-empty lines; there is no `[1:]` any more. Its WRITE globs gain the files that P-PARSERS T1-T3a and P-XLANG U3 own, each with its commit.
 - New `rescore_diff.py` (12-01 `merged.tsv` vs the new one, columns mapped `replaces`↔`replaces_lab_approach`) and
   new `conflict_map.py`.

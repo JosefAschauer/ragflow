@@ -1,0 +1,1 @@
+{"unit": "U5_INGEST", "sha": "5f6d04c8d", "lab_conflict": "none", "lead": "lab_conflict textual -> none: overlap empty (lab never modified document_parser_selection.go or document/stub.go vs db1cd5929); the CE stub dedicatedParserExtension returns \"\", so dedicatedDocumentParserID is unchanged for the lab caller document_apply_parser_config.go:131"}
