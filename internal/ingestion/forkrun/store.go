@@ -7,6 +7,7 @@ import (
 
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/forkindex"
 	"ragflow/internal/storage"
 
 	"gorm.io/gorm"
@@ -102,8 +103,16 @@ func (s SQLStore) SettingsGeneration(ctx context.Context, kbID string) (int64, e
 	return dao.NewForkProfileDAO().SettingsGeneration(ctx, s.DB, kbID)
 }
 
-func (s SQLStore) RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error {
-	return dao.NewForkProfileDAO().SetVisionSettings(ctx, s.DB, kbID, snapshot)
+// RecordVisionSettings records the snapshot only while the dataset is at the
+// run's settings generation; a newer one is the verdict ErrSettingsChanged, so
+// the gateway refuses the request and the index call fails as a settings
+// change (RC-544).
+func (s SQLStore) RecordVisionSettings(ctx context.Context, kbID string, settingsGeneration int64, snapshot map[string]string) error {
+	err := dao.NewForkProfileDAO().RecordVisionSettingsAt(ctx, s.DB, kbID, settingsGeneration, snapshot)
+	if errors.Is(err, dao.ErrSettingsGenerationChanged) {
+		return forkindex.Verdict(fmt.Errorf("%w (%v)", ErrSettingsChanged, err))
+	}
+	return err
 }
 
 func (s SQLStore) DocumentStatus(ctx context.Context, docID string) (string, error) {

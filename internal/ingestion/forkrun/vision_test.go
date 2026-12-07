@@ -240,10 +240,12 @@ func TestRunnerRefusesVisionBeforeTheLedger(t *testing.T) {
 
 // TestVisionAttemptRoutes pins the gateway callbacks the runner hands out:
 // put inventories first and then stores, get reads the store, and the settings
-// record goes to the dataset's row.
+// record goes to the dataset's row, at the run's settings generation (P-RC267
+// U9 P27b: not 0, not a live read).
 func TestVisionAttemptRoutes(t *testing.T) {
 	sidecar := &fakeSidecar{plan: visionPlan(), canonical: recordedDocling(t)}
 	store := visionStore()
+	store.profile.SettingsGeneration = 6
 	store.objects["trial-kb/canon"] = []byte("canonical bytes")
 	if _, err := testRunner(sidecar, store, &fakePurger{}).Run(context.Background(), testInput(), nil); err != nil {
 		t.Fatal(err)
@@ -266,11 +268,15 @@ func TestVisionAttemptRoutes(t *testing.T) {
 	if recorded, err := vision.Recorded(context.Background()); err != nil || recorded != nil {
 		t.Fatalf("recorded before any record = %v, %v", recorded, err)
 	}
+	store.generations, store.recordedAt = []int64{9}, nil
 	if err := vision.Record(context.Background(), map[string]string{"vision_quantization": "int8"}); err != nil {
 		t.Fatal(err)
 	}
 	if recorded, _ := vision.Recorded(context.Background()); !reflect.DeepEqual(recorded, map[string]string{"vision_quantization": "int8"}) {
 		t.Fatalf("recorded = %v", recorded)
+	}
+	if !reflect.DeepEqual(store.recordedAt, []int64{6}) {
+		t.Fatalf("recorded at %v; want [6], the run's settings generation", store.recordedAt)
 	}
 }
 

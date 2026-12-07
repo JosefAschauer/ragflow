@@ -158,6 +158,8 @@ type fakeStore struct {
 	objects   map[string][]byte
 	settings  map[string]string // recorded vision settings by dataset
 	recorded  []map[string]string
+	// recordedAt are the settings generations RecordVisionSettings was given.
+	recordedAt []int64
 	docConfig *entity.ForkDocumentConfig
 	// order records the ledger write and (through orderedPurger) the purge.
 	order []string
@@ -245,9 +247,10 @@ func (s *fakeStore) VisionSettings(_ context.Context, kbID string) (map[string]s
 	}
 	return s.settings, nil
 }
-func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, snapshot map[string]string) error {
+func (s *fakeStore) RecordVisionSettings(_ context.Context, kbID string, settingsGeneration int64, snapshot map[string]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.recordedAt = append(s.recordedAt, settingsGeneration)
 	if kbID != "trial-kb" {
 		return fmt.Errorf("unexpected dataset %s", kbID)
 	}

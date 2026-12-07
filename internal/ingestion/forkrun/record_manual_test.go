@@ -134,7 +134,7 @@ func (s *recordingStore) VisionSettings(context.Context, string) (map[string]str
 	return nil, errors.New("the recording runs no vision step")
 }
 func (s *recordingStore) SettingsGeneration(context.Context, string) (int64, error) { return 0, nil }
-func (s *recordingStore) RecordVisionSettings(context.Context, string, map[string]string) error {
+func (s *recordingStore) RecordVisionSettings(context.Context, string, int64, map[string]string) error {
 	return errors.New("the recording runs no vision step")
 }
 func (s *recordingStore) SourceBytes(context.Context, *entity.Document) ([]byte, error) {

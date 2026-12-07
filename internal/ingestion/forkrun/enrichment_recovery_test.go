@@ -93,8 +93,11 @@ var enrichmentRulesFiles = []string{"enrich_failure.go", "enrich.go", "../forkin
 // enrichmentRulesDigest is the sha256 of enrichmentRulesFiles at
 // enrichmentRulesVersion. A change of those files fails
 // TestEnrichmentRulesDigest until the version is raised (if the change can
-// change a Go code's outcome) and the digest re-recorded.
-const enrichmentRulesDigest = "c7af71b472a752c9763fb162ea55d3ac14da8aa4f50d924932f26399809d0149"
+// change a Go code's outcome) and the digest re-recorded. Re-recorded at 5
+// for P-RC267 U9 S4 (enrich.go's Record passes the verdict's settings
+// generation): it only adds a refusal for a stale record, so no row failed
+// under 5 could pass now and none needs the re-run a raise grants.
+const enrichmentRulesDigest = "f9f6df5f197f32ad2fa7e7f442cd959490ded0fea8878042df85f334945b4f59"
 
 // TestEnrichmentRulesDigest pins pin 37.
 func TestEnrichmentRulesDigest(t *testing.T) {

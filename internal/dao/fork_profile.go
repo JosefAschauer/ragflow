@@ -63,8 +63,9 @@ func (d ForkProfileDAO) GetVisionSettings(ctx context.Context, db *gorm.DB, kbID
 	return settings, nil
 }
 
-// SetVisionSettings records the dataset's create-time vision settings. The
-// caller holds the tenant lock that serializes vision collection creation.
+// SetVisionSettings records the dataset's create-time vision settings without
+// a generation check: the lab-data import, inside the transaction that creates
+// the dataset. A run records through RecordVisionSettingsAt.
 func (ForkProfileDAO) SetVisionSettings(ctx context.Context, db *gorm.DB, kbID string, settings map[string]string) error {
 	record := make(entity.JSONMap, len(settings))
 	for key, value := range settings {
@@ -78,6 +79,40 @@ func (ForkProfileDAO) SetVisionSettings(ctx context.Context, db *gorm.DB, kbID s
 		return fmt.Errorf("dataset %s has no fork profile", kbID)
 	}
 	return nil
+}
+
+// ErrSettingsGenerationChanged refuses a vision settings record of a run whose
+// settings generation is no longer the dataset's (RecordVisionSettingsAt).
+var ErrSettingsGenerationChanged = errors.New("the dataset's settings generation changed")
+
+// RecordVisionSettingsAt records the create-time vision settings of a run
+// that read the dataset's settings at settingsGeneration (P-RC267 U9, RC-544):
+// in one transaction it locks the profile row (FOR UPDATE, by primary key)
+// and writes the settings only while the row is still at that generation; a
+// newer generation is ErrSettingsGenerationChanged and nothing is written. The
+// caller holds the tenant lock that serializes vision collection creation.
+func (ForkProfileDAO) RecordVisionSettingsAt(ctx context.Context, db *gorm.DB, kbID string, settingsGeneration int64, settings map[string]string) error {
+	record := make(entity.JSONMap, len(settings))
+	for key, value := range settings {
+		record[key] = value
+	}
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var generations []int64
+		if err := tx.Model(&entity.ForkDatasetProfile{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("kb_id = ?", kbID).
+			Limit(1).Pluck("settings_generation", &generations).Error; err != nil {
+			return err
+		}
+		if len(generations) == 0 {
+			return fmt.Errorf("dataset %s has no fork profile", kbID)
+		}
+		if generations[0] != settingsGeneration {
+			return fmt.Errorf("dataset %s is at settings generation %d, the run read %d: %w", kbID, generations[0], settingsGeneration,
+				ErrSettingsGenerationChanged)
+		}
+		// The row exists under the lock: the affected-row count is not read (an
+		// unchanged value affects 0 rows on MySQL without clientFoundRows).
+		return tx.Model(&entity.ForkDatasetProfile{}).Where("kb_id = ?", kbID).Update("vision_settings", record).Error
+	})
 }
 
 // SettingsGeneration returns the dataset's settings generation (Gate F F-f

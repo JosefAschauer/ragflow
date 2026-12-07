@@ -301,3 +301,98 @@ s3_m12 first failed to compile (`ok` unused); rebuilt with `_ = ok` and re-run.
 | `go-lab-test.sh -v -run TestMismatchAfterALostLease ./internal/ingestion/service/` | `ok` |
 | `go-lab-test.sh ./internal/ingestion/service/` (final pins) | `ok` 12.8 s |
 | 17 mutant runs | 15 `FAIL` as tabled; s3_m14 and s3_m15 `ok` (survivors, above) |
+
+Commit: `f3070d7a7`.
+
+## S4: the run's vision settings record checks its settings generation (RC-544, §4)
+
+### What changed
+
+- `dao/fork_profile.go`: `ErrSettingsGenerationChanged`; `ForkProfileDAO.RecordVisionSettingsAt(ctx, db, kbID,
+  settingsGeneration, settings)` in its own transaction: `SELECT settings_generation … WHERE kb_id = ? LIMIT ? FOR
+  UPDATE`; no row → "dataset %s has no fork profile"; a different generation → the sentinel (`%w`), nothing written;
+  else the `vision_settings` UPDATE, affected rows not read. `SetVisionSettings` stays for the importer (V3); its
+  comment now names that use.
+- `forkrun.Store.RecordVisionSettings(ctx, kbID, settingsGeneration int64, snapshot)`. `SQLStore` calls
+  `RecordVisionSettingsAt` and maps the sentinel to `forkindex.Verdict(fmt.Errorf("%w (%v)", ErrSettingsChanged, err))`.
+- V1: `visionAttempt(…, visionGeneration int32, settingsGeneration int64)`; `indexRange` passes its `generation`; the
+  `Record` closure passes it. V1b: `PrepareEnrich`'s `Record` passes `v.SettingsGeneration`.
+- Fakes: `fakeStore` (`runner_test.go`) records the generations it is given (`recordedAt`); `recordingStore`
+  (`record_manual_test.go`, `manual` tag: not compiled by the unit tier) gains the parameter only.
+- `docs/develop/go_lab_rebase_prompt.md` L18 list: "the vision settings record (`RecordVisionSettingsAt`: the
+  profile row only, `FOR UPDATE`, then its update; P-RC267 U9)".
+- `enrichment_recovery_test.go`: `enrichmentRulesDigest` re-recorded, `enrichmentRulesVersion` not raised (deviation
+  D-S4-1 below).
+
+### Shape table (S4 cells) and pins
+
+| Cell | Input shape | Pin |
+|---|---|---|
+| P23 | profile at 6: record at 6 / at 5 and 7 / dataset without a profile | `TestRecordVisionSettingsAt` (written; sentinel + row unchanged, both sides; today's text, not the sentinel) |
+| P23b | the same settings recorded twice at 6 | `TestRecordVisionSettingsAtSameValue` (SQLite) and `TestRecordVisionSettingsAtSameValueOnMySQL` (MySQL); see D-S4-2 |
+| P24 | the record's lock order and statement | `TestRecordVisionSettingsAtLockOrder` (`AssertFirstTouches([fork_dataset_profile])`, `AssertSequence(fork_dataset_profile)`; MySQL-dialect DryRun first statement "SELECT `settings_generation` FROM `fork_dataset_profile` WHERE kb_id = ? LIMIT ? FOR UPDATE") |
+| P25 | index call, run at settings generation 5 (`CurrentGeneration` answers 5, both fences pass), profile at 6 on SQLite through the real `SQLStore`, vision collection absent → the gateway's gate calls `Record` | `TestIndexRecordAtAStaleSettingsGenerationIsASettingsChange` (`errors.Is(callErr, ErrSettingsChanged)`, a 403 `forkindex.Refusal`, not a lost lease; record unchanged) |
+| P26 | the same; in `Record` the store's guarded write yields the verdict, then the tenant lease stops renewing and `Record` returns only after its request context is cancelled (the lapse kills the child, which ends the request) | `TestIndexRecordVerdictUnderALostLeaseIsTheLeaseError` (store verdict is `ErrSettingsChanged`; `callErr` is `errLeaseLost`, not `ErrSettingsChanged`, not `context.Canceled`; record unchanged) |
+| P27 | `PrepareEnrich`'s `Record`, verdict at 4, a live read would answer 9 | `TestPrepareEnrichRecordsAtTheVerdictsSettingsGeneration` (store given [4]) |
+| P27b | `visionAttempt`'s `Record`, run at profile generation 6, a live read would answer 9 | `TestVisionAttemptRoutes` extended (store given [6]) |
+| P28 | the importer (V3) writes without a generation | existing `forkquery/labdata` importer tests (`importer_test.go:62`), `ok`; importer unchanged, so no mutant |
+
+The S4 stop condition (P25: the verdict must reach `errors.Is(callErr, ErrSettingsChanged)` on the index path) did
+not fire: P25 passed on its first run.
+
+### EXPLAIN (MySQL tier, migrated throwaway database)
+
+| Read | Existing row | Absent row |
+|---|---|---|
+| `SELECT settings_generation FROM fork_dataset_profile WHERE kb_id = ? LIMIT ? FOR UPDATE` | `type=const possible_keys=PRIMARY key=PRIMARY key_len=130 ref=const rows=1 filtered=100` | `Extra=no matching row in const table` |
+
+### Mutants
+
+| # | Mutant | Killed by |
+|---|---|---|
+| s4_m1 | the generation compare in `RecordVisionSettingsAt` disabled | P23; on the forkrun pins P25 and P26 (`s4_m1f`) |
+| s4_m2 | no profile → nil | P23 |
+| s4_m3 | the `FOR UPDATE` clause removed | P24 |
+| s4_m4 | a `RowsAffected == 0` → "no fork profile" check added after the UPDATE | **survives** on SQLite (expected) and on MySQL (`s4_m4_it`, `ok`): D-S4-2 |
+| s4_m5 | `SQLStore` returns the sentinel without `forkindex.Verdict` | P25 |
+| s4_m6 | V1's closure passes 0 | P27b |
+| s4_m7 | V1's closure passes a live `SettingsGeneration` read | P27b |
+| s4_m8 | V1b's closure passes 0 | P27 |
+| s4_m9 | V1b's closure passes a live read | P27 |
+| s4_m10 | `!LeaseLost(held, callErr)` deleted at the refusal fold (`sidecar.go`) | P26 |
+| s4_m11 | `indexRange` passes the vision generation as the settings generation | P27b |
+
+### Deviations
+
+- **D-S4-1, the enrichment rules digest.** `enrich.go` is one of the files `TestEnrichmentRulesDigest` hashes, so the
+  one-line V1b change failed it. The digest was re-recorded; `enrichmentRulesVersion` stays 5. Raising it would edit
+  `enrich_failure.go`, which the brief and design §4 keep unchanged. On the merits, a raise re-runs once every row
+  that failed or was refused with a Go code, for rules that now let more rows pass. This change only adds a refusal
+  (a stale record), so no row failed under 5 could pass now. The reason is in the digest's comment. **Lead decision
+  asked:** confirm no raise.
+- **D-S4-2, P23b's premise.** The design expects MySQL to report 0 affected rows for the unchanged value, so a
+  `RowsAffected == 0` mutant would survive only on SQLite. In fact `entity.BaseModel.BeforeUpdate`
+  (`entity/base.go:103-120`) adds `update_time` (milliseconds) and `update_date` to every model `Update`. A second
+  record of the same settings therefore changes the row and affects 1 row on MySQL too, unless both land in the
+  same millisecond. The pin is implemented as written and green on both tiers, but it cannot kill s4_m4. The mutant
+  is equivalent except within that millisecond window. No production change was made: the method does not read
+  affected rows, as §4 step 4 directs.
+- **P26 observation.** P26 observes the cancellation through the gateway request's context, not through `held`
+  itself, which the test cannot reach. The lapse kills the child, the child's connection closes, and the server
+  cancels the request. `Record` returns the verdict only after that. s4_m10 shows that the fold is then reached
+  with the refusal recorded.
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run TestRecordVisionSettingsAt ./internal/dao/` | first `FAIL` (P24's DryRun saw no statements: `Transaction` could not begin without a server); a `dryPool` that begins itself fixed it; then `ok` |
+| `go-lab-mysql-it.sh -v -run TestRecordVisionSettingsAt ./internal/dao/` | `ok ragflow/internal/dao 0.084s` (EXPLAIN above); database and user removed; `deepdoc/native` exit 1 as expected |
+| `go-lab-test.sh -v -run '<S4 forkrun pins>' ./internal/ingestion/forkrun/` | `ok` (P25, P26, P27, P27b `PASS`) |
+| `go-lab-test.sh ./internal/ingestion/forkrun/` | first `FAIL`: `TestEnrichmentRulesDigest` only (D-S4-1); after the re-record `ok` 26.2 s |
+| `go-lab-test.sh ./internal/dao/` | `ok` 2.4 s |
+| `go-lab-test.sh ./internal/ingestion/service/` | `ok` 13.7 s |
+| `go-lab-test.sh ./internal/service/` | `ok` 11.0 s |
+| `go-lab-test.sh ./internal/ingestion/forkindex/` | `ok` 0.7 s |
+| `go-lab-test.sh ./internal/forkquery/labdata/` | `ok` 1.6 s (P28) |
+| 12 unit mutant runs, 1 MySQL mutant run | 11 `FAIL` as tabled; s4_m4 `ok` on both tiers (D-S4-2) |

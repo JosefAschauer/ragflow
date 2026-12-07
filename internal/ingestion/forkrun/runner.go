@@ -142,9 +142,12 @@ type Store interface {
 	// sidecar's vision step).
 	GetObject(ctx context.Context, bucket, key string) ([]byte, error)
 	// VisionSettings returns the dataset's recorded create-time vision settings
-	// (nil when none were recorded) and RecordVisionSettings stores a snapshot.
+	// (nil when none were recorded) and RecordVisionSettings stores a snapshot
+	// of a run that read the dataset's settings at settingsGeneration; a newer
+	// generation is the verdict ErrSettingsChanged and nothing is stored
+	// (RC-544).
 	VisionSettings(ctx context.Context, kbID string) (map[string]string, error)
-	RecordVisionSettings(ctx context.Context, kbID string, snapshot map[string]string) error
+	RecordVisionSettings(ctx context.Context, kbID string, settingsGeneration int64, snapshot map[string]string) error
 	// SettingsGeneration re-reads the dataset's settings generation (the
 	// index calls' settings fence).
 	SettingsGeneration(ctx context.Context, kbID string) (int64, error)
@@ -1013,7 +1016,7 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 		model := vision.model
 		source := src
 		request.Source, request.ObjectKeys, request.VisionModelConfig = &source, objects, &model
-		if attempt.Vision, err = r.visionAttempt(scope, taskID, in.Doc.Type, rng, vision, visionGeneration); err != nil {
+		if attempt.Vision, err = r.visionAttempt(scope, taskID, in.Doc.Type, rng, vision, visionGeneration, generation); err != nil {
 			return nil, err
 		}
 	}
@@ -1036,9 +1039,10 @@ func (r *Runner) indexRange(ctx context.Context, in Input, scope visioncanonical
 // dataset's vision collection of the run's vision generation. Put
 // inventories each object before it is stored (idempotent per key), so the
 // purge finds it after any failure; Get serves the canonical objects this run
-// stored.
+// stored; Record stores the settings snapshot only while the dataset is still
+// at the run's settings generation.
 func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType string, rng visioncanonical.PlanRange, vision *visionRun,
-	visionGeneration int32) (*VisionAttempt, error) {
+	visionGeneration int32, settingsGeneration int64) (*VisionAttempt, error) {
 	collection, err := qdrant.VisionName(scope.TenantID, scope.KBID, int64(visionGeneration))
 	if err != nil {
 		return nil, err
@@ -1059,7 +1063,7 @@ func (r *Runner) visionAttempt(scope visioncanonical.Scope, taskID, docType stri
 			return r.Store.VisionSettings(ctx, scope.KBID)
 		},
 		Record: func(ctx context.Context, snapshot map[string]string) error {
-			return r.Store.RecordVisionSettings(ctx, scope.KBID, snapshot)
+			return r.Store.RecordVisionSettings(ctx, scope.KBID, settingsGeneration, snapshot)
 		},
 	}, nil
 }

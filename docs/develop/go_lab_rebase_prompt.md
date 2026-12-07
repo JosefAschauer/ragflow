@@ -924,7 +924,8 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   the marker); the fork document PATCH's `WriteParserConfig` (document config, then the enrichment
   marker); dataset create (new knowledgebase row, then the new profile row); the DONE gate
   (`MarkCompletedIfGeneration`: the ingestion task `FOR UPDATE`, then the knowledgebase row
-  `FOR SHARE`; P-RC267 U9); `UpdateConfig`
+  `FOR SHARE`; P-RC267 U9); the vision settings record (`RecordVisionSettingsAt`: the profile row
+  only, `FOR UPDATE`, then its update; P-RC267 U9); `UpdateConfig`
   callers lock the knowledgebase row first when they lock it at all (F-e's update); the backfill
   takes the profile row first and then inserts document configs, without the knowledgebase lock (a
   subsequence of the order). Every other writer of these tables either takes `document` then

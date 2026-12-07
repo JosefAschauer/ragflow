@@ -211,7 +211,7 @@ func (r *Runner) PrepareEnrich(ctx context.Context, in EnrichInput) (*EnrichPlan
 		ExpectedVersion: v.ExpectedVersion, ObjectKeys: inventory, VisionCollection: visionCollection, VisionGeneration: v.VisionGeneration,
 		Recorded: func(ctx context.Context) (map[string]string, error) { return r.Store.VisionSettings(ctx, kbID) },
 		Record: func(ctx context.Context, snapshot map[string]string) error {
-			return r.Store.RecordVisionSettings(ctx, kbID, snapshot)
+			return r.Store.RecordVisionSettings(ctx, kbID, v.SettingsGeneration, snapshot)
 		},
 		SettingsGeneration: v.SettingsGeneration,
 		CurrentGeneration:  func(ctx context.Context) (int64, error) { return r.Store.SettingsGeneration(ctx, kbID) },
