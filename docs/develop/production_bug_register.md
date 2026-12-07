@@ -155,6 +155,10 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
       defect) and RC-514 (F5b-1).
     - RC-119 got its Go check: no unlocked decision.
     - The tally does not count these either.
+  - 2026-12-07 (lab, P-RC267 U6/U7 records, `audits/register_u7_20261207/`): RC-534 (C, the reset PATCH's
+    partial-failure order), RC-535 (D, prod's user delete leaves vision collections behind), RC-536 (C, the lab's
+    late-document residual of that delete) and RC-537 (C, the `--migrate` backfill completes an absent sparse pair
+    outside the route). RC-417 moved A → DONE (R1 deployed 2026-12-06). The tally does not count these.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -200,7 +204,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   RC-417 (UNSETTLED → A, 2026-12-04): the fork's sideways detector turns an upright page with one narrow
   text column 90°, and the parse silently loses most of its text. Prod confirmed it and found it fires on about 5% of
   vision page points (see the entry). The fix is fork code: prod fixed it (`cbc680fa2`, invariant 316; on prod main
-  `de13f98db`, live 2026-12-06), and the lab re-vendors it in R1 (open).
+  `de13f98db`, live 2026-12-06). The lab re-vendored it in R1 and deployed it on 2026-12-06 (see the entry); it is
+  now DONE (2026-12-07). RC-477, a separate C entry, holds the residual fires.
   RC-489 (registered A, provisional, 2026-12-05; **moved A → B on 2026-12-06**, see the B list): in canonical enrich,
   a swallowed probe error empties the GROUP load, and the unconditional GC then deletes every GROUP point of the
   document. The run reports done and is never retried. Fix route: re-vendor prod's C3-F5 U4 before go-live
@@ -8470,7 +8475,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - The Go-native opposite of (c) is RC-494.
   - **Extended 2026-12-06** (prod C3-F5b E9; relayed): the retry-exhaustion FAIL write (`task_service.py:432`) has
     no CANCEL guard, so a CANCEL that lands after `:383` is overwritten once retry_count >= 3. This is the same write
-    as (c).
+    as (c). It also needs the receipt UPDATE to land or, when it changes no row, the re-read (`:411`) to find the
+    row, and an ingestion task that is not KB-level (`:430`) (twin review F14).
     - Lab: Python D. `get_task` is reached only from the executor's `handle_task` chain, which no canonical mode
       runs.
     - Go: no twin. `validateTransition` allows neither STOPPING → FAILED nor STOPPED → FAILED
@@ -8732,6 +8738,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - No lab cell pins it yet: the double in `vision_sidecar/test_canonical_enrich.py` has no `index_exist_strict`.
       The `prc267/go` rebase adds the double and one cell: the text probe raises, the mode reports a sidecar
       failure, and there is no GROUP delete and no stamp. That cell is binding before DONE.
+    - The cell exists on `prc267/go` (`cd3cc3bad`:
+      `LabProbeFailureTests.test_a_failed_text_probe_fails_the_run_before_any_delete_or_stamp`; the non-strict mutant
+      fails it). It is not on `spike/go-qdrant-rc1` until U12.
     - DONE at the U12 deploy (U0 is not merged before U12).
 - **RC-490 (fork Python, lab-reached, pre-existing, Low (ranking duplicate), suspected in prod, same shape in the
   vendored copy: the vision twin GROUP survives an enrichment fallback; prod C3-F5 F72/F73):**
@@ -9230,7 +9239,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   routes 2 and 3 refuse it. Lab: D, provisional (common facts).
   - **Extended 2026-12-06** (prod C3-F5b F5b-1, probably class B in prod; relayed): a disabled document at CANCEL
     with task rows is never settled either. The settle set requires VALID (`document_service.py:1149`), and every
-    re-parse refuses it. Reached by a stop on a disabled document; it purges once the document is re-enabled.
+    re-parse refuses it. Reached by a stop on a disabled document. It purges once re-enabled only when it has an ingestion
+    task and the parse does not stand (`document_service.py:1907-1914`): a non-ingestion row beside complete ingestion
+    rows (`parse_stands`), or no ingestion row at all, leaves it unpurged (RC-491; twin review F14).
     - Lab: Python D (vendored filter `:1076`, settle root only).
     - Go: no twin. `forkPurgeCandidates` (`internal/ingestion/service/fork_document.go:387-403`) has no
       document-status predicate, and the stop and re-parse paths never read `document.status`.
@@ -9298,7 +9309,10 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     RC-123's upstream-intent check says a re-parse should drop metadata.
 - **RC-524 (fork Python, pre-existing, candidate: a cleanup raise leaves a DONE document over partly wiped stores;
   C3-F5b E1):** the batch re-parse (`document_api.py:1821`), canvas rerun (`canvas_app.py:343-356`) and
-  `rerun_agent` (`agent_api.py:1301-1315`). Lab: D (common facts).
+  `rerun_agent` (`agent_api.py:1301-1315`). Preconditions (twin review F14, prod `enumeration_c3f5b_compensation.md`
+  Closure finding 1): the document was DONE before the re-parse (other priors keep their run and are not left DONE),
+  and the raise comes after the first store delete has started (an earlier raise leaves the stores intact;
+  `document_api.py:1815-1823`). Lab: D (common facts).
   - Go: the batch route `/documents/parse` wipes nothing, and canvas/agent rerun have no Go route.
   - An upstream-kind `clearParseResults` raise leaves no task row over partly wiped stores (RC-511). The derived
     status is then UNSTART, never DONE. The legacy `run='3'` read (`dao/document.go:166-178`) is inactive because
@@ -9312,7 +9326,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   writes no pre-cleanup RUNNING stamp.
 - **RC-526 (fork Python, pre-existing, candidate: dataset counters decremented twice; C3-F5b E3):** a retried batch
   re-parse decrements the dataset counters twice (`document_api.py:1816` vs `:1823`). Ingest delete=true zeroes the
-  document counters but subtracts the dataset counters only from DONE documents. Lab: D (common facts).
+  document counters but subtracts the dataset counters only from DONE documents. Preconditions (twin review F14): a
+  DONE prior (`clear_chunk_num_when_rerun` runs only for DONE, `:1815-1816`), a raise between `:1816` and `:1823`, or a
+  failure of the `:1823` write itself (the document counters are never zeroed), and a retry, which the still-DONE document admits. Lab: D (common facts).
   - Go twin: none. The re-parse counter release is one transaction and idempotent (`document_parse.go:570-609`),
     pinned by `TestClearDocumentParseResultsIsIdempotentForStaleDocSnapshot` (`document_test.go:3859`).
   - Side note: Go `DocumentService.clearKBChunkNumWhenRerun` (`document_parse.go:611-619`) has the vendored shape
@@ -9379,6 +9395,120 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C**, docs only. Fix: correct the comments, or record the divergence as a deliberate Go behaviour. Trigger:
     the next edit of `think_tag.go` (RC-369's mirror reaches the lab at U12). Record:
     `audits/register_twin_20261206/lab_go_checks.md` §3.
+- **RC-534 (fork Python and lab Go, pre-existing, Low, code reading on both sides: after the RC-120 fix, a reset
+  PATCH that fails after its reset leaves a different half-applied state in prod and in Go; P-RC267 U7 C2,
+  `audits/prc267_go_plan_20261205/u7_design.md` §2 C2):**
+  - Prod at `de13f98db` (vendored `api/apps/restful_apis/document_api.py`, read at `prc267/go` `1b6a53308`):
+    - The resets run first (`:361-388`). The last reset carries the config write: `_write_reset_fields`
+      (`document_api_service.py:195-214`) writes the fields it is given (method, pipeline, config) in one locked
+      transaction, after the cleanups. With the same method and a config-driven reset, a document with a pipeline gets
+      a first (pipeline) reset with `carry_config=False` (`:376-384`; `document_api_service.py:128-139`).
+    - Then `meta_fields` (`:389-396`) and the rename (`:397-400`). The route's own config write (`:405-414`) and the
+      deferred defaults (`:415-417`) run only `if not reparse_needed`.
+  - Go (`internal/forksettings/document.go` `DocumentPlan.Execute`, `:376-411`, and
+    `internal/service/document/fork_document_update.go:190-197`): every `StepReset`, then `BeforeWrites` (metadata,
+    then rename), then the config write, then `commitReset` (parser and pipeline last, with a run check).
+  - The two match on success; the fork-settings golden observes neither order (its replay never runs `meta_fields`
+    or the rename). After a completed reset, both answer an error at three failure points:
+    - **The metadata write fails.** Prod: the document is reset, and the new method and config are already stored;
+      the metadata and the name are not applied. A retry plans no reset (unless the body has `pipeline_id`,
+      `:347-352`). It converges, because its writes are idempotent and the enrichment trigger is a no-op on an equal
+      config (`document_service.py:2330`). INFERRED; no prod test covers it (`test_reset_retry_rc120_inv232.py`
+      checks the route order by AST only). Go: the document is reset, with the old method and config; a retry
+      re-plans the reset and converges.
+    - **The rename fails before the document name is written.** As above, except that the metadata is already applied
+      (prod writes `meta_fields` before the rename, `:389-400`; Go's `BeforeWrites` the same). Both converge.
+    - **The rename fails after the document name is written** (prod `document_api_service.py:65` name, `:68-72`
+      File, `:84-90` index, at ragflow_p1 `85add0133`; Go `document_dataset_update.go:942` name, `:946-950` File,
+      then the index). A retry sees the name already equal (prod `document_api.py:398`; Go
+      `fork_document_update.go:174`) and skips the rename. A failed File update leaves the File row at the old name;
+      a failed index update leaves the chunks' title fields at the old name. This does not converge; it is a shared
+      pre-existing gap, independent of the reset.
+    - Go's convergence is pinned only for a failed config write after the reset
+      (`TestForkPatchConfigWriteFailureAfterTheResetConverges`, `fork_rc120_test.go:94-136`). No Go test injects a
+      metadata or rename failure after a reset.
+  - The reset order itself is not a defect on either side: an order difference with equal success states. The gaps
+    are the post-write rename failure (both sides) and test coverage (both sides).
+  - Production status: open, not a fix request for the order. Prod may add the missing pin, and the post-write rename
+    failure needs its own fix on both sides.
+  - Lab: **C, Low.** Trigger: a change to the PATCH write order or the rename on either side, or a reported
+    half-applied PATCH. Fix shape: Go pins that fail the metadata write, and the File rename after the name write,
+    following a reset, then retry.
+- **RC-535 (fork Python, pre-existing, Low (orphaned vision storage; an operator sweep can remove part of it),
+  confirmed in source, not run: a user delete leaves every vision collection of the user's datasets behind; found by
+  the P-RC267 U6-01 fact check, 2026-12-07):**
+  - Where: `delete_user_data` (`api/db/joint_services/user_account_service.py:155-311` at `de13f98db`, vendored;
+    the same at ragflow_p1 `85add0133`; only caller `admin/server/services.py:108`).
+  - It deletes the text chunks (`settings.docStoreConn.delete({"kb_id": kb_ids}, search.index_name(tenant_id),
+    kb_ids)`, `:204`). The Qdrant `delete` (`rag/utils/qdrant_conn.py:2022-2060`) touches only that text collection.
+    No vision call is made: no per-dataset vision collection is dropped, and no `kb_id` points are deleted from the
+    tenant's legacy vision collection.
+  - Prod drops a dataset's vision collections only on a dataset delete (`dataset_api_service.py:577`, `:701`); a
+    document reset deletes that document's vision points. The operator script `scripts/sweep_vision_generations.py`
+    (ragflow_p1 `85add0133`, `:54-68`, `:133-136`) drops per-dataset collections whose dataset row is gone, when run
+    with `--apply`; legacy-collection points are outside it.
+  - Effect: each deleted user's vision collections, until a sweep, and their points in the legacy collection stay in
+    Qdrant with no owner. INFERRED from the absence of any call; not run.
+  - Production status: open.
+  - Lab: **D.** Reach: the vendored `delete_user_data` has only the admin-server caller (`admin/server/services.py:108`),
+    and `vision_sidecar/CANONICAL.md` has no admin mode. The lab Go user delete drops the vision data
+    (`user_delete.go:455,471` `DropDatasetVision` on `spike/go-qdrant-rc1`; `forkrun.DropDatasetVisionCollections`
+    after the commit on `prc267/go`). The lab residual is RC-536 (C).
+- **RC-536 (lab Go, both lab branches, Low, candidate: a late document can leave a vision collection behind a user
+  delete; P-RC267 U6-01, `audits/prc267_go_plan_20261205/u6_sol_r1_findings.md` U6-01, carried by
+  `u6_diff_sol_r1.md`):**
+  - Where (`prc267/go` `1b6a53308`): `internal/admin/user_delete.go`. The dataset delete re-checks the dataset's
+    documents under a `kb_id` locking read and refuses with `ErrDatasetChanged` (`internal/service/dataset/crud.go:696-709`).
+    The user delete does not. It takes its document snapshot outside any transaction (`:222-245`), leases only the
+    snapshot documents (`:570-575`), reads task ids without a lock (`:944`; the ids read are locked at `:813-820`
+    via `:1082`) and deletes documents by snapshot id (`:1070`). The drop after the commit (`:175` →
+    `forkrun.DropDatasetVisionCollections`, `purge.go:357-381`) takes no tenant lock, and the leases it runs under
+    (`:149-153`) cover only the snapshot documents.
+  - The window is narrower than sol's "forwards without a row check". A vision ingest records its settings through
+    `ForkProfileDAO.SetVisionSettings` (`internal/dao/fork_profile.go:68-81`) only when its generation's collection
+    is absent (`internal/ingestion/forkrun/sidecar.go:548-559`), and before it forwards. That update fails once the
+    profile row is gone, and the settings fence (`sidecar.go:295-299`) fails on a missing profile too
+    (`fork_profile.go:85-95`). A late task seen RUNNING or STOPPING by the transaction's read refuses the delete. The
+    remaining case (INFERRED, not reproduced): the late task is created after `:944` (absent from its id scan), its run records its
+    settings before the user transaction deletes the profile, and its collection create lands after the drop has
+    listed the collections. `vision_generation` does not fence it, because the drop covers every generation.
+  - On `spike/go-qdrant-rc1` the drop runs before the row transaction (`user_delete.go:154`, drops at `:455,471`,
+    transaction `:166`), with the same snapshot-only lease and snapshot-id document delete. The window is wider there
+    (from the drop to the commit of the profile delete); U6 (P-RC267 D7) narrows it to the case above.
+  - The late document's row under a deleted dataset is the Go twin of RC-286, already recorded as C (triage list
+    above); this entry is the vision collection only.
+  - Lab: **C, Low.** It is lab-only; RC-535 is prod's wider gap. Trigger: U9's DONE gate design (the same tenant-lock
+    survey), or a lab report of an orphaned `…_vision` collection. Fix shape: the dataset delete's `kb_id` locking
+    recheck in the user delete's row transaction, or the drop under the tenant index lock.
+- **RC-537 (lab Go, pre-existing, Low, measured by a test run, not reached in the lab: the `--migrate` backfill
+  completes an absent vision sparse pair with production's environment defaults, so a dataset's effective sparse
+  settings change outside the settings route; P-RC267 U7 B22, 2026-12-07):**
+  - Where (`spike/go-qdrant-rc1`, the same on `prc267/go`): `backfillForkDataset` (`internal/dao/migration.go:1537`,
+    the completion at `:1567-1569`) writes `forksettings.DatasetParserConfig(method, stored, …, ProductionEnv())`.
+    `baseParserDefaults` (`internal/forksettings/parser_config.go:22-38`) fills an absent `vision_sparse_mode` and
+    `vision_sparse_model_id` from `ProductionEnv()` (`forksettings.go:81-88`): `sentence_transformers` and
+    `naver/splade-v3-distilbert`.
+  - The vendored runtime reads an absent mode as `off` and an absent model as none (`rag/utils/vision_rag.py:259-268`
+    on the spike, `:320-329` on `prc267/go`), and so does prod's change rule at `de13f98db` (`_vision_schema_inputs`,
+    `dataset_api_service.py:380`, vendored on `prc267/go`). On a vision-enabled dataset
+    without the keys, the backfill therefore switches the dataset's effective sparse mode and model from `off`/none to
+    the production defaults (a document's explicit vision opt-out excepted, `canonical_plan.py:316-335`); a run over
+    an existing collection whose recorded settings differ may be refused at the gateway instead (`sidecar.go:548-559`,
+    SUSPECTED, not traced). No vision generation bump, no
+    `settings_generation` change, no S2 check, while the collection's points carry no sparse vectors of that model.
+    The other four V7 inputs (enable, model, quantization, stages) read the same before and after.
+  - Evidence: the U7 pin `TestBackfillDefaultsKeepTheVisionSchemaInputs` (`internal/forksettings/vision_test.go`,
+    uncommitted in the U7 work on `prc267/go`; replace with its commit when it lands) measured the change on three
+    configs in its first run (2026-12-07; output in `audits/prc267_go_plan_20261205/u7_implementation.md` on `prc267/go`), and is
+    being narrowed to assert it as the current behaviour.
+  - Reach: none today. The backfill runs once per database: `migrateForkSettingsBackfill` returns early once
+    `system_settings` `fork_settings.backfill` holds `gate-f-d` (`migration.go:1501-1506`), and server modes refuse to
+    start without it (`requireForkSettingsBackfill`, `:1438-1445`), so every lab database a server has run on is past
+    it. A read-only count on lab MySQL (2026-12-07) also found both keys in `parser_config` on all 27
+    `fork_dataset_profile` rows.
+  - Lab: **C, Low.** Trigger: a `--migrate` over a database without the marker whose profiles lack the sparse keys
+    (an import or restore), or a change of `forkSettingsBackfillVersion` or of the backfill. Fix shape: the backfill
+    leaves an absent V7 key absent, or completes it with the value the runtime reads (`off`, none).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
