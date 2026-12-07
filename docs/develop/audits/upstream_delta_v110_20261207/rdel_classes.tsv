@@ -1,6 +1,6 @@
 unit	sha	class	evidence
 U1_PARSERS	a832a8a5b	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
-U1_PARSERS	551ef9272	test-only	adds or deletes only _test.go stubs or test files
+U1_PARSERS	551ef9272	cond2-fails	07zzz in-place read (test-only was wrong): drops the v1.0.0 chunker output_format selection; markdown/text/html payloads are no longer accepted (db1cd5929 chunker/group.go:618-631; 43ee1ef65 schema/payload.go:29-37 PickChunks). No HEAD production site produces them: the v1.0.0 parser always emits json (parser.go:418,433), and non-json output_format values at HEAD sit only in testdata (agent/dsl/testdata, chunker parity cases)
 U1_PARSERS	6cf8adcca	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
 U1_PARSERS	fc356f03d	rdel-yes	R-del: pipeline preview to ee (d3_manual)
 U1_PARSERS	cb130032b	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): own unit file is the added canvas stub (identity); the commit's deletions sit in U3/U5/OUT files and are replaced by compliance hooks whose CE stubs pass text through (43ee1ef65 compliance/stub.go:27-35)
@@ -17,7 +17,7 @@ U2_SYNC	8d301ed26	rdel-yes	R-del: registered connector deleted (d3_manual)
 U2_SYNC	c451c648a	rdel-yes	R-del: registered connector deleted (d3_manual)
 U3_CHAT	fc356f03d	relocation	deleted stub functions moved into service/stub.go and handler/stub.go (traced per function)
 U3_CHAT	d0fc614ba	test-only	adds or deletes only _test.go stubs or test files
-U3_CHAT	50c63934d	test-only	adds or deletes only _test.go stubs or test files
+U3_CHAT	50c63934d	no-ce-capability	07zzz in-place read (test-only was wrong): the deleted chat_pipeline.go lines are the mode 6/7 engines (planExplorerAuditorRag, iterativeSynthesis), absent at db1cd5929 (git grep: 0 hits); the blame -C -C hits are copies. Mode 5 stays (43ee1ef65 chat_pipeline.go:5683-5697)
 U3_CHAT	2205244c4	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): the CE authorizeChatSessionOwner/Feedback run a real CheckResource (43ee1ef65 service/stub.go:430,441), so condition 1 fails; the operation changes are named in D5
 U3_CHAT	d3f50ff9a	package-free	no package, no verdict
 U3_CHAT	ef2e601d7	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): own unit file is the added user_delete_stub.go (deleteEvaluationsEE); the evaluation-row cleanup loss is 8e3e549a3's (D5); the rest is the relocation to service/user_delete.go
@@ -28,7 +28,7 @@ U4_DEPLOY	9e73e0ce7	package-free	no package, no verdict
 U4_DEPLOY	13c5024ed	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
 U4_DEPLOY	753c8f94e	rdel-yes	R-del: file commits to ee (d3_manual)
 U4_DEPLOY	fc356f03d	relocation	deleted stub functions moved into service/stub.go and handler/stub.go (traced per function)
-U4_DEPLOY	a1f71b8fd	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	a1f71b8fd	relocation	07zzz in-place read (test-only was wrong): pprof startup moves from cmd/ragflow_server.go to bootstrap/runtime.go behind --profile (43ee1ef65 runtime.go:24,33,93-95; cmd/ragflow_server.go:77); the admin and api server Serve loops move into bootstrap.Serve (hunks read)
 U4_DEPLOY	0976cf30e	unit	deletion check d3_rdel_dellines.tsv + hunk read (part 5): own unit file is the added handler permission stub; the capability loss (graph delete loses its CE dataset check) is scored on U5_INGEST 0976cf30e (rdel-yes, d3_manual)
 U4_DEPLOY	cb130032b	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): compliance, handler and service stubs are identity or nil (43ee1ef65 compliance/stub.go:23-39)
 U4_DEPLOY	2c15dfcda	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): loginChannels serves an endpoint new in the commit and absent at the tag; U4 deletions are edits or relocations (ConfDir utility/path.go:76, ResourceDir common/resources.go:46)
@@ -43,13 +43,13 @@ U4_DEPLOY	4572889e8	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (pa
 U4_DEPLOY	7c032b97e	rdel-yes	R-del: heartbeat sender to ee (d3_manual)
 U4_DEPLOY	98cda4cdd	no-lab-reference	deleted file invoked by nothing in the lab tree (d3_manual / DESIGN)
 U4_DEPLOY	92e93c40d	r3-yes	yes by R3 (d3_manual); its stub/deletions are new hooks or tests
-U4_DEPLOY	60d466f44	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	60d466f44	relocation	07zzz in-place read (test-only was wrong): the v1.0.0 canvas-scoped memory list (db1cd5929 service/memory.go:1703-1708, canvas Use/Run scope; web use-memory-request.ts canvas_id) is replaced by access_user_id scoping (43ee1ef65 memory.go:1723-1728, stub.go:189-208; web use-memory-request.ts:51). Replacement, so condition 1 fails; the semantics differ (canvas Use scope vs the caller's read scope intersected with the access user's), which goes to D5 as an access change
 U4_DEPLOY	c556a5909	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): PickModelFromGroup errors only behind ParseGroupModelRef, absent at db1cd5929; migration.go hunks are edits
 U4_DEPLOY	d07fa9721	package-free	no package, no verdict
 U4_DEPLOY	8e3e549a3	no-ce-capability	v1.0.0 has no CE evaluation handler, service or route (d3_manual)
 U4_DEPLOY	80f3d4759	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): observability and admin server stubs are no-ops; no U4 deletion
 U4_DEPLOY	4ba8d801e	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): knowledge_compile stub is a no-op progress hook; consumer.go hunk is an edit
-U4_DEPLOY	64bc9f3f4	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	64bc9f3f4	carrier-no-package	07zzz: test-only was wrong; the commit also deletes the v1.0.0 WPS routing in place. This row's carrier internal/utility/file.go:116,122,126,181 has no package (packages_of empty); its P-DEPLOY is the dao migration, not WPS (d3_manual U4 line)
 U5_INGEST	72ea8b06d	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): stubs no-op (beginChunkAddEE); U5 deletions are relocations (package datasetartifact; AddChunk insert after the hook, 43ee1ef65 chunk.go:2125)
 U5_INGEST	b11a9742d	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (part 5): ingestor and ingestion service stubs no-op; U5 deletions are edits (v1.0.0 lines: 1 in ingestion_service.go)
 U5_INGEST	dd7018cd8	package-free	no package, no verdict
@@ -64,3 +64,16 @@ U5_INGEST	4ba8d801e	new-hook	deletion check d3_rdel_dellines.tsv + hunk read (pa
 U1_PARSERS	5e5589ddb	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)
 U1_PARSERS	4572889e8	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)
 U1_PARSERS	085dc5e88	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)
+U1_PARSERS	0cef432bd	no-ce-capability	07zzz kind trigger (12-01 delete): the U1 deletions (component/parser.go, 7 lines) all blame after db1cd5929 (d3_rdel_dellines: v100_present=0), so no v1.0.0 capability leaves this row
+U1_PARSERS	eeeda3604	cond3-excluded	07zzz kind trigger (delete): flatten_media_to_text is a v1.0.0 option removed outright, but every lab template sets it false (ingestion_pipeline_general.json:47, ingestion_pipeline_book.json:65,84,476,505) and the tag keeps the false behaviour (DESIGN R-del exclusion 3; d3_manual line)
+U3_CHAT	753c8f94e	rdel-yes	07zzz sibling of an rdel-yes sha: file commits (wiki page history) to ee; confirmed yes in part 1 (d3_manual)
+U3_CHAT	bf8d0dc8d	no-ce-capability	07zzz kind trigger (delete): the U3 deletions are comments and commented-out code only (handler/bot.go, router/agent_routes.go comments; entity/models/model.go commented-out loop)
+U3_CHAT	cb130032b	new-hook	07zzz kind trigger (12-01 move-to-ee): adds compliance.WithOutputFilter/FilterOutput calls in ask_service.go:150 and bot_completion.go:333; the CE stubs (compliance/stub.go:27,31 at 43ee1ef65) return the input with ctx.Err(), so the v1.0.0 behaviour stays
+U4_DEPLOY	007e4e450	new-hook	07zzz kind trigger (12-01 move-to-ee): the deleted entity type DatasetVersionChanges is post-v1.0.0 (4572889e8); the six one-line v1.0.0 deletions in U5 files are signature and comment lines; the new CE stub parserConfigDefaultsFromRequest returns nil, nil and the v1.0.0 handler read no body either; version recording is post-v1.0.0
+U4_DEPLOY	bf8d0dc8d	no-ce-capability	07zzz kind trigger (delete): deletes GetServiceDetails (body all commented out, returns nil, nil; no caller at bf8d0dc8d^) and server.SaveToStorage (saves nothing; no caller)
+U4_DEPLOY	fba32f8b1	no-ce-capability	07zzz kind trigger (delete): removes the completionLogModelsEE hook (CE stub returned nil); the deleted lines blame after db1cd5929 (v100_present=0)
+U5_INGEST	18a0b0b4f	rdel-yes	07zzz sibling of an rdel-yes sha: the Timeline kind to ee; the U5 row owns compilation-status and structure-graph Timeline cases (d3_causes)
+U5_INGEST	64bc9f3f4	rdel-yes	07zzz kind trigger (12-01 delete): the v1.0.0 WPS routing is deleted outright; this row carries document_parser_selection.go:45-46 and document_dataset_update.go:640 (d3_manual U5 line)
+U5_INGEST	d4ff41a57	no-ce-capability	07zzz kind trigger (12-01 delete): the three deleted maps in dataset/helpers.go:55-57 have no reference at d4ff41a57^ (git grep)
+U1_PARSERS	18a0b0b4f	test-only	07zzz sibling of an rdel-yes sha: the row's only unit file is pipeline_knowledge_compiler_dsl_test.go
+U1_PARSERS	64bc9f3f4	rdel-yes	07zzz sibling of an rdel-yes sha: carries the WPS routing in component/parser_dispatch.go:257 (d3_manual U1 line)

@@ -1,6 +1,12 @@
-"""Coverage check for R-del (D2b): every rdel_candidates.tsv key has exactly one class line in rdel_classes.tsv,
-and the class agrees with merged.tsv (classes in YES must be replaces=yes; every other class must not be yes,
-except 'r3-yes', which records rows already yes by R3).
+"""Coverage check for R-del (D2b): every R-del key has exactly one class line in rdel_classes.tsv, and the class
+agrees with merged.tsv (classes in YES must be replaces=yes; every other class must not be yes, except 'r3-yes',
+which records rows already yes by R3).
+
+The R-del keys are (07zzz item 3):
+- the rdel_candidates.tsv keys (commits that add or delete files, plus the 12-01 override rows);
+- the D2b kind trigger, derived here: every key whose kind is delete or move-to-ee in this merged.tsv or in the
+  12-01 merged.tsv (path below);
+- every row of a sha that has an rdel-yes class, so each unit row of a removed capability is ruled.
 
 Usage: python3 -B d3_rdel_check.py <out_dir>. Exits 1 on a missing, extra or duplicate key or a disagreement.
 Class 'new-hook' needs the deletion check (d3_rdel_dellines.py) and a read of the stub bodies (07w item 2 part 5).
@@ -9,11 +15,23 @@ import csv
 import sys
 
 out = sys.argv[1]
+OLD_MERGED = f"{out}/../upstream_delta_20261201/merged.tsv"
+TRIGGER_KINDS = {"delete", "move-to-ee"}
 YES = {"rdel-yes"}
 CLASSES = YES | {"r3-yes", "new-hook", "relocation", "no-ce-capability", "test-only",
-                 "no-lab-reference", "package-free", "cond2-fails", "1201-override", "unit"}
-cand = sorted({(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{out}/rdel_candidates.tsv"), delimiter="\t")})  # 67 lines, 65 keys (two keys also listed as 12-01 rows)
-merged = {(r["unit"], r["sha"]): r["replaces"] for r in csv.DictReader(open(f"{out}/merged.tsv"), delimiter="\t")}
+                 "no-lab-reference", "package-free", "cond2-fails", "1201-override", "unit",
+                 "cond3-excluded", "carrier-no-package"}
+rows = {(r["unit"], r["sha"]): r for r in csv.DictReader(open(f"{out}/merged.tsv"), delimiter="\t")}
+old_rows = {(r["unit"], r["sha"]): r for r in csv.DictReader(open(OLD_MERGED), delimiter="\t")}
+merged = {k: r["replaces"] for k, r in rows.items()}
+listed = {(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{out}/rdel_candidates.tsv"), delimiter="\t")}
+kind_trigger = ({k for k, r in rows.items() if r["kind"] in TRIGGER_KINDS}
+                | {k for k, r in old_rows.items() if r["kind"] in TRIGGER_KINDS and k in rows})
+classes_file = list(csv.DictReader(open(f"{out}/rdel_classes.tsv"), delimiter="\t"))
+yes_shas = {r["sha"] for r in classes_file if r["class"] in YES}
+siblings = {k for k in rows if k[1] in yes_shas}
+cand = sorted(listed | kind_trigger | siblings)
+print(f"keys: listed {len(listed)}, kind trigger {len(kind_trigger)}, rdel-yes siblings {len(siblings)}")
 errors, seen = [], {}
 for n, r in enumerate(csv.DictReader(open(f"{out}/rdel_classes.tsv"), delimiter="\t"), 2):
     k = (r["unit"], r["sha"])

@@ -1,0 +1,10 @@
+unit	sha	changed	cause	evidence
+U1_PARSERS	5e5589ddb	lab_conflict	unit	the 12-01 semantic finding (model_type bit collision) is scored on the U3_CHAT row (textual, model_factory.go) and the U4_DEPLOY row (textual, yes, entity/types.go); the U1 files (agent/canvas/multibranch.go, scheduler.go) equal v1.0.0
+U1_PARSERS	936d0d226	lab_conflict	unit	the 12-01 semantic finding (inline q_%d_vec sites fail the new vocabulary test) is scored on the U4_DEPLOY row (semantic, TestNoInlineVectorColumnVocabulary) and the U5_INGEST row (textual, service/chunk/chunk.go)
+U3_CHAT	70ce02bfa	lab_conflict	noise	the 12-01 effect itself states no change for rf-chat tokens; its lab basis (chat_channel.go edits) does not hold: git diff db1cd5929 2ce26aad7 and db1cd5929 HEAD on handler/chat_channel.go and auth.go are empty
+U3_CHAT	ac2293055	lab_conflict	noise	12-01 left the lab callers unchecked (INFERRED); the only lab caller of the renamed DAO method is dao/tenant_model_test.go:92,108, which the commit itself updates
+U3_CHAT	d48d9455c	lab_conflict	noise	12-01 said the lab edited handler/tenant.go, user.go and providers.go; git diff db1cd5929 2ce26aad7 and db1cd5929 HEAD on them are empty
+U3_CHAT	d5cef8388	lab_conflict	rule	the Left=='5' pins (service/tenant.go:390,434,449; tenant_test.go:136) are v1.0.0 code the lab never changed (git diff db1cd5929 HEAD empty), so they are not lab callers; 12-01 judged without the lab-written-site test
+U4_DEPLOY	0d202fac1	lab_conflict	unit	the owner-scoped access change is scored on the U2_SYNC row (textual: dao/connector.go, service/connector.go); the U4 unit files are two stub files
+U5_INGEST	49d1b629f	lab_conflict	unit	the routing change is scored on the U1_PARSERS row (semantic: component/parser_dispatch.go); the U5 unit file is a new test only
+U4_DEPLOY	79dc4c749	lab_conflict	tooling	12-01 overlap empty, new overlap internal/admin/user_delete.go: the 12-01 D1 diffed with rename detection, the --no-renames rerun (5a0bed23a; DESIGN Hard facts correction) counts the pre-rename path, which the lab modified before 2ce26aad7 (git diff db1cd5929 2ce26aad7 non-empty)

@@ -1,0 +1,186 @@
+unit	sha	changed	cause	evidence
+U1_PARSERS	085dc5e88	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	0973e0a11	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	0cef432bd	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	0cef432bd	kind	noise	K2: kind delete->refactor touches the R-del trigger; ruled in rdel_classes.tsv as no-ce-capability
+U1_PARSERS	142b2039b	lab_conflict	noise	L3: the new effect names docx_parser.go, docx_postprocess.go, html_parser.go, markdown_parser.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	24a97eda1	lab_conflict	noise	L3: the new effect names chunker/pdfcrop_cgo.go, crop.go, crop_text.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	2837615a4	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	2a1273a3e	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	2a1273a3e	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	2b4d628d5	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	2c15dfcda	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	31d14ecd4	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	33e29d800	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	33e29d800	kind	noise	K1: kind refactor->config; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	35e83822f	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	391d21d99	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	3a6b915d3	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	40f4ca3af	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	441796362	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	456f46acd	lab_conflict	noise	L3: the new effect names docx_parser.go, docx_postprocess.go, html_parser.go, markdown_parser.go, text_toc.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	4572889e8	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	49d1b629f	lab_conflict	noise	L3: the new effect names document_parser_selection.go, parser_dispatch.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	4ac51b18d	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	4f78a072c	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	505623d4e	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	5268b33a3	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	530fbd88c	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	530fbd88c	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	58d8fb6d5	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	58d8fb6d5	kind	noise	K1: kind deps->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	5a0170af2	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	5a6266f81	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	5d67f79a2	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	5e5589ddb	lab_conflict	unit	the 12-01 semantic finding (model_type bit collision) is scored on the U3_CHAT row (textual, model_factory.go) and the U4_DEPLOY row (textual, yes, entity/types.go); the U1 files (agent/canvas/multibranch.go, scheduler.go) equal v1.0.0
+U1_PARSERS	5e5589ddb	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	5ee1ed2eb	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	655b9d0ee	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	67c70214c	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	6abeae57a	lab_conflict	noise	L3: the new effect names internal/agent/canvas/scheduler.go, scheduler.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: scheduler.go)
+U1_PARSERS	71c5b5674	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	796e5fda9	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	85bc2739d	lab_conflict	noise	L3: the new effect names parser/pdf_parser_common.go, parser_dispatch.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	85bc2739d	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	8b33857c8	lab_conflict	noise	L3: the new effect names pptx_parser.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	8d074e5a5	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	8f44fe50c	lab_conflict	noise	L3: the new effect names deepdoc/native/inference_limit.go, internal/server/deepdoc/server.go, pdf_throughput_manual_test.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	91c702e86	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	92e93c40d	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	936d0d226	lab_conflict	unit	the 12-01 semantic finding (inline q_%d_vec sites fail the new vocabulary test) is scored on the U4_DEPLOY row (semantic, TestNoInlineVectorColumnVocabulary) and the U5_INGEST row (textual, service/chunk/chunk.go)
+U1_PARSERS	9fb2f318d	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	a64844c50	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	a64844c50	kind	noise	K1: kind config->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	ae1f1c30c	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	ae8e667d6	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	ae8e667d6	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	b0398e802	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	b1b7205d2	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	b757eaa76	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	b7ab4a1f1	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	c0cfec84f	lab_conflict	noise	L3: the new effect names xls_parser.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	c556a5909	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	c8b6146c8	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	cb130032b	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	cb130032b	kind	noise	K2: kind move-to-ee->feature touches the R-del trigger; ruled in rdel_classes.tsv as new-hook
+U1_PARSERS	cc740cf6e	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	ce5622d25	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	cf95b3292	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	d5f7f92e8	lab_conflict	noise	L3: the new effect names entity/models/monkeyocrv2.go, pdf_vision_dispatch.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	ddcbf4d95	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	e021c2eb4	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	e8f682b6c	lab_conflict	noise	L3: the new effect names office_table_render.go, parser/office_table_render.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	eeeda3604	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	eeeda3604	kind	noise	K2: kind refactor->delete touches the R-del trigger; ruled in rdel_classes.tsv as cond3-excluded
+U1_PARSERS	f1ce9e28e	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	f51052743	lab_conflict	noise	L3: the new effect names component/vision_enhancement.go, vision_enhancement.go, vision_language.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	f9c6b72ad	lab_conflict	noise	L3: the new effect names entity/models/monkeyocrv2.go, pdf_vision_dispatch.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	fbaf89279	lab_conflict	noise	L3: the new effect names component/parser_dispatch.go, doc_parser.go; no unambiguous one changed in 2ce26aad7..HEAD
+U1_PARSERS	fbaf89279	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U1_PARSERS	fc356f03d	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U1_PARSERS	fc356f03d	kind	noise	K2: kind move-to-ee->delete touches the R-del trigger; ruled in rdel_classes.tsv as rdel-yes
+U1_PARSERS	fc60ae8e7	lab_conflict	noise	L1: 12-01 textual with an empty overlap in its own row; overlap still empty
+U2_SYNC	5d008556d	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U2_SYNC	8813c70ca	lab_conflict	noise	L3: the new effect names job_executor.go, syncer_test.go, task_coordinator.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: syncer_test.go)
+U2_SYNC	8d301ed26	kind	noise	K2: kind move-to-ee->delete touches the R-del trigger; ruled in rdel_classes.tsv as rdel-yes
+U2_SYNC	93609c99e	lab_conflict	noise	L3: the new effect names confluence.go, github.go, jira.go, salesforce.go, ssrf.go, zotero.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: github.go, ssrf.go)
+U2_SYNC	c451c648a	lab_conflict	noise	L3: the new effect names feishu_wiki.go, internal/syncer/connector/builtin.go; no unambiguous one changed in 2ce26aad7..HEAD
+U2_SYNC	d48d9455c	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U2_SYNC	dc9b63ea7	lab_conflict	noise	L3: the new effect names prune_runner.go, stub.go, sync_prune_service.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: stub.go)
+U3_CHAT	05c239a8c	kind	noise	K1: kind fix->schema; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	22ea6f46d	lab_conflict	lab	L3: the new effect names internal/admin/user_delete.go, changed in 2ce26aad7..HEAD
+U3_CHAT	22ea6f46d	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	392d9e4e4	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	3a6b915d3	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	530fbd88c	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	5d234f50b	lab_conflict	noise	L3: the new effect names internal/entity/tenant_model_instance.go; no unambiguous one changed in 2ce26aad7..HEAD
+U3_CHAT	70ce02bfa	lab_conflict	noise	the 12-01 effect itself states no change for rf-chat tokens; its lab basis (chat_channel.go edits) does not hold: git diff db1cd5929 2ce26aad7 and db1cd5929 HEAD on handler/chat_channel.go and auth.go are empty
+U3_CHAT	89422d064	lab_conflict	noise	L3: the new effect names tenant.go, user_tenant.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: tenant.go, user_tenant.go)
+U3_CHAT	9fb2f318d	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	a4b05638c	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	a64844c50	kind	noise	K1: kind config->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	ac2293055	lab_conflict	noise	12-01 left the lab callers unchecked (INFERRED); the only lab caller of the renamed DAO method is dao/tenant_model_test.go:92,108, which the commit itself updates
+U3_CHAT	ac2293055	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	bf8d0dc8d	kind	noise	K2: kind refactor->delete touches the R-del trigger; ruled in rdel_classes.tsv as no-ce-capability
+U3_CHAT	c7cd6a090	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	cb130032b	kind	noise	K2: kind move-to-ee->feature touches the R-del trigger; ruled in rdel_classes.tsv as new-hook
+U3_CHAT	d0d0d255f	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	d48d9455c	lab_conflict	noise	12-01 said the lab edited handler/tenant.go, user.go and providers.go; git diff db1cd5929 2ce26aad7 and db1cd5929 HEAD on them are empty
+U3_CHAT	d5cef8388	lab_conflict	rule	the Left=='5' pins (service/tenant.go:390,434,449; tenant_test.go:136) are v1.0.0 code the lab never changed (git diff db1cd5929 HEAD empty), so they are not lab callers; 12-01 judged without the lab-written-site test
+U3_CHAT	d8fb21df5	lab_conflict	noise	L3: the new effect names model_service.go, providers.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: providers.go)
+U3_CHAT	d913e2dab	lab_conflict	noise	L3: the new effect names model_service.go, providers.go, router.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: providers.go, router.go)
+U3_CHAT	deb00e3c6	lab_conflict	lab	L3: the new effect names internal/admin/user_delete.go, changed in 2ce26aad7..HEAD
+U3_CHAT	e2eb9d7f2	lab_conflict	noise	L3: the new effect names minimax.go, types.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: types.go)
+U3_CHAT	e2eb9d7f2	kind	noise	K1: kind config->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U3_CHAT	e91c8e043	lab_conflict	noise	L3: the new effect names entity/user.go; no unambiguous one changed in 2ce26aad7..HEAD
+U3_CHAT	f7c269c31	lab_conflict	lab	L3: the new effect names internal/ingestion/forkrun/chatmodel.go, changed in 2ce26aad7..HEAD
+U3_CHAT	fc356f03d	kind	noise	K2: kind refactor->delete touches the R-del trigger; ruled in rdel_classes.tsv as relocation
+U3_CHAT	ff9a86256	lab_conflict	noise	L3: the new effect names model_service.go, providers.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: providers.go)
+U4_DEPLOY	007e4e450	kind	noise	K2: kind move-to-ee->fix touches the R-del trigger; ruled in rdel_classes.tsv as new-hook
+U4_DEPLOY	01acd503e	kind	noise	K1: kind feature->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	05c239a8c	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/migration.go;internal/dao/migration_test.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	05c239a8c	kind	noise	K1: kind schema->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	085dc5e88	kind	noise	K1: kind refactor->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	0973e0a11	kind	noise	K1: kind deps->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	0c5ff25a2	kind	noise	K1: kind schema->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	0cef432bd	lab_conflict	noise	L3: the new effect names internal/server/ingestor/server.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	0cef432bd	kind	noise	K2: kind delete->refactor touches the R-del trigger; ruled in rdel_classes.tsv as test-only
+U4_DEPLOY	0d202fac1	lab_conflict	unit	the owner-scoped access change is scored on the U2_SYNC row (textual: dao/connector.go, service/connector.go); the U4 unit files are two stub files
+U4_DEPLOY	0ee43e8d3	lab_conflict	noise	L3: the new effect names docker-compose-base.yml, docker/.env; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	17f8525e5	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	2205244c4	lab_conflict	noise	L3: the new effect names internal/handler/memory.go, memory.go, service/memory.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: memory.go)
+U4_DEPLOY	31d14ecd4	lab_conflict	noise	L3: the new effect names memory_extractor.go, memory_message_service.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	4572889e8	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/database.go;internal/entity/dataset.go;internal/entity/document.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	4572889e8	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	46ea69e2b	kind	noise	K1: kind config->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	5a6266f81	lab_conflict	noise	L3: the new effect names memory_message_service.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	5d008556d	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	5d234f50b	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/migration.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	5e5589ddb	lab_conflict	noise	L2: 12-01 semantic with overlap internal/entity/types.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	5e5589ddb	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	5f108feb5	kind	noise	K1: kind config->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	5f6d04c8d	lab_conflict	noise	L3: the new effect names document_dataset_update.go, document_parser_selection.go, service/document/document_apply_parser_config.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	60d466f44	lab_conflict	noise	L2: 12-01 semantic with overlap internal/entity/dataset.go;internal/service/test_helpers_test.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	64810b84e	kind	noise	K1: kind config->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	687a9dc87	kind	noise	K1: kind feature->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	79dc4c749	lab_conflict	tooling	12-01 overlap empty, new overlap internal/admin/user_delete.go: the 12-01 D1 diffed with rename detection, the --no-renames rerun (5a0bed23a; DESIGN Hard facts correction) counts the pre-rename path, which the lab modified before 2ce26aad7 (git diff db1cd5929 2ce26aad7 non-empty)
+U4_DEPLOY	80f3d4759	kind	noise	K2: kind move-to-ee->feature touches the R-del trigger; ruled in rdel_classes.tsv as new-hook
+U4_DEPLOY	8d074e5a5	kind	noise	K1: kind feature->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	8e3e549a3	lab_conflict	noise	L2: 12-01 semantic with overlap internal/admin/user_delete_test.go;internal/dao/database.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	8e3e549a3	kind	noise	K2: kind delete->move-to-ee touches the R-del trigger; ruled in rdel_classes.tsv as no-ce-capability
+U4_DEPLOY	940f0942c	lab_conflict	lab	L3: the new effect names internal/dao/database.go, changed in 2ce26aad7..HEAD
+U4_DEPLOY	9426df95c	kind	noise	K1: kind schema->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	a851b326b	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	b305b6561	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	b757eaa76	lab_conflict	noise	L3: the new effect names dao/ingestion_parser_config_migration.go, ingestion_parser_config_migration.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	bf8d0dc8d	kind	noise	K2: kind refactor->delete touches the R-del trigger; ruled in rdel_classes.tsv as no-ce-capability
+U4_DEPLOY	c556a5909	lab_conflict	noise	L2: 12-01 semantic with overlap .gitignore;internal/dao/migration.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	c556a5909	kind	noise	K1: kind schema->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	c7cd6a090	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/migration.go;internal/entity/dataset.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	cdb5957ae	lab_conflict	lab	L3: the new effect names internal/ingestion/service/fork_done_gate_test.go, changed in 2ce26aad7..HEAD
+U4_DEPLOY	d913e2dab	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	e021c2eb4	lab_conflict	noise	L3: the new effect names dao/ingestion_parser_config_migration.go; no unambiguous one changed in 2ce26aad7..HEAD
+U4_DEPLOY	e91c8e043	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/database.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	e98cf5c14	lab_conflict	noise	L2: 12-01 semantic with overlap internal/dao/database.go;internal/dao/migration.go; textual = overlap file in both BRIEFs
+U4_DEPLOY	e98cf5c14	kind	noise	K1: kind schema->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	f7c269c31	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U4_DEPLOY	fc356f03d	kind	noise	K2: kind refactor->delete touches the R-del trigger; ruled in rdel_classes.tsv as relocation
+U5_INGEST	0cef432bd	lab_conflict	noise	L2: 12-01 semantic with overlap internal/ingestion/service/ingestion_service.go;internal/ingestion/service/redelivery_counter_test.go;internal/ingestion/service/worker_dispatcher_burst_test.go; textual = overlap file in both BRIEFs
+U5_INGEST	18a0b0b4f	lab_conflict	noise	L3: the new effect names common/types.go, dataset_structure_graph.go, service/dataset/compilation_status.go; no unambiguous one changed in 2ce26aad7..HEAD
+U5_INGEST	2f5334c39	kind	noise	K1: kind fix->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	3b0e4d04e	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	49ced7475	lab_conflict	noise	L3: the new effect names dataset_structure_graph.go, handler/dataset_artifact.go; no unambiguous one changed in 2ce26aad7..HEAD
+U5_INGEST	49d1b629f	lab_conflict	unit	the routing change is scored on the U1_PARSERS row (semantic: component/parser_dispatch.go); the U5 unit file is a new test only
+U5_INGEST	4ac51b18d	lab_conflict	noise	L2: 12-01 semantic with overlap internal/ingestion/service/ingestion_service.go;internal/service/ingestion_task_service.go;internal/service/ingestion_task_service_test.go; textual = overlap file in both BRIEFs
+U5_INGEST	5527c26dd	lab_conflict	noise	L2: 12-01 semantic with overlap internal/ingestion/service/ingestion_service.go; textual = overlap file in both BRIEFs
+U5_INGEST	5f108feb5	lab_conflict	noise	L3: the new effect names dataset_structure_graph.go, handler/dataset_artifact.go, nav/nav.go; no unambiguous one changed in 2ce26aad7..HEAD
+U5_INGEST	64bc9f3f4	lab_conflict	noise	L2: 12-01 semantic with overlap internal/service/document/document_dataset_update.go;internal/service/document/document_dataset_update_test.go;internal/service/document/document_parser_selection_test.go;internal/service/document/document_test.go; textual = overlap file in both BRIEFs
+U5_INGEST	64bc9f3f4	kind	noise	K2: kind delete->refactor touches the R-del trigger; ruled in rdel_classes.tsv as rdel-yes
+U5_INGEST	915373e68	kind	noise	K1: kind fix->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	943cc4d71	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	b305b6561	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	d4ff41a57	kind	noise	K2: kind delete->refactor touches the R-del trigger; ruled in rdel_classes.tsv as no-ce-capability
+U5_INGEST	d58a5b529	lab_conflict	noise	L2: 12-01 semantic with overlap internal/ingestion/service/ingestion_service.go;internal/service/document/document_test.go;internal/service/ingestion_task_service.go;internal/service/ingestion_task_service_test.go; textual = overlap file in both BRIEFs
+U5_INGEST	de7d6bcc4	lab_conflict	noise	L2: 12-01 semantic with overlap internal/ingestion/service/ingestion_service.go;internal/service/ingestion_task_service.go; textual = overlap file in both BRIEFs
+U5_INGEST	de7d6bcc4	kind	noise	K1: kind feature->fix; merge.py reads kind only for test/no-package; no R-del trigger kind
+U5_INGEST	fd167b570	lab_conflict	noise	L3: the new effect names claims.go, common/jsonchat.go, mindmap.go, task/knowledge_compiler_wiring.go, tree/duplicate_titles.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: mindmap.go)

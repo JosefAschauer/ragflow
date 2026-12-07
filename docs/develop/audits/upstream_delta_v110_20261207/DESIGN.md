@@ -535,7 +535,8 @@ cites its evidence.
     - **D5:** name every capability that leaves CE, whatever its row value: file commits (wiki page history),
       Feishu Wiki, DingTalk AI Table, the heartbeat sender, pipeline preview and the Timeline kind. Also name the
       evaluation-row cleanup that CE user delete drops.
-      - Limit: the R-del candidate set holds only commits that add or delete files (D2b unit). A capability that
+      - Limit: the R-del candidate set holds only commits that add or delete files (D2b unit). Corrected in
+        07zzz: the kind trigger is now derived in `d3_rdel_check.py` (see "07w item 3" below). A capability that
         leaves CE through an in-place edit is not in it.
     - **After part 2: 23 `yes`**: P-DEPLOY 6, P-PARSERS 6, P-RFCHAT 14, P-SYNC 2, P-XLANG 2. All five packages
       are still **WAIT/ADOPT**. Checks, all exit 0:
@@ -671,13 +672,84 @@ cites its evidence.
             check runs only when the document list is non-empty;
           - an explorer reports that the AND semantics of `CheckDocumentWrite` refuse cases v1.0.0 allowed. That
             is not verified.
-- **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
-  has no cause, when a cause names no listed change, or when a cause is outside this list):
+  - **07w item 3: the other 185 changes caused; R-del gap keys (07zzz).**
+    - **R-del gap keys.** D2b's trigger includes kind `delete`/`move-to-ee`, but `rdel_candidates.tsv` (`5a0bed23a`)
+      holds only commits that add or delete files and the 12-01 override rows. `d3_rdel_check.py` now derives the
+      key set: the listed keys, every key whose kind is `delete` or `move-to-ee` in either `merged.tsv`, and every
+      row of a sha with an `rdel-yes` class. That adds 13 keys (78 in all), each classed in `rdel_classes.tsv`. Two
+      classes are new: `cond3-excluded` (`eeeda3604` U1) and `carrier-no-package` (below).
+      - **New `yes`: `64bc9f3f4` U1 and U5 (cause `rule` on U1; U5 returns to its 12-01 `yes`, on a new basis).**
+        - The commit deletes outright the v1.0.0 WPS routing (`5b20c9cb6`, an ancestor of `db1cd5929`):
+          `.wps/.wpt/.et/.ett/.dps/.dpt` to the doc, xls and ppt office parsers, and `.dps/.dpt` to the
+          presentation pipeline.
+        - Condition 1: nothing at `43ee1ef65` takes these files (`git grep -i` for wps and dps over Go, the
+          templates and web).
+        - Condition 2: HEAD routes them in `component/parser_dispatch.go:257` (U1, P-PARSERS),
+          `document_parser_selection.go:45-46` and `document_dataset_update.go:640` (U5), and in
+          `ingestion_pipeline_presentation.json:75-76`.
+        - Condition 3: no lab config switches them off; the HEAD template still lists dps and dpt.
+        - Verified: the lab accepts and routes these files. Unverified: that the office parsers read WPS content
+          (`5b20c9cb6` added only the mapping and its tests).
+      - **`64bc9f3f4` U4 stays `no`, class `carrier-no-package`.** Its carrier `utility/file.go:116,122,126,181` has
+        an empty `packages_of()`. The row's P-DEPLOY comes from the dao migration, which is not WPS. **Rule:** a row
+        is `yes` only through a carrier file in one of its packages. The carriers of `7c032b97e` U4 and
+        `18a0b0b4f` U4 are all in P-DEPLOY or P-RFCHAT. `utility/file.go` is lab-unmodified, so the merge drops WPS
+        there with no conflict (D5).
+      - **`test-only` was wrong for four keys**, because those commits also delete v1.0.0 lines in place. The
+        deletion scan covered only the part-5 commits; it now covers every R-del sha (`d3_rdel_dellines.tsv`). An
+        explorer read the four in-place deletions, and the lead checked each claim at the tag:
+        - `551ef9272` U1 → `cond2-fails`. The chunker `output_format` selection is dropped, so markdown, text and
+          html payloads are refused. Nothing at HEAD produces them: the v1.0.0 parser always emits json
+          (`parser.go:418,433`), and non-json values occur only in testdata.
+        - `50c63934d` U3 → `no-ce-capability`. The mode 6 and mode 7 engines are absent at `db1cd5929`; the blame
+          hits are copies.
+        - `60d466f44` U4 → `relocation`. The v1.0.0 canvas-scoped memory list (canvas Use/Run scope,
+          `memory.go:1703-1708`, web `canvas_id`) is replaced by `access_user_id` scoping (`43ee1ef65`
+          `memory.go:1723-1728`, `stub.go:189-208`, web `use-memory-request.ts:51`). This is an access change for
+          D5.
+        - `a1f71b8fd` U4 → `relocation`. pprof and the Serve loops move into `bootstrap` (hunks read).
+      - The other gap keys are `no`: dead or commented-out code (`bf8d0dc8d` U3, U4), post-v1.0.0 lines
+        (`0cef432bd` U1, `fba32f8b1`, `007e4e450` U4), pass-through hooks (`cb130032b` U3), unreferenced maps
+        (`d4ff41a57`). `007e4e450`'s six one-line deletions in U5 files were read: signature and comment lines; the
+        v1.0.0 handler read no body either.
+      - **Limit, still open (binding on D5):** a capability that leaves CE through an in-place edit in a commit
+        that adds or deletes no file, and has neither trigger kind, is outside the key set. `64bc9f3f4` showed
+        that the class exists. Before D5, run `d3_rdel_dellines.py` over every sha of `commits_U*.tsv`, and count
+        the rows with `v100_present` > 0 in their own unit.
+    - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
+      cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
+      neither, or both. Its rules (each restated in the script):
+      - K1 (57): kind changes with no trigger or verdict kind on either side → `noise`. `merge.py` reads kind only
+        for test/no-package.
+      - K2 (16): kind changes touching `delete`/`move-to-ee` → `noise`, only when the key has an R-del class.
+      - L1 (45): `textual` → `none`/`semantic` with an empty overlap on both sides → `noise` (the 12-01 U1
+        explorers).
+      - L2 (16): `semantic` → `textual` with a non-empty 12-01 overlap → `noise`. Both BRIEFs define textual as an
+        overlap file.
+      - L3 (42): `none` → `semantic` where the new effect names a file at HEAD → `lab` (5) when a name that
+        resolves to one file changed in `2ce26aad7..HEAD`, otherwise `noise` (37). Bare basenames that match
+        several files do not attribute.
+      - Manual (9): the 8 `semantic` → `none` rows, each 12-01 finding checked at HEAD: 4 `unit`, 3 `noise`
+        (`70ce02bfa`, `ac2293055` and `d48d9455c`, where the 12-01 basis does not hold), 1 `rule` (`d5cef8388`:
+        the `Left=='5'` pins are unchanged v1.0.0 code). Also `79dc4c749` U4 → `tooling`: its overlap gained
+        `admin/user_delete.go` only through the `--no-renames` rerun.
+      - Limit: L3 shows only that the effect names a file, not that the semantic claim is right. `semantic` feeds no
+        verdict; it is listed in `verdicts.md`.
+    - **`rescore_diff.py` now needs a cause on every change**, not only on `replaces` flips. It takes several
+      causes files: `d3_causes.tsv` and `d3_change_causes.tsv`. Controls: with `d3_causes.tsv` alone it exits 1;
+      with one `d3_change_causes.tsv` line dropped it exits 1; dropping the `64bc9f3f4` U5 class makes
+      `d3_rdel_check.py` exit 1.
+    - **After item 3: 26 `yes`**: P-DEPLOY 6, P-PARSERS 8, P-RFCHAT 16, P-SYNC 2, P-XLANG 2. All five packages are
+      still **WAIT/ADOPT**.
+- **Causes** (`d3_causes.tsv` for `replaces` flips, `d3_change_causes.tsv` for the other changes). `rescore_diff.py`
+  takes both files and exits 1 when a change has no cause, when a cause names no listed change, or when a cause is
+  outside this list:
   - `lab`: a lab change since `2ce26aad7`.
   - `upstream`: an upstream change after `f4ffbe063`.
   - `noise`: label noise.
   - `rule`: the 12-01 row was judged without R1-R3 or the lab-written-site test.
   - `unit`: the same finding is scored on the sha's other unit row, the one that owns the lab file.
+  - `tooling`: the change comes from a D1 tooling change (the `--no-renames` rerun), not from code (07zzz).
   A flip that a new override returns to its 12-01 value leaves the diff. Its evidence stays in `d3_manual.jsonl`.
 - **Corrected premise:** the tenant model-group table drop (`dropModelGroupTables`) is upstream v1.0.0 code
   (`db1cd5929` `dao/migration.go:91`), not a lab drop; the lab has no failover code of its own (its `model_factory.go`
