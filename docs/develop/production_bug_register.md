@@ -9844,6 +9844,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - What the fix does: one strict generation parse; the export names come from the row; the import requires and maps the column; a 5-way manifest cross-check runs before any write.
     - It reaches the main checkout with U12's merge.
     - A read-only probe of every strict column map against prod's schema found no other column drift (`u10_design.md` §0a). Value formats were not checked, and no import from prod has been run yet.
+    - Neon diff r2: SHIP. The manual-tagged files compile.
+    - Consequence for U12: the lab's 2026-10-11 prod4 import (journal `/mnt/backup/ragflow-go-lab/exports/2026-10-11-prod4.state`, export without the column) can no longer be rolled back or resumed by the U10 tool. If a tool rollback is ever needed, it runs with the pre-U12 build. Recorded in `u10_diff_neon_r1.md`.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**

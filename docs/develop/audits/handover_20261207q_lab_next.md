@@ -8,7 +8,7 @@ Supersedes `handover_20261207p_lab_next.md`. These stay binding in full:
 
 ## Done this session
 
-**U10 is designed, reviewed, implemented and closed.** It is on worktree `/home/jo/rf/ragflow_go-prc267u0`, branch `prc267/go`, tip `e9554aca6`. It is not deployed; the deploy is U12.
+**U10 is designed, reviewed, implemented and closed.** It is on worktree `/home/jo/rf/ragflow_go-prc267u0`, branch `prc267/go`, tip `2cabbe2aa`. It is not deployed; the deploy is U12.
 
 **Design.** The record is `docs/develop/audits/prc267_go_plan_20261205/u10_design.md` r1.
 - The lead amended r0 to r0.1 (`0a9ae1c72`) after an advisor pre-check:
@@ -37,8 +37,15 @@ Supersedes `handover_20261207p_lab_next.md`. These stay binding in full:
 - Neon diff r1 (`u10_diff_neon_r1.md`): SHIP with 5 notes, all valid.
   - The two multi-dataset mutants that survived were fixed in the fix round.
   - The E4 lax parse is recorded as equivalent at the run level.
-  - No r2 was run: r1 was SHIP, the fix was tests only, and the lead verified it.
-- No `import_journal.jsonl` exists under /home/jo or /tmp, so "resume or rollback of a pre-column journal is now refused" has no live instance.
+- Neon diff r2 on the fix round (`u10_diff_neon_r2.md`, 202 s): SHIP, every r1 note resolved, no new findings. The review cap is reached.
+- Lead checks the advisor asked for:
+  - the `manual`-tagged files compile (`-list` with `RAGFLOW_GO_TAGS=manual` lists the three manual tests, and labdata prints `ok`);
+  - M06's kill is confirmed from its rerun log (RUN 123 / FAIL 2).
+- **Journal correction.** My first "no journal" search covered only /home/jo and /tmp, and it was wrong. The real state directories are under `/mnt/backup/ragflow-go-lab/exports/*.state`.
+  - `2026-10-10-prod3d` was rolled back.
+  - `2026-10-11-prod4` was imported (phase2 done) and never rolled back. Its export lacks the column.
+  - So after U12, the tool refuses a rollback or resume of the prod4 import.
+  - Recorded decision (`u10_diff_neon_r1.md`): no compatibility branch. If a tool rollback of prod4 is needed, run it with the pre-U12 build before U12. After U12, the way back is a fresh export and import, or a lab reset. **This is a U12 input.**
 
 **Register** (main checkout, `5258ea611`): RC-554's lab status is "fixed on `prc267/go`, lands on main with U12". Two caveats: value formats were not checked, and no import from prod has been run.
 
@@ -52,6 +59,8 @@ Supersedes `handover_20261207p_lab_next.md`. These stay binding in full:
    - a MySQL backup.
 
    Then stop, `--migrate`, swap the binary and the sidecar bytes, start, run a retrieval smoke per dataset, and scan the logs. The merge of `prc267/go` into the main checkout goes with it.
+
+   Before the deploy, settle one more U12 input: does anyone still need a tool rollback of the prod4 import (see "Journal correction" above)? If yes, it runs with the current build before U12.
 2. Then U11b (the gN e2e) → U11 (records). U11 carries the residuals of 07p, plus U10's run-level-equivalent E4 lax-parse mutant (it needs no action, it is a note only).
 3. **Pending from prod** (unchanged): commits for RC-535, RC-534's rename half, RC-543, RC-545 and RC-553.
 
