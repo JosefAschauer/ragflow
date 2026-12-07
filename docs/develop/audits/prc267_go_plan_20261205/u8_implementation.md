@@ -188,3 +188,173 @@ null rule can only refuse the settings PUT (`UpdateForkDataset`); it now refuses
 | `python3 -B vendor_tool.py verify` on the edited copy | `"verified": true`, 1452 files |
 | `go-lab-test.sh ./internal/service/dataset/ ./internal/forksettings/...` | rc 0, `ok` for dataset, forksettings, forksettings/validate |
 | `gofmt -l internal/service/dataset/ internal/forksettings/` (after `gofmt -w vision_test.go`) | nothing |
+
+## Step 4: U8-a, the strict reader and the one-PATCH writer
+
+### What changed
+
+- `internal/engine/qdrant/vision.go`:
+  - `VisionStore` gains `VisionQuantizationState`.
+  - `SetVisionQuantization` (R6): the `InspectVisionCollection` pre-check, the `ErrScope` on an absent collection and the
+    equal-mode early return are gone. It refuses an invalid mode and a non-`_vision` name (F4: `IsVisionCollection`,
+    no `ParseVisionName`) before any request, then sends one PATCH (body unchanged); every error, a 404 included,
+    is returned.
+  - New `VisionQuantizationState(ctx, collection) (state, exists, err)` (R5 as amended by F4 and §6): the same name
+    refusal; one GET; only a `*StatusError` 404 is absent; prod's rule in prod's order (vectors not an object,
+    per vector missing or collection-level, then per vector the mode and `on_disk`, then agreement) via
+    `vectorQuantizationMode` (prod's `_vision_quantization_mode`). The two non-mode answers are unexported
+    literals (`visionStateMismatch`, `visionStateCollectionLevel`). A named vector that is not a JSON object reads
+    `mismatch` (prod's client would fail to parse it; not pinned).
+- `internal/forksettings/converge.go` (new): `VisionStateMismatch`, `VisionStateUnknownCollectionLevel` (design §6
+  "Home of the state strings"); step 5 adds the converge functions to this file.
+- Tests: new `vision_quantization_test.go` (`package qdrant`: a1-a13, a15); new `vision_state_names_test.go`
+  (`package qdrant_test`, imports `forksettings`: the reader's two non-mode answers equal the exported constants);
+  `storage_test.go` `TestExistingVisionSchemaAndQuantization` inverted (three sets are three PATCHes, no read,
+  `patched == [binary binary none]`); `conformance_integration_test.go` `TestVisionStoreQdrant119` (a14): the reader
+  after the create (`none`), on an absent name (absent), and after each PATCH int8, binary, none.
+- `COVERAGE.md:39`: the row names the converge, the one PATCH and the reader.
+
+### Impact re-check
+
+- `codegraph callers SetVisionQuantization`: `TestVisionStoreQdrant119` (interface), `storage_test.go:84-90`; no
+  production caller (the converge is the first, step 6). `git grep 'qdrant\.VisionStore\b\|VisionStore interface\|VisionStore = '`:
+  the interface's only implementer is `*Client` (`vision.go:37`) and its only other use is
+  `conformance_integration_test.go:73`, so the widening breaks no fake.
+- `InspectVisionCollection` keeps its callers except the removed one in `SetVisionQuantization`.
+- `forksettings` imports neither `engine/qdrant` nor anything that does (`git grep '"ragflow/'` over its files:
+  `common`, `entity`, `pyvalue`), so `qdrant_test` importing it makes no cycle.
+- Compile-only check of every tag (`-tags cgo,static,integration,manual,e2e,linux -run XXX_none` over
+  `./internal/engine/... ./internal/service/... ./internal/forksettings/... ./internal/ingestion/... ./internal/handler/...`):
+  50 packages `ok`; one build failure, **pre-existing and unrelated**: `internal/ingestion/task/pipeline_e2e_test.go:75,99`
+  calls `elasticsearch.NewEngine` / `infinity.NewEngine` without the `context.Context` argument they now take (the
+  file is not touched by U8). Reported to the lead.
+
+### Shape table (step 4 cells; final pins)
+
+| Cell | Input shape | Pin (subtest of `TestVisionQuantizationStateReadsProdsRule` unless named) |
+|---|---|---|
+| a1 | none (no config, no `on_disk`), int8, binary on both vectors | `a1 none…`, `a1 int8`, `a1 binary` |
+| a2 | none with `on_disk` null / false; config null | `a2 …` (absent is a1's none) |
+| a3 | the vectors disagree | `a3 the vectors disagree` |
+| a4 | product; a non-int8 scalar; a multi-bit binary | `a4 …` ×3 |
+| a5 | `always_ram` false and a `quantile`; binary `one_bit`; binary null encoding | `a5 …` ×3 |
+| a6 | int8 not on disk; none on disk; on disk on one vector only | `a6 …` ×3 |
+| a7 | a missing vision vector; an unnamed vector; `vectors` not an object | `a7 …` ×3 |
+| a8 | collection-level only; own config over one; dense collection-level with late missing | `a8 …` ×3 |
+| a9 | 404 | `a9 404 is absent` |
+| a10 | 500; undecodable body; transport error | `TestVisionQuantizationStateErrors` ×3 |
+| a11 | request count | every row of the reader table asserts exactly `GET /collections/<c>` |
+| a12 | writer, each mode | `TestSetVisionQuantizationIsOnePatch/a12 {none,int8,binary}` |
+| a13 | writer 404; invalid mode; a non-vision name and a chunk collection (writer and reader) | `…IsOnePatch/a13 …` |
+| a14 | lab Qdrant 1.19.0: create none, absent name, PATCH int8/binary/none each read back | `TestVisionStoreQdrant119` (integration) |
+| a15 | dense int8 not on disk, late on the collection level | `a15 …` |
+| names | the two non-mode answers | `TestVisionQuantizationStateNamesAreForksettingsConstants` |
+| R6 inversion | three sets, an equal mode included | `TestExistingVisionSchemaAndQuantization` |
+
+### Mutants (final pin set; each a read-only overlay of `vision.go`; all 17 killed, 0 compile errors)
+
+A first battery found three survivors, which were bad mutants or a gap: m4a did not compile (unused `status`); m4d
+left the first-loop check in place; m4h survived because every product row was on disk (none + on disk is
+`mismatch` anyway). The pin set gained "a4 product, not on disk"; the mutants were fixed, and all were rerun on the
+final pins.
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m4a | 404 not absent | a9 |
+| m4b | every error absent | a10 ×3 |
+| m4c | no collection-level check | a8 ×2, a15 |
+| m4d | collection-level check after the mode check | a8 ×2, a15 |
+| m4e | `on_disk` ignored | a6 ×3 |
+| m4f | any binary encoding | a4 multi-bit |
+| m4g | any scalar | a4 non-int8 scalar |
+| m4h | an unknown config reads none | a4 product, not on disk |
+| m4i | the vectors may disagree | a3 |
+| m4j | a missing vector reads unquantized | a7 unnamed vector |
+| m4k | the writer inspects before the PATCH | a12 none (and the R6 inversion in run 1) |
+| m4l | the writer takes any name | a13 non-vision, chunk collection |
+| m4m | the reader calls `/exists` first | a11 (25 rows) |
+| m4n | `always_ram` compared | a5 |
+| m4o | null `on_disk` reads true | a1 none, a2 null |
+| m4q | the mismatch literal changed | 11 mismatch rows and the names test |
+| m4r | the reader takes any name | a13 (the reader half) |
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run 'TestVisionQuantizationState\|TestSetVisionQuantizationIsOnePatch\|TestExistingVisionSchemaAndQuantization\|TestVisionQuantizationStateNamesAreForksettingsConstants' ./internal/engine/qdrant/` | rc 0, all PASS |
+| `GO_LAB_TEST_NETWORK=ragflow-go-lab_qdrant-go-private BUILDER_EXTRA="-e QDRANT_CONFORMANCE_ENDPOINT=http://qdrant-go:6333 -e QDRANT_CONFORMANCE_PREFIX=ragflow_conformance_78apra0kr7b1ra76" go-lab-test.sh -tags integration -v -run TestVisionStoreQdrant119 ./internal/engine/qdrant/` | rc 0, PASS on Qdrant 1.19.0 (a first try with a too-short random prefix was refused by the test's own guard before any request) |
+| `curl http://172.20.0.2:6333/collections` (host probe of `qdrant-go`) | no `conformance` collection left |
+| compile-only, all tags (above) | 50 `ok`; `internal/ingestion/task` fails to build, pre-existing |
+| `go-lab-test.sh ./internal/engine/qdrant/ ./internal/forksettings/... ./internal/service/dataset/` | rc 0, all `ok` |
+| `mut/run.sh` (17 overlays, the four tests above) | 17 × rc 1, each with failing subtests, 0 compile errors |
+| `gofmt -l internal/engine/qdrant internal/forksettings` (after `gofmt -w vision_quantization_test.go`) | nothing |
+
+### Additional mutant checks (after the battery)
+
+- The top-level kills, read from the final logs (`^--- FAIL`): m4k also fails `TestExistingVisionSchemaAndQuantization` (the
+  R6 inversion); m4q also fails `TestVisionQuantizationStateNamesAreForksettingsConstants`.
+- m4s, the collection-level literal changed: `TestVisionQuantizationStateNamesAreForksettingsConstants` FAIL.
+- a14 (integration, each run under a fresh prefix, with the overlay):
+  - m4a (404 not absent): FAIL at the absent-name read.
+  - m4t (the PATCH sends `on_disk: false` always): FAIL, `state … = "mismatch" … want "int8"`.
+  - m4e (`on_disk` ignored in the reader): PASS. This is expected: real Qdrant never returns an inconsistent
+    `on_disk`, so a14 cannot see the reader's `on_disk` check. a6 pins that check at the unit tier.
+  - After the three runs, a host probe of `172.20.0.2:6333/collections` shows no `conformance` collection left.
+
+### Pre-existing failure (reported, not fixed)
+
+| UNIT | VERDICT | REASON | EVIDENCE | SCOPE |
+|---|---|---|---|---|
+| compile-only check of the `e2e` tag | FAIL, pre-existing | `elasticsearch.NewEngine` and `infinity.NewEngine` now take a `context.Context`; the e2e test was not updated | `internal/ingestion/task/pipeline_e2e_test.go:75:44`, `:99:39` ("not enough arguments"); `git diff 5e32962f4 -- internal/ingestion/task internal/engine/elasticsearch internal/engine/infinity` is empty; the file was last changed in `b4b850f6f` (2026-10-20) | that test file only; outside U8 |
+
+### Disclosures (steps 1-4)
+
+- The step 2 record was appended with a shell heredoc, not the Edit tool. Every later record change used Edit.
+- The step 4 commit was amended twice to add this record (`5f9567968` → `ca1cb5af6` → the final hash in the hand-back).
+- Serena was not run (no tool in this session).
+- Not yet run: `bash build.sh --go`, the binary help per mode, and the `ld.lld` check. No production binary changed
+  behaviour at a mode boundary so far; this is due with step 6.
+- Not run since step 3: the `service/dataset` integration tier. Only the compile-only all-tags check covers it.
+
+## Resume point and open risks (after step 4)
+
+Next: step 5, the rest of U8-G. That is the full case lists per family on the step 1 generator (`u8g/step1_generator.patch`
+is the start), the regenerated golden, `ConvergeFailureText`, `ConvergeResponseText`, `PostCommitMessage`,
+`ConvergeDeadline`, `ConvergeVisionQuantization` (with `ConvergeRow` and `ConvergeOutcome`), `PageRankNotAppliedText`,
+the exported `VisionQuantization` in `internal/forksettings/converge.go`, the runners and `portedPieces` rows (15 new
+pieces, step 1 list), and the sidecar test's fixed case-name lists (`test_fork_settings_golden.py`). Then steps 6-8.
+
+Bindings for step 5 and later:
+- The runner of the response-text and post-commit family must call the same Go function the route will call in
+  step 7 (the "no handle" and "success becomes refusal" rules included). If the runner re-implements them, the
+  golden pins the test, not the code.
+- The regenerated golden's other readers need a run in step 5's commit: `TestForkGuardSettingsGolden`, and the
+  sidecar `test_canonical_validate` and `test_fork_settings_golden` (lab image, scratch copy).
+- Step 8 reruns m2a-m2c after the A3 split.
+
+Open risks:
+- The step 1 generator registers `sys.modules[NS.__name__]` for `dataclasses`. This is plumbing, but a reviewer should see it.
+- The reader reads a named vector that is not a JSON object as `mismatch`. Prod's client would fail to parse it,
+  which ends in UNKNOWN. This is not pinned and not reachable from a Qdrant answer.
+- Pre-existing, unrelated: `internal/ingestion/task/pipeline_e2e_test.go:75,99` does not compile under the `e2e`
+  tag (`NewEngine` now takes a context).
+- e1's converge half is open until step 7.
+
+## Prepared for step 7 (U8-c): the drain-reach list (design §6 "Drain reach", §7 F3), written before any drain code
+
+Method: `codegraph callers UpdateForkDataset --file internal/service/dataset/fork_routes.go --limit 100` (42 test
+callers), crossed with `git grep -n 'forkVisionStoreOf = \|VisionStore() \*qdrant.Client' -- 'internal/service/dataset/*_test.go'`
+and `codegraph callers visionFixture` / `installVisionFakes`. A test reaches a converge only when its service exposes a
+vision store and a save commits.
+
+| Store source | Tests (all reach a committed `UpdateForkDataset` unless noted) | Drain registered by |
+|---|---|---|
+| `visionFakes` through `visionFixture` (`fork_vision_settings_test.go:158`) | `TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows`, `TestForkGuardOnTheVisionPath`, `TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionPlan`, `TestUpdateForkDatasetMarkerPassClearsTheUnreachedDocuments`, `TestUpdateForkDatasetMarksEveryDocumentsEnrichmentDue`, `TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape`, `TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses`, `TestUpdateForkDatasetSixKeysTakeTheVisionPath`, `TestUpdateForkDatasetTwiceBeforeThePassPlansOnce`, `TestUpdateForkDatasetVisionBumpRollsBackWithTheSave`, `TestUpdateForkDatasetVisionCountsTheRowsGeneration`, `TestUpdateForkDatasetVisionDecision`, `TestUpdateForkDatasetVisionPropagatesToUnparsedDocuments`, `TestUpdateForkDatasetVisionPropagationFailureRefuses`, `TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect` (refusals: no submit), `TestUpdateForkDatasetVisionReplansUnderTheLock`, `TestUpdateForkDatasetVisionStageRule`, `TestUpdateForkDatasetVisionStageRuleCountsTheOwnersCollection`, `TestUpdateForkDatasetVisionStagesLoweringIsReplanned`, `TestUpdateForkDatasetVisionStagesOverflowRefuses`, `TestUpdateForkDatasetVisionStagesRaiseIsReplanned`, `TestUpdateForkDatasetVisionStagesReplanUnderTheLock`, `TestUpdateForkDatasetWithoutAnEnrichmentChangeMarksNothing`, `TestUpdateForkDatasetWithoutVisionChangeTakesNoLock` (files: `fork_embedding_guard_test.go`, `fork_enrichment_marker_test.go`, `fork_rename_folder_test.go`, `fork_routes_lockorder_test.go`, `fork_vision_settings_generation_test.go`, `fork_vision_settings_test.go`, `fork_vision_stage_test.go`) | `installVisionFakes` |
+| `visionFakes` through `installVisionFakes` directly | `TestUpdateForkDatasetReverifiesTheVisionReference` (`fork_routes_test.go:652`), `TestIntegrationForkSettingsGoldensWithTheRealValidator` (`fork_routes_integration_test.go:184`, integration tag) | `installVisionFakes` |
+| nil store (`fork_vision_settings_test.go:598`) | `TestUpdateForkDatasetVisionRefusesWithoutAVisionStore` | none needed (no submit), `visionFixture`'s drain still runs |
+| `rendezvousStore` / `blockingStore` (`:748`) | `TestUpdateForkDatasetVisionCountsUnderOneDeadline` | the test's own cleanup, registered before the fake's release cleanup (F3, LIFO) |
+| real `*qdrant.Client` on `httptest` (`:832`) | B13 `TestUpdateForkDatasetVisionSendsOnlyCounts` | its fixture |
+| real `*qdrant.Client` on the lab Qdrant (`fork_vision_settings_integration_test.go:112`) | `TestIntegrationForkVisionBumpOnQdrant`, `TestIntegrationForkVisionInPlaceOnQdrant` (integration tag) | their fixture |
+| an engine with `VisionStore()` (`crud_vision_delete_test.go:30`, `visionDatasetEngine`) | none: no file using it calls `UpdateForkDataset` (as §0) | – |
+| every other `UpdateForkDataset` test | default probe, no engine with `VisionStore()`: no converge | `TestMain` backstop only |

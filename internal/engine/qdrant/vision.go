@@ -16,6 +16,7 @@ type VisionStore interface {
 	CreateVisionCollection(context.Context, string, VisionSchema) error
 	DropVisionCollection(context.Context, string, string, int64) error
 	SetVisionQuantization(context.Context, string, string) error
+	VisionQuantizationState(context.Context, string) (string, bool, error)
 	UpsertPoints(context.Context, string, []Point) error
 	UpsertPoint(context.Context, string, Point) error
 	GetPoint(context.Context, string, string, string, any, []string) (*PointRecord, error)
@@ -187,23 +188,125 @@ func quantizationConfig(mode string) (any, error) {
 	}
 }
 
+// SetVisionQuantization is the fork's set_vision_quantization (qdrant_conn.py,
+// RC-357 S2): ONE PATCH of both multivectors, Disabled for none and on_disk
+// exactly when the mode is not none. No pre-check and no retry: every error,
+// a 404 included, is returned. Its caller, the settings route's converge,
+// reads the collection again after every write. An invalid mode and a name
+// outside the vision family are refused before any request.
 func (c *Client) SetVisionQuantization(ctx context.Context, collection, mode string) error {
 	quant, err := quantizationConfig(mode)
 	if err != nil {
 		return err
 	}
-	schema, exists, err := c.InspectVisionCollection(ctx, collection)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return ErrScope
-	}
-	if schema.Quantization == mode {
-		return nil
+	if !IsVisionCollection(collection) {
+		return fmt.Errorf("%w: %s is not a vision collection", ErrVisionName, collection)
 	}
 	diff := map[string]any{"quantization_config": quant, "on_disk": mode != "none"}
 	return c.request(ctx, "PATCH", collection, "", map[string]any{"vectors": map[string]any{VisionDenseVector: diff, VisionLateVector: diff}}, nil)
+}
+
+// The strict reader's two answers besides a mode. internal/forksettings
+// exports the same literals (VisionStateMismatch,
+// VisionStateUnknownCollectionLevel); an external test pins the equality.
+const (
+	visionStateMismatch        = "mismatch"
+	visionStateCollectionLevel = "unknown-collection-level"
+)
+
+// VisionQuantizationState is the fork's vision_quantization_state
+// (qdrant_conn.py, RC-357 S3): one GET of the collection; only a 404 is
+// absent (exists false), every other error is returned. Per vector
+// (vision_dense, then vision_late): a missing vector is "mismatch"; no own
+// quantization config under a non-null collection-level one is
+// "unknown-collection-level" (a per-vector write cannot change it). Then
+// each vector's mode (none for no config; int8 for a scalar int8; binary for
+// a binary with a null, absent or one_bit encoding; else "mismatch") must
+// come with on_disk (null and absent read false) equal to mode != none, and
+// both vectors must agree; anything else is "mismatch", which equals no
+// dataset mode, so the converge writes. Fields this code does not set
+// (always_ram, quantile) are not compared. A name outside the vision family
+// is refused before any request; the id shape is not checked, as prod sends
+// the GET for any name.
+func (c *Client) VisionQuantizationState(ctx context.Context, collection string) (string, bool, error) {
+	if !IsVisionCollection(collection) {
+		return "", false, fmt.Errorf("%w: %s is not a vision collection", ErrVisionName, collection)
+	}
+	var info struct {
+		Config struct {
+			Params struct {
+				Vectors any `json:"vectors"`
+			} `json:"params"`
+			QuantizationConfig any `json:"quantization_config"`
+		} `json:"config"`
+	}
+	if err := c.request(ctx, "GET", collection, "", nil, &info); err != nil {
+		var status *StatusError
+		if errors.As(err, &status) && status.Status == http.StatusNotFound {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	vectors, ok := info.Config.Params.Vectors.(map[string]any)
+	if !ok {
+		return visionStateMismatch, true, nil
+	}
+	names := []string{VisionDenseVector, VisionLateVector}
+	own := map[string]map[string]any{}
+	for _, name := range names {
+		raw, ok := vectors[name]
+		if !ok {
+			return visionStateMismatch, true, nil
+		}
+		vector, ok := raw.(map[string]any)
+		if !ok {
+			return visionStateMismatch, true, nil
+		}
+		own[name] = vector
+		if vector["quantization_config"] == nil && info.Config.QuantizationConfig != nil {
+			return visionStateCollectionLevel, true, nil
+		}
+	}
+	mode := ""
+	for _, name := range names {
+		m := vectorQuantizationMode(own[name]["quantization_config"])
+		onDisk, _ := own[name]["on_disk"].(bool)
+		if m == "" || onDisk != (m != "none") || (mode != "" && m != mode) {
+			return visionStateMismatch, true, nil
+		}
+		mode = m
+	}
+	return mode, true, nil
+}
+
+// vectorQuantizationMode is the fork's _vision_quantization_mode: the mode a
+// vector's own quantization config names, "" for one this code does not
+// write (product, a scalar that is not int8, a multi-bit binary).
+func vectorQuantizationMode(quant any) string {
+	if quant == nil {
+		return "none"
+	}
+	q, ok := quant.(map[string]any)
+	if !ok {
+		return ""
+	}
+	if scalar := q["scalar"]; scalar != nil {
+		if s, ok := scalar.(map[string]any); ok && s["type"] == "int8" {
+			return "int8"
+		}
+		return ""
+	}
+	if binary := q["binary"]; binary != nil {
+		b, ok := binary.(map[string]any)
+		if !ok {
+			return ""
+		}
+		if encoding := b["encoding"]; encoding == nil || encoding == "one_bit" {
+			return "binary"
+		}
+		return ""
+	}
+	return ""
 }
 
 // CountVisionPoints is the fork's count_points_exact (qdrant_conn.py,

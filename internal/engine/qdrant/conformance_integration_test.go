@@ -111,10 +111,22 @@ func TestVisionStoreQdrant119(t *testing.T) {
 		t.Fatalf("conflicting schema accepted: %v", err)
 	}
 	assertSchema(schema)
+	// P-RC267 U8 a14: the strict reader reads each mode right after its
+	// PATCH (on_disk explicit false after none), and an absent name as absent.
+	assertState := func(name, want string, wantExists bool) {
+		t.Helper()
+		state, exists, err := vision.VisionQuantizationState(ctx, name)
+		if err != nil || exists != wantExists || state != want {
+			t.Fatalf("state of %s = %q exists=%v err=%v; want %q exists=%v", name, state, exists, err, want, wantExists)
+		}
+	}
+	assertState(collection, "none", true)
+	assertState(prefix+"_absent_vision", "", false)
 	for _, mode := range []string{"int8", "binary", "none"} {
 		if err := vision.SetVisionQuantization(ctx, collection, mode); err != nil {
 			t.Fatalf("set quantization %s: %v", mode, err)
 		}
+		assertState(collection, mode, true)
 		schema.Quantization = mode
 		assertSchema(schema)
 	}

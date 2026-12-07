@@ -35,6 +35,7 @@ func visionInfo(mode string) map[string]any {
 func TestExistingVisionSchemaAndQuantization(t *testing.T) {
 	mode := "none"
 	reads, writes := 0, 0
+	var patched []string
 	c := fixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /collections/ragflow_t_kb_vision/exists":
@@ -52,17 +53,14 @@ func TestExistingVisionSchemaAndQuantization(t *testing.T) {
 			if !reflect.DeepEqual(dense, late) {
 				t.Fatalf("quantization mismatch: %#v", body)
 			}
-			if mode == "none" {
-				if dense["quantization_config"].(map[string]any)["binary"] == nil || dense["on_disk"] != true {
-					t.Fatalf("binary diff: %#v", dense)
-				}
+			if quant, ok := dense["quantization_config"].(map[string]any); ok && quant["binary"] != nil && dense["on_disk"] == true {
 				mode = "binary"
-			} else {
-				if dense["quantization_config"] != "Disabled" || dense["on_disk"] != false {
-					t.Fatalf("disable diff: %#v", dense)
-				}
+			} else if dense["quantization_config"] == "Disabled" && dense["on_disk"] == false {
 				mode = "none"
+			} else {
+				t.Fatalf("diff: %#v", dense)
 			}
+			patched = append(patched, mode)
 			respond(w, true)
 		default:
 			writes++
@@ -81,17 +79,16 @@ func TestExistingVisionSchemaAndQuantization(t *testing.T) {
 	if err := c.CreateVisionCollection(ctx, name, VisionSchema{DenseSize: 257, LateSize: 128, GlobalSize: 512, Quantization: "none"}); !errors.Is(err, ErrUnsupported) || writes != 0 {
 		t.Fatalf("incompatible create: %v writes=%d", err, writes)
 	}
-	if err := c.SetVisionQuantization(ctx, name, "binary"); err != nil {
-		t.Fatal(err)
+	// P-RC267 U8 R6: each set is one PATCH with no read, an equal mode
+	// included (the converge reads after every write).
+	readsBefore := reads
+	for _, m := range []string{"binary", "binary", "none"} {
+		if err := c.SetVisionQuantization(ctx, name, m); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := c.SetVisionQuantization(ctx, name, "binary"); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SetVisionQuantization(ctx, name, "none"); err != nil {
-		t.Fatal(err)
-	}
-	if reads < 4 || writes != 2 {
-		t.Fatalf("reads=%d writes=%d", reads, writes)
+	if reads != readsBefore || writes != 3 || !reflect.DeepEqual(patched, []string{"binary", "binary", "none"}) {
+		t.Fatalf("reads=%d (before %d) writes=%d patched=%v", reads, readsBefore, writes, patched)
 	}
 }
 
