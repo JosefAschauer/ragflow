@@ -1,0 +1,181 @@
+id	class	class_source	go_paths	other_paths
+RC-378	C	triage:49,198 entry:10428	-	test_update_document_name_only.py;test/unit_test/api/apps/services/test_update_document_name_only.py;manifest.json;document_api_service.py
+RC-379	C	triage:49 entry:10438	-	test_rc267_u9_route.py;test_rc357_route.py;api/apps/__init__.py;dataset_api_service.py
+RC-380	C	triage:49 entry:10447	-	-
+RC-381	C	triage:49 entry:10454	internal/entity/models/openai_api_compatible.go;internal/entity/models/base_model.go;internal/entity/models/huggingface_runtime.go	rag/llm/chat_model.py
+RC-382	C	triage:50 entry:10469	internal/agent/component/llm_credentials.go;internal/ingestion/component/dispatch_model.go;internal/service/model_service.go	-
+RC-383	B	triage:50,252 entry:10483	-	rag/app/naive.py;api/db/joint_services/tenant_model_service.py;canonical_bootstrap.py;chunk_builder.py;canonical.py;canonical_plan.py;test_canonical_figure.py
+RC-384	DONE	triage:50,192,210,261,421 entry:6579	-	rag/llm/cv_model.py;cv_model.py
+RC-385	C	triage:50 entry:6598	-	cv_model.py
+RC-386	C	triage:50 entry:6607	-	cv_model.py
+RC-387	C	triage:51 entry:6614	internal/ingestion/forkrun/visionmodel.go	tenant_model_service.py
+RC-388	C	triage:51 entry:6626	internal/ingestion/forkrun/admit.go	-
+RC-389	C	triage:51,54,55 entry:6638	-	deepdoc/parser/figure_parser.py;/text_points.json;oracle_compare.py;deepdoc/vision/layout_recognizer.py;pdf_parser.py;rag/nlp;rag/app;check_f1_resolution.py
+RC-390	C	triage:51,198 entry:10281	-	rag/llm/cv_model.py;cv_model.py
+RC-391	C	triage:51 entry:10291	-	rag/llm/cv_model.py;llm_service.py
+RC-392	C	triage:51,198 entry:10298	-	rag/llm/chat_model.py;chat_model.py
+RC-393	C	triage:52 entry:6738	-	deepdoc/parser/figure_parser.py;rag/nlp/__init__.py;figure_parser.py
+RC-394	C	triage:52,54 entry:6766	-	pdf_parser.py;naive.py;figure_parser.py;manual.py;canonical.py
+RC-395	C	triage:52 entry:10248	internal/common/metadata_utils.go;internal/common/python_str.go	common/metadata_utils.py
+RC-396	C	triage:52 entry:10273	-	rag/llm/chat_model.py;rag/svr/task_executor.py
+RC-397	C	triage:53 entry:10258	internal/common/python_str.go;internal/common/metadata_utils.go;internal/engine/qdrant/docengine.go	-
+RC-398	C	triage:53 entry:10266	internal/engine/qdrant/docengine.go	-
+RC-399	C	triage:53 entry:6805	-	deepdoc/parser/docling_parser.py;figure_parser.py
+RC-400	C	entry:6818	-	rag/nlp/__init__.py
+RC-401	C	entry:6825	-	rag/app/manual.py
+RC-402	C	entry:6830	-	deepdoc/parser/pdf_parser.py
+RC-403	C	entry:6835	-	deepdoc/parser/tcadp_parser.py;rag/nlp/__init__.py
+RC-404	C	triage:53 entry:6840	-	rag/app/naive.py
+RC-405	C	triage:54 entry:6846	-	rag/app/manual.py;mineru_parser.py
+RC-406	C	triage:55 entry:6858	-	deepdoc/parser/pdf_parser.py;rc389_rot_probe.py
+RC-407	D	triage:55 entry:6865	-	test/unit_test/deepdoc/parser/test_html_parser.py;test_mineru_parser.py;test_naive_dispatch.py;vision_sidecar/vendor/test/unit_test/deepdoc/parser
+RC-408	DONE	triage:55,57,58,61,183,253 entry:6875 go=fallback(Lab/HDR)	internal/deepdoc/parser/pdf/layout/layout.go	pdf_parser.py;rag/app;canonical.py;canonical_bootstrap.py;chunk_builder.py;naive.py;table_structure_recognizer.py
+RC-409	C	triage:56 entry:6951	-	pdf_parser.py;rag/app;canonical.py
+RC-410	A	triage:57,59,60,64,66,67,182,233 entry:6961 go=fallback(Lab/HDR)	internal/ingestion/forkrun/runner.go;internal/ingestion/forkindex/visiongateway.go	rag/svr/task_executor_refactor/chunk_service.py;canonical_bootstrap.py;chunk_post_processor.py;rag/svr/task_executor.py;common/metadata_utils.py;task_handler.py;naive.py;rag/utils/vision_rag.py;rag/utils/sections.py;sections.py;test/unit_test/rag/svr/test_rc410_chunk_order.py;canonical.py;chunk_service.py;canonical_index.py;task_executor.py;rag/nlp;rag/app;vision_rag.py;test_rc410_chunk_order.py
+RC-411	B	triage:57,64,65,66,180,254 entry:7073	internal/deepdoc/parser/pdf/parser.go;internal/deepdoc/parser/pdf/parser_ocr.go;internal/deepdoc/parser/pdf/layout/chars_boxes.go;internal/deepdoc/parser/pdf/sameline_spaces_test.go	-
+RC-412	C	triage:58 entry:7103	internal/deepdoc/parser/pdf/layout/layout.go	pdf_parser.py
+RC-413	C	triage:58 entry:7116	internal/deepdoc/parser/pdf/snapshot_test.go;internal/deepdoc/parser/pdf/testdata	testdata/snapshots/01_english_simple.json
+RC-414	C	triage:59 entry:7125	-	naive.py;rag/nlp/__init__.py
+RC-415	D	triage:59 entry:7143 go=fallback(Lab/HDR)	internal/ingestion/forkindex/gateway.go;internal/service/chunk/chunk.go;internal/service/dataset/fork_vision_settings.go	rag/utils/sparse_vector.py;qdrant_conn.py;api/apps/restful_apis/chunk_api.py
+RC-416	C	triage:60,63 entry:7162	internal/router/router.go;internal/handler/chunk.go;internal/service/chunk/chunk.go	chunk_api.py;document_service.py
+RC-417	DONE	triage:60,62,89,161,184,198,235 entry:7182	-	rag/utils/page_orientation.py;deepdoc/parser/landscape.py;vision_sidecar/vendor;task_executor.py;rag/utils/pdf_render_isolated.py;rag/utils/vision_frame.py;canonical_index.py;scripts/backfill_vision_frames.py;test/unit_test/rag/svr/test_backfill_turned_at_parse_inv316.py;test/unit_test/rag/utils/test_sideways_detector_inv316.py;test/unit_test/rag/utils/fixtures/rc408_wraps.pdf;page_orientation.py;landscape.py;api/ingestor/admin;test_backfill_turned_at_parse_inv316.py;test_sideways_detector_inv316.py;forktest.sh;vision_sidecar/test_rc417_sideways_detector.py;vision_sidecar/testdata/rc417
+RC-418	C	triage:61,64,180,254,255 entry:7268 go=fallback(Lab/HDR)	internal/deepdoc/parser/pdf/pdfoxide/pdf_oxide_adapter.go;internal/deepdoc/parser/pdf/parser_ocr.go;internal/deepdoc/parser/pdf/util/geometry.go	vendor/deepdoc/parser/pdf_parser.py
+RC-419	C	triage:61 entry:7312	-	live_nosideways.json;base_nosideways.json;rc408_lab/runtime/chunks_upstream.json;r1_revendor_20261206/deploy/smoke/parse_chunks.json
+RC-420	C	triage:62 entry:7336	-	live_nosideways.json
+RC-421	C	triage:62 entry:7347	-	live_nosideways.json
+RC-422	D	triage:63 entry:7359 go=fallback(Lab/HDR)	internal/router/router.go;internal/handler/chunk.go;internal/service/chunk/chunk.go	api/db/services/document_service.py;chunk_api.py;vision_sidecar/vendor/api/db/services;document_service.py;vendor/api/apps/restful_apis/chunk_api.py
+RC-423	C	triage:63 entry:7379	-	task_executor.py;vision_sidecar/vendor/rag/svr/task_executor.py
+RC-424	C	triage:64,254 entry:7396	internal/deepdoc/parser/pdf/parser.go;internal/deepdoc/parser/pdf/util/garbled.go	-
+RC-425	D	triage:64 entry:10205	-	deepdoc/parser/pdf_parser.py;deepdoc/vision/recognizer.py;vendor/deepdoc/parser/pdf_parser.py
+RC-426	C	triage:65 entry:10223	internal/engine/qdrant/docengine.go;internal/engine/qdrant/chunkstore_update.go	qdrant_conn.py
+RC-427	D	triage:65 entry:10237	-	api/db/services/document_service.py;rag/svr/task_executor.py;vendor/api/apps/restful_apis/chunk_api.py
+RC-428	C	triage:66,254 entry:7423	internal/deepdoc/parser/pdf/util/garbled.go;internal/utility/path.go;internal/rag/res/deepdoc/ocr.res	-
+RC-429	D	triage:66,68,178 entry:7447 go=fallback(Lab/HDR)	internal/engine/qdrant/chunkstore_update.go;internal/engine/qdrant/docengine.go;internal/ingestion/forkindex/gateway.go	rag/utils/qdrant_conn.py
+RC-430	C	triage:66,178,215 entry:7476 go=fallback(Lab/HDR)	internal/engine/qdrant/chunkstore_update.go;internal/ingestion/forkindex/state.go;internal/service/document/document_dataset_update.go;internal/service/document/document_parse.go	chunk_service.py;task_executor.py;artifact_enrichment.py;api/apps/restful_apis/document_api.py
+RC-431	C	triage:67 entry:7537	internal/service/chunk/chunk.go	vision_sidecar/vendor/rag/utils/qdrant_conn.py
+RC-432	C	triage:67 entry:7551	internal/service/dataset/crud.go	-
+RC-433	DONE	triage:68,192,210,261 entry:7565	-	vision_sidecar/vendor/rag/visual_graph.py;test/unit_test/rag/test_visual_graph.py;canonical.py;canonical_vg.py;task_handler.py;visual_graph.py;vendor/pyproject.toml;rag/visual_graph.py;test_visual_graph.py
+RC-434	D	triage:68,71 entry:7596	-	scripts/verify_vision_rebase.sh;test/unit_test/scripts/test_rebase_tooling.py;vision_sidecar/test_vendor.py;vision_sidecar/harness/forktest.sh;forktest.sh
+RC-435	D	triage:69 entry:7628 go=fallback(Lab/HDR)	internal/ingestion/component/knowledge_compiler/structure/merge.go;internal/ingestion/component/knowledge_compiler/structure/structure.go;internal/ingestion/component/knowledge_compiler/component.go	rag/advanced_rag/knowlege_compile/structure.py;test_structure_merge_writes_inv303.py;rag/flow/compiler/compiler.py;vision_sidecar/canonical_plan.py;compiler.py;task_handler.py;task_executor.py;canonical_bootstrap.py;canonical_index.py;canonical_enrich.py;canonical_vg.py
+RC-436	DONE	triage:69,192,210,261 entry:7660 go=fallback(Lab/HDR)	internal/ingestion/forkrun/sidecar.go;internal/engine/qdrant/chunkstore.go	vision_sidecar/vendor/rag/utils/qdrant_conn.py;test_qdrant_conn.py;canonical_index.py;chunk_service.py;rag/utils/qdrant_conn.py;qdrant_conn.py
+RC-437	C	triage:69 entry:7682	-	test_rc261_lock_lease.py;test_compiler_tree_templates.py;rag/svr/task_executor_refactor;rag/utils;rag/flow;vision_sidecar/manifest.json;vision_sidecar/harness/forktest.sh;forktest.sh
+RC-438	D	triage:69,72 entry:7694 go=fallback(Lab/HDR)	internal/ingestion/component/knowledge_compiler/structure/structure.go;internal/ingestion/knowledge_compile/writer.go;internal/ingestion/component/knowledge_compiler/tree/graph.go;internal/ingestion/component/knowledge_compiler/component.go;internal/ingestion/task/pipeline_executor.go	structure.py;runner.py;_common.py;rag/flow/compiler/compiler.py;navigation.py;compiler.py
+RC-439	D	triage:70,74 entry:10180	-	scripts/rebase_verify_conflicted.sh;scripts/rebase_functional_check.sh;scripts/lib/rebase_hotspots.sh;vision_sidecar/test_vendor.py;vision_sidecar/vendor/scripts
+RC-440	D	triage:71 entry:7745	-	rag/advanced_rag/knowlege_compile/structure.py;rag/flow/compiler/compiler.py
+RC-441	D	triage:71 entry:7758	-	rag/advanced_rag/knowlege_compile/structure.py
+RC-442	D	triage:72,75,175 entry:7767 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go;internal/ingestion/service/ingestion_service.go	rag/utils/redis_conn.py;api/db/services/task_service.py;task_api.py;task_service.py;document_service.py;dataset_api_service.py;dataset_wiki_generator.py;rag/svr/cancel_flag_keeper.py;redis_conn.py;vision_sidecar/vendor/rag/svr/task_executor_refactor/dataset_wiki_generator.py;dataset_skill_generator.py;rag/advanced_rag/knowlege_compile/wiki_incremental.py;task_handler.py;canonical_bootstrap.py;verify_vision_rebase.sh
+RC-443	D	triage:72,77,78,80,174 entry:7822	-	rag/svr/task_executor_refactor/dataset_skill_generator.py;structure.py;vision_sidecar/test_vendor.py;dataset_skill_generator.py;raptor.py;task_handler.py
+RC-444	D	triage:73,174 entry:7848	-	verify_vision_rebase.sh;scripts/verify_vision_rebase.sh;rebase_functional_check.sh;rebase_preview.sh;rebase_verify_conflicted.sh;rebase_rr_snapshot.sh;lib/rebase_hotspots.sh;test/unit_test/scripts/test_rebase_tooling.py;vision_sidecar/vendor/scripts
+RC-445	D	triage:73,79,175 entry:7869	-	rebase_verify_conflicted.sh;scripts/rebase_verify_conflicted.sh;test_rebase_tooling.py;test/unit_test/scripts;llm_service.py
+RC-446	D	triage:74 entry:7923 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go	-
+RC-447	D	entry:7938	-	-
+RC-448	D	entry:7945 go=fallback(Lab/HDR)	internal/service/agent.go	-
+RC-449	D	entry:7954 go=fallback(Lab/HDR)	internal/service/memory_extractor.go	memory_message_service.py;task_handler.py
+RC-450	D	triage:74 entry:7964 go=fallback(Lab/HDR)	internal/agent/canvas/run_tracker.go;internal/service/agent.go;internal/agent/canvas/cancel.go	canvas_service.py;agent_api.py
+RC-451	D	entry:7978 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go	task_api.py;document_service.py
+RC-452	D	triage:74 entry:7989 go=fallback(Lab/HDR)	internal/ingestion/forkrun/visualgraph.go	dataset_skill_generator.py;visual_graph.py;vision_sidecar/vendor/rag/visual_graph.py;canonical_vg.py
+RC-453	D	triage:75 entry:10163	-	test/unit_test/rag/svr;test/unit_test/api/db/services;test/unit_test/rag/utils;test_structure_task_anchor_inv230.py;test_rc261_lock_lease.py;vision_sidecar/vendor/test/unit_test/api/db/services;vision_sidecar/test_
+RC-454	D	triage:75 entry:10146	-	test/testcases;test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py;test_web_api/test_agent_app/test_agents_webhook_unit.py;test_web_api/test_canvas_app/test_iteration_runtime_unit.py;api/apps/__init__.py;common/misc_utils.py;api/apps/services;vision_sidecar/vendor/test;vision_sidecar/test_
+RC-455	D	triage:76 entry:10117	-	rag/flow/compiler/compiler.py;rag/svr/task_executor_refactor/chunk_post_processor.py;canonical_plan.py;rag/flow/compiler
+RC-456	D	entry:10128	-	chunk_post_processor.py;canonical_plan.py
+RC-457	D	triage:76 entry:10136	-	task_handler.py;dataset_wiki_generator.py;chunk_post_processor.py
+RC-458	C	triage:77,198 entry:10049 go=fallback(Lab/HDR)	internal/engine/qdrant/vision.go;internal/engine/qdrant/chunkstore.go;internal/engine/qdrant/docengine.go;internal/engine/fork_qdrant_router.go;internal/service/skill_indexer.go;internal/handler/skill_search.go	task_handler.py;rag/utils/qdrant_conn.py;common/doc_store/es_conn_base.py;infinity_conn_base.py;canonical_answer.py;canonical_abstain.py;canonical_enrich.py;canonical_index.py;vendor/rag/utils/qdrant_conn.py;vendor/api/db/services/doc_metadata_service.py;qdrant_conn.py;test_canonical_query.py;test_qdrant_strict_probe_inv315.py;test_index_exist_strict_inv318.py;doc_metadata_service.py
+RC-459	D	triage:78,175 entry:7891	-	scripts/rebase_verify_conflicted.sh;test/unit_test/scripts;vision_sidecar/vendor/scripts
+RC-460	D	triage:79,82,175,176 entry:8008	-	rag/svr/task_executor_refactor/dataset_skill_generator.py;test_skill_raptor_abort_inv308.py;dataset_skill_generator.py
+RC-461	D	triage:79,176 entry:8034	-	task_handler.py;test_loader_recovery_offset_inv313.py
+RC-462	D	triage:81,83,176,177 entry:8064 go=fallback(Lab/HDR)	internal/router/router.go	api/apps/services/dataset_api_service.py;rag/utils/qdrant_conn.py;dataset_api_service.py;test/unit_test/api/apps/services/test_clear_wiki_repair_inv314.py;task_handler.py;vision_sidecar/vendor/api/apps/services;restful_apis/dataset_api.py
+RC-463	D	triage:81 entry:8096	-	rag/svr/task_executor_refactor/dataset_skill_generator.py
+RC-464	D	triage:82,84 entry:8109	-	rag/utils/qdrant_conn.py;api/ingestor;vision_sidecar/canonical_query.py;artifact_enrichment.py;test_qdrant_strict_probe_inv315.py;test_clear_wiki_strict_probe_inv315.py;qdrant_conn.py
+RC-465	D	entry:8153	-	task_handler.py
+RC-466	D	entry:8158	-	rag/utils/serenedb_conn.py
+RC-467	D	entry:8165	-	rag/utils/gaussdb_conn.py
+RC-468	D	entry:8169	-	dataset_api_service.py
+RC-469	D	triage:82,176,462 entry:8173	-	test_update_document_name_only.py;test/unit_test/api/apps/services/test_update_document_name_only.py;manifest.json;document_api_service.py
+RC-470	D	triage:84 entry:8188	-	rag/graphrag/utils.py;rag/graphrag/general/index.py;utils.py;vision_sidecar/canonical_index.py
+RC-471	D	entry:8202 go=fallback(Lab/HDR)	internal/ingestion/component/knowledge_compiler/wiki/wiki.go	rag/advanced_rag/knowlege_compile/wiki.py
+RC-472	D	triage:84,143,144,145,171,471 entry:8213 go=fallback(Lab/HDR)	internal/ingestion/forkrun/runner.go;internal/forkquery/labdata/columns.go;internal/ingestion/forkrun/store.go	api/db/services/task_service.py;task_service.py;document_api.py;vision_sidecar/canonical_plan.py;reparse-dialog.ts;canonical_plan.py;db_utils.py
+RC-473	D	triage:85 entry:8305	-	api/db/services/storage_artifact_gc.py;scripts/storage_artifact_gc.py;vision_sidecar/vendor/api/db/services/storage_artifact_gc.py;vision_sidecar/vendor/scripts
+RC-474	D	triage:85 entry:8316 go=fallback(Lab/HDR)	internal/ingestion/knowledge_compile/consumer.go	rag/advanced_rag/knowlege_compile/wiki_incremental.py
+RC-475	D	triage:86 entry:8328	-	tools/es-to-oceanbase-migration/src/es_ob_migration/migrator.py;progress.py;migrator.py;ob_client.py
+RC-476	D	triage:87 entry:8345	-	test_gaussdb_table_chunk_column_roles.py;test/unit_test/rag/app/test_gaussdb_table_chunk_column_roles.py;manifest.json
+RC-477	C	triage:88,239,463 entry:8356	-	rag/utils/page_orientation.py;test_rc417_sideways_detector.py
+RC-478	C	triage:88,465 entry:8383	-	pdf_parser.py;deepdoc/parser/pdf_parser.py;rag/utils/vision_frame.py;pdf_render_isolated.py;test_rc417_sideways_detector.py
+RC-479	C	triage:90,194,206,214,218,257,433 entry:8422	internal/engine/qdrant/vision_lifecycle.go;internal/ingestion/forkrun/purge.go;internal/service/dataset/crud.go;internal/admin/user_delete.go;internal/ingestion/service/fork_document.go;internal/service/document/document_dataset_update.go;internal/service/document/document_parse.go;internal/service/document/fork_document_update.go;internal/forkquery/labdata/importer.go;internal/ingestion/forkrun/sidecar.go;internal/ingestion/forkrun/visualgraph.go	-
+RC-480	D	triage:100,154,467 entry:8496 go=fallback(Lab/HDR)	internal/service/document/document_parse.go;internal/dao/document.go;internal/dao/ingestion_task.go;internal/forksettings/document.go	document_api_service.py;ragflow_server.py;document_api.py;reparse-dialog.ts;change-parser-dialog.ts;use-document-request.ts;rag/svr;web/src/services/document-ingest-adapter.ts
+RC-481	D	triage:101,149,468 entry:8538 go=fallback(Lab/HDR)	internal/service/document/fork_document_update.go;internal/ingestion/service/ingestion_service.go;internal/service/document/document_parse.go;internal/handler/document.go	document_api.py;document_api_service.py;task_service.py
+RC-482	D	triage:102,154 entry:8563 go=fallback(Lab/HDR)	internal/ingestion/service/ingestion_service.go	task_service.py;document_service.py;canonical_index.py;canonical_bootstrap.py
+RC-483	D	triage:103 entry:8599 go=fallback(Lab/HDR)	internal/ingestion/forkindex/sql.go;internal/ingestion/forkindex/state.go	task_service.py;chunk_service.py;task_executor.py;dataflow_service.py;canonical_index.py
+RC-484	D	triage:154 entry:8617 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go;internal/service/document/document_parse.go;internal/ingestion/forkrun/runner.go	task_service.py;document_service.py;canvas_app.py;agent_api.py
+RC-485	D	triage:154 entry:8642 go=fallback(Lab/HDR)	internal/ingestion/forkrun/purge.go;internal/service/document/document_parse.go;internal/service/document/wiki_refresh.go;internal/engine/qdrant/chunkstore_filter.go	document_api_service.py;chunk_api.py;canonical_index.py
+RC-486	D	triage:103,145 entry:8684 go=fallback(Lab/HDR)	internal/service/document/sync_document.go	file_service.py;connector_service.py;vendor/rag/svr/sync_data_source.py
+RC-487	D	triage:104,145,470 entry:8703 go=fallback(Lab/HDR)	internal/service/document/document_parse.go;internal/syncer/sync_runner.go;internal/service/document/sync_document.go;internal/service/sync_document_id_resolver.go	file_service.py;sync_data_source.py;connector_service.py
+RC-488	D	triage:105,192,210,218,261,472 entry:8725 go=fallback(Lab/HDR)	internal/forkquery/gateway.go;internal/engine/qdrant/vision.go;internal/engine/qdrant/chunkstore_update.go;internal/service/skill_indexer.go;internal/engine/qdrant/chunkstore.go;internal/engine/infinity/chunk.go	qdrant_conn.py;document_api_service.py;document_service.py;doc_metadata_service.py;dataset_api_service.py;canvas_app.py;chunk_api.py;document_api.py;agent_api.py;minio_conn.py;infinity_conn_base.py;serenedb_conn.py;gaussdb_conn.py;test_executor_guarded_probes_u4_inv318.py;canonical_enrich.py;vendor/rag/utils/qdrant_conn.py;storage_artifact_gc.py;audit_vision_image_refs.py;settings.py;canonical_index.py;canonical_bootstrap.py
+RC-489	DONE	triage:94,105,192,193,210,240,260,262,263 entry:8806	internal/ingestion/forkindex/enrichment.go;internal/ingestion/forkrun/enrich_failure.go;internal/ingestion/forkrun/enrichment_run.go	canonical_enrich.py;task_handler.py;artifact_enrichment.py;qdrant_conn.py;test_executor_guarded_probes_u4_inv318.py;test_artifact_enrichment.py;vision_sidecar/test_canonical_enrich.py
+RC-490	C	triage:97,105,474 entry:8860	-	task_handler.py;artifact_enrichment.py;qdrant_conn.py
+RC-491	D	triage:107 entry:8872 go=fallback(Lab/HDR)	internal/service/document/document_parse.go;internal/service/ingestion_task_service.go;internal/ingestion/forkrun/purge.go	chunk_api.py;document_api.py;document_service.py
+RC-492	D	triage:107 entry:8898 go=fallback(Lab/HDR)	internal/service/document/document_parse.go	chunk_api.py;rag/visual_graph.py
+RC-493	C	triage:98,214,475 entry:8910	internal/service/document/fork_document_update.go;internal/service/document/document_parse.go	-
+RC-494	C	triage:476 entry:8935	internal/engine/nats/nats.go;internal/ingestion/service/ingestion_service.go;internal/service/ingestion_task_service.go;internal/dao/ingestion_task.go;internal/service/document/document_parse.go	-
+RC-495	C	triage:98,477 entry:8949	internal/storage/minio.go;internal/storage/s3base.go;internal/service/document/document_parse.go;internal/service/document/document_crud.go;internal/service/document/document_upload.go;internal/service/chunk/chunk.go	-
+RC-496	D	triage:108,154 entry:8971 go=fallback(Lab/HDR)	internal/service/document/document_parse.go;internal/engine/qdrant/chunkstore_search.go;internal/ingestion/forkrun/purge.go;internal/engine/qdrant/docengine.go;internal/engine/qdrant/vision_lifecycle.go	rag/utils/qdrant_conn.py;document_service.py;vendor/rag/utils/qdrant_conn.py;vendor/api/db/services/document_service.py
+RC-497	C	triage:110 entry:9000	internal/ingestion/task/pipeline_e2e_test.go	-
+RC-498	C	triage:111,112,198 entry:9009	-	vendor/rag/svr/task_executor_refactor/artifact_enrichment.py;qdrant_conn.py;task_handler.py;canonical_enrich.py;artifact_enrichment.py
+RC-499	C	triage:111,113 entry:9043 go=fallback(Lab/HDR)	internal/ingestion/knowledge_compile/consumer.go;internal/ingestion/knowledge_compile/writer.go;internal/service/file/file_commit.go	rag/svr/task_executor_refactor/dataset_wiki_generator.py
+RC-500	D	triage:111,114 entry:9062 go=fallback(Lab/HDR)	internal/ingestion/task/knowledge_compiler_wiring.go;internal/ingestion/knowledge_compile/wiki_map_store.go	dataset_wiki_generator.py;/dataset_wiki_generator.py
+RC-501	C	triage:116,117 entry:9081 go=fallback(Lab/HDR)	internal/engine/infinity/chunk.go	rag/utils/infinity_conn.py;storage_artifact_gc.py;vendor/common/settings.py;canonical_enrich.py;canonical_index.py
+RC-502	C	triage:116,118 entry:9108 go=fallback(Lab/HDR)	internal/engine/elasticsearch/chunk.go	rag/utils/es_conn.py
+RC-503	C	triage:116,119 entry:9119 go=fallback(Lab/HDR)	internal/engine/fork_qdrant_router.go	rag/utils/qdrant_conn.py;artifact_enrichment.py;vendor/rag/utils/qdrant_conn.py
+RC-504	D	triage:122,123 entry:9159	-	rag/utils/azure_spn_conn.py;document_service.py;file_service.py;vendor/common/settings.py
+RC-505	D	triage:122,124 entry:9175	-	common/settings.py;vendor/common/settings.py
+RC-506	D	triage:122,125 entry:9181	-	audit_vision_image_refs.py;scripts/audit_vision_image_refs.py;vendor_tool.py
+RC-507	C	triage:122,126,134,137,141,142 entry:9188 go=fallback(Lab/HDR)	internal/storage/minio.go;internal/service/document/document_upload.go;internal/service/chunk/chunk.go;internal/ingestion/forkrun/purge.go;internal/service/document/existence_probe_test.go	rag/utils/minio_conn.py;minio/api.py;api.py;vendor/scripts/backfill_vision_structural.py;service/document;service/chunk
+RC-508	D	triage:134 entry:9251 go=fallback(Lab/HDR)	internal/service/document/document_upload.go;internal/service/document/document_artifact.go;internal/service/document/document_parse.go;internal/service/chunk/chunk.go	rag/utils/minio_conn.py;api/apps/restful_apis/document_api.py;api/db/services/file_service.py;api/apps/services/file_api_service.py;file_service.py
+RC-509	D	triage:136 entry:9273 go=fallback(Lab/HDR)	internal/engine/engine.go	rag/svr/task_executor_refactor/chunk_post_processor.py;/chunk_post_processor.py;task_handler.py
+RC-510	C	triage:137 entry:9287	internal/service/document/metadata_lock.go;internal/service/document/document_metadata.go	-
+RC-511	C	triage:141 entry:9318	internal/service/document/document_parse.go	-
+RC-512	D	triage:143 entry:9352	-	-
+RC-513	D	entry:9355	-	document_service.py
+RC-514	D	triage:155 entry:9359 go=fallback(Lab/HDR)	internal/ingestion/service/fork_document.go	document_service.py
+RC-515	D	entry:9370	-	-
+RC-516	D	entry:9372	-	-
+RC-517	D	entry:9376	-	-
+RC-518	D	entry:9381	-	-
+RC-519	D	entry:9384	-	-
+RC-520	D	triage:143 entry:9387	-	-
+RC-521	D	entry:9390	-	test_doc_sdk_routes_unit.py;test/testcases/test_http_api/test_file_management_within_dataset/test_doc_sdk_routes_unit.py;vision_sidecar/manifest.json
+RC-522	D	triage:149 entry:9417 go=fallback(Lab/HDR)	internal/engine/qdrant/vision_lifecycle.go	document_service.py
+RC-523	D	entry:9425 go=fallback(Lab/HDR)	internal/ingestion/forkrun/purge.go	chunk_api.py
+RC-524	D	entry:9432 go=fallback(Lab/HDR)	internal/dao/document.go	document_api.py;canvas_app.py;agent_api.py
+RC-525	D	entry:9443	-	chunk_api.py;document_api.py
+RC-526	D	entry:9449 go=fallback(Lab/HDR)	internal/service/document/document_parse.go	document_api.py
+RC-527	D	entry:9458	-	audit_vision_image_refs.py
+RC-528	D	entry:9464 go=fallback(Lab/HDR)	internal/service/document/document_ingest.go	document_api.py
+RC-529	D	entry:9469 go=fallback(Lab/HDR)	internal/ingestion/forkrun/purge.go	-
+RC-530	D	triage:149 entry:9475 go=fallback(Lab/HDR)	internal/service/document/document_parse.go	connector_service.py
+RC-531	D	triage:149 entry:9483 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go	task_service.py
+RC-532	C	triage:151 entry:9493 go=fallback(Lab/HDR)	internal/entity/models/google.go;internal/entity/models/factory.go;conf/models/google.json	-
+RC-533	C	triage:152 entry:9505 go=fallback(Lab/HDR)	internal/service/think_tag.go;internal/service/chat_pipeline.go	dialog_service.py
+RC-534	C	triage:158 entry:9520	-	api/apps/restful_apis/document_api.py;document_api_service.py;document_service.py;test_reset_retry_rc120_inv232.py;document_api.py
+RC-535	D	triage:159 entry:9560 go=fallback(Lab/HDR)	internal/admin/user_delete.go	api/db/joint_services/user_account_service.py;admin/server/services.py;rag/utils/qdrant_conn.py;dataset_api_service.py;scripts/sweep_vision_generations.py
+RC-536	C	triage:159,214 entry:9580	internal/admin/user_delete.go;internal/service/dataset/crud.go;internal/ingestion/forkrun/purge.go;internal/dao/fork_profile.go;internal/ingestion/forkrun/sidecar.go	-
+RC-537	C	triage:160 entry:9609	internal/dao/migration.go;internal/forksettings/parser_config.go;internal/forksettings/forksettings.go;internal/ingestion/forkrun/sidecar.go	rag/utils/vision_rag.py;dataset_api_service.py;canonical_plan.py
+RC-538	D	triage:162,164,166 entry:9638	internal/forksettings/document.go	api/apps/services/document_api_service.py;restful_apis/document_api.py
+RC-539	D	triage:162 entry:9655	internal/forksettings/document.go	restful_apis/document_api.py;vendor/api/utils/api_utils.py
+RC-540	C	triage:163,166 entry:9664	internal/forksettings/document.go;internal/service/document/fork_document_update.go	document_api_service.py
+RC-541	C	triage:163,166,167 entry:9683	internal/service/dataset/fork_routes.go	dataset_api_service.py;validation_utils.py
+RC-542	C	triage:165,167 entry:9700	internal/service/dataset/fork_vision_settings.go;internal/forksettings/dataset.go;internal/forksettings/vision.go;internal/pyvalue/repr.go;internal/service/dataset/fork_routes.go	dataset_api_service.py;validation_utils.py
+RC-543	D	triage:165,168 entry:9722	internal/forksettings/document.go	api/apps/restful_apis/document_api.py;api/apps/services/document_api_service.py;document_api.py
+RC-544	DONE	triage:169,213 entry:9749	internal/dao/fork_profile.go;internal/ingestion/forkrun/sidecar.go;internal/ingestion/forkrun/store.go;internal/ingestion/forkrun/slot_lock.go;internal/service/dataset/fork_vision_settings.go	-
+RC-545	C	entry:9787	-	api/apps/services/dataset_api_service.py;dataset_api_service.py
+RC-546	C	entry:9825	internal/service/dataset/update.go;internal/service/dataset/fork_routes.go;internal/engine/nats/syncer.go	-
+RC-547	C	entry:9838	internal/service/dataset/fork_routes.go;internal/service/dataset/crud.go	dataset_api_service.py
+RC-548	C	entry:9848	internal/common/logger.go	-
+RC-549	C	entry:9859	internal/service/dataset/fork_routes_integration_test.go	-
+RC-550	D	entry:9873 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go	api/db/services/task_service.py;api/apps/services/document_api_service.py;document_service.py;knowledgebase_service.py;file_service.py;db_models.py
+RC-551	C	entry:9893	internal/ingestion/service/ingestion_service.go	-
+RC-552	D	entry:9908	-	api/apps/__init__.py;common/settings.py;test/unit_test;test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py;test_merge_document_parser_config.py;test_queue_swap_rc472_inv319.py;vision_sidecar/vendor/test
+RC-553	D	entry:9932	-	test_qdrant_conn.py;test/unit_test/rag/utils/test_qdrant_conn.py;verify_vision_rebase.sh;vision_sidecar/vendor/test/unit_test/rag/utils/test_qdrant_conn.py;vision_sidecar/test_;test_vendor.py;manifest.json
+RC-554	DONE	triage:209 entry:9957	internal/forkquery/labdata/columns.go	db_models.py
+RC-555	D	triage:216 entry:9986	internal/dao/migration.go;internal/dao/database.go;internal/entity/chat.go	-
+RC-556	C	triage:216 entry:10016	internal/service/dataset/crud.go	dataset_api_service.py
+RC-557	C	triage:216 entry:10031 go=fallback(Lab/HDR)	internal/service/ingestion_task_service.go;internal/ingestion/service/ingestion_service.go;internal/ingestion/forkrun/enrichment.go;internal/ingestion/forkrun/enrichment_hold.go	-

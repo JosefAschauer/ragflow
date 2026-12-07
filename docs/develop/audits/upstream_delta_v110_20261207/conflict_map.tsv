@@ -1,0 +1,118 @@
+file	unit	packages	n	upstream_shas
+AGENTS.md	OUT	-	5	18b1637b0 f456ecc83 2c2283707 7d99beb60 5f6bf92a5
+internal/agent/tool/agentic_search.go	OUT	-	4	eec1d63ac 2038ae521 eb8f811a6 e1bb418ef
+internal/agent/tool/retrieval.go	OUT	-	4	1bd6cf410 2837615a4 a1c86bdd5 e1bb418ef
+internal/agent/tool/retrieval_nlp_test.go	OUT	-	4	1bd6cf410 a97301275 31d14ecd4 9b175b255
+internal/agentic_rag/grep_service.go	OUT	-	3	4d4322947 9b175b255 2837615a4
+internal/agentic_rag/tool_navigate_structure.go	OUT	-	1	9b175b255
+internal/engine/serenedb/metadata.go	OUT	-	1	efa2e4c31
+internal/handler/dify_retrieval_handler.go	OUT	-	7	a07464ab0 cb130032b fa7697b14 0d202fac1 60d466f44 d07fa9721 085dc5e88
+internal/service/agent.go	OUT	-	18	a07464ab0 44cb0253c 6a449a876 fae8c42b0 1e3eba31d fc356f03d cb130032b a4b05638c 3a6b915d3 796e5fda9 58ad5e368 301303deb 17f8525e5 fa7697b14 2f22bb0a1 60d466f44 d07fa9721 085dc5e88
+internal/service/chat_channel.go	OUT	P-RFCHAT	4	ff9a86256 301303deb f28d155eb 70ce02bfa
+internal/service/chat_channel_test.go	OUT	P-RFCHAT	4	ff9a86256 301303deb 2f22bb0a1 0c5ff25a2
+web/AGENTS.md	OUT	-	4	8526eedd5 70a7252df ff6888af9 7d99beb60
+web/package-lock.json	OUT	-	8	a5c8113f7 7697b394e c0c8cb164 50fa8b3e2 8d68e3002 17d1f28a6 a7fed48b0 513e2c61b
+web/src/components/compilation-template-group/utils.test.ts	OUT	-	2	7697b394e 513e2c61b
+web/src/components/model-tree-select.tsx	OUT	-	6	3b0e4d04e f7c269c31 5e5589ddb 60d466f44 ff6888af9 c667415f1
+web/src/components/settings-form-container.tsx	OUT	-	1	292ab0a1f
+web/src/constants/markdown-remark-plugins.ts	OUT	-	1	4f9b73fff
+web/src/hooks/use-llm-request.tsx	OUT	-	7	3b0e4d04e d8fb21df5 cb8bddfa4 25ed9cb35 0d202fac1 60d466f44 ff6888af9
+web/src/interfaces/database/dataset.ts	OUT	-	8	b1366ee70 753c8f94e b305b6561 d913e2dab 4572889e8 60d466f44 d4ff41a57 64bc9f3f4
+web/src/pages/agent/utils/pipeline-connection.test.ts	OUT	-	1	a4b05638c
+web/src/pages/agent/version-history/index.test.tsx	OUT	-	1	4f04455cb
+web/src/pages/dataset/components/metedata/hooks/__tests__/use-manage-values-modal.test.ts	OUT	-	1	3d9a070f8
+web/src/pages/dataset/dataset/change-parser-dialog.tsx	OUT	-	3	3b0e4d04e d913e2dab 818960c75
+web/src/pages/dataset/dataset/dataset-action-cell.tsx	OUT	-	6	d3fe4c8bb 96e3b1166 f6d525133 c9feda945 d913e2dab 8e0664ee0
+web/src/pages/dataset/dataset/dataset-table.tsx	OUT	-	7	96e3b1166 dedb00e9c cb3c5efdf ce5622d25 d913e2dab 176aeca6e c6467548f
+web/src/pages/dataset/dataset/parsing-status-cell.test.tsx	OUT	-	2	dcb941398 8e0664ee0
+web/src/pages/dataset/dataset/parsing-status-cell.tsx	OUT	-	3	dcb941398 d913e2dab 8e0664ee0
+web/src/pages/dataset/dataset/use-change-document-parser.ts	OUT	-	1	007e4e450
+web/src/pages/dataset/dataset/use-dataset-table-columns.tsx	OUT	-	3	96e3b1166 d913e2dab 8e0664ee0
+web/src/pages/dataset/setting/apply-parser-config-dialog.tsx	OUT	-	1	007e4e450
+web/src/pages/dataset/setting/index.tsx	OUT	-	12	cf95b3292 5b01f831f 3b0e4d04e 007e4e450 0976cf30e 8526eedd5 d913e2dab 2a1273a3e 292ab0a1f 0d202fac1 dfbbf779a 3299ed00f
+web/src/pages/document-viewer/index.tsx	OUT	-	3	a5c8113f7 c16e7b002 3185f88a0
+web/src/pages/user-setting/compilation-templates/edit-next/utils.test.ts	OUT	-	1	513e2c61b
+web/src/utils/__tests__/source-locate.test.ts	OUT	-	3	d944ceb17 f038ee3be 3185f88a0
+internal/ingestion/pipeline/builtin_registry_test.go	U1_PARSERS	P-PARSERS	3	42673f68c 940f0942c 5f6d04c8d
+internal/dao/connector.go	U2_SYNC	P-SYNC	3	6a449a876 0d202fac1 60d466f44
+internal/server/syncer/server.go	U2_SYNC	P-DEPLOY,P-SYNC	5	682b80f7d d3ab150b0 e55599b3a 0b1bfafad 92e93c40d
+internal/service/document/sync_document.go	U2_SYNC	P-RFCHAT,P-SYNC	6	2caf41445 a4b05638c 5ee1ed2eb d2126ee3e 8d301ed26 4572889e8
+internal/service/document/sync_document_test.go	U2_SYNC	P-RFCHAT,P-SYNC	1	d2126ee3e
+internal/syncer/connector/rest_api.go	U2_SYNC	P-SYNC	4	cb516328c eba80366e edcb39604 91c702e86
+internal/dao/mysql_session.go	U3_CHAT	P-RFCHAT	1	33e29d800
+internal/dao/mysql_session_test.go	U3_CHAT	P-RFCHAT	1	33e29d800
+internal/handler/chat_session.go	U3_CHAT	P-RFCHAT	4	301303deb ddcbf4d95 e92f6df32 d78b55c09
+internal/service/ask_service.go	U3_CHAT	-	4	a07464ab0 cb130032b fa7697b14 d07fa9721
+internal/service/chat.go	U3_CHAT	P-RFCHAT	7	044fe82f8 6a449a876 915373e68 5e69d088d 58d8fb6d5 60d466f44 085dc5e88
+internal/service/chat_pipeline.go	U3_CHAT	P-RFCHAT,P-XLANG	23	a07464ab0 044fe82f8 155605e00 4d413db66 1e3eba31d cf95b3292 079d05177 31d14ecd4 b0398e802 cb130032b 4f78a072c 5a6266f81 50c63934d fc60ae8e7 530fbd88c 9b175b255 5e69d088d 17f8525e5 91c702e86 fa7697b14 ddcbf4d95 d07fa9721 aa97649ef
+internal/service/chat_session.go	U3_CHAT	P-RFCHAT,P-XLANG	12	a07464ab0 1a008f30d fae8c42b0 3a6b915d3 50c63934d 2205244c4 5e69d088d 301303deb 91c702e86 2f22bb0a1 085dc5e88 04aa1ebdd
+internal/service/citation.go	U3_CHAT	P-RFCHAT	1	2c1adcfd3
+internal/service/nlp/retrieval.go	U3_CHAT	-	9	079d05177 be637d6cd 5a6266f81 b1b7205d2 60d466f44 a1c86bdd5 936d0d226 04aa1ebdd 80f3d4759
+internal/service/nlp/retrieval_score_test.go	U3_CHAT	-	1	079d05177
+internal/service/nlp/synonym.go	U3_CHAT	-	2	959eee116 4f78a072c
+internal/service/user_delete.go	U3_CHAT	P-RFCHAT	4	753c8f94e deb00e3c6 22ea6f46d ef2e601d7
+build.sh	U4_DEPLOY	P-DEPLOY	10	aa16534dc 2c15dfcda 45dcb7fe5 4b6ee0fc2 92e93c40d 655b9d0ee 651f35b8f 8e50a3e9a 1d18bc735 e5a51b680
+cmd/ragflow_server.go	U4_DEPLOY	P-DEPLOY	24	18b1637b0 682b80f7d d3ab150b0 dd7018cd8 c8c79fe6b 6cf8adcca 13c5024ed a1f71b8fd 2c15dfcda e55599b3a 3b3c40db5 508cbe30b 391bbdd55 301303deb 875361c1c d6fd68a88 687a9dc87 4df4e9bbf 441796362 505623d4e 7c032b97e 92e93c40d f28d155eb 5527c26dd
+docker/entrypoint.sh	U4_DEPLOY	P-DEPLOY	6	2d1f74084 11830e87e 687a9dc87 643dd1ee2 92e93c40d f28d155eb
+docker/launch_backend_service.sh	U4_DEPLOY	P-DEPLOY	1	98cda4cdd
+go.mod	U4_DEPLOY	P-DEPLOY	11	079d05177 2c15dfcda 0973e0a11 d6fd68a88 58d8fb6d5 fa38d9d6d 356a928c0 f81bd24d2 ae355f5c7 04aa1ebdd d8d596eba
+internal/admin/server.go	U4_DEPLOY	P-DEPLOY	1	682b80f7d
+internal/admin/service.go	U4_DEPLOY	P-DEPLOY	12	f456ecc83 cb130032b 4f78a072c deb00e3c6 982146762 47ec16493 a0ba03094 dc27e15cf ef2e601d7 bf8d0dc8d 0c5ff25a2 04aa1ebdd
+internal/admin/user_delete_test.go	U4_DEPLOY	P-DEPLOY	4	753c8f94e deb00e3c6 ef2e601d7 8e3e549a3
+internal/common/metadata_utils.go	U4_DEPLOY	-	4	a07464ab0 b1b7205d2 ceefd3391 2c00e1583
+internal/common/metadata_utils_test.go	U4_DEPLOY	-	2	ceefd3391 2c00e1583
+internal/common/status_message.go	U4_DEPLOY	-	2	687a9dc87 f28d155eb
+internal/dao/database.go	U4_DEPLOY	P-DEPLOY	18	a07464ab0 a03c717cc 18b1637b0 44cb0253c e98cf5c14 753c8f94e ba52de97e 9426df95c 2c15dfcda 64810b84e fba32f8b1 ff9a86256 5e69d088d 17f8525e5 e91c8e043 4572889e8 af492ba97 8e3e549a3
+internal/entity/document.go	U4_DEPLOY	P-DEPLOY	2	3b0e4d04e 4572889e8
+internal/entity/file_commit.go	U4_DEPLOY	P-DEPLOY	2	753c8f94e b305b6561
+internal/entity/types.go	U4_DEPLOY	P-DEPLOY	3	044fe82f8 f7c269c31 5e5589ddb
+internal/handler/error.go	U4_DEPLOY	-	3	1e3eba31d fc60ae8e7 085dc5e88
+internal/server/api/server.go	U4_DEPLOY	P-DEPLOY	10	72ea8b06d 753c8f94e a1f71b8fd 5a876796d 0b1bfafad 5e69d088d 92e93c40d f28d155eb 085dc5e88 8f780799c
+internal/server/bootstrap/args.go	U4_DEPLOY	P-DEPLOY	9	18b1637b0 2c15dfcda 3b3c40db5 875361c1c d6fd68a88 505623d4e 92e93c40d f28d155eb 5527c26dd
+internal/server/config.go	U4_DEPLOY	P-DEPLOY	5	079d05177 3b3c40db5 92e93c40d 04aa1ebdd 46ea69e2b
+internal/server/config/doc_engine_config.go	U4_DEPLOY	P-DEPLOY	4	079d05177 2c15dfcda 7e84e2740 04aa1ebdd
+internal/server/config/environments.go	U4_DEPLOY	P-DEPLOY	4	079d05177 9fb2f318d 04aa1ebdd 5d008556d
+internal/server/config/ingestor_config.go	U4_DEPLOY	P-DEPLOY	5	b11a9742d fa59060d2 dd7018cd8 92e93c40d 5527c26dd
+internal/server/config_getallconfigs_test.go	U4_DEPLOY	P-DEPLOY	2	58d8fb6d5 04aa1ebdd
+internal/storage/gcs_test.go	U4_DEPLOY	P-DEPLOY	2	22ea6f46d 085dc5e88
+internal/storage/s3base.go	U4_DEPLOY	P-DEPLOY	1	b98ff475e
+internal/storage/storage_common.go	U4_DEPLOY	P-DEPLOY	2	22ea6f46d 085dc5e88
+internal/storage/storage_common_test.go	U4_DEPLOY	P-DEPLOY	1	22ea6f46d
+internal/utility/metadata.go	U4_DEPLOY	-	1	91c702e86
+internal/dao/file.go	U5_INGEST	-	2	4f5ab8729 a4b05638c
+internal/engine/global.go	U5_INGEST	-	3	f456ecc83 4572889e8 04aa1ebdd
+internal/handler/dataset.go	U5_INGEST	P-RFCHAT	14	f603389e1 b1366ee70 2caf41445 6a449a876 007e4e450 cb130032b ce5622d25 8109dbab5 fa7697b14 2f5334c39 60d466f44 d07fa9721 5cc37f896 085dc5e88
+internal/handler/document.go	U5_INGEST	P-RFCHAT	13	b1366ee70 3b0e4d04e 007e4e450 d913e2dab fc60ae8e7 bdbafa8ac 3d9a070f8 d4bff6deb 2f5334c39 60d466f44 a013dff57 5cc37f896 085dc5e88
+internal/handler/document_apply_parser_config_test.go	U5_INGEST	P-RFCHAT	1	007e4e450
+internal/handler/file.go	U5_INGEST	-	5	3b0e4d04e a4b05638c 577036536 871411831 5cc37f896
+internal/handler/file_commit.go	U5_INGEST	-	8	753c8f94e 0976cf30e bd1ea9daf a4b05638c 577036536 871411831 5cc37f896 085dc5e88
+internal/handler/file_commit_test.go	U5_INGEST	-	4	753c8f94e 0976cf30e bd1ea9daf 577036536
+internal/ingestion/service/doc_state.go	U5_INGEST	P-PARSERS	4	807b1c7c0 efa2e4c31 4572889e8 9ca0dabea
+internal/ingestion/service/doc_state_test.go	U5_INGEST	P-PARSERS	2	807b1c7c0 efa2e4c31
+internal/ingestion/service/ingestion_service.go	U5_INGEST	P-PARSERS	20	03c422f7a 3b9e928a6 b11a9742d fe55e0570 1b350c4c5 17046f665 6c97c7002 36b88a429 de7d6bcc4 ce5622d25 0cef432bd 4ac51b18d 807b1c7c0 8e7aecefe 4572889e8 5527c26dd d58a5b529 cdb5957ae 9ca0dabea 7ae00b872
+internal/service/chunk/chunk.go	U5_INGEST	-	15	966011e91 e4b23d51c 72ea8b06d 9e73e0ce7 cf95b3292 f4f2aade1 079d05177 31d14ecd4 1c66920c2 d913e2dab 4651debf1 4572889e8 60d466f44 936d0d226 085dc5e88
+internal/service/chunk/chunk_test.go	U5_INGEST	-	8	a07464ab0 e4b23d51c 72ea8b06d 9e73e0ce7 1c66920c2 d913e2dab 4572889e8 60d466f44
+internal/service/chunk_types_test.go	U5_INGEST	-	1	1c66920c2
+internal/service/dataset/crud.go	U5_INGEST	P-RFCHAT	12	4d413db66 2caf41445 1a008f30d 6a449a876 6810f0447 f4d99ab4f 915373e68 4572889e8 60d466f44 16b83f3fe 085dc5e88 67c70214c
+internal/service/dataset/crud_delete_test.go	U5_INGEST	P-RFCHAT	2	6810f0447 f4d99ab4f
+internal/service/dataset/search.go	U5_INGEST	P-RFCHAT	8	6a449a876 cf95b3292 f4f2aade1 31d14ecd4 b0398e802 5a6266f81 915373e68 60d466f44
+internal/service/dataset/service.go	U5_INGEST	P-RFCHAT	3	1b350c4c5 6810f0447 ce5622d25
+internal/service/dataset/setup_test.go	U5_INGEST	P-RFCHAT	1	4572889e8
+internal/service/datasetartifact/service.go	U5_INGEST	P-RFCHAT	2	a18c60ba1 72ea8b06d
+internal/service/document/document_apply_parser_config.go	U5_INGEST	P-RFCHAT	3	6a449a876 007e4e450 4572889e8
+internal/service/document/document_apply_parser_config_test.go	U5_INGEST	P-RFCHAT	1	007e4e450
+internal/service/document/document_crud.go	U5_INGEST	P-RFCHAT	4	72ea8b06d 007e4e450 4572889e8 a013dff57
+internal/service/document/document_dataset_update.go	U5_INGEST	P-RFCHAT	10	1a008f30d 6a449a876 007e4e450 d913e2dab 4572889e8 818960c75 7e84e2740 60d466f44 085dc5e88 64bc9f3f4
+internal/service/document/document_dataset_update_test.go	U5_INGEST	P-RFCHAT	4	940f0942c 60d466f44 085dc5e88 64bc9f3f4
+internal/service/document/document_ingest.go	U5_INGEST	P-RFCHAT	4	33a3f1977 915373e68 d913e2dab 4572889e8
+internal/service/document/document_metadata.go	U5_INGEST	P-RFCHAT	8	6a449a876 4f78a072c d913e2dab 3d9a070f8 efa2e4c31 dd2a3c69c 4572889e8 2f5334c39
+internal/service/document/document_test.go	U5_INGEST	P-RFCHAT	12	15b2c7888 007e4e450 a4b05638c d913e2dab 3d9a070f8 4572889e8 7e84e2740 60d466f44 085dc5e88 943cc4d71 d58a5b529 64bc9f3f4
+internal/service/document/document_upload.go	U5_INGEST	P-RFCHAT	4	4f5ab8729 2caf41445 a4b05638c 4572889e8
+internal/service/document/file2document.go	U5_INGEST	P-RFCHAT	5	2caf41445 a4b05638c 91c702e86 4572889e8 085dc5e88
+internal/service/file/file_commit.go	U5_INGEST	-	5	753c8f94e bd1ea9daf a4b05638c b305b6561 4572889e8
+internal/service/file/file_commit_authorization_test.go	U5_INGEST	-	3	753c8f94e bd1ea9daf a4b05638c
+internal/service/file/file_commit_delete_test.go	U5_INGEST	-	3	753c8f94e bd1ea9daf a4b05638c
+internal/service/file/file_delete.go	U5_INGEST	-	1	22ea6f46d
+internal/service/file/file_delete_test.go	U5_INGEST	-	2	a4b05638c 22ea6f46d
+internal/service/file/file_folder.go	U5_INGEST	-	5	a07464ab0 3b0e4d04e a4b05638c 8109dbab5 085dc5e88
+internal/service/file/file_upload.go	U5_INGEST	-	1	a4b05638c
