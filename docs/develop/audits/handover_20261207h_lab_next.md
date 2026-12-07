@@ -31,7 +31,11 @@ Supersedes `handover_20261207g_lab_next.md`. The binding facts of 07g, 07f, 07e,
 
 1. **Operator decision, still open: relay to prod.** RC-535, RC-534's rename half and RC-543 are prod gaps. RC-543
    now covers the same-method PATCH as well. Do not relay without the operator's OK.
-2. 07c items 3-5: U8, U9 (its design must take up RC-544 and R4's lock survey), U10, then U12 → U11b → U11. The
+2. **Binding on the next touch of the register.** Neither item blocks U7.
+   - RC-541 and RC-542 say "No such writer was enumerated; none is known", but no search was run. Change it to "not
+     searched", or run the enumeration of writers that skip `UpdateDatasetReq`.
+   - RC-544's `clientFoundRows` clause is unchecked against the lab DSN. Check it or mark it unchecked.
+3. 07c items 3-5: U8, U9 (its design must take up RC-544 and R4's lock survey), U10, then U12 → U11b → U11. The
    open Go questions are listed there. 07c item 4's stale `DropDatasetVision` wording waits for U12.
 
 ## Facts learned this session
