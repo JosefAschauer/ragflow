@@ -214,6 +214,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **Triggers fired, entries stay C with a new trigger:** RC-493, RC-536, RC-479's rest (the importer rollback) and
   RC-430 (unchanged).
 - **New:** RC-555 (D), RC-556 (C), RC-557 (C).
+- **New, later on 2026-12-07 (prod relay from C3-F5 Phase B):** RC-558 (D) and RC-559 (D). They are not counted in
+  the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10046,6 +10048,37 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C, Low.** Fix shape: (a) a per-delivery fencing token on the task row (`PipelineLogID` does not separate
     redeliveries); (b) a history of an enrichment row's generations, or a row id keyed on the generation. Trigger: a
     reported orphan or a wrong DONE after a lease lapse, or any change to the run lease or the enrichment row ids.
+- **RC-558 (fork Python, pre-existing, SUSPECTED, read from code in prod; relayed by prod 2026-12-07 from C3-F5
+  Phase B, `docs/develop/audits/aftermath_cleanup_20261204/plan_c3f5_phase_b.md` "Remaining risk"): the purge of a
+  document whose text collection is genuinely absent fails on every settle tick.**
+  - Where (prod `d26e4ea4c`): the text delete in `DocumentService._purge_document_chunks`
+    (`api/db/services/document_service.py:1849`) has no existence probe, and Qdrant REST `delete` raises on a
+    missing collection. A CANCEL document whose text collection is gone fails `cleanup_ok` on every settle tick.
+  - Phase B adds no trigger: its strict probe reads "absent" as False and raises nothing.
+  - Production status: open, pre-existing; prod's Phase B is built on `c3f5/phase-b` and not live (relay).
+  - Lab: **D, no lab reach** (call path, lab lead read 2026-12-07). The vendored copy has the same method
+    (`vision_sidecar/vendor/api/db/services/document_service.py:1722`). Its callers are `remove_document` (`:828`)
+    and the settle loop `update_progress`/`update_progress_immediately` → `_sync_progress` (`:1806`, `:1817`).
+    - No canonical sidecar module calls any of them (`git grep` over `vision_sidecar/canonical*.py`).
+    - The only other vendored caller, `PipelineOperationLogService.create` (`pipeline_operation_log_service.py:191`),
+      is not called from a canonical mode either.
+    - Go owns fork document delete and run settlement.
+  - Trigger: a canonical mode that starts calling the settle loop or `remove_document`, or a re-vendor that wires
+    either.
+- **RC-559 (fork Python, pre-existing, INFERRED, read from code in prod; relayed by prod 2026-12-07 from C3-F5
+  Phase B, same plan): `_fail_stale_generation` on a VIRTUAL document is never retried when its purge fails.**
+  - Where (prod): `_fail_stale_generation` (`document_service.py:2228-2248`, called from `_settle_into_done`).
+    - When the purge returns False, `reset_chunk_counts(0, 0)` is skipped and the rows stay, but FAIL is still
+      written.
+    - `_unfinished_docs_query` excludes VIRTUAL documents (`:1150`), so nothing retries one.
+  - Phase B adds a trigger: it makes the purge's vision (F20) and metadata (F16) probes strict, so a probe error
+    now fails the purge, where a swallowed probe used to pass.
+  - Production status: open, pre-existing. Prod has 0 VIRTUAL documents (register line 9374, as relayed). Phase B is
+    not live.
+  - Lab: **D, no lab reach**, by the same call path as RC-558: the vendored `_fail_stale_generation`
+    (`document_service.py:2127`) is reached only through `_settle_into_done` (`:2075`) from `_sync_progress`, which
+    no canonical mode calls.
+  - Trigger: as RC-558.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
