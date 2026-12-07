@@ -134,8 +134,17 @@ cites its evidence.
 
       `d3_sweep_check.py` exits 1 on a `no` row with lab blocks that has none of these three records.
     - **Limit of `removed`.** It compares sets of stripped lines. A commit that wraps or reorders existing lines
-      around lab lines (a new transaction, closure or `if`) can show 0, so the adjacency rows are not proven pure
-      insertions (open).
+      around lab lines (a new transaction, closure or `if`) can show 0.
+      - **Adjacency recheck (settled, 07x item 0).** `d3_adjacency_check.py` redoes each `adjacency` row's merge and
+        requires each lab block's base side to appear in its theirs side as an ordered subsequence of whole,
+        unstripped lines, so a re-indent fails.
+      - Positive controls fail as they should: every lab block of `d6fd68a88` U4, and 19 of `4572889e8` U5's
+        restructured blocks.
+      - 22 of the 23 rows pass. `079d05177` U5 failed. Read, it wraps the v1.0.0 `hydrateChunkVectors` call of
+        `RetrievalTest` in an openGauss `if`, while the lab's lines in that block (the fork route) stay untouched.
+        It is now `re-seat`. Its former evidence ("removed 0") contradicted its own `d3_labblocks.tsv` line
+        (removed 2).
+      - No new `yes`. The check exits 0.
     - **Result: no new `yes`.** The sweep's classes are adjacency, drift (post-v1.0.0 pre-image), re-seat,
       keep-ours (the lab replaced the code the commit edits), port, convergent and comment.
     - **Package-free rows.** Two are named for D5 as merge cost: `9e73e0ce7` (R3-shaped) and `ceefd3391`
@@ -173,9 +182,19 @@ cites its evidence.
     - **Lab divergence, not upstream additions.** Some sites are already present at `db1cd5929`:
       - `22ea6f46d`'s `removeFileObject` (keep-ours in the sweep);
       - the `crud.go` `kb_id` metadata delete.
-    - **Unsettled (open).** For L48, the introducing commit of `file_folder.go:813` and `document_upload.go:327`
-      is unsettled (`-S` finds nothing; the explorer attributes them by function only). The explorer also did not
-      verify `sync_document.go:341`, `dao/file.go:648` and `:706`.
+    - **L48 attribution (settled, 07x item 0).** `git blame 43ee1ef65` gives both lines to `d9e359d48`, which is
+      an ancestor of `db1cd5929`:
+      - `file_folder.go:813` (`moveEntryRecursive`, base `:818`; HEAD replaced the function with `moveIntoFolder`);
+      - `document_upload.go:327` (`addFileFromKB`, base `:255`; HEAD uses `tx` under `LockParentFolder`).
+
+      Both are lab divergence, not upstream additions, so no candidate commit. The three unverified sites:
+      - `document/sync_document.go:341` (`updateSyncDocumentFile`) writes the same four keys (`name`, `location`,
+        `size`, `type`) as HEAD, with no `parent_id`;
+      - `dao/file.go:648` and `:706` sit inside the constructors whose writes are `:660` (`newAFileFromDataset`,
+        which is unlocked at HEAD `:605` too) and `:719` (`addFileFromKB`, locked at HEAD `:657`/`:660`); both blame
+        to `d9e359d48`, which is base-present.
+
+      The only in-range L48 writer in that file is `:688`, from `a4b05638c`, which is already `yes`.
     - **Not covered (open).** Guard families outside these five:
       - engine chunk mutations (L4, L15, L23 purge side), for example `807b1c7c0`'s `removeDroppedChunks` →
         `DeleteChunks` in the finalizer;

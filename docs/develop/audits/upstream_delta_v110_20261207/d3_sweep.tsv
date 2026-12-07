@@ -42,7 +42,7 @@ U4_DEPLOY	fba32f8b1	no	drift	autoMigrate lists: removes post-v1.0.0 runtime tabl
 U4_DEPLOY	ff9a86256	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
 U5_INGEST	007e4e450	no	re-seat	ApplyDatasetParserConfig gains parserConfigDefaults (lab callers follow: semantic); the removed version-recording block is post-v1.0.0 ee-sync code beside the lab applyParserConfigRoute (L31)
 U5_INGEST	04aa1ebdd	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
-U5_INGEST	079d05177	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block) (no package)
+U5_INGEST	079d05177	no	re-seat	adjacency recheck (d3_adjacency_check.py) FAIL, read: the commit wraps the v1.0.0 `hydrateChunkVectors` call of RetrievalTest (blame 87b8062df, ancestor of db1cd5929) in an openGauss `if`/`else` and drops its two comment lines (removed 2); the block's lab lines are the fork retrieval route earlier in RetrievalTest (b11c32368d, 4cfee9aa2d, 20f3a335b4, e503065beb), untouched (no package)
 U5_INGEST	16b83f3fe	no	re-seat	column projection on the deleteDataset document query; the DeleteDatasets restructure is f4d99ab4f (yes, R3)
 U5_INGEST	1b350c4c5	no	re-seat	progressstore -> ingestprogress rename beside the lab L24 lease and imports
 U5_INGEST	1c66920c2	no	re-seat	no package; import block
