@@ -711,7 +711,9 @@ func (s *Shell) retrieve(ctx context.Context, userID string, deadline time.Time,
 			}
 			return Response{}, nil, failed(FailStore)
 		}
-		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID})
+		// The delegation and the frame row take the generation from the same
+		// row, so the worker names the collection the registry admits.
+		datasets = append(datasets, forkquery.Dataset{ID: id, TenantID: row.TenantID, VisionGeneration: row.VisionGeneration})
 		kb, err := frameKB(row, configs[id])
 		if err != nil {
 			return Response{}, nil, err

@@ -38,10 +38,13 @@ func jobPayload(datasetID, question string) *pyvalue.Dict {
 	return payload
 }
 
-// probeT1 is the T1 world with a probe shell (fixed request id).
+// probeT1 is the T1 world with a probe shell (fixed request id). KB1 is at
+// vision generation 17 (P-RC267 U5 O3): the shared frame file carries a value
+// the route read from the row, not the seeded default.
 func probeT1(t *testing.T) *t1 {
 	t.Helper()
 	v := newT1(t, "T1 text, one dataset")
+	setVisionGeneration(t, v.db, v.g.IDMap["KB1"], 17)
 	v.shell.Probe = true
 	v.shell.NewRequestID = func() string { return "probe-frame-1" }
 	return v

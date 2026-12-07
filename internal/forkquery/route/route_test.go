@@ -15,6 +15,8 @@ import (
 	"ragflow/internal/forkquery"
 	"ragflow/internal/forkquery/worker"
 	"ragflow/internal/pyvalue"
+
+	"gorm.io/gorm"
 )
 
 // t1 is the golden world and request of "T1 text, one dataset" with a worker
@@ -22,6 +24,7 @@ import (
 type t1 struct {
 	g      *goldenFileT
 	c      *goldenCase
+	db     *gorm.DB
 	shell  *Shell
 	worker *fakeWorker
 	deleg  *spyDelegations
@@ -80,7 +83,7 @@ func newT1(t *testing.T, caseName string) *t1 {
 	shell, _ := newShell(t, g, c, db, worker)
 	spy := &spyDelegations{Registry: shell.Delegations.(*forkquery.Registry)}
 	shell.Delegations = spy
-	return &t1{g: g, c: c, shell: shell, worker: worker, deleg: spy}
+	return &t1{g: g, c: c, db: db, shell: shell, worker: worker, deleg: spy}
 }
 
 func (v *t1) serve(t *testing.T) Response {
@@ -429,7 +432,7 @@ func TestRowOrderIsPrimaryKey(t *testing.T) {
 			resp := v.serve(t)
 			assertGolden(t, v.g, v.c, resp)
 			if len(v.worker.frames) == 1 {
-				assertFrame(t, v.g, v.c, v.worker.frames[0])
+				assertFrame(t, v.g, v.c, v.worker.frames[0], nil)
 			}
 		})
 	}
@@ -1208,7 +1211,7 @@ func TestPoolWorker(t *testing.T) {
 			if tc.code == "0" {
 				assertGolden(t, v.g, v.c, resp)
 				if len(fake.frames) == 1 {
-					assertFrame(t, v.g, v.c, fake.frames[0])
+					assertFrame(t, v.g, v.c, fake.frames[0], nil)
 				}
 				return
 			}

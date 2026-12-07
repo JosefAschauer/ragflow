@@ -4,40 +4,22 @@ package route
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 
+	"ragflow/internal/dao/mysqltest"
 	"ragflow/internal/entity"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
-// mysqlTestDB opens a fresh database on the MySQL server of
-// FORKQUERY_TEST_MYSQL_DSN (a server DSN ending in "/", the lab's image and
-// server flags; never the lab's own database) and makes openTestDB answer it,
-// emptied, for every case.
+// mysqlTestDB opens the integration test's database (mysqltest.Open: a
+// throwaway database on the server of FORKQUERY_TEST_MYSQL_DSN, or the one
+// FORKQUERY_TEST_MYSQL_DB names; never the lab's own database) and makes
+// openTestDB answer it, emptied, for every case.
 func mysqlTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := os.Getenv("FORKQUERY_TEST_MYSQL_DSN")
-	if dsn == "" {
-		t.Skip("FORKQUERY_TEST_MYSQL_DSN is not set")
-	}
-	config := &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)}
-	server, err := gorm.Open(mysql.Open(dsn), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := server.Exec("CREATE DATABASE forkquery_it").Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Exec("DROP DATABASE forkquery_it") })
-	db, err := gorm.Open(mysql.Open(dsn+"forkquery_it?charset=utf8mb4&parseTime=True"), config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := mysqltest.Open(t, "forkquery_it", "")
 	previous := openTestDB
 	openTestDB = func(t *testing.T) *gorm.DB {
 		for _, table := range seededTables {
@@ -58,6 +40,12 @@ func mysqlTestDB(t *testing.T) *gorm.DB {
 func TestGoldensMySQL(t *testing.T) {
 	mysqlTestDB(t)
 	runGoldens(t)
+}
+
+// P1m (P-RC267 U5): DBStore reads each row's vision generation on MySQL.
+func TestDBStoreReadsEachRowsVisionGenerationMySQL(t *testing.T) {
+	mysqlTestDB(t)
+	checkStoreVisionGenerations(t, openTestDB(t))
 }
 
 // What MySQL does that SQLite does not, and the shell relies on.

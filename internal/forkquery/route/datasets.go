@@ -45,7 +45,8 @@ func FrameKBs(rows []Knowledgebase, configs map[string]*pyvalue.Dict) ([]FrameKB
 			return nil, nil, err
 		}
 		kbs = append(kbs, kb)
-		datasets = append(datasets, forkquery.Dataset{ID: rows[i].ID, TenantID: rows[i].TenantID})
+		datasets = append(datasets, forkquery.Dataset{ID: rows[i].ID, TenantID: rows[i].TenantID,
+			VisionGeneration: rows[i].VisionGeneration})
 	}
 	return kbs, datasets, nil
 }

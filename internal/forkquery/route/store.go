@@ -100,15 +100,17 @@ type kbScan struct {
 	Name         string
 	Language     *string
 	Pagerank     int64
-	ProfileKB    *string
-	ParserConfig *string
+	// VisionGeneration: the column is INT NOT NULL DEFAULT 0 (U1's migration).
+	VisionGeneration int32
+	ProfileKB        *string
+	ParserConfig     *string
 }
 
 func (s DBStore) knowledgebases(ctx context.Context, ids []string) ([]Knowledgebase, error) {
 	var rows []kbScan
 	err := s.DB.WithContext(ctx).Table("knowledgebase AS k").
 		Select("k.id, k.tenant_id, k.status, k.embd_id, k.tenant_embd_id, k.permission, k.name, k.language, k.pagerank, "+
-			"p.kb_id AS profile_kb, p.parser_config").
+			"k.vision_generation, p.kb_id AS profile_kb, p.parser_config").
 		Joins("LEFT JOIN fork_dataset_profile p ON p.kb_id = k.id").
 		Where("k.id IN ?", ids).Order("k.id").Scan(&rows).Error
 	if err != nil {
@@ -117,7 +119,8 @@ func (s DBStore) knowledgebases(ctx context.Context, ids []string) ([]Knowledgeb
 	out := make([]Knowledgebase, 0, len(rows))
 	for _, r := range rows {
 		kb := Knowledgebase{ID: r.ID, TenantID: r.TenantID, EmbdID: r.EmbdID, TenantEmbdID: r.TenantEmbdID,
-			Permission: r.Permission, Name: r.Name, Pagerank: r.Pagerank, Profile: r.ProfileKB != nil}
+			Permission: r.Permission, Name: r.Name, Pagerank: r.Pagerank, VisionGeneration: r.VisionGeneration,
+			Profile: r.ProfileKB != nil}
 		if r.Status != nil {
 			kb.Status = *r.Status
 		}

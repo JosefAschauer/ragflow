@@ -2181,6 +2181,148 @@ class LabDatabaseTests(unittest.TestCase):
         self.assertTrue(stderr.startswith("canonical-answer: ready import_seconds="), stderr)
 
 
+# ---------------------------------------------------------------- P-RC267 U5 (u5_design.md §4 P8w, P13, P14; §8 R2-2)
+# The real answer worker (canonical_answer.main(): the loader on the lab database with its schema and narrowing, the
+# answer binding from the frame's kbs, the kb adapters, Dealer and QdrantConnection on START's gateway_url) over the
+# fake gateway of test_canonical_query. Scripted, because the fake world has no rows in the lab database and the
+# answer frame carries no models: model construction (the golden generator's stubs), the vision model lookup by name,
+# the sparse model, document existence (the gateway's reader, as query mode reads it), the dialog lookup, and the
+# turn body, which calls the vendored retrieval with dialog_service.async_chat's arguments (dialog_service.py:1636)
+# and then the answer path's vision readers _hydrate_group_members and _fetch_page_frames.
+ANSWER_U5_LAUNCHER = r"""
+import json, sys
+from types import SimpleNamespace
+sys.path.insert(0, "/sidecar")
+import canonical as c, canonical_answer as ca, canonical_query as cq
+
+PORT = int(sys.argv[1])
+GATEWAY = "http://127.0.0.1:%d" % PORT
+load = ca.load_answer_modules
+
+
+def scripted(*args, **kwargs):
+    modules = load(*args, **kwargs)
+    import numpy as np
+    from rag.app.tag import label_question
+    from rag.llm.embedding_model import Base as EmbeddingBase
+    from rag.utils.sparse_vector import SparseVector
+    from harness.q1_fake_gateway import model_stubs
+    from test_canonical_query import embedding_config, vision_config
+    stubs = model_stubs(EmbeddingBase, SparseVector, np, c.SideEffectDenied)
+    real = modules["dialog_service"]
+
+    def model_instance(cls, config, lang="Chinese", **kw):
+        return stubs[getattr(config["model_type"], "value", config["model_type"])]()
+    modules["tenant_llm_service"].TenantLLMService.model_instance = classmethod(model_instance)
+
+    def vision_by_name(tenant_id, model_type, model_name):
+        config = {k: v for k, v in vision_config(PORT).items() if k != "ref"}
+        return dict(config, api_key="", model_type="vision_retrieval")
+    modules["tenant_model_service"].get_vision_model_config_by_name = vision_by_name
+    modules["search"].get_vision_sparse_model = lambda mode, model_name=None: stubs["splade"]()
+
+    reads = cq.GatewayReads(GATEWAY, cq.make_transport())
+
+    def document_get_by_ids(pids, cols=None):
+        ids = list(dict.fromkeys(pids))
+        return cq.Rows({"id": doc_id} for doc_id in reads.existing(ids)) if ids else cq.Rows()
+    modules["document_service"].DocumentService.get_by_ids = staticmethod(document_get_by_ids)
+
+    class Dialogs:
+        @staticmethod
+        def get_by_id(chat_id):
+            return True, SimpleNamespace(id=chat_id, llm_id="m@i@p", tenant_id=cq.current().tenant_ids[0])
+
+    async def async_chat(dia, msg, stream, **kwargs):
+        settings, vp = modules["settings"], modules["vision_pipeline"]
+        tenant_ids = list(cq.current().tenant_ids)
+        kbs = modules["knowledgebase_service"].KnowledgebaseService.get_by_ids(dia.kb_ids)
+        embd_mdl = modules["llm_service"].LLMBundle(dia.tenant_id, dict(embedding_config(PORT), api_key=""))
+        question = msg[-1]["content"]
+        # dialog_service.py:1636 with a dialog's defaults (top_n 6, similarity 0.2, weight 0.3, top_k 1024) and an
+        # empty llm_setting.
+        kbinfos = await settings.retriever.retrieval(
+            question, embd_mdl, tenant_ids, dia.kb_ids, 1, 6, 0.2, 0.3, doc_ids=None, top=1024,
+            rerank_candidates_count=None, aggs=True, rerank_mdl=None, rerank_window=None, rerank_blend_alpha=None,
+            rank_feature=label_question(question, kbs), symbol_domains=None, vision_rrf_weights=None, vision_rrf_k=None,
+            vision_topk=None, vision_sparse_topk=None, vision_candidate_k=None, vision_rerank_mdl=None,
+            vision_rerank_min_relative=None, prefer_vision_regions=False, vision_grounding_enabled=None,
+            vision_grounding_topk=None)
+        chunks = kbinfos["chunks"]
+        await vp._hydrate_group_members(chunks, tenant_ids, dia.kb_ids)
+        await vp._fetch_page_frames(chunks, None, tenant_ids=tenant_ids, kb_ids=dia.kb_ids)
+        report = {"chunks": [{"chunk_id": ch.get("chunk_id"), "kb_id": ch.get("kb_id"), "image_id": ch.get("image_id")}
+                             for ch in chunks]}
+        yield {"answer": "REPORT:" + json.dumps(report), "reference": {}, "final": False}
+
+    modules["dialog_service"] = SimpleNamespace(DialogService=Dialogs, async_chat=async_chat,
+                                                _extract_visible_answer=real._extract_visible_answer)
+    return modules
+
+
+ca.load_answer_modules = scripted
+raise SystemExit(ca.main())
+"""
+
+
+@unittest.skipUnless(LAB_RUNTIME and ANSWER_DB_PASSWORD.exists(),
+                     "needs the lab runtime on the lab database network with the golab_answer secret")
+class VisionGenerationAnswerWorkerTests(unittest.TestCase):
+    """P-RC267 U5 P8w (answer), P13, P14: test_canonical_query's worlds through the answer worker."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import q1_fake_gateway as fg
+        cls.fg = fg
+        cls.gateway = fg.FakeGateway()
+        cls.worker = AnswerProcess([sys.executable, "-B", "-c", ANSWER_U5_LAUNCHER, str(cls.gateway.port)])
+        ready = cls.worker.start(dict(START, gateway_url=cls.gateway.url, allow=[["127.0.0.1", cls.gateway.port]],
+                                      database=dict(LAB_DATABASE)))
+        if ready.get("type") != "ready":
+            raise AssertionError((ready, cls.worker.close()))
+        cls.counter = 0
+
+    @classmethod
+    def tearDownClass(cls):
+        code, stderr = cls.worker.close()
+        cls.gateway.close()
+        assert code == 0, (code, stderr[-3000:])
+
+    def ask(self, kbs, generations, cfg, build):
+        fg = self.fg
+        type(self).counter += 1
+        rows = [fg.kb_row(kb, dict(cfg, vision_generations=generations)) for kb in kbs]
+        frame = answer_frame("u5-%d" % self.counter, {"question": fg.QUESTION}, tenant_ids=[fg.TA], kbs=rows,
+                             tenant_defaults={"tenant_id": fg.TA, "values": {"llm_id": "chat@factory"}},
+                             dialog_columns=dict(dialog_columns(), kb_ids=json.dumps(kbs)))
+        frame["conversation"]["message"][-1]["content"] = fg.QUESTION
+        self.gateway.configure(TOKEN, (), **cfg)
+        built = build(self.gateway)
+        frames, _ = split_liveness(self, self.worker.ask(frame))
+        self.assertEqual(frames[-1]["type"], "final", frames[-1])
+        return report(frames)["chunks"], built
+
+    def test_p8w_each_dataset_is_searched_at_its_rows_generation(self):
+        from test_canonical_query import GEN_M, GEN_N, assert_mixed_generations, mixed_world
+        fg = self.fg
+        chunks, seeded = self.ask([fg.KBV, fg.KBV3], {fg.KBV: GEN_N, fg.KBV3: GEN_M}, {"vision": True}, mixed_world)
+        assert_mixed_generations(self, True, chunks, self.gateway.recorded(), seeded)
+
+    # The retrieval's four name sites plus _fetch_page_frames (its by-id read of the chunks' canonical page points).
+    # _hydrate_group_members sends nothing here: the world returns no GROUP chunk with region ids.
+    SITES = 5
+
+    def test_p13_bump_window_absent_collection(self):
+        from test_canonical_query import GEN_M, U5_VG, assert_bump_window, bump_world
+        chunks, _ = self.ask([self.fg.KBV], {self.fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=False))
+        assert_bump_window(self, True, chunks, self.gateway.recorded(), empty=False, sites=self.SITES)
+
+    def test_p14_bump_window_empty_collection(self):
+        from test_canonical_query import GEN_M, U5_VG, assert_bump_window, bump_world
+        chunks, _ = self.ask([self.fg.KBV], {self.fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=True))
+        assert_bump_window(self, True, chunks, self.gateway.recorded(), empty=True, sites=self.SITES)
+
+
 class RouteCopyDriftTests(unittest.TestCase):
     """canonical_answer.run_turn, _get_bool_request_flag, _sanitize_json_floats, _default_sse_idle_timeout and
     _sse_idle_timeout_for are reviewed copies of the vendored route (W0 §3.3, inv-199a); error_body, get_json_result,

@@ -691,5 +691,94 @@ class ProbeWorkerTests(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout), self.golden)
 
 
+def u5_probe_frame(port, rid, kbs, generations, cfg):
+    """A probe retrieve frame (the jobs' parameters, no legs) whose rows carry the given generations."""
+    from test_canonical_query import u5_frame
+    frame = u5_frame(port, rid, kbs, generations, cfg, token=ph.TOKEN, **ph.JOB_PARAMS)
+    frame["legs"] = dict(NONE_LEGS)
+    return frame
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class VisionGenerationProbeTests(unittest.TestCase):
+    """P-RC267 U5 P8: the vendored core names each dataset's vision collection from the frame row's generation under
+    the probe worker's binding (read_probe_request, then cq.Binding as ProbeWorker.handle binds it); the query and
+    answer bindings are U4's Q12."""
+
+    def test_p8_the_probe_binding_names_each_rows_generation(self):
+        script = r"""
+import json, sys
+sys.path.insert(0, "/sidecar")
+import canonical_bootstrap as b
+b.write_inert_config()
+b.load_query_modules()
+import canonical_probe as cp
+import canonical_query as cq
+from api.db.services.knowledgebase_service import KnowledgebaseService
+from rag.nlp import search
+from harness import q1_fake_gateway as fg
+from test_canonical_probe import u5_probe_frame
+cq.install_kb_adapters(KnowledgebaseService)
+frame = u5_probe_frame(9384, "probe-p8", [fg.KBV, fg.KBV3], {fg.KBV: 0, fg.KBV3: 17}, {"vision": True})
+request, legs = cp.read_probe_request(frame, {("127.0.0.1", 9384)})
+cq._BOUND["current"] = cq.Binding(request)
+try:
+    names = search.Dealer._vision_collection_names([fg.TA], [fg.KBV, fg.KBV3])
+finally:
+    cq._BOUND["current"] = None
+print(json.dumps(names))
+"""
+        done = subprocess.run([sys.executable, "-B", "-c", script], capture_output=True, timeout=600, cwd=str(HERE),
+                              env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr.decode()[-3000:])
+        names = json.loads(done.stdout.decode().strip().splitlines()[-1])
+        self.assertEqual(names, ["ragflow_%s_%s_vision" % (fg.TA, fg.KBV), "ragflow_%s_%s_g17_vision" % (fg.TA, fg.KBV3),
+                                 "ragflow_%s_vision" % fg.TA])
+
+
+@unittest.skipUnless(LAB_RUNTIME, "needs the vendored fork in the lab runtime")
+class VisionGenerationProbeWorkerTests(unittest.TestCase):
+    """P-RC267 U5 P8w (probe), P11, P12: the probe worker over the fake gateway (test_canonical_query's worlds)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from test_canonical_query import start_frame
+        cls.gateway = fg.FakeGateway()
+        cls.worker = ph.ProbeProcess(cls.gateway)
+        cls.ready = cls.worker.recv_after(start_frame(cls.gateway.port))
+        cls.counter = 0
+
+    @classmethod
+    def tearDownClass(cls):
+        code, stderr = cls.worker.close()
+        cls.gateway.close()
+        if code != 0:
+            raise AssertionError("worker exit %s: %s" % (code, stderr[-2000:]))
+
+    def ask(self, kbs, generations, cfg, build):
+        from test_canonical_query import ask_in_world
+        type(self).counter += 1
+        frame = u5_probe_frame(self.gateway.port, "probe-u5-%d" % self.counter, kbs, generations, cfg)
+        answer, built = ask_in_world(self.worker, self.gateway, frame, cfg, build)
+        self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
+        self.assertNotIn("error", answer)
+        return answer, built
+
+    def test_p8w_each_dataset_is_searched_at_its_rows_generation(self):
+        from test_canonical_query import GEN_M, GEN_N, assert_mixed_generations, mixed_world
+        answer, seeded = self.ask([fg.KBV, fg.KBV3], {fg.KBV: GEN_N, fg.KBV3: GEN_M}, {"vision": True}, mixed_world)
+        assert_mixed_generations(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), seeded)
+
+    def test_p11_bump_window_absent_collection(self):
+        from test_canonical_query import GEN_M, U5_VG, assert_bump_window, bump_world
+        answer, _ = self.ask([fg.KBV], {fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=False))
+        assert_bump_window(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), empty=False)
+
+    def test_p12_bump_window_empty_collection(self):
+        from test_canonical_query import GEN_M, U5_VG, assert_bump_window, bump_world
+        answer, _ = self.ask([fg.KBV], {fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=True))
+        assert_bump_window(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), empty=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -924,7 +924,8 @@ func TestForkTurnRegisterFailureWritesNothing(t *testing.T) {
 // tenants, the datasets in dialog order, the vision flags from the fork
 // parser_config, and the deadline now + timeout + the write margin; the
 // stream context ends at now + timeout; the frame rows carry the fork
-// parser_config in dialog order.
+// parser_config in dialog order. P-RC267 U5 (P4): each delegated dataset and
+// its frame row carry that row's vision generation.
 func TestForkTurnDelegation(t *testing.T) {
 	dialog := forkDialog()
 	dialog.KBIDs = entity.JSONSlice{"kb-b", "kb-a", "kb-b"}
@@ -932,6 +933,7 @@ func TestForkTurnDelegation(t *testing.T) {
 		forkRow("kb-a", "tenant-2", true, `{"enable_vision_rag": true, "visual_graph_enabled": true, "pages": [[1, 1000000]]}`),
 		forkRow("kb-b", "tenant-1", true, `{"enable_vision_rag": false}`),
 	}
+	rows[0].VisionGeneration, rows[1].VisionGeneration = 17, 3
 	f := newForkFixture(t, dialog, rows, true)
 	f.svc.forkAnswer.Now = func() time.Time { return forkNow }
 	body := `{"chat_id":"dialog-fork","session_id":"session-1","doc_ids":"doc-1,doc-2","messages":[{"role":"user","content":"hi","doc_ids":["doc-1"]}]}`
@@ -945,7 +947,8 @@ func TestForkTurnDelegation(t *testing.T) {
 	if d.UserID != "user-1" || strings.Join(d.TenantIDs, ",") != "tenant-1,tenant-2" || d.Documents != nil || !d.Vision || !d.VisualGraph {
 		t.Errorf("delegation %+v", d)
 	}
-	if len(d.Datasets) != 2 || d.Datasets[0] != (forkquery.Dataset{ID: "kb-b", TenantID: "tenant-1"}) || d.Datasets[1] != (forkquery.Dataset{ID: "kb-a", TenantID: "tenant-2"}) {
+	if len(d.Datasets) != 2 || d.Datasets[0] != (forkquery.Dataset{ID: "kb-b", TenantID: "tenant-1", VisionGeneration: 3}) ||
+		d.Datasets[1] != (forkquery.Dataset{ID: "kb-a", TenantID: "tenant-2", VisionGeneration: 17}) {
 		t.Errorf("datasets %+v", d.Datasets)
 	}
 	if want := forkNow.Add(900 * time.Second).Add(route.WriteMargin); !d.Deadline.Equal(want) {
@@ -959,6 +962,11 @@ func TestForkTurnDelegation(t *testing.T) {
 	if strings.Join(frame.TenantIDs, ",") != "tenant-1,tenant-2" || len(frame.KBs) != 2 || frame.KBs[0].ID != "kb-b" || frame.KBs[1].ID != "kb-a" ||
 		frame.KBs[1].TenantID != "tenant-2" || !sameJSON(t, frame.KBs[1].ParserConfig, rows[0].ParserConfig) || !sameJSON(t, frame.KBs[0].ParserConfig, rows[1].ParserConfig) {
 		t.Errorf("frame kbs %+v", frame.KBs)
+	}
+	for i, ds := range d.Datasets {
+		if frame.KBs[i].ID != ds.ID || frame.KBs[i].VisionGeneration != ds.VisionGeneration {
+			t.Errorf("frame row %s at %d, delegated %s at %d", frame.KBs[i].ID, frame.KBs[i].VisionGeneration, ds.ID, ds.VisionGeneration)
+		}
 	}
 	// A vision-free set admits neither vision nor the visual graph.
 	f = newForkFixture(t, dialog, []route.Knowledgebase{forkRow("kb-a", "tenant-2", true, `{"visual_graph_enabled": true}`), forkRow("kb-b", "tenant-1", true, `{}`)}, true)

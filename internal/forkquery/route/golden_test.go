@@ -768,7 +768,11 @@ func assertGolden(t *testing.T, g *goldenFileT, c *goldenCase, resp Response) {
 }
 
 // assertFrame checks the frame against the route's values written independently.
-func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFrame, extra ...map[string]any) {
+// generations are the vision generations the test set on its datasets after
+// seed (P-RC267 U5, u5_design.md §8 R2-3); a dataset it does not name is at 0,
+// the seeded default.
+func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFrame, generations map[string]int32,
+	extra ...map[string]any) {
 	t.Helper()
 	var paramsBuf strings.Builder
 	enc := json.NewEncoder(&paramsBuf)
@@ -834,7 +838,7 @@ func assertFrame(t *testing.T, g *goldenFileT, c *goldenCase, frame *RetrieveFra
 		r := world.kbs[kb.ID]
 		want := FrameKB{ID: kb.ID, TenantID: text(r["tenant_id"]), Status: text(r["status"]), EmbdID: text(r["embd_id"]),
 			TenantEmbdID: strp(text(r["tenant_embd_id"])), Permission: text(r["permission"]), Name: "kb-" + kb.ID[:8],
-			Language: "English", ParserConfig: kb.ParserConfig}
+			Language: "English", ParserConfig: kb.ParserConfig, VisionGeneration: generations[kb.ID]}
 		if !reflect.DeepEqual(kb, want) {
 			t.Errorf("kb row %+v, want %+v", kb, want)
 		}
@@ -959,7 +963,7 @@ func runGoldens(t *testing.T) {
 				if len(worker.frames) != 1 {
 					t.Fatalf("worker called %d times", len(worker.frames))
 				}
-				assertFrame(t, g, c, worker.frames[0])
+				assertFrame(t, g, c, worker.frames[0], nil)
 			}
 		})
 	}

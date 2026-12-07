@@ -34,6 +34,10 @@ import (
 type Dataset struct {
 	ID       string
 	TenantID string
+	// VisionGeneration is the dataset row's vision_generation as the route
+	// read it for this request: the frame row carries the same value, so the
+	// worker names the collection the registry admits (P-RC267 D3).
+	VisionGeneration int32
 }
 
 // Delegation is the scope of one retrieval request, built by Go after it
@@ -48,9 +52,10 @@ type Delegation struct {
 	// Datasets are the request's datasets in request order.
 	Datasets []Dataset
 	// Vision is true when the request runs the fork's vision branch. It admits
-	// every name the fork probes for the delegated tenants and datasets: the
-	// per-dataset ragflow_<tenant>_<kb>_vision for each (tenant, dataset) pair
-	// (search.py _vision_collection_names) and the legacy ragflow_<tenant>_vision.
+	// every name the fork probes for the delegated tenants and datasets: for
+	// each (tenant, dataset) pair the per-dataset collection at the dataset's
+	// VisionGeneration (qdrant.VisionName; search.py _vision_collection_names),
+	// and no other generation's, and the legacy ragflow_<tenant>_vision.
 	Vision bool
 	// VisualGraph is true when the vision branch may expand visual-graph
 	// neighbours: a delegated dataset has visual_graph_enabled truthy (the
@@ -245,7 +250,7 @@ func (r *Registry) build(d Delegation) (*delegation, error) {
 			return nil, err
 		}
 		for _, ds := range d.Datasets {
-			name, err := qdrant.VisionName(tenant, ds.ID, 0)
+			name, err := qdrant.VisionName(tenant, ds.ID, int64(ds.VisionGeneration))
 			if err != nil {
 				return nil, err
 			}

@@ -5,10 +5,12 @@ model is called), against an in-process fake read gateway on loopback (harness/q
 diffed against testdata/q1_retrieval_goldens.json (the vendored route's answers in the same world), request bodies
 against the shapes of the Q1-a inventory (docs/develop/audits/go_query_seam_20261008/q1a/inventory.md S1-S23) and
 the scroll continuation of q1a/continuation.md."""
+import copy
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import subprocess
@@ -1719,6 +1721,180 @@ print(json.dumps(out))
         text = "ragflow_%s" % fg.TA
         self.assertEqual(out["annotate_at_n"], {"panel": "panel", "seen": [text, "ragflow_%s_%s_g17_vision" % (fg.TA, fg.KBV3)]})
         self.assertEqual(out["annotate_at_m"], {"panel": None, "seen": [text, "ragflow_%s_%s_g3_vision" % (fg.TA, fg.KBV3)]})
+
+
+# ---------------------------------------------------------------- P-RC267 U5 (u5_design.md §4 P8w, P9-P14)
+# The worlds below are the fake world's (configure) with collections injected after configure (§8 R2-4); the store of
+# every existing cfg stays as it is. The cells run through the mode's real worker, QdrantConnection and FakeGateway
+# and read the gateway's request log. Probe and answer mode reuse them (test_canonical_probe, test_canonical_answer).
+
+GEN_N, GEN_M = 17, 3
+DV3 = "d0c0000e" * 4  # KBV3's document in the U5 worlds (the fake world gives KBV3 none)
+LEGACY_VISION = "ragflow_%s_vision" % fg.TA
+U5_VG = {"vision": True, "visual_graph": True}
+
+
+def vision_name(kb, generation):
+    """Tenant A's per-dataset vision collection at a generation, spelled here, not through the code under test."""
+    if generation:
+        return "ragflow_%s_%s_g%d_vision" % (fg.TA, kb, generation)
+    return "ragflow_%s_%s_vision" % (fg.TA, kb)
+
+
+def u5_frame(port, rid, kbs, generations, cfg, token=TOKEN_A, **params):
+    """A vision retrieve frame whose rows carry the given generations."""
+    return retrieve(port, rid, kbs, token=token, vision=True, cfg=dict(cfg, vision_generations=generations), **params)
+
+
+def mixed_world(gateway):
+    """P8w, after configure(vision=True): KBV's points are in its g17 collection and KBV3's in its own g3 collection
+    (two pages, their source text chunks in the text collection, their document known to the gateway); there is no
+    unsuffixed per-dataset collection. Returns each dataset's seeded vision point ids (Qdrant ids)."""
+    world, store = gateway.world, gateway.world.store
+    kbv = store.pop(vision_name(fg.KBV, 0))
+    store[vision_name(fg.KBV, GEN_N)] = kbv
+    third = [fg.World.vision_point("w3p%d" % page, fg.KBV3, DV3, "page", page, "%s-page-%d-g3.png" % (fg.KBV3, page),
+                                   ["v3c%d" % page]) for page in (1, 2)]
+    store[vision_name(fg.KBV3, GEN_M)] = third
+    store["ragflow_" + fg.TA] += [world.text_point("v3c%d" % page, fg.KBV3, DV3, "Third dataset page %d on cold herb "
+                                                   "decoction." % page, page_num_int=[page]) for page in (1, 2)]
+    gateway.cfg["extra_doc"] = DV3
+    return {fg.KBV: {p["id"] for p in kbv}, fg.KBV3: {p["id"] for p in third}}
+
+
+def bump_world(gateway, empty):
+    """P9-P14, after configure(**U5_VG): KBV's frame row is at GEN_M while a bump has moved its points to the next
+    generation's collection (g4); g3 is absent, or present and empty. Every vision site that names g3 is enabled (C2,
+    sol r1 F8): the vision and sparse searches; the group annotation (KBV has artifact enrichment on, vc2 is a group
+    member); the neighbour fetch (get_points_payloads: the visual graph links the legacy hits to neighbours the legacy
+    collection holds); patch grounding (retrieve_vision_vectors: the legacy page points carry their image size)."""
+    store = gateway.world.store
+    moved = store.pop(vision_name(fg.KBV, 0))
+    store[vision_name(fg.KBV, GEN_M + 1)] = moved
+    if empty:
+        store[vision_name(fg.KBV, GEN_M)] = []
+    legacy = store[LEGACY_VISION]
+    for point in legacy:
+        if point["payload"]["vision_scope_kwd"] == "page":
+            point["payload"].update(image_width=1000, image_height=1400)
+    legacy += [copy.deepcopy(p) for p in moved if p["payload"]["id"] in ("vn1", "vn2", "vnb")]
+    text = store["ragflow_" + fg.TA]
+    for point in [p for p in text if p["payload"].get("knowledge_graph_kwd") == "relation"]:
+        payload = point["payload"]
+        if not any(str(payload.get(k, "")).endswith("pk") for k in ("from_entity_kwd", "to_entity_kwd")):
+            continue
+        rid = payload["id"] + "lg"
+        twin = copy.deepcopy(point)
+        twin["id"], twin["payload"]["id"] = fg.qid(rid), rid
+        for key in ("from_entity_kwd", "to_entity_kwd"):
+            twin["payload"][key] = re.sub(r"pk$", "lg", payload[key])
+        text.append(twin)
+
+
+def with_vector(record):
+    body = record["body"] or {}
+    return body.get("with_vector", body.get("with_vectors"))
+
+
+def assert_mixed_generations(test, ok, chunks, recorded, seeded):
+    """P8w (sol r2 R2-1): each dataset's vision collection is searched at its own row's generation and answers that
+    dataset's seeded points; no other generation of either dataset is named; the output holds vision-derived chunks of
+    both datasets (their page images)."""
+    test.assertTrue(ok)
+    for kb, generation in ((fg.KBV, GEN_N), (fg.KBV3, GEN_M)):
+        queries = [r for r in recorded if r["kind"] == "query" and r["collection"] == vision_name(kb, generation)]
+        test.assertTrue(queries, "no vision search of %s" % vision_name(kb, generation))
+        answered = set().union(*(r.get("answered", []) for r in queries))
+        test.assertTrue(answered, "the search of %s answered nothing" % vision_name(kb, generation))
+        test.assertLessEqual(answered, seeded[kb])
+    named = {r["collection"] for r in recorded if r["collection"]}
+    for kb, generation in ((fg.KBV, 0), (fg.KBV3, 0), (fg.KBV, GEN_M), (fg.KBV3, GEN_N)):
+        test.assertNotIn(vision_name(kb, generation), named)
+    images = [ch.get("image_id") or "" for ch in chunks]
+    test.assertTrue([i for i in images if i.startswith(fg.KBV + "-") and i.endswith("-pk.png")], images)
+    test.assertTrue([i for i in images if i.startswith(fg.KBV3 + "-") and i.endswith("-g3.png")], images)
+
+
+def assert_bump_window(test, ok, chunks, recorded, empty, sites=4):
+    """P9-P14 (C1, C2, sol r2 F8 rest): the request names the frame row's generation (g3) and never the bump's (g4);
+    an absent g3 is only probed for existence, an empty one is searched and read by id (each enabled by-id branch) and
+    answers nothing; nothing raises and the answer holds the legacy collection's hits. `sites` counts the readers
+    that list the names through _vision_collection_names (the retrieval's four; answer mode adds one)."""
+    test.assertTrue(ok)
+    g3, g4 = vision_name(fg.KBV, GEN_M), vision_name(fg.KBV, GEN_M + 1)
+    test.assertEqual([r["path"] for r in recorded if r["collection"] == g4], [])
+    on_g3 = [r for r in recorded if r["collection"] == g3]
+    on_legacy = [r for r in recorded if r["collection"] == LEGACY_VISION]
+    test.assertIn("exists", [r["kind"] for r in on_g3])
+    # _vision_collection_names lists g3 before the legacy name, so each of its sites (in the retrieval: the MaxSim and
+    # sparse searches, the neighbour fetch, patch grounding) reaches g3 right before it probes the legacy collection.
+    # The group annotation names g3 from the row instead (kb.vision_generation), so its probe alone does not pin the
+    # names.
+    before_legacy = [recorded[i - 1]["collection"] for i, r in enumerate(recorded)
+                     if i and r["collection"] == LEGACY_VISION and r["kind"] == "exists"]
+    test.assertEqual(before_legacy, [g3] * sites)
+    # The by-id branches ran (on the legacy collection), so the absent cells' negative is not vacuous.
+    for rows in ([on_legacy] + ([on_g3] if empty else [])):
+        kinds = [(r["kind"], with_vector(r)) for r in rows]
+        test.assertIn(("retrieve", False), kinds)  # neighbour fetch, get_points_payloads
+        test.assertIn(("retrieve", ["vision_late"]), kinds)  # patch grounding, retrieve_vision_vectors
+    if empty:
+        queries = [r for r in on_g3 if r["kind"] == "query"]
+        test.assertGreaterEqual(len(queries), 2, [r["kind"] for r in on_g3])  # the MaxSim and the sparse leg
+        test.assertEqual([r["answered"] for r in queries], [[]] * len(queries))
+        test.assertIn("scroll", [r["kind"] for r in on_g3])  # the group annotation's lookup
+    else:
+        test.assertEqual({r["kind"] for r in on_g3}, {"exists"})
+    images = [ch.get("image_id") or "" for ch in chunks]
+    test.assertTrue([i for i in images if i.endswith("-lg.png")], images)
+
+
+def ask_in_world(worker, gateway, frame, cfg, build):
+    """configure the world, inject the cell's collections, then send the frame (WorkerProcess.ask configures and
+    sends at once)."""
+    gateway.configure(frame["token"], (), **cfg)
+    built = build(gateway)
+    worker.send(frame)
+    return worker.recv(), built
+
+
+@unittest.skipUnless(LAB_RUNTIME, "the query worker imports the vendored fork only in the lab runtime")
+class VisionGenerationQueryWorkerTests(unittest.TestCase):
+    """P-RC267 U5 P8w (query), P9, P10: the query worker over the fake gateway."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.gateway = fg.FakeGateway()
+        cls.worker = WorkerProcess(cls.gateway)
+        cls.ready = cls.worker.start()
+        cls.counter = 0
+
+    @classmethod
+    def tearDownClass(cls):
+        code, stderr = cls.worker.close()
+        cls.gateway.close()
+        if code != 0:
+            raise AssertionError("worker exit %s: %s" % (code, stderr[-2000:]))
+
+    def ask(self, kbs, generations, cfg, build):
+        type(self).counter += 1
+        frame = u5_frame(self.gateway.port, "u5-%d" % self.counter, kbs, generations, cfg)
+        answer, built = ask_in_world(self.worker, self.gateway, frame, cfg, build)
+        self.assertEqual((answer["type"], answer["request_id"]), ("result", frame["request_id"]))
+        self.assertNotIn("error", answer)
+        return answer, built
+
+    def test_p8w_each_dataset_is_searched_at_its_rows_generation(self):
+        answer, seeded = self.ask([fg.KBV, fg.KBV3], {fg.KBV: GEN_N, fg.KBV3: GEN_M}, {"vision": True}, mixed_world)
+        assert_mixed_generations(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), seeded)
+
+    def test_p9_bump_window_absent_collection(self):
+        answer, _ = self.ask([fg.KBV], {fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=False))
+        assert_bump_window(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), empty=False)
+
+    def test_p10_bump_window_empty_collection(self):
+        answer, _ = self.ask([fg.KBV], {fg.KBV: GEN_M}, U5_VG, lambda gateway: bump_world(gateway, empty=True))
+        assert_bump_window(self, answer["ok"], answer["ranks"]["chunks"], self.gateway.recorded(), empty=True)
 
 
 if __name__ == "__main__":
