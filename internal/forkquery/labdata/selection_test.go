@@ -113,7 +113,8 @@ func TestPhysicalObjectMapping(t *testing.T) {
 	}
 }
 
-// mustStores is sel.Stores for a selection whose datasets have ids.
+// mustStores is sel.Stores(generations) for a selection whose datasets have
+// ids; generations maps each dataset id to its vision generation.
 func mustStores(t testing.TB, sel Selection, generations map[string]int64) []Store {
 	t.Helper()
 	stores, err := sel.Stores(generations)
@@ -132,7 +133,8 @@ func generationsAt(sel Selection, generation int64) map[string]int64 {
 	return out
 }
 
-// mustVisionCollection is visionCollection for a dataset with an id.
+// mustVisionCollection is visionCollection for a dataset with an id at the
+// given vision generation.
 func mustVisionCollection(t testing.TB, tenantID, kbID string, generation int64) string {
 	t.Helper()
 	name, err := visionCollection(tenantID, kbID, generation)

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -276,9 +277,13 @@ func TestSnapshotRefusesAVisionGenerationBump(t *testing.T) {
 // TestExportKeepsEachDatasetsGeneration (U10 pin U11, export half): two
 // datasets at generations 0 and 3; the snapshot counts and the stores, the
 // collection infos and the vision settings use each dataset's own generation.
+// The g3 dataset is binary-quantized and its collection carries the
+// quantization, so a settings lookup in the other dataset's collection
+// refuses.
 func TestExportKeepsEachDatasetsGeneration(t *testing.T) {
 	kb2 := knowledgebaseRowAt("3")
 	kb2["id"], kb2["name"] = strPtr(fixtureKB2), strPtr("Music")
+	kb2["parser_config"] = strPtr(strings.Replace(*kb2["parser_config"], `"vision_quantization":"none"`, `"vision_quantization":"binary"`, 1))
 	doc2 := fixtureDocumentRow()
 	doc2["id"], doc2["kb_id"], doc2["location"] = strPtr(fixtureDoc2), strPtr(fixtureKB2), strPtr("music.pdf")
 	prod, _ := prodSQLite(t, map[string][]Row{"knowledgebase": {fixtureKnowledgebaseRow(), kb2}, "document": {fixtureDocumentRow(), doc2}})
@@ -293,6 +298,10 @@ func TestExportKeepsEachDatasetsGeneration(t *testing.T) {
 		`","img_id":"`+fixtureKB2+`-img2"},"vector":{"vision_dense":[[0.5,0.25]],"vision_late":[[1,0]],"sparse":{"indices":[1],"values":[0.5]}}}`))
 	for _, name := range []string{g0, g3} {
 		setCollectionInfo(t, q, name, "../testdata/vision_collection_info.json")
+	}
+	vectors := q.collections[g3].params["vectors"].(map[string]any)
+	for _, name := range []string{"vision_dense", "vision_late"} {
+		vectors[name].(map[string]any)["quantization_config"] = map[string]any{"binary": map[string]any{"always_ram": true}}
 	}
 	dir := fastTempDir(t)
 	if err := os.MkdirAll(filepath.Join(dir, "qdrant"), 0o755); err != nil {
@@ -336,40 +345,58 @@ func TestExportKeepsEachDatasetsGeneration(t *testing.T) {
 	if want := sortedKeys(map[string]bool{g0: true, g3: true}); !reflect.DeepEqual(sortedStrings(visionKeys), want) {
 		t.Fatalf("manifest vision collections %v, want %v", visionKeys, want)
 	}
-	for _, id := range []string{fixtureKB, fixtureKB2} {
-		if got := e.manifest.VisionSettings[id]; !reflect.DeepEqual(got, fixtureVisionSettings()) {
-			t.Fatalf("dataset %s vision settings %v", id, got)
+	binary := fixtureVisionSettings()
+	binary["vision_quantization"] = "binary"
+	for id, want := range map[string]map[string]string{fixtureKB: fixtureVisionSettings(), fixtureKB2: binary} {
+		if got := e.manifest.VisionSettings[id]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("dataset %s vision settings %v, want %v", id, got, want)
 		}
 	}
 }
 
 func sortedStrings(in []string) []string {
-	m := map[string]bool{}
-	for _, s := range in {
-		m[s] = true
-	}
-	return sortedKeys(m)
+	out := append([]string(nil), in...)
+	sort.Strings(out)
+	return out
 }
 
 // TestCheckVisionCollectionsKeepsEachDatasetsGeneration (U10 pin U11, import
 // half): two datasets at generations 0 and 3, each with its own store and
-// collection, pass the import's vision check.
+// collection, pass the import's vision check; the dataset later in check
+// order (fixtureKB2 sorts after fixtureKB) is refused when its store names
+// another generation (a) or its row another tenant (e).
 func TestCheckVisionCollectionsKeepsEachDatasetsGeneration(t *testing.T) {
+	const otherTenant = "28ae692a25c011f0b40b0242ac140007"
 	g0, g3 := mustVisionCollection(t, fixtureTenant, fixtureKB, 0), mustVisionCollection(t, fixtureTenant, fixtureKB2, 3)
-	im := &Importer{manifest: Manifest{
-		Stores: []StoreResult{
-			{Store: Store{Name: "text", Collection: textCollection(fixtureTenant), DatasetID: fixtureKB}},
-			{Store: Store{Name: "vision", Collection: g0, DatasetID: fixtureKB}},
-			{Store: Store{Name: "vision", Collection: g3, DatasetID: fixtureKB2}},
-		},
-		Collections: map[string]string{textCollection(fixtureTenant): "t", g0: "a", g3: "b"},
-	}}
-	kbs := map[string]*entity.Knowledgebase{
-		fixtureKB:  {ID: fixtureKB, TenantID: fixtureTenant, VisionGeneration: 0},
-		fixtureKB2: {ID: fixtureKB2, TenantID: fixtureTenant, VisionGeneration: 3},
+	kb2g0 := mustVisionCollection(t, fixtureTenant, fixtureKB2, 0)
+	check := func(kb2Store, kb2Tenant string) error {
+		im := &Importer{manifest: Manifest{
+			Stores: []StoreResult{
+				{Store: Store{Name: "text", Collection: textCollection(fixtureTenant), DatasetID: fixtureKB}},
+				{Store: Store{Name: "vision", Collection: g0, DatasetID: fixtureKB}},
+				{Store: Store{Name: "vision", Collection: kb2Store, DatasetID: fixtureKB2}},
+			},
+			Collections: map[string]string{textCollection(fixtureTenant): "t", g0: "a", g3: "b"},
+		}}
+		kbs := map[string]*entity.Knowledgebase{
+			fixtureKB:  {ID: fixtureKB, TenantID: fixtureTenant, VisionGeneration: 0},
+			fixtureKB2: {ID: fixtureKB2, TenantID: kb2Tenant, VisionGeneration: 3},
+		}
+		return im.checkVisionCollections(fixtureTenant, kbs)
 	}
-	if err := im.checkVisionCollections(fixtureTenant, kbs); err != nil {
+	if fixtureKB2 <= fixtureKB {
+		t.Fatal("fixtureKB2 must sort after fixtureKB")
+	}
+	if err := check(g3, fixtureTenant); err != nil {
 		t.Fatalf("each dataset at its own generation refused: %v", err)
+	}
+	want := "import: manifest vision collection " + kb2g0 + " does not match dataset " + fixtureKB2 + " generation 3"
+	if err := check(kb2g0, fixtureTenant); err == nil || err.Error() != want {
+		t.Fatalf("the second dataset's store at another generation: %v; want %q", err, want)
+	}
+	want = "import: dataset " + fixtureKB2 + " has tenant_id " + otherTenant + ", the export's tenant is " + fixtureTenant
+	if err := check(g3, otherTenant); err == nil || err.Error() != want {
+		t.Fatalf("the second dataset of another tenant: %v; want %q", err, want)
 	}
 }
 
