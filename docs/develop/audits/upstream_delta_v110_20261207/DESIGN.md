@@ -523,6 +523,32 @@ cites its evidence.
       - `rescore_diff.py`: 24 flips, all caused;
       - `d3_sweep_check.py`;
       - `d3_adjacency_check.py`: 22 rows, 0 failing.
+  - **Overlap-changed rows and the rename gap (07w item 2, part 3).**
+    - **The 20 rows whose overlap changed in `936f03fd6`.** Each either has 0 lab blocks or has a `d3_manual.jsonl`,
+      `d3_sweep.tsv` or `d3_causes.tsv` record, so their `no` (or `yes`) was judged with the overlap in view.
+      - 0 lab blocks: `a851b326b`, `0b1bfafad`, `80f3d4759`, `0976cf30e`, `b1b7205d2`, `58d8fb6d5`, `4cf73f254`,
+        `085dc5e88`, `b305b6561` U5.
+      - The rest carry one of those records.
+    - **Rename gap in the control.** `d3_labconflict.py` merges per path, so a lab-modified file that a commit
+      renames is shown as "deleted by the commit", and no block is measured. 11 such lines:
+      - **Five renames.** Each was merged by hand: HEAD's file onto the renamed file with `git merge-file --diff3`.
+        - `682b80f7d` U2 (`server/syncer/server.go` R095): 3 conflicts. One is an import line. One is the lab's
+          L32 comment beside the dropped `syncer.` qualifier (re-seat). One is the startup banner, where the ours
+          side is v1.0.0 code with drift.
+        - `682b80f7d` U4 (`server/admin/server.go` R094): 1 conflict, the lab's `Bootstrap` hunk beside the
+          dropped `adminapi.` qualifier (re-seat).
+        - `ef2e601d7` U4 (`admin/user_delete.go` R096): 3 conflicts, each a lab hunk next to a qualifier change
+          (part 1).
+        - `72ea8b06d` U5 (`dataset_artifact_service.go` R088): 4 conflicts and no lab-written block. Its one text
+          match is generic lines; the ours side is v1.0.0 code with drift.
+        - No new `yes`.
+      - **Six pure deletes.**
+        - Five are `753c8f94e`'s file-commit files (`yes`, R-del).
+        - One is `98cda4cdd` `docker/launch_backend_service.sh`. The lab added a migrate step to it
+          (`42e8e8195`), but nothing in the lab tree invokes the script, so R-del condition 2 fails: `no`.
+        - **D5:** the lab's launcher migrate step goes with the file.
+    - Item 2 of 07w is closed: 23 `yes`, all five packages still **WAIT/ADOPT**. `merge.py` reports 169
+      overrides; the other checks exit 0 as above.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
   has no cause, when a cause names no listed change, or when a cause is outside this list):
   - `lab`: a lab change since `2ce26aad7`.
