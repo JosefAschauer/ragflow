@@ -187,7 +187,8 @@ DONE in the lab on 2026-12-01: both were fixed and deployed with Go binary `23c0
 
 U0 re-vendor moves (2026-12-06). The source is the trigger record `docs/develop/audits/u0_revendor_20261206/u0x_triggers.md`
 and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad8d`. The bytes are vendored from prod
-`de13f98db` on `u0/revendor`, which is merged only at U12 (P-RC267 PLAN D4), so no move below is live in the lab yet.
+`de13f98db` on `u0/revendor`, which is merged only at U12 (P-RC267 PLAN D4). The moves below went live with U12 on
+2026-12-07 (see "P-RC267 U12 deploy moves").
 - RC-489 moved A → B. RC-369, RC-213, RC-384, RC-252, RC-255, RC-256, RC-436, RC-433 and RC-488's unit G moved C → B.
   All are in P-RC267/U0 and go to DONE at the U12 deploy; RC-489 also needs its lab cell first (see the entry).
   As with RC-377 and RC-479, the C-list lines of the C → B ids stay where they are, each with a "B in P-RC267/U0"
@@ -203,8 +204,9 @@ P-RC267 U12 deploy moves (2026-12-07, recorded at U11). `u0/revendor` and `prc26
 converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's U11 status says which.
 - **B → DONE in the lab:**
   - P-RC267: RC-267 (lab half), RC-332, RC-333, RC-357 (lab half), RC-376, RC-377 and RC-479's delete half. RC-266
-    and RC-342 count by the PLAN D8 disposition ("with R2": the bytes are vendored by U0). Their entries were not
-    re-traced at U11. RC-554 (B, rode with U10).
+    and RC-342 come with R2 (PLAN D8). Checked at U11 (read-only): prod's fixes `b92b6e154` (RC-266) and `781ac44d0`
+    (RC-342, step 4) are ancestors of `de13f98db`. The vendored `rag/nlp/search.py` is the plain `de13f98db` blob, and
+    so is `knowledgebase_service.py`. No per-cell lab re-run was made. RC-554 (B, rode with U10).
   - P-RC267/U0: RC-369, RC-213, RC-384, RC-252, RC-255, RC-256, RC-436, RC-433, RC-488's unit G and RC-489. RC-489's
     lab cell is on the branch (`rebase_u0/record.md` §5). The U0 entries keep their "on `u0/revendor`, live at U12"
     lines; this paragraph is their status.
@@ -212,6 +214,9 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **Triggers fired, entries stay C with a new trigger:** RC-493, RC-536, RC-479's rest (the importer rollback) and
   RC-430 (unchanged).
 - **New:** RC-555 (D), RC-556 (C), RC-557 (C).
+- This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
+  "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
+  the U0 trigger notes). Those lines are left as history.
 - The tally below does not count these moves either.
 
 | State | Count |

@@ -41,11 +41,17 @@ Commits on main `spike/go-qdrant-rc1`: `ca76b4a5e`, `c2b9a67e8`, `bab860360`, `6
 
 1. Pending from prod (unchanged): RC-535, RC-534's rename half, RC-543, RC-545, RC-553. When one arrives, set that
    entry's production status.
-2. The next lab work package after P-RC267. Choose it from the ledger and the register's class lists: A is RC-410
-   and RC-417's residuals; B is P-SYNC RC-68 and P-PARSERS. Follow the approved order of work in
-   `feedback_fix_all_branch_bugs`.
-3. RC-266 and RC-342 were moved to DONE by PLAN D8's "with R2" disposition, without a per-entry re-trace. A quick
-   reach check of each against the vendored bytes would make that firm.
+2. The next lab work package after P-RC267. Choose it from the register's triage section (its A and B lists) and the
+   ledger, following the approved order of work in `feedback_fix_all_branch_bugs`.
+
+## Prod relays received this session
+
+- C3-F5b / invariant 320 (and A2) is LIVE in `ragflow_test` at `ad1f5fb5f` since 2026-12-07 16:43Z (prod audit
+  "C3-F5b LIVE", `5ae1d06b9`). Real-MySQL interleavings and the compensation path are still UNVERIFIED in prod.
+  Prod's next steps: the RC-553 stub-fix commit, then R3. No lab action yet. When RC-553's commit arrives, set that
+  entry's production status.
+- A memory notice: `reference_verify_gate_invocation.md` gained a timing line (the prod gate takes about 46 min).
+  No lab change.
 
 ## Waiting on the operator
 

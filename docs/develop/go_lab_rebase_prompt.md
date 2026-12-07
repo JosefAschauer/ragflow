@@ -1508,8 +1508,9 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
 
 ## L26 — The gateway admits vision by unit id; settings are recorded; one range uses the runtime (Gate V slice 2/4a, 2026-10-07)
 
-- Admission. The gateway admits the dataset's vision collection only as
-  `ragflow_<tenant>_<kb>_vision` (never the legacy `ragflow_<tenant>_vision`), the create body the
+- Admission. The gateway admits the dataset's vision collection only as the run's stamped generation name
+  (`qdrant.VisionName`; g0 is `ragflow_<tenant>_<kb>_vision`; P-RC267, L107), never the legacy
+  `ragflow_<tenant>_vision`. It admits the create body the
   fork's own qdrant_client sends for the dataset's quantization, the sparse patch, upserts of at
   most four points whose ids are unit ids Go computed for the range (`VisionUnits`: pages,
   regions, structural blocks, ports of the fork's id functions; a structural unit exists only for
@@ -4560,7 +4561,9 @@ in U12 (`dc7968e27`, binary `52c0f452…`).
 - **The run stamp.** The run reads `vision_generation` in the same statement as the settings generation (U3). It
   stamps the ledger and enrichment rows and carries the stamp across the sidecar boundary in the task dict and the
   frames (U4, cross-boundary goldens on both sides). Query admission and the chat frames read it from one row read
-  (U5). A missing key is refused by name on both sides, with no default.
+  (U5). At the sidecar boundary slots, a missing key is refused by name on both sides, with no default. The
+  exception is a stored enrichment verdict without the key: it decodes to g0 (U3 C3, `DecodeEnrichmentVerdict`),
+  which holds only while no `task` row with a verdict is imported.
 - **The settings route bumps; no store write before the commit** (U7, invariant 291 as ported, L31). The decision
   is `forksettings.VisionChangeDecision`:
   - no V7 change, or an inert one: nothing happens;
