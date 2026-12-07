@@ -891,3 +891,55 @@ so the import is not it; the documented `/sidecar` path works).
   write-back is undone to the old value (A-B-A, RC-545's residual).
 - `RowsAffected == 0` reads as "lost the race". The update exists only when `n != old`, so a matched row always
   changes and reports 1 with or without `clientFoundRows`; the MySQL d9 cell (lab DSN) pins both outcomes.
+- The step 6 binaries in `build-u2adm/bin-prc267u8` were overwritten by step 8's build (now the full U8 route);
+  nothing was deployed.
+
+## U8 complete: summary (after step 8)
+
+Commits on `prc267/go` from `5e32962f4`: `cb900f9d0` (1), `8202c9939` (2), `160775091` (3), `b0d15bb44` (4),
+`de696b2eb` (5), `1ade0eb07` (6), `e8f31b95b` (record 5-6), `885d11b75` (7), `85e6d1eba` (8), and this summary.
+
+### Cell → pin → mutant map
+
+| Step | Unit | Cells | Pins (file) | Mutants (all killed on the final pin set) |
+|---|---|---|---|---|
+| 1 | U8-G control | control equal; one case per helper family (4) | scratch generator, no commit of code | none (no source change) |
+| 2 | U8-d upstream | d4, d5 | `TestUpdateDatasetPagerankStoreAnswers` (`update_pagerank_test.go`) | m2a-m2c (3); rerun after step 8's A3 split: 3 killed |
+| 3 | U8-e Binding 5 | e1-e6 | `TestUpdateForkDatasetVisionDecision`, `…RefusesBeforeAnySideEffect`, the e5 rows, sidecar `test_canonical_plan` | m3a, m3b, m3c, m3e (4) |
+| 4 | U8-a reader/writer | a1-a15, names, R6 inversion | `TestVisionQuantizationStateReadsProdsRule`, `…Errors`, `TestSetVisionQuantizationIsOnePatch`, `TestVisionStoreQdrant119`, `TestExistingVisionSchemaAndQuantization` | m4a-m4r (17) |
+| 5 | U8-G rule and texts | b1-b15, carry, panic, D3 text, response, PageRank | `TestGoldenCases` (regenerated golden), `TestConvergeVisionQuantizationUnexpectedErrors` | m5a-m5t (19) |
+| 6 | U8-b worker | b16, b17 (DAO), b18-b22, R10, wait | `TestForkProfileVisionConvergeRow`, `TestForkVisionConvergeWorker`, `…HandleWait` | m6a-m6q (15) |
+| 7 | U8-c route | L2, b17 (worker, unit + MySQL), default, c1-c15, e1 converge half, F3 drain | `fork_vision_converge_route_test.go`, `fork_vision_converge_test.go`, `…_mysql_integration_test.go`, B13 test, c14 integration | m7a-m7t + 7 step 5 reruns (24) |
+| 8 | U8-d fork route | d1-d3, d6-d10, A9 (c12), R9 statement | `fork_pagerank_route_test.go`, `fork_pagerank_mysql_integration_test.go`, c12 | m8a-m8n + m7m, m5g reruns (15); m8b also on MySQL |
+
+Total: 97 mutants across steps 2-8, all killed; survivors of first batteries (step 4: 3, step 5: 1) were closed by a
+new pin or a fixed mutant and the whole battery rerun.
+
+### Lead rulings
+
+- **L1:** the route calls exactly `forksettings.ConvergeResponseText` and `PostCommitMessage` (`forkSave.answer`),
+  pinned by m5f-m5s reruns at route level (step 7) and m5g on the PageRank answers (step 8).
+- **L2:** the goroutine's deferred recover with deferred `close(done)`, slot release and `Done()`, pinned by
+  `TestForkVisionConvergeRecoversAPanicAfterTheRule` ×2 and m7a-m7e. Closes the R1 deviation of step 6.
+
+### Deviations
+
+- c15 is pinned on `forkSave.answer` with a constructed handle (no production hook).
+- The c-table was implemented whole (c2-c8, c10, c11 beyond the named cells); c13, c14 were forced by the submit.
+- The brief's "wrong timeout" mutant (step 8) is pinned by value (`forkPagerankWriteBackTimeout == 5 s`).
+- Shell text edits to test sources (steps 5-8) and one `sed -i` rename in step 5, disclosed per step.
+
+### Open risks
+
+- A8's compare-and-set compares the value only: A-B-A (a save of `n` again between the failed store call and the
+  write-back) is undone to the old value (RC-545's residual).
+- d8: a failed write-back leaves `n` in the row with the store not updated; 102 and one ERROR log; the same request
+  again repairs.
+- The vision path's join waits after the PageRank call and the response read; the 10 s deadline counts from the
+  submit (§6 "Post-commit time").
+- c1(a)'s mutant is killed by timing (5 of 5 runs).
+- Pre-existing, reported, not fixed: `TestIntegrationForkDatasetRoutesWithTheRealValidator` fails at `:68` (create
+  with `ext.description`, refused by the sidecar's `ext` allowlist) on both the live and the branch sidecar; the
+  `e2e`-tag compile of `pipeline_e2e_test.go`; RC-548 (`common.Error` without `InitLogger`).
+- A deploy needs the step 8 binary (`be5f39a0d979fc41…`), the vendored digests are unchanged by U8 steps 7-8, and
+  the converge runs only where `forkVisionStoreOf` finds a vision store.
