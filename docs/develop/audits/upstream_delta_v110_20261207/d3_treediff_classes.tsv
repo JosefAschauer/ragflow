@@ -1,0 +1,60 @@
+sha	class	basis	evidence
+2caf41445	relocation	lead	ListDatasets/ListDatasetFilters drop canvasID and the canvas-entry CheckDependencies/FilterDependencies branch (v1.0.0 code, blame 8a95d55d63; db1cd5929 crud.go:591,641-644,754-758); the canvas-scoped list is replaced by access_user_id scoping (tag web use-knowledge-request.ts ModelResourceAccessUserIdContext; 60d466f44 adds accessUserID), the dataset twin of 60d466f44 U4 (memory) -> D5 access change; lab web still sends canvas_id (use-knowledge-request.ts:1008, knowledge-service.ts:356)
+5f6d04c8d	relocation	lead	pythonFamilyName's extension switch removed; resolveParserFamily maps utility.GetFileType types (tag parser_dispatch.go), and utility/file.go:101-156 at the tag still maps eml/msg, code, audio, image extensions
+8f6843186	relocation	lead	parser family suffix lists retired in component/parser.go; extension resolution goes through utility.GetFileType (tag utility/file.go:101-156; audio list also parser/parser/audio_parser.go:35)
+70ce02bfa	relocation	lead	billingAllowsAPIToken inlined as billing.Get().APIAuthAllowed (tag handler/auth.go:51,115,130,178); the CE stub returns true on its nil receiver (tag service/billing/stub.go:60,83-84), so CE keeps v1.0.0's allow
+3b0e4d04e	relocation	lead	currentAPIKeyOwner renamed requireAPIKeyMember and widened from tenant owner to member (tag handler/api_token.go); access widening, not a CE loss -> D5 access change
+5cc37f896	no-ce-capability	lead	handler-built OperationLog + common.Audit replaced by SetOperationResource hooks; v1.0.0 CE Audit was already an empty body (db1cd5929 common/stub.go:54-55), the tag CE hooks are no-ops (common/stub.go:84-92)
+b1366ee70	relocation	lead	c.JSON with total_datasets replaced by common.RespondSuccessList(c, data, "success", total) (tag handler/dataset.go) -> D5 wire change: list body key total_datasets changes
+d72305f86	replacement	lead	hard-coded systemOneModelName removed; ListModels filters the endpoint's listing to decision models and Decide goes through baseModel.decideMap (tag entity/models/systemone.go); the decision provider stays in CE
+4ac51b18d	replacement	lead	isBeginRelevant keys on task-level status constants (common.COMPLETED/FAILED/STOPPED) instead of event_type literals (tag observability/ingestion_log.go)
+85bc2739d	relocation	lead	the "", "deepdoc" page-progress switch moves to the parser package (single source for page-reporting backends; commit comment, tag parser_dispatch.go)
+01acd503e	replacement	lead	per-document recoverDocTypes replaced by the batched recoverDocVariantsBatch (tag ingestion/knowledge_compile/consumer.go)
+6eb2a7f00	replacement	lead	const visionChatTimeout becomes func visionChatTimeout() reading VISION_CHAT_TIMEOUT with the same 30s default (tag ingestion/component/vision_enhancement.go)
+940f0942c	relocation	lead	directory scan of internal/ingestion/pipeline/template replaced by the embedded pipeline registry (tag dao/canvas_template_seed.go:38); the 15 template files are still in the tree at the tag and the lab never changed that directory (git diff db1cd5929 HEAD empty)
+a44bf489e	relocation	lead	model-group routes /groups/:group_name -> /groups/:group_id (tag router.go:534-537) -> D5 wire change: path parameter is the group id
+d6fd68a88	relocation	lead	CLI flags config/-f/log-level kept in the kingpin parser (tag cmd/ragflow_server.go:72,79)
+9fb2f318d	replacement	lead	paddleOCRAlgorithm / paddleocr_algorithm option removed; the official layout-parsing driver takes the model from the model name (tag entity/models/paddleocr.go:119-126); no lab config sets the algorithm (git grep HEAD docker/conf: none)
+c7cd6a090	replacement	lead	manual migrateNameColumnWidths step removed; the entity sizes it targeted are declared (tag entity/tenant.go:22 size:128, entity/pipeline.go:35 size:255) and AutoMigrate applies them
+301303deb	relocation	lead	in-process channel message handling (HandleIncomingMessage, channel agent runner) replaced by REST execution in CE service/chat_channel_rest.go (tag) and channels/*.go callers
+f323f2093	replacement	lead	conservative wiki markdown merge replaced by stale-content replacement; wiki compile stays in CE (tag knowledge_compiler/wiki/wiki.go)
+a572e095e	replacement	lead	default entity/relation schema rendering replaced by the saved extraction guidance; wiki compile stays in CE (tag knowledge_compiler/wiki/prompt.go)
+01440f843	in-place-edit	explorer-paired	remote PDF backends (Docling, OpenDataLoader, PaddleOCR, SoMark) share one ExternalBlock converter (tag parser/parser/pdf_external_block.go:132-344); dropped match heuristics (Markdown-prefix retry, whitespace-collapse key, 1.02 aspect tolerance) are in-parser edits; every backend stays in CE
+0973e0a11	relocation	explorer-paired	WMF/EMF detection moved to parser/media/metafile.go:66-68 (rawMetafileMIME)
+0b1bfafad	relocation	explorer-paired	startServer inlined into Run (tag server/api/server.go:49)
+0f80156b1	in-place-edit	explorer-paired	fixed 1024 group-merge ceiling replaced by configured chunk_token_cap (tag chunker/group.go:253)
+15b2c7888	in-place-edit	explorer-paired	page-by-page wiki topic grouping replaced by aggregation (tag service/datasetartifact/service.go:1230)
+269e16f9a	in-place-edit	explorer-paired	per-document wiki-template query replaced by a canvas map lookup (tag service/datasetartifact/service.go:1541)
+2837615a4	in-place-edit	explorer-paired	local contains/min/max helpers replaced by stdlib slices/builtins (9 sites, each paired at the tag)
+2b5e61c0c	in-place-edit	explorer-paired	REFINE prompt placeholder existing_section renamed previous_draft_section; source_context still set (tag wiki/wiki.go:1023-1024)
+2e5ace3e0	relocation	explorer-paired	emitEventFromCtx inlined into its callers (tag agent/canvas/scheduler.go:284-312,326-384)
+3b3c40db5	relocation	explorer-paired	SelectedLogLevel renamed GetLogLevel (tag server/bootstrap/args.go:61)
+3c87fffda	in-place-edit	explorer-paired	MySQL/PostgreSQL custom-query wrapping moved to shared wrapRDBMSQuery (tag syncer/connector/rdbms_query.go:112); trailing ORDER BY is no longer stripped (the fix keeps LIMIT); both connectors stay in CE
+441796362	relocation	explorer-paired	parseArgs wrapper removed; caller passes os.Args to parseArgsFrom (tag cmd/ragflow_server.go:67)
+44cb0253c	in-place-edit	explorer-paired	in-place dsl refresh of an existing canvas version row removed; sessions store version_id (tag dao/user_canvas_version.go:185)
+46a8dfe41	in-place-edit	explorer-paired	materializeDetachedMerges dropped inside the Excel table renderer to keep worksheet row order; Excel parsing stays in CE
+49d1b629f	relocation	explorer-paired	.ppt/.pptx suffix checks replaced by utility.GetFileType enum (tag service/document/document_parser_selection.go:42)
+5268b33a3	relocation	explorer-paired	sortedUnique replaced by common.DeduplicateSorted (tag common/idenfication.go:64)
+5a0170af2	relocation	explorer-paired	dirHasModels wrapper removed; callers use common.HasModelFiles (tag common/environments.go:663)
+5e69d088d	replacement	explorer-paired	ChatTurnUsage replaced by aggregated TurnUsage (tag service/chat_pipeline.go:252)
+742f5baad	relocation	explorer-paired	relationship endpoint literals moved to sourceEndpointAliases/targetEndpointAliases (tag knowledge_compiler/structure/compile.go:9)
+87b3a882d	in-place-edit	explorer-paired	DOCX header/footer removal by text match replaced by IR header/footer parts filtered at build time (tag parser/parser/docx_ir.go:48,618,634; the :48 pairing is explorer-inferred)
+898b568d6	in-place-edit	explorer-paired	DOCX list-image walk and cell text join replaced by walkDOCXImages / extractTextFromBlockElements (tag parser/parser/docx_ir.go:173,331)
+997993a37	relocation	explorer-paired	deepCopyMapStr replaced by common.DeepCopyValue (tag common/deep_copy.go:59)
+9a36bf841	in-place-edit	explorer-paired	shared modelSessions pool split into per-model capped pools (tag deepdoc/native/session_pool.go:336)
+9c84b712b	in-place-edit	explorer-paired	soMarkPollTimeout const became an env-overridable function with the same default (tag parser/parser/pdf_parser_somark.go:152)
+a56c359eb	in-place-edit	explorer-paired	debug log sink: funcStore adapter and trimToPayloadBudget replaced in the same file by trimTracesToBudget; the whole file then leaves with fc356f03d (pipeline preview to ee, already R-del yes)
+ac2293055	relocation	explorer-paired	single-id UpdateStatusByIDAndScope replaced by batch UpdateStatusByIDsAndScope (tag dao/tenant_model.go:44)
+b1b7205d2	in-place-edit	explorer-paired	local clamp/contains/max/min/sortedSetKeys helpers replaced by stdlib (5 sites, each paired at the tag)
+cb516328c	relocation	explorer-paired	salesforceTokenErrorDetail renamed oauth2TokenErrorDetail (tag syncer/connector/salesforce.go:429)
+cc740cf6e	in-place-edit	explorer-paired	vlm parser default map drops the empty llm_id entry; llm_id is still read at dispatch (explorer cite ingestion/component/dispatch_model.go:72,76)
+d4bbf36ad	in-place-edit	explorer-paired	GitHub listRepoEndpoint replaced by listOwnerRepos with pagination errors kept (tag syncer/connector/github.go:250)
+d58a5b529	relocation	explorer-paired	taskPullRequestTimeout and the tasks.> subject moved to community build files (tag ingestion/service/task_pull_timeout_community.go:26, engine/nats/tier_policy_community.go:39)
+d5f7f92e8	in-place-edit	explorer-paired	fixed MonkeyOCRv2 64 MiB inline-image cap replaced by a media.Budget (tag ingestion/component/pdf_vision_dispatch.go:1374)
+ddcbf4d95	in-place-edit	explorer-paired	OpenRouter reasoning enabled/effort literals moved into applyOpenRouterReasoningConfig (tag entity/models/openrouter.go:122-125)
+e021c2eb4	in-place-edit	explorer-paired	mistralOCRResponse.markdown replaced by per-page fileResponse (tag entity/models/mistral_ocr.go:377)
+e2a3e29cd	in-place-edit	explorer-paired	charsOutsideDetectBoxes folded into matchCharsToBoxes; parseSingleJSONObject renamed parseSingleJSONObjectValue (tag deepdoc/parser/pdf/parser_ocr.go:449, parser/parser/json_parser.go:183)
+e55599b3a	relocation	explorer-paired	Config.ResolvePort precedence moved to cmd/ragflow_server.go:279,288 and SetAPIServerHTTPPort (tag server/config/api_server_config.go:155)
+f28d155eb	relocation	explorer-paired	agentRunOptions type moved to server/bootstrap/agent.go:95
+f4d99ab4f	in-place-edit	explorer-paired	deleteDataset split into DeleteDatasetTx and cleanup (tag service/dataset/crud.go:542,645); the documentNameAndID log label is dropped
+f9c6b72ad	in-place-edit	explorer-paired	MinerU zip read renamed readPDFZipFile; MonkeyOCRv2 section extraction returns structured sections (tag ingestion/component/pdf_vision_dispatch.go:1121,1271,2499)

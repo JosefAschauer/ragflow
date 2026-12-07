@@ -811,6 +811,85 @@ cites its evidence.
           - It is the dataset twin of `60d466f44` U4's memory case. The three-item test is not applied yet.
           - The tree-level difference must surface it: a fourth positive control, after `dps`, the Timeline kind
             and `StartHeartbeat`.
+          - **Corrected (07zzzzz):** the remover is `2caf41445` (#23159, "align shared resource ownership"), not
+            `6a449a876`. `git log -S'"canvas_id": true'` and `-S'c.Query("canvas_id")'` on `handler/dataset.go`,
+            and `-S'ids []string, canvasID string)'`, each return `2caf41445` alone. `6a449a876` keeps the entry
+            branch (`CheckDependencies(checkCtx, *entry, …)`). `2caf41445` is outside the key set as well: it has
+            three `merged.tsv` rows and no `rdel_classes.tsv` row.
+      - **Tree-level difference, outside the key set (07zzzzz).** `d3_treediff.py` writes `d3_treediff.tsv`, and
+        `d3_treediff_check.py` gates it with `d3_treediff_classes.tsv`. **The check exits 0: 1,058 hits, 59/59
+        outside-set removers classed, no new `yes`.** The counts stay at 26 `yes`, and `merged.tsv` and
+        `d3_sites.tsv` are unchanged.
+        - **Method.**
+          - Trees: `db1cd5929`, HEAD (`48cf08a9b`, pinned by the script) and `43ee1ef65`, read with
+            `git cat-file --batch`.
+          - Go files only: non-test (`_test.go`, `testutil/`, `testdata/`) and non-stub (the `//go:build !ee` test
+            of `d3_rdel_dellines.py`, applied in all three trees).
+          - Four surfaces, each present at v1.0.0 and at HEAD and absent from the tag:
+            - `func`: top-level function or method, keyed (receiver type, name) over the whole tree, so a
+              same-name move to another package is not a hit;
+            - `decl`: top-level const/var/type, keyed (package dir, name);
+            - `route`: `.<METHOD>("path"`, keyed (file, method, path);
+            - `lit`: a string literal in a case label, or a list element or map key inside `{…}`, keyed (file,
+              literal).
+          - The `decl` surface is added because of a control: the Timeline kind survives as the lowercase
+            `"timeline"` case label at the tag, and only the const `TaskTypeTimeline` disappears.
+          - File keys follow `git diff -M` renames v1.0.0→tag and v1.0.0→HEAD. `in_tag_elsewhere` is a triage
+            column, not a filter.
+          - **Remover:** the newest `git log -S<token>` sha whose parent carries the item in the v1.0.0 or tag
+            path and which carries it in neither. When no pickaxe sha flips it (the token survives in a comment
+            or a call), every commit on those paths is walked; 17 hits needed that walk.
+        - **Classes** (per hit):
+          - `rdel-keyed` (480): the remover is an R-del key sha. The only hits whose unit has no key row for
+            that sha are in OUT files.
+          - `carrier-no-package` (299): the HEAD file has no package. Spot check: `f456ecc83`'s engine names in
+            `engine/global.go` moved to the CE `engine/backends_default.go:54-56`.
+          - The rest (279 hits, 59 removers): one class per remover in `d3_treediff_classes.tsv`. There are
+            165 `relocation`, 38 `replacement`, 74 `in-place-edit` and 2 `no-ce-capability`.
+            - Lead-read: 20 removers.
+            - Explorer-paired: 39 removers, 100 rows, each removed item paired to its tag counterpart. All 91
+              cited `path:line` exist at the tag (mechanical check). The 14 `none` rows are heuristics dropped
+              inside CE parsers and connectors, among them the Docling match retry, the PaddleOCR aspect
+              tolerance and the RDBMS `ORDER BY` strip; the job stays in CE. One pairing is explorer-inferred
+              (`87b3a882d`, `docx_ir.go:48`).
+        - **Controls.**
+          - All four positive controls surface with their removers:
+            - `dps` (`parser_dispatch.go`, `64bc9f3f4`);
+            - `TaskTypeTimeline` (`18a0b0b4f`);
+            - `StartHeartbeat` (`7c032b97e`);
+            - `canvas_id` (`handler/dataset.go`, `2caf41445`).
+          - Negative control: `SetInferenceLimit` (`8f44fe50c`, `deepdoc/native` → `deepdoc/parser/type`) does
+            not surface.
+          - Mutation controls, each exiting 1:
+            - drop the `2caf41445` class;
+            - drop the `StartHeartbeat` hit;
+            - inject a `SetInferenceLimit` hit;
+            - use a class outside the allowed set.
+          - An extractor artifact was fixed. `type funcStore func(...) bool` was read as method `value.bool`;
+            declaration keywords now count only at the start of a line. The fix removes exactly that hit.
+        - **`2caf41445`: the three-item test.**
+          - The canvas-scoped dataset list is v1.0.0 code (blame `8a95d55d63` on `db1cd5929` `crud.go:641-644`).
+          - Condition 1 fails, so the class is `relocation`. Upstream replaces it with `access_user_id` scoping:
+            the tag web takes the access user from `ModelResourceAccessUserIdContext`, and `60d466f44` adds
+            `accessUserID`. This is the same reading as the memory twin `60d466f44` U4. It goes to D5.
+        - **D5 additions.**
+          - **`2caf41445`: the canvas-scoped dataset list is removed.**
+            - The lab web sends `canvas_id` (`use-knowledge-request.ts:1008`, `knowledge-service.ts:356`).
+            - Lab HEAD has no `access_user_id` on `ListDatasets` (`crud.go:862`).
+            - The merge has to take upstream's web path and `60d466f44` together.
+          - **`b1366ee70`: the dataset list body changes.** `total_datasets` becomes the `RespondSuccessList`
+            total key.
+          - **`a44bf489e`: model-group routes change.** `/groups/:group_name` becomes `/groups/:group_id`
+            (`router.go:534-537` at the tag; HEAD `router.go:614-617`).
+          - **`3b0e4d04e`: API-key management widens** from tenant owner (`currentAPIKeyOwner`) to member
+            (`requireAPIKeyMember`).
+        - **Limits.**
+          - Non-Go files are outside the scan: templates, YAML, JSON pipelines and web. The `dps` JSON-pipeline
+            route and the web `canvas_id` were found by hand.
+          - Literals outside case labels and `{…}` lists are outside it: call arguments and `==` comparisons.
+            `canvas_id` surfaced through the map key `listDatasetsAllowedParams`, not through `c.Query`.
+          - `func` keys are global (receiver, name). A function deleted while a same-name function with the same
+            receiver survives in another package is missed.
     - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
       cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
       neither, or both. Its rules (each restated in the script):
