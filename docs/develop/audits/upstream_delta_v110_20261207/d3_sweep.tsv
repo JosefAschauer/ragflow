@@ -1,0 +1,66 @@
+unit	sha	replaces	class	evidence
+U1_PARSERS	5f6d04c8d	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U2_SYNC	0d202fac1	no	drift	ListConnectors: the commit edits post-v1.0.0 upstream code (QueryScope, ListByTenantIDAndUserID); the lab's requestedTenantID branch stays
+U2_SYNC	4572889e8	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block); the L6 R3 of this commit is scored on the U5_INGEST row
+U2_SYNC	5ee1ed2eb	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U2_SYNC	6a449a876	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U2_SYNC	91c702e86	no	keep-ours	the lab replaced restAPIToFloat with restAPIPyFloat (pyvalue, Python float()); the commit rewrites the old body to common.ToFloat
+U2_SYNC	a4b05638c	no	re-seat	insertSyncDocument: addFileFromKB gains a kbFolder.UserID argument beside the lab publish closure (lockDocumentParse); the CreateConnector block is drift (post-v1.0.0 data_source checks); the R3 of this commit is scored on the U5_INGEST row
+U2_SYNC	d2126ee3e	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block) (test)
+U3_CHAT	044fe82f8	no	convergent	the lab (llmSettingModelType, 2395e43bb9) and the commit (imageCapableLLMSetting) rewrite the same v1.0.0 model_type switch into a names list; the commit's comma split and Has() cover the lab's cases; the vocabulary change is the row's semantic note
+U3_CHAT	04aa1ebdd	no	re-seat	Search: the commit adds OpenSearch to the driver condition the lab moved into selectsVectorColumn; port the case into the helper
+U3_CHAT	079d05177	no	drift	Search: same condition as 04aa1ebdd, post-v1.0.0 form; port into selectsVectorColumn
+U3_CHAT	4f78a072c	no	keep-ours	the lab rewrote Lookup (WordNet sense order, F-Q-20 golden); the commit only hoists the regexp
+U3_CHAT	58d8fb6d5	no	re-seat	import block
+U3_CHAT	80f3d4759	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U3_CHAT	915373e68	no	re-seat	validateRESTDatasetIDs: the batch lookup keeps the check-then-compare order; the lab forkprofile.RefuseMixed call follows the new loop
+U3_CHAT	91c702e86	no	re-seat	import block
+U3_CHAT	a1c86bdd5	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U3_CHAT	d07fa9721	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U3_CHAT	d78b55c09	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U3_CHAT	fa7697b14	no	drift	run: compliance.ValidateQuestion (post-v1.0.0) beside the lab Phase 0 embedding refusal
+U3_CHAT	fc60ae8e7	no	drift	forward: post-v1.0.0 plan-auditor chain beside the lab audio branch
+U4_DEPLOY	04aa1ebdd	no	re-seat	OpenSearch config field and environment case beside the lab Qdrant field and case (struct realignment)
+U4_DEPLOY	079d05177	no	re-seat	openGauss environment case beside the lab qdrant case
+U4_DEPLOY	0c5ff25a2	no	port	the lab moved owner-tenant creation into createOwnerTenant (one transaction, defaults on the membership); the commit adds the role to the inline v1.0.0 code; port the role into the lab helper
+U4_DEPLOY	17f8525e5	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	1e3eba31d	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	22ea6f46d	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block) (test)
+U4_DEPLOY	2c15dfcda	no	re-seat	InitDB: the SQLite desktop branch is inserted before the lab withMigrateLock path; args.go fields beside the lab Options (the kingpin R3 is d6fd68a88)
+U4_DEPLOY	391bbdd55	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	3b3c40db5	no	drift	main: config -> globalConfig rename beside the lab mode cases and initForkMode
+U4_DEPLOY	5527c26dd	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	5e69d088d	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	79dc4c749	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	7e84e2740	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	91c702e86	no	re-seat	import block
+U4_DEPLOY	a07464ab0	no	comment	comment-only blocks
+U4_DEPLOY	b1b7205d2	no	keep-ours	no package; the lab replaced dedupeMetaStrings with dedupePythonStr (L7), the commit deletes dedupeMetaStrings
+U4_DEPLOY	ceefd3391	no	R2-shaped	no package (merge cost, D5): the commit fixes mixed-type lists in SplitCombinedMetadataValues, which the lab re-implemented after the fork (L7, Python str() de-duplication); keep the lab version
+U4_DEPLOY	e91c8e043	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U4_DEPLOY	fba32f8b1	no	drift	autoMigrate lists: removes post-v1.0.0 runtime tables beside the lab Fork* models
+U4_DEPLOY	ff9a86256	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U5_INGEST	007e4e450	no	re-seat	ApplyDatasetParserConfig gains parserConfigDefaults (lab callers follow: semantic); the removed version-recording block is post-v1.0.0 ee-sync code beside the lab applyParserConfigRoute (L31)
+U5_INGEST	04aa1ebdd	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U5_INGEST	079d05177	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block) (no package)
+U5_INGEST	16b83f3fe	no	re-seat	column projection on the deleteDataset document query; the DeleteDatasets restructure is f4d99ab4f (yes, R3)
+U5_INGEST	1b350c4c5	no	re-seat	progressstore -> ingestprogress rename beside the lab L24 lease and imports
+U5_INGEST	1c66920c2	no	re-seat	no package; import block
+U5_INGEST	22ea6f46d	no	keep-ours	no package; the lab rewrote deleteFileRow (rows first, L50); the commit drops the ObjectExists pre-check from the v1.0.0 shape
+U5_INGEST	3b0e4d04e	no	drift	listFiles: accessUserID argument to post-v1.0.0 GetByPfIDForOwner beside the lab QueryScope
+U5_INGEST	4651debf1	no	drift	no package; post-v1.0.0 version baseline in AddChunk
+U5_INGEST	6810f0447	no	drift	DeleteDatasets pre-image is the f4d99ab4f form (DatasetCleanupPlan; that row is yes, R3). Semantic for D5: the commit adds a document FOR UPDATE read inside the delete transaction, beside the lab's RC-172 folder locks (L83 lock order)
+U5_INGEST	7ae00b872	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U5_INGEST	807b1c7c0	no	drift	apply: recordParseVersion (post-v1.0.0, 4572889e8) gains dropped-chunk deletion beside the lab mergeDocMetadata; the metadata write path is unchanged
+U5_INGEST	854171bd0	no	drift	test: the commit edits a post-v1.0.0 test body
+U5_INGEST	871411831	no	re-seat	no package; the audit-hook refactor drops operationLog lines beside the lab fileWriteErrorCode
+U5_INGEST	8e7aecefe	no	adjacency	the commit only inserts next to the lab lines (removed 0 in every lab block)
+U5_INGEST	940f0942c	no	re-seat	test vocabulary (lab L34 naive) beside the commit's added case
+U5_INGEST	9e73e0ce7	no	R3-shaped	no package (merge cost, D5): async chunk add/edit removes the synchronous embed of PrecheckAddChunk and reshapes UpdateChunk; 2 lab-written lines per block
+U5_INGEST	a07464ab0	no	comment	comment-only blocks
+U5_INGEST	cdb5957ae	no	re-seat	handleAndExecute gains the worker argument and context threading beside the lab L24 lease; no restructure
+U5_INGEST	d4bff6deb	no	drift	uploadLocalDocuments: post-v1.0.0 auto-parse beside the lab return_raw_files branch
+U5_INGEST	d913e2dab	no	re-seat	ListDocuments: operator_permission on the item beside the lab enrichmentVersions line
+U5_INGEST	f456ecc83	no	re-seat	no package; the InitDocEngine switch moves verbatim to backends_default.go newDocEngine, and the lab qdrant case (forkindex fence) moves with it
+U5_INGEST	f4f2aade1	no	drift	post-v1.0.0 failover model resolution beside the lab response tails
+U5_INGEST	fe55e0570	no	re-seat	taskRootCtx threaded through handleAndExecute beside the lab L24 lease; no restructure

@@ -119,6 +119,29 @@ cites its evidence.
       holds lab behaviour (`4572889e8` U5).
     - Control: `d3_labconflict.py` → `d3_labconflict.tsv` lists the per-commit conflict blocks whose ours side holds
       lab-written lines.
+  - **Sweep of the `no` rows (2026-12-07, D3 part 2 item 1).**
+    - **Key set.** `d3_labconflict.py` covers every row of `commits_U*.tsv`: each commit's unit files that the lab
+      modified (735 file lines). Merges run with `--diff3`.
+    - **Block table.** `d3_labblocks.tsv` adds one line per lab block, with these columns:
+      - `removed`: base lines the commit drops; 0 means it only inserts;
+      - `drift`: the block also conflicts with v1.0.0 as ours.
+    - **Coverage.** 98 `no` rows have lab blocks:
+      - 65 are new and recorded in `d3_sweep.tsv`;
+      - 31 have a `d3_manual.jsonl` line;
+      - 2 are caused flips.
+
+      `d3_sweep_check.py` exits 1 on a `no` row with lab blocks that has none of these three records.
+    - **Result: no new `yes`.** The sweep's classes are adjacency, drift (post-v1.0.0 pre-image), re-seat,
+      keep-ours (the lab replaced the code the commit edits), port, convergent and comment.
+    - **Package-free rows.** Two are named for D5 as merge cost: `9e73e0ce7` (R3-shaped) and `ceefd3391`
+      (R2-shaped). Package-free rows reach no verdict (`merge.py`), so they are recorded, not overridden.
+    - **What `drift` does not decide.** `drift = yes` does not rule out R3: `d6fd68a88` U4 drifts and is R3. Read
+      every block with `removed` > 0.
+    - **Test files.** A block in a `_test.go` file is merge cost. It counts only as an R1 pin that a row cites.
+    - **Limit.** The control sees only lines the lab added. A lab deletion inside a restructured function shows no
+      block.
+    - **Route-around** (commits that add a writer which bypasses a lab guard, which this control cannot see): see
+      the route-around result below.
   - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
     v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
     - no community equivalent remains at the tag;
