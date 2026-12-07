@@ -1,0 +1,397 @@
+--- control/vision_sidecar/harness/gen_fork_settings_golden.py	2026-12-06 11:43:27.000000000 +0000
++++ tip/vision_sidecar/harness/gen_fork_settings_golden.py	2026-12-07 03:44:29.786163674 +0000
+@@ -84,14 +84,7 @@
+ # defaults; an unknown method is ValueError), F-SET-12 (update_parser_config's remove_keys deletes the reset keys
+ # from the row), F-SET-13 (only an explicitly cleared `raptor` deletes the stored one). The Go ports follow the fork.
+ # RC-120 is active until the fork's fix is re-vendored (rc120_reset_retry_design.md §4, §5.5).
+-DEVIATIONS = {
+-    "RC-120": {
+-        "fork": "the document PATCH writes the merged parser_config before the reparse block resets the document, so a "
+-                "reset that fails after the write leaves the new config and a retry plans no reset",
+-        "lab": "register RC-120: every reset runs before the config write (the write follows the last "
+-               "reset_document_for_reparse call); a failed reset leaves the old config and the retry re-plans it",
+-    },
+-}
++DEVIATIONS = {}  # scratch C2 run: the RC-120 rule is removed; the fork's own order is recorded
+ RULES = tuple(sorted(DEVIATIONS))
+ LAB = set()  # the lab rules active in the current run
+ 
+@@ -288,7 +281,7 @@
+ 
+ 
+ def extract():
+-    NS.update({"__builtins__": dict(vars(builtins), __import__=_import), "deepcopy": copy.deepcopy,
++    NS.update({"__builtins__": dict(vars(builtins), __import__=_import), "deepcopy": copy.deepcopy, "copy": copy,
+                "os": _Os(PRODUCTION_ENV), "logging": _Logging(), "math": math, "pathlib": pathlib, "re": re})
+ 
+     api_utils = "api/utils/api_utils.py"
+@@ -338,19 +331,9 @@
+         {"statement": "DocumentService.get_by_kb_id(...)", "reason": "document listing: per-case fixture"},
+         {"statement": "DocumentService.update_parser_config(doc[\"id\"], changed)",
+          "reason": "runs the extracted pure part on the listed document's row"}]
+-    for name in ("_DATASET_EXT_FIELDS", "_dataset_ext_fields", "_auto_metadata_parser_fields", "_vision_schema_settings",
+-                 "_effective_vision_stages", "_apply_vision_store_changes"):
++    for name in ("_DATASET_EXT_FIELDS", "_dataset_ext_fields", "_auto_metadata_parser_fields",
++                 "_effective_vision_stages"):
+         define(name, dataset_service, name)
+-    CUTS["_apply_vision_store_changes"] = [
+-        {"statement": "settings.docStoreConn.drop_vision_idx_if_empty / set_vision_quantization / "
+-                      "delete_sparse_vectors_by_kb",
+-         "reason": "store steps: recorded calls, results are per-case fixtures"},
+-        {"statement": "DocumentService.query(kb_id=dataset_id, run=...)",
+-         "reason": "the active-parse lookup before an empty-dataset reset: per-case fixture"},
+-        {"statement": "_vision_stage_change_refusal(store, per_kb_collection, parse_active)",
+-         "reason": "the RC-247 stage step reads store.vision_collection_state, which the fixture store lacks: the "
+-                   "lab's stage step is its own rule (internal/service/dataset planForkVisionSteps), pinned by its "
+-                   "tests; its stage comparison is the `_effective_vision_stages` golden"}]
+     update_dataset = top(dataset_service, "update_dataset")
+     i_ext = stmt_index(dataset_service, update_dataset, 'ext_fields, ext_err = _dataset_ext_fields(req.pop("ext", {}))')
+     ext_block = update_dataset.body[i_ext:i_ext + 5]
+@@ -370,17 +353,24 @@
+                                     '"parser_config" in req and isinstance(req.get("parser_config"), dict)')
+     wrap("update_dataset vision guard block", dataset_service,
+          "update_dataset_vision_guard_block(req, kb, tenant_id, dataset_id)", [block], "return None")
+-    i_store, block = stmt_with_test(dataset_service, update_dataset, 'isinstance(req.get("parser_config"), dict)')
+-    expect(dataset_service, block, 'if isinstance(req.get("parser_config"), dict):\n'
+-           '    store_err = _apply_vision_store_changes(tenant_id, dataset_id, kb, kb.parser_config or {}, '
+-           'req["parser_config"])\n    if store_err:\n        return False, store_err', "update_dataset store steps")
++    # RC-267: the merge and chunk-method blocks build `config_builder`, which the row-locked save (`prepare`, cut)
++    # runs again on the locked row; between the guards and the chunk-method block the builder is cleared for a
++    # request without a parser_config.
++    expect(dataset_service, update_dataset.body[i_guard + 1],
++           'if "parser_config" not in req or not isinstance(req.get("parser_config"), dict) or not '
++           'req.get("parser_config"):\n    config_builder = None', "update_dataset config_builder reset")
++    CUTS["update_dataset vision guard block"] = [
++        {"statement": "if \"parser_config\" not in req or ...: config_builder = None; prepare(row, data)",
++         "reason": "RC-267: the row-locked save re-runs config_builder on the locked row and decides the vision "
++                   "change there (_vision_save_decision, database and store): the blocks here record the unlocked "
++                   "merge on the dataset row"}]
+     i_chunk, block = stmt_with_test(dataset_service, update_dataset,
+                                     '(chunk_method := req.get("parser_id")) and chunk_method != kb.parser_id')
+     wrap("update_dataset chunk-method block", dataset_service, "update_dataset_chunk_method_block(req, kb)",
+          [block], "return req")
+-    if not (i_ext < i_pc and i_guard == i_pc + 1 and i_chunk == i_guard + 1 and i_chunk < i_store):
+-        raise SystemExit("update_dataset: ext block, parser_config block, vision guards and chunk-method block are no "
+-                         "longer in this order, back to back, before the store steps")
++    if not (i_ext < i_pc and i_guard == i_pc + 1 and i_chunk == i_guard + 2):
++        raise SystemExit("update_dataset: ext block, parser_config block, vision guards, the config_builder reset and "
++                         "chunk-method block are no longer in this order, back to back")
+     # F-SET-4 v2 §6: the embd_id block (availability, tenant_embd_id, the embedding guard) and the pagerank refusal
+     # right after it, as one block: the guard answers before the pagerank refusal.
+     i_embd, embd_block = stmt_with_test(dataset_service, update_dataset, '"embd_id" in req')
+@@ -389,9 +379,9 @@
+     expect(dataset_service, update_dataset.body[i_pagerank + 1],
+            'if pagerank_changed and os.environ.get("DOC_ENGINE", "elasticsearch") == "infinity":\n'
+            '    return False, "\'pagerank\' can only be set when doc_engine is elasticsearch"', "update_dataset pagerank refusal")
+-    if not (i_chunk < i_embd and i_pagerank == i_embd + 1 and i_pagerank < i_store):
++    if not (i_chunk < i_embd and i_pagerank == i_embd + 1):
+         raise SystemExit("update_dataset: the embd_id block and the pagerank refusal are no longer back to back "
+-                         "after the chunk-method block, before the store steps")
++                         "after the chunk-method block")
+     wrap("update_dataset embedding guard + pagerank refusal", dataset_service,
+          "update_dataset_embedding_guard_block(req, kb, tenant_id, dataset_id)",
+          [embd_block] + update_dataset.body[i_pagerank:i_pagerank + 2], "return None", kind="async def")
+@@ -439,22 +429,41 @@
+     if [d.id if isinstance(d, ast.Name) else ast.unparse(d) for d in upc.decorator_list] != [
+             "classmethod", "DB.connection_context()"]:
+         raise SystemExit("DocumentService.update_parser_config decorators changed")
+-    _doc, early, defaulted, lookup, missing, dfs, apply, raptor, remove, write = upc.body
++    # RC-120: the merge moved to the module-level merge_parser_config (the reset's locked tail merges with it too).
++    define("merge_parser_config", document_service, "merge_parser_config")
++    merge_node = top(document_service, "merge_parser_config")
++    expect(document_service, merge_node.body[-3],
++           'if "raptor" in config and not config["raptor"] and stored.get("raptor"):\n    del stored["raptor"]',
++           "merge_parser_config raptor clear")
++    expect(document_service, merge_node.body[-2], "for key in remove_keys or ():\n    stored.pop(key, None)",
++           "merge_parser_config remove_keys")
++    _doc, early, lookup, missing, write = upc.body
+     if not (isinstance(_doc, ast.Expr) and isinstance(_doc.value, ast.Constant)):
+         raise SystemExit("DocumentService.update_parser_config no longer starts with its docstring")
+     piece = "DocumentService.update_parser_config (pure part)"
+     cut(piece, document_service, lookup, "e, d = cls.get_by_id(id)", "row read: the caller passes the row")
+     cut(piece, document_service, missing, 'if not e:\n    raise LookupError(f"Document({id}) not found.")',
+         "row read failure")
+-    cut(piece, document_service, write, 'cls.update_by_id(id, {"parser_config": d.parser_config})',
+-        "row write: the caller stores d.parser_config")
+-    CUTS[piece].append({"statement": "@DB.connection_context()", "reason": "database connection"})
+-    expect(document_service, raptor, 'if "raptor" in config and not config["raptor"] and d.parser_config.get("raptor"):\n'
+-                                     '    del d.parser_config["raptor"]', "update_parser_config raptor clear")
+-    expect(document_service, remove, "for key in remove_keys or ():\n    d.parser_config.pop(key, None)",
+-           "update_parser_config remove_keys")
+-    wrap(piece, document_service, "document_service_update_parser_config(d, config, remove_keys=None)",
+-         [early, defaulted, dfs, apply, raptor, remove], "return True")
++    expect(document_service, write,
++           'cls.update_by_id(id, {"parser_config": merge_parser_config(d.parser_config, config, remove_keys)})',
++           "update_parser_config write")
++    CUTS[piece] = CUTS[piece] + [
++        {"statement": "@DB.connection_context()", "reason": "database connection"},
++        {"statement": "cls.update_by_id", "reason": "row write: runs verbatim against a harness `cls` whose "
++                                                    "update_by_id stores the merged parser_config on the passed row"}]
++    wrap(piece, document_service, "document_service_update_parser_config(cls, id, d, config, remove_keys=None)",
++         [early, write], "return True")
++    # RC-120: the reset's last step writes the carried config over the locked row (the reset stub applies it).
++    write_reset = top(document_service_api, "_write_reset_fields")
++    hits = [n for n in ast.walk(write_reset) if isinstance(n, ast.If)
++            and if_test(document_service_api, n) == "parser_config or remove_keys"]
++    if len(hits) != 1:
++        raise SystemExit("_write_reset_fields: expected one `if parser_config or remove_keys:`")
++    expect(document_service_api, hits[0], 'if parser_config or remove_keys:\n    fields["parser_config"] = '
++           'merge_parser_config(dict(fresh.parser_config or {}), parser_config, remove_keys)',
++           "_write_reset_fields config write")
++    record("_write_reset_fields config write", document_service_api, hits,
++           segment(document_service_api, hits[0]))
+     keys = method(document_service, "DocumentService", "_ENRICHMENT_CONFIG_KEYS")
+     reset = method(document_service, "DocumentService", "apply_enrichment_override_reset")
+     trigger = method(document_service, "DocumentService", "trigger_enrichment_backfill_on_config_change")
+@@ -491,10 +500,9 @@
+            "document PATCH validation refusal")
+     config_test = "update_doc_req.parser_config or update_doc_req.parser_config_reset_keys"
+     blocks = [i for i, n in enumerate(route.body) if if_test(document_api, n) == config_test]
+-    if len(blocks) != 2:
+-        raise SystemExit("expected two `if %s:` in update_document (merge, then write), found %d" % (
+-            config_test, len(blocks)))
+-    index, write_index = blocks
++    if len(blocks) != 1:
++        raise SystemExit("expected one `if %s:` in update_document (the merge), found %d" % (config_test, len(blocks)))
++    index = blocks[0]
+     flags = route.body[index - 4:index]
+     if [segment(document_api, n).strip() for n in flags] != [
+             "parser_config_template_group_changed = False", "parser_config_ocr_override_changed = False",
+@@ -513,14 +521,27 @@
+         "    return get_error_data_result(message=\"Could not stop the document's enrichment run; retry.\")",
+         "the lab's parse, purge, marker pass and enrichment share the forkrun_<doc> lease, so a reset PATCH during an "
+         "enrichment run is refused busy (GuardForkDocuments) instead of stopping the run (r36 decision O7)")
+-    writes = route.body[index + 5:write_index]
++    # RC-120 (fork inv-232): the resets run before meta_fields, the rename and the config write, and carry the write.
++    reset_setup = route.body[index + 5:index + 9]
++    if [stmt_text(document_api, n) for n in reset_setup] != [
++            "config_patch = bool(update_doc_req.parser_config or update_doc_req.parser_config_reset_keys)",
++            'carried = {"parser_config": req["parser_config"], "remove_keys": parser_config_remove_keys} if config_patch '
++            "else {}",
++            "config_reset = parser_config_template_group_changed or parser_config_ocr_override_changed",
++            "deferred_defaults = []  # a no-reset chunk_method PATCH's defaults write, made after metadata and rename"]:
++        raise SystemExit("document PATCH: the reset setup (config_patch, carried, config_reset, deferred_defaults) "
++                         "no longer follows the stop-additive check")
++    reparse_index, reparse_block = stmt_with_test(document_api, route, '"pipeline_id" in req')
++    writes = route.body[index + 10:index + 12]
+     if [if_test(document_api, n) for n in writes] != ['"meta_fields" in req', '"name" in req and req["name"] != doc.name']:
+-        raise SystemExit("document PATCH: the meta_fields and rename writes no longer stand between the precondition "
++        raise SystemExit("document PATCH: the meta_fields and rename writes no longer stand between the reset block "
+                          "and the config write")
+-    reparse_index, reparse_block = stmt_with_test(document_api, route, '"pipeline_id" in req')
+-    if not i_validate < index - 4 or reparse_index != write_index + 1:
+-        raise SystemExit("document PATCH: validation, the parser_config block and the reparse block are no longer in "
+-                         "this order with the reparse block right after the parser_config write")
++    write_block, deferred_block = route.body[index + 12:index + 14]
++    if if_test(document_api, write_block) != "config_patch" or if_test(document_api, deferred_block) != "not reparse_needed":
++        raise SystemExit("document PATCH: the config write and the deferred defaults no longer follow the rename")
++    if not i_validate < index - 4 or reparse_index != index + 9:
++        raise SystemExit("document PATCH: validation, the parser_config block and the reset block are no longer in "
++                         "this order with the reset block right after the reset setup")
+     wrap("update_document parser_config block", document_api,
+          "update_document_parser_config_block(update_doc_req, req, doc)", flags + [route.body[index]],
+          "return (parser_config_ocr_override_changed, parser_config_template_group_changed, "
+@@ -530,12 +551,15 @@
+     wrap("update_document reparse precondition", document_api,
+          "update_document_reparse_precondition(req, update_doc_req, doc, parser_config_template_group_changed, "
+          "parser_config_ocr_override_changed)", precondition, "return reparse_needed")
+-    wrap("update_document parser_config write", document_api,
+-         "update_document_parser_config_write(update_doc_req, req, doc, parser_config_remove_keys, old_parser_config, "
+-         "reparse_needed)", [route.body[write_index]], "return None")
++    # The reset block answers its refusal or, when it falls through, (config_patch, deferred_defaults), which the
++    # config write reads.
+     wrap("update_document reparse block", document_api,
+          "update_document_reparse_block(req, update_doc_req, doc, tenant_id, parser_config_template_group_changed, "
+-         "parser_config_ocr_override_changed)", [reparse_block], "return None")
++         "parser_config_ocr_override_changed, parser_config_remove_keys)", reset_setup + [reparse_block],
++         "return (config_patch, deferred_defaults)")
++    wrap("update_document parser_config write", document_api,
++         "update_document_parser_config_write(update_doc_req, req, doc, parser_config_remove_keys, old_parser_config, "
++         "reparse_needed, config_patch, deferred_defaults)", [write_block, deferred_block], "return None")
+     CUTS["update_document (route)"][:0] = [
+         {"statement": "UpdateDocumentReq validation, ownership, null-name check, the `parser_id` file-type check, "
+                       "meta_fields, rename write, enabled, response",
+@@ -608,7 +632,14 @@
+ def update_parser_config_pure(stored, config, remove_keys=None):
+     """DocumentService.update_parser_config on a re-read copy of `stored`: (written, config after)."""
+     fresh = types.SimpleNamespace(parser_config=copy.deepcopy(stored))
+-    written = bool(NS["document_service_update_parser_config"](fresh, config, remove_keys))
++
++    @checked
++    def update_by_id(pid, data):
++        fresh.parser_config = data["parser_config"]
++        return 1
++
++    cls = type("DocumentService", (), {"update_by_id": staticmethod(update_by_id)})
++    written = bool(NS["document_service_update_parser_config"](cls, "<doc>", fresh, config, remove_keys))
+     return written, fresh.parser_config
+ 
+ 
+@@ -664,18 +695,30 @@
+ REFUSAL = {"code": 102, "message": "<reset_document_for_reparse refused (fixture)>"}
+ 
+ 
+-def reset_recorder(calls, refuses):
++def reset_recorder(calls, refuses, row=None):
++    """The reset, recorded with its arguments as passed. RC-120: on success its locked last step writes the carried
++    parser_config / remove_keys over the row (`_write_reset_fields`: merge_parser_config, extracted)."""
+     @checked
+-    def reset_document_for_reparse(doc, tenant_id, parser_id=None, pipeline_id=None):
++    def reset_document_for_reparse(doc, tenant_id, parser_id=None, pipeline_id=None, parser_config=None,
++                                   remove_keys=None):
+         call = {"call": "reset_document_for_reparse"}
+         if parser_id is not None:
+             call["parser_id"] = parser_id
+         if pipeline_id is not None:
+             call["pipeline_id"] = pipeline_id
++        if parser_config is not None:
++            call["parser_config"] = copy.deepcopy(parser_config)
++        if remove_keys is not None:
++            call["remove_keys"] = copy.deepcopy(remove_keys)
+         if refuses:
+             call["refused"] = True
+         calls.append(call)
+-        return copy.deepcopy(REFUSAL) if refuses else None
++        if refuses:
++            return copy.deepcopy(REFUSAL)
++        if row is not None and (parser_config or remove_keys):
++            row.stored = NS["merge_parser_config"](dict(copy.deepcopy(row.stored or {})), copy.deepcopy(parser_config),
++                                                   remove_keys)
++        return None
+     return reset_document_for_reparse
+ 
+ 
+@@ -752,31 +795,6 @@
+     return {"return": NS["update_dataset_vision_guard_block"](req, types.SimpleNamespace(**kb), "<tenant>", "<kb>")}
+ 
+ 
+-def call_vision_store(old_cfg, new_cfg, kb, docstore=None):
+-    """_apply_vision_store_changes on the dataset's stored config and the request's merged config; `docstore`
+-    fixes the store steps' results (`quantization` false: the store has no set_vision_quantization)."""
+-    calls, docstore = [], dict({"quantization": True, "sparse_deleted": 0, "quantization_applied": True},
+-                               **(docstore or {}))
+-
+-    @checked
+-    def delete_sparse_vectors_by_kb(self, index_name, kb_id):
+-        calls.append({"call": "docStoreConn.delete_sparse_vectors_by_kb", "collection": index_name,
+-                      "dataset_id": kb_id})
+-        return docstore["sparse_deleted"]
+-
+-    @checked
+-    def set_vision_quantization(self, index_name, mode):
+-        calls.append({"call": "docStoreConn.set_vision_quantization", "collection": index_name, "mode": mode})
+-        return docstore["quantization_applied"]
+-
+-    methods = {"delete_sparse_vectors_by_kb": delete_sparse_vectors_by_kb}
+-    if docstore["quantization"]:
+-        methods["set_vision_quantization"] = set_vision_quantization
+-    NS["settings"] = types.SimpleNamespace(docStoreConn=type("DocStore", (), methods)())
+-    returned = NS["_apply_vision_store_changes"]("<tenant>", "<kb>", types.SimpleNamespace(**kb), old_cfg, new_cfg)
+-    return {"return": returned, "calls": calls}
+-
+-
+ def call_embedding_guard(req, kb, resolved, check, env=None):
+     """The embd_id block and the pagerank refusal (update_dataset) on the validated request: the candidate is
+     available and not a tenant model id, `resolved` is resolve_model_id's answer, `check` check_embedding's
+@@ -900,7 +918,7 @@
+     row = Row(stored, **doc)
+     NS["DocumentService"] = document_service(row, calls)
+     NS["reparse_blocked"] = blocked_recorder(calls, reset_refuses)
+-    NS["reset_document_for_reparse"] = reset_recorder(calls, reset_refuses)
++    NS["reset_document_for_reparse"] = reset_recorder(calls, reset_refuses, row)
+     ocr_changed = group_changed = False
+     with recording_defaults(calls):
+         NS["_normalize_legacy_raptor_config"](body)
+@@ -913,17 +931,14 @@
+                                                                                                      row)
+             returned = NS["update_document_reparse_precondition"](body, validated, row, group_changed, ocr_changed)
+             if isinstance(returned, bool):
+-                write_start = len(calls)
+-                NS["update_document_parser_config_write"](validated, body, row, remove_keys, old, returned)
+-                write_end = len(calls)
++                reparse_needed = returned
+                 returned = NS["update_document_reparse_block"](body, validated, row, "<tenant>", group_changed,
+-                                                               ocr_changed)
+-                if "RC-120" in LAB:  # lab: the config write follows the last reset (the resets' stubs leave the row)
+-                    resets = [i for i in range(write_end, len(calls))
+-                              if calls[i]["call"] == "reset_document_for_reparse"]
+-                    if resets and write_end > write_start:
+-                        last = resets[-1] + 1
+-                        calls[write_start:last] = calls[write_end:last] + calls[write_start:write_end]
++                                                               ocr_changed, remove_keys)
++                if isinstance(returned, tuple):  # no refusal: (meta_fields, rename: cut), then the config write
++                    config_patch, deferred_defaults = returned
++                    returned = NS["update_document_parser_config_write"](validated, body, row, remove_keys, old,
++                                                                         reparse_needed, config_patch,
++                                                                         deferred_defaults)
+     return {"return": returned, "ocr_override_changed": ocr_changed, "template_group_changed": group_changed,
+             "calls": calls, "stored_after": row.stored}
+ 
+@@ -932,7 +947,7 @@
+     calls = []
+     row = Row(stored, **doc)
+     NS["DocumentService"] = document_service(row, calls)
+-    NS["reset_document_for_reparse"] = reset_recorder(calls, reset_refuses)
++    NS["reset_document_for_reparse"] = reset_recorder(calls, reset_refuses, row)
+     with recording_defaults(calls):
+         returned = NS["update_chunk_method"](copy.deepcopy(req), row, "<tenant>")
+     return {"return": returned, "calls": calls, "stored_after": row.stored}
+@@ -1413,58 +1428,6 @@
+     h.case("UI: defaults save over a vision dataset with chunks", req=merged(defaults_ui, vision_stored),
+            kb=with_chunks)
+ 
+-    def store(new, old, chunk_num=7, **kwargs):
+-        return {"old_cfg": old, "new_cfg": merged(new, old)["parser_config"],
+-                "kb": {"chunk_num": chunk_num, "tenant_id": "<tenant>"}, **kwargs}
+-
+-    h = helper("_apply_vision_store_changes",
+-               ["api/apps/services/dataset_api_service.py:_apply_vision_store_changes",
+-                "api/apps/services/dataset_api_service.py:_vision_schema_settings, _effective_vision_stages",
+-                "rag/utils/vision_rag.py:vision_index_name, vision_quantization, vision_token_pool, "
+-                "vision_search_stages"],
+-               call_vision_store,
+-               note="update_dataset runs it after every refusal (F-SET-9) on the stored dataset config (`old_cfg`) "
+-                    "and the request's merged config (`new_cfg`); `kb` holds chunk_num and the owner's tenant_id. "
+-                    "`calls` are the store steps in "
+-                    "order: quantization in place, then the sparse wipes, the irreversible step last (F-SET-16); "
+-                    "`return` a refusal message or None. `docstore` fixes the steps' results (`quantization` false: "
+-                    "the store has no set_vision_quantization). The store has no drop_vision_idx_if_empty and no "
+-                    "vision_collection_state, so neither the F-SET-17 empty-dataset reset nor the RC-247 stage step "
+-                    "runs here: the lab's reset and stage step are its own rules over the recorded collection "
+-                    "settings and the collection's state (internal/service/dataset planForkVisionSteps, L31), "
+-                    "pinned by its tests")
+-    for name, new, old, extra in (
+-            ("vision off before: no step", {"chunk_token_num": 256}, stored, {}),
+-            ("enable on a dataset without chunks: no step", {"enable_vision_rag": True, "vision_retrieval_id": vid},
+-             stored, {"chunk_num": 0}),
+-            ("sparse mode change clears both collections", {"vision_sparse_mode": "bm25"}, vision_stored,
+-             {"docstore": {"sparse_deleted": 12}}),
+-            ("sparse model change", {"vision_sparse_model_id": "other/splade"}, vision_stored, {}),
+-            ("sparse change without chunks still clears", {"vision_sparse_mode": "off"}, vision_stored,
+-             {"chunk_num": 0}),
+-            ("quantization change applied in place", {"vision_quantization": "int8"}, vision_stored, {}),
+-            ("quantization and sparse change: quantization first", {"vision_quantization": "binary",
+-                                                                     "vision_sparse_mode": "bm25"}, vision_stored, {}),
+-            ("quantization change, store without set_vision_quantization", {"vision_quantization": "binary"},
+-             vision_stored, {"docstore": {"quantization": False}}),
+-            ("quantization change not applied by the store", {"vision_quantization": "int8"}, vision_stored,
+-             {"docstore": {"quantization_applied": False}}),
+-            ("stored quantization spelled differently, same mode", {"vision_quantization": "int8"},
+-             dict(vision_stored, vision_quantization=" INT8 "), {}),
+-            ("quantization with a dotted capital I is no mode (str.lower full mapping)",
+-             {"vision_quantization": "\U00000130NT8"}, vision_stored, {}),
+-            ("token pool change: no store step", {"vision_token_pool": "mean_2"}, vision_stored, {}),
+-            ("disable without chunks: no step", {"enable_vision_rag": False}, vision_stored, {"chunk_num": 0}),
+-            ("UI: defaults save over a vision dataset", defaults_ui, vision_stored, {}),
+-            ("UI: vision on save over the same vision dataset", vision_ui, merged(vision_ui, stored)["parser_config"],
+-             {}),
+-            ("RC-247: stages 2 -> 3 makes no step on this store", {"vision_search_stages": 3},
+-             dict(vision_stored, vision_search_stages=2), {}),
+-            ("RC-247: stages 3 -> 2 makes no step", {"vision_search_stages": 2},
+-             dict(vision_stored, vision_search_stages=3), {})):
+-        chunk_num = extra.pop("chunk_num", 7)
+-        h.case(name, **store(new, old, chunk_num, **extra))
+-
+     def chunk_block(req, kb):
+         return call_dataset_block("update_dataset_chunk_method_block", req, kb)
+ 

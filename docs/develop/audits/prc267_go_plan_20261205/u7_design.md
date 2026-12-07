@@ -102,6 +102,54 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
     tip moving the resets ahead of them (RC-121). Settle that by reading Go's order in `fork_document_update.go`
     against `fork_rc120_test.go`.
   - The scratch generator edits are saved as a patch in this directory.
+- **C2 result (2026-12-07; artifacts in `u7_c2_discriminator/`).**
+  - Control: the generator and vendor at `ffa85c26f` reproduce the committed golden byte for byte (lab image,
+    `gen.sh`).
+  - Tip, re-anchored in scratch (`generator_scratch.patch`):
+    - Generator changes: the store-steps cases dropped; `update_dataset` re-anchored (`config_builder = None` at
+      `i_guard + 1`, with `copy` in `NS`); `update_parser_config` re-anchored over `merge_parser_config`;
+      `update_document` re-anchored to the RC-120 order.
+    - The RC-120 rule is removed. Prod's calls are recorded verbatim, and the reset stub applies the write it
+      carries, as prod's `_write_reset_fields` does. Disabling that write gives 24 `stored_after` diffs, so the
+      stub bites.
+    - The run is rc 0 with an empty stderr; a rerun is byte-identical (sha in `tip_new.sha256`).
+  - Diff (`diff_cases_output.txt`, `classify_output.txt`; re-run by the lead):
+    - 809 committed cases: 756 equal, 36 differ, 17 missing (the dropped store helper), 0 new. No case input
+      changed.
+    - Every `update_dataset` block and `update_parser_config`'s pure part are equal, so the dataset and merge
+      re-anchors are faithful.
+  - Document PATCH route, 27 of 122 cases differ. In every one, `return` and `stored_after` are equal.
+    - **21 cases, all RC-120-marked: class (b).** Committed `lab_output` `[reparse_blocked, reset,
+      update_parser_config]` against prod `[reparse_blocked, reset(parser_config=…, remove_keys=…)]`. The reset
+      carries the write: exactly §5.5's shape.
+    - **6 unmarked cases (chunk-method-only switches, and one no-reset case with an empty stored config).**
+      - They differ in two ways: the defaults write rides inside the reset, and the pure `get_parser_config`
+        call now comes before the reset (or before the writes).
+      - The writes, their effect and the final state are unchanged.
+      - By the letter of the pre-run classes these touch "the deferred defaults / the chunk-method carry", which is
+        named as (c). By substance they are (b)'s call shape plus the move of a pure call. **Ruling below.**
+  - `update_chunk_method` helper, 8 of 11 differ:
+    - 6 cases have the same shape as the 6 route cases.
+    - 2 have a real residue: "method change with parser_config: reset only" and "same method, document on a
+      pipeline". With the default `carry_config=True` the reset now writes `req.parser_config` (`stored_after`
+      `chunk_token_num` goes from 1024 to 256).
+    - The default-argument path is not reachable from the route: `document_api.py:379` always passes
+      `remove_keys` and `carry_config`, and the route's equivalent cases are N1-equal. Only prod's own unit tests
+      reach it.
+  - Vision guard, 1 case: "provider part change only, with chunks: allowed" is now refused. This is RC-267/RC-332
+    (the full-id compare, U7's R2), not RC-120.
+  - **Coverage gap (advisor point 4): confirmed.** The replay never runs `meta_fields` or the rename, before or
+    after the edit. The anchors only check their statement position: control generator `:516-519`, scratch
+    `:535`. The golden cannot see the RC-121 move.
+    - Read of Go instead: `DocumentPlan.Execute` (`forksettings/document.go:376-411`) runs every `StepReset`
+      before `BeforeWrites` (meta_fields, rename), then the config write. The resets come before meta_fields and
+      the rename, as at the tip.
+    - Remaining difference: on a reset PATCH, prod writes the config inside the reset, before meta_fields. Go
+      writes it after `BeforeWrites`, then `commitReset`. The final state is the same on success. The
+      partial-failure states differ: neither is observed by the golden, and both leave a retry that re-plans the
+      reset.
+  - **Not observed:** the two-reset branch (same method plus a config reset: `carry_config=False`, then a carrying
+    reset) has no case.
 - **On close:** C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did.
 
 ## 1. Sites and decisions

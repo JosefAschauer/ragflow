@@ -1,0 +1,12 @@
+== document PATCH config path
+ N1 (carried args stripped, post-reset write dropped) equal: 21
+ N2 (+ get_parser_config dropped) equal: 6 ['chunk_method only, switch to book', 'chunk_method only, switch to resume', 'chunk_method only, switch to tag', 'chunk_method only, switch to audio', 'stored config empty, chunk_method with empty parser_config', 'stored legacy ext removed by a chunk_method-only PATCH']
+ residue: []
+== update_chunk_method
+ N1 (carried args stripped, post-reset write dropped) equal: 0
+ N2 (+ get_parser_config dropped) equal: 6 ['method change, no parser_config', 'method change, reset refuses', 'switch to tag, no parser_config: raptor deleted', 'switch to audio, no parser_config', 'stored config empty, method change', 'method change over a partial raptor: nested defaults added']
+ residue: [('method change with parser_config: reset only', ['calls', 'stored_after']), ('same method, document on a pipeline', ['calls', 'stored_after'])]
+== update_dataset vision guard block
+ N1 (carried args stripped, post-reset write dropped) equal: 0
+ N2 (+ get_parser_config dropped) equal: 0 []
+ residue: [('provider part change only, with chunks: allowed', 'non-call output')]
