@@ -1,4 +1,4 @@
-# P-RC267 U6 design: the vision lifecycle at an explicit generation (2026-12-07, r1)
+# P-RC267 U6 design: the vision lifecycle at an explicit generation (2026-12-07, r2: sol r1 U6-01..08 applied, `u6_sol_r1_findings.md`)
 
 This design implements PLAN.md (r3c, operator-approved 2026-12-05) §2 D7 ("Delete"; the stamped purge's U6 half),
 §3 row U6 and §4 row U6. It was written at `prc267/go` `6cbddc28d`. The caller enumeration is `u6_enum.md` (same
@@ -29,6 +29,11 @@ directory; its UNVERIFIED items are closed in §0 below). U6 does not depend on 
 - **Test fakes that change with the signatures:** `fakeVision` (`purge_test.go:331-347`), `vgVision` (`:707`),
   `openPurgeVision` (`fork_purge_open_test.go:75-78`), `visionFakes` (`fork_vision_settings_test.go:98`). The 13
   `Purger` fakes do **not** change (§1 L2 keeps `Purger`'s signature).
+- **Test callers that change with the signatures (sol r1 U6-08):** `forksettings/golden_test.go:611`,
+  `qdrant/storage_test.go:373,380`, `qdrant/vision_lifecycle_test.go` (every method), `forkrun/purge_test.go:492-532`,
+  `forkrun/forkmode_off_test.go:57-66`, `service/dataset/forkmode_off_test.go:153-170`,
+  `conformance_integration_test.go:86`, `fork_vision_settings_integration_test.go:68,82,311`. The two fork-mode-off
+  tests are **carried** to the new functions (they pin the `engineVision` gate), never deleted (sol r1 U6-03).
 
 ## 1. Sites and decisions
 
@@ -48,10 +53,18 @@ directory; its UNVERIFIED items are closed in §0 below). U6 does not depend on 
     `Guard`; none holds the generation (enumeration §2). One read inside the purge serves all of them and leaves
     the 13 `Purger` fakes unchanged.
   - **Why the read is safe:** a bump needs 0 points in the current generation (D1). A bump between the read and
-    the delete therefore leaves the read generation empty, and the purge loses nothing it should delete.
-  - **No row:** the purge returns an error before any change (fail closed). Every production caller has the row:
-    the guard targets and the sweep candidates are joined to `knowledgebase` (`fork_document.go:390`,
-    GuardForkDocuments), the runner has just read it, and dataset delete purges before its row transaction.
+    the delete therefore leaves the read generation empty, and the purge loses nothing it should delete. Until U7
+    nothing writes the column, so every read returns 0. **Binding on U7:** its bump keeps the "0 points in the
+    current generation" refusal, or this argument fails (sol r1 U6-04).
+  - **No row:** the purge returns an error before any change (fail closed). No production caller legitimately
+    purges after the row is gone (sol r1 U6-04 corrects r1's reason):
+    - the guard targets (`GuardForkDocuments`, `purge.go:337-358`; user delete's targets, `user_delete.go:540-570`)
+      are **not** joined to `knowledgebase`, but every guard purge runs before its row transaction, under the guard;
+    - the sweep's candidates are joined (`fork_document.go:390`) and re-checked under the lease (`:433-441`), so a
+      stale candidate fails closed and is not selected again once the row is gone;
+    - the runner has just read the row (`ProfileSnapshot`).
+  - **U9 (SUSPECTED, not U6's):** U9 reaches the purger through `Purger` (`runner.go:161-163`); its stamped entry
+    may need an interface method or a type assertion. U9's design decides.
   - Without a vision store there is no read, as today.
 - **L3 availability.** `forkrun.SetVisionDocAvailability` replaces `hasForkProfile` (`forkprofile.Of`) with
   `dao.ForkProfileDAO.GetWithVisionGeneration` (one statement, U3). No profile → nil, as today. The value read is
@@ -64,7 +77,7 @@ directory; its UNVERIFIED items are closed in §0 below). U6 does not depend on 
     - `DropDatasetVisionCollections(ctx, engine, tenantID, kbID) []string`: after the row transaction commits.
       It lists the collections, drops every name for which `qdrant.OwnsVisionCollection(tenantID, kbID, name)`
       holds, in sorted order, and returns one message per failure (the listing, or a drop). It is gated on the
-      vision store only, not on the profile: the profile row is gone after the commit, and prod gates on
+      vision store only (`engineVision`, nil off fork mode, `purge.go:66`), not on the profile (sol r1 U6-03): the profile row is gone after the commit, and prod gates on
       `DOC_ENGINE_QDRANT` alone (`dataset_api_service.py:582`). A dataset without a profile owns no vision
       collection, so the list finds none.
   - `qdrant.Client.ListCollections(ctx) ([]string, error)`: `GET /collections`, every name; a transport error,
@@ -80,6 +93,20 @@ directory; its UNVERIFIED items are closed in §0 below). U6 does not depend on 
     for each of `data.datasets` runs after the row transaction, next to `dropDatasetStoresAfterDelete` (`:172`).
     Its messages are logged and reported as one warning line in `DeletedDetails`, as the publish warning is
     (`:198-200`).
+  - **Context** (sol r1 U6-07): the post-commit drop runs under `context.WithTimeout(context.WithoutCancel(ctx),
+    5*time.Minute)`, as its neighbours (`crud.go:759`, `:778`; `user_delete.go:592`), never under `cleanupCtx` or the
+    request context, so a client disconnect does not orphan a collection.
+  - **A batch of datasets** (sol r1 U6-02): `DeleteDatasets` keeps returning on the first failed dataset
+    (`crud.go:509-513`). A post-commit drop message of an earlier, committed dataset then reaches only the log, not
+    the error answer. Prod carries on and answers success with `errors[:5]`. This difference in batch semantics is
+    pre-existing and recorded, not changed by U6.
+  - **User delete residual** (sol r1 U6-01, ruled record-only): user delete leases and purges only the documents it
+    read at its start (`user_delete.go:231`, `:566`), and its row transaction locks task ids only (`:779-800`);
+    dataset delete's `kb_id` locking document recheck (`crud.go:679-692`) has no user-delete twin. A document
+    inserted after the snapshot is not leased, so its run can create a per-dataset vision collection after the
+    post-commit list. U6 narrows the window (today's drop runs before the commit) but does not close it. D7's
+    "closes RC-479's delete half" therefore holds for dataset delete and holds for user delete only up to this
+    residual. It is pre-existing and goes to the register (U11), not into U6.
   - **Message text** (no sweep exists in Go; PLAN §5): "Vision collections of dataset <kb> could not be listed
     (<err>); they stay orphaned" and "Vision collection <name> of dataset <kb> was not dropped (<err>); it stays
     orphaned".
@@ -116,14 +143,20 @@ N = 17, decoy M = 3.
 | E6 | `ListCollections`: names returned; transport error, non-2xx and a body without `collections` → error | unit (qdrant) |
 | E7 | `PurgeDocument` with the dataset row at 17: image ids and point deletes both at 17 (a recording `VisionLifecycle`), from one generation read | unit (forkrun, SQLite) |
 | E8 | `PurgeDocument` without the knowledgebase row → error, no token bump, no delete | unit (forkrun) |
+| E8b | `PurgeDocument` with a generation read error (a failing DB callback) → the error, no token bump, no delete (sol r1 U6-05) | unit (forkrun) |
 | E9 | `PurgeDocument` with no vision store → no generation read (a counting DB callback or a missing table), as today | unit (forkrun) |
 | E10 | `forkrun.SetVisionDocAvailability` with the row at 17 passes 17; no profile → nil, no client call | unit (forkrun) |
-| E11 | `DropDatasetVisionCollections`: the list holds `…_<kb>_vision`, `…_<kb>_g3_vision`, `…_<kb>_g17_vision`, another dataset's `…_<kb2>_g17_vision`, another tenant's `…_<t2>_<kb>_vision`, the legacy `…_vision` and a text collection → exactly the three own names are dropped, sorted | unit (forkrun or qdrant) |
-| E12 | E11 with a drop failure on one name → the other two are dropped, one message names the failed collection | unit |
+| E10b | `forkrun.SetVisionDocAvailability` with a read error → the error, no client call (sol r1 U6-05) | unit (forkrun) |
+| E1b | each lifecycle method (`VisionDocumentImageIDs`, `DeleteVisionDocumentPoints`, `SetVisionDocAvailability`, `DropVisionCollection`) at −1 → error and no HTTP request (sol r1 U6-05) | unit (qdrant) |
+| E20 | `DeleteVisionDocumentPoints` and `SetVisionDocAvailability` at 17 with `…_g17_vision` absent → skipped, the legacy collection still handled (sol r1 U6-05) | unit (qdrant) |
+| E11 | `DropDatasetVisionCollections` (ids 32-hex, as `OwnsVisionCollection` requires): the list holds `…_<kb>_vision`, `…_<kb>_g3_vision`, `…_<kb>_g17_vision`, `…_<kb>_g18_vision` (a generation above the row's last value), another dataset's `…_<kb2>_g17_vision`, another tenant's `…_<t2>_<kb>_vision`, the legacy `…_vision` and a text collection → exactly the four own names are dropped, sorted | unit (forkrun or qdrant) |
+| E12 | E11 with a drop failure on the **first** name in sorted order → the other three are dropped, one message names the failed collection (sol r1 U6-05) | unit |
 | E13 | E11 with a listing failure → no drop, one message | unit |
 | E14 | dataset delete: the legacy points delete runs before the row transaction and its failure fails the delete with no row change and no collection drop; the collection drop runs only after the commit (an ordering spy) | unit (service/dataset) |
 | E15 | dataset delete: a refused or failed row transaction → no collection drop | unit (service/dataset) |
-| E16 | dataset delete: a post-commit drop failure → `success_count` 1 and the message in `errors` | unit (service/dataset) |
+| E15u | user delete: a failed row transaction → no collection drop (sol r1 U6-05) | unit (admin) |
+| E21 | dataset delete of a dataset **without** a fork profile, with a vision store: the post-commit list-and-drop runs (kills a profile-gated mutant); fork mode off: no list, no drop (the carried off-mode tests) (sol r1 U6-03) | unit (service/dataset) |
+| E16 | dataset delete: a post-commit drop failure → `success_count` 1 and the message in `errors`; a listing failure → its message in `errors` through the same response path (sol r1 U6-05) | unit (service/dataset) |
 | E17 | user delete: the same three facts (legacy before, drop after the commit, failure → a `DeletedDetails` warning) | unit (admin) |
 | E18 | settings route at generation 17: the names it plans and the drop it runs are `…_g17_vision` (until U7 deletes the drop) | unit (service/dataset) |
 | E19 | on lab Qdrant (`qdrant-go`, container IP): `ListCollections` and a list-and-drop of a throwaway dataset's g0 and g1 collections, leaving the legacy collection and another dataset's collection | integration |
@@ -134,7 +167,7 @@ callback bumps the row between two reads, so a second read is visible); the miss
 the ownership test matches the dataset id alone (E11: the other tenant's name) or the tenant alone (E11: the other
 dataset's name), or admits the legacy name (E11); the drop loop stops at the first error
 (E12); the post-commit call moved before the transaction (E14, E15); the messages not returned (E16, E17);
-`ListCollections` treats a missing array as empty (E6).
+`ListCollections` treats a missing array as empty (E6). Added in r2: the post-commit drop gated on the pre-commit `forkProfile != nil` (E21); the read-error branch returns nil (E8b, E10b); a lifecycle method builds its request before the encode check (E1b); an absent gN collection returns early and skips the legacy step (E20); the user-delete drop moved before its transaction (E15u).
 
 ## 4. Done criteria
 
@@ -146,10 +179,19 @@ dataset's name), or admits the legacy name (E11); the drop loop stops at the fir
   (`conformance_integration_test.go`, `fork_vision_settings_integration_test.go`).
 - The all-tags compile check shows no new failure (RC-497 known).
 - The build in `build-u2adm/bin-prc267` links with LLD 20, and every mode's help runs.
-- U2's grep pin passes; `codegraph callers VisionName` shows only U10's literal 0 left.
+- U2's grep pin passes; `codegraph callers VisionName` shows only U10's literal 0 left, plus U5's `registry.go:248`
+  if U5 has not landed yet (sol r1 U6-06).
 - Commits on `prc267/go`, staged by explicit path.
 
 ## 5. Review
 
 - **This design:** one sol pass (`TIER: regular`), findings to `u6_sol_r1_findings.md`.
 - **The diff:** sol, findings to `u6_diff_sol_r1.md`.
+
+## 6. Review record
+
+- **sol r1** (gpt-6.2-sol, `u6_sol_r1_findings.md`, on r1 `63c2da8ac`): Codex REVISE, reviewer APPROVE WITH CHANGES;
+  U6-01..08. The lead re-read U6-01 (`crud.go:679-692` against `user_delete.go:779-800`). All are applied in r2,
+  each marked "(sol r1 U6-nn)".
+- **Lead rulings:** U6-01 record-only (pre-existing, narrowed by U6; a register entry at U11). U6-02 keeps Go's
+  first-failure batch semantics, recorded as a difference from prod.
