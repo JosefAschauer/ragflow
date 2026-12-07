@@ -1,25 +1,26 @@
-# P-RC267 U7 design: the route bump (2026-12-07, r1, unreviewed)
+# P-RC267 U7 design: the route bump (2026-12-07, r1b, unreviewed)
 
 Written by a Fable planner (read-only, at `prc267/go` `f5a203a88`, with U6 in flight in the same tree). This file is
 the lead's condensation of the planner's returned text (tables and binding sentences kept; prose shortened). It implements PLAN.md (r3c) §2 D1, §3 row U7 and §4 row U7. The enumeration is `u7_enum.md`; §0 closes its
-UNVERIFIED items. **Two findings need a lead ruling before code (§2 C1, C2).**
+UNVERIFIED items. r1b (lead, 2026-12-07) folds in the C1/C2 rulings: the evidence stays in the record below §0, the
+rulings and bindings are in the body (R9, §2, §3, §4, §5). §0's line references are refreshed at `71081c24f` (U6 landed).
 
-## 0. Impact (CodeGraph `callers`, confirmed by grep; code read at `f5a203a88`)
+## 0. Impact (CodeGraph `callers`, confirmed by grep; code read at `f5a203a88`, line references refreshed at `71081c24f`)
 
 **Deleted**
 
 | Symbol | Site | Callers | Consequence |
 |---|---|---|---|
-| `runForkVisionSteps` | `fork_vision_settings.go:483` | `updateForkDatasetVision:293` only | deleted with its three refusal texts |
-| `forkVisionSteps.ran` | `:311` | `updateForkDatasetVision:303` only | deleted with the "(the vision store steps already ran …)" suffix (`:303-306`) |
-| `forkVisionSteps`, `visionCollectionState` | `:215`, `:328` | plan, run, `applyInTx` | replaced by `forkVisionPlan` (R3) |
+| `runForkVisionSteps` | `fork_vision_settings.go:486` | `updateForkDatasetVision:295` only | deleted with its three refusal texts |
+| `forkVisionSteps.ran` | `:313` | `updateForkDatasetVision:305` only | deleted with the "(the vision store steps already ran …)" suffix (`:305-308`) |
+| `forkVisionSteps`, `visionCollectionState` | `:215`, `:330` | plan, run, `applyInTx` | replaced by `forkVisionPlan` (R3) |
 | `forkVisionChange.wipeSparse`, `.quantization`, `.rewriteOnly`, `.stagesRaised` | `:145-163` | `decideForkVision`, plan, `equal` | replaced by the two V7 input sets (R2) |
-| `modelName` | `:471` | plan `:460-461` only | deleted: full-id compare |
-| `forksettings.PlanVisionStoreSteps`, `VisionStorePlan` | `forksettings/dataset.go:345-378` | `planForkDatasetConfig` (`fork_routes.go:792`), `golden_test.go:608` `runVisionStore` | deleted; `planForkDatasetConfig` returns only its refusal |
-| `forksettings.stripProvider` | `dataset.go:380` | `PlanVisionGuard:337` only | deleted (RC-332) |
+| `modelName` | `:474` | plan `:463` only | deleted: full-id compare |
+| `forksettings.PlanVisionStoreSteps`, `VisionStorePlan` | `forksettings/dataset.go:345-378` | `planForkDatasetConfig` (`fork_routes.go:792`), `golden_test.go:608` `runVisionStore` | the route caller goes in commit 2 (`planForkDatasetConfig` returns only its refusal); the symbols and `runVisionStore` go in U7-G (§5) |
+| `forksettings.stripProvider` | `dataset.go:380` | `PlanVisionGuard:337` only | deleted (RC-332) in U7-G (§5) |
 | `forksettings.VisionStagesRaised` | `vision.go:126` | `decideForkVision:190`, `vision_test.go:114` | deleted; the raise is `old.Stages < 3 <= new.Stages` on the effective stages |
-| `qdrant.Client.VisionCollectionState` | `qdrant/vision.go:192` | the route (`:396`), three tests | deleted with `vision_state_test.go` (C3) |
-| `qdrant.Client.DeleteSparseVectorsByDataset` and its `VisionStore` entry | `storage.go:390`, `vision.go:27` | route `:497`, `storage_test.go:303,307`, `conformance_integration_test.go:231` | deleted with those test parts |
+| `qdrant.Client.VisionCollectionState` | `qdrant/vision.go:214` | the route (`:399`), three tests | deleted with `vision_state_test.go` (C3) |
+| `qdrant.Client.DeleteSparseVectorsByDataset` and its `VisionStore` entry | `storage.go:390`, `vision.go:27` | route `:500`, `storage_test.go:303,307`, `conformance_integration_test.go:231` | deleted with those test parts |
 | `forkVisionStore` methods except one | `:41-47` | plan and run | the interface keeps `CountVisionPoints` only |
 
 **Changed**
@@ -27,11 +28,11 @@ UNVERIFIED items. **Two findings need a lead ruling before code (§2 C1, C2).**
 | Symbol | Callers | Change |
 |---|---|---|
 | `decideForkVision` (`:178`) | `updateForkDatasetPass` (`fork_routes.go:552`) | fills the V7 inputs; loses `steps` |
-| `planForkVisionSteps` → `planForkVision` (`:356`) | `updateForkDatasetVision:289` | counts, refusals, bump and record decision; no store write |
-| `forkVisionHeld.applyInTx` (`:514`) | `updateForkDatasetPass` (`fork_routes.go:561`) | generation check, compare-and-set, record, fence |
-| `updateForkDatasetVision` (`:263`) | `UpdateForkDataset` (`fork_routes.go:482`) | the store-step call and the suffix go |
+| `planForkVisionSteps` → `planForkVision` (`:358`) | `updateForkDatasetVision:291` | counts, refusals, bump and record decision; no store write |
+| `forkVisionHeld.applyInTx` (`:517`) | `updateForkDatasetPass` (`fork_routes.go:561`) | generation check, compare-and-set, record, fence |
+| `updateForkDatasetVision` (`:265`) | `UpdateForkDataset` (`fork_routes.go:482`) | the store-step call and the suffix go |
 | `planForkDatasetConfig` (`fork_routes.go:766`) | `updateForkDatasetPass:544` | return type |
-| `forksettings.PlanVisionGuard` (`dataset.go:312`) | `planForkDatasetConfig:770`, `golden_test.go:597` | full-id compare (RC-332) |
+| `forksettings.PlanVisionGuard` (`dataset.go:312`) | `planForkDatasetConfig:770`, `golden_test.go:597` | full-id compare (RC-332), in U7-G (§5) |
 
 **Kept, changed caller set:** `SetVisionQuantization`, `InspectVisionCollection` (no production caller between U7 and
 U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-and-drop); `ReadVisionState` /
@@ -49,10 +50,11 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
   two creates (default 0) and the importer (U10).
 - No whole-struct `Save` of `Knowledgebase` in the route (`fork_routes.go:700` is a map `Updates`).
 
-## Lead status (2026-12-07): C1/C2 ruled (below); the design body still needs the r1b fold-in before sol
+## C1/C2 evidence record (lead, 2026-12-07)
 
-- **Advisor ruling on process:** C1 and C2 are ruled before the sol pass (they change U7's shape), on evidence, not
-  on this static reading.
+The evidence behind §2 C1 and C2. C1 and C2 were ruled before the sol pass (they change U7's shape), on evidence,
+not on this static reading. The rulings and their bindings live in the body only.
+
 - **C1 evidence so far (lead):** RC-120 itself is old: prod deployed 2026-11-07 (`1904b91e6`), lab fixed in Go
   (`fix/rc120-reset-retry`, merged `9942d66ea`). The `update_document` drift comes from later prod commits that
   reorder the reset inside the route (U0 `reach_trace.md` row 6, `840ffaca9`, on `u0/revendor`: "NO GO CHANGE";
@@ -127,7 +129,7 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
         call now comes before the reset (or before the writes).
       - The writes, their effect and the final state are unchanged.
       - By the letter of the pre-run classes these touch "the deferred defaults / the chunk-method carry", which is
-        named as (c). By substance they are (b)'s call shape plus the move of a pure call. **Ruling below.**
+        named as (c). By substance they are (b)'s call shape plus the move of a pure call. Settled by the class test below.
   - `update_chunk_method` helper, 8 of 11 differ:
     - 6 cases have the same shape as the 6 route cases.
     - 2 have a real residue: "method change with parser_config: reset only" and "same method, document on a
@@ -151,65 +153,30 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
         `TestForkPatchConfigWriteFailureAfterTheResetConverges` (`internal/service/document/fork_rc120_test.go:99`).
       - Prod at the tip, after a late failure: the config is already written inside the completed reset, so the
         retry plans no reset. That it converges is read from the code only (UNVERIFIED by a test).
-      - This needs a register entry (see the rulings).
+      - This needs a register entry (§2 C2).
   - **Not observed:** the two-reset branch (same method plus a config reset: `carry_config=False`, then a carrying
     reset) has no case.
-- **C1/C2 rulings (lead, 2026-12-07, with the advisor; amends the pre-run classes).**
-  - **The class test is by effect, not by topic.** The (c) list named topics ("the deferred defaults / the
-    chunk-method carry"); it is replaced by the test in `u7_c2_discriminator/check_b.py`. A case is (b) when:
-    - with each carried write expanded into a separate write right after its reset, the effectful calls are
-      identical in order and arguments;
-    - only the last successful reset carries a write;
-    - the `get_parser_config` calls are the same multiset, only moved;
-    - `return` and `stored_after` are equal.
-  - The committed write call records no arguments, so the write is compared by its effect (`stored_after`). The
-    stub applies prod's anchored merge and is mutation-proven.
-  - `get_parser_config` (`vendor/api/utils/api_utils.py:442`) is pure: its arguments and two environment reads,
-    no store or document state.
-  - Result (`check_b_output.txt`):
-    - Route: 27 of 27 are (b).
-    - `update_chunk_method` helper: 5 are (b); 3 are not, all on the default-argument path the route never passes.
-      Two have a carried write with a `stored_after` change, and one has an extra pure call before a refused reset.
-    - Vision guard: 1 case, RC-267's full-id compare (U7 R2).
-  - **C2 is class (b). No `PlanDocumentPatch` change; PLAN D8's RC-71/RC-272 trigger does not fire.**
-    - Go's call records come from the test recorder, not the planner: `docRecorder` at
-      `internal/forksettings/golden_test.go:362-415`, with `get_parser_config` emitted from
-      `ConfigWrite.DefaultsFor` at `:406`.
-    - The RC-120 rule retires. The predecessor picks one of §5.5's two recorded shapes:
-      - the Go recorder folds the write after the last reset into that reset's record, if the carried arguments
-        are derivable from `ConfigWrite`; or
-      - the generator records the anchored `_write_reset_fields` write as its own call.
-    - Either way it is test-only.
-  - **C1 is closed.** The validator re-pin is sound (above). The parity half is settled by C2 (b) and by Go's order
-    read above.
-  - **Placement: the predecessor folds into U7. It does not land before U7.**
-    - A regenerated golden drops the 17 store cases and flips the guard case. Go's `TestGoldenCases` is strict both
-      ways, so no regenerated golden is green while `runVisionStore` and the provider-stripping `PlanVisionGuard`
-      stay.
-    - Moving those two Go pieces earlier would leave production `PlanVisionStoreSteps` without golden coverage
-      until U7 replaces it.
-    - U7's order:
-      1. The C1 re-pin of `ROUTE_FUNCTIONS["update_document"]` to `ae97ba30…`. Green on its own
-         (`test_canonical_validate`: 31 OK).
-      2. The U7 route work.
-      3. U7-G: the generator re-anchor (`generator_scratch.patch` as the starting point, plus U7's
-         `_vision_change_decision` helper), the recorder shape, the regenerated golden, `runVisionDecision`, and
-         `portedPieces`.
-    - The green gate is U7-G.
-  - **Binding on U7-G:**
-    - Add a route case for the two-reset branch (same method plus a config reset). If it is not (b), escalate.
-    - Drive the `update_chunk_method` helper cases with the route's argument forms (`remove_keys`,
-      `carry_config`, as `document_api.py:379` passes them). The Go binding is `planChunkMethodUpdate`
-      (`golden_test.go:73`, `:590`); the three default-argument residues must then vanish, or be enumerated.
-    - Update the stale texts the scratch patch left: the module docstring, the vision-guard helper note, and the
-      `update_chunk_method` CUTS reason.
-    - `check_b.py` runs on the regenerated golden against the committed one.
-  - **Register (lab, item 4 batch):** a new entry for the partial-failure difference (prod carries the write inside
-    the reset; Go writes it after `BeforeWrites`). It is unseen by the golden; Go's convergence is pinned at
-    `fork_rc120_test.go:99`, prod's is read from the code.
-  - **Operator information (not a gate):** document golden cases change in call shape at U7-G (27 route and 8
-    helper cases). Writes and final states are unchanged on the route.
-- **On close:** C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did.
+- **C2 class test (amends the pre-run classes): by effect, not by topic.** The (c) list named topics ("the deferred
+  defaults / the chunk-method carry"); `u7_c2_discriminator/check_b.py` replaces it. A case is (b) when:
+  - with each carried write expanded into a separate write right after its reset, the effectful calls are
+    identical in order and arguments;
+  - only the last successful reset carries a write;
+  - the `get_parser_config` calls are the same multiset, only moved;
+  - `return` and `stored_after` are equal.
+
+  The committed write call records no arguments, so the write is compared by its effect (`stored_after`); the stub
+  applies prod's anchored merge and is mutation-proven. `get_parser_config` (`vendor/api/utils/api_utils.py:442`) is
+  pure: its arguments and two environment reads, no store or document state.
+- **C2 class-test result (`check_b_output.txt`):**
+  - Route: 27 of 27 are (b).
+  - `update_chunk_method` helper: 5 are (b); 3 are not, all on the default-argument path the route never passes.
+    Two have a carried write with a `stored_after` change, and one has an extra pure call before a refused reset.
+  - Vision guard: 1 case, RC-267's full-id compare (U7 R2).
+- **Recorder evidence (r1b, at `71081c24f`):** prod's carried reset records `parser_config=req["parser_config"]` and
+  `remove_keys=parser_config_remove_keys` (scratch anchor, `generator_scratch.patch` reset setup). In Go,
+  `req["parser_config"]` after the merge is the write's `ConfigWrite.Config` (`forksettings/document.go:546`, `:553`),
+  and on a chunk-method switch it is the defaults the write carries (`:624-625`, `DefaultsFor`). The carried arguments
+  are therefore derivable from `ConfigWrite` (§1 R9).
 
 ## 1. Sites and decisions
 
@@ -241,7 +208,8 @@ New in `internal/forksettings/vision.go`, replacing `PlanVisionStoreSteps`:
   changed, old mode not `"off"`, `current + legacy > 0` → refuse; (4) `current == 0` → bump; (5) `old.Stages < 3 <=
   new.Stages` → refuse (RC-333; no `has_global` input: the lab deviation); (6) in place.
 - `PlanVisionGuard` compares full ids (prod `:969-976`); the golden case "provider part change only, with chunks:
-  allowed" becomes a refusal.
+  allowed" becomes a refusal. This site changes in U7-G with the regenerated golden (§5); the point-count model rule
+  and the record refusal compare full ids from commit 2.
 
 | Rule | Go text | Against prod |
 |---|---|---|
@@ -272,7 +240,7 @@ vectors …", the "store steps already ran" suffix, and the two `fork_vision_sto
 Order in `updateForkDatasetVision`:
 
 1. `refuseActiveForkRuns`; the tenant index lock (exclusive, `forkSettingsLock`); `refuseActiveForkRuns` again; the
-   first pass again under the lock (as today, `:265-288`).
+   first pass again under the lock (as today, `:267-290`).
 2. `planForkVision` (under the lock, outside any MySQL transaction):
    - no vision store → `fork_vision_store`, as today;
    - **step 0:** `!change.schema` → `keep = true`; no database read, no store request (a non-V7 key, F13's rewrite
@@ -281,7 +249,7 @@ Order in `updateForkDatasetVision`:
      `LegacyVisionName(tenant)`;
    - the two counts, sequential, under one `context.WithTimeout(held, 10*time.Second)`;
    - `VisionChangeDecision`: refuse → the text; bump → refuse at `MaxVisionGeneration`, else `bump = true`,
-     `record = nil`; in place → today's record decision (`:453-464`) without `present`: vision off after → `keep`;
+     `record = nil`; in place → today's record decision (`:456-467`) without `present`: vision off after → `keep`;
      empty record → `fork_vision_settings_unrecorded`; record's full model differs → `fork_vision_settings_model`;
      otherwise `record = change.settings`.
 3. `applyInTx`, inside `UpdateConfig`'s transaction (knowledgebase row `FOR UPDATE`, then profile row `FOR UPDATE`):
@@ -300,7 +268,7 @@ Order in `updateForkDatasetVision`:
 - **Invariant (binding 7):** the compare-and-set runs only inside `applyInTx`, which always runs
   `state.Generation++` in the same transaction.
 - **U6 L2 (binding 1):** the bump is reachable only through decision step 4, `current == 0`.
-- A second-pass `*forkEmbeddingPending` keeps today's answer (`route.MessageDatabaseFailed`, `:297-301`).
+- A second-pass `*forkEmbeddingPending` keeps today's answer (`route.MessageDatabaseFailed`, `:299-303`).
 
 ### R4. Lock order (unchanged; U7 adds no lock)
 
@@ -320,14 +288,14 @@ settings, so `compareVisionSettings` passes (B11).
 
 ### R6. RC-332: the full id at `PlanVisionGuard`, the point-count model rule and the record refusal.
 
-### R7. Deleted: §0's first table; the F-SET-16/F-SET-17 comment blocks (`:28-37`, `:333-355`, `:476-482`); the
+### R7. Deleted: §0's first table; the F-SET-16/F-SET-17 comment blocks (`:28-37`, `:335-357`, `:479-485`); the
 "empty-collection drop" sentence of `refuseActiveForkRuns`' comment; the "store steps" wording in `UpdateForkDataset`
 and `updateForkDatasetPass` comments.
 
 ### R8. The seam for U8
 
 - `updateForkDatasetPass` returns `(data, nil)` at three commit points (`fork_routes.go:479`,
-  `fork_vision_settings.go:283`, `:296`); U7 leaves them plain.
+  `fork_vision_settings.go:285`, `:298`); U7 leaves them plain.
 - After U7 alone an in-place quantization change with points commits config and record and nothing PATCHes the
   collection (B13 pins "no store write"; U8 inverts). U7 does not deploy without U8 (D4).
 - Errors after the commit (`fork_routes.go:745-752`) are unchanged; D3's committed-save text is U8's.
@@ -362,51 +330,86 @@ and `updateForkDatasetPass` comments.
   kept. `qdrant/vision_state_test.go` deleted; the `DeleteSparseVectorsByDataset` parts of `storage_test.go` and
   `conformance_integration_test.go:231` deleted. `forksettings/vision_test.go`: `TestVisionStagesRaised` replaced.
   U6's E18 replaced by B21.
-- **The golden (bindings 3, 4; depends on C2):** the generator drops `_vision_schema_settings`,
-  `_apply_vision_store_changes`, their `CUTS` and the store-steps `expect`; defines `_vision_schema_inputs`,
-  `_vision_off_change_is_inert`, `_vision_change_decision` (pure); replaces the 17-case store helper with a
-  `_vision_change_decision` helper (inputs `old_cfg, new_cfg, current_points, legacy_points, has_global` → `[decision,
-  message]`; cases each V7 input × {0/0, 0/legacy, current > 0}, inert cells, S2 off→on, stage raise with
-  `has_global` true/false; prod's `in_place` on a stage raise with points declared as `lab_output` deviations). Go:
-  `runVisionStore` → `runVisionDecision`; `portedPieces` updated. The stale `_apply_vision_store_changes` digest
-  (`c01b4544…`, fork `22bb64331`) goes only with a regenerated golden.
+- **The golden: U7-G (bindings 3, 4; §2 C2, §5 commit 3).**
+  - Generator: start from `u7_c2_discriminator/generator_scratch.patch` (the store-steps cases dropped; `update_dataset`
+    re-anchored with `copy` in `NS`; `update_parser_config` over `merge_parser_config`; `update_document` and
+    `update_chunk_method` re-anchored to the RC-120 order; the reset stub applies its carried write as
+    `_write_reset_fields` does; the RC-120 lab rule removed from `DEVIATIONS`; prod's calls recorded verbatim). Then:
+    - drop `_vision_schema_settings`, `_apply_vision_store_changes`, their `CUTS` and the store-steps `expect`; define
+      `_vision_schema_inputs`, `_vision_off_change_is_inert` and `_vision_change_decision` (pure); add a
+      `_vision_change_decision` helper (inputs `old_cfg, new_cfg, current_points, legacy_points, has_global` →
+      `[decision, message]`; cases: each V7 input × {0/0, 0/legacy, current > 0}, the inert cells, S2 off→on, the
+      stage raise with `has_global` true and false; prod's `in_place` on a stage raise with points declared as
+      `lab_output` deviations);
+    - add the route case for the two-reset branch (same method plus a config reset: `carry_config=False`, then a
+      carrying reset);
+    - drive the `update_chunk_method` helper cases with the route's argument forms (`remove_keys`, `carry_config`, as
+      `document_api.py:379` passes them);
+    - update the three texts the scratch patch left stale: the module docstring, the vision-guard helper note, and
+      the `update_chunk_method` `CUTS` reason.
+  - Run: `u7_c2_discriminator/gen.sh` on a `git archive` copy of the commit's `vision_sidecar`, never the
+    live-mounted checkout; the control first (§4 G1).
+  - Go recorder: `docRecorder` (`internal/forksettings/golden_test.go:362-415`, test-only) records prod's shape. A
+    config write that follows a successful reset with no recorded call between them is folded into that reset's
+    record as `parser_config` = `ConfigWrite.Config` and `remove_keys` = `ConfigWrite.RemoveKeys`, and the
+    `get_parser_config` record of a `DefaultsFor` write is placed where prod makes the call. The arguments are
+    derivable (evidence record, "Recorder evidence"); the exact absent/empty form of `remove_keys` is whatever makes
+    `TestGoldenCases` pass both ways on the regenerated golden. `PlanDocumentPatch` and `Execute` do not change: Go
+    still writes the config after `BeforeWrites`, which neither shape records (the register entry, §2 C2).
+  - Go: `runVisionStore` → `runVisionDecision` (against `VisionChangeDecision`); `runUpdateChunkMethod`
+    (`golden_test.go:739`, `planChunkMethodUpdate`) takes the route's argument forms; `PlanVisionStoreSteps`,
+    `VisionStorePlan`, `stripProvider` deleted and `PlanVisionGuard` compares full ids (R6), in this commit, because
+    `TestGoldenCases` is strict both ways (`golden_test.go:231-240`); `portedPieces` updated, the stale
+    `_apply_vision_store_changes` digest (`c01b4544…`, fork `22bb64331`) goes with the regenerated golden.
+  - Check: `check_b.py` on the regenerated golden against the committed one (§4 G5).
 - **Class-(c) rows:**
 
   | Rows | Cause | Green when |
   |---|---|---|
-  | 20 `test_canonical_validate` (`route_drift`) | the `update_document` pin only (C1) | the `ROUTE_FUNCTIONS["update_document"]` re-pin |
-  | 9 `test_fork_settings_golden` | the first of several generator stops (C2) | U7's generator edits **and** the non-vision re-anchoring |
+  | 20 `test_canonical_validate` (`route_drift`) | the `update_document` pin only (C1) | commit 1, the `ROUTE_FUNCTIONS["update_document"]` re-pin |
+  | 9 `test_fork_settings_golden` | the first of several generator stops (C2) | commit 3, U7-G (the generator re-anchor and the regenerated golden) |
   | 1 `test_canonical_plan` (RC-357) | `VISION_DATASET_DEFAULTED_KEYS` gained `vision_quantization` | U8 |
 
 ## 2. Clarifications against PLAN
 
-- **C1 (lead ruling). `route_drift` is the document route, not the dataset route.** With `canonical_validate`'s own
+- **C1 (ruled, closed). `route_drift` is the document route, not the dataset route.** With `canonical_validate`'s own
   rule, `dataset_api.create` and `dataset_api.update` equal their pins (`3fb133d1…`, `1507c264…`);
   `document_api.update_document` is `ae97ba30…` against `9542bc59…`. `u4_design.md:99` wrongly attributes it to the
   dataset route. The drift is prod's RC-120 (invariant 232); every hunk lies after `UpdateDocumentReq(**req)`, and
-  `dataset_api.py`, `api_utils.py`, `validation_utils.py` are unchanged since `a4750ba1f`, so a re-pin is sound for
-  the validator. **Open:** Go's document PATCH (`PlanDocumentPatch`) parity with RC-120 (PLAN D8: RC-71/RC-272 fire
-  only if `PlanDocumentPatch` changes, "not planned"). Until the re-pin the validate worker refuses at start, so U12
-  cannot deploy a working fork settings route without it.
-- **C2 (lead ruling). The fork-settings golden cannot be regenerated for vision alone.**
+  `dataset_api.py`, `api_utils.py`, `validation_utils.py` are unchanged since `a4750ba1f`. The re-pin is sound
+  (`check_routes` passes re-pinned; `test_canonical_validate` 31 OK) and is U7's commit 1. The `PlanDocumentPatch`
+  parity half is closed by C2 (b) and by Go's order (`DocumentPlan.Execute`, `forksettings/document.go:376-411`: every
+  reset before `BeforeWrites`, as at the tip): no `PlanDocumentPatch` change, so PLAN D8's RC-71/RC-272 trigger does
+  not fire. Without the re-pin the validate worker refuses at start, so U12 needs commit 1.
+- **C2 (ruled): class (b); the golden work folds into U7 as U7-G, its green gate.**
 
-  | Generator stop | Cause | Owner |
+  | Generator stop | Cause | Commit |
   |---|---|---|
-  | `_vision_schema_settings`, `_apply_vision_store_changes` not found; the store-steps `expect` | RC-267 | U7 |
-  | `update_dataset`: `config_builder = None` (line 977) breaks `i_chunk == i_guard + 1`; the blocks build `config_builder` closures (`copy` needed) | RC-267 re-merge | U7 (re-anchor) |
-  | `vision_index_name` digest | RC-267 signature | U7 (hash) |
-  | `DocumentService.update_parser_config`: 5 statements, generator unpacks 10; merge moved to `merge_parser_config` | not RC-267 | not U7 |
-  | `update_chunk_method`: new signature (`remove_keys`, `carry_config`, `deferred_defaults`) | RC-120 | not U7 |
-  | `update_document`: one combined `if`, `if config_patch:`, the reset block before the write | RC-120 | not U7 |
+  | `_vision_schema_settings`, `_apply_vision_store_changes` not found; the store-steps `expect` | RC-267 | U7-G |
+  | `update_dataset`: `config_builder = None` (line 977) breaks `i_chunk == i_guard + 1`; the blocks build `config_builder` closures (`copy` needed) | RC-267 re-merge | U7-G (re-anchor) |
+  | `vision_index_name` digest | RC-267 signature | U7-G (hash) |
+  | `DocumentService.update_parser_config`: 5 statements, generator unpacks 10; merge moved to `merge_parser_config` | not RC-267 | U7-G (re-anchor) |
+  | `update_chunk_method`: new signature (`remove_keys`, `carry_config`, `deferred_defaults`) | RC-120 | U7-G (re-anchor, route arguments) |
+  | `update_document`: one combined `if`, `if config_patch:`, the reset block before the write | RC-120 | U7-G (re-anchor) |
 
-  Go's `TestGoldenCases` is strict both ways (`golden_test.go:231-240`), so `PlanVisionStoreSteps` cannot be deleted
-  while the committed golden carries `_apply_vision_store_changes`. The planner's proposal: U7 ends with a commit
-  "U7-G" (generator vision edits, regenerated golden, `runVisionDecision`, `portedPieces`) that needs the three
-  non-U7 stops resolved first, recommended as a predecessor unit (RC-120 + `merge_parser_config` re-port: generator
-  anchors plus the Go document PATCH, with its own enumeration), which also owns C1's re-pin. Until U7-G, the Go
-  decision port is bound by a table test transcribed from the vendored `_vision_change_decision`, and
-  `PlanVisionStoreSteps` with its runner stays as listed test-only residue. Alternative: record the RC-120 document
-  cases as declared deviations (`lab_output`), which needs a Python model of the lab's current order (size unknown).
+  - The re-anchored generator reproduces every non-vision family except two call shapes. The route's 27 cases are (b)
+    by effect (evidence record), so the RC-120 lab rule retires and the Go recorder takes prod's carried shape (R9).
+    The `update_chunk_method` helper's 3 non-(b) cases are on the default-argument path; driven with the route's
+    arguments they must vanish or be enumerated (§4 G4).
+  - Why not a predecessor unit: a regenerated golden drops the 17 store cases and flips the guard case, and Go's
+    `TestGoldenCases` is strict both ways (`golden_test.go:231-240`). No regenerated golden is green while
+    `runVisionStore` and the provider-stripping `PlanVisionGuard` stay; moving those two earlier would leave
+    production `PlanVisionStoreSteps` without golden coverage until U7 replaces it.
+  - Between commit 2 and U7-G, `PlanVisionStoreSteps`, `VisionStorePlan`, `stripProvider` and `runVisionStore` stay
+    as test-only residue (no production caller after commit 2), so the committed golden stays green; the Go decision
+    port is bound in commit 2 by a table test transcribed from the vendored `_vision_change_decision` (B23), and by
+    the golden from U7-G.
+  - Register (lab, 07c item 4 batch): a new entry for the partial-failure difference. On a reset PATCH prod writes
+    the config inside the reset, before `meta_fields` and the rename; Go writes it after `BeforeWrites`. The final
+    state is equal on success; the golden observes neither order. Go's convergence is pinned at
+    `fork_rc120_test.go:99`; prod's is read from the code only.
+  - Operator information (not a gate): at U7-G the document golden cases change call shape (27 route and 8 helper
+    cases). The writes and final states on the route are unchanged.
 - **C3.** D8's RC-333 row says "schema read for the stage raise"; D1 and §4 say "whatever the schema". This design
   follows D1/§4: no schema read; `VisionCollectionState` is deleted.
 - **C4.** The RC-377 suffix dies in U7 with `ran()` (no store step before the commit); U8 keeps only the
@@ -439,9 +442,20 @@ and `updateForkDatasetPass` comments.
 | process death before / after the commit | connection error | nothing / the save (a resend is step 0) |
 | in-place quantization change with points | success | config and record; the collection keeps its old quantization until U8 |
 
+U7-G (harness work; a failure stops the commit, nothing is committed):
+
+| State | Action |
+|---|---|
+| the control (unmodified generator at the golden's last regeneration) does not reproduce the committed golden | stop: the generation environment drifted; no regeneration until it does |
+| a rerun of the regenerated golden is not byte-identical | stop: nondeterminism in the generator |
+| the two-reset route case is not (b) by `check_b.py` | escalate as class (c): its own enumeration, a register entry, a PLAN §7 amendment, a flag to the operator (U12's critical path) |
+| an `update_chunk_method` residue remains under the route's arguments | enumerate each: a route-reachable one is (c) as above; one reachable only by prod's unit tests is recorded as such |
+| a carried reset's arguments are not derivable from `ConfigWrite` for some case | stop: a ruling between the folded record and a generator-side separate write (the §5.5 alternative, a recorded deviation) |
+| a family other than the document PATCH, `update_chunk_method`, the vision guard and the vision decision differs | stop: a re-anchor is unfaithful |
+
 ## 4. Pins (one per PLAN §4 U7 cell; written first; each mutation-checked)
 
-N = 22; decoys M = 3: a non-V7 vision key, an inert off/off change, another dataset's legacy points.
+N = 23 route cells (B1-B23) and 7 golden cells (G1-G7); decoys M = 3: a non-V7 vision key, an inert off/off change, another dataset's legacy points.
 
 | # | Cell | Tier |
 |---|---|---|
@@ -449,7 +463,7 @@ N = 22; decoys M = 3: a non-V7 vision key, an inert off/off change, another data
 | B2 | step 0 (`vision_topk`, `vision_adaptive_scope`, F13 rewrite): zero store requests, `vision_generation` unchanged, `settings_generation` + 1, record kept | unit |
 | B3 | 0 current + legacy points: model refused (text carries the legacy count), S2 refused | unit |
 | B4 | 0 current + legacy points: quantization, stages and enable bump | unit |
-| B5 | with points, model refused on the full id (`m@a@P` → `m@b@P2`), at chunk count 0 (point rule) and > 0 (`PlanVisionGuard`) | unit + forksettings |
+| B5 | with points, model refused on the full id (`m@a@P` → `m@b@P2`), at chunk count 0 (point rule, commit 2) and > 0 (`PlanVisionGuard`, U7-G) | unit + forksettings |
 | B6 | with points, S2 refused (`sentence_transformers` → `off`, and a model-id change); exact text with the tuple repr | unit |
 | B7 | with points, sparse off→on: in place, record written | unit |
 | B8 | stage raise refused whatever the schema: 3 with points → 2 (in place) → 3 (refused); plain 2→3 with points; 0 points bumps | unit |
@@ -467,6 +481,19 @@ N = 22; decoys M = 3: a non-V7 vision key, an inert off/off change, another data
 | B20 | on `qdrant-go` through the route: empty g0 + quantization change → row at 1, g0 still present, no g1 created; with a point → S2 refused, and a quantization change leaves the collection config untouched (U8 inverts) | integration |
 | B21 | dataset at 17: the plan counts `…_g17_vision`; g0 and g3 collections with points do not refuse the bump (replaces U6 E18) | unit |
 | B22 | re-plan covers the old side (stored sparse mode changes between plan and second pass → `refusalVisionConcurrent`); the migrate backfill's default completion leaves `VisionSchemaInputsOf` unchanged for absent vision keys | unit |
+| B23 | `VisionChangeDecision` table transcribed from the vendored `_vision_change_decision` (`dataset_api_service.py:423-452`): each rule in prod's order, the inert cells, the stage raise with points refused (the lab deviation) | unit (forksettings), commit 2 |
+
+U7-G cells (§1 R9; run with `gen.sh` on `git archive` copies):
+
+| # | Cell | Check |
+|---|---|---|
+| G1 | control: the unmodified generator at the golden's last regeneration reproduces the committed golden byte for byte | `cmp` |
+| G2 | the regenerated golden is reproducible: a rerun is byte-identical | sha256 |
+| G3 | the two-reset route case (same method plus a config reset) exists and is (b) | `check_b.py` |
+| G4 | the `update_chunk_method` helper cases use the route's argument forms; the three default-argument residues vanish, or each is enumerated (§3) | `check_b.py`, the case inputs |
+| G5 | `check_b.py` and `diff_cases.py` on the regenerated golden against the committed one: route all (b) (27 and G3); helper all (b) or enumerated; vision guard exactly 1 non-(b), the RC-332 flip; the 17 store cases reported missing and the `_vision_change_decision` cases reported new; every other family equal | script output in the implementation record |
+| G6 | the reset stub's carried write bites | mutant below |
+| G7 | `TestGoldenCases` green both ways on the regenerated golden, with the folded `docRecorder`, `runVisionDecision` and the route-argument `runUpdateChunkMethod` | `--test ./internal/forksettings/...` |
 
 | Mutant | Killed by |
 |---|---|
@@ -490,23 +517,41 @@ N = 22; decoys M = 3: a non-V7 vision key, an inert off/off change, another data
 | the name built at generation 0 | B21 |
 | `equal` ignores the old inputs | B22 |
 | `Update` instead of `UpdateColumn` | B19 |
+| `VisionChangeDecision` checks the stage raise before `current == 0` (prod's steps 4 and 5 swapped) | B23, G7 |
+| the reset stub drops its carried write (scratch: 24 `stored_after` diffs) | G6 |
+| `docRecorder` stops folding the write into the reset record | G7 |
+| `PlanVisionGuard` strips the provider again | G7 (the flipped guard case), B5 |
 
 ## 5. Done criteria
 
+- Three commits, in this order, each with its own gate:
+  1. **C1 re-pin:** `ROUTE_FUNCTIONS["update_document"]` → `ae97ba30765f26ed609baab72ff3a29b2d7c085d0e5f8474f707e61613204858`.
+     Gate: `test_canonical_validate` 31 OK in the lab image on a `git archive` copy.
+  2. **The route work** (§1 R1-R8, R9 except the golden). `PlanVisionStoreSteps`, `VisionStorePlan`,
+     `stripProvider`, `runVisionStore` and the provider-stripping `PlanVisionGuard` stay (C2). Gate: the
+     package-scoped `--test` runs below green, the committed golden included; B1-B23 except B5's `PlanVisionGuard`
+     half.
+  3. **U7-G** (R9's golden bullet). Gate: G1-G7, B5's second half, and the sidecar `test_fork_settings_golden` green.
+  Commits 2 and 3 are not deployable apart; U7 deploys with U8 (D4).
 - Every cell pinned and its mutant killed; the table in the implementation record.
 - `docker/go-lab-test.sh` green for `./internal/engine/qdrant/... ./internal/forksettings/... ./internal/service/dataset/...
   ./internal/dao/...`, then `./internal/...` with no failure against the tip's baseline.
 - B18 and B20 on `qdrant-go` by container network, never `localhost:6333`.
-- `grep` finds no `runForkVisionSteps`, `PlanVisionStoreSteps`, `DeleteSparseVectorsByDataset`,
-  `VisionCollectionState` or `stripProvider` in `internal/` (the C2 exception until U7-G, if ruled so).
+- `grep` finds no `runForkVisionSteps`, `DeleteSparseVectorsByDataset` or `VisionCollectionState` in `internal/` after
+  commit 2, and no `PlanVisionStoreSteps` or `stripProvider` after U7-G.
 - U2's `"_vision"` grep pin; the all-tags compile check (RC-497 known); the `build-u2adm/bin-prc267` build links.
-- Sidecar: after U7-G `test_fork_settings_golden` green; `test_canonical_validate` green after C1's re-pin; the
-  `test_canonical_plan` RC-357 row stays for U8.
-- C1 and C2 ruled and recorded. Commits after U6 lands (shared files `qdrant/vision.go`, `fork_vision_settings.go`).
+- Sidecar: `test_canonical_validate` green from commit 1; `test_fork_settings_golden` green from U7-G; the
+  `test_canonical_plan` RC-357 row stays for U8. The generator runs only on `git archive` copies (`gen.sh`), never on
+  the live-mounted checkout.
+- On close: C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did. The register entry of
+  §2 C2 goes in the lab's batch.
 
 ## 6. Review
 
-- **This design:** one sol pass (`TIER: regular`) on R2's order against `dataset_api_service.py:423-495`, R3's
-  second pass and the invariant, C1/C2's evidence, pins against §4; findings to `u7_sol_r1_findings.md`.
+- **This design:** one sol pass (`TIER: regular`) on R2's order against `dataset_api_service.py:423-495`; R3's
+  second pass and the invariant; the per-commit state (§5: what stays until U7-G, and that commit 2 is green with the
+  committed golden); R9's golden bullet and recorder shape against `golden_test.go:362-415` and
+  `forksettings/document.go:546-625`; the pins B1-B23 and G1-G7 against §4 of PLAN. C1/C2's evidence is ruled and out
+  of scope. Findings to `u7_sol_r1_findings.md`.
 - **The diff:** sol (`u7_diff_sol_r1.md`), then the astra pass of PLAN §6 on U7: the count-to-commit window under the
   tenant lock, the W4 row of §3, the fence relation of R5.
