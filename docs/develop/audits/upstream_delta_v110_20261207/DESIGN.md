@@ -399,6 +399,47 @@ cites its evidence.
     - `d3_adjacency_check.py`: 22 rows, 0 failing blocks.
 
     `merged.tsv` is byte-identical. All five packages are still **WAIT/ADOPT**.
+  - **Explorer `yes` verification (07w item 2, part 1).** All 24 explorer `yes` rows were checked against R1-R3,
+    the lab-written-site test and R-del. Each has a `d3_manual.jsonl` line with its evidence. The 11 lead `yes`
+    rows already carry manual evidence and were not adjudicated again.
+    - **Kept `yes` (7).**
+      - R-del: `c451c648a` U2 and `8d301ed26` U2 (registered connectors);
+      - R-del: `753c8f94e` U3, U4 and U5. Each row owns part of the removed file-commit capability (the route, the
+        deregistration, the service/DAO/handler). The lab carries 10 commits on the deleted files.
+      - R3: `92e93c40d` U4 (`parseArgsFrom` and `main` hold the lab's flags) and `18b1637b0` U4 (`InitDB` holds
+        `withMigrateLock` and the fork tables).
+    - **`yes` → `no` (17).** Each one's commit hunks or its merge against lab HEAD were read. The readings used:
+      - **Relocation whose callers the commit updates** (not R1): `682b80f7d` U2 and U4, `6cf8adcca` U4,
+        `ef2e601d7` U4. Merging the lab file onto the renamed file gives 3 conflicts, each a lab hunk next to a
+        qualifier change (re-seat).
+      - **Pre-image not at lab HEAD** (post-v1.0.0 startup code): `c8c79fe6b` (`standaloneRun`, from `e55599b3a`),
+        `fa59060d2` (`GetIngestorHostConfig`, from `dd7018cd8`), `b11a9742d`, `d3ab150b0` U2. The lab never
+        modified `server/ingestor/server.go`, and its `server/syncer/server.go` diff is a comment.
+      - **Superseded at the tag** (new reading): a commit whose lab blocks all sit in files that a later commit in
+        range deletes (absent at `43ee1ef65`) brings no structure the lab must re-implement into. The capability
+        question is scored on the deleting commit. Rows: `b305b6561` U4 and U5, `bd1ea9daf` U5, superseded by
+        `753c8f94e`.
+      - **R-del test fails**: `8e3e549a3` U4. The lab reaches the upstream evaluation entities only through
+        v1.0.0 user-delete cleanup and the v1.0.0 table list, both of which the commit updates. The fork's WP9
+        evaluation has its own store (`forkeval/store`). Its one lab block is adjacency.
+      - **Twin or site is v1.0.0 code, no lab block with lab behaviour**: `15b2c7888` U5 (the lab-written line is
+        a convergent engine accessor) and `03c422f7a` U5. For `03c422f7a`, the canonical sidecar modes stub
+        `has_canceled` to `False` (`canonical_bootstrap.py:619,728`), so the vendored `canvas.py:324` flag write is
+        on no canonical cancel path.
+      - **Own-unit-files test**: `9e73e0ce7` U1 (its unit files are new upstream code; the cited `handler/chunk.go`
+        rewrite is on the package-free row) and `551ef9272` U1 (overlap empty over 106 unit files; it updates its
+        own callers; lab Go reads no sidecar `output_format`).
+      - **Same finding on the other unit row**: `deb00e3c6` U4 (R2 on U3).
+    - **Causes.** Six of the 17 flip against 12-01: `8e3e549a3` U4, `b305b6561` U4 and U5, `bd1ea9daf` U5 and
+      `ef2e601d7` U4 (`rule`), and `deb00e3c6` U4 (`unit`). The other 11 are keys new since `f4ffbe063`.
+    - **D5:** CE user delete stops removing evaluation rows, and the tag keeps those tables
+      (`TestAutoMigrateLeavesEnterpriseEvaluationHistoryUntouched`).
+    - **After part 1: 18 `yes`**: P-DEPLOY 5, P-PARSERS 4, P-RFCHAT 12, P-SYNC 2, P-XLANG 2. All five packages
+      are still **WAIT/ADOPT**; no package lost its last `yes`. Checks, all exit 0:
+      - `merge.py`: 738/738, 168 overrides;
+      - `rescore_diff.py`: 19 flips, all caused;
+      - `d3_sweep_check.py`: 64 sweep, 39 manual, 2 caused;
+      - `d3_adjacency_check.py`: 22 rows, 0 failing.
   - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
     v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
     - no community equivalent remains at the tag;

@@ -151,11 +151,13 @@ U4_DEPLOY	687a9dc87	kind	feature	refactor	Refactor: expose single mode for RAGFl
 U4_DEPLOY	79dc4c749	lab_conflict	semantic	textual	fix(admin): add user deletion hook (#22191)	
 U4_DEPLOY	80f3d4759	kind	move-to-ee	feature	Feature: observability OSS stub (#22168)	
 U4_DEPLOY	8d074e5a5	kind	feature	refactor	perf(ingestion): batch PurgeTask cache reclaim into a single DEL (#22080)	
+U4_DEPLOY	8e3e549a3	replaces	yes	no	chore(evaluation): remove enterprise feature ownership from OSS (#22173)	rule
 U4_DEPLOY	8e3e549a3	lab_conflict	semantic	textual	chore(evaluation): remove enterprise feature ownership from OSS (#22173)	
 U4_DEPLOY	8e3e549a3	kind	delete	move-to-ee	chore(evaluation): remove enterprise feature ownership from OSS (#22173)	
 U4_DEPLOY	940f0942c	lab_conflict	none	semantic	Refactor: move ingestion templates to build-ins (#22841)	
 U4_DEPLOY	9426df95c	kind	schema	fix	fix(dao): preserve stored MySQL datetime precision during auto-migration (#22914)	
 U4_DEPLOY	a851b326b	kind	refactor	feature	Admin api key - stub (#22994)	
+U4_DEPLOY	b305b6561	replaces	yes	no	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	rule
 U4_DEPLOY	b305b6561	kind	feature	fix	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	
 U4_DEPLOY	b757eaa76	lab_conflict	none	semantic	fix(title-chunker): reject zero chunk token cap (#22915)	
 U4_DEPLOY	bf8d0dc8d	kind	refactor	delete	chore: drop commented-out dead code and Python migration anchors (#22319)	
@@ -165,11 +167,13 @@ U4_DEPLOY	c7cd6a090	lab_conflict	semantic	textual	Feat(model): resolve gp- model
 U4_DEPLOY	cdb5957ae	lab_conflict	none	semantic	Extend IngestionLog with ingestor and NATS-queue identity fields (#22197)	
 U4_DEPLOY	d6fd68a88	replaces	no	yes	refactor cli: single command (#22633)	rule
 U4_DEPLOY	d913e2dab	kind	fix	feature	fix: align document permission handling (#22756)	
+U4_DEPLOY	deb00e3c6	replaces	yes	no	Defer user deletion external cleanup until after DB commit (#22840)	unit
 U4_DEPLOY	e021c2eb4	lab_conflict	none	semantic	feat(ingestion): route PDFs to Mistral OCR (#22744)	
 U4_DEPLOY	e5a51b680	replaces	yes	no	Provision native libs from versioned user cache (offline CI, drop /opt pre-bake) (#22099)	rule
 U4_DEPLOY	e91c8e043	lab_conflict	semantic	textual	feat: add last login tenant column (#22596)	
 U4_DEPLOY	e98cf5c14	lab_conflict	semantic	textual	fix(mysql): preserve usable existing column definitions (#23017)	
 U4_DEPLOY	e98cf5c14	kind	schema	fix	fix(mysql): preserve usable existing column definitions (#23017)	
+U4_DEPLOY	ef2e601d7	replaces	yes	no	refactor(user): share cascading account cleanup (#22434)	rule
 U4_DEPLOY	f7c269c31	kind	fix	refactor	Feat: unify VLM model type naming (#22687)	
 U4_DEPLOY	fc356f03d	kind	refactor	delete	refactor(ingestion): remove standalone pipeline previews (#22917)	
 U5_INGEST	0976cf30e	replaces	yes	no	fix: enforce permissions for compilation resources (#22922)	rule
@@ -191,7 +195,9 @@ U5_INGEST	64bc9f3f4	kind	delete	refactor	refactor(ingestion): remove retired par
 U5_INGEST	6810f0447	replaces	no	yes	fix(dataset): delete ingestion tasks and logs when deleting a dataset (#22180)	rule
 U5_INGEST	915373e68	kind	fix	refactor	Batch dataset authorization and metadata lookups to remove N+1 queries (#22789)	
 U5_INGEST	943cc4d71	kind	feature	fix	Inject user/tenant display names into ingest log context (#22237)	
+U5_INGEST	b305b6561	replaces	yes	no	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	rule
 U5_INGEST	b305b6561	kind	feature	fix	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	
+U5_INGEST	bd1ea9daf	replaces	yes	no	Accept caller-provided db handle in file commit operations (#22852)	rule
 U5_INGEST	d4ff41a57	kind	delete	refactor	refactor(ingestion): remove retired parser config references (#22153)	
 U5_INGEST	d58a5b529	lab_conflict	semantic	textual	feat(ingestion): add tier-aware task queue with single-lane policy (#22206)	
 U5_INGEST	de7d6bcc4	lab_conflict	semantic	textual	fix(ingestion): expose structured terminal failure codes (#22767)	
