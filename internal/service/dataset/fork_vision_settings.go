@@ -42,7 +42,7 @@ type forkVisionStore interface {
 	CollectionExists(ctx context.Context, collection string) (bool, error)
 	DeleteSparseVectorsByDataset(ctx context.Context, collection, datasetID string) (int, error)
 	SetVisionQuantization(ctx context.Context, collection, mode string) error
-	DropVisionCollection(ctx context.Context, tenantID, datasetID string) error
+	DropVisionCollection(ctx context.Context, tenantID, datasetID string, generation int64) error
 	VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error)
 }
 
@@ -223,6 +223,8 @@ type forkVisionSteps struct {
 	// quantize is the per-dataset collection's new quantization ("" none).
 	quantize   string
 	perDataset string
+	// generation is the dataset's vision generation perDataset is named at.
+	generation int64
 	// record is the vision record after the steps (nil clears it); keep
 	// leaves the stored record as it is.
 	record map[string]string
@@ -366,7 +368,8 @@ func (d *DatasetService) planForkVisionSteps(ctx context.Context, pending *forkV
 	if err != nil {
 		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
 	}
-	perDataset, legacy, err := qdrant.VisionCollectionNames(pending.tenantID, pending.kbID)
+	generation := int64(kb.VisionGeneration)
+	perDataset, legacy, err := qdrant.VisionCollectionNames(pending.tenantID, pending.kbID, generation)
 	if err != nil {
 		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection names: %v (lab refusal fork_vision_store)", err))
 	}
@@ -378,7 +381,7 @@ func (d *DatasetService) planForkVisionSteps(ctx context.Context, pending *forkV
 		return ok, nil
 	}
 	change := pending.change
-	steps := &forkVisionSteps{chunkZero: kb.ChunkNum == 0, perDataset: perDataset}
+	steps := &forkVisionSteps{chunkZero: kb.ChunkNum == 0, perDataset: perDataset, generation: generation}
 	if change.rewriteOnly {
 		// F13's rewrite changes no collection and no record.
 		steps.keep = true
@@ -483,7 +486,7 @@ func modelName(ref string) string {
 func (d *DatasetService) runForkVisionSteps(ctx context.Context, tenantID, kbID string, steps *forkVisionSteps) *validate.RouteError {
 	store := forkVisionStoreOf(d.docEngine)
 	if steps.drop {
-		if err := store.DropVisionCollection(ctx, tenantID, kbID); err != nil {
+		if err := store.DropVisionCollection(ctx, tenantID, kbID, steps.generation); err != nil {
 			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision settings were not applied: the dataset's vision collection %s could not be reset (%v).", steps.perDataset, err))
 		}
 	}

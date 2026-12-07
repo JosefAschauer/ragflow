@@ -82,7 +82,7 @@ func TestDeleteDatasetRefusesALateDocument(t *testing.T) {
 		t.Run(fmt.Sprintf("populated=%v", withDocument), func(t *testing.T) {
 			db, kb := lateDocumentFixture(t, withDocument)
 			insertLateDocument(t, db)
-			err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb)
+			_, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb)
 			if !errors.Is(err, ErrDatasetChanged) {
 				t.Fatalf("delete err %v, want ErrDatasetChanged", err)
 			}
@@ -104,7 +104,7 @@ func TestDeleteDatasetRefusesALateDocument(t *testing.T) {
 // File row, the mapping, the document and the knowledgebase.
 func TestDeleteDatasetWithoutALateDocumentDeletesEverything(t *testing.T) {
 	db, kb := lateDocumentFixture(t, true)
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ table, id string }{{"knowledgebase", "kb-1"}, {"document", "doc-1"}, {"file", "kb-folder"}, {"file", "kb-file"}, {"file2document", "map-1"}} {
@@ -162,7 +162,7 @@ func indexOf(stmts []statement, from int, want statement) int {
 func TestDeleteDatasetLocksTheFolderThenTheDocuments(t *testing.T) {
 	db, kb := lateDocumentFixture(t, true)
 	stmts := recordStatements(t, db)
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	s := *stmts
@@ -193,7 +193,7 @@ func TestDeleteDatasetKeepsALockConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Callback().Delete().Remove("test:rc172-deadlock") })
-	err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb)
+	_, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb)
 	if !dao.IsLockConflict(err) {
 		t.Fatalf("delete err %v, want a lock conflict", err)
 	}

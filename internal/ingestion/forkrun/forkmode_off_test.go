@@ -14,7 +14,8 @@ import (
 // Off fork mode the guards upstream deletes, re-parses and moves take
 // (GuardForkDocuments, GuardDocumentsByID) are the no-op guard without a
 // lock or a fork-table read, and the vision probes (engineVision behind
-// SetVisionDocAvailability and DropDatasetVision) never reach the store, for
+// SetVisionDocAvailability, DeleteDatasetLegacyVision and
+// DropDatasetVisionCollections) never reach the store, for
 // a dataset holding a fork profile (a state the startup check forbids then).
 func TestGuardsAndVisionOffForkModeReadNothing(t *testing.T) {
 	forkProfileDB(t)
@@ -60,8 +61,11 @@ func TestGuardsAndVisionOffForkModeReadNothing(t *testing.T) {
 	if err := SetVisionDocAvailability(ctx, eng, "t1", "kb1", "doc-1", 0); err != nil {
 		t.Errorf("SetVisionDocAvailability = %v", err)
 	}
-	if err := DropDatasetVision(ctx, eng, "t1", "kb1"); err != nil {
-		t.Errorf("DropDatasetVision = %v", err)
+	if err := DeleteDatasetLegacyVision(ctx, eng, "t1", "kb1"); err != nil {
+		t.Errorf("DeleteDatasetLegacyVision = %v", err)
+	}
+	if messages := DropDatasetVisionCollections(ctx, eng, "t1", "kb1"); messages != nil {
+		t.Errorf("DropDatasetVisionCollections = %v", messages)
 	}
 	if len(calls) != 0 {
 		t.Errorf("the vision store was reached off fork mode: %v", calls)

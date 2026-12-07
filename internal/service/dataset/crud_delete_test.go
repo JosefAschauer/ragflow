@@ -60,7 +60,7 @@ func TestDeleteDatasetRemovesTemporaryFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := testDatasetUpdateService(t)
-	if err := service.deleteDataset(t.Context(), kb); err != nil {
+	if _, err := service.deleteDataset(t.Context(), kb); err != nil {
 		t.Fatalf("delete dataset with temporary file: %v", err)
 	}
 	if objectPresent(t, store, "kb-1", "temporary") {
@@ -99,7 +99,7 @@ func TestDeleteDatasetContinuesWhenStorageIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatalf("delete dataset with missing storage: %v", err)
 	}
 	var count int64
@@ -144,7 +144,7 @@ func TestDeleteDatasetRefusesALiveForkRunFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); !errors.Is(err, forkrun.ErrLeaseUnavailable) {
 		t.Fatalf("error = %v; want ErrLeaseUnavailable", err)
 	}
 	if !objectPresent(t, store, "kb-1", "tracked") {

@@ -65,7 +65,7 @@ func newQdrantVisionRoute(t *testing.T, kbPrefix string) *qdrantVisionRoute {
 		t.Fatal(err)
 	}
 	r := &qdrantVisionRoute{t: t, client: client, run: match[1], tenantID: "conformance_" + match[1], kbID: kbPrefix + match[1]}
-	if r.perDataset, r.legacy, err = qdrant.VisionCollectionNames(r.tenantID, r.kbID); err != nil {
+	if r.perDataset, r.legacy, err = qdrant.VisionCollectionNames(r.tenantID, r.kbID, 0); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -79,7 +79,7 @@ func newQdrantVisionRoute(t *testing.T, kbPrefix string) *qdrantVisionRoute {
 		}
 	}
 	t.Cleanup(func() {
-		_ = client.DropVisionCollection(context.Background(), r.tenantID, r.kbID)
+		_ = client.DropVisionCollection(context.Background(), r.tenantID, r.kbID, 0)
 		// The legacy tenant-wide name is never dropped by the client; this
 		// throwaway one goes by a plain DELETE.
 		if req, err := http.NewRequest(http.MethodDelete, endpoint+"/collections/"+r.legacy, nil); err == nil {
@@ -308,7 +308,7 @@ func TestIntegrationForkVisionStageStepOnQdrant(t *testing.T) {
 	if got := r.record(); !maps.Equal(got, visionRecord(nil)) {
 		t.Fatalf("record = %v", got)
 	}
-	if err := client.DropVisionCollection(ctx, r.tenantID, r.kbID); err != nil {
+	if err := client.DropVisionCollection(ctx, r.tenantID, r.kbID, 0); err != nil {
 		t.Fatal(err)
 	}
 

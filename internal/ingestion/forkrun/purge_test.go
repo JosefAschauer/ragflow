@@ -315,38 +315,59 @@ func TestNestedGuardReusesTheEnclosingLeases(t *testing.T) {
 	}
 }
 
-// fakeVision records the order of the vision steps against the object removals.
+// fakeVision records the order of the vision steps against the object
+// removals, and the generation each document call was given.
 type fakeVision struct {
-	names      []string
-	readErr    error
-	deleteErr  error
-	availErr   error
-	dropErr    error
-	events     *[]string
-	available  []string
-	dropped    []string
-	deletedFor []string
+	names       []string
+	readErr     error
+	deleteErr   error
+	events      *[]string
+	deletedFor  []string
+	readAt      []int64
+	deletedAt   []int64
+	listed      []string
+	listErr     error
+	dropErr     map[string]error
+	dropped     []string
+	legacyFor   []string
+	legacyErr   error
+	available   []string
+	availableAt []int64
 }
 
-func (v *fakeVision) VisionDocumentImageIDs(_ context.Context, tenantID, kbID, docID string) ([]string, error) {
+func (v *fakeVision) VisionDocumentImageIDs(_ context.Context, tenantID, kbID string, generation int64, docID string) ([]string, error) {
 	*v.events = append(*v.events, "read-images")
+	v.readAt = append(v.readAt, generation)
 	if v.readErr != nil {
 		return nil, v.readErr
 	}
 	return v.names, nil
 }
-func (v *fakeVision) DeleteVisionDocumentPoints(_ context.Context, tenantID, kbID, docID string) (int, error) {
+func (v *fakeVision) DeleteVisionDocumentPoints(_ context.Context, tenantID, kbID string, generation int64, docID string) (int, error) {
 	*v.events = append(*v.events, "delete-points")
 	v.deletedFor = append(v.deletedFor, tenantID+"/"+kbID+"/"+docID)
+	v.deletedAt = append(v.deletedAt, generation)
 	return 1, v.deleteErr
 }
-func (v *fakeVision) DropDatasetVision(_ context.Context, tenantID, kbID string) error {
-	v.dropped = append(v.dropped, tenantID+"/"+kbID)
-	return v.dropErr
-}
-func (v *fakeVision) SetVisionDocAvailability(_ context.Context, tenantID, kbID, docID string, available int) error {
+func (v *fakeVision) SetVisionDocAvailability(_ context.Context, tenantID, kbID string, generation int64, docID string, available int) error {
 	v.available = append(v.available, fmt.Sprintf("%s/%s/%s=%d", tenantID, kbID, docID, available))
-	return v.availErr
+	v.availableAt = append(v.availableAt, generation)
+	return nil
+}
+func (v *fakeVision) DeleteLegacyDatasetPoints(_ context.Context, tenantID, kbID string) (int, error) {
+	v.legacyFor = append(v.legacyFor, tenantID+"/"+kbID)
+	return 1, v.legacyErr
+}
+func (v *fakeVision) ListCollections(context.Context) ([]string, error) {
+	return v.listed, v.listErr
+}
+func (v *fakeVision) DropVisionCollection(_ context.Context, tenantID, kbID string, generation int64) error {
+	name, err := qdrant.VisionName(tenantID, kbID, generation)
+	if err != nil {
+		return err
+	}
+	v.dropped = append(v.dropped, name)
+	return v.dropErr[name]
 }
 
 type eventStorage struct {
@@ -364,6 +385,7 @@ func (s *eventStorage) Remove(ctx context.Context, bucket, key string, more ...s
 // other objects, and the vision points are deleted after the text rows.
 func TestPurgeDocumentRemovesVisionPointsAndImages(t *testing.T) {
 	db := purgeDB(t)
+	seedVisionKB(t, db, 0)
 	var events []string
 	vision := &fakeVision{events: &events, names: []string{"kb1-page-1", "kb1-page-1.display.v1", "otherkb-page", "kb1-"}}
 	store := &eventStorage{events: &events}
@@ -407,6 +429,7 @@ func TestPurgeDocumentVisionFailuresKeepTheLedger(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			db := purgeDB(t)
+			seedVisionKB(t, db, 0)
 			var events []string
 			store := &purgeStorage{}
 			eng := &purgeEngine{}
@@ -454,7 +477,9 @@ func TestPurgerTakesTheVisionStoreFromTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	eng := visionEngine{purgeEngine: &purgeEngine{}, client: client}
-	if err := (EnginePurger{DB: purgeDB(t), Engine: eng, Objects: &purgeStorage{}}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
+	db := purgeDB(t)
+	seedVisionKB(t, db, 0)
+	if err := (EnginePurger{DB: db, Engine: eng, Objects: &purgeStorage{}}).PurgeDocument(context.Background(), "t1", "kb1", "doc-1"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"/collections/ragflow_t1_kb1_vision/exists", "/collections/ragflow_t1_vision/exists", "/collections/ragflow_t1_kb1_vision/exists", "/collections/ragflow_t1_vision/exists"}
@@ -472,6 +497,7 @@ func forkProfileDB(t *testing.T) {
 	if err := db.Create(&entity.ForkDatasetProfile{KbID: "kb1", Profile: entity.ForkProfileV1}).Error; err != nil {
 		t.Fatal(err)
 	}
+	seedVisionKB(t, db, 0)
 	previous := dao.DB
 	t.Cleanup(func() { dao.DB = previous })
 	dao.DB = db
@@ -483,8 +509,8 @@ type nilStoreEngine struct{ *purgeEngine }
 func (nilStoreEngine) VisionStore() *qdrant.Client { return nil }
 
 // TestVisionAvailabilityAndDropGateOnForkProfileAndStore pins the gates of the
-// toggle and dataset-delete entry points: no store or no fork profile means no
-// vision call, and errors are returned, never swallowed.
+// toggle and the dataset delete's legacy points delete: no store or no fork
+// profile means no vision call, and errors are returned, never swallowed.
 func TestVisionAvailabilityAndDropGateOnForkProfileAndStore(t *testing.T) {
 	forkProfileDB(t)
 	ctx := context.Background()
@@ -492,7 +518,7 @@ func TestVisionAvailabilityAndDropGateOnForkProfileAndStore(t *testing.T) {
 	if err := SetVisionDocAvailability(ctx, &purgeEngine{}, "t1", "kb1", "doc-1", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := DropDatasetVision(ctx, nilStoreEngine{&purgeEngine{}}, "t1", "kb1"); err != nil {
+	if err := DeleteDatasetLegacyVision(ctx, nilStoreEngine{&purgeEngine{}}, "t1", "kb1"); err != nil {
 		t.Fatal(err)
 	}
 	var calls []string
@@ -515,21 +541,21 @@ func TestVisionAvailabilityAndDropGateOnForkProfileAndStore(t *testing.T) {
 	if err := SetVisionDocAvailability(ctx, eng, "t1", "plain-kb", "doc-1", 1); err != nil || len(calls) != 0 {
 		t.Fatalf("non-fork dataset: err %v calls %v", err, calls)
 	}
-	if err := DropDatasetVision(ctx, eng, "t1", "plain-kb"); err != nil || len(calls) != 0 {
+	if err := DeleteDatasetLegacyVision(ctx, eng, "t1", "plain-kb"); err != nil || len(calls) != 0 {
 		t.Fatalf("non-fork dataset drop: err %v calls %v", err, calls)
 	}
 	if err := SetVisionDocAvailability(ctx, eng, "t1", "kb1", "doc-1", 1); err != nil || len(calls) == 0 {
 		t.Fatalf("fork dataset: err %v calls %v", err, calls)
 	}
 	calls = nil
-	if err := DropDatasetVision(ctx, eng, "t1", "kb1"); err != nil || len(calls) == 0 {
+	if err := DeleteDatasetLegacyVision(ctx, eng, "t1", "kb1"); err != nil || len(calls) == 0 {
 		t.Fatalf("fork dataset drop: err %v calls %v", err, calls)
 	}
 	failing = true
 	if err := SetVisionDocAvailability(ctx, eng, "t1", "kb1", "doc-1", 1); err == nil {
 		t.Fatal("a failed vision availability update must be returned")
 	}
-	if err := DropDatasetVision(ctx, eng, "t1", "kb1"); err == nil {
+	if err := DeleteDatasetLegacyVision(ctx, eng, "t1", "kb1"); err == nil {
 		t.Fatal("a failed vision drop must be returned")
 	}
 }
@@ -539,6 +565,7 @@ func TestVisionAvailabilityAndDropGateOnForkProfileAndStore(t *testing.T) {
 // document row's counts.
 func TestVisionLifecycleNeverTouchesDocumentCounts(t *testing.T) {
 	db := purgeDB(t)
+	seedVisionKB(t, db, 0)
 	if err := db.AutoMigrate(&entity.Document{}); err != nil {
 		t.Fatal(err)
 	}
@@ -704,7 +731,7 @@ type vgVision struct {
 	log *vgLog
 }
 
-func (v *vgVision) DeleteVisionDocumentPoints(_ context.Context, _, kbID, docID string) (int, error) {
+func (v *vgVision) DeleteVisionDocumentPoints(_ context.Context, _, kbID string, _ int64, docID string) (int, error) {
 	v.log.add("delete-points " + committedBump(v.db, kbID, docID))
 	return 1, v.deleteErr
 }
@@ -776,6 +803,7 @@ func recordVG(t *testing.T, db *gorm.DB, log *vgLog) {
 // keeps the moved token.
 func TestPurgeBumpCommitsBeforeTheFirstChange(t *testing.T) {
 	db := purgeDB(t)
+	seedVisionKB(t, db, 0)
 	log := &vgLog{}
 	recordVG(t, db, log)
 	eng := &vgEngine{db: db, log: log}
@@ -853,6 +881,7 @@ func TestPurgeFenceFailureChangesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			db, mr := purgeFixture(t)
+			seedVisionKB(t, db, 0)
 			raise, lower, fence := RaiseBumpPending, LowerBumpPending, VGFenceLocks
 			t.Cleanup(func() { RaiseBumpPending, LowerBumpPending, VGFenceLocks = raise, lower, fence })
 			ctx := tc.setup(t, db, mr)

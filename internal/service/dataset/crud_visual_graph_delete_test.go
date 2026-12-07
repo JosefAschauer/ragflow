@@ -197,7 +197,11 @@ func (f *vgDeleteFixture) delete(t *testing.T) error {
 	t.Helper()
 	service := testDatasetUpdateService(t)
 	service.docEngine = f.engine
-	return service.deleteDataset(t.Context(), f.kb)
+	messages, err := service.deleteDataset(t.Context(), f.kb)
+	if len(messages) != 0 {
+		t.Errorf("post-commit cleanup messages %v", messages)
+	}
+	return err
 }
 
 func (f *vgDeleteFixture) count(t *testing.T, where string, args ...interface{}) int64 {

@@ -14,6 +14,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
@@ -95,8 +96,11 @@ func (f *visionFakes) VisionCollectionState(_ context.Context, collection string
 	return true, f.global[collection], f.points[collection], nil
 }
 
-func (f *visionFakes) DropVisionCollection(_ context.Context, tenantID, datasetID string) error {
-	collection := "ragflow_" + tenantID + "_" + datasetID + "_vision"
+func (f *visionFakes) DropVisionCollection(_ context.Context, tenantID, datasetID string, generation int64) error {
+	collection, err := qdrant.VisionName(tenantID, datasetID, generation)
+	if err != nil {
+		return err
+	}
 	if err := f.note("drop", collection); err != nil {
 		return err
 	}

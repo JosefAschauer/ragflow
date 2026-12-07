@@ -83,7 +83,7 @@ func TestVisionStoreQdrant119(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanupCancel()
-		if err := vision.DropVisionCollection(cleanupCtx, tenant, dataset); err != nil {
+		if err := vision.DropVisionCollection(cleanupCtx, tenant, dataset, 0); err != nil {
 			t.Errorf("cleanup of test-created collection %s failed: %v", collection, err)
 			return
 		}

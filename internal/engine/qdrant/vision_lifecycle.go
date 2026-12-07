@@ -5,13 +5,13 @@ import (
 	"fmt"
 )
 
-// VisionCollectionNames returns the per-dataset vision collection and the
-// legacy tenant-wide one (vision_rag.vision_index_name).
-func VisionCollectionNames(tenantID, datasetID string) (perDataset, legacy string, err error) {
+// VisionCollectionNames returns the dataset's vision collection at the
+// generation and the legacy tenant-wide one (vision_rag.vision_index_name).
+func VisionCollectionNames(tenantID, datasetID string, generation int64) (perDataset, legacy string, err error) {
 	if !collectionName.MatchString(tenantID) || !collectionName.MatchString(datasetID) {
 		return "", "", ErrScope
 	}
-	if perDataset, err = VisionName(tenantID, datasetID, 0); err != nil {
+	if perDataset, err = VisionName(tenantID, datasetID, generation); err != nil {
 		return "", "", err
 	}
 	return perDataset, LegacyVisionName(tenantID), nil
@@ -121,12 +121,15 @@ func (c *Client) DeleteLegacyDatasetPoints(ctx context.Context, tenantID, datase
 	return c.deleteMatching(ctx, collection, []any{matchKey("kb_id", datasetID)})
 }
 
-// DeleteVisionDocumentPoints removes a document's points from the per-dataset
-// vision collection (verified) and from the legacy one. Absent collections
-// are skipped.
-func (c *Client) DeleteVisionDocumentPoints(ctx context.Context, tenantID, datasetID, docID string) (int, error) {
-	perDataset, _, err := VisionCollectionNames(tenantID, datasetID)
-	if err != nil || docID == "" {
+// DeleteVisionDocumentPoints removes a document's points from the dataset's
+// vision collection at the generation (verified) and from the legacy one.
+// Absent collections are skipped.
+func (c *Client) DeleteVisionDocumentPoints(ctx context.Context, tenantID, datasetID string, generation int64, docID string) (int, error) {
+	perDataset, _, err := VisionCollectionNames(tenantID, datasetID, generation)
+	if err != nil {
+		return 0, err
+	}
+	if docID == "" {
 		return 0, ErrScope
 	}
 	total := 0
@@ -153,11 +156,15 @@ func (c *Client) DeleteVisionDocumentPoints(ctx context.Context, tenantID, datas
 }
 
 // VisionDocumentImageIDs returns the img_id and display_img_id values of the
-// document's points in both vision collections (delete_chunk_images,
-// document_service.py:792-811). Call it before the points are deleted.
-func (c *Client) VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID, docID string) ([]string, error) {
-	perDataset, legacy, err := VisionCollectionNames(tenantID, datasetID)
-	if err != nil || docID == "" {
+// document's points in the dataset's vision collection at the generation and
+// in the legacy one (delete_chunk_images, document_service.py:792-811). Call
+// it before the points are deleted.
+func (c *Client) VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID string, generation int64, docID string) ([]string, error) {
+	perDataset, legacy, err := VisionCollectionNames(tenantID, datasetID, generation)
+	if err != nil {
+		return nil, err
+	}
+	if docID == "" {
 		return nil, ErrScope
 	}
 	var ids []string
@@ -192,26 +199,19 @@ func (c *Client) VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID
 	return ids, nil
 }
 
-// DropDatasetVision retires a dataset's vision data: the per-dataset
-// collection (dedicated to it) is dropped and its points leave the legacy
-// tenant-wide collection.
-func (c *Client) DropDatasetVision(ctx context.Context, tenantID, datasetID string) error {
-	if err := c.DropVisionCollection(ctx, tenantID, datasetID); err != nil {
-		return err
-	}
-	_, err := c.DeleteLegacyDatasetPoints(ctx, tenantID, datasetID)
-	return err
-}
-
 // SetVisionDocAvailability sets available_int on a document's points in the
-// per-dataset vision collection and, when it exists, the legacy one. It is a
+// dataset's vision collection at the generation and, when it exists, the
+// legacy one. It is a
 // filtered payload write: vectors are untouched (the fork's update re-reads
 // and rewrites the whole point, qdrant_conn.py:1586-1705, with the same
 // result). The legacy filter is doc_id alone, which covers the fork's kb-less
 // retry for points without kb_id.
-func (c *Client) SetVisionDocAvailability(ctx context.Context, tenantID, datasetID, docID string, available int) error {
-	perDataset, legacy, err := VisionCollectionNames(tenantID, datasetID)
-	if err != nil || docID == "" {
+func (c *Client) SetVisionDocAvailability(ctx context.Context, tenantID, datasetID string, generation int64, docID string, available int) error {
+	perDataset, legacy, err := VisionCollectionNames(tenantID, datasetID, generation)
+	if err != nil {
+		return err
+	}
+	if docID == "" {
 		return ErrScope
 	}
 	if available != 0 && available != 1 {

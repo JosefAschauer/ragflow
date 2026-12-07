@@ -370,14 +370,14 @@ func TestDatasetCollectionDropAndDocumentCleanup(t *testing.T) {
 			t.Fatalf("unexpected operation %s %s", r.Method, r.URL)
 		}
 	})
-	if err := c.DropVisionCollection(context.Background(), "../t", "kb-a"); !errors.Is(err, ErrScope) || writes != 0 {
+	if err := c.DropVisionCollection(context.Background(), "../t", "kb-a", 0); !errors.Is(err, ErrScope) || writes != 0 {
 		t.Fatalf("invalid drop: %v writes=%d", err, writes)
 	}
 	n, err := c.CleanupDocument(context.Background(), []string{"ragflow_t_kb-a_vision", "ragflow_t_vision"}, Scope{DatasetID: "kb-a", DocID: "doc-a"})
 	if err != nil || n != 1 || writes != 1 {
 		t.Fatalf("cleanup n=%d err=%v writes=%d", n, err, writes)
 	}
-	if err := c.DropVisionCollection(context.Background(), "t", "kb-a"); err != nil || writes != 2 {
+	if err := c.DropVisionCollection(context.Background(), "t", "kb-a", 0); err != nil || writes != 2 {
 		t.Fatalf("drop %v writes=%d", err, writes)
 	}
 }

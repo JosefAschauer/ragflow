@@ -138,7 +138,7 @@ func TestDeleteDatasetOffForkModeTouchesNoForkTable(t *testing.T) {
 	}
 	forkmodetest.Off(t)
 	forkmodetest.ForbidForkTables(t, db)
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatalf("deleteDataset = %v; want the upstream delete", err)
 	}
 	var count int64
@@ -151,7 +151,9 @@ func TestDeleteDatasetOffForkModeTouchesNoForkTable(t *testing.T) {
 }
 
 // Off fork mode the dataset delete never reaches the vision store (design §2
-// row 39, forkrun.DropDatasetVision through engineVision).
+// row 39; forkrun.DeleteDatasetLegacyVision and, after the commit,
+// forkrun.DropDatasetVisionCollections through engineVision): no legacy
+// points delete, no listing, no drop (P-RC267 U6 E21).
 func TestDeleteDatasetOffForkModeNeverReachesVision(t *testing.T) {
 	db := setupServiceTestDB(t)
 	pushServiceDB(t, db)
@@ -181,8 +183,8 @@ func TestDeleteDatasetOffForkModeNeverReachesVision(t *testing.T) {
 	}
 	forkmodetest.Off(t)
 	forkmodetest.ForbidForkTables(t, db)
-	if err := svc.deleteDataset(t.Context(), kb); err != nil {
-		t.Fatalf("deleteDataset = %v", err)
+	if messages, err := svc.deleteDataset(t.Context(), kb); err != nil || len(messages) != 0 {
+		t.Fatalf("deleteDataset = %v, %v", messages, err)
 	}
 	if len(calls) != 0 {
 		t.Fatalf("the vision store was reached off fork mode: %v", calls)

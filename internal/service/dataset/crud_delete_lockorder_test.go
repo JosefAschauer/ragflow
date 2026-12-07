@@ -65,7 +65,7 @@ func TestDeleteDatasetFollowsTheLockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	locks := locktest.Record(t, db)
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	locks.AssertSequences(t, []string{"task"},

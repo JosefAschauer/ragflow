@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,13 +21,17 @@ import (
 )
 
 // VisionLifecycle is the vision-collection side of a fork document's
-// lifecycle: reading image references, deleting points, retiring a dataset's
-// collection and mirroring document availability. *qdrant.Client implements it.
+// lifecycle at the dataset's vision generation: reading image references,
+// deleting points, mirroring document availability, and retiring a dataset
+// (its legacy points, its collections of every generation).
+// *qdrant.Client implements it.
 type VisionLifecycle interface {
-	VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID, docID string) ([]string, error)
-	DeleteVisionDocumentPoints(ctx context.Context, tenantID, datasetID, docID string) (int, error)
-	DropDatasetVision(ctx context.Context, tenantID, datasetID string) error
-	SetVisionDocAvailability(ctx context.Context, tenantID, datasetID, docID string, available int) error
+	VisionDocumentImageIDs(ctx context.Context, tenantID, datasetID string, generation int64, docID string) ([]string, error)
+	DeleteVisionDocumentPoints(ctx context.Context, tenantID, datasetID string, generation int64, docID string) (int, error)
+	SetVisionDocAvailability(ctx context.Context, tenantID, datasetID string, generation int64, docID string, available int) error
+	DeleteLegacyDatasetPoints(ctx context.Context, tenantID, datasetID string) (int, error)
+	ListCollections(ctx context.Context) ([]string, error)
+	DropVisionCollection(ctx context.Context, tenantID, datasetID string, generation int64) error
 }
 
 var _ VisionLifecycle = (*qdrant.Client)(nil)
@@ -75,7 +80,39 @@ func engineVision(docEngine engine.DocEngine) VisionLifecycle {
 	return nil
 }
 
+// PurgeDocument purges the document's output at the dataset's current vision
+// generation, read once before any vision call. A bump between the read and
+// the point delete leaves the read generation empty (a bump needs 0 points in
+// the current generation), so nothing the purge should delete is lost. A
+// dataset without its knowledgebase row fails the purge before any change.
 func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID string) error {
+	var generation int64
+	if p.visionLifecycle() != nil {
+		read, err := datasetVisionGeneration(ctx, p.DB, kbID)
+		if err != nil {
+			return err
+		}
+		generation = read
+	}
+	return p.purgeDocumentAt(ctx, tenantID, kbID, docID, generation)
+}
+
+// datasetVisionGeneration reads knowledgebase.vision_generation of the
+// dataset; no row is an error.
+func datasetVisionGeneration(ctx context.Context, db *gorm.DB, kbID string) (int64, error) {
+	var values []int32
+	if err := db.WithContext(ctx).Model(&entity.Knowledgebase{}).Where("id = ?", kbID).Limit(1).
+		Pluck("vision_generation", &values).Error; err != nil {
+		return 0, fmt.Errorf("vision generation of dataset %s: %w", kbID, err)
+	}
+	if len(values) == 0 {
+		return 0, fmt.Errorf("vision generation of dataset %s: no knowledgebase row", kbID)
+	}
+	return int64(values[0]), nil
+}
+
+// purgeDocumentAt is PurgeDocument with the vision calls at generation.
+func (p EnginePurger) purgeDocumentAt(ctx context.Context, tenantID, kbID, docID string, generation int64) error {
 	index := "ragflow_" + tenantID
 	objects := map[[2]string]bool{}
 	var inventory []entity.ForkObjectInventory
@@ -101,7 +138,7 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 	vision := p.visionLifecycle()
 	if vision != nil {
 		// Read before the points go: the images are named only by their payloads.
-		names, err := vision.VisionDocumentImageIDs(ctx, tenantID, kbID, docID)
+		names, err := vision.VisionDocumentImageIDs(ctx, tenantID, kbID, generation, docID)
 		if err != nil {
 			return fmt.Errorf("read vision image references: %w", err)
 		}
@@ -126,7 +163,7 @@ func (p EnginePurger) PurgeDocument(ctx context.Context, tenantID, kbID, docID s
 		}
 	}
 	if vision != nil {
-		if _, err := vision.DeleteVisionDocumentPoints(ctx, tenantID, kbID, docID); err != nil {
+		if _, err := vision.DeleteVisionDocumentPoints(ctx, tenantID, kbID, generation, docID); err != nil {
 			return fmt.Errorf("delete vision points: %w", err)
 		}
 	}
@@ -272,25 +309,32 @@ func (p EnginePurger) imageRefs(ctx context.Context, index, kbID, docID string) 
 }
 
 // SetVisionDocAvailability mirrors a document's availability onto its vision
-// points (update_vision_doc_availability, document_service.py:121-150) when
-// the dataset has a fork profile and the engine holds vision points. The text
-// availability update comes first; a failure here is reported to the caller.
+// points (update_vision_doc_availability, document_service.py:121-150) at the
+// dataset's vision generation, when the dataset has a fork profile and the
+// engine holds vision points. The profile and the generation are one read
+// (dao.ForkProfileDAO.GetWithVisionGeneration). The text availability update
+// comes first; a failure here is reported to the caller.
 func SetVisionDocAvailability(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID, docID string, available int) error {
 	vision := engineVision(docEngine)
-	if vision == nil {
+	if vision == nil || dao.DB == nil {
 		return nil
 	}
-	if forkProfile, err := hasForkProfile(ctx, kbID); err != nil || !forkProfile {
-		return err
+	profile, generation, err := dao.NewForkProfileDAO().GetWithVisionGeneration(ctx, dao.DB, kbID)
+	if err != nil {
+		return fmt.Errorf("fork profile of dataset %s: %w", kbID, err)
 	}
-	return vision.SetVisionDocAvailability(ctx, tenantID, kbID, docID, available)
+	if profile == nil {
+		return nil
+	}
+	return vision.SetVisionDocAvailability(ctx, tenantID, kbID, int64(generation), docID, available)
 }
 
-// DropDatasetVision retires a fork-profile dataset's vision data: its
-// per-dataset collection and its points in the legacy tenant-wide collection
-// (dataset_api_service.py:445-466). Call it under the dataset's guard, while
-// the profile row still exists.
-func DropDatasetVision(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID string) error {
+// DeleteDatasetLegacyVision deletes a fork-profile dataset's points from the
+// legacy tenant-wide vision collection (dataset_api_service.py:459-466), which
+// is shared and never dropped. Call it under the dataset's guard, before the
+// row transaction, while the profile row still exists; an error fails the
+// delete.
+func DeleteDatasetLegacyVision(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID string) error {
 	vision := engineVision(docEngine)
 	if vision == nil {
 		return nil
@@ -298,7 +342,52 @@ func DropDatasetVision(ctx context.Context, docEngine engine.DocEngine, tenantID
 	if forkProfile, err := hasForkProfile(ctx, kbID); err != nil || !forkProfile {
 		return err
 	}
-	return vision.DropDatasetVision(ctx, tenantID, kbID)
+	_, err := vision.DeleteLegacyDatasetPoints(ctx, tenantID, kbID)
+	return err
+}
+
+// DropDatasetVisionCollections drops every vision collection the dataset owns
+// (qdrant.OwnsVisionCollection: a per-dataset name of any generation with
+// exactly this tenant and dataset), in sorted order, after the dataset's row
+// transaction has committed. It is gated on the vision store alone: the
+// profile row is gone by then, and a dataset that never had a profile owns no
+// vision collection. It returns one message per failure (the listing, or a
+// drop); a failed drop does not stop the others. Each failed collection stays
+// orphaned: no later delete of the dataset sees it.
+func DropDatasetVisionCollections(ctx context.Context, docEngine engine.DocEngine, tenantID, kbID string) []string {
+	vision := engineVision(docEngine)
+	if vision == nil {
+		return nil
+	}
+	names, err := vision.ListCollections(ctx)
+	if err != nil {
+		return []string{fmt.Sprintf("Vision collections of dataset %s could not be listed (%v); they stay orphaned", kbID, err)}
+	}
+	var owned []string
+	for _, name := range names {
+		if qdrant.OwnsVisionCollection(tenantID, kbID, name) {
+			owned = append(owned, name)
+		}
+	}
+	sort.Strings(owned)
+	var messages []string
+	for _, name := range owned {
+		err := dropOwnedVisionCollection(ctx, vision, tenantID, kbID, name)
+		if err != nil {
+			messages = append(messages, fmt.Sprintf("Vision collection %s of dataset %s was not dropped (%v); it stays orphaned", name, kbID, err))
+		}
+	}
+	return messages
+}
+
+// dropOwnedVisionCollection drops one name OwnsVisionCollection admitted, by
+// its parsed generation.
+func dropOwnedVisionCollection(ctx context.Context, vision VisionLifecycle, tenantID, kbID, name string) error {
+	parts, err := qdrant.ParseVisionName(name)
+	if err != nil {
+		return err
+	}
+	return vision.DropVisionCollection(ctx, tenantID, kbID, parts.Generation)
 }
 
 func hasForkProfile(ctx context.Context, kbID string) (bool, error) {

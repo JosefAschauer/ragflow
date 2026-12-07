@@ -148,7 +148,7 @@ func seedVision(f *fakeVision) {
 func TestDeleteVisionDocumentPointsCoversBothCollections(t *testing.T) {
 	f := newFakeVision()
 	seedVision(f)
-	n, err := f.client(t).DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", "doc-1")
+	n, err := f.client(t).DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", 0, "doc-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestDeleteVisionDocumentPointsCoversBothCollections(t *testing.T) {
 
 func TestDeleteVisionDocumentPointsSkipsMissingCollections(t *testing.T) {
 	f := newFakeVision()
-	n, err := f.client(t).DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", "doc-1")
+	n, err := f.client(t).DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", 0, "doc-1")
 	if err != nil || n != 0 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
@@ -207,7 +207,7 @@ func TestDeleteVisionDocumentPointsFailsWhenPointsRemain(t *testing.T) {
 		}
 		f.handler(t)(w, r)
 	})
-	if _, err := c.DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", "doc-1"); err == nil || !strings.Contains(err.Error(), "remain") {
+	if _, err := c.DeleteVisionDocumentPoints(context.Background(), "t1", "kb1", 0, "doc-1"); err == nil || !strings.Contains(err.Error(), "remain") {
 		t.Fatalf("surviving points must fail the delete, got %v", err)
 	}
 }
@@ -215,7 +215,7 @@ func TestDeleteVisionDocumentPointsFailsWhenPointsRemain(t *testing.T) {
 func TestVisionDocumentImageIDsReadsBothCollections(t *testing.T) {
 	f := newFakeVision()
 	seedVision(f)
-	got, err := f.client(t).VisionDocumentImageIDs(context.Background(), "t1", "kb1", "doc-1")
+	got, err := f.client(t).VisionDocumentImageIDs(context.Background(), "t1", "kb1", 0, "doc-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,27 +226,12 @@ func TestVisionDocumentImageIDsReadsBothCollections(t *testing.T) {
 	}
 }
 
-func TestDropDatasetVisionDropsOwnCollectionAndLegacyPoints(t *testing.T) {
-	f := newFakeVision()
-	seedVision(f)
-	if err := f.client(t).DropDatasetVision(context.Background(), "t1", "kb1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := f.collections["ragflow_t1_kb1_vision"]; ok {
-		t.Fatal("per-dataset collection must be dropped")
-	}
-	if got := f.ids("ragflow_t1_vision"); !reflect.DeepEqual(got, []string{"l2", "l3"}) {
-		// l2 carries no kb_id: the fork's delete({"kb_id": kb}) cannot reach it either.
-		t.Fatalf("legacy survivors %v, want l2 (no kb_id) and l3 (another dataset)", got)
-	}
-}
-
 func TestSetVisionDocAvailabilityBothDirections(t *testing.T) {
 	f := newFakeVision()
 	seedVision(f)
 	c := f.client(t)
 	avail := func(collection, id string) any { return f.collections[collection][id]["available_int"] }
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "doc-1", 0); err != nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "doc-1", 0); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range [][2]string{{"ragflow_t1_kb1_vision", "p1"}, {"ragflow_t1_kb1_vision", "p2"}, {"ragflow_t1_vision", "l1"}, {"ragflow_t1_vision", "l2"}} {
@@ -259,7 +244,7 @@ func TestSetVisionDocAvailabilityBothDirections(t *testing.T) {
 			t.Fatalf("%v of another document changed: %v", p, avail(p[0], p[1]))
 		}
 	}
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "doc-1", 1); err != nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "doc-1", 1); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range [][2]string{{"ragflow_t1_kb1_vision", "p1"}, {"ragflow_t1_kb1_vision", "p2"}, {"ragflow_t1_vision", "l1"}, {"ragflow_t1_vision", "l2"}} {
@@ -267,10 +252,10 @@ func TestSetVisionDocAvailabilityBothDirections(t *testing.T) {
 			t.Fatalf("%v not re-enabled: %v", p, avail(p[0], p[1]))
 		}
 	}
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "doc-1", 2); err == nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "doc-1", 2); err == nil {
 		t.Fatal("only 0 and 1 are availabilities")
 	}
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "", 1); err == nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "", 1); err == nil {
 		t.Fatal("an empty doc_id must be refused")
 	}
 }
@@ -283,7 +268,7 @@ func TestSetVisionDocAvailabilityWritesPayloadOnly(t *testing.T) {
 		paths = append(paths, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		f.handler(t)(w, r)
 	})
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "doc-1", 0); err != nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "doc-1", 0); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range paths {
@@ -306,7 +291,7 @@ func TestSetVisionDocAvailabilityPropagatesFailure(t *testing.T) {
 		}
 		f.handler(t)(w, r)
 	})
-	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", "doc-1", 0); err == nil {
+	if err := c.SetVisionDocAvailability(context.Background(), "t1", "kb1", 0, "doc-1", 0); err == nil {
 		t.Fatal("a failed payload write must be an error")
 	}
 }
@@ -333,7 +318,11 @@ func TestDeleteLegacyDatasetPointsKeepsTheSharedCollectionAndOtherDatasets(t *te
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 	if got := f.ids("ragflow_t1_vision"); !reflect.DeepEqual(got, []string{"l2", "l3"}) {
-		t.Fatalf("legacy survivors %v", got)
+		// l2 carries no kb_id: the fork's delete({"kb_id": kb}) cannot reach it either.
+		t.Fatalf("legacy survivors %v, want l2 (no kb_id) and l3 (another dataset)", got)
+	}
+	if len(f.ids("ragflow_t1_kb1_vision")) != 3 {
+		t.Fatal("the per-dataset collection must not be touched")
 	}
 	if _, err := f.client(t).DeleteLegacyDatasetPoints(context.Background(), "t1", ""); err == nil {
 		t.Fatal("an empty dataset id must be refused")

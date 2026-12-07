@@ -110,7 +110,7 @@ func deleteWithStoreDrop(t *testing.T, fork, withDocument bool, dropErr error, c
 	if err := db.Where("id = ?", "kb-1").Take(&kb).Error; err != nil {
 		t.Fatal(err)
 	}
-	err := service.deleteDataset(t.Context(), &kb)
+	_, err := service.deleteDataset(t.Context(), &kb)
 	return events, db, err
 }
 

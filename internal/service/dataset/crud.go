@@ -505,25 +505,42 @@ func (d *DatasetService) DeleteDatasets(ctx context.Context, ids []string, delet
 		return nil, common.CodeForbidden, permissionErr
 	}
 
+	// A dataset's post-commit cleanup messages go to the success answer's
+	// errors, at most five (dataset_api_service.py:727). The batch still
+	// stops at the first failed dataset; the messages of datasets deleted
+	// before it reach only the log.
 	successCount := 0
+	cleanupErrors := []string{}
 	for _, kb := range kbs {
-		if err := d.deleteDataset(ctx, kb); err != nil {
+		messages, err := d.deleteDataset(ctx, kb)
+		if err != nil {
 			common.Warn("deleteDataset failed", zap.String("dataset", datasetNameAndID(kb)), zap.String("kb_id", kb.ID), zap.Error(err))
 			return nil, deleteDatasetErrorCode(err), err
 		}
+		cleanupErrors = append(cleanupErrors, messages...)
 		successCount++
+	}
+	if len(cleanupErrors) > maxDeleteCleanupErrors {
+		cleanupErrors = cleanupErrors[:maxDeleteCleanupErrors]
 	}
 
 	return map[string]interface{}{
 		"success_count": successCount,
-		"errors":        []string{},
+		"errors":        cleanupErrors,
 	}, common.CodeSuccess, nil
 }
 
-func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledgebase) error {
+// maxDeleteCleanupErrors bounds the errors of a delete's success answer, as
+// prod's errors[:5].
+const maxDeleteCleanupErrors = 5
+
+// deleteDataset deletes the dataset. With the rows deleted it returns the
+// messages of the cleanup after the commit that failed (the vision
+// collections the dataset owned); the dataset stays deleted.
+func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledgebase) ([]string, error) {
 	storageImpl := storage.GetStorageFactory().GetStorage()
 	if storageImpl == nil {
-		return fmt.Errorf("storage not initialized")
+		return nil, fmt.Errorf("storage not initialized")
 	}
 	datasetNameID := datasetNameAndID(kb)
 
@@ -531,7 +548,7 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	// transaction (engine ops are not transactional).
 	var documents []entity.Document
 	if err := dao.DB.Where("kb_id = ?", kb.ID).Find(&documents).Error; err != nil {
-		return fmt.Errorf("delete dataset error for %s", kb.ID)
+		return nil, fmt.Errorf("delete dataset error for %s", kb.ID)
 	}
 	cleanupCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -541,11 +558,11 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	// the delete before any object is removed (rebase invariant L24).
 	forkGuard, err := forkrun.GuardForkDocuments(ctx, kb.TenantID, kb.ID, docIDs...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer forkGuard.Release()
 	if err := forkGuard.Purge(); err != nil {
-		return err
+		return nil, err
 	}
 	// Every document's purge moved the visual-graph token; the dataset's own
 	// bump also covers a dataset without documents (VG design R2-5). It is the
@@ -553,12 +570,12 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	// in-flight build's next mutation is refused.
 	forkProfile, err := forkprofile.Of(ctx, dao.DB, kb.ID)
 	if err != nil {
-		return fmt.Errorf("fork profile of dataset %s: %w", kb.ID, err)
+		return nil, fmt.Errorf("fork profile of dataset %s: %w", kb.ID, err)
 	}
 	if forkProfile != nil {
 		owner := fmt.Sprintf("dataset-delete:%s:%d", kb.ID, time.Now().UnixNano())
 		if err := forkrun.BumpPurgeTokenUnderFence(ctx, dao.DB, kb.ID, "", owner); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, document := range documents {
@@ -568,45 +585,45 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		docNameID := documentNameAndID(document)
 		exists, err := storageImpl.ObjectExists(cleanupCtx, kb.ID, *document.Location)
 		if err != nil {
-			return fmt.Errorf("check document %s in dataset %s: %w", document.ID, kb.ID, err)
+			return nil, fmt.Errorf("check document %s in dataset %s: %w", document.ID, kb.ID, err)
 		}
 		if !exists {
 			common.Warn("Dataset document object already missing", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 			continue
 		}
 		if err := storageImpl.Remove(cleanupCtx, kb.ID, *document.Location); err != nil {
-			return fmt.Errorf("remove document %s from dataset %s: %w", docNameID, kb.ID, err)
+			return nil, fmt.Errorf("remove document %s from dataset %s: %w", docNameID, kb.ID, err)
 		}
 		common.Info("Removed dataset document object", zap.String("document", docNameID), zap.String("document_id", document.ID), zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	}
 	exists, err := storageImpl.BucketExistsWithError(cleanupCtx, kb.ID)
 	if err != nil {
-		return fmt.Errorf("check dataset bucket %s: %w", kb.ID, err)
+		return nil, fmt.Errorf("check dataset bucket %s: %w", kb.ID, err)
 	}
 	if !exists {
 		common.Warn("Dataset bucket already missing", zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	} else {
 		if err := storageImpl.RemoveBucket(cleanupCtx, kb.ID); err != nil {
-			return fmt.Errorf("remove dataset bucket for dataset %s: %w", datasetNameID, err)
+			return nil, fmt.Errorf("remove dataset bucket for dataset %s: %w", datasetNameID, err)
 		}
 		common.Info("Removed dataset bucket", zap.String("dataset", datasetNameID), zap.String("bucket", kb.ID))
 	}
 	if len(docIDs) > 0 {
 		if err := d.deleteDatasetEngineData(ctx, kb, docIDs); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	// The vision collection is dedicated to the dataset and goes with it; its
-	// points in the legacy tenant-wide collection are removed (the profile row
-	// still exists here, and the guard is still held).
-	if err := forkrun.DropDatasetVision(cleanupCtx, d.docEngine, kb.TenantID, kb.ID); err != nil {
-		return fmt.Errorf("drop vision data of dataset %s: %w", kb.ID, err)
+	// The dataset's points in the legacy tenant-wide vision collection are
+	// removed here (the profile row still exists, and the guard is still
+	// held); its own vision collections go after the commit.
+	if err := forkrun.DeleteDatasetLegacyVision(cleanupCtx, d.docEngine, kb.TenantID, kb.ID); err != nil {
+		return nil, fmt.Errorf("delete legacy vision points of dataset %s: %w", kb.ID, err)
 	}
 	// The dataset's visual-graph rows go by dataset scope, also those whose
 	// owners are no longer documents (VG design §2 "Dataset delete", r1 M4).
 	if wiper, ok := d.docEngine.(visualGraphWiper); ok && forkProfile != nil {
 		if err := wiper.WipeVisualGraph(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
-			return fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
+			return nil, fmt.Errorf("wipe visual graph of dataset %s: %w", kb.ID, err)
 		}
 	}
 	// On qdrant a dataset without a fork profile has its own store, which
@@ -617,7 +634,7 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 	upstreamStore := forkProfile == nil && d.docEngine != nil && d.docEngine.GetType() == "qdrant"
 	if upstreamStore {
 		if err := d.docEngine.DropChunkStore(cleanupCtx, "ragflow_"+kb.TenantID, kb.ID); err != nil {
-			return fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
+			return nil, fmt.Errorf("drop the store of dataset %s: %w", kb.ID, err)
 		}
 	}
 
@@ -628,7 +645,7 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		Where("source_type = ? AND type = ? AND name = ? AND tenant_id = ?",
 			string(entity.FileSourceKnowledgebase), "folder", kb.Name, kb.TenantID).
 		Pluck("id", &folderIDs).Error; err != nil {
-		return fmt.Errorf("read the folder of dataset %s: %w", kb.ID, err)
+		return nil, fmt.Errorf("read the folder of dataset %s: %w", kb.ID, err)
 	}
 	if datasetDeleteRowsSeam != nil {
 		datasetDeleteRowsSeam(kb.ID)
@@ -734,8 +751,9 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, err
 	}
+	messages := d.dropVisionCollectionsAfterDelete(ctx, kb)
 	if forkProfile != nil {
 		d.wipeVisualGraphAfterDelete(ctx, kb)
 	}
@@ -743,7 +761,24 @@ func (d *DatasetService) deleteDataset(ctx context.Context, kb *entity.Knowledge
 		d.dropUpstreamStoreAfterDelete(ctx, kb)
 	}
 	common.Info("Deleted dataset", zap.String("dataset", datasetNameID), zap.String("kb_id", kb.ID))
-	return nil
+	return messages, nil
+}
+
+// dropVisionCollectionsAfterDelete drops every vision collection the deleted
+// dataset owns, of any generation, once its rows are gone (P-RC267 D7), with
+// or without a fork profile before (forkrun.DropDatasetVisionCollections
+// gates on the vision store). The guard is still held. The request context
+// is detached, so a client disconnect does not leave a collection behind.
+// The dataset is already deleted, so a failure is logged and returned as a
+// message: the collection stays orphaned.
+func (d *DatasetService) dropVisionCollectionsAfterDelete(ctx context.Context, kb *entity.Knowledgebase) []string {
+	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	messages := forkrun.DropDatasetVisionCollections(dropCtx, d.docEngine, kb.TenantID, kb.ID)
+	for _, message := range messages {
+		common.Warn("Deleted dataset's vision collection not dropped after the delete", zap.String("kb_id", kb.ID), zap.String("error", message))
+	}
+	return messages
 }
 
 // dropUpstreamStoreAfterDelete drops the deleted upstream dataset's

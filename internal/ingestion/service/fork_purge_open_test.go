@@ -72,10 +72,10 @@ type openPurgeVision struct {
 	deletes int
 }
 
-func (v *openPurgeVision) VisionDocumentImageIDs(context.Context, string, string, string) ([]string, error) {
+func (v *openPurgeVision) VisionDocumentImageIDs(context.Context, string, string, int64, string) ([]string, error) {
 	return nil, nil
 }
-func (v *openPurgeVision) DeleteVisionDocumentPoints(context.Context, string, string, string) (int, error) {
+func (v *openPurgeVision) DeleteVisionDocumentPoints(context.Context, string, string, int64, string) (int, error) {
 	if v.fail {
 		return 0, errors.New("vision store down")
 	}

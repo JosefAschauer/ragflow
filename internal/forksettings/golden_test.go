@@ -608,7 +608,7 @@ func runVisionStore(t *testing.T, g *golden, in map[string]any) result {
 	plan := PlanVisionStoreSteps(obj(in["old_cfg"]), obj(in["new_cfg"]))
 	// The generator's tenant and dataset ids are placeholders the engine's
 	// name check refuses; the names are built from valid stand-ins.
-	perDataset, legacy, err := qdrant.VisionCollectionNames("TENANTID", "DATASETID")
+	perDataset, legacy, err := qdrant.VisionCollectionNames("TENANTID", "DATASETID", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

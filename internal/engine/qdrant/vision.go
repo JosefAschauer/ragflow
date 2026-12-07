@@ -13,7 +13,7 @@ type VisionStore interface {
 	CollectionExists(context.Context, string) (bool, error)
 	InspectVisionCollection(context.Context, string) (VisionSchema, bool, error)
 	CreateVisionCollection(context.Context, string, VisionSchema) error
-	DropVisionCollection(context.Context, string, string) error
+	DropVisionCollection(context.Context, string, string, int64) error
 	SetVisionQuantization(context.Context, string, string) error
 	UpsertPoints(context.Context, string, []Point) error
 	UpsertPoint(context.Context, string, Point) error
@@ -35,6 +35,28 @@ type VisionStore interface {
 }
 
 var _ VisionStore = (*Client)(nil)
+
+// ListCollections returns the name of every collection (GET /collections).
+// A transport error, a non-2xx answer or an answer without the collections
+// array is an error, never an empty list.
+func (c *Client) ListCollections(ctx context.Context) ([]string, error) {
+	var result struct {
+		Collections []struct {
+			Name string `json:"name"`
+		} `json:"collections"`
+	}
+	if err := c.send(ctx, "GET", "/collections", nil, &result); err != nil {
+		return nil, err
+	}
+	if result.Collections == nil {
+		return nil, fmt.Errorf("Qdrant collection list has no collections array")
+	}
+	names := make([]string, len(result.Collections))
+	for i, collection := range result.Collections {
+		names[i] = collection.Name
+	}
+	return names, nil
+}
 
 func (c *Client) CollectionExists(ctx context.Context, collection string) (bool, error) {
 	var result struct {
@@ -223,13 +245,14 @@ func (c *Client) VisionCollectionState(ctx context.Context, collection string) (
 	return true, hasGlobal, *count.Count, nil
 }
 
-// DropVisionCollection can only target a per-dataset collection. It refuses
-// the legacy tenant-wide name, which may hold points from multiple datasets.
-func (c *Client) DropVisionCollection(ctx context.Context, tenantID, datasetID string) error {
+// DropVisionCollection drops the dataset's vision collection at the
+// generation. It can only target a per-dataset collection: it refuses the
+// legacy tenant-wide name, which may hold points from multiple datasets.
+func (c *Client) DropVisionCollection(ctx context.Context, tenantID, datasetID string, generation int64) error {
 	if !collectionName.MatchString(tenantID) || !collectionName.MatchString(datasetID) {
 		return ErrScope
 	}
-	collection, err := VisionName(tenantID, datasetID, 0)
+	collection, err := VisionName(tenantID, datasetID, generation)
 	if err != nil {
 		return err
 	}

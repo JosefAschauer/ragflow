@@ -245,7 +245,7 @@ func TestDeleteDatasetKeepsAFileStillMappedElsewhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
+	if _, err := testDatasetUpdateService(t).deleteDataset(t.Context(), kb); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]int64{"shared-file": 1, "b-own-file": 0} {

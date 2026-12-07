@@ -172,6 +172,9 @@ func (s *Service) deleteUserData(ctx context.Context, user *entity.User) (*Delet
 	if docEngine.GetType() == "qdrant" {
 		data.dropDatasetStoresAfterDelete(ctx, docEngine)
 	}
+	if messages := data.dropDatasetVisionAfterDelete(ctx, docEngine); len(messages) > 0 {
+		result.DeletedDetails = append(result.DeletedDetails, "- Warning: "+strings.Join(messages, "; "))
+	}
 	data.logKeptFiles()
 	data.releaseFileObjects(ctx, store, result)
 	datasetIDs := make(map[string]struct{}, len(data.datasetIDs))
@@ -449,11 +452,12 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 		if err := dropUserChunkStore(ctx, docEngine, servicepkg.IndexName(data.ownedTenantID), ownedDatasetIDs); err != nil {
 			return fmt.Errorf("remove tenant chunks: %w", err)
 		}
-		// Each owned fork-profile dataset's vision collection and its legacy
-		// points go with it, as on dataset delete (rebase invariant L27).
+		// Each owned fork-profile dataset's points leave the legacy vision
+		// collection, as on dataset delete (rebase invariant L27); its own
+		// vision collections go after the row transaction.
 		for _, id := range ownedDatasetIDs {
-			if err := forkrun.DropDatasetVision(ctx, docEngine, data.ownedTenantID, id); err != nil {
-				return fmt.Errorf("remove dataset vision: %w", err)
+			if err := forkrun.DeleteDatasetLegacyVision(ctx, docEngine, data.ownedTenantID, id); err != nil {
+				return fmt.Errorf("remove dataset legacy vision points: %w", err)
 			}
 		}
 		if err := dropUserChunkStore(ctx, docEngine, servicepkg.MemoryIndexName(data.ownedTenantID), memoryIDs(data.memories)); err != nil {
@@ -466,10 +470,10 @@ func (data *userDeletionData) deleteExternalData(ctx context.Context, docEngine 
 	for _, dataset := range data.datasets {
 		if dataset.TenantID != data.ownedTenantID {
 			// A fork-profile dataset the user created in another tenant loses its
-			// vision collection and legacy points as well (L27); the profile rows
-			// are removed later, so the profile gate still passes here.
-			if err := forkrun.DropDatasetVision(ctx, docEngine, dataset.TenantID, dataset.ID); err != nil {
-				return fmt.Errorf("remove dataset vision %s: %w", dataset.ID, err)
+			// legacy points as well (L27); the profile rows are removed later, so
+			// the profile gate still passes here.
+			if err := forkrun.DeleteDatasetLegacyVision(ctx, docEngine, dataset.TenantID, dataset.ID); err != nil {
+				return fmt.Errorf("remove dataset legacy vision points %s: %w", dataset.ID, err)
 			}
 			indexName := servicepkg.IndexName(dataset.TenantID)
 			// On qdrant the dataset's store is dropped per dataset: a fork
@@ -597,6 +601,25 @@ func (data *userDeletionData) dropDatasetStoresAfterDelete(ctx context.Context, 
 				zap.String("kb_id", dataset.ID), zap.Error(err))
 		}
 	}
+}
+
+// dropDatasetVisionAfterDelete drops every vision collection each deleted
+// dataset owns, of any generation, once the rows are gone (P-RC267 D7), under
+// a context detached from the request. The user is already deleted, so a
+// failure is logged and returned as a message: the collection stays
+// orphaned. A document inserted after the deletion read is not leased, so its
+// run can still create a collection after the listing (recorded residual).
+func (data *userDeletionData) dropDatasetVisionAfterDelete(ctx context.Context, docEngine engine.DocEngine) []string {
+	dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	var messages []string
+	for _, dataset := range data.datasets {
+		for _, message := range forkrun.DropDatasetVisionCollections(dropCtx, docEngine, dataset.TenantID, dataset.ID) {
+			common.Warn("Deleted user's vision collection not dropped after the delete", zap.String("kb_id", dataset.ID), zap.String("error", message))
+			messages = append(messages, message)
+		}
+	}
+	return messages
 }
 
 func dropUserChunkStore(ctx context.Context, docEngine engine.DocEngine, indexName string, ids []string) error {
