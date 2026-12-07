@@ -9746,6 +9746,26 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C, Low.** Trigger: the next change to the fork create path or this test. Fix shape: move `description`
     out of `ext` in the fixture (top-level field), and keep a refusal case for an `ext` key outside the allowlist.
   - Production: not applicable (lab Go test).
+- **RC-550 (fork Python, pre-existing, Low, read from code: the G1/G2 gap-lock transactions run without
+  `connection_context`, so a worker thread keeps its pooled MySQL connection checked out after an early return;
+  relayed by prod 2026-12-07 from its C3-F5b A2 Neon plan review):**
+  - Where (prod main `b5b440b71` and worktree `c3f5b/compensation`): `_swap_task_rows`
+    (`api/db/services/task_service.py:687`) and `_reset_run_and_delete_rows`
+    (`api/apps/services/document_api_service.py:167`) open `with DB.atomic():` without `DB.connection_context()`.
+    All 8 existing `retry_deadlock_operation` owners have one (`document_service.py:1257/1321/1330/1363/1726`,
+    `knowledgebase_service.py:727`, `file_service.py:899/:966`).
+  - Effect: on threads without a Quart teardown (`thread_pool_exec` in document_api parse_documents/ingest,
+    sync_data_source) the connection stays checked out after an early return or a raise until the thread uses it
+    again. The MySQL `close_connection` (`db_models.py:1043-1053`) only runs `close_stale(age=30)`.
+  - Evidence: prod `audits/aftermath_cleanup_20261204/plan_c3f5b_a2_neon_r1.md` (main tree, `d24259094`), finding 4;
+    the spec's "Connection scope" ruling on `c3f5b/compensation` `ad5b16915`.
+  - Production status: open, pre-existing (RC-472/C3 code), not changed by C3-F5b A2 (ruled out of A2's scope; A2
+    adds only a hold of at most 0.3 s during the deadlock backoff). Prod lines anchors checked read-only by the lab.
+  - Lab: **D.** No lab reach: neither function is vendored under `vision_sidecar/` (no match outside tests), and
+    Go owns the task-row and reset writes. Go's twin of the reset, `resetDocumentForRun`
+    (`internal/service/ingestion_task_service.go:330`), is a GORM `Transaction` closure, which commits or rolls
+    back and returns the connection to the `database/sql` pool on every return; that pool has no thread-bound
+    connection, so the defect class does not exist in Go.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
