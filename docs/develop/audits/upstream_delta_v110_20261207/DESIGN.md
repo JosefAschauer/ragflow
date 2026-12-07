@@ -27,6 +27,10 @@ leaves it untouched.
 - The trial merge conflicts in 117 files (12-01: 106): 104 in both, 2 gone (`internal/server/admin/server.go` and
   `internal/service/dataset_artifact_service.go`, both moved upstream), and 13 new, among them
   `internal/service/datasetartifact/service.go`, a directory upstream added.
+  - **Correction (D1/D2, 2026-12-07):** the 2 "gone" files are not gone. Upstream renamed both
+    (`internal/server/admin/server.go` → `internal/admin/server.go` R053, `dataset_artifact_service.go` →
+    `datasetartifact/`), and the conflicts sit at the new paths. With `--no-renames` tree diffs, `both.txt` holds 258
+    files, not 253, and these two are among them (`map_units.py`, commit `936f03fd6`).
 - Since `2ce26aad7` the lab has changed 1,622 files (1,076 under `docs/develop`, 192 vendored). That covers P-PARSERS
   T1-T3a, P-XLANG U3, RC-507/510, R1 and the U0 re-vendor, and P-RC267 U1-U10.
 
