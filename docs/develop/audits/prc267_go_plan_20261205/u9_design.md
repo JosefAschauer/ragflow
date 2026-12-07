@@ -2,8 +2,9 @@
 
 Lead-written 2026-12-07 on `prc267/go` at `1001a4d0b`, worktree `/home/jo/rf/ragflow_go-prc267u0`. Inputs:
 PLAN D7 and the U9 rows (`PLAN.md` §2 D7, §3 U9, §4 U9), the enumeration `u9_enum.md` (its "Review r1 corrections"
-section wins over its body) and register RC-544/RC-545. Status: **r2**, Neon r1 (REVISE, F1-F6) applied, each marked
-"(neon r1 Fn)"; r2's own text is unreviewed (§10).
+section wins over its body) and register RC-544/RC-545. Status: **r2b, review closed** (two rounds, the cap). Neon r1
+(REVISE, F1-F6) applied, each marked "(neon r1 Fn)". Neon r2 (APPROVE WITH CHANGES, F1-F4) applied in r2b, each
+marked "(neon r2 Fn)". r2b's own edits are unreviewed (§10).
 
 This design changes PLAN D7 in C1-C5 (§2). It changes no other decision.
 
@@ -163,9 +164,11 @@ This lives in the task service, with its own `dao.DB.WithContext(ctx).Transactio
 
 **Residual (pre-existing, W4, not changed):** the gate cannot tell this run's RUNNING row from a replacement
 delivery's RUNNING row. A stale run whose lease lapsed, but whose context has not yet seen the lapse, can complete or
-fail the replacement's run on try 1. `MarkCompleted` has the same reach today. A fix shape would compare the locked
-row's run identity (`PipelineLogID`) with the run's. That is not taken here: the lease lapse it needs is W4, the
-class every P-RC267 lease gap is filed under.
+fail the replacement's run on try 1. `MarkCompleted` has the same reach today. Comparing the locked row's
+`PipelineLogID` with the run's would only catch a retried run (FAILED or STOPPED → CREATED gets a new log,
+`ingestion_task_service.go:892-918`). A redelivery of the same RUNNING row keeps the log (`:319-320`, `:364-379`), so
+excluding it needs a per-delivery fencing token (neon r2 F1). It is not taken here: the lease lapse it needs is W4,
+the class every P-RC267 lease gap is filed under.
 
 `runTask` matches `errors.Is(err, servicepkg.ErrVisionGenerationChanged)`, which holds on every try (§0).
 
@@ -190,7 +193,8 @@ list-and-drop (D7, U6) owns the collections.
    `parseOutcome` abandons it (enumeration correction F4), and the sweep's purge deletes it.
 2. `if forkrun.LeaseLost(ctx, err)` → return false, as the failure branch does (`:947-950`). A run whose lease lapsed
    must not mark a task FAILED that a newer delivery may own.
-3. `e.markTerminalProgress(task)`, as every other failure branch does before `markFailed` (`:957`, `:966`). The
+3. `e.markTerminalProgress(task)`, as the cancel and timeout branches do (`:957` before `markStopped`, `:966` before
+   `markFailed`; the generic failure branch `:973-978` does not, neon r2 F4.1). The
    progress sink's `Close` has already forced progress 1.0 (`fork_document.go:279`, `progress_sink.go`). The sweep's
    `ApplyDocCounts` does not touch progress, and `progress > 0` reads as "parsed" to the vision propagation
    (`fork_vision_settings.go:476-481`) and the fork apply (`fork_apply_parser_config.go:144`) (neon r1 F3).
@@ -260,8 +264,14 @@ fail, and no earlier refusal in the same call. A plain error would be flattened 
 
 - **Enrichment (V1b):** the refusal reaches `EnrichCall.Refusal`, and `ClassifyEnrichment` ends it as
   `EnrichmentRefused` / `CodeGatewayRefused` (`enrich_failure.go:355-361`), not as a settings-change requeue.
-  - This is kept: it is reached only through a collection dropped mid-call, a dataset delete, where a requeue has
-    nothing to redo.
+  - This is kept. The 403 with `ErrSettingsChanged` on V1b needs, all in one call:
+    - the profile still present at a newer `settings_generation`, which needs a W4 tenant-lock lapse plus a bump;
+    - the old-generation collection dropped between `enrich.go:310` and `sidecar.go:550` by something other than
+      the settings route, which never drops collections (PLAN D1).
+  - A dataset delete does not reach it: it deletes the profile inside its row transaction before the drop
+    (`crud.go:730-777`). So the record write meets "no fork profile", a 502 backend failure (`EnrichCall.Backend`),
+    not the refusal (neon r2 F3).
+  - An `EnrichmentRefused` row is re-armed by the next config change or re-parse (`enrichment.go:278-294`).
   - So `enrich_failure.go` is not changed (neon r1 F2 offered the `errors.Is(call.Refusal, ErrSettingsChanged)`
     branch; not taken, for this reason).
   - The pin is on the closure's binding (P27), not on a full enrichment call.
@@ -313,7 +323,7 @@ fail, and no earlier refusal in the same call. A plain error would be flattened 
 | S1 | `purgeDocumentAt` covers the ledger's and enrichment rows' generations (C1); pins P1-P4, P33, P34 | a ledger read error fails the purge before any change (as the inventory read does) |
 | S2 | task service gate + DAO reads (§3.2); L18 text; pins P5-P12, P35 | — |
 | S3 | ingestor: the stamp slot, the nil-stamp refusal, `completeTask`/`completeOrSettle`, the mismatch branch, clear sites (§3.1, §3.3); pins P13-P22, P29-P32 | — |
-| S4 | RC-544 (§4); L18 text; pins P23-P28 (P23b MySQL) | if the verdict does not reach `errors.Is(callErr, ErrSettingsChanged)` on the index path (P25), stop and report; do not choose another mechanism unreviewed |
+| S4 | RC-544 (§4); L18 text; pins P23-P28, P27b (P23b MySQL) | if the verdict does not reach `errors.Is(callErr, ErrSettingsChanged)` on the index path (P25), stop and report; do not choose another mechanism unreviewed |
 
 Each step is its own commit. Tests run only through `bash build.sh --test ./internal/<pkg>/...`, and the MySQL cells
 through `--test-integration` (one package per prefix, per `reference_go_lab_test_from_worktree`). Every pin is
@@ -334,7 +344,7 @@ mutation-checked: break the line it guards and watch it fail.
 | P9 | gate: STOPPING, and CREATED → `InvalidTaskTransitionError`, no `knowledgebase` read | unit |
 | P10 | gate: task row absent → `common.ErrTaskNotFound` | unit |
 | P11 | gate lock order: `AssertFirstTouches([ingestion_task, knowledgebase])`; plus a GORM `DryRun` probe on the MySQL dialect showing `FOR UPDATE` on the task read and `FOR SHARE` on the kb read | unit |
-| P12 | gate on MySQL: (a) a route-shaped transaction holding `knowledgebase` X makes the gate wait, and after its commit with a bump the gate returns the mismatch; (b) a transaction holding the task row X (user-delete order) and then taking `knowledgebase` X completes with the gate waiting, no 1213; (c) gate 1 is held open (paused after its `knowledgebase` read) while gate 2, on another document of the same dataset, takes its `FOR SHARE` and commits. Both complete; a `FOR UPDATE` mutant blocks gate 2 (neon r1 F6.7) | integration (MySQL) |
+| P12 | gate on MySQL: (a) a route-shaped transaction holding `knowledgebase` X makes the gate wait, and after its commit with a bump the gate returns the mismatch; (b) a transaction holding the task row X (user-delete order) and then taking `knowledgebase` X completes with the gate waiting, no 1213; (c) gate 1 is held open (paused after its `knowledgebase` read) while gate 2, on another document of the same dataset, takes its `FOR SHARE` and commits. Both complete; a `FOR UPDATE` mutant blocks gate 2 (neon r1 F6.7). The pause callback matches `tx.Statement.Table == "knowledgebase"`, not the SQL text, or the `FOR UPDATE` mutant skips the pause and survives (neon r2 F4.3) | integration (MySQL) |
 | P13 | a fork run whose `Output` has no stamp → the task FAILED with the no-generation error, the gate not called | unit |
 | P14 | a stamped run, equal → COMPLETED, DONE log, compile and enrichment publish | unit |
 | P15 | a bump between the run and completion → FAILED with the re-parse text in the task event and the FAIL pipeline log, no "Task completed", no compile or enrichment publish (spies) | unit |
@@ -349,8 +359,9 @@ mutation-checked: break the line it guards and watch it fail.
 | P23b | the same value written again → nil, **on MySQL** (it reports 0 affected rows for an unchanged value, SQLite reports 1; a `RowsAffected == 0` mutant survives on SQLite only, neon r1 F6.7) | integration (MySQL) |
 | P24 | its lock order: `AssertFirstTouches([fork_dataset_profile])` + DryRun `FOR UPDATE` | unit |
 | P25 | index path, the guard as the firing site (neon r1 F2): the attempt's `CurrentGeneration` reader returns the run's generation, so the fences at `sidecar.go:274` and `:297` pass. The profile row in the database is one generation ahead, and the vision collection is absent, so the gateway's settings check calls `Record`. The sidecar call fails, and the run fails with `errors.Is(err, ErrSettingsChanged)`; the record is unchanged. Mutant: the generation compare in `RecordVisionSettingsAt` deleted → the record is overwritten and the run's error differs | unit |
-| P26 | the same with the held lease lapsing before `Record` returns → the lease error, not `ErrSettingsChanged` | unit |
+| P26 | the same with the held lease lapsing before `Record` returns → the lease error, not `ErrSettingsChanged`. Order (neon r2 F4.2): the store's guarded write runs first and yields the verdict; then the lease lapses, and only after the cancellation is observed does `Record` return the verdict, so `gateway.Refusal()` carries `ErrSettingsChanged`. Lapsing before the write would turn it into a `context.Canceled` backend error, and a mutant deleting `!LeaseLost(held, callErr)` at `sidecar.go:349` would survive | unit |
 | P27 | V1b binding: the `Record` closure that `PrepareEnrich` builds passes the verdict's `SettingsGeneration` to `RecordVisionSettings` (a store spy). Mutant: the closure passes 0 or the live value | unit |
+| P27b | V1 binding (neon r2 F2): the `Record` closure `visionAttempt` builds passes the run's `SettingsGeneration` (> 0 in the fixture) to `RecordVisionSettings`; extend `TestVisionAttemptRoutes` (`vision_test.go:244-275`) with a store spy. Mutants: the closure passes 0, or the live value. P25 alone does not kill the 0 mutant | unit |
 | P28 | importer (V3) still writes without a generation | unit (existing importer test) |
 | P29 | try-3 mismatch: the gate fails twice with a transient error, then returns `ErrVisionGenerationChanged` (still wrapped in `PermanentError`) → the mismatch branch, FAILED. Mutant: `err == ErrVisionGenerationChanged` in place of `errors.Is` (neon r1 F5.1) | unit |
 | P30 | stamped task through `runTask`, row STOPPING, generation equal and different → STOPPED via `settleToTerminal`, Ack; in the mismatched case the sweep then deletes the points in the stamped and the current generation (PLAN §4 U9; neon r1 F5.2) | unit |
@@ -395,3 +406,16 @@ harness migrates), and the implementation record carries their `EXPLAIN`.
     P25-P27. Per §10's rule a second round would follow the Highs. r2's own text is unreviewed.
 - The diff: Neon, then one astra pass on S2 and S3 (state machine and locks), with a narrow question: is any cell of
   the §3.2 table reachable with a different outcome, and can the gate deadlock with an L18 writer?
+- **Neon r2** (same setup; record `u9_design_neon_r2.md`; 590 s; the first attempt ended empty after 36 s on a
+  denied `read_file` of the worktree's `.git`, re-run with the diff as a scratchpad file and `read_file` allow rules):
+  **APPROVE WITH CHANGES**, every r1 finding resolved (its resolution table), F1-F2 Medium, F3-F4 Low. The lead
+  re-read F4.1 (`ingestion_service.go:951-979`).
+  - **Applied in r2b:**
+    - F1: the W4 residual's fix shape (`PipelineLogID` does not separate redeliveries);
+    - F2: pin P27b for V1's binding;
+    - F3: V1b's reach rationale (a dataset delete meets the no-profile 502, not the refusal);
+    - F4: the §3.3 citation, P26's order and P12(c)'s pause filter.
+  - **Review cap reached.** No finding changes a decision of §2. The remaining risk:
+    - the W4 residual of §3.2 (pre-existing);
+    - r2b's own edits, which are pin and wording only.
+  - The diff review (Neon, plus one astra pass on S2/S3) is the next check.
