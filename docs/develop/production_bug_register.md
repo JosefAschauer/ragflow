@@ -9679,13 +9679,25 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     C3-F5b and re-anchored it at prod `b85e18050` (`dataset_api_service.py:1038` pre-read check, `:1071/:1075` locked
     save, `:1101` unconditional write-back; same shape as vendored). Fix shape: a
     conditional write-back, `UPDATE … SET pagerank = old
-    WHERE id = ? AND pagerank = n`. When it updates 0 rows, another save owns the value and made its own store call,
-    so nothing more is needed (a log line).
-    The compare-and-set misses a value that goes away and comes back (A 0 → 5 fails, B 5 → 7, C 7 → 5, then A's
+    WHERE id = ? AND pagerank = n`. When it updates 0 rows, another save owns the value and made its own store call
+    (a log line).
+  - **Amendment 2026-12-07 (lab, U8 diff astra pass, `audits/prc267_go_plan_20261205/u8_diff_astra.md` finding 5;
+    read from code, not run):** the fix shape above is incomplete. That other save's store call can fail too:
+    save A (0 → 5) commits; save B pre-reads 5 and commits 7; both store calls fail (the chunks keep 0). If A's
+    write-back runs first, its compare-and-set finds 7 and updates nothing; B's write-back then finds 7 and writes 5.
+    The row says 5, a value no store call applied, and a resend of 5 is seen as unchanged and skips the store call
+    (Go: `fork_routes.go:749` on `prc267/go` `098477b58`; prod: the pre-read check `:1038`). Prod's unconditional
+    form ends the same way in the same order (B's write-back of its pre-read 5 lands last). In the other order
+    (B's write-back first) both forms end at 0. It needs two saves of different values on one dataset whose failed
+    store calls overlap; a store outage makes both fail together. A per-commit token does not exclude it (B's old
+    value is itself unapplied); excluding it needs the store call serialised per dataset or an applied-value
+    record. Repair: a save of another value, then the wanted one.
+    The compare-and-set also misses a value that goes away and comes back (A 0 → 5 fails, B 5 → 7, C 7 → 5, then A's
     write-back writes 0). This needs three saves inside one failed store call, and a resend repairs it. Excluding
     it needs a per-commit token column (U8 sol r1 F1).
   - Lab: **B** (P-RC267 U8, amendment A8: Go's fork route writes back by compare-and-set, with the same A-B-A
-    residual). Not yet implemented; until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
+    residual and the two-failure residual of the 2026-12-07 amendment). Implemented on `prc267/go` (`098477b58`),
+    not merged; until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
 - **RC-546 (lab Go, pre-existing, Low, read from code: the dataset update's syncer publish runs after the commit on
   contexts of its own, so it can push the answer past the lifted write margin; P-RC267 U8 design sol r1 F5,
   `audits/prc267_go_plan_20261205/u8_sol_r1_findings.md`):**
