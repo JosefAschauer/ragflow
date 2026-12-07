@@ -156,7 +156,6 @@ U4_DEPLOY	8e3e549a3	kind	delete	move-to-ee	chore(evaluation): remove enterprise 
 U4_DEPLOY	940f0942c	lab_conflict	none	semantic	Refactor: move ingestion templates to build-ins (#22841)	
 U4_DEPLOY	9426df95c	kind	schema	fix	fix(dao): preserve stored MySQL datetime precision during auto-migration (#22914)	
 U4_DEPLOY	a851b326b	kind	refactor	feature	Admin api key - stub (#22994)	
-U4_DEPLOY	af492ba97	replaces	no	yes	fix(ingestion): migrate legacy extractor and chunker configs (#22229)	rule
 U4_DEPLOY	b305b6561	kind	feature	fix	fix(ee-sync): restore wiki pages from a dataset version and number each edit (#22822)	
 U4_DEPLOY	b757eaa76	lab_conflict	none	semantic	fix(title-chunker): reject zero chunk token cap (#22915)	
 U4_DEPLOY	bf8d0dc8d	kind	refactor	delete	chore: drop commented-out dead code and Python migration anchors (#22319)	

@@ -11,23 +11,30 @@ Supersedes `handover_20261207x_lab_next.md`. Its "Next" items 2-4 (by reference 
 - **Adjacency recheck** (`6557e4be1`). The new `d3_adjacency_check.py` uses an ordered, unstripped-subsequence test.
   The positive controls `d6fd68a88` U4 and `4572889e8` U5 fail, as they should. 22 of 23 rows pass;
   `079d05177` U5 is now `re-seat` (it wraps the v1.0.0 hydrate call). No new `yes`.
-- **Route-around 2** (`c9629aba9`). Engine chunk mutations, L87 and L31. The explorer's output is
-  `d3_routearound2.md` (families 2-3 partial); the lead's reads are in DESIGN "Route-around result 2".
-  - **New `yes`: `af492ba97` U4** (R3 route-around of L31). The new v1.0.0.2 startup migration
-    `migrateIngestionLegacyConfigs` converts and deletes the Python flat `parser_config` keys of every built-in-parser
-    row, fork-profile datasets included.
-  - `807b1c7c0` U5 stays `no`. In this tree, the CE `chunkversion` stub returns no open ids, and the fork result
+- **Route-around 2** (`c9629aba9`, corrected in the close-out commit). Engine chunk mutations, L87, L31 and the
+  startup migrations. The explorer's output is `d3_routearound2.md` (families 2-3 partial); the lead's reads are in
+  DESIGN "Route-around result 2". **No new `yes`.**
+  - **`af492ba97` U4 stays `no`.**
+    - `c9629aba9` recorded it as `yes`; the close-out reverted that.
+    - Its v1.0.0.2 migration rewrites flat `parser_config` keys only in `knowledgebase`, `document` and canvas
+      rows. Fork settings live in `fork_dataset_profile` and `fork_document_config`.
+    - A read-only lab query found the 27 fork datasets' `knowledgebase` rows and their 116 `document` rows in
+      node shape, with no flat keys. The lab marker is `v1.0.0.1`.
+  - **`807b1c7c0` U5 stays `no`.** In this tree the CE `chunkversion` stub returns no open ids, and the fork result
     carries no `TenantID`. Named for D5: the delete is live in an ee build.
-  - The compile writers are refused by the bounded engine (the callee). `DeleteWikiPages` has no CE caller.
-    `pipeline_executor` is not reached by fork documents (HEAD `ingestion_service.go:1386`).
-  - L87: no new stored saver.
+  - **Callee-refused or unreached.**
+    - Refused by the bounded engine: the compile deletes and updates, the `SwitchChunks` revert, and the wiki
+      `UpdateChunks`.
+    - `DeleteWikiPages` has no CE caller.
+    - `pipeline_executor` is not reached by fork documents (HEAD `ingestion_service.go:1386`).
+  - **Startup migrations.** None of the new or changed migrations writes a guarded-family table (pattern grep).
 - **Gates** (all exit 0):
-  - `merge.py`: 738/738, 146 overrides;
-  - `rescore_diff.py … d3_causes.tsv`: 14 flips, all caused;
+  - `merge.py`: 738/738, 145 overrides;
+  - `rescore_diff.py … d3_causes.tsv`: 13 flips, all caused;
   - `d3_sweep_check.py`: 64 sweep, 31 manual, 2 caused;
   - `d3_adjacency_check.py`.
-- **Counts:** 36 `yes` rows: P-DEPLOY 17, P-PARSERS 7, P-RFCHAT 16, P-SYNC 4, P-XLANG 2. All five packages are
-  still **WAIT/ADOPT**.
+- **Counts:** unchanged from 07x, 35 `yes` rows: P-DEPLOY 16, P-PARSERS 7, P-RFCHAT 16, P-SYNC 4, P-XLANG 2. All five
+  packages are still **WAIT/ADOPT**.
 
 ## Next (lab)
 
@@ -40,28 +47,31 @@ Supersedes `handover_20261207x_lab_next.md`. Its "Next" items 2-4 (by reference 
      - For each new caller, check whether a fork-profile dataset reaches it at HEAD-equivalent code
        (`forkQdrantRouter.Search` / `surfaceOfScope` decide the surface).
      - Apply the route-around rule.
-   - **L87 by guard host.** Compare the tag's callers of `validateCreateDatasetIDs` and `validateRESTDatasetIDs` with
-     the stored dataset-set savers (dialog, search, canvas DSL, Dify, memory). The token grep was case-sensitive
-     and missed `KBIDs`.
-1. **Items 2, 3 and 4 of `handover_20261207w_lab_next.md`, unchanged.**
-   - Item 2 now verifies 36 `yes` rows. It includes `af492ba97` U4; read DESIGN "Route-around result 2" for its
-     evidence.
+   - **L87 by guard host.**
+     - Compare the tag's callers of `validateCreateDatasetIDs` and `validateRESTDatasetIDs` with the stored
+       dataset-set savers (dialog, search, canvas DSL, Dify, memory).
+     - Read the chat and search savers yourself: "base-present" is still the explorer's claim.
+     - The earlier token grep was case-sensitive and missed `KBIDs`.
+1. **Items 2, 3 and 4 of `handover_20261207w_lab_next.md`, unchanged** (item 2 verifies the 35 `yes` rows).
    - D5 additions from this session:
      - the `807b1c7c0` ee-only delete;
-     - `4572889e8` `recordParseVersion` on fork documents;
-     - the lab database marker against the HEAD/tag parser-config migrations;
+     - `4572889e8` `recordParseVersion` on fork documents (its version reservation and version-row writes are
+       unread);
+     - `af492ba97` runs once after the merge over the fork datasets' node mirror only;
      - the L87 limit.
 
 ## Process notes
 
-- **Advisor: 2 calls (start, then before the `807b1c7c0` flip).** The second call stopped a premature `yes` on
-  `807b1c7c0`: the fence read showed the delete admitted, but reading the CE stub made it `no`. It also asked for:
-  - the `datasetartifact` line re-derivation (the explorer's lines were wrong);
-  - the migration check, which found `af492ba97`;
-  - the L30 reopening.
+- **Advisor: 3 calls.**
+  - Start.
+  - Before the `807b1c7c0` flip: it stopped a premature `yes`, because the CE stub decided the row.
+  - At close: it asked for the lab-row read that overturned `af492ba97`, the two undisposed engine sites, the
+    migration writer class, and two overclaims in the wording.
+- **Lesson.** A route-around `yes` needs the guarded data read, not only the writer. `af492ba97` looked like an L31
+  bypass until the query showed that fork settings live in their own tables.
 - **Explorer**: one run, about 150k tokens. Family 1 was good. Families 2-3 were thin, and some line numbers did not
   match the tag. Brief future explorers on guard-host enumeration rather than token greps.
 - 07w and 07x notes stand: assert `git diff --quiet HEAD -- out_*.jsonl` before `merge.py`; the RTK `git log` trap
   is still not written to memory; `AGENTS.md` in the working tree is not ours.
-- Register sweep: no fork-side defect found (audit work only). The `af492ba97` finding is a merge-plan item, not a
-  current defect: whether the HEAD migration touched fork rows on the lab database is the D5 check above.
+- Register sweep: no fork-side defect found (audit work only; the lab query also rules out a present parser-config
+  migration defect).
