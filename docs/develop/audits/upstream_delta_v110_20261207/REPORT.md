@@ -9,13 +9,17 @@ valid and applied; both precedent rulings confirmed). The merge plan is WP17 ste
   non-merge commits and no merge commits.
 - Lab: the code tree has not changed since D1 (`abb82a04c`). `git diff abb82a04c..HEAD -- ':!docs'` is empty, so the
   trial-merge conflict list and the per-commit merges still hold.
-- Every number in this report was regenerated in this session from the audit files. Gate steps 1-7 and
+- The counts taken from the audit TSV and JSONL files (rows, `yes` rows, conflicts, flips, causes, write sets, U6
+  groups, lab blocks) were regenerated in this session. Figures quoted from DESIGN rulings (for example the 10
+  file-commit commits, the 27 fork datasets and 116 documents, the about 70 inline vector sites, `datasetOwner`
+  18 → 17) are carried from DESIGN, where each has its evidence. Gate steps 1-7 and
   `d3_treediff_check.py` all exit 0 (gate order in `handover_20261207zzzz_lab_next.md`).
 
 ## Outcome
 
-- **All five go-live packages are WAIT/ADOPT** by the fixed `merge.py` rule (`verdicts.md`). No row is unread or
-  unsettled: 738 (unit, sha) rows, 172 lead overrides, 0 errors.
+- **All five go-live packages are WAIT/ADOPT** by the fixed `merge.py` rule (`verdicts.md`). No row is unread, and
+  no `replaces` value is unsettled: 738 (unit, sha) rows, 172 lead overrides, 0 errors. (37 package-free rows carry
+  `lab_conflict: unknown`; see the limits.)
 
   | Package | Verdict | Rows | `replaces` yes | Semantic | Textual |
   |---|---|---|---|---|---|
@@ -56,8 +60,8 @@ Each is named here so that step 2 does not decide it implicitly. None is decided
    `parser_dispatch.go` and `document_parser_selection.go`, because none of them is lab-modified. The only overlap
    file is `document_dataset_update.go`. The lab template still lists dps and dpt. Unverified: whether the office
    parsers ever read WPS content (`5b20c9cb6` added only the mapping and its tests).
-4. **`6a449a876`, class `guard-weakened`: keep the permission row locks or accept their loss.** `UpdateDataset`'s
-   three callers move from `NewLockingDatabaseChecker` (`FOR UPDATE` on the resource and membership rows) to
+4. **`6a449a876`, class `guard-weakened`: keep the permission row locks or accept their loss.** The
+   checker's three call sites inside `UpdateDataset` (HEAD `service/dataset/update.go:201,221,654`) move from `NewLockingDatabaseChecker` (`FOR UPDATE` on the resource and membership rows) to
    `NewDatabaseChecker`. The checks still run inside the transaction, and the dataset row stays locked. Only
    serialisation against concurrent membership and canvas changes goes. The lab's `fork_routes.go:582` (HEAD,
    `lockAccessibleDatasetForUpdate`) depends only on the dataset-row lock, which stays. The ruling that this is
@@ -67,7 +71,7 @@ Each is named here so that step 2 does not decide it implicitly. None is decided
    (must-keep 1); whether to report it upstream is the operator's call.
 6. **Error-text redaction, `085dc5e88`: keep the lab's redaction or adopt upstream's wrapped errors.** At the tag,
    REST error bodies carry wrapped internal causes (examples: "get connector: %w", "Database operation failed: %w"),
-   which reverses v1.0.0's no-leak sentinels. Lab tests pin the redaction (`handler/error_response_test.go`,
+   which reverses v1.0.0's no-leak sentinels. v1.0.0 tests that the lab carries pin the redaction (`handler/error_response_test.go`,
    `handler/chunk_test.go` `TestChunkHandlerAddChunkHidesServerErrorDetails`, `handler/document_test.go`,
    `handler/searchbot_detail_test.go`). The rows are `no`: by the lab-written-site test the pins are v1.0.0
    upstream tests (`22a058f56`), not lab sites, and under R-del the commit is class `in-place-edit` (no check or path
@@ -156,8 +160,8 @@ adjudication": R1 removed or re-allocated, R2 twin, R3 restructure, route-around
      parent-folder row lock (HEAD `file_folder.go:506` ff.). It also rewrites `addFileFromKB`, which the syncer sink
      calls (must-keep 2).
    - `0976cf30e`: must-keep 1.
-6. **Task run lease (L24), route-arounds.** Neither commit touches a lab line; each adds a writer that bypasses the
-   lab's lease.
+6. **Task run lease (L24), route-arounds.** Each commit adds a writer that bypasses the lab's lease. (`6810f0447`
+   also conflicts with lab blocks in `DeleteDatasets`, `d3_labblocks.tsv`; its `yes` rests on the route-around.)
    - `17046f665` moves STOPPING → STOPPED finalization out of `TransitionTaskToRunning` (which the lab's
      `handleAndExecute` calls under the lease) into `FinalizeStoppingTask`, and calls that from the new, unleased
      startup `recoverStoppingTasks`.
@@ -197,7 +201,9 @@ The v1.0.0 parser always emits json, and the other formats occur only in testdat
 
 ## Access and behaviour changes at the tag
 
-These are narrowings or reshapes of access, and API or scoring changes. They are D5 items, not R-del `yes`, by
+These are access changes in both directions, plus API and scoring changes. **Narrowings:** the `60d466f44` family,
+`2caf41445`, `2205244c4`. **Widenings:** `3b0e4d04e` (API keys from owner to member), `d913e2dab` (any same-tenant
+provider; masks to every reader) and `085dc5e88` (internal causes in error bodies). Decision 8 turns on both kinds. They are D5 items, not R-del `yes`, by
 precedent (`2205244c4`, `d913e2dab`), confirmed in the Neon report round: each fails R-del condition 1, because the
 tag keeps a working CE check or a CE replacement (`review_report_neon_r1.md`, Q1a). The precedent does not claim every path has a
 replacement: the OR → AND change has none for a document's creator who lacks dataset access.
@@ -320,7 +326,8 @@ not `yes` (for example `92e93c40d` and `4572889e8` under P-SYNC).
   - RC-497: the test-only fix is at the tag (`d58a5b529`).
   - RC-551: the tag already records the persisted status for the terminal log. The commit that added it was not
     traced.
-  - RC-555: `05c239a8c` removes the flip-flop spec, so the defect closes with this merge (DESIGN "Hard facts").
+  - RC-555: `05c239a8c` removes the flip-flop spec, so the defect closes with this merge (DESIGN "Hard facts"). Not
+    fully traced: the `--migrate` call site after `18b1637b0` moves legacy migrations into `MigrateLegacy`.
 - **Changed against 12-01:** RC-199 is no longer a D candidate. The commit half goes with `753c8f94e`, but the Python
   dedup half the 12-01 row cited is not in upstream, so the literal rule gives `no`. RC-288 is no longer a D
   candidate either: upstream neither removes nor fixes anything (Go `newAFileFromKB` never dedupes, on both trees).
@@ -379,6 +386,8 @@ not `yes` (for example `92e93c40d` and `4572889e8` under P-SYNC).
   is scored on the deleting commit); R-del read at face value, without authorship or production usage.
 - **Limits.**
   - **The rule is coarse.** One `yes` row in a package's read set makes it WAIT/ADOPT, and the read sets are broad.
+  - **37 package-free rows carry `lab_conflict: unknown`** (kind `no-package`). No verdict reads them; their merge
+    cost shows only in the conflict map.
   - **The per-commit merges are approximations.** Each commit is merged against lab HEAD on its own; its pre-image
     can contain earlier upstream commits, so block counts overlap. No merged tree was built or tested.
   - **The lab-conflict control sees only lines the lab added.** A lab deletion inside a restructured function shows

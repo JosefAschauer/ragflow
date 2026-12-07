@@ -1027,3 +1027,5 @@ Dependencies:
   (`write_sets.py:30` `[1:]`, `merge.py:68` writes `replaces`, `PACKAGES` P-PARSERS has no dataset-artifact rule) and
   applied above (r3 text). The design review cap is reached, and the next round is on the report.
 - The merge plan (WP17 step 2) gets the astra pass, not this report.
+- Report round (2026-12-07): Neon r1 on `REPORT.md` (`review_report_neon_r1.md`), APPROVE WITH CHANGES. All 5
+  findings were valid and applied, and both precedent rulings were confirmed. D5 is closed.

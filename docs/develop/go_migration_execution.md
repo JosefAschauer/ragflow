@@ -1,5 +1,19 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-07: WP17 step 1 closed: delta report against `v1.1.0` (`43ee1ef65`)
+
+- **Report:** `audits/upstream_delta_v110_20261207/REPORT.md`. Neon r1 gave APPROVE WITH CHANGES; all 5 findings
+  were valid and applied. Both precedent rulings were confirmed.
+- **Verdicts:** all five go-live packages are **WAIT/ADOPT**. There are 26 `replaces` `yes` rows on 21 commits, and
+  the trial merge has 117 conflict files.
+- **Changed against 12-01:**
+  - the P-PARSERS fork lane is no longer upstream-quiet (`ingestion/service/doc_state.go` conflicts);
+  - seven capabilities leave CE;
+  - one new must-keep: the document-graph delete permission check (`0976cf30e`).
+- **Waiting on the operator:** eight merge-plan decisions (REPORT "Operator decisions").
+- **Next:** WP17 step 2, the merge plan with an astra review.
+- **Gates:** every step 1 gate exits 0, plus `d5_report_check.py`.
+
 ## 2026-12-07: upstream GA `v1.1.0` (`43ee1ef65`) tagged; WP17 step 1 (delta rerun) designed, not run
 
 - **Next package:** WP17 prep, the upstream merge to the new GA tag (memory `feedback_merge_only_on_releases`).
