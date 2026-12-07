@@ -8,7 +8,12 @@ Supersedes `handover_20261207r_lab_next.md`. The following stay binding in full:
 
 ## Done this session: P-RC267 is closed (U11 records)
 
-Commits on main `spike/go-qdrant-rc1`: `ca76b4a5e`, `c2b9a67e8`, `bab860360`, `61e15f8f4`, `7d2079502`.
+Commits on main `spike/go-qdrant-rc1`: `ca76b4a5e`, `c2b9a67e8`, `bab860360`, `61e15f8f4` and `7d2079502`; the
+handover `a40a7bd51`; then `b8a7d4a89`, which holds the advisor's fixes:
+- the register header supersede line;
+- RC-266/342 prod-fix ancestry checked (`b92b6e154` and `781ac44d0` are ancestors of `de13f98db`);
+- L107's verdict-decode exception;
+- L26's gateway name.
 
 - **U8's deferred smoke ran live and PASSED** (`prc267_go_plan_20261205/u11/README.md`). On a throwaway dataset with
   1 point, a `vision_quantization` none→int8 change converged in place:
