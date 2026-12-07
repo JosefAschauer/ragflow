@@ -1,0 +1,163 @@
+{
+ "cuts": {
+  "_converge": [
+   {
+    "reason": "the dataset row (database): the case's `rows` script",
+    "statement": "_read_row(dataset_id)"
+   },
+   {
+    "reason": "the Qdrant reader and writer: the case's `reads` and `writes` scripts",
+    "statement": "store.vision_quantization_state(collection) / store.set_vision_quantization(collection, mode)"
+   }
+  ],
+  "update_dataset PageRank failure text": [
+   {
+    "reason": "the write-back (database); the lab writes back by compare-and-set (P-RC267 U8 A8)",
+    "statement": "KnowledgebaseService.update_by_id(kb.id, {\"pagerank\": kb.pagerank})"
+   }
+  ]
+ },
+ "helpers": {
+  "_converge": {
+   "cases": [
+    {
+     "input": {
+      "dataset_id": "fedcba9876543210fedcba9876543210",
+      "reads": [
+       {
+        "state": "none"
+       },
+       {
+        "state": "int8"
+       }
+      ],
+      "rows": [
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       },
+       {
+        "generation": 0,
+        "parser_config": {
+         "enable_vision_rag": true,
+         "vision_quantization": "int8"
+        },
+        "tenant_id": "0123456789abcdef0123456789abcdef"
+       }
+      ],
+      "writes": [
+       {}
+      ]
+     },
+     "name": "differing mode: one write, then the read confirms",
+     "output": {
+      "calls": [
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ],
+       [
+        "write",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision",
+        "int8"
+       ],
+       [
+        "read_row",
+        "fedcba9876543210fedcba9876543210"
+       ],
+       [
+        "read",
+        "ragflow_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210_vision"
+       ]
+      ],
+      "outcome": [
+       "CONVERGED",
+       "int8",
+       "int8",
+       "collection matches the row"
+      ]
+     }
+    }
+   ],
+   "note": "RC-357: the converge rule on scripted row reads, reader and writer answers; output the outcome [state, mode, read, reason] and the calls in order",
+   "sources": [
+    "api/db/services/vision_quantization_converge.py:_converge, ConvergeOutcome",
+    "rag/utils/vision_rag.py:vision_index_name, vision_quantization"
+   ]
+  },
+  "_converge_failure_text": {
+   "cases": [
+    {
+     "input": {
+      "mode": "int8",
+      "read": "mismatch",
+      "reason": "the vision collection c still reads 'mismatch' after a repeated write"
+     },
+     "name": "int8, mismatch",
+     "output": "The settings were saved, but the vision collection's quantization could not be confirmed as 'int8' (the vision collection c still reads 'mismatch' after a repeated write). Save again to apply it."
+    }
+   ],
+   "note": "RC-357 D3: the committed-save text of a converge that did not end CONVERGED",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:_converge_failure_text"
+   ]
+  },
+  "_converge_response_text, _post_commit_result": {
+   "cases": [
+    {
+     "input": {
+      "handle": {
+       "finished": false
+      },
+      "result": [
+       true,
+       {
+        "id": "d"
+       }
+      ],
+      "saved_parser_config": {
+       "enable_vision_rag": true,
+       "vision_quantization": "int8"
+      }
+     },
+     "name": "not finished, over a success",
+     "output": {
+      "result": [
+       false,
+       "The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+      ],
+      "text": "The settings were saved; the vision collection's quantization change to 'int8' was not confirmed within 10 s and continues in the background."
+     }
+    }
+   ],
+   "note": "RC-357 D3: the route's text for a converge handle (null: none submitted; not finished: past the deadline) and the result after a committed save (`[true, data]` or `[false, message]`)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:_converge_response_text, _post_commit_result, _converge_failure_text, _ConvergeHandle, _VISION_CONVERGE_DEADLINE_S"
+   ]
+  },
+  "update_dataset PageRank failure text": {
+   "cases": [
+    {
+     "input": {
+      "error": "index not found",
+      "pagerank": 5
+     },
+     "name": "a positive value, a store error",
+     "output": "PageRank 5 was not applied to the dataset's chunks (index not found); the other settings were saved. Retry."
+    }
+   ],
+   "note": "RC-377 (sol r1 F-E): the answer after a failed PageRank store call; the lab's reason is the store error's text (P-RC267 U8 A10)",
+   "sources": [
+    "api/apps/services/dataset_api_service.py:update_dataset (the PageRank failure text)"
+   ]
+  }
+ }
+}
