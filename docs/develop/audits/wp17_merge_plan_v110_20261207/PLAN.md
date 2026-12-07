@@ -1,9 +1,11 @@
 # WP17 step 2: merge plan, lab HEAD × upstream `v1.1.0` (r2 + Neon r2 fixes, 2026-12-07)
 
-**Status: approved with changes, changes applied.** Neon r2 approved with changes (`review_plan_neon_r2.md`: 21 of
-the 23 r1 items resolved, F3 and F10 partly; N1-N5 applied, §9). The review cap is reached: two Neon rounds and one
+**Status: approved with changes, changes applied.** Neon r2 approved with changes (`review_plan_neon_r2.md`: 22 of
+the 24 r1 items resolved, F3 and F10 partly; N1-N5 applied, §9). The review cap is reached: two Neon rounds and one
 astra pass. Execution starts with U1. r1 had two reviews:
-- **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings, all lead-checked.
+- **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings. The lead verified at the code F1, F2 and F3
+  (DingTalk), the F12.6 response contract and F17. The other findings, and N1-N5, are reviewer claims that were
+  applied as stated; U2/U3 confirm them at the code and must report any that turn out wrong.
 - **One astra pass on §5, SHIP WITH FIXES** (`review_plan_astra_r1.md`): A3a, A4, A5, A7 and A8 changed the plan;
   A2 and A6 were SOUND.
 
@@ -61,7 +63,7 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
 | # | Question | Ruling | Evidence | Flips if |
 |---|---|---|---|---|
 | D1 | File commits (`753c8f94e`) | **Keep** as lab code (rule above). The 2026-12-07 deletions come back: service, DAO, entity, handler, routes, `dao/file_commit.go`, `file_commit_page_test.go`, and the web wiki-history UI (`version-history-sheet`, `wiki-commit-modal`, `wiki-version-diff-panel`, `use-wiki-version`, `use-commit-artifact`). HEAD's `recordWikiPageCommits` keeps its own call site; it is not mapped onto `pageVersionRecorder`. User delete keeps `commitIDs` and `lockReleasedObjects` in the lab's order (L51). The call site calls the lab's commit deletion, not `deleteFileCommitsEE`. RC-157 is not a D candidate. | Production has file commits, in Python and in Go. RC-153/157/158/163/171/193 and `dao/file_object.go` build on `FileCommitItem` (`inputs/wp17s2_capabilities.md` §1; `inputs/res_G2b.md` "File commits"; Neon F5). | — |
-| D2 | Model-type bits (`5e5589ddb`) | **`ModelTypeScoring = 1<<10`.** Vision bits stay at 128 and 256, `Decision` at 512, and no lab row moves. `dao/model_migration.go`'s `modelTypeStringToBit` uses the entity constants (merged literals 128/256 at `:66-67` are wrong) and gets a pin. The `types.go:66` comment is fixed. The layout migration's Cell C (`len(r128)==0`) writes the lab marker before Cell E checks bits 256 and 512. A foreign v1.1.0 DB that holds only scoring=256 rows would therefore be marked as lab layout. **The Cell C check for 256/512 is added (U3, C35)** so that such a DB is refused, not misread. | `internal/entity/types.go:22-56`; `wp17s2_bits_errors.md`; `res_G1.md` "D2"; `model_type_layout_migration.go:403-429` (Neon F7). | — |
+| D2 | Model-type bits (`5e5589ddb`) | **`ModelTypeScoring = 1<<10`.** Vision bits stay at 128 and 256, `Decision` at 512, and no lab row moves. `dao/model_migration.go`'s `modelTypeStringToBit` uses the entity constants (merged literals 128/256 at `:66-67` are wrong) and gets a pin. The `types.go:66` comment is fixed. The layout migration's Cell C (`len(r128)==0`) writes the lab marker before Cell E checks bits 256 and 512. A foreign v1.1.0 DB that holds only scoring=256 rows would therefore be marked as lab layout. This is **a recorded limit, not changed in this merge**: a foreign DB is out of scope, the reading is Neon's and was not lead-verified, and the migration is pinned by P9-P11. It is written to L38 in U14. | `internal/entity/types.go:22-56`; `wp17s2_bits_errors.md`; `res_G1.md` "D2"; `model_type_layout_migration.go:403-429` (Neon F7). | — |
 | D3 | WPS formats (`64bc9f3f4`) | **Take the removal.** The merged web has no WPS list left to change (`res_G4.md:136`). | Production does not parse WPS; office_oxide reads only MS formats (`wp17s2_capabilities.md` §7). | — |
 | D3b | `html4excel` and `task_page_size`, removed by the same commit | **Keep both, Go and web**, as lab code in the merge commit. Go: `parser_config.go`, the csv/xls/xlsx parsers, `office_table_render.go`, and the parser-config migration entries. Web: `excel-to-html-form-field.tsx`, the `html4excel` and `taskPageSize*` locale keys (all locales, ratchet `locale-keys.test.ts`), and the type fields. | Fork-profile UI uses them (`res_G4.md` notes 1 and 146); Go deletions clean-merge (Neon F3). | U3 finds the fork-profile Go validators never read `html4excel`. Then the Go half is upstream-only and still kept, under scope memory "all upstream features". |
 | D4 | `6a449a876` permission row locks | **Take `NewDatabaseChecker`. Keep the dataset-row lock** at both `lockAccessibleDatasetForUpdate` sites (`update.go:187`, `:641`). | REPORT decision 4; astra A6 SOUND (no lab writer relies on the permission-row locks). | — |
@@ -123,7 +125,7 @@ files only as minimal stubs. Such a stub returns a zero value or an error, for a
     only on a change.
   - DB: QueryBuilder title boosts are ^10/^5 until U12.
 - **Migrations**
-  - D2: `modelTypeStringToBit` equals the entity constants, and Cell C refuses 256/512.
+  - D2: `modelTypeStringToBit` equals the entity constants.
   - G1-a: a second `--migrate` applies a new lab step, and `migrateModelTypeLayout` runs first.
   - G1-b: the migrate lock waits, cancels on loss, and the next step stops.
 - **Modes and channels**
@@ -226,7 +228,7 @@ the dropped-line sweep (`inputs/dropped_lines.py`) and REPORT "Other merge-criti
 | C32 | `docker/launch_backend_service.sh` | Deleted at the tag; `errForkSettingsNotBackfilled` names it | Take the deletion; reword the error | U3 |
 | C33 | `internal/syncer/server.go` | The syncer server moved; the lab's `Admitters` comment | Carry the comment; check with `git grep -n Admitters internal/syncer internal/server` | U3 |
 | C34 | `internal/engine/backends_default.go`, `global.go` | No `case "qdrant":` (startup fails "unsupported doc engine type"); unused `net/http`/`time` | Re-seat the lab Qdrant case; drop the imports | U3 |
-| C35 | `dao/model_migration.go:66-67`, `entity/types.go:66`, `dao/model_type_layout_migration.go` (Cell C) | `"decision":128`, `"scoring":256` literals; stale comment; Cell C marks a DB lab layout before the 256/512 check | D2 | U3 |
+| C35 | `dao/model_migration.go:66-67`, `entity/types.go:66` | `"decision":128`, `"scoring":256` literals; stale comment | D2 (the Cell C limit is recorded, not changed) | U3 |
 | C36 | `service/chat.go:568,1417` | `llmSettingModelType` leaves `modelType` unused | Per `res_G3.md:35` | U3 |
 | C37 | `chat_fork_test.go:1052` | `TestChannelMessageRefusesForkChatBeforeTheSession` uses removed `ChatChannelService` members | Re-target to `PrepareChatChannelCompletion` (C23) | U3 |
 | C38 | `crud_delete_projection_test.go:109,125,152` | Calls `DeleteDatasetTx`/`CleanupDatasetExternal`/`ObjExist` | Adapt to DX's `deleteDataset` | U3 |
@@ -258,8 +260,8 @@ TRANSACTIONS" 1-6, with these astra results applied:
 - **A7:** sound, with DL's three returns.
 - **A8:** applied in G1-b.
 
-**Defects that already exist at HEAD** go to the production bug register through the lab register writer, recorded in
-U14. Each entry carries class and interleaving from `review_plan_astra_r1.md`:
+**Defects that already exist at HEAD.** The lab lead read each interleaving at HEAD and registered it on 2026-12-07 as
+RC-560 (a), RC-561 (b) and RC-562 (c), all class C:
 - (a) User delete against dataset delete, a file/mapping lock inversion on datasets without a fork profile (A1).
 - (b) Dataset rename against dataset delete, a knowledgebase/folder inversion (`update.go:641-643,587` against
   `crud.go:670,727`).
@@ -315,7 +317,7 @@ run and every §2 pin is green.
 | U11 | `--port` fix | G1-d | Pinned commit | — (one-line fix; red pin = fix it) | U3 |
 | U12 | Title boosts ^2 on Qdrant (DB) | R3, C45 | `query_builder.go`, `query_builder_test.go`, `chunkstore_lexical.go:40-41` at ^2/^2; `lexicalSpecVersion` bump; `chunkstore_search_test.go:36`; the empty-Fields decision; reindex **OP** | No reindex OK: U12 stays unmerged and the divergence pin stays | U3 |
 | U13 | Deploy (§6) | merged binary and image | Lab on the merged build; smoke and log scan clean; C47 | Migration or smoke fails: restore the dump (§6.8) | U3, U4, U7, U8, U10, U11, U14; U9 unless the operator excluded it |
-| U14 | Records and verification | every unit's commits | `go_lab_rebase_prompt.md` new L-section "v1.1.0 merge decisions" (§1). Amended L-sections: L6, L18, L23, L24, L29, L32, L33, L36, L37, L38, L42, L48, L51, L100, L101, L104; each lands in the commit that changes its code. Deferred-refusal row (G1-c). `rebase-invariant-verifier` run. Ledger checkpoint. Register entries for §5 (a)-(c), RC-494 narrowed, and RC-68 after U1. | Verifier red: the named invariant goes back to its unit; no deploy | U3, U4, U7, U8, U10, U11; it covers U9 and U12 only if they landed (U9 excluded = deferred-refusal row; U12 waits for its reindex OK and is verified when it lands) |
+| U14 | Records and verification | every unit's commits | `go_lab_rebase_prompt.md` new L-section "v1.1.0 merge decisions" (§1). Amended L-sections: L6, L18, L23, L24, L29, L32, L33, L36, L37, L38, L42, L48, L51, L100, L101, L104; each lands in the commit that changes its code. Deferred-refusal row (G1-c). `rebase-invariant-verifier` run. Ledger checkpoint. Register updates: RC-494 narrowed, RC-68 after U1, and the U6 rows of §8. | Verifier red: the named invariant goes back to its unit; no deploy | U3, U4, U7, U8, U10, U11; it covers U9 and U12 only if they landed (U9 excluded = deferred-refusal row; U12 waits for its reindex OK and is verified when it lands) |
 
 ## 8. DONE criteria, unverified items, operator items
 
@@ -335,6 +337,42 @@ run and every §2 pin is green.
 - `res_G4.md:191` detail fields.
 - The lab DB marker and `session_snapshot` (§6.2).
 - RC-68's register re-scope; the register line stays until a second read.
+
+**The unsettled U6 register rows** (REPORT "Register rows"; binding from step 1). RC-122, RC-494 and RC-511 were read
+for this plan (`inputs/wp17s2_register.md`). The other seven are post-merge checks in U14. Each answers "defect at
+the merged tree: yes/no", with the missing piece named here:
+- **RC-129:** the word-space loss against the tag's join rule.
+- **RC-397:** the numeric type that reaches the dedupe of large integers.
+- **RC-418:** the lab mechanism is not located yet; this needs a runtime probe.
+- **RC-458:** the upstream Python store at the tag.
+- **RC-499:** whether the Go writer logs a failed history delete and continues. This now matters, because D1 keeps
+  the commit delete path.
+- **RC-501:** the Go Infinity search error path.
+- **RC-503:** the Python store at the tag.
+
+**Binding on U1 and U0, from the advisor's close pass.** These block U0 or the deploy, not the plan.
+- **Branch coordination.** Decide whether each unmerged lab branch (`git branch --no-merged`, for example
+  `p-parsers/rc408`) lands before U0 or rebases after U3. No code lands on `spike/go-qdrant-rc1` between U0 and the
+  merge-back. Add to §7 the merge-back of `wp17/merge-v110`, and the binary build and install (offline build to
+  `build-u2adm/bin-<topic>`, `reference_lab_go_binary_deploy`) before U13.
+- **Diff review.**
+  - Every unit's diff gets a Neon review.
+  - The merge commit's lock and transaction files (crud, user delete, `addFileFromKB`, `ensureKBFolder`,
+    `ingestion_service`, `migration/lock.go`) get one astra pass.
+  - Reviewers get only the hand-resolved delta: `git show --remerge-diff` (git ≥ 2.36) or the
+    `dropped_lines.py`-style delta.
+  - Each post-merge pin gets a mutant, as the pre-merge pins do.
+- **D8 against lab data.**
+  - Add a read-only count to §6.2: datasets, chats, search apps and connectors whose creator is not the tenant owner.
+  - In U1, check which user an API token resolves to on the fork `/retrieval` route once `AccessibleE` is gone.
+- **The M3 hunk sits in upstream's policy file**, `resolveResourceForUser`. L29 records a port declined earlier for
+  fixture cost. U1 counts the upstream tests this hunk breaks. If the cost is high, the fallback is a recorded L29
+  deviation plus an operator item.
+- **Sweep rows nobody read.** `dropped_lines.tsv` flags 13 clean files and 18 conflict files. Among them,
+  `ingestion_task_service.go`, `skill_space.go` and `infinity/metadata.go` are unexplained. U1 maps each row to a
+  C-row or writes down why it does not matter. Many will turn out to be upstream deleting an identical line elsewhere.
+- **Heartbeat receiver.** U1 confirms that the tag's CE admin still serves the heartbeat route and its store. If it
+  does not, the D7 heartbeat keep does nothing and must include the receiver.
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
@@ -369,6 +407,7 @@ run and every §2 pin is green.
 | Astra A1 (pre-existing), A8 window | §5 register items (a)-(c) |
 | Neon r2 N1 | U13 and U14 no longer depend on U12; U9 only if not excluded |
 | Neon r2 N2 | U0 after U1; U0 pins in lab-only test files; U2 re-runs the merge first |
-| Neon r2 N3 | D3b Go files and the Cell C check added to C46/C35; the Cell C check belongs to U3 |
+| Neon r2 N3 | D3b Go files added to C46. The Cell C change was later demoted to a recorded limit (advisor close pass) |
+| Advisor close pass | U6 rows restored to §8; binding items for U1 and U0 in §8; status counts corrected; §5 defects registered (RC-560-562) |
 | Neon r2 N4 | Heartbeat via a lab-named starter; stub and upstream test untouched |
 | Neon r2 N5 | DX-u: `deleteExternalData` skips the per-dataset Qdrant drops |

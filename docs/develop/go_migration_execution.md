@@ -21,7 +21,7 @@
   - D8: adopt the tag's access model. M3 keeps a lab check, and the L29 deviations are recorded.
   - Still the operator's: D5 (report the CE gap upstream), an optional exclusion of pipeline preview, the U12
     reindex, and the lab `--migrate` apply.
-- **Defects found that already exist at HEAD** (plan §5: register entries due in U14):
+- **Defects found that already exist at HEAD**, lead-read and registered as RC-560, RC-561 and RC-562 (all C):
   - user delete against dataset delete, a file/mapping lock inversion;
   - rename against dataset delete, a knowledgebase/folder inversion;
   - the migrate-lock watcher window.

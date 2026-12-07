@@ -216,6 +216,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **New:** RC-555 (D), RC-556 (C), RC-557 (C).
 - **New, later on 2026-12-07 (prod relay from C3-F5 Phase B):** RC-558 (D) and RC-559 (D). They are not counted in
   the tally below.
+- **New, later on 2026-12-07 (lab, WP17 step 2 astra pass, lead-read at HEAD):** RC-560 (C), RC-561 (C) and
+  RC-562 (C). They are not counted in the tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10079,6 +10081,42 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     (`document_service.py:2127`) is reached only through `_settle_into_done` (`:2075`) from `_sync_progress`, which
     no canonical mode calls.
   - Trigger: as RC-558.
+- **RC-560 (lab Go, pre-existing, Low, deadlock risk (MySQL 1213, one side retries or fails; no wrong data), read
+  from code by the lab lead on 2026-12-07; found by the WP17 step 2 astra pass, A1): admin user delete and dataset
+  delete take the dataset folder row and its `file2document` rows in opposite orders.**
+  - Where (HEAD `5df5bd9ce`), on a dataset without a fork profile (fork-profile datasets take the run leases first in
+    both paths):
+    - Dataset delete locks the folder `file` rows `FOR UPDATE` (`internal/service/dataset/crud.go:667-673`), then
+      deletes the mappings (`:682`).
+    - Admin user delete deletes `file2document` by `document_id` (`internal/admin/user_delete.go:1064`), then locks
+      the removed `file` rows `FOR UPDATE` (`lockReleasedObjects`, called at `:1099`, statement at `:1349`). The
+      removed set holds the dataset folder, because files are selected by `created_by` or the owned tenant (`:293-297`).
+  - Interleaving: dataset delete holds folder F and waits on mapping M; user delete holds M and waits on F.
+  - Production status: not a prod defect (Go paths).
+  - Lab: **C, Low.** Fix shape: user delete locks the removed `file` rows before it deletes the mappings, or both
+    paths take `file` before `file2document` (L83 order). Trigger: the WP17 merge's user-delete re-seat (plan §1
+    DX-u), or a 1213 in either path. The merge does not fix it (plan §5 (a)).
+- **RC-561 (lab Go, pre-existing, Low, deadlock risk, read from code by the lab lead on 2026-12-07; WP17 step 2
+  astra pass): a dataset rename and a dataset delete take `knowledgebase` and the dataset folder row in opposite
+  orders.**
+  - Where (HEAD): `UpdateDataset` locks the knowledgebase row (`internal/service/dataset/update.go:186-187`,
+    `lockAccessibleDatasetForUpdate` `:641`), then renames the folder row in the same transaction
+    (`renameDatasetFolder` `:257` → update `:587`). Dataset delete locks the folder row first (`crud.go:667-673`) and
+    deletes the knowledgebase row later (`:727`).
+  - Interleaving: rename holds K and waits on F; delete holds F and waits on K.
+  - Production status: not a prod defect (Go paths).
+  - Lab: **C, Low.** Fix shape: dataset delete locks the knowledgebase row before the folder rows, or rename locks the
+    folder before the knowledgebase. Check either order against L18 and L83 first. Trigger: a 1213 on rename or
+    delete, or the next change to either transaction.
+- **RC-562 (lab Go, pre-existing, Low, read from code by the lab lead on 2026-12-07; WP17 step 2 astra pass, A8):
+  the migrate-lock watcher polls every 2 s, so a second migrator can run beside the first for up to 2 s after the
+  lock session dies.**
+  - Where (HEAD): `withMigrateLock` (`internal/dao/migration.go:1375-1410`) runs `IS_USED_LOCK = CONNECTION_ID()` on
+    a `migrateLockCheckInterval` ticker and cancels `fn` only on the next tick after a loss.
+  - Production status: not a prod defect (Go migrate).
+  - Lab: **C, Low.** The runbook rule of one migrator at a time covers it. The WP17 merge carries the watcher into
+    `internal/migration/lock.go` unchanged (plan §1 G1-b). Trigger: an automated concurrent `--migrate`, or a lock
+    loss seen in a log.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
