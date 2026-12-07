@@ -57,10 +57,14 @@ func onKnowledgebaseRead(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB, n int))
 
 // E7: the purge reads the dataset's generation once, before the image-id
 // read, and passes it to both vision calls. A bump after the first read
-// would show a second read.
+// would show a second read. The ledger is stamped at 17 too, so the purge
+// names no other generation (U9 C1 adds the ledger's; purge_generations_test.go).
 func TestPurgeDocumentReadsTheGenerationOnce(t *testing.T) {
 	db := purgeDB(t)
 	seedVisionKB(t, db, 17)
+	if err := db.Model(&entity.Task{}).Where("id = ?", "range-1").Update("vision_generation", 17).Error; err != nil {
+		t.Fatal(err)
+	}
 	var statement string
 	reads := onKnowledgebaseRead(t, db, func(tx *gorm.DB, n int) {
 		if n == 1 {

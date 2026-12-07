@@ -81,7 +81,8 @@ func engineVision(docEngine engine.DocEngine) VisionLifecycle {
 }
 
 // PurgeDocument purges the document's output at the dataset's current vision
-// generation, read once before any vision call. A bump between the read and
+// generation, read once before any vision call, and at every generation its
+// ledger and enrichment rows name (documentVisionGenerations). A bump between the read and
 // the point delete leaves the read generation empty (a bump needs 0 points in
 // the current generation), so nothing the purge should delete is lost. A
 // dataset without its knowledgebase row fails the purge before any change.
@@ -111,7 +112,30 @@ func datasetVisionGeneration(ctx context.Context, db *gorm.DB, kbID string) (int
 	return int64(values[0]), nil
 }
 
-// purgeDocumentAt is PurgeDocument with the vision calls at generation.
+// documentVisionGenerations is current followed by every other distinct
+// vision_generation of the document's ledger and enrichment rows, ascending
+// (P-RC267 U9 C1): a run stamps its ledger with the generation it wrote its
+// points in, and an enrichment row the generation of its verdict, so a purge
+// at these generations reaches every point the document's runs wrote, also
+// after a bump. These are the rows the purge deletes last; a failed read fails
+// the purge before any change.
+func documentVisionGenerations(ctx context.Context, db *gorm.DB, docID string, current int64) ([]int64, error) {
+	var stamped []int32
+	if err := db.WithContext(ctx).Model(&entity.Task{}).Where("doc_id = ? AND task_type IN ?", docID, []string{"", EnrichmentTaskType}).
+		Distinct().Order("vision_generation").Pluck("vision_generation", &stamped).Error; err != nil {
+		return nil, fmt.Errorf("vision generations of document %s: %w", docID, err)
+	}
+	generations := []int64{current}
+	for _, value := range stamped {
+		if at := int64(value); at != current {
+			generations = append(generations, at)
+		}
+	}
+	return generations, nil
+}
+
+// purgeDocumentAt is PurgeDocument with the vision calls at generation and at
+// every generation the document's ledger and enrichment rows name.
 func (p EnginePurger) purgeDocumentAt(ctx context.Context, tenantID, kbID, docID string, generation int64) error {
 	index := "ragflow_" + tenantID
 	objects := map[[2]string]bool{}
@@ -136,15 +160,21 @@ func (p EnginePurger) purgeDocumentAt(ctx context.Context, tenantID, kbID, docID
 		}
 	}
 	vision := p.visionLifecycle()
+	var generations []int64
 	if vision != nil {
-		// Read before the points go: the images are named only by their payloads.
-		names, err := vision.VisionDocumentImageIDs(ctx, tenantID, kbID, generation, docID)
-		if err != nil {
-			return fmt.Errorf("read vision image references: %w", err)
+		if generations, err = documentVisionGenerations(ctx, p.DB, docID, generation); err != nil {
+			return err
 		}
-		for _, name := range names {
-			if ref, ok := datasetObject(kbID, name); ok {
-				objects[ref] = true
+		// Read before the points go: the images are named only by their payloads.
+		for _, at := range generations {
+			names, err := vision.VisionDocumentImageIDs(ctx, tenantID, kbID, at, docID)
+			if err != nil {
+				return fmt.Errorf("read vision image references: %w", err)
+			}
+			for _, name := range names {
+				if ref, ok := datasetObject(kbID, name); ok {
+					objects[ref] = true
+				}
 			}
 		}
 	}
@@ -162,8 +192,8 @@ func (p EnginePurger) purgeDocumentAt(ctx context.Context, tenantID, kbID, docID
 			return fmt.Errorf("delete text rows: %w", err)
 		}
 	}
-	if vision != nil {
-		if _, err := vision.DeleteVisionDocumentPoints(ctx, tenantID, kbID, generation, docID); err != nil {
+	for _, at := range generations {
+		if _, err := vision.DeleteVisionDocumentPoints(ctx, tenantID, kbID, at, docID); err != nil {
 			return fmt.Errorf("delete vision points: %w", err)
 		}
 	}
