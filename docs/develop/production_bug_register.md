@@ -9443,7 +9443,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - The reset order itself is not a defect on either side: an order difference with equal success states. The gaps
     are the post-write rename failure (both sides) and test coverage (both sides).
   - Production status: open, not a fix request for the order. Prod may add the missing pin, and the post-write rename
-    failure needs its own fix on both sides.
+    failure needs its own fix on both sides. The rename half was relayed to prod on 2026-12-07 (operator-approved),
+    queued behind C3-F5b.
   - Lab: **C, Low.** Trigger: a change to the PATCH write order or the rename on either side, or a reported
     half-applied PATCH. Fix shape: Go pins that fail the metadata write, and the File rename after the name write,
     following a reset, then retry.
@@ -9462,7 +9463,7 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     with `--apply`; legacy-collection points are outside it.
   - Effect: each deleted user's vision collections, until a sweep, and their points in the legacy collection stay in
     Qdrant with no owner. INFERRED from the absence of any call; not run.
-  - Production status: open.
+  - Production status: open. Relayed to prod on 2026-12-07 (operator-approved), queued behind C3-F5b.
   - Lab: **D.** Reach: the vendored `delete_user_data` has only the admin-server caller (`admin/server/services.py:108`),
     and `vision_sidecar/CANONICAL.md` has no admin mode. The lab Go user delete drops the vision data
     (`user_delete.go:455,471` `DropDatasetVision` on `spike/go-qdrant-rc1`; `forkrun.DropDatasetVisionCollections`
@@ -9578,8 +9579,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     a `str | None`, so a map in either is refused. Run on 2026-12-07 (the real `UpdateDatasetReq` in
     `ragflow-go-lab-app:local`, `/lab-python`, worktree vendor at `666ee6021`): `{"vision_sparse_mode": {"a": 2}}`
     and `{"vision_sparse_model_id": {"a": 2}}` in `parser_config.ext` are refused at their own field.
-  - What is left: a stored non-string value from a writer that skips `UpdateDatasetReq`. No such writer was
-    enumerated; none is known.
+  - What is left: a stored non-string value from a writer that skips `UpdateDatasetReq`. The writers that skip
+    `UpdateDatasetReq` were not searched (corrected 2026-12-07; the earlier "none is known" rested on no search).
   - The decision (refused, nothing written) equals prod's; only the message differs. The Go side ran by probe.
   - Lab: **C, Low.** Trigger: a writer that stores a non-string sparse setting without `UpdateDatasetReq`, or a
     `pyvalue.Repr` change. Fix shape: a Python-dict repr for maps in `pyvalue.Repr`. Prod's key order is the
@@ -9601,7 +9602,7 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     check applies it inside `ext` (`:662-670`), and Go validates before the decision (`fork_routes.go:466`). Run on
     2026-12-07 (the real `UpdateDatasetReq`, as in RC-541): `true`, `1` and `{"a": "x"}` in `parser_config.ext` are
     each refused at `vision_retrieval_id`. What is left: a stored non-string value from a writer that skips
-    `UpdateDatasetReq`; none was enumerated and none is known.
+    `UpdateDatasetReq`. Such writers were not searched (corrected 2026-12-07, as in RC-541).
   - Lab: **C, Low.** A model id of a non-string type is not a working configuration on either side. Trigger: a
     writer that stores one without `UpdateDatasetReq`, or a change of `VisionKeysChanged` or `pyvalue.Str`. Fix shape: compare the model as
     prod's `str()` does (a Python repr for non-strings), and keep the per-key gate only for keys whose value is a
@@ -9630,7 +9631,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Production status: open, candidate. Production fix (proposal): when the helper merges the defaults, keep the
     route's `remove_keys` (and apply them to the rebuilt config); this covers both paths above. Taking defaults-only
     from the route's `config_patch` is not a fix: it would also stop the method-defaults write for
-    `{"chunk_method": "book", "parser_config": {}}`, which fork and Go both make today (U7 sol r2 F3).
+    `{"chunk_method": "book", "parser_config": {}}`, which fork and Go both make today (U7 sol r2 F3). Relayed to
+    prod on 2026-12-07 (operator-approved), with both paths, queued behind C3-F5b.
   - Lab: **D.** Go owns the PATCH route and the vendored helper has no lab caller.
 - **RC-544 (lab Go, Low, read from code, candidate: after a tenant-lock lease lapse, an old-generation run can
   overwrite the vision settings record that a generation bump cleared; P-RC267 U7 astra pass F1,
@@ -9659,7 +9661,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     shape, a new guard that is designed with its writer list first: make the record write conditional on the run's
     settings generation, and refuse a stale write as `ErrSettingsChanged`. `SetVisionSettings` already reads 0
     affected rows as "no fork profile". MySQL reports 0 rows for an unchanged value unless the DSN sets
-    `clientFoundRows`, so a third meaning needs its own read.
+    `clientFoundRows`, so a third meaning needs its own read. Checked 2026-12-07: the lab DSN
+    (`internal/dao/database.go:331`, MySQL branch) sets only `charset`, `parseTime` and `loc`, with no
+    `clientFoundRows`.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
