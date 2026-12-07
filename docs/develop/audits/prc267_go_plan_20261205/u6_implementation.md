@@ -3,7 +3,9 @@
 Implements `u6_design.md` r2b, including the §7 binding fixes from sol r2, on `prc267/go`. The work started at
 `2e833f58b` (U5 done). During the work the lead committed `f5a203a88` (U5 diff-review fixes: `internal/forkquery/`,
 two sidecar tests, U5 docs), which shares no file with U6. The final runs in §5 were made on `f5a203a88` plus this
-diff. Nothing was deployed. No lab data was written, and the lab DB was not migrated. The only shared service
+diff. The code is commit `63e07fb09`. Its parent is `d47f7d1d9` (the U7 design), which the lead committed after the
+final runs; `git diff --stat f5a203a88 d47f7d1d9` is one file, `u7_design.md`, so the code under test is the
+same. The cap pin and M35 (§4) were added in a later commit, on top of `1c4f9bfa3`. Nothing was deployed. No lab data was written, and the lab DB was not migrated. The only shared service
 written to is lab Qdrant (`qdrant-go`, reached over its private network), and only with throwaway collections
 that each run created and dropped again (§5, "Integration").
 
@@ -181,6 +183,7 @@ The read only happens when a vision store exists (fork mode on a Qdrant engine).
 | E21 | no fork profile, vision store × `deleteDataset`: listing and both drops after the commit, no legacy delete | `TestDeleteDatasetWithoutForkProfileListsAndDropsAfterTheCommit` |
 | U6-R2-03 (dataset) | request context cancelled inside the post-commit listing: both drops done, no message | `TestDeleteDatasetDropsAfterTheCommitUnderACancelledRequest` |
 | E16 | drop failure; listing failure × `DeleteDatasets`: `success_count` 1, one `errors` entry, row gone | `TestDeleteDatasetsReportsVisionDropFailures` (2 subtests) |
+| E16 (cap) | six own collections, every drop failing × `DeleteDatasets`: five `errors`, six attempts | `TestDeleteDatasetsCapsTheReportedErrorsAtFive` |
 | E16 (empty) | no failure: `errors` is a non-nil empty list | `TestDeleteDatasetsAnswersNoErrorsWithoutAFailure` |
 | E17 | owned + team fork datasets (32-hex) × `DeleteUser`. Legacy deletes see the user row; three own drops see it gone; another team dataset and both legacy kept | `TestDeleteUserDropsOwnedDatasetVision` (admin `user_delete_vision_test.go`) |
 | E17 (failure) | drop failure; listing failure: one `- Warning: …` line, user deleted | `TestDeleteUserReportsVisionDropFailures` (2 subtests) |
@@ -232,18 +235,49 @@ re-run.
 | M33 (added) legacy delete without the profile gate | L4 legacy gate | `TestVisionAvailabilityAndDropGateOnForkProfileAndStore`, E21 |
 | M34 (added) `errors` nil when empty | E16 empty | `TestDeleteDatasetsAnswersNoErrorsWithoutAFailure` |
 
-All 34 mutants are killed.
+| M35 (added after the advisor check) the five-error cap removed | E16 cap | `TestDeleteDatasetsCapsTheReportedErrorsAtFive` (`crud_vision_delete_test.go:390`, errors 6) |
+
+All 35 mutants are killed.
+- M01-M34 ran on the 29-pin set. Adding the cap pin cannot un-kill them.
+- M35 ran on the 30-pin set, with a fresh control: rc=0, 30 PASS.
+- No log has a `panic`. Every failing line is an assertion in a pin body, after the action under test.
+
+Failing assertion lines per mutant:
+- M01: `vision_generation_lifecycle_test.go:54,74,97,113,184`, `vision_lifecycle_generation_test.go:222`,
+  `fork_vision_settings_generation_test.go:28`.
+- M02-M04: `vision_lifecycle_generation_test.go:78`.
+- M05, M06: `:121`.
+- M07: `:142`.
+- M08: `:292,300`.
+- M09, M10: `:292,300`, `crud_vision_delete_test.go:228,303,322`, `user_delete_vision_test.go:198,286`.
+- M11: `:300`.
+- M12: `vision_generation_lifecycle_test.go:242`.
+- M13: `vision_lifecycle_generation_test.go:235`.
+- M14: `:222`.
+- M15, M16: `vision_generation_lifecycle_test.go:184`.
+- M17: `:184`, `vision_lifecycle_generation_test.go:222`.
+- M18: `vision_generation_lifecycle_test.go:157,184`.
+- M19: `:199`. M20: `:207`. M21: `:217`.
+- M22: `crud_vision_delete_test.go:228,282,299,319`.
+- M23: `:353`. M24: `:299`. M25: `:319`. M26: `:249`.
+- M27: `user_delete_vision_test.go:198,270,283`. M28: `:244`. M29: `:286`.
+- M30, M31: `fork_vision_settings_generation_test.go:28`.
+- M32: `forkmode_off_test.go:68,71` (forkrun), `:187` (dataset).
+- M33: `crud_vision_delete_test.go:306`, `purge_test.go:545`.
+- M34: `crud_vision_delete_test.go:371`.
 
 ## 5. Done criteria (u6_design.md §4)
 
 All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
 `LAB_RUNTIME_VISION=/home/jo/rf/ragflow_go/.runtime/vision` under `flock …/build-u2adm/.unit.lock`.
 
-- **Pins and mutants:** §3, §4. Control rc=0 with 29 PASS. All 34 mutants are killed.
+- **Pins and mutants:** §3, §4. Control rc=0 with 29 PASS, then 30 PASS with the cap pin. All 35 mutants are
+  killed.
 - **Narrow:** `bash docker/go-lab-test.sh ./internal/engine/qdrant/... ./internal/ingestion/... ./internal/service/...
   ./internal/admin/...` gave rc=0 with 41 `ok`.
-- **Unit:** `bash docker/go-lab-test.sh ./internal/... ./tools/... ./cmd/...` on the final tree gave rc=0 with 168
-  `ok`, equal to the U5 tip baseline of 168.
+- **Unit:** `bash docker/go-lab-test.sh ./internal/... ./tools/... ./cmd/...` on the tree of `63e07fb09` gave rc=0
+  with 168 `ok`, equal to the U5 tip baseline of 168. The cap pin's package (`service/dataset`) ran green in the
+  control2 run.
 - **Integration (lab Qdrant):**
   - Setup for every run: `GO_LAB_TEST_NETWORK=ragflow-go-lab_qdrant-go-private` and
     `BUILDER_EXTRA="-e RAGFLOW_GO_TAGS=integration -e QDRANT_CONFORMANCE_ENDPOINT=http://qdrant-go:6333
@@ -314,6 +348,13 @@ All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
   integration script run exits 1 (U5 G4).
 - **G5:** Serena was not callable, so `git grep` stood in for `find_referencing_symbols`. codegraph's index was
   stale after the edits (§2).
+- **G6 (deploy order):** with U6, every purge on a vision store fails closed without
+  `knowledgebase.vision_generation`, and the lab DB lacks U1's migration. This binary must not reach the lab
+  before the one `--migrate` with the app stopped.
+- **G7:** the tagged tiers were compiled (all-tags check), not run, except the Qdrant integration tests in §5.
+  `git grep "VisionStore() \*qdrant.Client"` finds no build-tagged test that drives a dataset or user delete.
+- **G8 (stale prose, not fixed):** `DropDatasetVision` is still named in `docs/develop/go_lab_rebase_prompt.md:1771`
+  and `docs/develop/production_bug_register.md:7318,7327,8172` (RC entries; the lab session owns the register).
 - **Binding on U7** (from the design, restated): the bump keeps the "0 points in the current generation" refusal.
   The purge's single read relies on it.
 - **Binding on U9:** the stamped purge's exported entry is U9's to add. `purgeDocumentAt` is its body.

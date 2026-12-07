@@ -371,3 +371,22 @@ func TestDeleteDatasetsAnswersNoErrorsWithoutAFailure(t *testing.T) {
 		t.Fatalf("errors %#v; want an empty list", result["errors"])
 	}
 }
+
+// E16 (cap): with more than five post-commit failures the success answer
+// carries five errors, as prod's errors[:5].
+func TestDeleteDatasetsCapsTheReportedErrorsAtFive(t *testing.T) {
+	service, _, world, _ := visionDeleteFixture(t, true)
+	world.listed = nil
+	for generation := int64(0); generation < 6; generation++ {
+		name := visionCollection(t, visionTenant, visionKB, generation)
+		world.listed = append(world.listed, name)
+		world.fail["DELETE /collections/"+name] = true
+	}
+	result, code, err := service.DeleteDatasets(withDatasetTestContext(t.Context(), visionTenant, visionTenant), []string{visionKB}, false)
+	if err != nil || code != common.CodeSuccess {
+		t.Fatalf("DeleteDatasets = %v, %v, %v", result, code, err)
+	}
+	if errs, _ := result["errors"].([]string); len(errs) != 5 || len(world.drops()) != 6 {
+		t.Fatalf("errors %d (%v), drop attempts %v; want 5 errors of 6 failed drops", len(errs), errs, world.drops())
+	}
+}
