@@ -23,7 +23,7 @@ as the last column.
 | 2 delete document | g0 exact count 0 (the collection stays) |
 | 3 V7 change on 0 points | `PUT` `vision_quantization` none→int8: code 0; `vision_generation` 0→1 and `fork_dataset_profile.settings_generation` 0→1 (one transaction); the g1 collection is not created by the bump |
 | 4 g1 ingest | parse COMPLETED; `…_g1_vision` 1 point, int8 scalar quantization on `vision_dense`/`vision_late`; g0 still 0 (no new writes); the document's task row stamped `vision_generation` 1 |
-| 5 retrieval | `/retrieval` code 0, 1 chunk; its id `2b7d7cdeb3e1f909` is a g1 point (g0 had 0 points, so no other source) |
+| 5 retrieval | `/retrieval` code 0, 1 chunk `2b7d7cdeb3e1f909` with `vision_hit: true`, `source_branch: "vision+text"`, `doc_type_kwd: vision_page` and the vision payload's `grounded_image_id`/`grounded_bbox` (`run2/vision_hit_excerpt.json`). See "Step 5 evidence" |
 | 6 others untouched (alive) | **FAIL as written**: see below |
 | 7 dataset delete | g0 and g1 dropped, no owned collection left; every other collection's exact count equal to step 0's; `MAX(vision_generation)` 0; kb row gone |
 
@@ -33,6 +33,25 @@ tenant-wide text collection `ragflow_{tenant}`. That collection holds the throwa
 other collection is equal to the snapshot. The intent of step 6 (no other dataset's collection is touched) holds
 for every vision collection at step 6, and for every collection at step 7. Not re-run: a third run would only
 re-label this check.
+
+## Step 5 evidence: the retrieval read g1
+
+The chunk id alone proves nothing. The tenant text collection held the throwaway's text chunk too (step 6), so a
+query that read generation 0 would still have returned it. What proves the vision branch read g1:
+- `vision_hit = True` and `source_branch = "vision+text"` are set only in `_merge_vision_payload_into_ranked_chunk`
+  (vendored `rag/nlp/search.py:489-492`), which merges the payload of a Qdrant vision point into the ranked chunk.
+- The vision branch searches the per-dataset name at the dataset's current `vision_generation` (`search.py:289-303`,
+  `get_vision_generations`), plus the tenant-wide legacy collection.
+- At query time g0 had 0 points (step 4). The legacy collection's exact count was the same at step 0 and step 7,
+  so the throwaway wrote no point there. The g1 collection held exactly one point.
+
+So the merged vision point is the g1 point. (Process note: the advisor caught that the first wording of this row,
+"g0 had 0 points, so no other source", ignored the text path.)
+
+## Logs through U11b (16:47:10Z to about 17:00Z)
+
+api / admin / ingestor: 150 / 60 / 112 lines. 0 `byte drift|traceback|panic`, 0 tab-separated `error` lines. The
+`warn` lines are the known startup set only: 4 / 2 / 4, the same messages as the deploy window.
 
 ## Rollback validity after U11b
 

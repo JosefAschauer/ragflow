@@ -51,7 +51,9 @@ Script and full log kept out of the tree (session scratchpad); the steps, in ord
 - In-container `sha256sum /ragflow-go/bin/ragflow_server`: `52c0f4529fdf111c` in api, admin, ingestor;
   `md5sum /sidecar/manifest.json` `c6ce6908ad28` in all three = the repo file; RestartCount 0.
 - Retrieval smoke (`smoke_retrieval.jsonl`, `w6_f2_gap_20261120/g9_smoke/smoke_retrieval.sh`): Psychology, music,
-  TCM each http 200, code 0, 30 chunks (Psychology 28.6 s, the first call after start).
+  TCM each http 200, code 0, 30 chunks (Psychology 28.6 s, the first call after start). The script records counts
+  only, not `vision_hit`, so it shows the query path answers, not which branch served it. The g1 vision read is
+  proven by U11b step 5. A g0 vision read on these datasets after U12 is not separately shown.
 - Logs since 16:47:10Z (`logs_*.txt`, `rtk proxy`): 0 `byte drift|traceback|panic`, 0 tab-separated `error`
   lines. Positive control: 53 / 30 / 42 `info` lines (api / admin / ingestor). `warn` lines are the known startup
   set; "embedding tokenizers unavailable" is in every earlier deploy's ingestor log (e.g. RC-507's).
