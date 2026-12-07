@@ -582,16 +582,28 @@ cites its evidence.
       - Four read-only explorers (tables in `d3_rdel_hunks.md`) read, for all 19 commits:
         - every added or changed stub body, classed permissive or restrictive;
         - every deletion hunk with v1.0.0 lines, given one disposition (edit, relocation, hook-replaced or removed).
-      - The lead checked the hits. The four OUT files were skipped as package-free: `packages_of()` is empty for
-        `knowledge_compile/*`, `agent/*`, `agentic_rag/*` and `engine/infinity/chunk.go`.
+      - The lead checked the hits. The OUT-unit rows were skipped as package-free: `packages_of()` is empty for
+        every one of them, in all three commits that have them (`72ea8b06d`, `2c15dfcda`, `4572889e8`):
+        `knowledge_compile/*`, `agent/*`, `agentic_rag/*`, `compilation/extractor/ner.go`,
+        `engine/infinity/chunk.go` and `tools/machorename`.
       - The advisor's sweep looked at every deleted line, across the 19 commits, that matches
         `CheckResource|datasetOwner|permission\.|CheckDocument|checkDataset|Allows(`. There are 42 (search
-        uncapped). 41 pair with a CE check at the tag:
-        - `CheckDocumentWrite`/`CheckDocumentManage` run real checks (`43ee1ef65` `service/stub.go:87`);
-        - memory checks go through `CheckFeature` plus `CheckResourcePermission`;
-        - `authorizeChatSessionOwner`/`Feedback` run `CheckResource` (`service/stub.go:430,441`);
-        - the rest are operation changes or arguments.
-      - The 42nd line yields the one new `yes`:
+        uncapped). `d3_rdel_permlines.tsv` gives each line its CE counterpart at `43ee1ef65`, with file:line:
+        - **36 paired:** 24 paired with a CE check, 11 continuation lines of those pairs, and 1 kept
+          (`GrantResourceOwner`).
+          - `CheckDocumentWrite`/`CheckDocumentManage` and `PrepareDocumentWriteCheck` run real checks
+            (`service/stub.go:87`, `service/document_permission.go:34`).
+          - The four handler-level dataset checks of `d913e2dab` `document.go` move into the services that their
+            handlers call: `document_ingest.go:60`, `document_parse.go:477,539,650`, `document_metadata.go:798`.
+            Each check runs before any write whenever the document list is non-empty.
+          - The chat-session hooks run `CheckResource` (`service/stub.go:430,441`). Delete-all checks each listed
+            session (`chat_session.go:331`).
+          - Memory checks go through `CheckFeature` plus `CheckResourcePermission` (`memory.go:650,696`).
+        - **2 operation arguments** (`Update` → `Share`).
+        - **2 lines that are not checks** (`UserIDFromContext`).
+        - **1 in-place policy change with no CE counterpart:** `d913e2dab` `model_service.go` (credential masks
+          shown to every reader). Nothing moves to ee and no stub is involved, so it is outside R-del (D5).
+      - The last line yields the one new `yes`:
         - **`0976cf30e` U5_INGEST `yes`** (non-candidate row; `d3_manual.jsonl`; back to its 12-01 value, so it
           leaves `rescore_diff.tsv` and its `d3_causes.tsv` line is dropped).
           - **What changes.** `DeleteDocumentGraph` loses its v1.0.0 dataset Read check (`datasetOwner` →
@@ -639,7 +651,8 @@ cites its evidence.
       - `rescore_diff.py`: 23 flips, all caused;
       - `d3_sweep_check.py`;
       - `d3_adjacency_check.py`: 22 rows, 0 failing;
-      - `d3_rdel_check.py`: 65/65; `new-hook` 20, `rdel-yes` 8, `unit` 1;
+      - `d3_rdel_check.py`: 65/65; `new-hook` 20, `rdel-yes` 8, `unit` 1 (the U5 `yes` row is not a candidate
+        key, so it is not among the 8);
       - `d3_sites.py` from the repository root: `d3_sites.tsv` unchanged.
     - **D5 additions.**
       - **Must-keep for step 2.** The lab must keep a CE permission check on document-graph delete. Merging
@@ -654,7 +667,8 @@ cites its evidence.
           - `findProviderByIDOrNameInCurrentTenant` accepts any same-tenant provider when `includeTenantOwner`
             is set;
           - `ShowProviderInstance` returns credential metadata (masks) to every reader;
-          - handler dataset `Run`/`Update` checks move into per-document service checks;
+          - handler dataset `Run`/`Update` checks move into the service functions (verified, see above), and the
+            check runs only when the document list is non-empty;
           - an explorer reports that the AND semantics of `CheckDocumentWrite` refuse cases v1.0.0 allowed. That
             is not verified.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
