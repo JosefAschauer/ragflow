@@ -1,0 +1,18 @@
+{"permissions":{"allow":[
+"mcp(codegraph/codegraph_explore)",
+"mcp(codebase-memory-mcp/list_projects)","mcp(codebase-memory-mcp/search_graph)","mcp(codebase-memory-mcp/get_code_snippet)","mcp(codebase-memory-mcp/trace_call_path)",
+"command(grep)","command(rtk grep)","command(rg)","command(rtk rg)",
+"command(cat)","command(rtk cat)","command(sed -n)","command(rtk sed -n)",
+"command(head)","command(tail)","command(rtk head)","command(rtk tail)","command(wc)","command(rtk wc)","command(ls)","command(rtk ls)",
+"command(git show)","command(rtk git show)","command(git diff)","command(rtk git diff)",
+"command(git status)","command(rtk git status)","command(git log)","command(rtk git log)",
+"command(git rev-list)","command(rtk git rev-list)","command(git merge-base)","command(rtk git merge-base)",
+"command(git ls-tree)","command(rtk git ls-tree)","command(git grep)","command(rtk git grep)",
+"command(codegraph explore)","command(rtk codegraph explore)",
+"command(codegraph query)","command(rtk codegraph query)",
+"command(codegraph callers)","command(rtk codegraph callers)",
+"command(codegraph impact)","command(rtk codegraph impact)",
+"read_file(/home/jo/rf/ragflow_go)",
+"read_file(/home/jo/rf/ragflow_go-wp17)",
+"read_file(/tmp/claude-1000/s/451195747235/scratchpad)"
+]}}

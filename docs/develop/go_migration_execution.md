@@ -1,5 +1,33 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-07: WP17 step 2: merge plan against `v1.1.0` reviewed (Neon r2 APPROVE WITH CHANGES, applied); no hunk resolved
+
+- **Plan:** `audits/wp17_merge_plan_v110_20261207/PLAN.md`; its evidence is in `inputs/` there.
+  - Trial merge in worktree `/home/jo/rf/ragflow_go-wp17` (branch `wp17/merge-v110`, uncommitted): 117 paths,
+    262 hunks.
+  - 11 read-only analyst reports, plus a dropped-line sweep in code.
+- **Reviews:**
+  - Neon r1: REVISE, 19 findings, all lead-checked and applied.
+  - One astra pass on §5 (locks): SHIP WITH FIXES. A3a, A4, A5, A7 and A8 were applied.
+  - Neon r2: APPROVE WITH CHANGES. N1-N5 were applied. The review cap is reached.
+- **The eight REPORT "operator decisions" went to the advisor**, as `feedback_ask_fable_before_operator` requires.
+  The plan rules each one as an assumption that names what would flip it.
+  - D1 file commits: keep, as lab code at the call sites, with upstream stubs untouched.
+  - D2: Scoring = 1<<10; no lab row moves.
+  - D3: WPS dropped. D3b: `html4excel` kept.
+  - D4: take the checker, keep the dataset-row lock.
+  - D6: adopt upstream, plus a per-site secret check.
+  - D7: keep DingTalk, Timeline, heartbeat and pipeline preview; drop Feishu Wiki.
+  - D8: adopt the tag's access model. M3 keeps a lab check, and the L29 deviations are recorded.
+  - Still the operator's: D5 (report the CE gap upstream), an optional exclusion of pipeline preview, the U12
+    reindex, and the lab `--migrate` apply.
+- **Defects found that already exist at HEAD** (plan §5: register entries due in U14):
+  - user delete against dataset delete, a file/mapping lock inversion;
+  - rename against dataset delete, a knowledgebase/folder inversion;
+  - the migrate-lock watcher window.
+- **Next:** U1, the open fact checks; it needs the trial-merge files. Then U0, the pre-merge pins on HEAD. Then U2,
+  which re-runs the merge.
+
 ## 2026-12-07: WP17 step 1 closed: delta report against `v1.1.0` (`43ee1ef65`)
 
 - **Report:** `audits/upstream_delta_v110_20261207/REPORT.md`. Neon r1 gave APPROVE WITH CHANGES; all 5 findings
