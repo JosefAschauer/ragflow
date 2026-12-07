@@ -161,8 +161,10 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     outside the route). RC-417 moved A → DONE (R1 deployed 2026-12-06). The tally does not count these.
   - 2026-12-07 (lab, P-RC267 U7-G stop (a) and U7 commit 2's S2 probe): RC-538 (D, the helper port boundary), RC-539
     (D, a plan-time `get_parser_config`), RC-540 (C, a write planned for an empty `parser_config`) and RC-541 (C, the
-    S2 text's map repr). RC-538..540 are the golden's declared deviations at U7-G, together with RC-333. The tally
-    does not count these.
+    S2 text's map repr). RC-538..540 are the golden's declared deviations at U7-G, together with RC-333. After the
+    U7 diff review (sol r1): RC-542 (C, a non-string model id skips the model rule) and RC-543 (prod open, lab D:
+    a chunk-method PATCH can lose its reset keys); RC-538, RC-540 and RC-541 texts corrected. The tally does not
+    count these.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -9517,8 +9519,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C, Low.** Trigger: a `--migrate` over a database without the marker whose profiles lack the sparse keys
     (an import or restore), or a change of `forkSettingsBackfillVersion` or of the backfill. Fix shape: the backfill
     leaves an absent V7 key absent, or completes it with the value the runtime reads (`off`, none).
-- **RC-538 (lab Go, declared golden deviation, no defect on the route: the Go port of `update_chunk_method` takes only
-  the route's argument forms; P-RC267 U7-G, 2026-12-07, record `audits/prc267_go_plan_20261205/u7_implementation.md`
+- **RC-538 (lab Go, declared golden deviation: the Go port of `update_chunk_method` takes only the route's argument
+  forms; P-RC267 U7-G, 2026-12-07, record `audits/prc267_go_plan_20261205/u7_implementation.md`
   "Commit 3" on `prc267/go`):**
   - Where: prod's helper `update_chunk_method` (`api/apps/services/document_api_service.py:119-143`, vendored at
     `de13f98db`) carries the PATCH's `parser_config` into its reset by default (`carry_config=True`). Go's
@@ -9528,7 +9530,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     writes the carried config (`stored_after.chunk_token_num` 256) and Go does not (1024). Their route twins (the
     document PATCH family) are equal, so the effect on the route is the same.
   - Reach: the default-argument path has no caller on the route (`restful_apis/document_api.py:378-380` always passes
-    `remove_keys` and `carry_config`); only prod's own unit tests reach it.
+    `remove_keys` and `carry_config`); only prod's own unit tests reach it. Neither helper case has an exact PATCH twin
+    (their twins are equal PATCH cases of the same shape). One route input does reach a difference in the helper's
+    carried config: RC-543 (sol r1 F4).
   - Golden: the generator's lab rule RC-538 runs prod's helper with `carry_config=carry_config and not
     req.get("parser_config")`, which yields Go's records on exactly these 2 cases.
   - Lab: **D.** The Go route owns the behaviour, and the route family is the parity gate.
@@ -9554,7 +9558,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - The return and the final state are equal in both.
   - That Go's write of the empty merge changes nothing is read from `ApplyConfigWrite`; the U7-G gate pins it or
     records it UNVERIFIED (record on `prc267/go`).
-  - Lab: **C, Low.** The cost is one extra row write per such PATCH, with no state change. Trigger: a change to
+  - Lab: **C, Low.** The cost is one extra locked read per such PATCH: the DAO reads the row `FOR UPDATE` and returns
+    before any `UPDATE` when there is nothing to write or the JSON is unchanged (`internal/dao/fork_profile.go:359-398`,
+    returns at `:386`, `:394`; sol r1 F5). The read can still fail the PATCH. No state change. Trigger: a change to
     `PlanDocumentPatch`'s write planning, or a write-side observer such as an `update_time` audit. Fix shape: plan
     the write only when the merged config or `remove_keys` is non-empty, as prod does.
 - **RC-541 (lab Go, Low, message text only: the S2 refusal prints a map-valued sparse setting in Go map syntax;
@@ -9562,13 +9568,50 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Where: `sparseRepr` uses `pyvalue.Repr`, which prints a `map[string]any` as `map[a:2 b:1]` where prod prints
     `{'b': 1, 'a': 2}` (the S2 text of `_vision_change_decision`, `dataset_api_service.py:423-452`).
   - Reach: through the dataset PUT on a vision-off dataset with points. `ParserConfig.ext` is a `dict` (vendored
-    `validation_utils.py:641`), Go flattens `parser_config.ext` into the config (`forksettings/normalise.go:74`), and
+    `validation_utils.py:641`), Go flattens `parser_config.ext` into the config (`flattenParserConfigExt`,
+    `forksettings/parser_config.go:280-290`), and
     no admission refuses the sparse mode while vision is off.
   - The decision (refused, nothing written) equals prod's; only the message differs. The Go side ran by probe; that
     the validator admits the value is read from the code, not run.
   - Lab: **C, Low.** Trigger: a client that relies on the refusal text, or a `pyvalue.Repr` change. Fix shape: a
     Python-dict repr for maps in `pyvalue.Repr`. Prod's key order is the request's, and a decoded Go map has lost it,
     so an exact text also needs an order-preserving decode of `ext`.
+- **RC-542 (lab Go, Low, read from code, candidate: a non-string `vision_retrieval_id` can skip prod's model rule;
+  P-RC267 U7 sol r1 F1, `audits/prc267_go_plan_20261205/u7_diff_sol_r1.md` on `prc267/go`):**
+  - Where (`prc267/go` `d4da7a894`): `decideForkVision` returns early when `forksettings.VisionKeysChanged` finds no
+    changed key (`internal/service/dataset/fork_vision_settings.go:172-176`). That gate compares each key with Python
+    `==` (`forksettings/dataset.go:195-204`), and the decision then reads the model through `pyvalue.Str`
+    (`forksettings/vision.go:145-147`), which prints a map the Go way (`pyvalue/repr.go:124-159`). Prod has no per-key
+    gate: `_vision_schema_inputs` compares `str(vision_retrieval_id)` (vendored `dataset_api_service.py:375-381`).
+  - Two inputs differ, both only reachable through `parser_config.ext` (`ext: dict`, vendored
+    `validation_utils.py:641`), on a dataset with vision points:
+    - a model id changing from `true` to `1`: `True == 1`, so Go sees no change and saves; prod compares `'True'`
+      with `'1'` and refuses the model change;
+    - the string `"map[a:x]"` and the object `{"a": "x"}`: the gate sees a change, `pyvalue.Str` prints both the same,
+      and Go saves; prod refuses.
+  - Lab: **C, Low.** A model id of a non-string type is not a working configuration on either side. Trigger: a
+    client that sends one, or a change of `VisionKeysChanged` or `pyvalue.Str`. Fix shape: compare the model as
+    prod's `str()` does (a Python repr for non-strings), and keep the per-key gate only for keys whose value is a
+    string. The same repr root as RC-541.
+- **RC-543 (fork Python, pre-existing, Low, read from code on both sides, candidate: a chunk-method PATCH loses its
+  `parser_config_reset_keys` when the merged config comes out empty; P-RC267 U7 sol r1 F4):**
+  - Where (vendored `de13f98db`, the same in prod): the PATCH route merges the config, applies the reset keys and
+    collects them in `parser_config_remove_keys` (`api/apps/restful_apis/document_api.py:325-338`), then calls
+    `update_chunk_method(..., remove_keys=parser_config_remove_keys, ...)` (`:378-380`). When the merged config is
+    empty (for example a stored `{"artifact_enrichment_enabled": true}` with
+    `parser_config_reset_keys: ["artifact_enrichment_enabled"]` and a method switch), the helper reads
+    `not req.get("parser_config")` as defaults-only (`api/apps/services/document_api_service.py:118-125`). It rebuilds
+    the config from the stored `doc.parser_config` and replaces `remove_keys` with `["ext"]` or `None`, so the reset
+    carries the reset key back and the request's reset is lost without an error.
+  - Go (`internal/forksettings/document.go:529-555`, `:609-628`): `PlanDocumentPatch` plans the merged write with the
+    reset keys as `RemoveKeys`, then the defaults write. The key is removed, which is the intended behaviour. Read
+    from code; not run.
+  - The fork-settings golden has no case for this input: it would be a route difference in effect, which no
+    declared kind allows. Add one when prod's fix is re-vendored.
+  - Production status: open, candidate. Production fix (proposal): in `update_chunk_method`, take defaults-only from
+    "the route sent no config change" (the route's own `config_patch`), not from an empty merged config. Or keep
+    the route's `remove_keys` when defaults are merged.
+  - Lab: **D.** Go owns the PATCH route and the vendored helper has no lab caller.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
