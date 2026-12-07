@@ -16,6 +16,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/testutil"
 	"ragflow/internal/storage"
 
 	"gorm.io/gorm"
@@ -62,13 +63,11 @@ type deleteCall struct {
 // knowledgebase row existed when it arrived ("row" or "gone"), so the log
 // shows which side of the row transaction's commit it ran on.
 type visionDeleteWorld struct {
-	db      *gorm.DB
-	mu      sync.Mutex
-	calls   []string
-	deletes []deleteCall
-	fail    map[string]bool
-	// onList runs inside the listing request.
-	onList      func()
+	db          *gorm.DB
+	mu          sync.Mutex
+	calls       []string
+	deletes     []deleteCall
+	fail        map[string]bool
 	legacyPoint bool
 	listed      []string
 	client      *qdrant.Client
@@ -106,7 +105,7 @@ func (w *visionDeleteWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	state := w.rowState()
 	w.mu.Lock()
 	w.calls = append(w.calls, call+" "+state)
-	fail, onList := w.fail[call], w.onList
+	fail := w.fail[call]
 	w.mu.Unlock()
 	if fail {
 		http.Error(rw, "down", http.StatusInternalServerError)
@@ -115,9 +114,6 @@ func (w *visionDeleteWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	var result any = true
 	switch {
 	case call == "GET /collections":
-		if onList != nil {
-			onList()
-		}
 		names := []any{}
 		for _, name := range w.listed {
 			names = append(names, map[string]any{"name": name})
@@ -307,16 +303,20 @@ func TestDeleteDatasetWithoutForkProfileListsAndDropsAfterTheCommit(t *testing.T
 	}
 }
 
-// U6-R2-03: with the request context cancelled after the row transaction
-// has committed (inside the listing request), the drops still run.
+// U6-R2-03: with the request context cancelled the moment the row
+// transaction has committed, before the post-commit drop starts, the drops
+// still run (the drop detaches from the request).
 func TestDeleteDatasetDropsAfterTheCommitUnderACancelledRequest(t *testing.T) {
-	service, _, world, kb := visionDeleteFixture(t, true)
+	service, db, world, kb := visionDeleteFixture(t, true)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	world.onList = cancel
+	testutil.CancelAtCommit(t, db, "DELETE FROM `knowledgebase`", cancel)
 	messages, err := service.deleteDataset(ctx, kb)
 	if err != nil || len(messages) != 0 {
 		t.Fatalf("deleteDataset = %v, %v; want the drops done under the detached context", messages, err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("the row transaction's commit did not cancel the request")
 	}
 	if got := world.drops(); len(got) != 2 {
 		t.Fatalf("drops %v after the request was cancelled; want both own collections", got)

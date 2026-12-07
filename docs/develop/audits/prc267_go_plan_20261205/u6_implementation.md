@@ -381,10 +381,27 @@ All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
   The generation read is pinned on SQLite only (G2), a recorded gap.
 - **sol r1** (`u6_diff_sol_r1.md`, on `c1af5a6f1`): **SHIP WITH FIXES**, no production defect.
   - U6-DIFF-02 (Low, record): closed by this section.
-  - **U6-DIFF-01 (Low, test-only), OPEN, binding on the next session:** both U6-R2-03 pins cancel the request
-    context inside the first post-commit listing, not at the commit boundary. A mutant that returns early on
-    `ctx.Err() != nil` before `WithoutCancel` passes both. Fix: cancel at the commit (a gorm callback on the last
-    row statement, or a seam between the transaction and the drop) in `crud_vision_delete_test.go:312` and
-    `user_delete_vision_test.go:276`, and add that mutant.
+  - **U6-DIFF-01 (Low, test-only): CLOSED (2026-12-07, next lead session).** Both U6-R2-03 pins cancelled the
+    request inside the first post-commit listing, so a mutant that returns early on `ctx.Err() != nil` before
+    `WithoutCancel` passed both.
+    - Fix, test-only: `testutil.CancelAtCommit` (`internal/ingestion/testutil/commit.go`) wraps the test DB's
+      connection pool. It cancels the request right after `Commit` returns for the transaction that ran the row
+      delete (``DELETE FROM `knowledgebase` `` and ``DELETE FROM `user` ``, the latter with a trailing space), so
+      before the post-commit drop starts.
+      Both pins (`TestDeleteDatasetDropsAfterTheCommitUnderACancelledRequest`,
+      `TestDeleteUserDropsAfterTheCommitUnderACancelledRequest`) also assert `ctx.Err() != nil` after the call, so the
+      cancel is proven to have fired. The listing hook `onList` is gone from both fake worlds.
+    - Mutants on the U6 pin set (control: 30 pass, 0 fail):
+      - M36: an entry check `if ctx.Err() != nil { return nil }` in `dropVisionCollectionsAfterDelete`. Killed by
+        the dataset pin at `crud_vision_delete_test.go:322` (`drops []`).
+      - M37: the same check in `dropDatasetVisionAfterDelete`. Killed by the user pin at
+        `user_delete_vision_test.go:287` (`drops []`).
+      - M25 and M29 (the drop under the request context) were re-run against the rewritten pins. Both are still
+        killed: `:316` reports "could not be listed … context canceled", and `:287` reports `drops []`.
+    - Unit run: `./internal/service/dataset/ ./internal/admin/ ./internal/ingestion/...`, rc 0 (31 `ok`), re-run
+      after `gofmt -w` and the licence header.
+    - Diff review `u6_diff01_sol_r1.md` (sol): SHIP. R1-01 (the escaped backticks in this record) was fixed. The
+      helper's two limits are recorded there and not reached here: `tx.DB()` inside a wrapped transaction, and a
+      `PrepareStmt` database.
 - **Deploy order (G6):** every vision-store purge fails closed without `knowledgebase.vision_generation`; this
   binary must not reach the lab before U1's `--migrate` (U12's order).

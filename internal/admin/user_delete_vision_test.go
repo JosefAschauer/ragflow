@@ -15,6 +15,7 @@ import (
 
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/ingestion/testutil"
 
 	"gorm.io/gorm"
 )
@@ -59,7 +60,6 @@ type userVisionWorld struct {
 	legacyPoints  map[string]bool
 	listed        []string
 	fail          map[string]bool
-	onList        func()
 }
 
 func (w *userVisionWorld) serve(rw http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func (w *userVisionWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	}
 	w.mu.Lock()
 	w.calls = append(w.calls, call+" "+state)
-	fail, onList := w.fail[call], w.onList
+	fail := w.fail[call]
 	w.mu.Unlock()
 	if fail {
 		http.Error(rw, "down", http.StatusInternalServerError)
@@ -82,9 +82,6 @@ func (w *userVisionWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	var result any = true
 	switch {
 	case call == "GET /collections":
-		if onList != nil {
-			onList()
-		}
 		names := []any{}
 		for _, name := range w.listed {
 			names = append(names, map[string]any{"name": name})
@@ -271,16 +268,20 @@ func TestDeleteUserFailedRowsDropNoCollection(t *testing.T) {
 	}
 }
 
-// U6-R2-03: with the request context cancelled after the row transaction has
-// committed (inside the first listing), every drop still runs.
+// U6-R2-03: with the request context cancelled the moment the row
+// transaction has committed, before the post-commit drops start, every drop
+// still runs (the drops detach from the request).
 func TestDeleteUserDropsAfterTheCommitUnderACancelledRequest(t *testing.T) {
-	service, _, world := userVisionFixture(t)
+	service, db, world := userVisionFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	world.onList = cancel
+	testutil.CancelAtCommit(t, db, "DELETE FROM `user` ", cancel)
 	result, err := service.DeleteUser(ctx, "user@example.com")
 	if err != nil {
 		t.Fatalf("DeleteUser: %v", err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("the row transaction's commit did not cancel the request")
 	}
 	if got := world.drops(); len(got) != 3 {
 		t.Fatalf("drops %v after the request was cancelled; want the three own collections; details %v", got, result.DeletedDetails)
