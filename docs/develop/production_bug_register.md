@@ -9823,6 +9823,21 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     only (`vision_sidecar/README.md`, "Lab-runtime test suite"). The file's only other reference is its digest pin
     (`test_vendor.py:410`, `manifest.json:7262`; `git grep`, 2026-12-07). The fix arrives with the next revendor of
     the file.
+- **RC-554 (lab Go, Medium for the lab tool, a refusal, not wrong data; the lab-data import refuses every current
+  prod export because prod's `knowledgebase` has `vision_generation`; lead-verified 2026-12-07):**
+  - Where (lab): `mapKnowledgebase` (`internal/forkquery/labdata/columns.go:208-237`) neither reads nor drops
+    `vision_generation`. `colReader.done()` (`:169-181`) fails on any production column it has not seen, so the
+    import ends with `knowledgebase: production columns not in the column map: vision_generation`. This is the
+    same on `spike/go-qdrant-rc1` and on `prc267/go`.
+  - Evidence (read-only prod probe, 2026-12-07): `rag_flow.knowledgebase.vision_generation` and
+    `rag_flow.task.vision_generation` both exist (`int`, default 0). All 26 datasets and all 4658 task rows are at 0
+    (prod `db_models.py:1322,1480`, RC-267).
+  - Second half (latent): the exporter names the vision collection at g0 (`selection.go:28-30`). An export of a
+    dataset at gN > 0 would look for a collection that does not exist (INFERRED; no prod dataset is past g0 today).
+  - Production status: not a prod defect (prod is the source).
+  - Lab: **B.** It rides along with P-RC267 U10 (`prc267/go`, `docs/develop/audits/prc267_go_plan_20261205/u10_design.md`
+    r0): the export reads the row's generation, the import maps the column, and a manifest cross-check is added. Until
+    U10 lands, a lab-data import from prod fails closed.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
