@@ -3,14 +3,14 @@ and the class agrees with merged.tsv (classes in YES must be replaces=yes; every
 except 'r3-yes', which records rows already yes by R3).
 
 Usage: python3 -B d3_rdel_check.py <out_dir>. Exits 1 on a missing, extra or duplicate key or a disagreement.
-Class 'new-hook-unverified' marks rows whose deletion check (advisor, 07w item 2 part 4) is still open.
+Class 'new-hook' needs the deletion check (d3_rdel_dellines.py) and a read of the stub bodies (07w item 2 part 5).
 """
 import csv
 import sys
 
 out = sys.argv[1]
 YES = {"rdel-yes"}
-CLASSES = YES | {"r3-yes", "new-hook-unverified", "new-hook", "relocation", "no-ce-capability", "test-only",
+CLASSES = YES | {"r3-yes", "new-hook", "relocation", "no-ce-capability", "test-only",
                  "no-lab-reference", "package-free", "cond2-fails", "1201-override", "unit"}
 cand = sorted({(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{out}/rdel_candidates.tsv"), delimiter="\t")})  # 67 lines, 65 keys (two keys also listed as 12-01 rows)
 merged = {(r["unit"], r["sha"]): r["replaces"] for r in csv.DictReader(open(f"{out}/merged.tsv"), delimiter="\t")}

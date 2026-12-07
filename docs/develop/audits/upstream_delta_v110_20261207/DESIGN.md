@@ -91,6 +91,16 @@ cites its evidence.
 - New `rescore_diff.py` (12-01 `merged.tsv` vs the new one, columns mapped `replaces`↔`replaces_lab_approach`) and
   new `conflict_map.py`.
 - `BRIEF.md` and `BRIEF_U6.md` are rewritten for `43ee1ef65`: no `origin/main`, new counts, and the U6 row list below.
+- New `d3_rdel_dellines.py` (07w item 2, part 5). Per commit it lists:
+  - the lines deleted from non-stub, non-test Go files that `git blame -C -C` on the parent places at or before
+    `db1cd5929`;
+  - every `!ee` stub file the commit adds, modifies or deletes, as `STUB-<A|M|D>`. The stub test is the
+    `//go:build` line above the `package` clause, which sits below the licence header.
+
+  Non-Go deletions are outside this check. Output: `d3_rdel_dellines.tsv`.
+- New `d3_rename_followups.tsv` (part 5): the hand merges of the commits after each rename of a lab-modified path.
+- `d3_sites.py` must run from the repository root. Run from the audit directory, git resolves its pathspecs
+  relative to that directory, and every `up_stat` comes out as 0, with no error.
 
 ## D3 lead adjudication (2026-12-07)
 
@@ -473,10 +483,8 @@ cites its evidence.
     - **Coverage.** `rdel_candidates.tsv` has 67 lines and 65 keys (`8d301ed26` and `c451c648a` are also listed
       as 12-01 rows). `rdel_classes.tsv` gives one class per key, and `d3_rdel_check.py` exits 1 on a missing, extra
       or duplicate key, or on a class that disagrees with `merged.tsv`.
-    - **Not closed.** 21 keys are `new-hook-unverified`. The stub script detects only a same-name move, and it
-      missed `18a0b0b4f`'s inline move. Each of these commits still needs a check for whether it deletes
-      v1.0.0-present lines from non-stub, non-test Go files, plus a hunk read where it does. No "R-del pending"
-      line remains.
+    - **Not closed after part 4; closed in part 5 (below).** 21 keys were `new-hook-unverified`. The stub script
+      detects only a same-name move, and it missed `18a0b0b4f`'s inline move. No "R-del pending" line remains.
     - **New `yes` (5 rows, cause `rule`):**
       - `7c032b97e` U4: the v1.0.0 heartbeat sender `StartHeartbeat` goes to ee; the CE stub returns nil.
         - HEAD calls it in every server mode (`api/server.go:542`, `ingestor/server.go:178`,
@@ -497,11 +505,12 @@ cites its evidence.
     - **Confirmed `yes`:** `c451c648a` U2, `8d301ed26` U2, `753c8f94e` U3, U4 and U5 (part 1).
     - **`no`, by class:**
       - **New hooks.** The added `!ee` stubs define only functions with no earlier non-stub definition (script
-        check against each commit's parent). The stub bodies read so far are permissive defaults or no-ops: the
-        permission stubs of `2205244c4`, `0976cf30e` and `6b3b64324`, and the license and catalog stubs of
-        `fc60ae8e7`. The others were not read, and the class stays `new-hook-unverified` (see Coverage).
+        check against each commit's parent).
+        - **Corrected in part 5:** a permissive stub is not harmless by itself. `0976cf30e`'s
+          `checkDocumentGraphWrite` returns nil, and that nil replaces a v1.0.0 check, so the row is `yes`.
+        - The part 5 results replace the earlier "read so far" list.
         - Rows: `cb130032b`, `fc60ae8e7`, `530fbd88c`, `2a1273a3e`, `5d67f79a2`, `505623d4e`, `dc9b63ea7`,
-          `2205244c4`, `ef2e601d7` U3, `0976cf30e`, `2c15dfcda`, `d913e2dab`, `c556a5909`, `80f3d4759`,
+          `2205244c4`, `ef2e601d7` U3, `0976cf30e` U4 (class `unit` after part 5), `2c15dfcda`, `d913e2dab`, `c556a5909`, `80f3d4759`,
           `4ba8d801e`, `72ea8b06d`, `b11a9742d` U5, `4572889e8` U4, `7ae00b872`;
         - and the test-only stubs of `17f8525e5`, `33a3f1977`, `60d466f44`, `18b1637b0` and `9e73e0ce7` U4.
       - **Relocation or replacement (condition 1 fails).**
@@ -558,14 +567,96 @@ cites its evidence.
         - One is `98cda4cdd` `docker/launch_backend_service.sh`. The lab added a migrate step to it
           (`42e8e8195`), but nothing in the lab tree invokes the script, so R-del condition 2 fails: `no`.
         - **D5:** the lab's launcher migrate step goes with the file.
-    - **Open limit.** Only the rename commits themselves were merged. Later commits that touch the new path are
+    - **Open limit (closed in part 5).** Only the rename commits themselves were merged. Later commits that touch the new path are
       unmeasured. For example, `deb00e3c6` U3 shows 0 blocks and an empty overlap on `service/user_delete.go`,
       although it is an R2 `yes`. The check: for each renamed lab-modified path, run
       `git log <rename>..43ee1ef65 -- <new path>`, then merge HEAD's old-path file against each commit's parent
       and result.
-    - **07w item 2 stays open** on that limit and on the 21 `new-hook-unverified` keys. There are 23 `yes`, and
-      all five packages are still **WAIT/ADOPT**. `merge.py` reports 169 overrides; the other checks exit 0 as
-      above.
+    - **07w item 2 stayed open after part 4** on that limit and on the 21 `new-hook-unverified` keys. There were
+      23 `yes`, and all five packages were still **WAIT/ADOPT**. `merge.py` reported 169 overrides; the other
+      checks exited 0 as above.
+  - **Part 5: the two limits closed (07w item 2 closed).**
+    - **(a) The 21 `new-hook-unverified` keys.**
+      - `d3_rdel_dellines.py` runs on their 19 commits. 18 of them delete lines that blame places at v1.0.0 from
+        non-stub, non-test Go files. `7ae00b872` deletes none.
+      - Four read-only explorers (tables in `d3_rdel_hunks.md`) read, for all 19 commits:
+        - every added or changed stub body, classed permissive or restrictive;
+        - every deletion hunk with v1.0.0 lines, given one disposition (edit, relocation, hook-replaced or removed).
+      - The lead checked the hits. The four OUT files were skipped as package-free: `packages_of()` is empty for
+        `knowledge_compile/*`, `agent/*`, `agentic_rag/*` and `engine/infinity/chunk.go`.
+      - The advisor's sweep looked at every deleted line, across the 19 commits, that matches
+        `CheckResource|datasetOwner|permission\.|CheckDocument|checkDataset|Allows(`. There are 42 (search
+        uncapped). 41 pair with a CE check at the tag:
+        - `CheckDocumentWrite`/`CheckDocumentManage` run real checks (`43ee1ef65` `service/stub.go:87`);
+        - memory checks go through `CheckFeature` plus `CheckResourcePermission`;
+        - `authorizeChatSessionOwner`/`Feedback` run `CheckResource` (`service/stub.go:430,441`);
+        - the rest are operation changes or arguments.
+      - The 42nd line yields the one new `yes`:
+        - **`0976cf30e` U5_INGEST `yes`** (non-candidate row; `d3_manual.jsonl`; back to its 12-01 value, so it
+          leaves `rescore_diff.tsv` and its `d3_causes.tsv` line is dropped).
+          - **What changes.** `DeleteDocumentGraph` loses its v1.0.0 dataset Read check (`datasetOwner` →
+            `CheckResource`, `db1cd5929` `handler/dataset_artifact.go:72,587`). In its place is the hook
+            `checkDocumentGraphWrite`, whose CE stub returns nil (`43ee1ef65`
+            `handler/dataset_artifact_permission_stub.go:20`).
+          - **At the tag.** The handler (`dataset_artifact.go:796`) checks authentication only. Neither
+            `GetKnowledgebaseByID` (`service/dataset/lookup.go:14`) nor the service `DeleteDocumentGraph`
+            (`datasetartifact/service.go:1668`) checks the resource. `ToggleDataset` is a feature switch, not a
+            permission check.
+          - **Condition 2.** HEAD routes it: `router.go:449` (P-RFCHAT) to `handler/dataset_artifact.go:502` (U5,
+            P-RFCHAT). No lab gate covers the route.
+          - The former `not R3` cause (the lab's `GetWikiGraph` refusal re-seats) still holds for R3.
+        - `0976cf30e` U4_DEPLOY becomes class `unit`: its own file is the stub.
+      - **The other 20 keys are `new-hook`, each with its evidence in `rdel_classes.tsv`.**
+        - **Restrictive stubs** guard only code that does not exist at `db1cd5929`:
+          - `PickModelFromGroup` sits behind `ParseGroupModelRef`;
+          - `parseDeviceHook` serves a device option;
+          - the `4572889e8` edit-version stubs serve `expected_version`;
+          - `loginChannels` serves an endpoint new in `2c15dfcda` that is absent at the tag.
+        - **Hook-replaced hunks** call hooks whose CE body is the identity: the `compliance` filters
+          (`compliance/stub.go:23-39`), `filterLicensedPipelines` and `editionTemplateFS`. CE behaviour is
+          unchanged.
+        - Every other hunk is an edit or a relocation.
+      - **Limits.**
+        - Rows with `v100_present` = 0 were skimmed, not read.
+        - The `530fbd88c` `chat_pipeline.go` refactor (169 lines) was compared by eye.
+    - **(b) Commits after each rename of a lab-modified path** (`d3_rename_followups.tsv`).
+      - **Which commits.** `git log <rename>..43ee1ef65 -- <new path>` finds four:
+        - on `service/user_delete.go`: `22ea6f46d`, `deb00e3c6` and `753c8f94e`;
+        - on `datasetartifact/service.go`: `a18c60ba1`.
+        - `admin/server.go`, `syncer/server.go` and `ingestion/ingestor/server.go` have none.
+        - The lab does not modify `dataset_structure_graph.go` or `server/ingestor/server.go`.
+      - **Hand merges:** HEAD's old-path file against each commit's parent and result.
+        - The three `user_delete.go` merges conflict on lab blocks that are already recorded: `22ea6f46d` U3 (`no`,
+          manual), `deb00e3c6` U3 (`yes`, R2) and `753c8f94e` (`yes`, R-del).
+        - `a18c60ba1` has 2 conflicts, and in both the ours side is empty. `ListWikiTopicsWithSourceAccess` and
+          `SkillSourceDocGroups` are absent at `db1cd5929`. The three lab blocks merge cleanly, so U5 stays `no`.
+      - No verdict changes. Following renames in `d3_labconflict.py` is not needed, because this list is complete.
+    - **After part 5: 24 `yes`**: P-DEPLOY 6, P-PARSERS 6, P-RFCHAT 15, P-SYNC 2, P-XLANG 2. All five packages are
+      still **WAIT/ADOPT**. Checks, all exit 0:
+      - the `out_*.jsonl` assert;
+      - `d3_overrides.py`: 170 overrides;
+      - `merge.py`: 738/738, 170 overrides;
+      - `rescore_diff.py`: 23 flips, all caused;
+      - `d3_sweep_check.py`;
+      - `d3_adjacency_check.py`: 22 rows, 0 failing;
+      - `d3_rdel_check.py`: 65/65; `new-hook` 20, `rdel-yes` 8, `unit` 1;
+      - `d3_sites.py` from the repository root: `d3_sites.tsv` unchanged.
+    - **D5 additions.**
+      - **Must-keep for step 2.** The lab must keep a CE permission check on document-graph delete. Merging
+        `0976cf30e` as written leaves the route authenticated only. Reporting it upstream is the operator's call.
+      - **Access changes at the tag, named but not R-del:**
+        - `2205244c4`:
+          - session creation checks chat `Use` instead of `Create`;
+          - GetSession checks session `Update`;
+          - delete-all drops the permission `Scope` query for an owner filter plus a per-session check;
+          - an explorer reports that CE tenant members lose session reads. That is not verified.
+        - `d913e2dab`:
+          - `findProviderByIDOrNameInCurrentTenant` accepts any same-tenant provider when `includeTenantOwner`
+            is set;
+          - `ShowProviderInstance` returns credential metadata (masks) to every reader;
+          - handler dataset `Run`/`Update` checks move into per-document service checks;
+          - an explorer reports that the AND semantics of `CheckDocumentWrite` refuse cases v1.0.0 allowed. That
+            is not verified.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
   has no cause, when a cause names no listed change, or when a cause is outside this list):
   - `lab`: a lab change since `2ce26aad7`.

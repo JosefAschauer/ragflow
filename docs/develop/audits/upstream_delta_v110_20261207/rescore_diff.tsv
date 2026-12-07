@@ -179,7 +179,6 @@ U4_DEPLOY	e98cf5c14	kind	schema	fix	fix(mysql): preserve usable existing column 
 U4_DEPLOY	ef2e601d7	replaces	yes	no	refactor(user): share cascading account cleanup (#22434)	rule
 U4_DEPLOY	f7c269c31	kind	fix	refactor	Feat: unify VLM model type naming (#22687)	
 U4_DEPLOY	fc356f03d	kind	refactor	delete	refactor(ingestion): remove standalone pipeline previews (#22917)	
-U5_INGEST	0976cf30e	replaces	yes	no	fix: enforce permissions for compilation resources (#22922)	rule
 U5_INGEST	0cef432bd	lab_conflict	semantic	textual	refactor(ingestor): remove unused supportedDocTypes and RegisterSupportedType (#22736)	
 U5_INGEST	17046f665	replaces	no	yes	fix(ingestion): recover orphaned STOPPING tasks and settle abandoned leases (#22986)	rule
 U5_INGEST	18a0b0b4f	replaces	no	yes	refactor(compilation): reserve timeline backend for enterprise (#22536)	rule

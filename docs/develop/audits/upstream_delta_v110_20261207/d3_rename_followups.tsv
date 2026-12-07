@@ -1,0 +1,5 @@
+rename	sha	old_path	new_path	conflicts	lab_blocks_in_conflict	record
+ef2e601d7	22ea6f46d	internal/admin/user_delete.go	internal/service/user_delete.go	2	2 (remainingKeys check; RC-153 survivingFileLinks): the commit drops the ObjectExists pre-checks beside them, re-seat	d3_manual U3_CHAT 22ea6f46d (no) and d3_sweep U5_INGEST (keep-ours)
+ef2e601d7	deb00e3c6	internal/admin/user_delete.go	internal/service/user_delete.go	5	fork guard and deleteExternalData ordering	d3_manual U3_CHAT deb00e3c6 (yes, R2); d3_causes U4_DEPLOY (unit)
+ef2e601d7	753c8f94e	internal/admin/user_delete.go	internal/service/user_delete.go	2	evaluation IDs; lock order L18 and lockReleasedObjects over commitIDs, replaced by deleteFileCommitsEE	merged U3/U4/U5 yes (R-del, file commits)
+72ea8b06d	a18c60ba1	internal/service/dataset_artifact_service.go	internal/service/datasetartifact/service.go	2	0: ours is empty in both (ListWikiTopicsWithSourceAccess, SkillSourceDocGroups absent at db1cd5929, added by 15b2c7888 and 0976cf30e); the lab blocks (docEngine field, s.engine(), RefuseDatasetFeature) merge clean	merged U5_INGEST no stands (drift)
