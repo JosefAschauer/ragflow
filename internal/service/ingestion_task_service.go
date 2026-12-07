@@ -597,6 +597,80 @@ func (s *IngestionTaskService) MarkCompleted(ctx context.Context, taskID string)
 	return nil
 }
 
+// ErrVisionGenerationChanged is the DONE gate's refusal: the dataset's vision
+// generation is not the one the fork run wrote its output in (a bump during
+// the run), or the dataset's row is gone. The task is left as it was.
+var ErrVisionGenerationChanged = errors.New("the dataset's vision generation changed during the run")
+
+// MarkCompletedIfGeneration is MarkCompleted for a fork run stamped with the
+// vision generation it wrote its output in (P-RC267 U9, the DONE gate). In one
+// transaction it locks the task row (FOR UPDATE), then, for a RUNNING task,
+// reads its dataset's vision_generation under a shared lock (FOR SHARE): the
+// order of rebase invariant L18, ingestion_task before knowledgebase. Equal,
+// the task moves to COMPLETED and "completed" is emitted after the commit;
+// different, or no knowledgebase row, ErrVisionGenerationChanged and nothing
+// is written. A terminal task is nil with no write and no generation read; any
+// other status is an InvalidTaskTransitionError; a missing task row is
+// common.ErrTaskNotFound. A lock wait timeout or deadlock is returned as the
+// database reported it, for the caller's retry.
+func (s *IngestionTaskService) MarkCompletedIfGeneration(ctx context.Context, taskID string, stamp int32) error {
+	if dao.DB == nil {
+		return errors.New("ingestion task: nil database")
+	}
+	var completed *entity.IngestionTask
+	conflict := ""
+	err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		locked, err := s.ingestionTaskDAO.GetByIDForUpdate(ctx, tx, taskID)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return common.ErrTaskNotFound
+		}
+		if err != nil {
+			return err
+		}
+		switch locked.Status {
+		case common.COMPLETED, common.STOPPED, common.FAILED:
+			return nil
+		case common.RUNNING:
+		default:
+			return &InvalidTaskTransitionError{TaskID: taskID, From: locked.Status, To: common.COMPLETED}
+		}
+		current, found, err := s.kbDAO.VisionGenerationForShare(ctx, tx, locked.DatasetID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("task %s: dataset %s has no knowledgebase row: %w", taskID, locked.DatasetID, ErrVisionGenerationChanged)
+		}
+		if current != stamp {
+			return fmt.Errorf("task %s: dataset %s at vision generation %d, the run wrote %d: %w", taskID, locked.DatasetID, current, stamp,
+				ErrVisionGenerationChanged)
+		}
+		updated, err := s.ingestionTaskDAO.UpdateStatusIfCurrent(ctx, tx, taskID, []string{common.RUNNING}, common.COMPLETED)
+		if err != nil {
+			return err
+		}
+		if !updated {
+			// Unreachable under the row lock (design C5); kept as the
+			// conflict MarkCompleted reports.
+			conflict = locked.Status
+			return nil
+		}
+		locked.Status = common.COMPLETED
+		completed = locked
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if conflict != "" {
+		return &TaskStatusConflictError{TaskID: taskID, ExpectedFrom: common.RUNNING, AttemptedTo: common.COMPLETED, ActualCurrent: conflict}
+	}
+	if completed != nil {
+		s.emitLifecycleEvent(ctx, completed, "completed", common.COMPLETED, "")
+	}
+	return nil
+}
+
 // MarkFailed transitions a task to FAILED and emits a lifecycle event carrying
 // the terminal reason. This is the public entry point used by the ingestor,
 // which has the failure reason (timeout/panic/run-identity error) available at

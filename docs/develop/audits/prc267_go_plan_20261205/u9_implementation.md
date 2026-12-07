@@ -100,3 +100,94 @@ All nine killed; none survived. (s1_m7 and s1_m8 first failed to compile on an u
 | `go-lab-test.sh ./internal/ingestion/forkrun/` | `ok` 26.1 s |
 | `go-lab-test.sh ./internal/ingestion/service/` | `ok` 10.2 s |
 | nine mutant runs (`BUILDER_EXTRA` read-only overlay) | each `FAIL` as tabled |
+
+Commit: `10f451c0d`.
+
+## S2: the DONE gate in the task service (§3.2), L18 text
+
+### What changed
+
+- `dao/kb.go`: `KnowledgebaseDAO.VisionGenerationForShare(ctx, db, id) (int32, found bool, error)`:
+  `SELECT vision_generation FROM knowledgebase WHERE id = ? LIMIT 1 FOR SHARE` through `clause.Locking{Strength:
+  "SHARE"}`, filtered on the id alone (not `GetByID`, which adds `status`).
+- `service/ingestion_task_service.go`: `ErrVisionGenerationChanged` and `MarkCompletedIfGeneration(ctx, taskID,
+  stamp)` as §3.2 steps 0-5: nil-database guard; one `dao.DB` transaction: `GetByIDForUpdate` (not found →
+  `common.ErrTaskNotFound`); COMPLETED/STOPPED/FAILED → nil, nothing read further; any status but RUNNING →
+  `InvalidTaskTransitionError{From: locked}`; RUNNING → the FOR SHARE read of the locked row's `DatasetID`; no row or
+  a different generation → `ErrVisionGenerationChanged` wrapped with `%w` (task, dataset, both generations in the
+  text); equal → `UpdateStatusIfCurrent(RUNNING → COMPLETED)` in the transaction; `false` → `TaskStatusConflictError`
+  (C5, unpinned); "completed" emitted after the commit with the locked row. Lock and read errors are returned as the
+  driver reported them.
+- `docs/develop/go_lab_rebase_prompt.md` L18 writer list: "the DONE gate (`MarkCompletedIfGeneration`: the ingestion
+  task `FOR UPDATE`, then the knowledgebase row `FOR SHARE`; P-RC267 U9)".
+- New pins `service/ingestion_task_gate_test.go` (unit) and `service/ingestion_task_gate_mysql_integration_test.go`
+  (`//go:build integration`; the first MySQL test file of `internal/service`).
+
+**Pin adjustment found by mutation:** P7 first used stamp 4 with the dataset row deleted. The mutant that ignores
+`!found` survived that shape, because the zero value 0 differs from 4. P7 now stamps 0, so only the found check
+refuses.
+
+**P12 hygiene:** the first mutant runs showed a gate goroutine of a failed cell outliving its test and panicking the
+next one on the restored nil `dao.DB`. `runGate` now registers a cleanup that waits (≤ 60 s) for its goroutine, and
+that cleanup runs before `gateMySQL`'s restore (LIFO). Every wait is bounded: lock-wait detection 20 s
+(`mysqltest.AwaitLockWait`), gate results 10-30 s, the pause 45 s (under `innodb_lock_wait_timeout` 50 s), the
+release closed by `defer` on every path.
+
+### Shape table (S2 cells) and pins
+
+| Cell | Input shape | Pin |
+|---|---|---|
+| P5 | RUNNING, stamp = dataset generation 4 | `TestGateCompletesAtTheRunsGeneration` (the spy reads the task status on a fresh `dao.DB` read with a 2 s bound when the event arrives: COMPLETED) |
+| P6 | RUNNING, stamp 3, dataset 4 | `TestGateRefusesAnotherGenerationOrNoDataset/generation_bumped` |
+| P7 | RUNNING, dataset row deleted, stamp 0 | `…/dataset_row_absent` |
+| P8 | COMPLETED, STOPPED, FAILED (subtests) | `TestGateLeavesATerminalTask` (no write, no event, 0 knowledgebase reads by a query callback) |
+| P9 | STOPPING, CREATED, SCHEDULED (subtests) | `TestGateRefusesANonRunningTask` |
+| P10 | task id absent | `TestGateWithoutTheTaskRow` |
+| P11 | lock order + MySQL-dialect SQL | `TestGateLockOrder` (`locktest.AssertFirstTouches([ingestion_task, knowledgebase])`; DryRun on `gorm.io/driver/mysql`: `SELECT * FROM `ingestion_task` WHERE id = ? LIMIT ? FOR UPDATE`, `SELECT `vision_generation` FROM `knowledgebase` WHERE id = ? LIMIT ? FOR SHARE`) |
+| P12(a) | route-shaped tx holds kb X, gate waits, route bumps and commits | `TestGateWaitsForARouteAndSeesItsBumpOnMySQL` |
+| P12(b) | tx holds task X, gate waits, tx then takes kb X and commits | `TestGateQueuesBehindTheTaskRowWithoutADeadlockOnMySQL` |
+| P12(c) | gate 1 paused after its kb read (callback on `tx.Statement.Table == "knowledgebase"` and a context marker), gate 2 on another task of the dataset | `TestGatesOfOneDatasetShareTheKnowledgebaseRowOnMySQL` |
+| P35 | `dao.DB == nil` | `TestGateToleratesANilDatabase` |
+| §9 | EXPLAIN of both reads, row present and absent | `TestGateReadsExplainOnMySQL` |
+
+### EXPLAIN (§9 binding; migrated throwaway database `goit_20261207120444_574992`, lab MySQL 8.4.5)
+
+| Statement | Row | EXPLAIN |
+|---|---|---|
+| `SELECT * FROM ingestion_task WHERE id = ? LIMIT ? FOR UPDATE` | present | `type=const possible_keys=PRIMARY key=PRIMARY key_len=130 ref=const rows=1 filtered=100` |
+| same | absent | `Extra=no matching row in const table` |
+| `SELECT vision_generation FROM knowledgebase WHERE id = ? LIMIT ? FOR SHARE` | present | `type=const possible_keys=PRIMARY key=PRIMARY key_len=130 ref=const rows=1 filtered=100` |
+| same | absent | `Extra=no matching row in const table` |
+
+The same as §9's substitute-column plans; the real column changes nothing.
+
+### Mutants
+
+| # | Mutant (file) | Killed by |
+|---|---|---|
+| s2_m1 | "completed" emitted inside the transaction, not after the commit (service) | P5 |
+| s2_m2 | the generation compare removed | P6 |
+| s2_m3 | `!found` ignored | P7 (after the stamp-0 adjustment) |
+| s2_m4 | the terminal case removed | P8 |
+| s2_m5 | the kb read moved before the status switch | P8, P9 |
+| s2_m6 | an unlocked task peek and the kb FOR SHARE taken before the task row FOR UPDATE | P8, P9, P10, P11; on MySQL P12(b) (`Error 1213 (40001): Deadlock found`) |
+| s2_m7 | the kb read without a locking clause (`dao/kb.go`) | P11; on MySQL P12(a) ("the gate never waited on the route's lock") |
+| s2_m8 | the kb read `FOR UPDATE` (`dao/kb.go`) | P11; on MySQL P12(c) ("gate 2 did not complete while gate 1 held…") |
+| s2_m9 | the not-found mapping removed | P10 |
+| s2_m10 | the nil-database guard removed | P35 (panic) |
+| s2_m11 | the non-RUNNING default returns nil | P9 |
+
+All eleven killed; none survived. s2_m7 first failed to compile (the `clause` import unused); it was rebuilt keeping
+the import, and re-run.
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run TestGate ./internal/service/` | first run `FAIL` (P11's expected text had `LIMIT 1`; the MySQL dialect binds `LIMIT ?`; expectation fixed), then `ok` |
+| `go-lab-mysql-it.sh -v -run TestGate ./internal/service/` (db `goit_20261207120444_574992`) | `ok ragflow/internal/service 0.679s`; removed database and user |
+| same with `-run MySQL` after the goroutine wait (final pins) | `ok ragflow/internal/service 0.489s`; removed |
+| 11 unit mutant runs; 3 MySQL mutant runs (`s2_m6/7/8`) | each `FAIL` as tabled; each MySQL run removed its database and user |
+| `go-lab-test.sh ./internal/service/` | `ok` 11.2 s |
+| `go-lab-test.sh ./internal/dao/` | `ok` 2.3 s |
+| `go-lab-test.sh ./internal/ingestion/service/` | `ok` 10.6 s |

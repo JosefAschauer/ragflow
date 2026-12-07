@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // GetTenantIDByKBID is a convenience function that retrieves the tenant ID
@@ -456,6 +457,22 @@ func (dao *KnowledgebaseDAO) BumpVisionGeneration(ctx context.Context, db *gorm.
 		return false, result.Error
 	}
 	return result.RowsAffected == 1, nil
+}
+
+// VisionGenerationForShare reads the dataset's vision_generation by primary
+// key under a shared row lock (FOR SHARE; the DONE gate, P-RC267 U9), held
+// until db's transaction ends: a bump waits for it, and other shared readers
+// do not. found is false without a row. The read filters on the id alone.
+func (dao *KnowledgebaseDAO) VisionGenerationForShare(ctx context.Context, db *gorm.DB, id string) (generation int32, found bool, err error) {
+	var values []int32
+	if err := db.WithContext(ctx).Model(&entity.Knowledgebase{}).Clauses(clause.Locking{Strength: "SHARE"}).
+		Where("id = ?", id).Limit(1).Pluck("vision_generation", &values).Error; err != nil {
+		return 0, false, err
+	}
+	if len(values) == 0 {
+		return 0, false, nil
+	}
+	return values[0], true, nil
 }
 
 // bumpVisionGeneration runs BumpVisionGeneration's statement.

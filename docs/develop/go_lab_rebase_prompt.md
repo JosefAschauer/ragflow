@@ -922,7 +922,9 @@ Amended by Gate F (plan v2 F3, slice F-d, 2026-10-10):
   document configs and enrichment markers, then the visual-graph marker; the profile row written
   back at the end is a re-touch of a held row); `IngestionTaskDAO.Delete` (ingestion task, then
   the marker); the fork document PATCH's `WriteParserConfig` (document config, then the enrichment
-  marker); dataset create (new knowledgebase row, then the new profile row); `UpdateConfig`
+  marker); dataset create (new knowledgebase row, then the new profile row); the DONE gate
+  (`MarkCompletedIfGeneration`: the ingestion task `FOR UPDATE`, then the knowledgebase row
+  `FOR SHARE`; P-RC267 U9); `UpdateConfig`
   callers lock the knowledgebase row first when they lock it at all (F-e's update); the backfill
   takes the profile row first and then inserts document configs, without the knowledgebase lock (a
   subsequence of the order). Every other writer of these tables either takes `document` then
