@@ -644,3 +644,41 @@ validate_document_update_fields 40, vision_search_stages 26. `portedElsewhere` =
 - The RC-538 rule's carry condition is the route's (`req.get("parser_config")` truthy); a helper case with an empty
   `parser_config` and a method change is not in the golden (the route form G8 is).
 - Commits 2 and 3 deploy together with U8 (design D4); nothing deployed.
+
+## Sol r1 (diff)
+
+Findings: `u7_diff_sol_r1.md` (gpt-6.2-sol, commits `a7a2ba412`, `d4da7a894`), verdict after verification SHIP WITH
+FIXES; the lead verified F1, F2, F4 and F5 against the code.
+
+- **F1** (commit 2, non-string `vision_retrieval_id` through `ext` skips the model refusal): register RC-542 (class C).
+  No code change in this round.
+- **F2** (commit 3, the "no-op write" kind ignored write positions): fixed in `check_declared_journal`. The fork's
+  effectful calls must now be a subsequence of the journal's, in order; the non-write calls must be equal as lists;
+  so every journal call left over is the argument-less `DocumentService.update_parser_config`. "pure call" is
+  unchanged. No declared extra-write count (the leftover rule is enough for the two declarations). Limit: the write
+  records carry no arguments, so a journal that keeps one write after the reset and adds another before it is
+  indistinguishable from a moved write plus an added one, and passes; Go's comparator checks the declared order
+  strictly.
+  Mutants (on `git archive` copies via `gen.sh`; "old" = the checker at `d4da7a894`):
+
+  | Mutant of an RC-540 declaration | new checker | old checker |
+  |---|---|---|
+  | (a) the fork's write moved before the reset (G8: both writes before the reset) | stops: "differs from the fork's beyond a no-op write" | rc 0 (the gap) |
+  | (b) an extra non-write call (`reparse_blocked` after the write, pipeline case) | stops (same text) | stops |
+  | (c) one of the fork's effectful calls dropped (G8's reset) | stops (same text) | stops |
+
+  Reruns on the fixed tree (staged tree `5b3a958a`): G2 two `gen.sh` runs byte-identical,
+  `e5c12dd0b1bfcf0f30a4f58b0286913bb2adb8dceac31b02795faad589d1ac32` = the committed golden (declarations unchanged),
+  empty stderr; sidecar `test_fork_settings_golden` 31 OK in the lab image; `go-lab-test.sh -count=1 -run TestGolden
+  ./internal/forksettings/`: `ok`.
+- **F3** (nit, recorded, no code change): known gap of the Go test recorder. `recordPlannedDefaults` records only
+  successful plan steps with a non-empty `DefaultsFor`, so on the `update_chunk_method` helper path an empty
+  `chunk_method` (defaults computed, nothing recorded) and an unknown method (error before recording) record no
+  `get_parser_config`, unlike the fork's recorder. No golden case reaches either shape (an empty-method case would
+  fail G7 visibly; an unknown method is compared by exception class only), and the PATCH route never takes them
+  (truthiness check, `document.go:569`).
+- **F4** (register): RC-538's reach text corrected by the lead ("no defect on the route" was wrong: a method-switch
+  PATCH whose merge comes out empty with `parser_config_reset_keys` keeps the reset key in prod, Go deletes it), and a
+  new register entry RC-543 for that prod behaviour (prod defect; Go's behaviour is the intended one; no golden case).
+- **F5** (register): RC-540's cost (an extra locked read and transaction, not a row write) and RC-541's citation
+  (`parser_config.go:284`, `flattenParserConfigExt`) corrected in the register text by the lead.

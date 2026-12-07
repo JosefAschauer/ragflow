@@ -163,8 +163,12 @@ def check_declared_journal(where, kind, fork_calls, journal):
     if kind == "pure call":
         ok = effects == fork_effects
     elif kind == "no-op write":
+        # The fork's effectful calls in their order, a subsequence of the journal's; every journal call left
+        # over is the argument-less write record (so the fork's own write keeps its position).
         write = {"call": "DocumentService.update_parser_config"}
-        ok = (defaults == fork_defaults and effects.count(write) > fork_effects.count(write)
+        rest = iter(effects)
+        ok = (defaults == fork_defaults and len(effects) > len(fork_effects)
+              and all(any(c == f for c in rest) for f in fork_effects)
               and [c for c in effects if c != write] == [c for c in fork_effects if c != write])
     else:
         raise SystemExit("%s: unknown declared kind %r" % (where, kind))
