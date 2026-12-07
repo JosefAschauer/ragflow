@@ -49,7 +49,7 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
   two creates (default 0) and the importer (U10).
 - No whole-struct `Save` of `Knowledgebase` in the route (`fork_routes.go:700` is a map `Updates`).
 
-## Lead status (2026-12-07): C1/C2 open; this design is NOT yet sent to sol
+## Lead status (2026-12-07): C1/C2 ruled (below); the design body still needs the r1b fold-in before sol
 
 - **Advisor ruling on process:** C1 and C2 are ruled before the sol pass (they change U7's shape), on evidence, not
   on this static reading.
@@ -146,10 +146,69 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
       the rename, as at the tip.
     - Remaining difference: on a reset PATCH, prod writes the config inside the reset, before meta_fields. Go
       writes it after `BeforeWrites`, then `commitReset`. The final state is the same on success. The
-      partial-failure states differ: neither is observed by the golden, and both leave a retry that re-plans the
-      reset.
+      partial-failure states differ, and the golden observes neither:
+      - Go, after "reset done, config not written": the retry re-plans the reset and converges. Pinned by
+        `TestForkPatchConfigWriteFailureAfterTheResetConverges` (`internal/service/document/fork_rc120_test.go:99`).
+      - Prod at the tip, after a late failure: the config is already written inside the completed reset, so the
+        retry plans no reset. That it converges is read from the code only (UNVERIFIED by a test).
+      - This needs a register entry (see the rulings).
   - **Not observed:** the two-reset branch (same method plus a config reset: `carry_config=False`, then a carrying
     reset) has no case.
+- **C1/C2 rulings (lead, 2026-12-07, with the advisor; amends the pre-run classes).**
+  - **The class test is by effect, not by topic.** The (c) list named topics ("the deferred defaults / the
+    chunk-method carry"); it is replaced by the test in `u7_c2_discriminator/check_b.py`. A case is (b) when:
+    - with each carried write expanded into a separate write right after its reset, the effectful calls are
+      identical in order and arguments;
+    - only the last successful reset carries a write;
+    - the `get_parser_config` calls are the same multiset, only moved;
+    - `return` and `stored_after` are equal.
+  - The committed write call records no arguments, so the write is compared by its effect (`stored_after`). The
+    stub applies prod's anchored merge and is mutation-proven.
+  - `get_parser_config` (`vendor/api/utils/api_utils.py:442`) is pure: its arguments and two environment reads,
+    no store or document state.
+  - Result (`check_b_output.txt`):
+    - Route: 27 of 27 are (b).
+    - `update_chunk_method` helper: 5 are (b); 3 are not, all on the default-argument path the route never passes.
+      Two have a carried write with a `stored_after` change, and one has an extra pure call before a refused reset.
+    - Vision guard: 1 case, RC-267's full-id compare (U7 R2).
+  - **C2 is class (b). No `PlanDocumentPatch` change; PLAN D8's RC-71/RC-272 trigger does not fire.**
+    - Go's call records come from the test recorder, not the planner: `docRecorder` at
+      `internal/forksettings/golden_test.go:362-415`, with `get_parser_config` emitted from
+      `ConfigWrite.DefaultsFor` at `:406`.
+    - The RC-120 rule retires. The predecessor picks one of §5.5's two recorded shapes:
+      - the Go recorder folds the write after the last reset into that reset's record, if the carried arguments
+        are derivable from `ConfigWrite`; or
+      - the generator records the anchored `_write_reset_fields` write as its own call.
+    - Either way it is test-only.
+  - **C1 is closed.** The validator re-pin is sound (above). The parity half is settled by C2 (b) and by Go's order
+    read above.
+  - **Placement: the predecessor folds into U7. It does not land before U7.**
+    - A regenerated golden drops the 17 store cases and flips the guard case. Go's `TestGoldenCases` is strict both
+      ways, so no regenerated golden is green while `runVisionStore` and the provider-stripping `PlanVisionGuard`
+      stay.
+    - Moving those two Go pieces earlier would leave production `PlanVisionStoreSteps` without golden coverage
+      until U7 replaces it.
+    - U7's order:
+      1. The C1 re-pin of `ROUTE_FUNCTIONS["update_document"]` to `ae97ba30…`. Green on its own
+         (`test_canonical_validate`: 31 OK).
+      2. The U7 route work.
+      3. U7-G: the generator re-anchor (`generator_scratch.patch` as the starting point, plus U7's
+         `_vision_change_decision` helper), the recorder shape, the regenerated golden, `runVisionDecision`, and
+         `portedPieces`.
+    - The green gate is U7-G.
+  - **Binding on U7-G:**
+    - Add a route case for the two-reset branch (same method plus a config reset). If it is not (b), escalate.
+    - Drive the `update_chunk_method` helper cases with the route's argument forms (`remove_keys`,
+      `carry_config`, as `document_api.py:379` passes them). The Go binding is `planChunkMethodUpdate`
+      (`golden_test.go:73`, `:590`); the three default-argument residues must then vanish, or be enumerated.
+    - Update the stale texts the scratch patch left: the module docstring, the vision-guard helper note, and the
+      `update_chunk_method` CUTS reason.
+    - `check_b.py` runs on the regenerated golden against the committed one.
+  - **Register (lab, item 4 batch):** a new entry for the partial-failure difference (prod carries the write inside
+    the reset; Go writes it after `BeforeWrites`). It is unseen by the golden; Go's convergence is pinned at
+    `fork_rc120_test.go:99`, prod's is read from the code.
+  - **Operator information (not a gate):** document golden cases change in call shape at U7-G (27 route and 8
+    helper cases). Writes and final states are unchanged on the route.
 - **On close:** C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did.
 
 ## 1. Sites and decisions

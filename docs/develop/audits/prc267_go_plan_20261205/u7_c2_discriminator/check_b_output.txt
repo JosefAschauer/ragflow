@@ -1,0 +1,7 @@
+== document PATCH config path: (b) 27, not (b) 0
+== update_chunk_method: (b) 5, not (b) 3
+   NOT (b): method change with parser_config: reset only: field stored_after differs; effectful calls differ: ['reset_document_for_reparse'] != ['reset_document_for_reparse', 'DocumentService.update_parser_config']
+   NOT (b): same method, document on a pipeline: field stored_after differs; effectful calls differ: ['reset_document_for_reparse'] != ['reset_document_for_reparse', 'DocumentService.update_parser_config']
+   NOT (b): method change, reset refuses: get_parser_config calls differ
+== update_dataset vision guard block: (b) 0, not (b) 1
+   NOT (b): provider part change only, with chunks: allowed: non-call output
