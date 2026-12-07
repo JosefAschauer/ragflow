@@ -9941,7 +9941,14 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `verify_vision_rebase.sh:1440`). It did not reproduce in 6 reruns on main and the worktree (58 passed each).
     Production code is not involved: the stub replaces `rag.utils.text_lexical`.
   - Fix shape: a deterministic hash in the stub (`zlib.crc32` or `hashlib`), or a collision-free term map.
-  - Production status: open, pre-existing.
+  - Production status: **fixed** in `4fa452081` (on `feat/artifact-enrichment-p1`; relayed by prod 2026-12-07; the
+    lab checked the commit and its branch read-only). It is test-only, with no prod code change and no restart.
+    - The fix: the stub and the two "alpha" query sites index terms with `_stub_term_index(term)` =
+      `zlib.crc32(term.encode("utf-8"))`, with no modulo. Under `% 1000` the file's own terms collide
+      deterministically.
+    - Red: `PYTHONHASHSEED=75` fails the test on the old tree. Green: 58/58 under seeds 75, 0, 1, 12345 and a random
+      seed, and 227 passed for the file plus its 9 referencing files.
+    - Review: Neon, SHIP.
   - Lab: **D.** The same stub is vendored at `vision_sidecar/vendor/test/unit_test/rag/utils/test_qdrant_conn.py:545`
     (main checkout and `prc267/go`). No lab runner executes it: the lab-runtime suite runs `vision_sidecar/test_*.py`
     only (`vision_sidecar/README.md`, "Lab-runtime test suite"). The file's only other reference is its digest pin
