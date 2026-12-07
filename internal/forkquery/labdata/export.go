@@ -427,7 +427,14 @@ func (e *Exporter) snapshot(ctx context.Context) (*Snapshot, error) {
 	if err := e.snapshotTasks(ctx, s, kbs, recent); err != nil {
 		return nil, err
 	}
-	stores, err := sel.Stores()
+	// The vision collections are named from this snapshot's own rows, so a
+	// generation bump between before and after changes vision_generation in
+	// Datasets and compareSnapshots refuses.
+	generations, err := visionGenerations(kbs)
+	if err != nil {
+		return nil, err
+	}
+	stores, err := sel.Stores(generations)
 	if err != nil {
 		return nil, err
 	}
@@ -852,11 +859,17 @@ func (e *Exporter) exportTables(ctx context.Context) error {
 	return nil
 }
 
-// exportStores scrolls every selected store into batch files.
+// exportStores scrolls every selected store into batch files. The vision
+// collections are named from the exported knowledgebase rows, which
+// checkCachedRows held equal to the before snapshot.
 func (e *Exporter) exportStores(ctx context.Context) error {
 	sel := e.manifest.Selection
 	infos := map[string]map[string]any{}
-	stores, err := sel.Stores()
+	generations, err := visionGenerations(e.tables["knowledgebase"])
+	if err != nil {
+		return err
+	}
+	stores, err := sel.Stores(generations)
 	if err != nil {
 		return err
 	}
@@ -883,7 +896,7 @@ func (e *Exporter) exportStores(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		vision, err := visionCollection(sel.TenantID, d.ID)
+		vision, err := visionCollection(sel.TenantID, d.ID, generations[d.ID])
 		if err != nil {
 			return err
 		}

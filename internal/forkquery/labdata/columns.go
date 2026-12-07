@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ragflow/internal/common"
+	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 	"ragflow/internal/service"
 	"ragflow/internal/service/dataset"
@@ -40,7 +41,7 @@ type TenantDefaults struct {
 // ColumnMaps documents the maps as implemented, for the manifest and the
 // report.
 var ColumnMaps = map[string]string{
-	"knowledgebase":          "copy lab columns; parser_id canonical (naive->general); parser_config rebuilt as CreateDataset writes it (builtin DSL + parent_child); doc_num/chunk_num/token_num recomputed from the copy; every *_task_id/*_task_finish_at NULL; drop visual_graph_task_id, structure_task_id, structure_task_finish_at",
+	"knowledgebase":          "copy lab columns; vision_generation copied (the exported vision collection names carry it); parser_id canonical (naive->general); parser_config rebuilt as CreateDataset writes it (builtin DSL + parent_child); doc_num/chunk_num/token_num recomputed from the copy; every *_task_id/*_task_finish_at NULL; drop visual_graph_task_id, structure_task_id, structure_task_finish_at",
 	"document":               "copy lab columns; parser_id canonical; parser_config verbatim (production per-document snapshot); progress 1 (asserted); chunk_num = copied text points; token_num production; pipeline_id NULL; drop run, meta_fields; drop artifact_enrichment_version on purpose: the copied points are re-parsed in the lab and a copied stamp would skip the lab's enrichment follow-up on content it never enriched",
 	"file":                   "verbatim (92 files + 5 folders; root parent_id = id asserted)",
 	"file2document":          "verbatim",
@@ -101,6 +102,55 @@ func (c *colReader) int64(col string) int64 {
 		c.errs = append(c.errs, fmt.Errorf("%s: column %s %q is not an integer", c.table, col, s))
 	}
 	return n
+}
+
+// visionGeneration reads knowledgebase.vision_generation through
+// rowVisionGeneration and marks the column used.
+func (c *colReader) visionGeneration() int32 {
+	c.used["vision_generation"] = true
+	n, err := rowVisionGeneration(c.row)
+	if err != nil {
+		c.errs = append(c.errs, fmt.Errorf("%s: %w", c.table, err))
+		return 0
+	}
+	return int32(n)
+}
+
+// rowVisionGeneration is the one parse of a knowledgebase row's
+// vision_generation (production INT NOT NULL DEFAULT 0), which names the
+// dataset's vision collection: a missing column, NULL, an empty or
+// non-integer value and a value outside 0..MaxVisionGeneration are errors,
+// never generation 0.
+func rowVisionGeneration(row Row) (int64, error) {
+	v, ok := row["vision_generation"]
+	if !ok {
+		return 0, errors.New("column vision_generation missing")
+	}
+	if v == nil {
+		return 0, errors.New("column vision_generation is NULL")
+	}
+	n, err := strconv.ParseInt(*v, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("column vision_generation %q is not an integer", *v)
+	}
+	if n < 0 || n > qdrant.MaxVisionGeneration {
+		return 0, fmt.Errorf("column vision_generation %d outside 0..%d", n, qdrant.MaxVisionGeneration)
+	}
+	return n, nil
+}
+
+// visionGenerations maps each knowledgebase row's id to its vision
+// generation.
+func visionGenerations(kbs []Row) (map[string]int64, error) {
+	out := make(map[string]int64, len(kbs))
+	for _, kb := range kbs {
+		n, err := rowVisionGeneration(kb)
+		if err != nil {
+			return nil, fmt.Errorf("dataset %s: %w", kb.Val("id"), err)
+		}
+		out[kb.Val("id")] = n
+	}
+	return out, nil
 }
 
 func (c *colReader) int64ptr(col string) *int64 {
@@ -216,7 +266,7 @@ func mapKnowledgebase(row Row, counts KBCounts, parserConfig entity.JSONMap) (*e
 		DocNum: counts.DocNum, TokenNum: counts.TokenNum, ChunkNum: counts.ChunkNum,
 		SimilarityThreshold: c.float("similarity_threshold"), VectorSimilarityWeight: c.float("vector_similarity_weight"),
 		ParserID: canonicalParserID(c.str("parser_id")), Pagerank: c.int64("pagerank"), ParserConfig: parserConfig,
-		Status: &status, BaseModel: c.base(),
+		VisionGeneration: c.visionGeneration(), Status: &status, BaseModel: c.base(),
 	}
 	if pipelineID := c.str("pipeline_id"); pipelineID != "" {
 		return nil, fmt.Errorf("knowledgebase %s has pipeline_id %q; only builtin parsers are copied", kb.ID, pipelineID)

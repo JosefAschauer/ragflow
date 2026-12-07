@@ -37,19 +37,21 @@ func TestSelectionStoresCopyTheVisualGraphOnlyWhereEnabled(t *testing.T) {
 		{ID: "tcm", Name: "TCM", DocIDs: []string{"c1", "c2"}, VisualGraph: true},
 		{ID: "mus", Name: "music", DocIDs: []string{"m1"}},
 	}}
+	// Each vision store names its own dataset's generation (U10 pin U11).
+	generations := map[string]int64{"psy": 0, "tcm": 3, "mus": 0}
 	var names []string
-	for _, s := range mustStores(t, sel) {
+	for _, s := range mustStores(t, sel, generations) {
 		names = append(names, s.Name+"/"+s.DatasetID+"@"+s.Collection)
 	}
 	want := strings.Join([]string{
 		"text/psy@ragflow_t", "vision/psy@ragflow_t_psy_vision", "doc_meta/psy@ragflow_doc_meta_t",
-		"text/tcm@ragflow_t", "visual_graph/tcm@ragflow_t", "vision/tcm@ragflow_t_tcm_vision", "doc_meta/tcm@ragflow_doc_meta_t",
+		"text/tcm@ragflow_t", "visual_graph/tcm@ragflow_t", "vision/tcm@ragflow_t_tcm_g3_vision", "doc_meta/tcm@ragflow_doc_meta_t",
 		"text/mus@ragflow_t", "vision/mus@ragflow_t_mus_vision", "doc_meta/mus@ragflow_doc_meta_t",
 	}, " ")
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("stores\n got %s\nwant %s", got, want)
 	}
-	for _, s := range mustStores(t, sel) {
+	for _, s := range mustStores(t, sel, generations) {
 		if s.Name == "vision" && s.PageSize != 64 || s.Name != "vision" && s.PageSize != 256 {
 			t.Errorf("%s page size %d", s.Name, s.PageSize)
 		}
@@ -112,19 +114,28 @@ func TestPhysicalObjectMapping(t *testing.T) {
 }
 
 // mustStores is sel.Stores for a selection whose datasets have ids.
-func mustStores(t testing.TB, sel Selection) []Store {
+func mustStores(t testing.TB, sel Selection, generations map[string]int64) []Store {
 	t.Helper()
-	stores, err := sel.Stores()
+	stores, err := sel.Stores(generations)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return stores
 }
 
+// generationsAt puts every dataset of the selection at one generation.
+func generationsAt(sel Selection, generation int64) map[string]int64 {
+	out := map[string]int64{}
+	for _, d := range sel.Datasets {
+		out[d.ID] = generation
+	}
+	return out
+}
+
 // mustVisionCollection is visionCollection for a dataset with an id.
-func mustVisionCollection(t testing.TB, tenantID, kbID string) string {
+func mustVisionCollection(t testing.TB, tenantID, kbID string, generation int64) string {
 	t.Helper()
-	name, err := visionCollection(tenantID, kbID)
+	name, err := visionCollection(tenantID, kbID, generation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +147,18 @@ func mustVisionCollection(t testing.TB, tenantID, kbID string) string {
 // collection is not the dataset's.
 func TestSelectionStoresRefuseADatasetWithoutAnID(t *testing.T) {
 	sel := Selection{TenantID: "t", Datasets: []Dataset{{ID: "psy", Name: "Psychology"}, {ID: "", Name: "Nameless"}}}
-	if stores, err := sel.Stores(); err == nil || stores != nil || !strings.Contains(err.Error(), `"Nameless"`) {
+	if stores, err := sel.Stores(generationsAt(sel, 0)); err == nil || stores != nil || !strings.Contains(err.Error(), `"Nameless"`) ||
+		!strings.Contains(err.Error(), "dataset id") {
 		t.Fatalf("stores %v, err %v; want the dataset's codec error", stores, err)
+	}
+}
+
+// TestSelectionStoresRefuseADatasetWithoutAGeneration (U10 pin U9): a
+// dataset absent from the generation map is an error, never generation 0.
+func TestSelectionStoresRefuseADatasetWithoutAGeneration(t *testing.T) {
+	sel := Selection{TenantID: "t", Datasets: []Dataset{{ID: "psy", Name: "Psychology"}, {ID: "tcm", Name: "TCM"}}}
+	stores, err := sel.Stores(map[string]int64{"psy": 0})
+	if err == nil || stores != nil || !strings.Contains(err.Error(), "no vision generation for dataset tcm") {
+		t.Fatalf("stores %v, err %v; want the missing generation refused", stores, err)
 	}
 }

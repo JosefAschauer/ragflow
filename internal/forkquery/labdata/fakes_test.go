@@ -357,7 +357,13 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 	if edit != nil {
 		edit(tables)
 	}
-	doc, kb := fixtureDocumentRow(), fixtureKnowledgebaseRow()
+	// The snapshots and the vision collection follow the exported (edited)
+	// knowledgebase row and its vision_generation.
+	doc, kb := fixtureDocumentRow(), tables["knowledgebase"][0]
+	generations, err := visionGenerations(tables["knowledgebase"])
+	if err != nil {
+		t.Fatal(err)
+	}
 	sourceDigest := NewDigester()
 	for _, p := range fixtureStorePoints(t)["visual_graph"] {
 		reduced, err := sourcePoint(p)
@@ -396,7 +402,7 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 		m.Collections[collection] = file
 	}
 	copyInfo(textCollection(fixtureTenant), textInfo)
-	copyInfo(mustVisionCollection(t, fixtureTenant, fixtureKB), visionInfo)
+	copyInfo(mustVisionCollection(t, fixtureTenant, fixtureKB, generations[fixtureKB]), visionInfo)
 	metaFile := filepath.Join("qdrant", docMetaCollection(fixtureTenant)+".info.json")
 	if err := writeJSON(filepath.Join(dir, metaFile), docMetaInfo); err != nil {
 		t.Fatal(err)
@@ -405,7 +411,7 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 
 	points := fixtureStorePoints(t)
 	digests := map[string]*Digester{}
-	for _, store := range mustStores(t, sel) {
+	for _, store := range mustStores(t, sel, generations) {
 		stored := points[store.Name]
 		file := filepath.Join("qdrant", store.Name+"-"+store.DatasetID, "batch-00001.bin")
 		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(file)), 0o755); err != nil {
@@ -474,7 +480,7 @@ func buildExportTables(t *testing.T, ledgerExtra []Entry, mutate func(*Manifest)
 	if mutate != nil {
 		mutate(&m)
 	}
-	err := filepathWalkFiles(dir, func(rel, path string) error {
+	err = filepathWalkFiles(dir, func(rel, path string) error {
 		sum, err := fileSHA256(path)
 		m.Files[rel] = sum
 		return err
@@ -515,8 +521,14 @@ type labFixture struct {
 
 func newLabFixture(t *testing.T) *labFixture {
 	t.Helper()
+	return newLabFixtureOf(t, buildExport(t, nil, nil))
+}
+
+// newLabFixtureOf is an empty in-memory lab for the given export.
+func newLabFixtureOf(t *testing.T, export exportFixture) *labFixture {
+	t.Helper()
 	q, server := newFakeQdrant(t)
-	return &labFixture{export: buildExport(t, nil, nil), state: fastTempDir(t), db: labSQLite(t), qdrant: q, server: server, objects: newFakeObjects()}
+	return &labFixture{export: export, state: fastTempDir(t), db: labSQLite(t), qdrant: q, server: server, objects: newFakeObjects()}
 }
 
 func (l *labFixture) importer(t *testing.T, mode ImportMode) *Importer {

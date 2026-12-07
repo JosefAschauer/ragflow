@@ -542,6 +542,54 @@ func (im *Importer) runID(kind, docID string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// checkVisionCollections refuses, before any write, a manifest whose vision
+// collections are not the imported datasets' own: every dataset belongs to
+// the tenant and has exactly one vision store, named for its
+// vision_generation and present in Collections; every vision store names an
+// imported dataset; and every vision collection of Collections is one of
+// those names. The lab readers name a dataset's collection from its row, so
+// any other name would be a collection the lab never reads, or none at all.
+func (im *Importer) checkVisionCollections(tenantID string, kbs map[string]*entity.Knowledgebase) error {
+	expected := map[string]bool{}
+	for _, id := range sortedKeys(kbs) {
+		kb := kbs[id]
+		if kb.TenantID != tenantID {
+			return fmt.Errorf("import: dataset %s has tenant_id %s, the export's tenant is %s", kb.ID, kb.TenantID, tenantID)
+		}
+		name, err := qdrant.VisionName(tenantID, kb.ID, int64(kb.VisionGeneration))
+		if err != nil {
+			return fmt.Errorf("import: dataset %s: %w", kb.ID, err)
+		}
+		var named []string
+		for _, store := range im.manifest.Stores {
+			if store.Store.Name == "vision" && store.Store.DatasetID == kb.ID {
+				named = append(named, store.Store.Collection)
+			}
+		}
+		if len(named) != 1 {
+			return fmt.Errorf("import: dataset %s has %d vision stores in the manifest, expected 1", kb.ID, len(named))
+		}
+		if named[0] != name {
+			return fmt.Errorf("import: manifest vision collection %s does not match dataset %s generation %d", named[0], kb.ID, kb.VisionGeneration)
+		}
+		if _, ok := im.manifest.Collections[name]; !ok {
+			return fmt.Errorf("import: dataset %s vision collection %s is not in the manifest's collections", kb.ID, name)
+		}
+		expected[name] = true
+	}
+	for _, store := range im.manifest.Stores {
+		if store.Store.Name == "vision" && kbs[store.Store.DatasetID] == nil {
+			return fmt.Errorf("import: manifest vision store %s names dataset %s, which is not imported", store.Store.Collection, store.Store.DatasetID)
+		}
+	}
+	for _, name := range sortedKeys(im.manifest.Collections) {
+		if qdrant.IsVisionCollection(name) && !expected[name] {
+			return fmt.Errorf("import: manifest collection %s is no selected dataset's vision collection", name)
+		}
+	}
+	return nil
+}
+
 // plan builds every lab row from the export through the column maps.
 func (im *Importer) plan() error {
 	im.phase1, im.phase2, im.absent = nil, nil, nil
@@ -668,6 +716,9 @@ func (im *Importer) plan() error {
 			add(&im.phase1, "document", byID(doc.ID), func(tx *gorm.DB) error { return tx.Create(doc).Error })
 			add(&im.phase1, "fork_document_config", map[string]string{"doc_id": doc.ID}, func(tx *gorm.DB) error { return tx.Create(config).Error })
 		}
+	}
+	if err := im.checkVisionCollections(tenant.ID, kbs); err != nil {
+		return err
 	}
 	if len(docs) != len(im.manifest.Selection.AllDocIDs()) {
 		return fmt.Errorf("import: %d document rows for %d selected documents", len(docs), len(im.manifest.Selection.AllDocIDs()))

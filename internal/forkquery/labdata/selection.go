@@ -25,8 +25,8 @@ type Selection struct {
 
 // Collection names the fork uses (rag/utils/qdrant_conn.py).
 func textCollection(tenantID string) string { return "ragflow_" + tenantID }
-func visionCollection(tenantID, kbID string) (string, error) {
-	return qdrant.VisionName(tenantID, kbID, 0)
+func visionCollection(tenantID, kbID string, generation int64) (string, error) {
+	return qdrant.VisionName(tenantID, kbID, generation)
 }
 func docMetaCollection(tenantID string) string { return "ragflow_doc_meta_" + tenantID }
 
@@ -78,12 +78,18 @@ type Store struct {
 	PageSize   int            `json:"page_size"`
 }
 
-// Stores lists every selected store of the selection in export order. A
-// dataset whose vision collection has no name (an empty id) is an error.
-func (s Selection) Stores() ([]Store, error) {
+// Stores lists every selected store of the selection in export order; each
+// vision store names the collection of its dataset's generation (dataset id
+// -> knowledgebase.vision_generation). A dataset without a generation, or
+// whose vision collection has no name (an empty id), is an error.
+func (s Selection) Stores(generations map[string]int64) ([]Store, error) {
 	var out []Store
 	for _, d := range s.Datasets {
-		vision, err := visionCollection(s.TenantID, d.ID)
+		generation, ok := generations[d.ID]
+		if !ok {
+			return nil, fmt.Errorf("dataset %q: no vision generation for dataset %s", d.Name, d.ID)
+		}
+		vision, err := visionCollection(s.TenantID, d.ID, generation)
 		if err != nil {
 			return nil, fmt.Errorf("dataset %q: %w", d.Name, err)
 		}

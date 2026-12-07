@@ -36,6 +36,7 @@ var (
 		"tenant_embd_id to NULL": func(r Row) { r["tenant_embd_id"] = nil },
 		"NULL description set":   func(r Row) { r["description"] = strPtr("") },
 		"visual_graph_task_id":   func(r Row) { r["visual_graph_task_id"] = strPtr(newVGTask) },
+		"vision_generation":      func(r Row) { r["vision_generation"] = strPtr("1") },
 		"new column":             func(r Row) { r["new_column"] = strPtr("x") },
 		"column gone":            func(r Row) { delete(r, "permission") },
 	}
@@ -233,7 +234,7 @@ func TestSnapshotRefusesOnlyTasksOfTheSelectedDocuments(t *testing.T) {
 	q, server := newFakeQdrant(t)
 	points := fixtureStorePoints(t)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}}}}
-	for _, store := range mustStores(t, sel) {
+	for _, store := range mustStores(t, sel, generationsAt(sel, 0)) {
 		q.addPoints(t, store.Collection, points[store.Name]...)
 	}
 	qledger, err := OpenLedger(filepath.Join(fastTempDir(t), "qdrant.jsonl"))
@@ -309,7 +310,7 @@ func TestExportStoreReadsThroughTheGuard(t *testing.T) {
 	e := newExporter(ExportConfig{Dir: dir})
 	e.qdrant = NewProdQdrant(server.URL, ledger)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}, VisualGraph: true}}}
-	stores := mustStores(t, sel)
+	stores := mustStores(t, sel, generationsAt(sel, 0))
 	textStore, graphStore := stores[0], stores[1]
 	textStore.PageSize = 1
 	result, err := e.exportStore(t.Context(), textStore)

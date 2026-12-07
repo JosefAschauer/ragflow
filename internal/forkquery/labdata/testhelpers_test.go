@@ -109,7 +109,7 @@ func fixtureKnowledgebaseRow() Row {
 		"tenant_id": fixtureTenant, "name": "Psychology", "language": "English", "embd_id": "2c388462a7a111f19b903bcfa63b3c9b", "permission": "me",
 		"created_by": fixtureTenant, "doc_num": "54", "token_num": "4950642", "chunk_num": "15956", "similarity_threshold": "0.2", "vector_similarity_weight": "0.3",
 		"parser_id": "naive", "parser_config": fixtureFlatKB, "pagerank": "0", "status": "1", "tenant_embd_id": "2c388462a7a111f19b903bcfa63b3c9b",
-		"raptor_task_id": fixtureRaptorTask, "visual_graph_task_id": fixtureVGTask, "structure_task_id": fixtureStructureTask,
+		"raptor_task_id": fixtureRaptorTask, "visual_graph_task_id": fixtureVGTask, "structure_task_id": fixtureStructureTask, "vision_generation": "0",
 	}, "avatar", "description", "pipeline_id", "graphrag_task_id", "graphrag_task_finish_at", "raptor_task_finish_at", "mindmap_task_id", "mindmap_task_finish_at",
 		"wiki_task_id", "wiki_task_finish_at", "skill_task_id", "skill_task_finish_at", "structure_graph_task_id", "structure_graph_task_finish_at",
 		"structure_mindmap_task_id", "structure_mindmap_task_finish_at", "timeline_task_id", "timeline_task_finish_at", "session_graph_task_id",

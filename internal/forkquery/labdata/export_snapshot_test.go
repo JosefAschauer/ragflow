@@ -14,8 +14,9 @@ import (
 )
 
 // snapshotFixture is an exporter over prodSQLite (the given knowledgebase row,
-// the fixture document) and a fake Qdrant holding the fixture points, after
-// selectScope; visualGraph selects the dataset's visual graph.
+// the fixture document) and a fake Qdrant holding the fixture points under the
+// row's vision generation, after selectScope; visualGraph selects the
+// dataset's visual graph.
 type snapshotFixture struct {
 	e      *Exporter
 	exec   func(stmt string, args ...any)
@@ -26,11 +27,22 @@ type snapshotFixture struct {
 
 func newSnapshotFixture(t *testing.T, kb Row, visualGraph bool) *snapshotFixture {
 	t.Helper()
+	generation, err := rowVisionGeneration(kb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newSnapshotFixtureAt(t, kb, visualGraph, generation)
+}
+
+// newSnapshotFixtureAt seeds the fake Qdrant at the given generation, which
+// need not be the row's (a row the export refuses).
+func newSnapshotFixtureAt(t *testing.T, kb Row, visualGraph bool, generation int64) *snapshotFixture {
+	t.Helper()
 	prod, exec := prodSQLite(t, map[string][]Row{"knowledgebase": {kb}, "document": {fixtureDocumentRow()}})
 	q, server := newFakeQdrant(t)
 	points := fixtureStorePoints(t)
 	sel := Selection{TenantID: fixtureTenant, Datasets: []Dataset{{ID: fixtureKB, DocIDs: []string{fixtureDoc}, VisualGraph: true}}}
-	for _, store := range mustStores(t, sel) {
+	for _, store := range mustStores(t, sel, generationsAt(sel, generation)) {
 		q.addPoints(t, store.Collection, points[store.Name]...)
 	}
 	qledger, err := OpenLedger(filepath.Join(fastTempDir(t), "qdrant.jsonl"))
@@ -161,7 +173,7 @@ func TestSnapshotDigestsVisualGraphSources(t *testing.T) {
 		t.Fatalf("source scroll body %v", body)
 	}
 
-	stores := mustStores(t, f.e.manifest.Selection)
+	stores := mustStores(t, f.e.manifest.Selection, generationsAt(f.e.manifest.Selection, 0))
 	copied, err := f.e.exportStore(t.Context(), stores[1])
 	if err != nil || stores[1].Name != "visual_graph" {
 		t.Fatalf("%v %v", stores[1].Name, err)
