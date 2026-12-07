@@ -1737,7 +1737,8 @@ effect it has is replaced by a named adapter; no adapter reimplements an algorit
 
 The single fork purge (L24) also removes a document's vision output: it reads the `img_id` and
 `display_img_id` refs of the document's points in the per-dataset collection (named by
-`qdrant.VisionName` at each generation of the document's ledger and enrichment rows since P-RC267 U9; g0 is
+`qdrant.VisionName` at the dataset's current generation and at each generation of the document's ledger and
+enrichment rows since P-RC267 U9; g0 is
 `ragflow_<tenant>_<kb>_vision`, L107) and the legacy `ragflow_<tenant>_vision`, removes those objects
 with the inventoried ones, deletes the text rows, then the vision points (per-dataset by scope,
 legacy by `doc_id` alone, a superset of the fork's kb-filtered try plus kb-less retry), each delete
@@ -1782,7 +1783,8 @@ dataset's visual graph (L39).
   `TestDeleteLegacyDocumentPointsIsDocScopedAndLegacyOnly`,
   `TestDeleteLegacyDocumentPointsFailsWhenPointsRemain`,
   `TestDeleteLegacyDatasetPointsKeepsTheSharedCollectionAndOtherDatasets`,
-  `TestVisionDocumentImageIDsReadsBothCollections`, `TestDropDatasetVisionDropsOwnCollectionAndLegacyPoints`,
+  `TestVisionDocumentImageIDsReadsBothCollections`, `TestDropDatasetVisionCollections`,
+  `TestDropDatasetVisionCollectionsOnLabQdrant`,
   `TestSetVisionDocAvailabilityBothDirections`, `TestSetVisionDocAvailabilityWritesPayloadOnly`,
   `TestSetVisionDocAvailabilityPropagatesFailure`, `TestPurgeDocumentRemovesVisionPointsAndImages`,
   `TestPurgeDocumentVisionFailuresKeepTheLedger`, `TestPurgerTakesTheVisionStoreFromTheEngine`,
@@ -1795,7 +1797,8 @@ dataset's visual graph (L39).
   `TestDocumentStatusToggleRevertReportsAFailedStatusRestore`,
   `TestDocumentStatusToggleRevertKeepsAConcurrentToggle`, `TestDocumentStatusToggleRestoresOnTextFailure`,
   `TestDeleteDatasetDropsVisionData`,
-  `TestDeleteDatasetWithoutForkProfileNeverReachesVision`, `TestDeleteUserDropsOwnedDatasetVision`.
+  `TestDeleteDatasetWithoutForkProfileListsAndDropsAfterTheCommit`, `TestDeleteDatasetsReportsVisionDropFailures`,
+  `TestDeleteUserDropsOwnedDatasetVision`.
 
 ## L28 — The TOC step runs as fork code in index mode, through named adapters; one id-verified TOC point per range (Gate T slice T-b, 2026-10-07)
 
@@ -2215,18 +2218,21 @@ Storage and lock order are L18's.
   of the dataset has an active ingestion task (`CountActiveByDatasetID`: CREATED, SCHEDULED, RUNNING, STOPPING;
   V22-8); a try-acquire of the tenant index lock for `forkrun.SettingsLockWait` (5 s; contention:
   `fork_vision_settings_busy`); V22-8 again under the lock; the first pass again under the lock (every refusal
-  answers on the state the steps act on); the plan, which counts the dataset's vision points when a
+  answers on the state the plan reads); the plan, which counts the dataset's vision points when a
   V7 input changes and decides none, a generation bump, in place or a refusal (`forksettings.VisionChangeDecision`,
   L107); and one transaction that re-plans on the locked rows (`fork_vision_settings_concurrent` when the decision
   differs), moves `knowledgebase.vision_generation` by compare-and-set on a bump, and stores the config, the vision
   record, settings generation + 1 and the propagation. No vision store request writes before the commit. The
   P-RC267 U7 change (2026-12-07) removed the empty-collection drop, the stage drop and the sparse wipe. An in-place
   quantization change converges after the commit (U8, L107). `fork_vision_store` now names only a missing vision
-  store or a name the codec refuses. Record (the C7 change of U7, L107: the absent-collection arm is the bump arm): cleared without a per-dataset
-  collection; the new settings (`forksettings.VisionAdmission`, the sidecar's `vision_admission` values) when it
-  stays and vision is on; kept when vision stays off (recorded or not); while vision stays on, refused when the
-  collection has no record
-  (`fork_vision_settings_unrecorded`) or holds another model (`fork_vision_settings_model`). A change that leaves
+  store or a name the codec refuses. The vision record (`planForkVision`, U7 C7) is:
+  - kept, with no store read, when no V7 input changed;
+  - cleared on a bump (the next gN ingest records it). A bump past `qdrant.MaxVisionGeneration` is refused
+    (`fork_vision_generation_limit`);
+  - kept on an in-place change with vision off;
+  - on an in-place change with vision on, refused when there is no record (`fork_vision_settings_unrecorded`) or the
+    record names another model (`fork_vision_settings_model`). Otherwise it is the new settings
+    (`forksettings.VisionAdmission`, the sidecar's `vision_admission` values). A change that leaves
   vision on with a setting the vision run refuses by name (sparse mode other than off or
   sentence_transformers, sparse model other than SPLADE; legacy references are F13's) is refused before it is stored
   (`fork_vision_settings_unsupported`). Coarse null rule (operator decision 2026-10-11): any vision-key change is
@@ -2237,7 +2243,8 @@ Storage and lock order are L18's.
   mirrors the dataset's entry, and null or absent reads `none` everywhere; Go writes no default. Datasets created
   from the fork's defaults lack `vision_adaptive_scope`, so their first vision-key change must carry it. The one
   exception is a change that is only F13's
-  `tenant_vision_retrieval_id` rewrite: it runs no store step and keeps the record. Known limits (recorded, not
+  `tenant_vision_retrieval_id` rewrite: it is not refused by the null rule, and it changes no collection and no
+  record. Known limits (recorded, not
   fixed): a document toggled to `enable_vision_rag: true` under a null dataset flag after a save is never judged
   against the record (its run fails closed with `VisionSettingsMismatch`, review_f_f_fix2 F2). The earlier
   document-decided vision branch (N1, `AnyDocumentVisionEnabled`) is superseded by the coarse rule and deleted, and
@@ -2289,7 +2296,8 @@ Storage and lock order are L18's.
   (`TestAdmitDocumentAsNeedsAConfiguration`). Mutation table: `f_g_report.md`.
 - Not served by F-f/F-g: `ensure_tenant_model_id_for_params`; GET's `graphrag_effective_limits`.
 - F-f pins: `internal/service/dataset` (`TestUpdateForkDatasetVision*`, `TestUpdateForkDatasetWithoutVisionChangeTakesNoLock`,
-  `TestVisionFixtureRecordIsTheRunsSnapshot`; integration `TestIntegrationForkVisionStoreStepsOnQdrant`, not run),
+  `TestVisionFixtureRecordIsTheRunsSnapshot`; integration `TestIntegrationForkVisionBumpOnQdrant` and
+  `TestIntegrationForkVisionInPlaceOnQdrant` since P-RC267 U7),
   `internal/forksettings` (`TestVisionAdmission`, `TestCopyConfigIsDeep`), `internal/ingestion/forkrun`
   (`TestIndexFencesASettingsChange`, `TestIndexFencesAStaleVisionRange`, `TestRunCarriesTheSettingsGeneration`,
   `TestIndexLockKeyIsTheTenantCollectionLock`),
@@ -4151,8 +4159,8 @@ Record: `audits/rc247_lab_port_20261126/` (plan, reviews, evidence).
   `VISION_PARSER_CONFIG_KEYS`; the shared `fork_settings_golden.json` pins both sets. Ingest needs no Go overlay: the
   task's `kb_parser_config` is the profile, and the sidecar overlays with the vendored set.
 - The stage raise (amended by P-RC267 U7, 2026-12-07; L107): a raise of the effective stages to 3 while the dataset's
-  current generation or its legacy points hold any point is refused whatever the collection schema (lab rule
-  RC-333). An empty current generation bumps. There is no schema read and no drop; `planForkVisionSteps` and
+  current generation holds any point is refused whatever the collection schema (lab rule RC-333). An empty current
+  generation bumps, whatever the legacy points. There is no schema read and no drop; `planForkVisionSteps` and
   `VisionCollectionState` are gone. The stage raise is still part of the locked re-plan equality.
 - Gateway S23s (`checkSplitStage1`): exactly the fork's split stage 1 (cascade `must:[base, has_vector]`, plain
   `must:[base] must_not:[has_vector]`, equal bases, the final query on both branches, equal stage-1 limits, global limit
@@ -4555,29 +4563,35 @@ in U12 (`dc7968e27`, binary `52c0f452…`).
   (U5). A missing key is refused by name on both sides, with no default.
 - **The settings route bumps; no store write before the commit** (U7, invariant 291 as ported, L31). The decision
   is `forksettings.VisionChangeDecision`:
-  - no V7 change: nothing happens;
-  - a model change with points: refused (full id, RC-332);
-  - a sparse change from a mode other than off, with points: refused;
-  - an empty current generation: a bump. It is a compare-and-set `vision_generation + 1` in the save transaction,
-    together with `settings_generation + 1`;
-  - a stage raise to 3 with points: refused whatever the schema (lab rule RC-333, stricter than prod);
+  - no V7 change, or an inert one: nothing happens;
+  - a model change while the current generation and the dataset's legacy points hold any point: refused (full id,
+    RC-332);
+  - a sparse change from a mode other than off, on the same count: refused;
+  - an empty current generation (legacy points do not count here): a bump. It is a compare-and-set
+    `vision_generation + 1` in the save transaction, together with `settings_generation + 1`. Past
+    `qdrant.MaxVisionGeneration` it is refused;
+  - a stage raise to 3 while the current generation holds points: refused whatever the schema (lab rule RC-333,
+    stricter than prod);
   - otherwise in place.
 
-  "Points" counts the current generation and the dataset's legacy points. The empty-collection drop, the stage drop
-  and the sparse wipe are gone, and a rebase must not bring them back.
+  The empty-collection drop, the stage drop and the sparse wipe are gone, and a rebase must not bring them back.
 - **The quantization converge** (U8, RC-357): a strict reader, then a detached worker after the commit
   (`fork_vision_converge.go`, rule `forksettings.ConvergeVisionQuantization`, four slots). The route waits up to
-  `ConvergeDeadline` and answers with D3's texts. Only an end other than CONVERGED is logged (`RC-357: …`).
+  `ConvergeDeadline` and answers with D3's texts. It logs `RC-357: …` at ERROR for an end other than CONVERGED, and at
+  WARN for a failed write that it then reads again.
   `vision_quantization` is not in the lab's null rule (Binding 5).
 - **PageRank** (U8, RC-377): on the fork route only, a strict store write after the save, with a compare-and-set
   write-back on failure. The upstream `UpdateDataset` is unchanged.
 - **The DONE gate** (U9): a fork run completes only through `MarkCompletedIfGeneration`
   (`ingestion_task_service.go:616`). It locks the task row first, then `knowledgebase` (L18), and completes only
-  when the stamp equals the row's generation. A mismatch marks the run FAILED, purges the stamped generation and
-  publishes no event. `RecordVisionSettingsAt` compares the run's settings generation under the profile row's
+  when the stamp equals the row's generation. On a mismatch (`failVisionGenerationChanged`), the pending compile
+  and enrichment events are dropped and no "completed" event is sent. The task is marked FAILED, which emits the
+  "failed" lifecycle event, unless the run lease was lost (then a redelivery owns it). The ingestor makes no purge
+  of its own: the purge sweep removes the output at every generation the ledger names (U9 C1).
+  `RecordVisionSettingsAt` compares the run's settings generation under the profile row's
   `FOR UPDATE` (RC-544).
-- **Lifecycle** (U6, U9 S1): the document purge deletes at every distinct generation of the document's ledger and
-  enrichment rows. Dataset and user delete list and drop every owned generation after the row transaction
+- **Lifecycle** (U6, U9 S1): the document purge deletes at the dataset's current generation and at every distinct
+  generation of the document's ledger and enrichment rows (`PurgeDocument` → `purgeDocumentAt`). Dataset and user delete list and drop every owned generation after the row transaction
   (`forkrun.DropDatasetVisionCollections`, L27).
 - **Lab data** (U10, RC-554): the export names collections from the row's generation. The import requires and maps
   the column, and checks the manifest before any write.

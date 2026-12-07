@@ -204,11 +204,11 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
 - **B → DONE in the lab:**
   - P-RC267: RC-267 (lab half), RC-332, RC-333, RC-357 (lab half), RC-376, RC-377 and RC-479's delete half. RC-266
     and RC-342 count by the PLAN D8 disposition ("with R2": the bytes are vendored by U0). Their entries were not
-    re-traced at U11.
+    re-traced at U11. RC-554 (B, rode with U10).
   - P-RC267/U0: RC-369, RC-213, RC-384, RC-252, RC-255, RC-256, RC-436, RC-433, RC-488's unit G and RC-489. RC-489's
     lab cell is on the branch (`rebase_u0/record.md` §5). The U0 entries keep their "on `u0/revendor`, live at U12"
     lines; this paragraph is their status.
-- **C → DONE in the lab:** RC-544 (U9 S4) and RC-554 (U10; B before).
+- **C → DONE in the lab:** RC-544 (U9 S4).
 - **Triggers fired, entries stay C with a new trigger:** RC-493, RC-536, RC-479's rest (the importer rollback) and
   RC-430 (unchanged).
 - **New:** RC-555 (D), RC-556 (C), RC-557 (C).
@@ -5536,8 +5536,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
         overwritten in place.
       - **Settings route:** no store write before the commit (U7). After the commit, the converge PATCHes the current
         generation's collection only (U8). It is not a point writer.
-      - **Document purge:** under the run lease and the purge token. It deletes at every distinct generation of the
-        document's ledger and enrichment rows (U9 S1). SAFE.
+      - **Document purge:** under the run lease and the purge token. It deletes at the dataset's current generation
+        and at every distinct generation of the document's ledger and enrichment rows (U9 S1). SAFE.
       - **Dataset delete:** lists and drops every owned generation after the row transaction (U6/D7,
         `internal/service/dataset/crud.go:756` → `:774`). SAFE: the `kb_id` locking re-check refuses a late
         document.
@@ -9961,7 +9961,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
     `spike/go-qdrant-rc1` was fast-forwarded to `dc7968e27` in the U12 window, and binary `52c0f452…` runs in api,
     admin and ingestor (`prc267_go_plan_20261205/u12_deploy/README.md`). No import from prod has run since.
     Operator decision 2026-12-07: no tool rollback of the prod4 import is needed, so the consequence below stands.
-    The text below is the state before U12.
+    Now **DONE in the lab**; pinned only, because no import has run on the live stack. The text below is the state
+    before U12.
   - Lab status (2026-12-07): **fixed on `prc267/go`, not yet on the main checkout.**
     - The code is `38f456a08`, plus test-only fix round `dc237a4b4`. Records: `u10_design.md` r1, `u10_implementation.md`, `u10_design_neon_r1.md` and `u10_diff_neon_r1.md` (Neon SHIP).
     - Lead re-run: labdata 123/123. The mutants were killed; the lead re-ran M14 and M20 itself.
