@@ -962,3 +962,80 @@ new pin or a fixed mutant and the whole battery rerun.
   `e2e`-tag compile of `pipeline_e2e_test.go`; RC-548 (`common.Error` without `InitLogger`).
 - A deploy needs the step 8 binary (`be5f39a0d979fc41…`), the vendored digests are unchanged by U8 steps 7-8, and
   the converge runs only where `forkVisionStoreOf` finds a vision store.
+
+## U8 diff review (2026-12-07, lead session after handover 07k)
+
+Range `5e32962f4..098477b58`, code and tests (docs and the regenerated golden were context). Reviewers: agy Neon
+(`gemini-4-neon-high`, default reviewer) on the whole diff, then ONE narrow `gpt-6-astra` pass on the converge
+goroutine, the route join and the PageRank write-back. Records: `u8_diff_neon_r1.md`, `u8_diff_astra.md`,
+`u8_diff_neon_r2.md` (this directory).
+
+### Neon r1 (553 s, 62 tool calls, no denials, tree unchanged): SHIP WITH CHANGES
+
+Each finding checked by the lead in code; the two mutant claims run by the lead (overlays in the session scratchpad).
+
+| # | Finding | Lead verdict | Action |
+|---|---|---|---|
+| 1 | e4 pins 4 shapes, §6 requires prod pin 17's six | Valid (count); its example mutant ("binary" dataset value) is not one of prod's shapes. Prod's six: 3 dataset shapes + absent/None/`{}`; for `effective_vision_config` absent and None are one argument, so one shape was missing | P4: `kb=None` added |
+| 2 | Row-read call timeout and its 10 s default unpinned | Valid: lead mutant n3 (row read with `WithCancel`) survived at `098477b58` | P2a/P2b |
+| 3 | `forkDatasetResponse` failure not logged | True, but pre-existing: before U8 the same error already answered a fixed text with no log; A9 does not ask for one | None (note) |
+| 4 | e6 cannot tell an absent key from explicit null | Valid (`storedKey` returns nil for both) | P3 |
+| 5 | Stale comments | Half valid: the route-test header range `c1-c13` was wrong; `fork_vision_settings.go:40` ("No vision store request writes") describes the plan and transaction, where it holds | P5 (test comment only) |
+| 11(b) | `&forkSave{}` on the lock pass (`fork_vision_settings.go:283`) survives every pin | Valid: lead mutant n1 survived; the same at `:293` (n2) was killed by 10 tests | P1 (cell c16) |
+
+The other 16 mutant notes of its item 7 were not run by the lead; none is a production defect claim.
+
+### astra (146 s): SHIP WITH FIXES, one Medium
+
+Questions 1-4 and 6 passed (goroutine publication and cleanup order, the single post-wait read, no self-deadlock:
+the submit is after the transaction returns and the converge takes no tenant lock, one converge per request,
+timeout orders within §7). The unbounded converge lifetime is R1's accepted design.
+
+Finding 5 (valid, checked by the lead in code; read from code, not run): two overlapping saves A (0 → 5) and B
+(pre-reads 5, commits 7) whose store calls both fail. If A's write-back runs first it matches nothing; B's then
+writes 5. The row holds 5, which no store call applied, and a resend of 5 skips the store call
+(`fork_routes.go:749`). In the other order both end at 0. Prod's unconditional write-back ends the same way in the
+same order, so this is not a regression and not specific to A8. The premise of A8 ("a lost compare-and-set means
+another save made its own store call") is corrected: that call may have failed too. The baseline answered every
+failed store call with no write-back at all, so U8 narrows the class. Also the WARN text "the newer value stays" is
+not literal when the row was deleted.
+
+**Ruling (lead, with the advisor):** recorded, not fixed in U8. A commit token does not exclude it (B's old value
+is itself unapplied); excluding it needs the store call serialised per dataset or an applied-value record, which is
+a design unit (U9 carries the lock survey). Register: RC-545 amended (main checkout `2ac772a9f`). The relay of the
+amendment to prod waits for the operator's OK.
+
+### Pin round (implementer, `f5fcabe39`, tests and one test comment only)
+
+| Cell | Pin | Mutant | Result |
+|---|---|---|---|
+| P1 / c16 (id assigned in this round; the design numbers to c15) | `TestForkVisionConvergeC16TheLockPassCommits` | n1 | killed (lead rerun); n2 still killed |
+| P2a | `TestForkVisionConvergeWorker/b21 a row read past the call timeout ends UNKNOWN` | n3; n3b (drop `.WithContext` in `visionConvergeRow`) | n3 killed (lead rerun); n3b killed (implementer) |
+| P2b | `TestForkVisionConvergeCallTimeoutIsProds` | n4 (5 s) | killed (implementer) |
+| P3 | e6 `after` = `absentKey`; the `after` check tells absent from null | p3 (null into absent), p3b (null deleted) | killed; both passed the old pins (implementer) |
+| P4 | sidecar e4 `kb=None` | p4 | killed in the lab runtime (implementer; the test is skipped on the host) |
+
+Lead rerun at `f5fcabe39`: `-run 'TestForkVisionConverge|TestUpdateForkDataset|TestForkPagerank|TestForkSettings'
+./internal/service/dataset/` rc 0, 216 PASS lines; n1 rc 1 (1 fail); n3 rc 1 (2 fails). Implementer regression:
+`service/dataset`, `forksettings/...`, `dao` all `ok`; `gofmt -l` empty; `vendor_tool.py verify` true. Production
+code is unchanged since `098477b58`, so the step 8 binary still matches the production source.
+
+### Neon r2 on the pin diff `098477b58..f5fcabe39` (415 s, 56 tool calls, no denials, tree unchanged): SHIP
+
+All five r1 items resolved. Two Low hygiene notes, not acted on (round cap reached; recorded as gaps binding on the
+next change to these tests):
+- `hangConvergeRowRead` removes its GORM callback before the converge drain (cleanup is LIFO) and reads `dao.DB`
+  again in cleanup; harmless while `finished` blocks on done, a race only if a run aborts early (INFERRED).
+- The `after` check compares through `fmt.Sprint`, so a stored string `"<nil>"` equals JSON null.
+Its per-pin survivor list (e.g. a literal 2 s row-read timeout; C16 not gating the converge read on the unlock)
+was not run; none is a production defect claim. Review closed at two rounds.
+
+### Open risks (replaces the "U8 complete" list where they differ)
+
+- RC-545 amendment: two overlapping failed PageRank store calls can leave an unapplied value (above).
+- A8 A-B-A residual (three saves), Q6/d8, the join after the PageRank call, c1(a)'s timing kill: unchanged.
+- The handover 07k item "a panic inside `logForkVisionConvergeRecovered` would escape" is wrong: the function has
+  its own deferred recover (`fork_vision_converge.go:102-105`), pinned by m7d.
+- The WARN text on 0 rows says "the newer value stays", also logged when the row was deleted (wording; no pin).
+- A vector config that is not a JSON object reads `mismatch` where prod ends UNKNOWN: unpinned, unchanged.
+- Serena was not run by any implementer.
