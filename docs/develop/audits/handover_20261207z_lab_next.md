@@ -15,11 +15,14 @@ full. This file replaces 07y "Done" and item 0.
     - the `DocEngine` interface is unchanged;
     - `f456ecc83`'s `newDocEngine` is a `re-seat` that carries the lab qdrant case;
     - no backend is constructed outside `backends_*`;
-    - HEAD's router implements none of the tag's five optional fast paths, so each falls back to `Search` or
-      `RunSQL`.
-  - **L30.** 15 functions are `NEW`. Every one is refused for fork datasets by the bounded engine's served shape:
-    one index, one dataset, filter exactly `{doc_id}`, no match, rank or order. That leaves `LoadDocProducts`, a read
-    already at HEAD, on the compile path that fork documents never reach.
+    - The tag has five optional paths found by type assertion. Three are tag-new (`ChunkGrouper`, `RowWalker` and
+      the `ScopeChatSQL` scoper). Two are HEAD-present (`regexpSearchable`, `chunkPagerankAdjuster`).
+    - HEAD's router has none of their methods (method sets compared), so each falls back to router-decided calls.
+  - **L30.** 15 functions are `NEW` (0 hits at v1.0.0, so in range). The bounded engine serves only one index, one
+    dataset, a filter of exactly `{doc_id}`, and no match, rank or order. Against that shape, every new function is
+    refused for fork datasets except `LoadDocProducts`, a read already at HEAD.
+    - At the tag, `LoadDocProducts` is called only from a fallback that runs after a refused batch read.
+    - The 79 `same` functions were not read one by one. The router decides by shape, so this feeds D5, not a row.
     - `locate_search.go` goes through the NLP adapter (mixed refusal plus `guardFork`).
     - `claimSearchRows` is not new; the DESIGN wording is corrected.
   - **L87.** The three `RefuseMixed` hosts and their callers are unchanged. The lead read the chat and search savers.
@@ -44,12 +47,20 @@ full. This file replaces 07y "Done" and item 0.
 
 ## Process notes
 
-- **Advisor: 2 calls (start, close).** The start call asked for:
-  - the router premise, cited to the `f456ecc83` row;
-  - a shape table instead of a per-caller verdict;
-  - per-function hit counts;
-  - the `locate_search` service trace;
-  - the search key-alias check.
+- **Advisor: 2 calls (start, close).**
+  - The start call asked for:
+    - the router premise, cited to the `f456ecc83` row;
+    - a shape table instead of a per-caller verdict;
+    - per-function hit counts;
+    - the `locate_search` service trace;
+    - the search key-alias check.
+  - The close call found four overclaims in `d5a2cb066`. The close-out commit corrects them:
+    - the `LoadDocProducts` reach;
+    - the "only site" sentence, now limited to `NEW`;
+    - the fast paths, split into tag-new and HEAD-present, with their method sets compared;
+    - the meaning of `NEW`: a base column was added, and all 15 have 0 base hits.
+
+    It also lists the nlp raw sites (unchanged at the tag).
 - **Gate invocations,** for the next session (they take positional arguments):
   - `merge.py .`;
   - `rescore_diff.py ../upstream_delta_20261201/merged.tsv merged.tsv rescore_diff.tsv d3_causes.tsv`;

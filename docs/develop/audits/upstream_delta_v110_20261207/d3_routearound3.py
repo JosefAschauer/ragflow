@@ -5,7 +5,8 @@ Usage: python3 -B d3_routearound3.py <family> > d3_routearound3_<family>.tsv
   family l30: raw engine-search sites outside internal/service/nlp and internal/engine
   family l87: dialog/search row writers and kb_ids/search_config assignments
 
-Columns: status, file, function, tag hits, HEAD hits, tag lines.
+Columns: status, file, function, tag hits, HEAD hits, base (v1.0.0 db1cd5929) hits, tag lines.
+  A NEW function with base hits is v1.0.0 code the lab removed or moved, not an in-range addition.
   status NEW: the function has no hit at HEAD (by file name and function name);
   status CHANGED: same function, different hit count;
   status same: same function, same count (shape changes inside are not seen).
@@ -17,6 +18,7 @@ import sys
 from collections import defaultdict
 
 TAG = "43ee1ef65"
+BASE = "db1cd5929"
 PATTERNS = {
     "l30": (
         r"(types|enginetypes|engineTypes)\.SearchRequest\{|engine\.WalkRows\(|engine\.VisitChunkGroups\("
@@ -57,12 +59,12 @@ def sites(ref, pattern, paths):
 
 def main():
     pattern, paths = PATTERNS[sys.argv[1]]
-    tag, head = sites(TAG, pattern, paths), sites("HEAD", pattern, paths)
-    print("status\tfile\tfunction\ttag_hits\thead_hits\ttag_lines")
+    tag, head, base = sites(TAG, pattern, paths), sites("HEAD", pattern, paths), sites(BASE, pattern, paths)
+    print("status\tfile\tfunction\ttag_hits\thead_hits\tbase_hits\ttag_lines")
     for key in sorted(tag):
         n_tag, n_head = len(tag[key]), len(head.get(key, []))
         status = "NEW" if n_head == 0 else ("CHANGED" if n_tag != n_head else "same")
-        print(f"{status}\t{key[0]}\t{key[1]}\t{n_tag}\t{n_head}\t{' '.join(tag[key])}")
+        print(f"{status}\t{key[0]}\t{key[1]}\t{n_tag}\t{n_head}\t{len(base.get(key, []))}\t{' '.join(tag[key])}")
 
 
 if __name__ == "__main__":

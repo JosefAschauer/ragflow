@@ -279,15 +279,22 @@ cites its evidence.
     0. All five packages are still **WAIT/ADOPT**.
   - **Route-around result 3 (07y item 0): L30 raw engine-search callers, L87 by guard host.**
     - **Tool.** `d3_routearound3.py l30|l87` → `d3_routearound3_l30.tsv`, `d3_routearound3_l87.tsv`.
-      - It lists the regex hits per enclosing function at the tag and at HEAD: `NEW` means no hit at HEAD,
-        `CHANGED` means a different count.
-      - Limits: a changed request shape inside a function with the same count is not seen; a call spelled outside
-        the regex is not seen; a function can be `NEW` because it moved to another file.
-      - L30 excludes `internal/service/nlp` (`guardFork` host) and `internal/engine`. The engine package's new
-        top-level helpers were read separately:
-        - `walk.go` `WalkRows` and `group.go` `VisitChunkGroups` call `Search`;
-        - `probe.go`, `stub.go` and the `backends_*` files do not;
-        - the new `metafilter` and `internal` subpackages have no `Search` call.
+      - It lists the regex hits per enclosing function at the tag, at HEAD and at v1.0.0 (`db1cd5929`). `NEW`
+        means no hit at HEAD, `CHANGED` means a different count.
+        - Every `NEW` function has 0 base hits, so none is v1.0.0 code that the lab removed (the L48 case).
+        - A function can be `NEW` only because it moved to another file: `searchCompiledWithMatch` and
+          `graphRowSearch`.
+      - Limits: a changed request shape inside a function with the same count is not seen, nor is a call spelled
+        outside the regex.
+      - L30 excludes `internal/service/nlp` and `internal/engine`.
+        - `guardFork` sits only in nlp `Search`. The other raw sites in nlp are `datasetnav.go`
+          `findClusterContainingDoc` and `navSearch`, and `retrieval.go` `FetchChunkVectors`, `Retrieval`,
+          `searchDenseOnly` and `RetrievalByChildren`. They have the same functions and hit counts at the tag and at
+          HEAD (lead run), and the router decides them like any other raw site.
+        - The engine package's new top-level helpers were read separately:
+          - `walk.go` `WalkRows` and `group.go` `VisitChunkGroups` call `Search`;
+          - `probe.go`, `stub.go` and the `backends_*` files do not;
+          - the new `metafilter` and `internal` subpackages have no `Search` call.
     - **Premise: the router stays in front of every engine read.**
       - The tag's `DocEngine` interface is unchanged against HEAD (`engine.go`).
       - The tag builds the engine in `newDocEngine` (`backends_default.go:47`), from `f456ecc83`. Its
@@ -295,15 +302,21 @@ cites its evidence.
         (`backends_desktop.go`) builds Infinity only. This premise also underlies route-around results 1 and 2.
       - No backend constructor is called outside `internal/engine/backends_*`. Services take `engine.Get()` or an
         engine injected from it.
-      - The tag adds optional fast paths found by type assertion:
-        - `ChunkGrouper` (`group.go:33`);
-        - `types.RowWalker` (`walk.go:58`);
-        - `regexpSearchable` (`grep_service.go:267`);
-        - a `ScopeChatSQL` scoper (`chat_pipeline.go:4344`);
-        - `chunkPagerankAdjuster` (`chat_session.go:928`).
+      - The tag has five optional paths found by type assertion. The lead printed their method sets and compared
+        them with the router's methods.
+        - Tag-new:
+          - `ChunkGrouper` (`group.go:33`, `GroupChunks`);
+          - `types.RowWalker` (`walk.go:58`, `Walk`);
+          - a `ScopeChatSQL` scoper (`chat_pipeline.go:4344`); HEAD has no `ScopeChatSQL`.
+        - HEAD-present:
+          - `regexpSearchable` (`SearchByRegexp`; HEAD `grep_service.go:53`);
+          - `chunkPagerankAdjuster` (`AdjustChunkPagerank`; HEAD `chat_session.go:89`).
 
-        HEAD's `forkQdrantRouter` implements none of them, so each falls back to the interface's `Search` or
-        `RunSQL`, which the router decides.
+        HEAD's `forkQdrantRouter` has none of these five methods. Each caller falls back to router-decided calls:
+        - `Search` for the grouper, the walker and the regexp search;
+        - `RunSQL` for the chat SQL scoper;
+        - for the pagerank adjuster, the HEAD-present `GetChunk` plus single-key `UpdateChunks` (tag
+          `chat_session.go:962` ff.).
       - **D5 (trap):** a router that later implements `ChunkGrouper` or `RowWalker` must route them as `Search`
         does. Otherwise the fallbacks below stop being refusals.
     - **L30: no new `yes`.** After the merge, `forkQdrantRouter.Search` (HEAD `fork_qdrant_router.go:257`) decides
@@ -331,9 +344,18 @@ cites its evidence.
       - Refused, because they carry match and order expressions and add `kb_id`: `searchCompiledWithMatch` and
         `graphRowSearch`. Both are moved, not new; HEAD has them in `dataset_artifact_service.go:92` and
         `dataset_structure_graph.go:75`.
-      - The only tag site with the served shape is `LoadDocProducts` (`reader.go:194`, filter `{doc_id}`). It is a
-        read, it is at HEAD (`reader.go:159`), and the compile path it serves is not reached by fork documents (HEAD
-        `ingestion_service.go:1386`).
+      - Among the 15 `NEW` functions and the callers they reach, the only site with the served shape is
+        `LoadDocProducts` (`reader.go:194`, filter `{doc_id}`). It is a read, and it is at HEAD (`reader.go:159`).
+        - At the tag, its only caller is the overflow fallback of the new `LoadDocProductsByDocs` (`reader.go:311`).
+          That fallback runs only after `loadDocProductsBatch` has returned without error, and that batch read is
+          refused for fork datasets.
+        - `LoadDocProductsByDocs`' callers are `RebuildWikiContributionBaselines` (`restore_state.go:116`) and the
+          compile consumer's `prepareWikiContributionDiff` (`wiki_contribution.go:366`).
+        - HEAD's callers (`consumer.go:495`, `wiki_contribution.go:310`) are on the compile path, which fork
+          documents do not reach (HEAD `ingestion_service.go:1386`).
+      - The 79 `same` functions' shapes were not read one by one. This does not decide a row: the router and the
+        bounded engine decide by request shape, whoever calls. An unseen site is either refused or is the `{doc_id}`
+        listing that HEAD already serves. The enumeration feeds D5, not the verdict.
       - `pageThrough`'s other callers (`LoadMergedWikiPages`, the slug read at `reader.go:471`) have
         multi-key filters.
       - `locate_search.go:158` is not an engine caller. It calls `runtime.GetRetrievalService().Search`, which the

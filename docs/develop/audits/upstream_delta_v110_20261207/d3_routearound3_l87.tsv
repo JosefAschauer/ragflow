@@ -1,97 +1,97 @@
-status	file	function	tag_hits	head_hits	tag_lines
-same	agentic_pipeline.go	(ChatPipelineService)agenticRag	1	1	internal/service/agentic_pipeline.go:290
-same	agentic_search.go	(AgenticSearchTool)InvokableRun	1	1	internal/agent/tool/agentic_search.go:118
-NEW	api_command.go	(CLI)SearchOnDatasets	1	0	internal/cli/api_command.go:493
-same	benchmark.go	(CLI)runBenchmarkConcurrent	1	1	internal/cli/benchmark.go:168
-same	benchmark.go	(CLI)runBenchmarkSingle	1	1	internal/cli/benchmark.go:91
-NEW	bot_completion.go	(BotService)ChatbotCompletion	1	0	internal/service/bot_completion.go:345
-NEW	bot_completion.go	(BotService)persistChatbotQuestion	1	0	internal/service/bot_completion.go:654
-NEW	bot_completion.go	(BotService)persistChatbotTurn	1	0	internal/service/bot_completion.go:668
-same	chat.go	(ChatDAO)ExistsByNameTenantStatus	1	1	internal/dao/chat.go:118
-same	chat.go	(ChatDAO)GetAllDialogIDsByTenantID	1	1	internal/dao/chat.go:196
-same	chat.go	(ChatDAO)UpdateByID	2	2	internal/dao/chat.go:141 internal/dao/chat.go:147
-same	chat.go	(ChatDAO)UpdateManyByID	1	1	internal/dao/chat.go:184
-NEW	chat.go	(ChatDAO)listByScope	1	0	internal/dao/chat.go:59
-same	chat.go	(ChatHandler)GetChat	1	1	internal/handler/chat.go:365
-same	chat.go	(ChatHandler)MindMap	1	1	internal/handler/chat.go:224
-same	chat.go	(ChatService)BulkDeleteChats	1	1	internal/service/chat.go:1451
-same	chat.go	(ChatService)Create	5	5	internal/service/chat.go:251 internal/service/chat.go:253 internal/service/chat.go:260 internal/service/chat.go:304 internal/service/chat.go:372
-same	chat.go	(ChatService)DeleteChat	1	1	internal/service/chat.go:1380
-same	chat.go	(ChatService)GetChat	1	1	internal/service/chat.go:1546
-same	chat.go	(ChatService)ListChats	1	1	internal/service/chat.go:180
-same	chat.go	(ChatService)buildCreateChatResponse	1	1	internal/service/chat.go:667
-same	chat.go	(ChatService)buildRESTChatResponse	1	1	internal/service/chat.go:1365
-same	chat.go	(ChatService)getChatForOperation	1	1	internal/service/chat.go:902
-same	chat.go	(ChatService)updateChatREST	4	4	internal/service/chat.go:967 internal/service/chat.go:969 internal/service/chat.go:976 internal/service/chat.go:1090
-same	chat.go	(ChatWithKBNames)MarshalJSON	1	1	internal/service/chat.go:95
-same	chat.go	buildCreateChatEntity	2	2	internal/service/chat.go:613 internal/service/chat.go:632
-same	chat.go	filterCreateChatPersistedFields	1	1	internal/service/chat.go:580
-same	chat_session.go	(ChatSessionService)buildDefaultCompletionDialog	2	2	internal/service/chat_session.go:1748 internal/service/chat_session.go:1753
-same	compiled_evidence.go	searchOriginalChunksForQuestion	1	1	internal/agentic_rag/compiled_evidence.go:251
-NEW	config.go	GetAllConfigs	1	0	internal/server/config.go:231
-same	database.go	autoMigrateModels	2	2	internal/dao/database.go:577 internal/dao/database.go:602
-same	database_source.go	(databaseSource)GetResources	3	3	internal/permission/database_source.go:229 internal/permission/database_source.go:231 internal/permission/database_source.go:233
-same	database_source.go	(databaseSource)ListResourceRefs	3	3	internal/permission/database_source.go:569 internal/permission/database_source.go:578 internal/permission/database_source.go:588
-same	database_source.go	(databaseSource)loadChats	1	1	internal/permission/database_source.go:827
-same	database_source.go	(databaseSource)loadSearchApps	1	1	internal/permission/database_source.go:844
-same	dataset.go	(DatasetProvider)searchDocuments	1	1	internal/cli/filesystem/dataset.go:602
-same	dataset.go	(DatasetProvider)searchWithRetrieval	1	1	internal/cli/filesystem/dataset.go:310
-same	dataset.go	(DatasetsHandler)SearchDatasets	1	1	internal/handler/dataset.go:1166
-same	dataset_navigation.go	(DatasetNavigationByTree)InvokableRun	1	1	internal/agent/tool/dataset_navigation.go:217
-same	dataset_navigation.go	(DatasetNavigationByTree)mergeDefaults	1	1	internal/agent/tool/dataset_navigation.go:304
-same	dataset_types.go	(SearchDatasetRequest)ToSearchDatasetsRequest	2	2	internal/service/dataset_types.go:107 internal/service/dataset_types.go:110
-CHANGED	file2document.go	(File2DocumentService)convertFiles	3	2	internal/service/document/file2document.go:193 internal/service/document/file2document.go:200 internal/service/document/file2document.go:210
-same	grep_service.go	degradeGrep	1	1	internal/agentic_rag/grep_service.go:355
-same	kb.go	GroupKBIDsByTenant	1	1	internal/dao/kb.go:84
-same	locate_search.go	runLocateSearch	1	1	internal/agentic_rag/locate_search.go:160
-NEW	mcp_retrieval.go	mcpRetrievalWithDocs	4	0	internal/handler/mcp_retrieval.go:92 internal/handler/mcp_retrieval.go:144 internal/handler/mcp_retrieval.go:145 internal/handler/mcp_retrieval.go:151
-same	metadata.go	(Engine)filterDocIDsByMetaInTenant	1	1	internal/engine/infinity/metadata.go:797
-NEW	migration.go	migrateColumnWidths	3	0	internal/dao/migration.go:183 internal/dao/migration.go:184 internal/dao/migration.go:185
-NEW	recent_apps.go	ListRecentApps	2	0	internal/service/recent_apps.go:62 internal/service/recent_apps.go:63
-same	registry.go	buildRetrievalTool	3	3	internal/agent/tool/registry.go:500 internal/agent/tool/registry.go:505 internal/agent/tool/registry.go:507
-same	resource_user_id_migration.go	migrateResourceUserIDs	2	2	internal/dao/resource_user_id_migration.go:54 internal/dao/resource_user_id_migration.go:58
-same	retrieval.go	(RetrievalTool)InvokableRun	2	2	internal/agent/tool/retrieval.go:193 internal/agent/tool/retrieval.go:210
-same	retrieval.go	(RetrievalTool)mergeDefaults	2	2	internal/agent/tool/retrieval.go:280 internal/agent/tool/retrieval.go:283
-same	retrieval.go	NewRetrievalToolWithDefaults	1	1	internal/agent/tool/retrieval.go:119
-same	retrieval_nlp.go	(NLPRetrievalAdapter)Search	1	1	internal/agent/tool/retrieval_nlp.go:289
-same	retrieval_nlp.go	(NLPRetrievalAdapter)resolveDatasets	2	2	internal/agent/tool/retrieval_nlp.go:516 internal/agent/tool/retrieval_nlp.go:529
-same	search.go	(SearchDAO)DeleteByID	1	1	internal/dao/search.go:177
-same	search.go	(SearchDAO)GetDetailByID	1	1	internal/dao/search.go:132
-same	search.go	(SearchDAO)UpdateByID	1	1	internal/dao/search.go:183
-NEW	search.go	(SearchDAO)listByScope	1	0	internal/dao/search.go:72
-same	search.go	(SearchHandler)GetSearch	1	1	internal/handler/search.go:232
-same	search.go	(SearchHandler)UpdateSearch	1	1	internal/handler/search.go:345
-same	search.go	(SearchService)CreateSearch	3	3	internal/service/search.go:202 internal/service/search.go:208 internal/service/search.go:221
-same	search.go	(SearchService)GetDetail	1	1	internal/service/search.go:667
-same	search.go	(SearchService)GetSearchShareDetail	1	1	internal/service/search.go:282
-same	search.go	(SearchService)PrepareCompletion	1	1	internal/service/search.go:404
-CHANGED	search.go	(SearchService)UpdateSearch	2	4	internal/service/search.go:622 internal/service/search.go:633
-same	search.go	(SearchService)toSearchAppResponse	1	1	internal/service/search.go:142
-same	searchbot.go	(SearchBotHandler)MindMap	1	1	internal/handler/searchbot.go:450
-NEW	tenant_index.go	groupDatasetsByTenant	1	0	internal/agentic_rag/tenant_index.go:130
-same	tool_doc_outline.go	(GraphDocOutlineTool)Info	1	1	internal/agentic_rag/tool_doc_outline.go:99
-same	tool_doc_outline.go	(GraphDocOutlineTool)invokableRun	1	1	internal/agentic_rag/tool_doc_outline.go:174
-same	tool_doc_outline.go	locateDocIDsForOutline	1	1	internal/agentic_rag/tool_doc_outline.go:255
-same	tool_graph_explore.go	(GraphExploreTool)Info	1	1	internal/agentic_rag/tool_graph_explore.go:80
-same	tool_graph_explore.go	(GraphExploreTool)invokableRun	1	1	internal/agentic_rag/tool_graph_explore.go:150
-same	tool_grep_chunks.go	(GrepChunksTool)Info	1	1	internal/agentic_rag/tool_grep_chunks.go:106
-same	tool_grep_chunks.go	(GrepChunksTool)invokableRun	1	1	internal/agentic_rag/tool_grep_chunks.go:183
-same	tool_list_chunks.go	(ListChunksTool)invokableRun	2	2	internal/agentic_rag/tool_list_chunks.go:238 internal/agentic_rag/tool_list_chunks.go:313
-same	tool_list_chunks.go	(ListChunksTool)resolveDocDatasetID	1	1	internal/agentic_rag/tool_list_chunks.go:383
-same	tool_navigate_structure.go	(NavigateStructureTool)Info	1	1	internal/agentic_rag/tool_navigate_structure.go:929
-same	tool_navigate_tree.go	(NavigateTreeTool)Info	1	1	internal/agentic_rag/tool_navigate_tree.go:94
-same	tool_search_bm25_chunks.go	(SearchBm25ChunksTool)Info	1	1	internal/agentic_rag/tool_search_bm25_chunks.go:87
-same	tool_search_bm25_chunks.go	(SearchBm25ChunksTool)invokableRun	1	1	internal/agentic_rag/tool_search_bm25_chunks.go:179
-same	tool_search_chunks.go	(SearchChunksTool)Info	1	1	internal/agentic_rag/tool_search_chunks.go:107
-same	tool_search_chunks.go	(SearchChunksTool)invokableRun	1	1	internal/agentic_rag/tool_search_chunks.go:182
-same	tool_search_metadata.go	(MetadataSearchTool)Info	1	1	internal/agentic_rag/tool_search_metadata.go:123
-same	tool_search_semantic_chunks.go	(SearchSemanticChunksTool)Info	1	1	internal/agentic_rag/tool_search_semantic_chunks.go:89
-same	tool_search_semantic_chunks.go	(SearchSemanticChunksTool)invokableRun	1	1	internal/agentic_rag/tool_search_semantic_chunks.go:150
-same	universe_a_wrappers.go	(retrievalComponent)Inputs	1	1	internal/agent/component/universe_a_wrappers.go:180
-same	universe_a_wrappers.go	(retrievalComponent)applyDefaults	3	3	internal/agent/component/universe_a_wrappers.go:340 internal/agent/component/universe_a_wrappers.go:388 internal/agent/component/universe_a_wrappers.go:389
-same	universe_a_wrappers.go	normalizeLegacyRetrievalInputs	2	2	internal/agent/component/universe_a_wrappers.go:414 internal/agent/component/universe_a_wrappers.go:421
-same	universe_a_wrappers.go	normalizeStructuredRetrievalInputs	2	2	internal/agent/component/universe_a_wrappers.go:426 internal/agent/component/universe_a_wrappers.go:451
-same	universe_a_wrappers.go	parseRetrievalParams	1	1	internal/agent/component/universe_a_wrappers.go:100
-CHANGED	user_delete.go	(userDeletionData)deleteDatabaseRows	4	6	internal/service/user_delete.go:462 internal/service/user_delete.go:569 internal/service/user_delete.go:683 internal/service/user_delete.go:715
-same	user_delete.go	(userDeletionData)deleteExternalData	2	2	internal/service/user_delete.go:331 internal/service/user_delete.go:334
-same	user_delete.go	loadUserDeletionData	1	1	internal/service/user_delete.go:209
+status	file	function	tag_hits	head_hits	base_hits	tag_lines
+same	agentic_pipeline.go	(ChatPipelineService)agenticRag	1	1	1	internal/service/agentic_pipeline.go:290
+same	agentic_search.go	(AgenticSearchTool)InvokableRun	1	1	1	internal/agent/tool/agentic_search.go:118
+NEW	api_command.go	(CLI)SearchOnDatasets	1	0	0	internal/cli/api_command.go:493
+same	benchmark.go	(CLI)runBenchmarkConcurrent	1	1	1	internal/cli/benchmark.go:168
+same	benchmark.go	(CLI)runBenchmarkSingle	1	1	1	internal/cli/benchmark.go:91
+NEW	bot_completion.go	(BotService)ChatbotCompletion	1	0	0	internal/service/bot_completion.go:345
+NEW	bot_completion.go	(BotService)persistChatbotQuestion	1	0	0	internal/service/bot_completion.go:654
+NEW	bot_completion.go	(BotService)persistChatbotTurn	1	0	0	internal/service/bot_completion.go:668
+same	chat.go	(ChatDAO)ExistsByNameTenantStatus	1	1	1	internal/dao/chat.go:118
+same	chat.go	(ChatDAO)GetAllDialogIDsByTenantID	1	1	1	internal/dao/chat.go:196
+same	chat.go	(ChatDAO)UpdateByID	2	2	2	internal/dao/chat.go:141 internal/dao/chat.go:147
+same	chat.go	(ChatDAO)UpdateManyByID	1	1	1	internal/dao/chat.go:184
+NEW	chat.go	(ChatDAO)listByScope	1	0	0	internal/dao/chat.go:59
+same	chat.go	(ChatHandler)GetChat	1	1	1	internal/handler/chat.go:365
+same	chat.go	(ChatHandler)MindMap	1	1	1	internal/handler/chat.go:224
+same	chat.go	(ChatService)BulkDeleteChats	1	1	1	internal/service/chat.go:1451
+same	chat.go	(ChatService)Create	5	5	5	internal/service/chat.go:251 internal/service/chat.go:253 internal/service/chat.go:260 internal/service/chat.go:304 internal/service/chat.go:372
+same	chat.go	(ChatService)DeleteChat	1	1	1	internal/service/chat.go:1380
+same	chat.go	(ChatService)GetChat	1	1	1	internal/service/chat.go:1546
+same	chat.go	(ChatService)ListChats	1	1	1	internal/service/chat.go:180
+same	chat.go	(ChatService)buildCreateChatResponse	1	1	1	internal/service/chat.go:667
+same	chat.go	(ChatService)buildRESTChatResponse	1	1	1	internal/service/chat.go:1365
+same	chat.go	(ChatService)getChatForOperation	1	1	1	internal/service/chat.go:902
+same	chat.go	(ChatService)updateChatREST	4	4	4	internal/service/chat.go:967 internal/service/chat.go:969 internal/service/chat.go:976 internal/service/chat.go:1090
+same	chat.go	(ChatWithKBNames)MarshalJSON	1	1	1	internal/service/chat.go:95
+same	chat.go	buildCreateChatEntity	2	2	2	internal/service/chat.go:613 internal/service/chat.go:632
+same	chat.go	filterCreateChatPersistedFields	1	1	1	internal/service/chat.go:580
+same	chat_session.go	(ChatSessionService)buildDefaultCompletionDialog	2	2	2	internal/service/chat_session.go:1748 internal/service/chat_session.go:1753
+same	compiled_evidence.go	searchOriginalChunksForQuestion	1	1	1	internal/agentic_rag/compiled_evidence.go:251
+NEW	config.go	GetAllConfigs	1	0	0	internal/server/config.go:231
+same	database.go	autoMigrateModels	2	2	2	internal/dao/database.go:577 internal/dao/database.go:602
+same	database_source.go	(databaseSource)GetResources	3	3	3	internal/permission/database_source.go:229 internal/permission/database_source.go:231 internal/permission/database_source.go:233
+same	database_source.go	(databaseSource)ListResourceRefs	3	3	3	internal/permission/database_source.go:569 internal/permission/database_source.go:578 internal/permission/database_source.go:588
+same	database_source.go	(databaseSource)loadChats	1	1	1	internal/permission/database_source.go:827
+same	database_source.go	(databaseSource)loadSearchApps	1	1	1	internal/permission/database_source.go:844
+same	dataset.go	(DatasetProvider)searchDocuments	1	1	1	internal/cli/filesystem/dataset.go:602
+same	dataset.go	(DatasetProvider)searchWithRetrieval	1	1	1	internal/cli/filesystem/dataset.go:310
+same	dataset.go	(DatasetsHandler)SearchDatasets	1	1	1	internal/handler/dataset.go:1166
+same	dataset_navigation.go	(DatasetNavigationByTree)InvokableRun	1	1	1	internal/agent/tool/dataset_navigation.go:217
+same	dataset_navigation.go	(DatasetNavigationByTree)mergeDefaults	1	1	1	internal/agent/tool/dataset_navigation.go:304
+same	dataset_types.go	(SearchDatasetRequest)ToSearchDatasetsRequest	2	2	2	internal/service/dataset_types.go:107 internal/service/dataset_types.go:110
+CHANGED	file2document.go	(File2DocumentService)convertFiles	3	2	2	internal/service/document/file2document.go:193 internal/service/document/file2document.go:200 internal/service/document/file2document.go:210
+same	grep_service.go	degradeGrep	1	1	1	internal/agentic_rag/grep_service.go:355
+same	kb.go	GroupKBIDsByTenant	1	1	1	internal/dao/kb.go:84
+same	locate_search.go	runLocateSearch	1	1	1	internal/agentic_rag/locate_search.go:160
+NEW	mcp_retrieval.go	mcpRetrievalWithDocs	4	0	0	internal/handler/mcp_retrieval.go:92 internal/handler/mcp_retrieval.go:144 internal/handler/mcp_retrieval.go:145 internal/handler/mcp_retrieval.go:151
+same	metadata.go	(Engine)filterDocIDsByMetaInTenant	1	1	1	internal/engine/infinity/metadata.go:797
+NEW	migration.go	migrateColumnWidths	3	0	0	internal/dao/migration.go:183 internal/dao/migration.go:184 internal/dao/migration.go:185
+NEW	recent_apps.go	ListRecentApps	2	0	0	internal/service/recent_apps.go:62 internal/service/recent_apps.go:63
+same	registry.go	buildRetrievalTool	3	3	3	internal/agent/tool/registry.go:500 internal/agent/tool/registry.go:505 internal/agent/tool/registry.go:507
+same	resource_user_id_migration.go	migrateResourceUserIDs	2	2	2	internal/dao/resource_user_id_migration.go:54 internal/dao/resource_user_id_migration.go:58
+same	retrieval.go	(RetrievalTool)InvokableRun	2	2	2	internal/agent/tool/retrieval.go:193 internal/agent/tool/retrieval.go:210
+same	retrieval.go	(RetrievalTool)mergeDefaults	2	2	2	internal/agent/tool/retrieval.go:280 internal/agent/tool/retrieval.go:283
+same	retrieval.go	NewRetrievalToolWithDefaults	1	1	1	internal/agent/tool/retrieval.go:119
+same	retrieval_nlp.go	(NLPRetrievalAdapter)Search	1	1	1	internal/agent/tool/retrieval_nlp.go:289
+same	retrieval_nlp.go	(NLPRetrievalAdapter)resolveDatasets	2	2	2	internal/agent/tool/retrieval_nlp.go:516 internal/agent/tool/retrieval_nlp.go:529
+same	search.go	(SearchDAO)DeleteByID	1	1	1	internal/dao/search.go:177
+same	search.go	(SearchDAO)GetDetailByID	1	1	1	internal/dao/search.go:132
+same	search.go	(SearchDAO)UpdateByID	1	1	1	internal/dao/search.go:183
+NEW	search.go	(SearchDAO)listByScope	1	0	0	internal/dao/search.go:72
+same	search.go	(SearchHandler)GetSearch	1	1	1	internal/handler/search.go:232
+same	search.go	(SearchHandler)UpdateSearch	1	1	1	internal/handler/search.go:345
+same	search.go	(SearchService)CreateSearch	3	3	3	internal/service/search.go:202 internal/service/search.go:208 internal/service/search.go:221
+same	search.go	(SearchService)GetDetail	1	1	1	internal/service/search.go:667
+same	search.go	(SearchService)GetSearchShareDetail	1	1	1	internal/service/search.go:282
+same	search.go	(SearchService)PrepareCompletion	1	1	1	internal/service/search.go:404
+CHANGED	search.go	(SearchService)UpdateSearch	2	4	2	internal/service/search.go:622 internal/service/search.go:633
+same	search.go	(SearchService)toSearchAppResponse	1	1	1	internal/service/search.go:142
+same	searchbot.go	(SearchBotHandler)MindMap	1	1	1	internal/handler/searchbot.go:450
+NEW	tenant_index.go	groupDatasetsByTenant	1	0	0	internal/agentic_rag/tenant_index.go:130
+same	tool_doc_outline.go	(GraphDocOutlineTool)Info	1	1	1	internal/agentic_rag/tool_doc_outline.go:99
+same	tool_doc_outline.go	(GraphDocOutlineTool)invokableRun	1	1	1	internal/agentic_rag/tool_doc_outline.go:174
+same	tool_doc_outline.go	locateDocIDsForOutline	1	1	1	internal/agentic_rag/tool_doc_outline.go:255
+same	tool_graph_explore.go	(GraphExploreTool)Info	1	1	1	internal/agentic_rag/tool_graph_explore.go:80
+same	tool_graph_explore.go	(GraphExploreTool)invokableRun	1	1	1	internal/agentic_rag/tool_graph_explore.go:150
+same	tool_grep_chunks.go	(GrepChunksTool)Info	1	1	1	internal/agentic_rag/tool_grep_chunks.go:106
+same	tool_grep_chunks.go	(GrepChunksTool)invokableRun	1	1	1	internal/agentic_rag/tool_grep_chunks.go:183
+same	tool_list_chunks.go	(ListChunksTool)invokableRun	2	2	2	internal/agentic_rag/tool_list_chunks.go:238 internal/agentic_rag/tool_list_chunks.go:313
+same	tool_list_chunks.go	(ListChunksTool)resolveDocDatasetID	1	1	1	internal/agentic_rag/tool_list_chunks.go:383
+same	tool_navigate_structure.go	(NavigateStructureTool)Info	1	1	1	internal/agentic_rag/tool_navigate_structure.go:929
+same	tool_navigate_tree.go	(NavigateTreeTool)Info	1	1	1	internal/agentic_rag/tool_navigate_tree.go:94
+same	tool_search_bm25_chunks.go	(SearchBm25ChunksTool)Info	1	1	1	internal/agentic_rag/tool_search_bm25_chunks.go:87
+same	tool_search_bm25_chunks.go	(SearchBm25ChunksTool)invokableRun	1	1	1	internal/agentic_rag/tool_search_bm25_chunks.go:179
+same	tool_search_chunks.go	(SearchChunksTool)Info	1	1	1	internal/agentic_rag/tool_search_chunks.go:107
+same	tool_search_chunks.go	(SearchChunksTool)invokableRun	1	1	1	internal/agentic_rag/tool_search_chunks.go:182
+same	tool_search_metadata.go	(MetadataSearchTool)Info	1	1	1	internal/agentic_rag/tool_search_metadata.go:123
+same	tool_search_semantic_chunks.go	(SearchSemanticChunksTool)Info	1	1	1	internal/agentic_rag/tool_search_semantic_chunks.go:89
+same	tool_search_semantic_chunks.go	(SearchSemanticChunksTool)invokableRun	1	1	1	internal/agentic_rag/tool_search_semantic_chunks.go:150
+same	universe_a_wrappers.go	(retrievalComponent)Inputs	1	1	1	internal/agent/component/universe_a_wrappers.go:180
+same	universe_a_wrappers.go	(retrievalComponent)applyDefaults	3	3	3	internal/agent/component/universe_a_wrappers.go:340 internal/agent/component/universe_a_wrappers.go:388 internal/agent/component/universe_a_wrappers.go:389
+same	universe_a_wrappers.go	normalizeLegacyRetrievalInputs	2	2	2	internal/agent/component/universe_a_wrappers.go:414 internal/agent/component/universe_a_wrappers.go:421
+same	universe_a_wrappers.go	normalizeStructuredRetrievalInputs	2	2	2	internal/agent/component/universe_a_wrappers.go:426 internal/agent/component/universe_a_wrappers.go:451
+same	universe_a_wrappers.go	parseRetrievalParams	1	1	1	internal/agent/component/universe_a_wrappers.go:100
+CHANGED	user_delete.go	(userDeletionData)deleteDatabaseRows	4	6	4	internal/service/user_delete.go:462 internal/service/user_delete.go:569 internal/service/user_delete.go:683 internal/service/user_delete.go:715
+same	user_delete.go	(userDeletionData)deleteExternalData	2	2	2	internal/service/user_delete.go:331 internal/service/user_delete.go:334
+same	user_delete.go	loadUserDeletionData	1	1	1	internal/service/user_delete.go:209
