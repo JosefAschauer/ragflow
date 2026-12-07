@@ -9675,7 +9675,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Interleaving: save A (0 → 5) commits. Save B (5 → 7) commits, and its store call applies 7 to the chunks. A's
     store call fails, and A writes 0 back. The row says 0 and the chunks hold 7. A later save of 7 is seen as a
     change and repairs it; until then the dataset's setting and its chunks disagree.
-  - Production status: open, candidate (not run). Fix shape: a conditional write-back, `UPDATE … SET pagerank = old
+  - Production status: open, candidate (not run). Relayed to prod 2026-12-07 (operator-approved). Fix shape: a
+    conditional write-back, `UPDATE … SET pagerank = old
     WHERE id = ? AND pagerank = n`. When it updates 0 rows, another save owns the value and made its own store call,
     so nothing more is needed (a log line).
     The compare-and-set misses a value that goes away and comes back (A 0 → 5 fails, B 5 → 7, C 7 → 5, then A's
