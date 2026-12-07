@@ -9805,6 +9805,24 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     `--network none` (`vision_sidecar/README.md`, "Lab-runtime test suite"), so collection reaches no Redis, prod
     or lab. Host pytest over `vision_sidecar/` is forbidden for other reasons (memory rule). Re-check if the lab
     ever runs those suites on a networked container.
+- **RC-553 (fork Python tests, pre-existing, Low, test-only flake: the lexical stub in `test_qdrant_conn.py` hashes
+  terms with Python's per-process randomised `hash`, so two terms can collide; relayed by prod 2026-12-07 from its full
+  gate copy, prod-verified):**
+  - Where (prod): `test/unit_test/rag/utils/test_qdrant_conn.py:538-546`. `_fake_text_lexical` indexes each term by
+    `abs(hash(term)) % 1000`, and str hashing changes with `PYTHONHASHSEED`. If "new" collides with "alpha" or
+    "old", adding it does not change the vector, so
+    `test_lexical_source_add_remove_and_replace_full_upsert_preserves_other_vectors` fails its inequality at `:1553`
+    (about 2 runs in 1000).
+  - Evidence (prod): one failure in the full gate copy (the block that runs the whole file,
+    `verify_vision_rebase.sh:1440`). It did not reproduce in 6 reruns on main and the worktree (58 passed each).
+    Production code is not involved: the stub replaces `rag.utils.text_lexical`.
+  - Fix shape: a deterministic hash in the stub (`zlib.crc32` or `hashlib`), or a collision-free term map.
+  - Production status: open, pre-existing.
+  - Lab: **D.** The same stub is vendored at `vision_sidecar/vendor/test/unit_test/rag/utils/test_qdrant_conn.py:545`
+    (main checkout and `prc267/go`). No lab runner executes it: the lab-runtime suite runs `vision_sidecar/test_*.py`
+    only (`vision_sidecar/README.md`, "Lab-runtime test suite"). The file's only other reference is its digest pin
+    (`test_vendor.py:410`, `manifest.json:7262`; `git grep`, 2026-12-07). The fix arrives with the next revendor of
+    the file.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
