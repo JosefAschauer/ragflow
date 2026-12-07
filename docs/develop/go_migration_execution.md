@@ -1,5 +1,23 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-07: upstream GA `v1.1.0` (`43ee1ef65`) tagged; WP17 step 1 (delta rerun) designed, not run
+
+- **Next package:** WP17 prep, the upstream merge to the new GA tag (memory `feedback_merge_only_on_releases`).
+  - The A list is empty. RC-410's A line is stale: it has been DONE since R1 on 12-06.
+  - The open B items (RC-68, RC-383, RC-411) sit in packages that the 12-01 delta report put behind a merge.
+- **Facts (git):**
+  - 716 non-merge upstream commits since `v1.0.0`, 161 of them after the 12-01 head `f4ffbe063`.
+  - The trial merge conflicts in 117 files (12-01: 106).
+  - `05c239a8c` is in the tag, so RC-555 closes at the merge.
+  - `dao/sync_task.go` is identical at the tag, so RC-68 is still independent.
+- **Design:** `audits/upstream_delta_v110_20261207/DESIGN.md` (r3). Every package row is fully re-explored at the tag,
+  and the 12-01 rows serve as the `rescore_diff` control.
+  - Neon r1: REVISE, 6 of 7 findings valid.
+  - Neon r2: APPROVE WITH CHANGES, 5 of 5 valid, all applied. The design review cap is reached.
+- **Tooling:** the 12-01 scripts are copied. Only the `DELTA_TIP` swap is made; the r3 tooling list is not yet
+  implemented.
+- Register: RC-553 production status set to fixed (prod `4fa452081`, test-only).
+
 ## 2026-12-07: P-RC267 closed: U0-U10 deployed in U12, U11b gN e2e PASS, U11 records (U8 converge smoke PASS)
 
 - Plan `audits/prc267_go_plan_20261205/PLAN.md`. Its §7 holds the per-unit review record, amendments and residuals.

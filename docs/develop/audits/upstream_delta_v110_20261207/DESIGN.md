@@ -1,0 +1,111 @@
+# Upstream delta report against `v1.1.0`, 2026-12-07: design (r3)
+
+WP17 step 1 (memory `feedback_merge_only_on_releases`: a new GA tag means a delta rerun first, then a merge plan
+with an astra review before any hunk). Read-only: no merge, no worktree, no code change. The merge plan is a
+separate unit with its own brief.
+
+The 12-01 report (`audits/upstream_delta_20261201/`) is the method and the baseline. This directory adds to it and
+leaves it untouched.
+
+## Hard facts (lead, this session, computed with git)
+
+- On 2026-12-07, upstream tagged GA `v1.1.0` = `43ee1ef65` (2026-12-07 19:49 +0800). It was fetched as a single tag;
+  local `origin/main` was not moved (it is `f038ee3be`, from 12-03). **Every script, brief and command uses the sha
+  `43ee1ef65`**, never `origin/main` or the tag name.
+- `git merge-base HEAD 43ee1ef65` = `db1cd5929` = `v1.0.0^{commit}`.
+- `v1.0.0..43ee1ef65` holds 716 non-merge commits and 0 merge commits. Every `%h` is 9 characters.
+- The 12-01 head `f4ffbe063` is an ancestor of the tag, and **161 non-merge commits** came after it.
+- The 12-01 report's lab baseline is `2ce26aad7` (= `099d9c9bf^`).
+- The 12-01 report's cited upstream commits are all in the tag (49 checked; the two cited shas outside it are lab
+  commits).
+- `05c239a8c` (#22506, the `dialog.top_k` type fix, dated 2026-11-19) is in the tag, so RC-555 closes with this
+  merge.
+- `internal/dao/sync_task.go` is identical on lab `HEAD` and the tag, so the RC-68 fix stays free of upstream
+  exposure.
+- The trial merge conflicts in 117 files (12-01: 106): 104 in both, 3 gone, and 13 new, among them
+  `internal/service/datasetartifact/service.go`, a directory upstream added.
+- Since `2ce26aad7` the lab has changed 1,622 files (1,076 under `docs/develop`, 192 vendored). That covers P-PARSERS
+  T1-T3a, P-XLANG U3, RC-507/510, R1 and the U0 re-vendor, and P-RC267 U1-U10.
+
+## Question
+
+The same as 12-01, asked at the tag:
+- For each go-live package (P-PARSERS, P-SYNC, P-RFCHAT, P-XLANG, P-DEPLOY): which upstream commits touch code it
+  writes or calls, whether they overlap with or replace the lab's approach, and the verdict (QUIET / ABSORB /
+  WAIT/ADOPT) by the `merge.py` rule.
+- For each open register row with `upstream=yes`: the U6 question.
+
+New output: the **merge-cost map** for the merge plan (the conflict files grouped by package, with their upstream
+shas).
+
+## Approach: full re-exploration at the tag; 12-01 rows are the baseline, not inputs
+
+Neon r1 F1/F3/F5 showed that reusing 12-01 rows cannot be made safe by file intersection, because of three things:
+- the lab's lab-only edits since `2ce26aad7`;
+- upstream edits, renames and reverts after `f4ffbe063`;
+- package-rule drift.
+
+So **every package row in `v1.0.0..43ee1ef65` is explored again, against the lab at `HEAD`**. The 12-01 `merged.tsv`
+is used only afterwards, in `rescore_diff.tsv`.
+- It lists each (unit, sha) whose `replaces`, `lab_conflict`, `kind` or `packages` changed, and each 12-01 key missing
+  from the new `merged.tsv`.
+- Both files carry the `replaces` column, because `merge.py` writes it under that name.
+- Each change is given one cause: a lab change, an upstream change, or label noise. Label noise is either
+  `textual`↔`semantic`, or `textual`↔`none` from the 12-01 U1 explorers counting non-unit files.
+- **Every `replaces` flip is adjudicated by the lead in D3.** Where the new explorer erred, a `lead_overrides.jsonl`
+  entry corrects it and `merge.py` and `write_sets.py` run again. Otherwise the verified cause is recorded for D5.
+- That diff is the control.
+- `BRIEF.md` defines `lab_conflict: textual` as an overlap in unit files only.
+
+The 12-01 `lead_overrides.jsonl` is not copied. Its 5 rows are checked again in R-del (below), and each new override
+cites its evidence.
+
+## Tooling changes (copies of the 12-01 scripts; each change named)
+
+- `map_units.py`:
+  - `TIP` comes from `DELTA_TIP` and is read in `main()`, not at import time, and the abbreviation is pinned
+    (`--abbrev=9`).
+  - A rule maps `internal/service/datasetartifact/` to U5 and to the P-RFCHAT read set only, the same as the flat
+    `dataset_artifact_service.go` (12-01 rows `0976cf30e`, `b305b6561`, `269e16f9a`).
+  - D1 also writes `both.txt` and `merge_tree_conflicts.txt`:
+    - The conflict list comes from `git merge-tree --write-tree --name-only --no-messages HEAD 43ee1ef65`. Exit 0
+      and exit 1 (conflicts) are both accepted.
+    - The tree OID on line 1 is stripped, so the file holds paths only.
+    - `both.txt` is written before it is read.
+  - D1 writes `register_paths.tsv` against `43ee1ef65` for the U6 rows (below).
+  - A non-empty residual exits 1.
+- `merge.py`: `lead_overrides.jsonl` is optional and schema-checked, and an unknown override key is an error that is
+  not applied. The script exits 2 when any package is UNSETTLED, after writing its outputs.
+- `write_sets.py` reads the conflict list as non-empty lines; there is no `[1:]` any more. Its WRITE globs gain the files that P-PARSERS T1-T3a and P-XLANG U3 own, each with its commit.
+- New `rescore_diff.py` (12-01 `merged.tsv` vs the new one, columns mapped `replaces`↔`replaces_lab_approach`) and
+  new `conflict_map.py`.
+- `BRIEF.md` and `BRIEF_U6.md` are rewritten for `43ee1ef65`: no `origin/main`, new counts, and the U6 row list below.
+
+## Units
+
+| Unit | Input | Output | Failure state |
+|---|---|---|---|
+| D1 map | `43ee1ef65`, lab `HEAD` | `commits_U*.tsv`, `files_U*.txt`, `commit_packages.tsv`, `both.txt`, `merge_tree_conflicts.txt`, `batches/`, `code_rows.jsonl` | residual ≠ 0 (exit 1), merge commits ≠ 0, or conflict count ≠ 117: stop and fix |
+| D2 explore | `batches/`, `BRIEF.md` | `out_*.jsonl` | sha not read → `read:false` |
+| D2b R-del | (unit, sha) rows of `commits_U*.tsv` only: kind `delete`/`move-to-ee`, or the commit deletes a Go, config or script file (`--diff-filter=D`) or adds `*_ee.go`/`*stub*.go`; plus the 5 rows of the 12-01 overrides | `lead_overrides.jsonl` (lead, each with evidence) | a row not settled is overridden to `replaces_lab_approach: unknown`, so its package goes UNSETTLED |
+| D3 merge | D1 (`commits_U*.tsv`, `both.txt`, `merge_tree_conflicts.txt`, `code_rows.jsonl`), D2, D2b, 12-01 `merged.tsv` | `merged.tsv`, `verdicts.md`, `write_sets_out.txt`, `rescore_diff.tsv` | `merge.py` exit 1 (coverage or schema) or `write_sets.py` ≠ 0: fix and rerun. Exit 2 (UNSETTLED): the lead settles the row or names it in D5. A `replaces` flip in `rescore_diff.tsv` that is not adjudicated blocks D5 |
+| D4 conflict map | `merge_tree_conflicts.txt`, `unit_of()`/`packages_of()`, and `git log --no-merges --abbrev=9 v1.0.0..43ee1ef65 -- <file>` per file | `conflict_map.tsv` (file, unit, packages, upstream shas) | rows ≠ 117, or a file with 0 upstream shas: listed with the reason |
+| U6 register | `register_paths.tsv` (D1): all 39 rows of the 12-01 `register_paths.tsv`, whatever their 12-01 upstream count; every open register row (A/B/C/UNSETTLED) with a Go path, added after 12-01; RC-555 unconditionally. `BRIEF_U6.md` takes this concrete list instead of `table.md`, and `defect_on_origin_main` is renamed to `defect_at_tag` | `u6_register.jsonl` | row not settled → `UNSETTLED` with what is missing |
+| D5 report | D3, D4, U6, `rescore_diff.tsv` | `REPORT.md` (merge themes are assigned here, from the D3 rows) | an unsettled row or an unexplained `replaces` flip is named, never dropped |
+
+Dependencies:
+- D2 and D4 depend on D1, and D2b on D2.
+- D3 depends on D2 and D2b.
+- U6 depends on D1 and runs in parallel with D2.
+- D5 depends on D3, D4 and U6.
+
+## Review
+
+- This design: Neon r1, REVISE, with 7 findings. All were checked by the lead; 6 are valid, and the `%h` drift is not
+  live (all 9 characters).
+- r2 applies them by dropping the reuse scheme, which answers F1, F3 and F5.1, and through the tooling and units
+  changes above (F2, F4, F5.2-6, F6, F7).
+- r2: Neon, APPROVE WITH CHANGES, 5 findings (`review_design_neon_r2.md`). All 5 were checked by the lead
+  (`write_sets.py:30` `[1:]`, `merge.py:68` writes `replaces`, `PACKAGES` P-PARSERS has no dataset-artifact rule) and
+  applied above (r3 text). The design review cap is reached, and the next round is on the report.
+- The merge plan (WP17 step 2) gets the astra pass, not this report.
