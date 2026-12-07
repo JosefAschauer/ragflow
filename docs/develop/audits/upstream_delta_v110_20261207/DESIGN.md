@@ -195,14 +195,61 @@ cites its evidence.
         to `d9e359d48`, which is base-present.
 
       The only in-range L48 writer in that file is `:688`, from `a4b05638c`, which is already `yes`.
-    - **Not covered (open).** Guard families outside these five:
-      - engine chunk mutations (L4, L15, L23 purge side), for example `807b1c7c0`'s `removeDroppedChunks` →
-        `DeleteChunks` in the finalizer;
-      - L87, `dataset_ids` savers that skip `RefuseMixed`;
-      - L31, parser-config writers.
-
     After the result: 35 `yes` rows. P-PARSERS 5→7 and P-RFCHAT 15→16; all five packages are still **WAIT/ADOPT**.
     `merge.py`, `rescore_diff.py` (13 flips, each with a cause) and `d3_sweep_check.py` exit 0.
+  - **Route-around result 2 (07x item 0): engine chunk mutations, L87, L31.** `d3_routearound2.md` is the explorer's
+    enumeration; families 2 and 3 there are partial, and the lead's reads below complete them.
+    - **Guard placement at HEAD.** These guards decide coverage.
+      - The engine side is the callee. `fork_qdrant_router.go` routes each chunk mutation by dataset profile. The
+        bounded `qdrant.DocEngine` then refuses `InsertChunks` (`docengine.go:85`), and any `UpdateChunks` other
+        than single-key `available_int` or pagerank (`:571`). A delete condition key outside
+        `kb_id`/`doc_id`/`id`/`available_int` is also refused (`parseChunkCondition`, `:177`).
+      - `DeleteChunks` passes the text-write fence (`forkindex.TextWriteFence`, `fence.go:19`), which refuses only
+        while a lexical migration is active.
+      - L23 purge, L87 `RefuseMixed` and L31 routing are on the caller side.
+    - **Engine family: no new `yes`.**
+      - `807b1c7c0` U5 stays `no`. The fork run reaches `docStateUpdater.apply` (HEAD `fork_document.go:298`). The
+        tag's `apply` adds `recordParseVersion` → `removeDroppedChunks` → `DeleteChunks` `{id, kb_id, doc_id}`, a
+        shape the bounded engine and the fence admit. But in this tree `chunkversion.OpenChunkIDs` is the `!ee` stub
+        that returns nil (`43ee1ef65` `chunkversion/stub.go:17`, `:51`), so `dropped` is always empty. HEAD's
+        `forkPipelineResult` also sets no `TenantID`, so `removeDroppedChunks` returns early.
+      - **D5:** in an ee build the delete would remove fork rows outside the L23 purge.
+      - **D5:** `4572889e8`'s `recordParseVersion` runs for fork documents with an empty kept set (CE stubs: no
+        effect).
+      - The new knowledge-compile deletes are refused by the callee:
+        - `72ea8b06d`'s `markerFilter`, `structureFilter`, `navFilter` and `wikiGraphDeleteFilter` (keys
+          `scope_kwd`, `compile_kwd`, `knowledge_graph_kwd`, `type_kwd`);
+        - `61a7f4ae1`'s link-field `UpdateChunks` (`writer.go:262`), and the `source_doc_ids` update (`:1188`).
+      - `datasetartifact` deletes:
+        - `DeleteDocumentGraph` (`:1691`) and `DeleteSkills` (`:1852`) are base-present; HEAD has them at
+          `dataset_artifact_service.go:985` and `:1110`.
+        - `DeleteWikiPages` (`:784`, `72ea8b06d`) has no caller in the community tree at the tag.
+      - `fd2e83f30`'s `reconcileDocumentCompiledProducts` (`pipeline_executor.go:978`) and the new `AddChunk`
+        inserts are not reached by fork documents:
+        - HEAD `ingestion_service.go:1386` returns to `runForkDocument` before the pipeline executor;
+        - the bounded engine refuses inserts.
+    - **L87: no new saver.** The range's new dataset-id assignments are retrieval-time requests (agent tools,
+      `agentic_rag`, `agentic_pipeline`, `dataset/search.go`), not stored sets. The stored savers (chat create and
+      update, `UpdateSearch`) are base-present, and HEAD's `RefuseMixed` sits in them.
+      - Limit: the token grep was case-sensitive, and canvas DSL, Dify and memory stored sets were not enumerated
+        by guard host (open, D5).
+    - **L31: one new `yes`, `af492ba97` U4** (R3 route-around; `d3_manual.jsonl`, cause `rule`).
+      - The new startup migration `migrateIngestionLegacyConfigs` (target `v1.0.0.2`, `database.go:803`)
+        converts and deletes the owned Python flat keys (`layout_recognize`, `chunk_token_num`, `delimiter`, ...)
+        of every row that has a built-in `parser_id` and no `pipeline_id`. Fork-profile datasets are included, and
+        HEAD routes them to the fork's validators at `handler/dataset.go:574-579`.
+      - `4572889e8`'s new `parser_config` writes sit inside upstream `UpdateDataset`, behind that route.
+      - The `handler/dataset.go` `parser_id` change is in the list-params allowlist; it is not a writer.
+      - **D5:** the lab database's marker, and whether the HEAD migration `migrateIngestionParserConfigs` (same
+        converters, base marker) already ran over fork-profile rows there.
+    - **L30 reopened (open).** New `agentic_rag` code builds `enginetypes.SearchRequest` and calls engine search
+      directly, for example `compiled_evidence.go` `claimSearchRows`. It does not call nlp `Search`, so "L30 is
+      covered by the callee guard" holds only for nlp entry points. These raw engine-search callers need their own
+      route-around read.
+
+    After result 2: 36 `yes` rows (P-DEPLOY 16→17). `merge.py` (738/738, 146 overrides), `rescore_diff.py` (14
+    flips, each with a cause), `d3_sweep_check.py` (64 sweep, 31 manual, 2 caused) and `d3_adjacency_check.py` exit
+    0. All five packages are still **WAIT/ADOPT**.
   - **R1 for a v1.0.0 capability that leaves the community build (the R-del test).** Applies when a commit deletes a
     v1.0.0 capability or moves it to ee. The row is `yes` when both hold:
     - no community equivalent remains at the tag;
