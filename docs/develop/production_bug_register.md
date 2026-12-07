@@ -163,8 +163,11 @@ Registered 2026-12-05, from prod's C3 and C3-F5 work (relayed) and the lab's twi
     (D, a plan-time `get_parser_config`), RC-540 (C, a write planned for an empty `parser_config`) and RC-541 (C, the
     S2 text's map repr). RC-538..540 are the golden's declared deviations at U7-G, together with RC-333. After the
     U7 diff review (sol r1): RC-542 (C, a non-string model id skips the model rule) and RC-543 (prod open, lab D:
-    a chunk-method PATCH can lose its reset keys); RC-538, RC-540 and RC-541 texts corrected. The tally does not
-    count these.
+    a chunk-method PATCH can lose its reset keys); RC-538, RC-540 and RC-541 texts corrected. After sol r2 and the
+    astra pass: RC-541 and RC-542 stay C, but their client reach is withdrawn (the typed-ext check refuses the
+    inputs; run). Only a stored value from an unvalidated writer reaches them. RC-543 is widened to the same-method
+    PATCH, and its proposal narrowed. RC-544 is new (C, after a lease lapse an old run can overwrite the cleared
+    vision record). The tally does not count these.
 - RC-472 was widened the same day. Its widening is D, provisional, with an imported-document Go residual.
 - A sol r1 review (`audits/register_c3_relay_20261205/register_c3_sol_r1.md`) answered REVISE; its findings were
   applied before the commit.
@@ -9522,8 +9525,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
 - **RC-538 (lab Go, declared golden deviation: the Go port of `update_chunk_method` takes only the route's argument
   forms; P-RC267 U7-G, 2026-12-07, record `audits/prc267_go_plan_20261205/u7_implementation.md`
   "Commit 3" on `prc267/go`):**
-  - Where: prod's helper `update_chunk_method` (`api/apps/services/document_api_service.py:119-143`, vendored at
-    `de13f98db`) carries the PATCH's `parser_config` into its reset by default (`carry_config=True`). Go's
+  - Where: prod's helper `update_chunk_method` (`api/apps/services/document_api_service.py:94-145`, vendored at
+    `de13f98db`) carries the PATCH's `parser_config` into its reset by default (`carry_config=True`, `:94`). Go's
     `planChunkMethodUpdate` / `chunkMethodSteps` (`internal/forksettings/document.go:597-628`) never carries it; the
     PATCH's merged config is `PlanDocumentPatch`'s own write step (`document.go:529-555`).
   - Measured: on two helper cases ("method change with parser_config", "same method, document on a pipeline") prod
@@ -9552,7 +9555,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     remove_keys` is truthy (`_write_reset_fields`, `document_api_service.py`, vendored `de13f98db`).
   - Measured by the regenerated golden (two cases):
     - `{"pipeline_id": "p1", "parser_config": {}}` over a stored `{}`: prod `reparse_blocked, reset(p1)`; Go adds one
-      `update_parser_config`.
+      `update_parser_config`. This case is planner-only: the served Go route refuses a non-empty `pipeline_id`
+      before it executes any step (`internal/service/document/fork_document_update.go:150-152`; U7 sol r2 F4).
     - `{"chunk_method": "book", "parser_config": {}}` over a stored `{}`: prod makes one write inside the reset; Go
       writes the empty merge, then the method defaults.
     - The return and the final state are equal in both.
@@ -9567,15 +9571,19 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   P-RC267 U7 commit 2, 2026-12-07, probe in `u7_implementation.md` "Known gap: the S2 tuple repr" on `prc267/go`):**
   - Where: `sparseRepr` uses `pyvalue.Repr`, which prints a `map[string]any` as `map[a:2 b:1]` where prod prints
     `{'b': 1, 'a': 2}` (the S2 text of `_vision_change_decision`, `dataset_api_service.py:423-452`).
-  - Reach: through the dataset PUT on a vision-off dataset with points. `ParserConfig.ext` is a `dict` (vendored
-    `validation_utils.py:641`), Go flattens `parser_config.ext` into the config (`flattenParserConfigExt`,
-    `forksettings/parser_config.go:280-290`), and
-    no admission refuses the sparse mode while vision is off.
-  - The decision (refused, nothing written) equals prod's; only the message differs. The Go side ran by probe; that
-    the validator admits the value is read from the code, not run.
-  - Lab: **C, Low.** Trigger: a client that relies on the refusal text, or a `pyvalue.Repr` change. Fix shape: a
-    Python-dict repr for maps in `pyvalue.Repr`. Prod's key order is the request's, and a decoded Go map has lost it,
-    so an exact text also needs an order-preserving decode of `ext`.
+  - Reach (corrected by U7 sol r2 F1; the reach sol r1 gave is withdrawn): not through the dataset PUT. Go validates
+    the body first (`internal/service/dataset/fork_routes.go:466`, `validate.DatasetUpdate`, which runs the vendored
+    `UpdateDatasetReq`), and `validate_typed_ext_fields` (vendored `validation_utils.py:662-670`) validates every
+    typed key inside `ext` against the strict model. `vision_sparse_mode` is a `Literal` and `vision_sparse_model_id`
+    a `str | None`, so a map in either is refused. Run on 2026-12-07 (the real `UpdateDatasetReq` in
+    `ragflow-go-lab-app:local`, `/lab-python`, worktree vendor at `666ee6021`): `{"vision_sparse_mode": {"a": 2}}`
+    and `{"vision_sparse_model_id": {"a": 2}}` in `parser_config.ext` are refused at their own field.
+  - What is left: a stored non-string value from a writer that skips `UpdateDatasetReq`. No such writer was
+    enumerated; none is known.
+  - The decision (refused, nothing written) equals prod's; only the message differs. The Go side ran by probe.
+  - Lab: **C, Low.** Trigger: a writer that stores a non-string sparse setting without `UpdateDatasetReq`, or a
+    `pyvalue.Repr` change. Fix shape: a Python-dict repr for maps in `pyvalue.Repr`. Prod's key order is the
+    request's, and a decoded Go map has lost it, so an exact text also needs an order-preserving decode.
 - **RC-542 (lab Go, Low, read from code, candidate: a non-string `vision_retrieval_id` can skip prod's model rule;
   P-RC267 U7 sol r1 F1, `audits/prc267_go_plan_20261205/u7_diff_sol_r1.md` on `prc267/go`):**
   - Where (`prc267/go` `d4da7a894`): `decideForkVision` returns early when `forksettings.VisionKeysChanged` finds no
@@ -9583,14 +9591,19 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     `==` (`forksettings/dataset.go:195-204`), and the decision then reads the model through `pyvalue.Str`
     (`forksettings/vision.go:145-147`), which prints a map the Go way (`pyvalue/repr.go:124-159`). Prod has no per-key
     gate: `_vision_schema_inputs` compares `str(vision_retrieval_id)` (vendored `dataset_api_service.py:375-381`).
-  - Two inputs differ, both only reachable through `parser_config.ext` (`ext: dict`, vendored
-    `validation_utils.py:641`), on a dataset with vision points:
+  - Two stored-value pairs differ, on a dataset with vision points:
     - a model id changing from `true` to `1`: `True == 1`, so Go sees no change and saves; prod compares `'True'`
       with `'1'` and refuses the model change;
     - the string `"map[a:x]"` and the object `{"a": "x"}`: the gate sees a change, `pyvalue.Str` prints both the same,
       and Go saves; prod refuses.
+  - Reach (corrected by U7 sol r2 F2; the client trigger sol r1 F1 gave is withdrawn): no client reaches either
+    pair. `vision_retrieval_id` is `str | None` on the strict model (vendored `validation_utils.py:593`), the typed-ext
+    check applies it inside `ext` (`:662-670`), and Go validates before the decision (`fork_routes.go:466`). Run on
+    2026-12-07 (the real `UpdateDatasetReq`, as in RC-541): `true`, `1` and `{"a": "x"}` in `parser_config.ext` are
+    each refused at `vision_retrieval_id`. What is left: a stored non-string value from a writer that skips
+    `UpdateDatasetReq`; none was enumerated and none is known.
   - Lab: **C, Low.** A model id of a non-string type is not a working configuration on either side. Trigger: a
-    client that sends one, or a change of `VisionKeysChanged` or `pyvalue.Str`. Fix shape: compare the model as
+    writer that stores one without `UpdateDatasetReq`, or a change of `VisionKeysChanged` or `pyvalue.Str`. Fix shape: compare the model as
     prod's `str()` does (a Python repr for non-strings), and keep the per-key gate only for keys whose value is a
     string. The same repr root as RC-541.
 - **RC-543 (fork Python, pre-existing, Low, read from code on both sides, candidate: a chunk-method PATCH loses its
@@ -9600,18 +9613,53 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     `update_chunk_method(..., remove_keys=parser_config_remove_keys, ...)` (`:378-380`). When the merged config is
     empty (for example a stored `{"artifact_enrichment_enabled": true}` with
     `parser_config_reset_keys: ["artifact_enrichment_enabled"]` and a method switch), the helper reads
-    `not req.get("parser_config")` as defaults-only (`api/apps/services/document_api_service.py:118-125`). It rebuilds
-    the config from the stored `doc.parser_config` and replaces `remove_keys` with `["ext"]` or `None`, so the reset
-    carries the reset key back and the request's reset is lost without an error.
+    `not req.get("parser_config")` as defaults-only (`api/apps/services/document_api_service.py:119`). It rebuilds
+    `req["parser_config"]` from the stored `doc.parser_config` and replaces `remove_keys` with `["ext"]` or `None`
+    (`:120-126`), so the reset carries the reset key back and the request's reset is lost without an error.
+  - The same method, a document not on a pipeline (U7 sol r2 F5; read from code, not run): nothing resets, so the
+    helper appends `(req["parser_config"], remove_keys)` to `deferred_defaults` (`:140-142`). It has already
+    replaced `req["parser_config"]` with the rebuilt stored config. The route's own write
+    (`document_api.py:408`) passes that mutated config with the route's `remove_keys`; then the deferred
+    defaults write (`:416-417`) merges the stale stored config back with `remove_keys` `["ext"]` or `None`, so the
+    key returns.
   - Go (`internal/forksettings/document.go:529-555`, `:609-628`): `PlanDocumentPatch` plans the merged write with the
-    reset keys as `RemoveKeys`, then the defaults write. The key is removed, which is the intended behaviour. Read
-    from code; not run.
+    reset keys as `RemoveKeys`, then the defaults write. The key is removed on both paths, which is the intended
+    behaviour. Read from code; not run.
   - The fork-settings golden has no case for this input: it would be a route difference in effect, which no
     declared kind allows. Add one when prod's fix is re-vendored.
-  - Production status: open, candidate. Production fix (proposal): in `update_chunk_method`, take defaults-only from
-    "the route sent no config change" (the route's own `config_patch`), not from an empty merged config. Or keep
-    the route's `remove_keys` when defaults are merged.
+  - Production status: open, candidate. Production fix (proposal): when the helper merges the defaults, keep the
+    route's `remove_keys` (and apply them to the rebuilt config); this covers both paths above. Taking defaults-only
+    from the route's `config_patch` is not a fix: it would also stop the method-defaults write for
+    `{"chunk_method": "book", "parser_config": {}}`, which fork and Go both make today (U7 sol r2 F3).
   - Lab: **D.** Go owns the PATCH route and the vendored helper has no lab caller.
+- **RC-544 (lab Go, Low, read from code, candidate: after a tenant-lock lease lapse, an old-generation run can
+  overwrite the vision settings record that a generation bump cleared; P-RC267 U7 astra pass F1,
+  `audits/prc267_go_plan_20261205/u7_diff_astra.md` on `prc267/go` `666ee6021`):**
+  - Where: the runtime record write `SetVisionSettings` (`internal/dao/fork_profile.go:68-80`) updates
+    `fork_dataset_profile.vision_settings` by `kb_id` alone. Its only runtime caller is `visionSettingsGate`
+    (`internal/ingestion/forkrun/sidecar.go:552-555`, through `SQLStore.RecordVisionSettings`, `store.go:105`, bound
+    as `VisionAttempt.Record`). The gate records when the run's own vision collection does not exist, and it does
+    not re-check the settings-generation fence first. That fence runs once at the start of each index call.
+  - Reach: only after the W4 lapse of U7's §3 (a stall of at least 4 minutes before a failed renew is noticed,
+    `slot_lock.go:204-213`). The route's bump clears the record for generation N (`fork_vision_settings.go:435-439`).
+    An old run B of generation N-1 records only when its N-1 collection does not exist. A bump needs 0 points in
+    N-1, and a missing collection counts 0.
+    - One lapse (the route's): B passes its fence while the route's lease has lapsed. B's record write then waits on
+      the route's profile row lock and lands after the commit. The first N ingest finds no N collection and records
+      over it, so the record heals itself. Until then an in-place save is checked against B's model.
+    - Two lapses (the route's, then B's): B passes its fence, stalls past its own lease, and an N ingest takes the
+      exclusive lock, records N's settings and creates the N collection. B resumes and overwrites the record. From
+      then on every N upsert fails the settings comparison, as long as N holds points. Both B's record and the N
+      ingest's first record need the exclusive tenant lock, so this needs B's lease to lapse too.
+  - Regression or not: the write and the gate are not in U7's diff (`7291cb22c..666ee6021` changes no file under
+    `internal/ingestion/` and only `kb.go` in `internal/dao/`). The cleared record that the first N ingest fills is
+    new with U7's bump. Pre-U7 interleavings were not replayed; reported, as by the reviewer, as a new consequence
+    of the bump.
+  - Lab: **C, Low.** Trigger: the U9 design (the gate and lock survey) or any change to the tenant-lock lease. Fix
+    shape, a new guard that is designed with its writer list first: make the record write conditional on the run's
+    settings generation, and refuse a stale write as `ErrSettingsChanged`. `SetVisionSettings` already reads 0
+    affected rows as "no fork profile". MySQL reports 0 rows for an unchanged value unless the DSN sets
+    `clientFoundRows`, so a third meaning needs its own read.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
