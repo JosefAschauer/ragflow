@@ -15,7 +15,8 @@ Supersedes `handover_20261207s_lab_next.md`. The following stay binding in full:
   - 716 and 161 commits;
   - 117 conflicts, 13 of them new;
   - RC-555 closes at the merge;
-  - RC-68 stays independent.
+  - `dao/sync_task.go` is identical at the tag. The rest of RC-68's path is not checked; U6 checks it.
+  - The conflict counts are 104 in both, 2 gone and 13 new.
 
   Approach: every package row is fully re-explored at `HEAD`. The 12-01 `merged.tsv` is used only as the
   `rescore_diff` control, and every `replaces` flip is adjudicated by the lead.
@@ -37,11 +38,19 @@ Supersedes `handover_20261207s_lab_next.md`. The following stay binding in full:
    Then D2b R-del, D3 with the `rescore_diff` adjudication, D4 and D5.
 4. One Neon round on the report, then WP17 step 2 (the merge plan, astra).
 5. Prod pendings unchanged: RC-535, RC-534's rename half, RC-543, RC-545.
+6. Register: RC-410's entry says "Lab: FIXED and deployed 2026-12-06 (R1)" (register ~line 7069), but the triage A
+   list (line ~233) still lists it as A. Settle A → DONE the way RC-417 was, after reading the entry for a deferred
+   check, and commit the register on its own.
 
 ## Process notes
 
-- Neon runs this session: 2. The lab Neon count since 2026-12-07 is now 3 or more, which completes the operator's
-  per-run quality reports.
+- Neon runs this session: 2. The total count since 2026-12-07 is not verified: the earlier 07 handovers give no `n/3`.
+  This session's two runs were both reported to the operator.
+- The Neon settings for the report round are in `/tmp/claude-1000/s/649270977674/scratchpad/neon_settings.json`.
+  They include the `git merge-tree`, `rev-list`, `merge-base` and `ls-tree` allow rules, plus a `read_file` rule for
+  the repository.
+- Register sweep: this session found no fork-side defect (design-only work).
+- Memory: the `& echo` trap is item 5 of `feedback_shell_wait_traps.md`. A notice went to prod.
   - Design r1: 484 s, 6 of 7 valid, no false claims. Its unique finds were the stale briefs, the unmapped
     `datasetartifact/`, and `merge.py` exiting 0 on UNSETTLED.
   - Design r2: about 7 min, 5 of 5 valid. Its unique finds were the `write_sets.py` `[1:]` drop, the `merge-tree`

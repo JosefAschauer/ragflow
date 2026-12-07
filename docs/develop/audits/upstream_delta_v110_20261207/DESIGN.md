@@ -20,9 +20,12 @@ leaves it untouched.
   commits).
 - `05c239a8c` (#22506, the `dialog.top_k` type fix, dated 2026-11-19) is in the tag, so RC-555 closes with this
   merge.
-- `internal/dao/sync_task.go` is identical on lab `HEAD` and the tag, so the RC-68 fix stays free of upstream
-  exposure.
-- The trial merge conflicts in 117 files (12-01: 106): 104 in both, 3 gone, and 13 new, among them
+- `internal/dao/sync_task.go` is identical on lab `HEAD` and the tag, so `CompleteSyncTask` is
+  unchanged. That is the only file checked. The rest of RC-68's path is not checked: `sync_document.go`, which is in
+  the 12-01 P-SYNC conflict column, and the new conflicts `dao/connector.go` and `server/syncer/server.go`. U6
+  settles it.
+- The trial merge conflicts in 117 files (12-01: 106): 104 in both, 2 gone (`internal/server/admin/server.go` and
+  `internal/service/dataset_artifact_service.go`, both moved upstream), and 13 new, among them
   `internal/service/datasetartifact/service.go`, a directory upstream added.
 - Since `2ce26aad7` the lab has changed 1,622 files (1,076 under `docs/develop`, 192 vendored). That covers P-PARSERS
   T1-T3a, P-XLANG U3, RC-507/510, R1 and the U0 re-vendor, and P-RC267 U1-U10.
