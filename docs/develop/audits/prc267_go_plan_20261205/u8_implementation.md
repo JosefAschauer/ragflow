@@ -1039,3 +1039,18 @@ was not run; none is a production defect claim. Review closed at two rounds.
 - The WARN text on 0 rows says "the newer value stays", also logged when the row was deleted (wording; no pin).
 - A vector config that is not a JSON object reads `mismatch` where prod ends UNKNOWN: unpinned, unchanged.
 - Serena was not run by any implementer.
+
+### Deploy: deferred to U12 (2026-12-07, lead)
+
+Handover 07l asked for a U8 merge, deploy and smoke now. That contradicts PLAN D4 (`PLAN.md:239`, no mixed window)
+and the U12 row (`PLAN.md:437`, U12 needs U0-U10). U7 deploys with U8 (`u7_design.md:593`), and both go live only
+in U12. Facts at `d1416abd8`: `u0/revendor` is an ancestor of `prc267/go`; neither branch is in
+`spike/go-qdrant-rc1`. A merge now would change 220 `vision_sidecar/` files, which are bind-mounted live, under the
+old binary. So: not merged, not deployed. U8's live path is UNVERIFIED until U12.
+
+Added to the U12 smoke (after U11b), so these items stay on the list:
+- a dataset settings save with a vision-quantization change, on a dataset where `forkVisionStoreOf` finds a vision
+  store, with the converge outcome in the API log;
+- one retrieval per test dataset (as in U12's row already);
+- a scan of the API and ingestor logs for `byte drift|traceback|panic` and `RC-357`;
+- the binary used is a fresh build of the U12 head, not `bin-prc267u8` (built from `098477b58` for U8 alone).
