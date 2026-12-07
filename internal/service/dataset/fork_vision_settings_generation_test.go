@@ -9,25 +9,26 @@ import (
 	"ragflow/internal/forksettings/validate"
 )
 
-// E18 (P-RC267 U6, design L5): until U7 deletes the settings route's drop,
-// the route plans and drops the dataset's collection at the row's vision
-// generation: at 17 every planned name and the drop are the g17 collection,
-// and the g0 name is never reached.
-func TestUpdateForkDatasetVisionStepsAtTheRowsGeneration(t *testing.T) {
+// B21 (P-RC267 U7, replaces U6's E18): the plan counts the collection of the
+// row's vision generation. At 17 it counts the g17 collection; points in the
+// g0 and g3 collections (older generations, unread) do not refuse the model
+// change, which bumps to 18.
+func TestUpdateForkDatasetVisionCountsTheRowsGeneration(t *testing.T) {
 	const g17 = "ragflow_tenant-1_kb-f_g17_vision"
-	svc, db, fakes := visionFixture(t, visionStored(t, nil), 0, visionRecord(nil), g17, perDatasetVision)
+	svc, db, fakes := visionFixture(t, visionStored(t, nil), 0, visionRecord(nil))
+	fakes.points[perDatasetVision] = 5
+	fakes.points["ragflow_tenant-1_kb-f_g3_vision"] = 2
 	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").Update("vision_generation", 17).Error; err != nil {
 		t.Fatal(err)
 	}
-	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"enable_vision_rag":false}}`, `{}`)}})
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`, `{}`)}})
 	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatalf("PUT = %v", err)
 	}
-	want := []string{"lock gen=0", "exists " + g17 + " gen=0", "state " + g17 + " gen=0", "drop " + g17 + " gen=0", "unlock gen=1"}
-	if !reflect.DeepEqual(fakes.journal, want) {
+	if want := countJournal(g17, "1"); !reflect.DeepEqual(fakes.journal, want) {
 		t.Fatalf("journal =\n%s\nwant\n%s", strings.Join(fakes.journal, "\n"), strings.Join(want, "\n"))
 	}
-	if !fakes.existing[perDatasetVision] {
-		t.Fatal("the g0 collection was dropped")
+	if got := kbRow(t, db, "kb-f").VisionGeneration; got != 18 {
+		t.Fatalf("vision generation = %d, want 18", got)
 	}
 }

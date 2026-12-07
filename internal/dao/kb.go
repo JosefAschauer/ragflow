@@ -446,6 +446,24 @@ func splitNameCounter(name string) (string, int) {
 	return strings.TrimRight(name[:leftBracketIndex], " "), counter
 }
 
+// BumpVisionGeneration moves the dataset to its next vision generation by
+// compare-and-set (P-RC267 U7): `vision_generation = vision_generation + 1`
+// only while the row is still at from. It reports whether exactly one row
+// moved. UpdateColumn runs no hook, so update_time is not touched.
+func (dao *KnowledgebaseDAO) BumpVisionGeneration(ctx context.Context, db *gorm.DB, id string, from int32) (bool, error) {
+	result := bumpVisionGeneration(ctx, db, id, from)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected == 1, nil
+}
+
+// bumpVisionGeneration runs BumpVisionGeneration's statement.
+func bumpVisionGeneration(ctx context.Context, db *gorm.DB, id string, from int32) *gorm.DB {
+	return db.WithContext(ctx).Model(&entity.Knowledgebase{}).Where("id = ? AND vision_generation = ?", id, from).
+		UpdateColumn("vision_generation", gorm.Expr("vision_generation + 1"))
+}
+
 // AtomicIncreaseDocNumByID atomically increments the document count
 // This matches the Python atomic_increase_doc_num_by_id method
 func (dao *KnowledgebaseDAO) AtomicIncreaseDocNumByID(ctx context.Context, db *gorm.DB, kbID string) error {

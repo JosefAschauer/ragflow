@@ -249,7 +249,7 @@ func TestUpdateForkDatasetMarkerPassClearsTheUnreachedDocuments(t *testing.T) {
 func TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape(t *testing.T) {
 	cases := map[string]func(t *testing.T) (*DatasetService, *gorm.DB){
 		"vision off, chunks": func(t *testing.T) (*DatasetService, *gorm.DB) {
-			svc, db, _ := visionFixture(t, visionStored(t, map[string]any{"enable_vision_rag": false}), 5, map[string]string{}, perDatasetVision)
+			svc, db, _ := visionFixture(t, visionStored(t, map[string]any{"enable_vision_rag": false}), 5, map[string]string{})
 			return svc, db
 		},
 		"vision off, never vision": func(t *testing.T) (*DatasetService, *gorm.DB) {
@@ -258,7 +258,7 @@ func TestUpdateForkDatasetMarksTheEnrichmentDueOnEveryDatasetShape(t *testing.T)
 			return svc, db
 		},
 		"vision on, chunks, recorded collection": func(t *testing.T) (*DatasetService, *gorm.DB) {
-			svc, db, _ := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+			svc, db, _ := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
 			return svc, db
 		},
 	}

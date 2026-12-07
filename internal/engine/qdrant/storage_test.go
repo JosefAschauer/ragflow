@@ -269,44 +269,24 @@ func TestDeletePointsPaginatesAndScopesWrite(t *testing.T) {
 	}
 }
 
-func TestSparseCleanupAndForeignScrollRefusal(t *testing.T) {
-	foreign := true
+// TestDeleteRefusesAForeignScrollPoint pins the scoped delete's snapshot: a
+// scroll answer naming another dataset's point refuses the delete with
+// ErrScope before any write.
+func TestDeleteRefusesAForeignScrollPoint(t *testing.T) {
 	writes := 0
 	c := fixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/collections/ragflow_t_vision/points/scroll":
-			body := decode(t, r)
-			must := body["filter"].(map[string]any)["must"].([]any)
-			if len(must) != 1 || must[0].(map[string]any)["key"] != "kb_id" {
-				t.Fatalf("cleanup scope: %#v", must)
-			}
-			kb := "kb-a"
-			if foreign {
-				kb = "kb-b"
-			}
-			respond(w, map[string]any{"points": []any{map[string]any{"id": 1, "payload": map[string]any{"kb_id": kb, "doc_id": "doc-a"}}}, "next_page_offset": nil})
-		case "/collections/ragflow_t_vision/points/vectors/delete":
+			respond(w, map[string]any{"points": []any{map[string]any{"id": 1, "payload": map[string]any{"kb_id": "kb-b", "doc_id": "doc-a"}}}, "next_page_offset": nil})
+		case "/collections/ragflow_t_vision/points/delete":
 			writes++
-			body := decode(t, r)
-			if !reflect.DeepEqual(body["vectors"], []any{SparseVectorName}) {
-				t.Fatalf("vector delete: %#v", body)
-			}
-			must := body["filter"].(map[string]any)["must"].([]any)
-			if len(must) != 2 || must[0].(map[string]any)["key"] != "kb_id" || must[1].(map[string]any)["has_id"] == nil {
-				t.Fatalf("vector delete scope: %#v", must)
-			}
 			respond(w, map[string]any{"status": "completed"})
 		default:
 			t.Fatalf("unexpected request: %s", r.URL)
 		}
 	})
-	if _, err := c.DeleteSparseVectorsByDataset(context.Background(), "ragflow_t_vision", "kb-a"); !errors.Is(err, ErrScope) || writes != 0 {
+	if _, err := c.DeletePoints(context.Background(), "ragflow_t_vision", "kb-a", "doc-a"); !errors.Is(err, ErrScope) || writes != 0 {
 		t.Fatalf("foreign point mutated: %v writes=%d", err, writes)
-	}
-	foreign = false
-	n, err := c.DeleteSparseVectorsByDataset(context.Background(), "ragflow_t_vision", "kb-a")
-	if err != nil || n != 1 || writes != 1 {
-		t.Fatalf("sparse cleanup n=%d err=%v writes=%d", n, err, writes)
 	}
 }
 

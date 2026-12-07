@@ -188,14 +188,13 @@ func TestUpdateForkDatasetRenamesTheFolderAfterTheDatasetLock(t *testing.T) {
 // rollback). R11, both: the guard's rollback, then R9's three passes with the
 // verdict (three rollbacks, the fourth pass commits).
 func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
-	vision := []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}
 	for _, test := range []struct {
 		name, fields string
 		world        func(*testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker)
 		journal      []string
 		checks       int
 	}{
-		{name: "R9 vision second pass", fields: `{"name":"Renamed","parser_config":{"vision_use_toolkit":false}}`, journal: vision,
+		{name: "R9 vision second pass", fields: `{"name":"Renamed","parser_config":{"vision_use_toolkit":false}}`, journal: stepZeroJournal,
 			world: func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker) {
 				svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_use_toolkit": true}), 0, nil)
 				return svc, db, fakes, nil
@@ -207,9 +206,9 @@ func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
 			}},
 		{name: "R11 embedding check then vision", checks: 1,
 			fields:  `{"name":"Renamed","embd_id":"` + checkRef + `","parser_config":{"vision_quantization":"int8"}}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "quantize " + perDatasetVision + " int8 gen=0", "unlock gen=1"},
+			journal: countJournal(perDatasetVision, "1"),
 			world: func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes, *fakeCheckWorker) {
-				svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+				svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
 				forkModelWorld(t, db, svc)
 				w, _ := useCheck(t, svc)
 				return svc, db, fakes, w
@@ -242,11 +241,11 @@ func TestUpdateForkDatasetRenamesTheFolderOnTheRerunPasses(t *testing.T) {
 	}
 }
 
-// R12 (review F1): the folder's refusal answers in the first pass, before any
-// vision store step. R5's shape (the new name is taken in .knowledgebase) with
+// R12 (review F1): the folder's refusal answers in the first pass, before the
+// tenant lock and the vision plan. R5's shape (the new name is taken in .knowledgebase) with
 // a vision change: the vision fakes' journal stays empty and the name and
 // folder stay as they were.
-func TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionSteps(t *testing.T) {
+func TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionPlan(t *testing.T) {
 	svc, db, fakes := visionFixture(t, visionStored(t, map[string]any{"vision_use_toolkit": true}), 0, nil)
 	forkRenameFolders(t, true)
 	insertRenameTestFolder(t, "taken", "kb-root", "tenant-1", "Renamed", "knowledgebase")
@@ -255,7 +254,7 @@ func TestUpdateForkDatasetFolderRefusalAnswersBeforeTheVisionSteps(t *testing.T)
 		t.Fatalf("refusal = %d %q, want %d %q", r.Code, r.Message, common.CodeDataError, want)
 	}
 	if len(fakes.journal) != 0 {
-		t.Fatalf("vision journal = %v, want empty (the refusal precedes the steps)", fakes.journal)
+		t.Fatalf("vision journal = %v, want empty (the refusal precedes the lock)", fakes.journal)
 	}
 	if kb := kbRow(t, db, "kb-f"); kb.Name != "Fork" {
 		t.Fatalf("dataset name = %q, want it unchanged", kb.Name)

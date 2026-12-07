@@ -269,21 +269,21 @@ func TestForkGuardBeforeThePagerankRefusal(t *testing.T) {
 }
 
 // G5, G7: on the vision path the check runs once, before the tenant lock and
-// any store step; a vision refusal after a passing check writes nothing.
+// the vision plan; a vision refusal after a passing check writes nothing.
 func TestForkGuardOnTheVisionPath(t *testing.T) {
 	world := func(t *testing.T) (*DatasetService, *gorm.DB, *visionFakes) {
-		svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+		svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
 		forkModelWorld(t, db, svc)
 		w, _ := useCheck(t, svc)
 		w.onCheck = func(int) { fakes.journal = append(fakes.journal, "check") }
 		return svc, db, fakes
 	}
-	t.Run("G5 check once before the store steps", func(t *testing.T) {
+	t.Run("G5 check once before the plan", func(t *testing.T) {
 		svc, db, fakes := world(t)
 		if err := putEmbedding(t, svc, `{"embd_id":"`+checkRef+`","parser_config":{"vision_quantization":"int8"}}`); err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"check", "lock gen=0", "exists " + perDatasetVision + " gen=0", "quantize " + perDatasetVision + " int8 gen=0", "unlock gen=1"}
+		want := append([]string{"check"}, countJournal(perDatasetVision, "1")...)
 		if !reflect.DeepEqual(fakes.journal, want) {
 			t.Fatalf("journal =\n%s", strings.Join(fakes.journal, "\n"))
 		}

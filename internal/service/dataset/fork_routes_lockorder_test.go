@@ -14,7 +14,7 @@ import (
 // visual_graph_* key and a vision key on a dataset with an unparsed document
 // first locks the knowledgebase row, the profile row, the document's fork
 // config, then the visual-graph marker (task rows rank last). The two passes
-// before the vision store steps roll back without touching a document config;
+// before the vision plan roll back without touching a document config;
 // the profile row written back at the end of each pass is a re-touch of a
 // held row.
 func TestForkDatasetUpdateMarksTheVisualGraphAfterTheConfigRows(t *testing.T) {

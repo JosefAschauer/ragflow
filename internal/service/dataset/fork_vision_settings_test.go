@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +20,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
+	"ragflow/internal/forkmode/forkmodetest"
 	"ragflow/internal/forksettings"
 	"ragflow/internal/forksettings/validate"
 	"ragflow/internal/ingestion/forkrun"
@@ -29,25 +34,31 @@ const (
 	legacyVision     = "ragflow_tenant-1_vision"
 )
 
-// visionFakes journal the tenant lock and the vision store calls in order,
-// each store call with the settings generation the database holds at that
-// moment (a store step must run before the config transaction).
+// visionFakes journal the tenant lock and the vision store's counts, each
+// with the settings generation the database holds at that moment (the plan
+// runs before the config transaction). The route counts concurrently; the
+// fake answers the legacy count only after the current one, so the journal
+// has one order (B16 pins the concurrency with its own store).
 type visionFakes struct {
-	journal  []string
-	existing map[string]bool
-	// points are the collections' point counts (every dataset's points);
-	// global are the collections built with the global vector.
+	mu      sync.Mutex
+	journal []string
+	// points are the counts: the current collection's under its name, the
+	// legacy collection's by dataset under "<collection> kb=<dataset id>".
 	points map[string]int
-	global map[string]bool
-	fail   map[string]error
-	busy   bool
+	// fail keys are the journal targets ("count <collection>[ kb=<id>]").
+	fail map[string]error
+	busy bool
 	// busySlot is a key of the slotted tenant lock that another holder has.
 	busySlot string
 	tenants  []string
-	// beforeExists runs inside the first CollectionExists call (a concurrent
-	// writer between the two passes); onAcquire runs when the lock is taken.
-	beforeExists func()
-	onAcquire    func()
+	// beforeCount runs inside the plan's first count (a concurrent writer
+	// between the plan and the second pass); onAcquire runs when the lock is
+	// taken.
+	beforeCount func()
+	onAcquire   func()
+	// currentDone and currentFailed order the legacy count after the
+	// current one.
+	currentDone, currentFailed bool
 }
 
 func (f *visionFakes) generation() int64 {
@@ -58,60 +69,56 @@ func (f *visionFakes) generation() int64 {
 	return g
 }
 
-func (f *visionFakes) note(op, target string) error {
-	f.journal = append(f.journal, fmt.Sprintf("%s %s gen=%d", op, target, f.generation()))
-	return f.fail[op+" "+target]
+func (f *visionFakes) note(entry string) {
+	gen := f.generation()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.journal = append(f.journal, fmt.Sprintf("%s gen=%d", entry, gen))
 }
 
-func (f *visionFakes) CollectionExists(_ context.Context, collection string) (bool, error) {
-	if f.beforeExists != nil {
-		hook := f.beforeExists
-		f.beforeExists = nil
-		hook()
+func (f *visionFakes) CountVisionPoints(ctx context.Context, collection, datasetID string) (int, error) {
+	target := "count " + collection
+	if datasetID == "" {
+		if hook := f.beforeCount; hook != nil {
+			f.beforeCount = nil
+			hook()
+		}
+	} else {
+		target += " kb=" + datasetID
+		for {
+			f.mu.Lock()
+			done, failed := f.currentDone, f.currentFailed
+			f.mu.Unlock()
+			if failed {
+				return 0, errors.New("abandoned after the current count failed")
+			}
+			if done {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-time.After(time.Millisecond):
+			}
+		}
 	}
-	if err := f.note("exists", collection); err != nil {
-		return false, err
+	f.note(target)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	err := f.fail[target]
+	if datasetID == "" {
+		f.currentDone, f.currentFailed = true, err != nil
 	}
-	return f.existing[collection], nil
-}
-
-func (f *visionFakes) DeleteSparseVectorsByDataset(_ context.Context, collection, datasetID string) (int, error) {
-	if datasetID != "kb-f" {
-		return 0, fmt.Errorf("dataset %s", datasetID)
-	}
-	return 3, f.note("wipe", collection)
-}
-
-func (f *visionFakes) SetVisionQuantization(_ context.Context, collection, mode string) error {
-	return f.note("quantize", collection+" "+mode)
-}
-
-func (f *visionFakes) VisionCollectionState(_ context.Context, collection string) (bool, bool, int, error) {
-	if err := f.note("state", collection); err != nil {
-		return false, false, 0, err
-	}
-	if !f.existing[collection] {
-		return false, false, 0, nil
-	}
-	return true, f.global[collection], f.points[collection], nil
-}
-
-func (f *visionFakes) DropVisionCollection(_ context.Context, tenantID, datasetID string, generation int64) error {
-	collection, err := qdrant.VisionName(tenantID, datasetID, generation)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if err := f.note("drop", collection); err != nil {
-		return err
-	}
-	delete(f.existing, collection)
-	return nil
+	return f.points[strings.TrimPrefix(target, "count ")], nil
 }
 
 type fakeSettingsLock struct{ f *visionFakes }
 
 func (l fakeSettingsLock) AcquireWithin(context.Context) (bool, error) {
-	l.f.journal = append(l.f.journal, fmt.Sprintf("lock gen=%d", l.f.generation()))
+	l.f.note("lock")
 	if l.f.onAcquire != nil && !l.f.busy {
 		l.f.onAcquire()
 	}
@@ -119,14 +126,14 @@ func (l fakeSettingsLock) AcquireWithin(context.Context) (bool, error) {
 }
 func (l fakeSettingsLock) Renew(context.Context) bool { return true }
 func (l fakeSettingsLock) Release(context.Context) bool {
-	l.f.journal = append(l.f.journal, fmt.Sprintf("unlock gen=%d", l.f.generation()))
+	l.f.note("unlock")
 	return true
 }
 
 // visionFixture is a fork dataset with the stored config, chunk count and
-// vision record, the given collections existing, and the fakes installed:
-// the vision store, the tenant lock, and a vision resolver answering tm-1.
-func visionFixture(t *testing.T, stored string, chunks int64, record map[string]string, existing ...string) (*DatasetService, *gorm.DB, *visionFakes) {
+// vision record, and the fakes installed: the vision store, the tenant
+// lock, and a vision resolver answering tm-1.
+func visionFixture(t *testing.T, stored string, chunks int64, record map[string]string) (*DatasetService, *gorm.DB, *visionFakes) {
 	t.Helper()
 	svc, db := forkUpdateFixture(t, stored, chunks)
 	if record != nil {
@@ -134,7 +141,7 @@ func visionFixture(t *testing.T, stored string, chunks int64, record map[string]
 			t.Fatal(err)
 		}
 	}
-	fakes := installVisionFakes(t, existing...)
+	fakes := installVisionFakes(t)
 	previousModel := forkVisionModelID
 	t.Cleanup(func() { forkVisionModelID = previousModel })
 	forkVisionModelID = func(context.Context, string, string) (string, error) { return "tm-1", nil }
@@ -142,13 +149,10 @@ func visionFixture(t *testing.T, stored string, chunks int64, record map[string]
 }
 
 // installVisionFakes replaces the vision store and the tenant lock with
-// journalling fakes; existing are the collections that exist.
-func installVisionFakes(t *testing.T, existing ...string) *visionFakes {
+// journalling fakes.
+func installVisionFakes(t *testing.T) *visionFakes {
 	t.Helper()
-	fakes := &visionFakes{existing: map[string]bool{}, points: map[string]int{}, global: map[string]bool{}, fail: map[string]error{}}
-	for _, c := range existing {
-		fakes.existing[c] = true
-	}
+	fakes := &visionFakes{points: map[string]int{}, fail: map[string]error{}}
 	previousStore, previousLock := forkVisionStoreOf, forkSettingsLock
 	t.Cleanup(func() { forkVisionStoreOf, forkSettingsLock = previousStore, previousLock })
 	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return fakes }
@@ -217,6 +221,19 @@ func storedKey(t *testing.T, key string) any {
 	return config[key]
 }
 
+// countJournal is the journal of a plan that counts: the lock, the current
+// generation's collection whole, the legacy collection by kb-f, and the
+// unlock at the given settings generation.
+func countJournal(current, unlockGen string) []string {
+	return []string{"lock gen=0", "count " + current + " gen=0", "count " + legacyVision + " kb=kb-f gen=0", "unlock gen=" + unlockGen}
+}
+
+// stepZeroJournal is the journal of a saved change whose plan reads nothing.
+var stepZeroJournal = []string{"lock gen=0", "unlock gen=1"}
+
+func currentPoints(n int) map[string]int { return map[string]int{perDatasetVision: n} }
+func legacyPoints(n int) map[string]int  { return map[string]int{legacyVision + " kb=kb-f": n} }
+
 // TestVisionFixtureRecordIsTheRunsSnapshot pins the fixtures: the record the
 // tests start from is what the run computes from the stored config.
 func TestVisionFixtureRecordIsTheRunsSnapshot(t *testing.T) {
@@ -226,86 +243,87 @@ func TestVisionFixtureRecordIsTheRunsSnapshot(t *testing.T) {
 	}
 }
 
-// TestUpdateForkDatasetVisionStoreSteps pins plan v2 F5 / v2.2 / v2.3 on the
-// update route: the tenant index lock is taken first (the dataset's tenant),
-// every step is decided by an explicit CollectionExists (an absent
-// collection is done), the steps run before the config transaction
-// (generation still 0 at every store call), the record is reconciled with
-// what the collection holds, the generation is bumped once, the config is
-// stored, and the lock is released after the commit.
-func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
+// TestUpdateForkDatasetVisionDecision pins the route's decision (P-RC267 U7
+// R3; cells B1, B2, B4, B7, B9, B10, B11): under the tenant lock (the
+// dataset's tenant), a change of no V7 input, or an inert one, reads nothing
+// and keeps the record (step 0); any other change counts the current
+// generation's collection whole and the legacy one by kb_id, then bumps on
+// an empty current generation (vision_generation + 1, the record cleared) or
+// goes on in place (the record is the change's settings; kept while vision
+// is off after the change). Every save stores the config and the settings
+// generation + 1.
+func TestUpdateForkDatasetVisionDecision(t *testing.T) {
+	const (
+		bump = iota + 1
+		inPlace
+		keep
+	)
+	sparseOff := map[string]any{"vision_sparse_mode": "off", "vision_sparse_model_id": nil}
+	sparseOffRecord := visionRecord(map[string]string{"vision_sparse_mode": "off", "vision_sparse_model_id": ""})
+	sparseOn := `{"vision_sparse_mode":"sentence_transformers","vision_sparse_model_id":"` + forksettings.SPLADEModel + `"}`
+	bumped := countJournal(perDatasetVision, "1")
 	for name, c := range map[string]struct {
-		stored   map[string]any
-		chunks   int64
-		existing []string
-		body     string
-		journal  []string
-		record   map[string]string
-		// before is the record the dataset starts with (visionRecord(nil)
-		// when nil).
-		before map[string]string
-		setup  func(t *testing.T, db *gorm.DB)
+		stored  map[string]any
+		chunks  int64
+		before  map[string]string
+		points  map[string]int
+		body    string
+		journal []string
+		outcome int
 	}{
-		"F13 rewrite alone passes over a stored null quantization": {stored: map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
-			chunks: 5, existing: []string{perDatasetVision}, before: visionRecord(map[string]string{"vision_quantization": "int8"}),
-			body:    `{"chunk_token_num":64}`,
-			journal: []string{"lock gen=0", "unlock gen=1"},
-			record:  visionRecord(map[string]string{"vision_quantization": "int8"})},
-		"vision off over an unrecorded collection keeps it": {stored: map[string]any{"enable_vision_rag": false}, chunks: 5,
-			existing: []string{perDatasetVision}, before: map[string]string{}, body: `{"vision_topk":7}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}},
-		"sparse off, per-dataset collection only": {chunks: 5, existing: []string{perDatasetVision},
-			body: `{"vision_sparse_mode":"off"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"wipe " + perDatasetVision + " gen=0", "unlock gen=1"},
-			record: visionRecord(map[string]string{"vision_sparse_mode": "off", "vision_sparse_model_id": ""})},
-		"sparse off, both collections": {chunks: 5, existing: []string{perDatasetVision, legacyVision},
-			body: `{"vision_sparse_mode":"off"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"wipe " + perDatasetVision + " gen=0", "wipe " + legacyVision + " gen=0", "unlock gen=1"},
-			record: visionRecord(map[string]string{"vision_sparse_mode": "off", "vision_sparse_model_id": ""})},
-		"sparse off, no collection": {chunks: 5,
-			body:    `{"vision_sparse_mode":"off"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0", "unlock gen=1"}},
-		"quantization in place": {chunks: 5, existing: []string{perDatasetVision},
-			body:    `{"vision_quantization":"int8"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "quantize " + perDatasetVision + " int8 gen=0", "unlock gen=1"},
-			record:  visionRecord(map[string]string{"vision_quantization": "int8"})},
-		"quantization and sparse off: quantization first, the wipes last (F-SET-16)": {chunks: 5,
-			existing: []string{perDatasetVision, legacyVision}, body: `{"vision_quantization":"int8","vision_sparse_mode":"off"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"quantize " + perDatasetVision + " int8 gen=0", "wipe " + perDatasetVision + " gen=0", "wipe " + legacyVision + " gen=0",
-				"unlock gen=1"},
-			record: visionRecord(map[string]string{"vision_quantization": "int8", "vision_sparse_mode": "off", "vision_sparse_model_id": ""})},
-		"quantization, no collection": {chunks: 5,
-			body:    `{"vision_quantization":"binary"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"}},
-		"model change with no chunks drops the collection": {chunks: 0, existing: []string{perDatasetVision},
-			body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
-				"drop " + perDatasetVision + " gen=0", "unlock gen=1"}},
-		"adaptive scope is admitted and keeps the collection": {chunks: 5, existing: []string{perDatasetVision},
-			body:    `{"vision_adaptive_scope":true}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"},
-			record:  visionRecord(nil)},
-		"retrieval-only key keeps the collection": {chunks: 0, existing: []string{perDatasetVision},
-			body:    `{"vision_topk":7}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=1"},
-			record:  visionRecord(nil)},
-		"vision off with no chunks drops the collection": {chunks: 0, existing: []string{perDatasetVision},
-			body: `{"enable_vision_rag":false}`,
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
-				"drop " + perDatasetVision + " gen=0", "unlock gen=1"}},
+		// B2: step 0.
+		"F13 rewrite alone over a stored null quantization": {stored: map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
+			chunks: 5, before: visionRecord(map[string]string{"vision_quantization": "int8"}), points: currentPoints(3),
+			body: `{"chunk_token_num":64}`, journal: stepZeroJournal, outcome: keep},
+		"vision off over an unrecorded collection": {stored: map[string]any{"enable_vision_rag": false}, chunks: 5, before: map[string]string{},
+			points: currentPoints(3), body: `{"vision_topk":7}`, journal: stepZeroJournal, outcome: keep},
+		"adaptive scope":     {chunks: 5, points: currentPoints(3), body: `{"vision_adaptive_scope":true}`, journal: stepZeroJournal, outcome: keep},
+		"retrieval-only key": {points: currentPoints(3), body: `{"vision_topk":7}`, journal: stepZeroJournal, outcome: keep},
+		// B10: an inert change reads nothing; an off/off model change reads.
+		"inert: vision off, quantization": {stored: map[string]any{"enable_vision_rag": false}, chunks: 5, points: currentPoints(3),
+			body: `{"vision_quantization":"int8"}`, journal: stepZeroJournal, outcome: keep},
+		"inert: vision off, stages": {stored: map[string]any{"enable_vision_rag": false, "vision_search_stages": 2}, chunks: 5,
+			points: currentPoints(3), body: `{"vision_search_stages":3}`, journal: stepZeroJournal, outcome: keep},
+		"vision off, a model change on an empty generation": {stored: map[string]any{"enable_vision_rag": false}, chunks: 5,
+			body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`, journal: bumped, outcome: bump},
+		// B1: each V7 input on 0 current points bumps.
+		"enable on to off": {body: `{"enable_vision_rag":false}`, journal: bumped, outcome: bump},
+		"enable off to on": {stored: map[string]any{"enable_vision_rag": false}, body: `{"enable_vision_rag":true}`, journal: bumped, outcome: bump},
+		"model":            {body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`, journal: bumped, outcome: bump},
+		"quantization":     {chunks: 5, body: `{"vision_quantization":"binary"}`, journal: bumped, outcome: bump},
+		"sparse mode":      {chunks: 5, body: `{"vision_sparse_mode":"off"}`, journal: bumped, outcome: bump},
+		"sparse model": {stored: sparseOff, before: sparseOffRecord, chunks: 5, body: `{"vision_sparse_model_id":"x/y"}`,
+			journal: bumped, outcome: bump},
+		"stages 2 to 3": {stored: map[string]any{"vision_search_stages": 2}, chunks: 5, body: `{"vision_search_stages":3}`,
+			journal: bumped, outcome: bump},
+		"stages 3 to 2": {stored: map[string]any{"vision_search_stages": 3}, chunks: 5, body: `{"vision_search_stages":2}`,
+			journal: bumped, outcome: bump},
+		// B4: legacy points without current points: what the model and S2
+		// rules let through bumps.
+		"quantization over legacy points": {chunks: 5, points: legacyPoints(4), body: `{"vision_quantization":"int8"}`, journal: bumped, outcome: bump},
+		"stages over legacy points": {stored: map[string]any{"vision_search_stages": 2}, chunks: 5, points: legacyPoints(4),
+			body: `{"vision_search_stages":3}`, journal: bumped, outcome: bump},
+		"enable off over legacy points": {points: legacyPoints(4), body: `{"enable_vision_rag":false}`, journal: bumped, outcome: bump},
+		"sparse from off over legacy points": {stored: sparseOff, before: sparseOffRecord, chunks: 5, points: legacyPoints(4), body: sparseOn,
+			journal: bumped, outcome: bump},
+		// B9 decoy: another dataset's legacy points are not this dataset's.
+		"another dataset's legacy points": {points: map[string]int{legacyVision + " kb=kb-other": 5},
+			body: `{"vision_retrieval_id":"other@runtime@HuggingFace"}`, journal: bumped, outcome: bump},
+		// B7, B11: in place with current points.
+		"sparse off to on with points": {stored: sparseOff, before: sparseOffRecord, chunks: 5, points: currentPoints(3), body: sparseOn,
+			journal: bumped, outcome: inPlace},
+		"quantization with points": {chunks: 5, points: currentPoints(2), body: `{"vision_quantization":"int8"}`, journal: bumped, outcome: inPlace},
+		"stages 3 to 2 with points": {stored: map[string]any{"vision_search_stages": 3}, chunks: 5, points: currentPoints(4),
+			body: `{"vision_search_stages":2}`, journal: bumped, outcome: inPlace},
+		"vision off with points keeps the record": {points: currentPoints(2), body: `{"enable_vision_rag":false}`, journal: bumped, outcome: keep},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := c.before
 			if before == nil {
 				before = visionRecord(nil)
 			}
-			svc, db, fakes := visionFixture(t, visionStored(t, c.stored), c.chunks, before, c.existing...)
-			if c.setup != nil {
-				c.setup(t, db)
-			}
+			svc, db, fakes := visionFixture(t, visionStored(t, c.stored), c.chunks, before)
+			maps.Copy(fakes.points, c.points)
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+c.body+`}`, `{}`)}})
 			if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 				t.Fatalf("PUT = %v", err)
@@ -317,8 +335,29 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 				t.Fatalf("lock tenants = %v", fakes.tenants)
 			}
 			state := visionState(t)
-			if state.Generation != 1 || !maps.Equal(state.Record, c.record) || (state.Record == nil) != (c.record == nil) {
-				t.Fatalf("state = %+v, want record %v and generation 1", state, c.record)
+			wantVision := int32(0)
+			switch c.outcome {
+			case bump:
+				wantVision = 1
+				if state.Record != nil {
+					t.Fatalf("record after a bump = %v, want none", state.Record)
+				}
+			case inPlace:
+				stored, _ := forksettings.DecodeConfig([]byte(forkProfileText(t, "kb-f")))
+				_, _, settings := forksettings.VisionAdmission(stored)
+				if settings == nil || !maps.Equal(state.Record, settings) {
+					t.Fatalf("record = %v, want the change's settings %v", state.Record, settings)
+				}
+			case keep:
+				if !maps.Equal(state.Record, before) {
+					t.Fatalf("record = %v, want it kept (%v)", state.Record, before)
+				}
+			}
+			if state.Generation != 1 {
+				t.Fatalf("settings generation = %d, want 1", state.Generation)
+			}
+			if got := kbRow(t, db, "kb-f").VisionGeneration; got != wantVision {
+				t.Fatalf("vision generation = %d, want %d", got, wantVision)
 			}
 			var body map[string]any
 			_ = json.Unmarshal([]byte(c.body), &body)
@@ -331,23 +370,47 @@ func TestUpdateForkDatasetVisionStoreSteps(t *testing.T) {
 	}
 }
 
+// modelRefusal is the fork's point-count model refusal
+// (_vision_change_decision), verbatim.
+func modelRefusal(from, to string, points int) string {
+	return fmt.Sprintf("Cannot change vision retrieval model from '%s' to '%s' while the dataset holds %d vision point(s). "+
+		"Delete all documents first or create a new dataset.", from, to, points)
+}
+
+// sparseRefusal is the fork's S2 refusal (_vision_change_decision), verbatim.
+func sparseRefusal(from, to string, points int) string {
+	return fmt.Sprintf("Vision sparse settings cannot change from %s to %s while the dataset holds %d vision point(s): the stored "+
+		"sparse vectors use the old vocabulary. Delete all documents first or create a new dataset.", from, to, points)
+}
+
+const spladePair = "('sentence_transformers', 'naver/splade-v3-distilbert')"
+
 // TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect pins "all refusals
-// before any side effect" (plan v2 principles, F5 step 1): an ordinary
-// refusal of the update answers before the tenant lock and the store; the
-// lab's refusals (active ingestion task V22-8, settings the vision run
-// refuses, a busy lock, an unrecorded collection, a collection of another
-// model, no vision store) write nothing; a failing store step refuses with
-// no config, record or generation written.
+// before any side effect": an ordinary refusal of the update answers before
+// the tenant lock and the store; the lab's refusals (B14 an active
+// ingestion task, before the lock and created while waiting for it;
+// settings the vision run refuses; a null run key; a busy lock), the
+// decision's refusals (B3, B5's point rule, B6, B10: the model and S2 rules
+// on the dataset's current plus legacy points, on the full id), the record
+// refusals of an in-place change, a failing count (B16) and the generation
+// limit write nothing: no config, record, settings or vision generation.
 func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
+	maxName, err := qdrant.VisionName("tenant-1", "kb-f", qdrant.MaxVisionGeneration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := countJournal(perDatasetVision, "0")
 	for name, c := range map[string]struct {
-		body     string
-		chunks   int64
-		record   map[string]string
-		existing []string
-		setup    func(t *testing.T, db *gorm.DB, f *visionFakes)
-		message  string
-		journal  []string
-		stored   map[string]any
+		body    string
+		chunks  int64
+		record  map[string]string
+		points  map[string]int
+		setup   func(t *testing.T, db *gorm.DB, f *visionFakes)
+		message string
+		// exact: message is the whole answer.
+		exact   bool
+		journal []string
+		stored  map[string]any
 	}{
 		"name taken": {body: `{"name":"other","parser_config":{"vision_quantization":"int8"}}`,
 			message: "Dataset name 'other' already exists"},
@@ -360,7 +423,7 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			message: "fork_vision_settings_running"},
 		"sparse mode the run refuses": {body: `{"parser_config":{"vision_sparse_mode":"bm25"}}`,
 			message: "vision:sparse_mode"},
-		"ingestion task created before the lock": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
+		"ingestion task created before the lock": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
 			setup: func(t *testing.T, db *gorm.DB, f *visionFakes) {
 				f.onAcquire = func() {
 					if err := db.Create(&entity.IngestionTask{ID: "it-2", UserID: "tenant-1", DocumentID: "doc-2", DatasetID: "kb-f", Status: common.CREATED}).Error; err != nil {
@@ -371,18 +434,11 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			message: "fork_vision_settings_running", journal: []string{"lock gen=0", "unlock gen=0"}},
 		"null quantization through ext": {body: `{"parser_config":{"ext":{"vision_quantization":null}}}`, chunks: 5,
 			stored: map[string]any{"vision_quantization": "int8"}, record: visionRecord(map[string]string{"vision_quantization": "int8"}),
-			existing: []string{perDatasetVision}, message: "vision_quantization is null or unset"},
+			message: "vision_quantization is null or unset"},
 		"null enable flag": {body: `{"parser_config":{"enable_vision_rag":null}}`, message: "enable_vision_rag is null or unset"},
 		"null adaptive scope": {body: `{"parser_config":{"ext":{"vision_adaptive_scope":null}}}`, stored: map[string]any{"vision_adaptive_scope": false},
 			message: "vision_adaptive_scope is null or unset"},
-		"points with a zero chunk count": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
-			existing: []string{perDatasetVision},
-			setup:    func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.points[perDatasetVision] = 1 },
-			message:  "fork_vision_settings_model",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
-				"unlock gen=0"}},
 		"name taken while waiting for the lock": {body: `{"name":"later","parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
-			existing: []string{perDatasetVision},
 			setup: func(t *testing.T, db *gorm.DB, f *visionFakes) {
 				f.onAcquire = func() {
 					if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-o").Update("name", "later").Error; err != nil {
@@ -392,7 +448,7 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			},
 			message: "Dataset name 'later' already exists", journal: []string{"lock gen=0", "unlock gen=0"}},
 		"stored null sparse mode, a sparse model change (review_f_f_fix2 F1)": {body: `{"parser_config":{"vision_sparse_model_id":"other/model"}}`,
-			chunks: 5, stored: map[string]any{"vision_sparse_mode": nil}, existing: []string{perDatasetVision},
+			chunks: 5, stored: map[string]any{"vision_sparse_mode": nil},
 			setup: func(t *testing.T, db *gorm.DB, _ *visionFakes) {
 				if err := db.Exec("INSERT INTO fork_document_config (doc_id, kb_id, parser_config) VALUES (?, ?, ?)", "d-st", "kb-f",
 					`{"vision_sparse_mode":"sentence_transformers"}`).Error; err != nil {
@@ -401,7 +457,7 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			},
 			message: "vision_sparse_mode is null or unset"},
 		"unset dataset flag with a document that enables vision": {body: `{"parser_config":{"vision_quantization":"binary"}}`,
-			chunks: 5, stored: map[string]any{"enable_vision_rag": nil}, existing: []string{perDatasetVision},
+			chunks: 5, stored: map[string]any{"enable_vision_rag": nil},
 			setup: func(t *testing.T, db *gorm.DB, _ *visionFakes) {
 				if err := db.Exec("INSERT INTO fork_document_config (doc_id, kb_id, parser_config) VALUES (?, ?, ?)", "d-on", "kb-f",
 					`{"enable_vision_rag":true}`).Error; err != nil {
@@ -410,74 +466,84 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			},
 			message: "enable_vision_rag is null or unset"},
 		"stored null quantization and tenant id, a vision-key save": {body: `{"parser_config":{"vision_topk":7}}`,
-			stored: map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil}, existing: []string{perDatasetVision},
+			stored:  map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
 			message: "vision_quantization is null or unset"},
 		"null dataset flag, a caller-sent tenant id": {body: `{"parser_config":{"tenant_vision_retrieval_id":"x"}}`,
 			stored: map[string]any{"enable_vision_rag": nil}, message: "enable_vision_rag is null or unset"},
 		"absent adaptive scope (a default-created dataset)": {body: `{"parser_config":{"vision_topk":7}}`,
 			stored: map[string]any{"vision_adaptive_scope": absentKey}, message: "vision_adaptive_scope is null or unset"},
-		"lock busy": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
+		"lock busy": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
 			setup:   func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.busy = true },
 			message: "fork_vision_settings_busy", journal: []string{"lock gen=0"}},
 		// Rebase invariant L26: the route holds every slot, so a shared index
 		// call on a slot above 0 refuses it too, and slot 0 is released again.
-		"a shared index call holds slot 2": {body: `{"parser_config":{"vision_quantization":"int8"}}`, existing: []string{perDatasetVision},
+		"a shared index call holds slot 2": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
 			setup:   func(_ *testing.T, _ *gorm.DB, f *visionFakes) { f.busySlot = "forkindex_t#2" },
 			message: "fork_vision_settings_busy", journal: []string{"lock gen=0", "unlock gen=0"}},
+		// B5's point rule and B3: the model rule counts current and legacy
+		// points and compares full ids, whatever the chunk count.
+		"points with a zero chunk count": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
+			points: currentPoints(1), message: modelRefusal(visionRef, "other@runtime@HuggingFace", 1), exact: true, journal: refused},
+		"a provider part change with points": {body: `{"parser_config":{"vision_retrieval_id":"jina@runtime@Other"}}`,
+			points: currentPoints(1), message: modelRefusal(visionRef, "jina@runtime@Other", 1), exact: true, journal: refused},
+		"legacy points refuse a model change": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
+			points: legacyPoints(2), message: modelRefusal(visionRef, "other@runtime@HuggingFace", 2), exact: true, journal: refused},
+		"current and legacy points add up": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
+			points: map[string]int{perDatasetVision: 3, legacyVision + " kb=kb-f": 2}, message: modelRefusal(visionRef, "other@runtime@HuggingFace", 5),
+			exact: true, journal: refused},
+		// B10: an off/off model change is not inert.
+		"vision off, a model change with points": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`, chunks: 5,
+			stored: map[string]any{"enable_vision_rag": false}, points: currentPoints(2),
+			message: modelRefusal(visionRef, "other@runtime@HuggingFace", 2), exact: true, journal: refused},
+		// B6 and B3: S2, with the tuple repr.
+		"sparse off with points": {body: `{"parser_config":{"vision_sparse_mode":"off"}}`, chunks: 5, points: currentPoints(4),
+			message: sparseRefusal(spladePair, "('off', 'naver/splade-v3-distilbert')", 4), exact: true, journal: refused},
+		"legacy points refuse a sparse change": {body: `{"parser_config":{"vision_sparse_mode":"off"}}`, chunks: 5, points: legacyPoints(2),
+			message: sparseRefusal(spladePair, "('off', 'naver/splade-v3-distilbert')", 2), exact: true, journal: refused},
+		// Vision off: the run's admission refuses an unknown sparse model
+		// while vision is on.
+		"a sparse model change with points, vision off": {body: `{"parser_config":{"vision_sparse_model_id":"other/model"}}`, chunks: 5,
+			stored: map[string]any{"enable_vision_rag": false}, points: currentPoints(4),
+			message: sparseRefusal(spladePair, "('sentence_transformers', 'other/model')", 4), exact: true, journal: refused},
+		// The record refusals of an in-place change.
 		"unrecorded collection": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5, record: map[string]string{},
-			existing: []string{perDatasetVision}, message: "fork_vision_settings_unrecorded",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=0"}},
+			points: currentPoints(1), message: "fork_vision_settings_unrecorded", journal: refused},
 		"collection of another model": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
-			record: visionRecord(map[string]string{"vision_retrieval_id": "older@runtime@HuggingFace"}), existing: []string{perDatasetVision},
-			message: "fork_vision_settings_model",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=0"}},
-		"store step fails": {body: `{"parser_config":{"vision_sparse_mode":"off"}}`, chunks: 5, existing: []string{perDatasetVision},
+			record: visionRecord(map[string]string{"vision_retrieval_id": "older@runtime@HuggingFace"}), points: currentPoints(1),
+			message: "the dataset's recorded vision settings name 'older@runtime@HuggingFace' but its config names '" + visionRef +
+				"', and its vision collection holds points (lab refusal fork_vision_settings_model)", exact: true, journal: refused},
+		"a record of another provider": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
+			record: visionRecord(map[string]string{"vision_retrieval_id": "jina@runtime@Other"}), points: currentPoints(1),
+			message: "fork_vision_settings_model", journal: refused},
+		// B16: a failing count refuses with the fork's text.
+		"the current count fails": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
 			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
-				f.fail["wipe "+perDatasetVision] = errors.New("qdrant 500")
+				f.fail["count "+perDatasetVision] = errors.New("qdrant 500")
 			},
-			message: "Vision sparse settings were not applied: clearing the old sparse vectors in " + perDatasetVision +
-				" failed (qdrant 500); 0 sparse vector(s) were already cleared, retry to finish.",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"wipe " + perDatasetVision + " gen=0", "unlock gen=0"}},
-		"the second wipe fails: the refusal names the vectors already cleared": {body: `{"parser_config":{"vision_sparse_mode":"off"}}`,
-			chunks: 5, existing: []string{perDatasetVision, legacyVision},
+			message: "Vision settings were not applied: the dataset's vision collections could not be read (qdrant 500).", exact: true,
+			journal: []string{"lock gen=0", "count " + perDatasetVision + " gen=0", "unlock gen=0"}},
+		"the legacy count fails": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
 			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
-				f.fail["wipe "+legacyVision] = errors.New("qdrant 500")
+				f.fail["count "+legacyVision+" kb=kb-f"] = errors.New("qdrant 500")
 			},
-			message: "Vision sparse settings were not applied: clearing the old sparse vectors in " + legacyVision +
-				" failed (qdrant 500); 3 sparse vector(s) were already cleared, retry to finish.",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"wipe " + perDatasetVision + " gen=0", "wipe " + legacyVision + " gen=0", "unlock gen=0"}},
-		"quantization fails: no sparse vector is wiped (F-SET-16)": {
-			body: `{"parser_config":{"vision_quantization":"int8","vision_sparse_mode":"off"}}`, chunks: 5,
-			existing: []string{perDatasetVision, legacyVision},
-			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
-				f.fail["quantize "+perDatasetVision+" int8"] = errors.New("qdrant 500")
+			message: "Vision settings were not applied: the dataset's vision collections could not be read (qdrant 500).", exact: true,
+			journal: refused},
+		"the generation at its maximum": {body: `{"parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
+			setup: func(t *testing.T, db *gorm.DB, _ *visionFakes) {
+				if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").Update("vision_generation", qdrant.MaxVisionGeneration).Error; err != nil {
+					t.Fatal(err)
+				}
 			},
-			message: "Vision quantization 'int8' was not applied to " + perDatasetVision + " (qdrant 500).",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "exists " + legacyVision + " gen=0",
-				"quantize " + perDatasetVision + " int8 gen=0", "unlock gen=0"}},
-		"the empty-dataset reset fails": {body: `{"parser_config":{"vision_retrieval_id":"other@runtime@HuggingFace"}}`,
-			existing: []string{perDatasetVision},
-			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
-				f.fail["drop "+perDatasetVision] = errors.New("qdrant 500")
-			},
-			message: "Vision settings were not applied: the dataset's vision collection " + perDatasetVision + " could not be reset (qdrant 500).",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "state " + perDatasetVision + " gen=0",
-				"drop " + perDatasetVision + " gen=0", "unlock gen=0"}},
-		"existence check fails": {body: `{"parser_config":{"vision_quantization":"int8"}}`,
-			setup: func(_ *testing.T, _ *gorm.DB, f *visionFakes) {
-				f.fail["exists "+perDatasetVision] = errors.New("qdrant down")
-			},
-			message: "could not be checked: qdrant down",
-			journal: []string{"lock gen=0", "exists " + perDatasetVision + " gen=0", "unlock gen=0"}},
+			message: fmt.Sprintf("the dataset's vision generation cannot advance past %d (lab refusal fork_vision_generation_limit)", qdrant.MaxVisionGeneration),
+			exact:   true, journal: countJournal(maxName, "0")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			record := c.record
 			if record == nil {
 				record = visionRecord(nil)
 			}
-			svc, db, fakes := visionFixture(t, visionStored(t, c.stored), c.chunks, record, c.existing...)
+			svc, db, fakes := visionFixture(t, visionStored(t, c.stored), c.chunks, record)
+			maps.Copy(fakes.points, c.points)
 			insertDatasetUpdateKB(t, "kb-o", "tenant-1", "Other")
 			if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-o").Update("name", "other").Error; err != nil {
 				t.Fatal(err)
@@ -490,8 +556,9 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 			beforeProfile := forkProfileText(t, "kb-f")
 			beforeState := visionState(t)
 			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
-			if r := routeError(t, err); r.Code != common.CodeDataError || !strings.Contains(r.Message, c.message) {
-				t.Fatalf("answer = %+v; want one containing %q", r, c.message)
+			r := routeError(t, err)
+			if r.Code != common.CodeDataError || !strings.Contains(r.Message, c.message) || (c.exact && r.Message != c.message) {
+				t.Fatalf("answer = %+v; want %q", r, c.message)
 			}
 			if !reflect.DeepEqual(fakes.journal, c.journal) {
 				t.Fatalf("journal =\n%s\nwant\n%s", strings.Join(fakes.journal, "\n"), strings.Join(c.journal, "\n"))
@@ -522,28 +589,277 @@ func TestUpdateForkDatasetVisionRefusesWithoutAVisionStore(t *testing.T) {
 }
 
 // TestUpdateForkDatasetVisionReplansUnderTheLock pins the locked re-plan: a
-// config written between the first pass and the locked transaction changes
-// the vision decision, so the change is refused by name and the concurrent
-// write stays (the steps already run are idempotent; a retry completes).
+// write between the plan and the locked transaction refuses the change by
+// name and the concurrent write stays. The writes: a config that changes the
+// merged side, one that changes only the stored side (B22: equal compares
+// the old inputs), and a vision generation that moved (B12 over a planned
+// bump, whose compare-and-set also fails; B12b over an in-place plan, where
+// the locked-generation compare is the only guard).
 func TestUpdateForkDatasetVisionReplansUnderTheLock(t *testing.T) {
-	svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
-	concurrent := visionStored(t, map[string]any{"vision_quantization": "binary"})
-	fakes.beforeExists = func() {
-		if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", concurrent, "kb-f").Error; err != nil {
-			t.Fatal(err)
-		}
+	for name, c := range map[string]struct {
+		points map[string]int
+		body   string
+		// concurrent is the stored config's overrides the writer stores; nil
+		// stores none.
+		concurrent map[string]any
+		// moveGeneration: the writer moves vision_generation to 1.
+		moveGeneration bool
+	}{
+		"the merged side changes": {body: `{"vision_sparse_mode":"off"}`, concurrent: map[string]any{"vision_quantization": "binary"}},
+		// The body overrides the stored mode, so the merged config is the
+		// same: only the old inputs differ.
+		"B22: only the stored side changes":              {body: `{"vision_sparse_mode":"off"}`, concurrent: map[string]any{"vision_sparse_mode": "bm25"}},
+		"B12: a planned bump over a moved generation":    {body: `{"vision_quantization":"int8"}`, moveGeneration: true},
+		"B12b: an in-place plan over a moved generation": {body: `{"vision_quantization":"int8"}`, points: currentPoints(2), moveGeneration: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, db, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
+			maps.Copy(fakes.points, c.points)
+			want := forkProfileText(t, "kb-f")
+			if c.concurrent != nil {
+				want = visionStored(t, c.concurrent)
+			}
+			fakes.beforeCount = func() {
+				if c.concurrent != nil {
+					if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", want, "kb-f").Error; err != nil {
+						t.Error(err)
+					}
+				}
+				if c.moveGeneration {
+					if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", "kb-f").UpdateColumn("vision_generation", 1).Error; err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+c.body+`}`, `{}`)}})
+			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
+			if r := routeError(t, err); r.Message != refusalVisionConcurrent {
+				t.Fatalf("answer = %+v", r)
+			}
+			if forkProfileText(t, "kb-f") != want {
+				t.Fatal("the refused change overwrote the config")
+			}
+			if state := visionState(t); state.Generation != 0 || !maps.Equal(state.Record, visionRecord(nil)) {
+				t.Fatalf("state = %+v", state)
+			}
+			wantVision := int32(0)
+			if c.moveGeneration {
+				wantVision = 1
+			}
+			if got := kbRow(t, db, "kb-f").VisionGeneration; got != wantVision {
+				t.Fatalf("vision generation = %d, want %d", got, wantVision)
+			}
+		})
 	}
-	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_sparse_mode":"off"}}`, `{}`)}})
+}
+
+// TestUpdateForkDatasetVisionBumpRollsBackWithTheSave pins B15 (binding 7):
+// a planned bump whose propagation then fails leaves both generations, the
+// config and the record unchanged.
+func TestUpdateForkDatasetVisionBumpRollsBackWithTheSave(t *testing.T) {
+	svc, db, fakes := visionFixture(t, visionStored(t, nil), 0, visionRecord(nil))
+	name := "bad.pdf"
+	if err := db.Create(&entity.Document{ID: "d-bad", KbID: "kb-f", ParserID: "general", Name: &name, Type: "pdf", Suffix: "pdf",
+		CreatedBy: "tenant-1", ParserConfig: entity.JSONMap{}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO fork_document_config (doc_id, kb_id, parser_config) VALUES (?, ?, ?)", "d-bad", "kb-f", `"not an object"`).Error; err != nil {
+		t.Fatal(err)
+	}
+	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_quantization":"int8"}}`, `{}`)}})
+	before := forkProfileText(t, "kb-f")
 	_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
-	if r := routeError(t, err); !strings.Contains(r.Message, "fork_vision_settings_concurrent") ||
-		!strings.Contains(r.Message, "the vision store steps already ran: sparse vectors cleared in "+perDatasetVision) {
+	if r := routeError(t, err); !strings.Contains(r.Message, "could not be propagated") {
 		t.Fatalf("answer = %+v", r)
 	}
-	if forkProfileText(t, "kb-f") != concurrent {
-		t.Fatal("the refused change overwrote the concurrent config")
+	if !reflect.DeepEqual(fakes.journal, countJournal(perDatasetVision, "0")) {
+		t.Fatalf("journal = %v, want the bump planned", fakes.journal)
+	}
+	if forkProfileText(t, "kb-f") != before || kbRow(t, db, "kb-f").VisionGeneration != 0 {
+		t.Fatal("the failed save kept the config or the bump")
 	}
 	if state := visionState(t); state.Generation != 0 || !maps.Equal(state.Record, visionRecord(nil)) {
 		t.Fatalf("state = %+v", state)
+	}
+}
+
+// rendezvousStore answers a count only once both counts have started: a plan
+// that counts one after the other waits for the deadline.
+type rendezvousStore struct {
+	mu   sync.Mutex
+	seen int
+	both chan struct{}
+}
+
+func (s *rendezvousStore) CountVisionPoints(ctx context.Context, _, _ string) (int, error) {
+	s.mu.Lock()
+	if s.seen++; s.seen == 2 {
+		close(s.both)
+	}
+	s.mu.Unlock()
+	select {
+	case <-s.both:
+		return 0, nil
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+// blockingStore answers no count before its context ends.
+type blockingStore struct{}
+
+func (blockingStore) CountVisionPoints(ctx context.Context, _, _ string) (int, error) {
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+// TestUpdateForkDatasetVisionCountsUnderOneDeadline pins B16: the deadline
+// is the fork's 10 s; the two counts run concurrently under it (a store
+// whose counts each wait for the other answers within it), and a count past
+// it refuses with the fork's text, nothing saved.
+func TestUpdateForkDatasetVisionCountsUnderOneDeadline(t *testing.T) {
+	if forkVisionCountDeadline != 10*time.Second {
+		t.Fatalf("count deadline = %v, want the fork's 10 s", forkVisionCountDeadline)
+	}
+	previous := forkVisionCountDeadline
+	t.Cleanup(func() { forkVisionCountDeadline = previous })
+	forkVisionCountDeadline = 500 * time.Millisecond
+	put := func(t *testing.T, store forkVisionStore) (*gorm.DB, error) {
+		svc, db, _ := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
+		forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return store }
+		useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"vision_quantization":"int8"}}`, `{}`)}})
+		_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))
+		return db, err
+	}
+	t.Run("concurrent", func(t *testing.T) {
+		db, err := put(t, &rendezvousStore{both: make(chan struct{})})
+		if err != nil {
+			t.Fatalf("PUT = %v", err)
+		}
+		if kbRow(t, db, "kb-f").VisionGeneration != 1 {
+			t.Fatal("no bump")
+		}
+	})
+	t.Run("past the deadline", func(t *testing.T) {
+		db, err := put(t, blockingStore{})
+		const want = "Vision settings were not applied: the dataset's vision collections could not be read within 0.5 s. Retry."
+		if r := routeError(t, err); r.Message != want {
+			t.Fatalf("answer = %q, want %q", r.Message, want)
+		}
+		if visionState(t).Generation != 0 || kbRow(t, db, "kb-f").VisionGeneration != 0 || storedKey(t, "vision_quantization") != "none" {
+			t.Fatal("the refusal wrote")
+		}
+	})
+}
+
+// TestUpdateForkDatasetVisionSendsOnlyCounts pins B13: through
+// forkVisionStoreOf on a real *qdrant.Client, a bump, an in-place
+// quantization change and a refused model change send only POST
+// .../points/count: the current generation's collection whole and the legacy
+// one by kb_id, never a write.
+func TestUpdateForkDatasetVisionSendsOnlyCounts(t *testing.T) {
+	const tenant, kb = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	g0, err := qdrant.VisionName(tenant, kb, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g1, err := qdrant.VisionName(tenant, kb, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := qdrant.LegacyVisionName(tenant)
+	var mu sync.Mutex
+	var requests []string
+	points := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		text, _ := json.Marshal(body)
+		mu.Lock()
+		requests = append(requests, r.Method+" "+r.URL.Path+" "+string(text))
+		n := points[r.URL.Path]
+		mu.Unlock()
+		_, _ = fmt.Fprintf(w, `{"status":"ok","result":{"count":%d}}`, n)
+	}))
+	t.Cleanup(server.Close)
+	client, err := qdrant.NewClient(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db := setupDatasetUpdateTestDB(t)
+	pushServiceDB(t, db)
+	insertDatasetUpdateKB(t, kb, tenant, "Fork")
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", kb).Updates(map[string]any{"parser_id": "general", "chunk_num": 5}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&entity.ForkDatasetProfile{KbID: kb, Profile: entity.ForkProfileV1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE fork_dataset_profile SET parser_config = ? WHERE kb_id = ?", visionStored(t, nil), kb).Error; err != nil {
+		t.Fatal(err)
+	}
+	profiles := dao.NewForkProfileDAO()
+	if err := profiles.SetVisionSettings(t.Context(), db, kb, visionRecord(nil)); err != nil {
+		t.Fatal(err)
+	}
+	svc := testDatasetUpdateService(t)
+	svc.docEngine = qdrantTypedDocEngine{}
+	forkmodetest.On(t)
+	previousStore, previousLock, previousModel := forkVisionStoreOf, forkSettingsLock, forkVisionModelID
+	t.Cleanup(func() {
+		forkVisionStoreOf, forkSettingsLock, forkVisionModelID = previousStore, previousLock, previousModel
+	})
+	forkVisionStoreOf = func(engine.DocEngine) forkVisionStore { return client }
+	forkSettingsLock = func(string) forkrun.SlotLock { return fakeSettingsSlots(&visionFakes{}) }
+	forkVisionModelID = func(context.Context, string, string) (string, error) { return "tm-1", nil }
+	update := func(body string) error {
+		useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":`+body+`}`, `{}`)}})
+		_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), tenant, tenant), kb, tenant, nil, []byte(`{}`))
+		return err
+	}
+	check := func(current string) {
+		t.Helper()
+		want := []string{"POST /collections/" + current + "/points/count {\"exact\":true}",
+			"POST /collections/" + legacy + "/points/count {\"exact\":true,\"filter\":{\"must\":[{\"key\":\"kb_id\",\"match\":{\"value\":\"" + kb + "\"}}]}}"}
+		mu.Lock()
+		got := slices.Clone(requests)
+		requests = nil
+		mu.Unlock()
+		// The two counts are concurrent: compare them as a set.
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("requests =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+
+	if err := update(`{"vision_quantization":"int8"}`); err != nil {
+		t.Fatalf("bump: %v", err)
+	}
+	check(g0)
+	if got := kbRow(t, db, kb).VisionGeneration; got != 1 {
+		t.Fatalf("vision generation = %d, want 1", got)
+	}
+	points["/collections/"+g1+"/points/count"] = 3
+	if err := profiles.SetVisionSettings(t.Context(), db, kb, visionRecord(map[string]string{"vision_quantization": "int8"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := update(`{"vision_quantization":"binary"}`); err != nil {
+		t.Fatalf("in place: %v", err)
+	}
+	check(g1)
+	// A zero chunk count: the vision guard leaves the model change to the
+	// plan's point rule.
+	if err := db.Model(&entity.Knowledgebase{}).Where("id = ?", kb).Update("chunk_num", 0).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := update(`{"vision_retrieval_id":"other@runtime@HuggingFace"}`); err == nil {
+		t.Fatal("a model change over points was admitted")
+	}
+	check(g1)
+	if got := kbRow(t, db, kb).VisionGeneration; got != 1 {
+		t.Fatalf("vision generation = %d, want 1", got)
 	}
 }
 
@@ -551,7 +867,7 @@ func TestUpdateForkDatasetVisionReplansUnderTheLock(t *testing.T) {
 // that changes no VISION_PARSER_CONFIG_KEYS key neither takes the tenant
 // lock nor touches the store, the record or the generation.
 func TestUpdateForkDatasetWithoutVisionChangeTakesNoLock(t *testing.T) {
-	svc, _, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil), perDatasetVision)
+	svc, _, fakes := visionFixture(t, visionStored(t, nil), 5, visionRecord(nil))
 	useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"description":"d","parser_config":{"chunk_token_num":64}}`, `{}`)}})
 	if _, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`)); err != nil {
 		t.Fatal(err)

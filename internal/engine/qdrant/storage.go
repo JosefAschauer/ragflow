@@ -286,10 +286,6 @@ func (c *Client) GetPointsPayloads(ctx context.Context, collections []string, re
 	return out, nil
 }
 
-func (c *Client) snapshotStorageIDs(ctx context.Context, collection string, scope Scope) ([]any, error) {
-	return c.snapshotStorageIDsFiltered(ctx, collection, scope, nil)
-}
-
 func (c *Client) snapshotStorageIDsFiltered(ctx context.Context, collection string, scope Scope, additional map[string]any) ([]any, error) {
 	var offset any
 	seen := map[string]bool{}
@@ -385,28 +381,6 @@ func (c *Client) CleanupDocument(ctx context.Context, collections []string, scop
 		}
 	}
 	return total, nil
-}
-
-func (c *Client) DeleteSparseVectorsByDataset(ctx context.Context, collection, datasetID string) (int, error) {
-	if !IsVisionCollection(collection) || datasetID == "" {
-		return 0, ErrScope
-	}
-	scope := Scope{DatasetID: datasetID}
-	ids, err := c.snapshotStorageIDs(ctx, collection, scope)
-	if err != nil {
-		return 0, err
-	}
-	for start := 0; start < len(ids); start += 256 {
-		end := start + 256
-		if end > len(ids) {
-			end = len(ids)
-		}
-		filter := scopedFilter(scope, nil, map[string]any{"has_id": ids[start:end]})
-		if err := c.request(ctx, "POST", collection, "/points/vectors/delete?wait=true", map[string]any{"filter": filter, "vectors": []string{SparseVectorName}}, nil); err != nil {
-			return start, err
-		}
-	}
-	return len(ids), nil
 }
 
 // textSimilarityVectors are the text collection's similarity vectors, which a

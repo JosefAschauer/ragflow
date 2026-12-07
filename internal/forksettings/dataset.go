@@ -190,7 +190,7 @@ func mapAutoMetadataConfig(req map[string]any, onlyFields bool) error {
 // VisionKeysChanged returns the VISION_PARSER_CONFIG_KEYS whose value differs
 // (Python ==; an absent key is None) between the stored dataset config and
 // next, sorted. A dataset update with such a change takes the vision
-// write-time rules (Gate F F-f: store steps, settings fence, propagation).
+// write-time rules (Gate F F-f: the vision plan, settings fence, propagation).
 func VisionKeysChanged(stored, next map[string]any) []string {
 	var changed []string
 	for k := range visionParserConfigKeys {

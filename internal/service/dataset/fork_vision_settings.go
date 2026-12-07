@@ -26,24 +26,23 @@ import (
 )
 
 // The vision write-time rules of the fork's update_dataset on fork-profile
-// datasets (Gate F slice F-f, plan v2 F5 with v2.1-v2.3; rebase invariants
-// L18, L26, L31). A change of a VISION_PARSER_CONFIG_KEYS key runs, in this
+// datasets (Gate F slice F-f, rebase invariants L18, L26, L31; P-RC267
+// invariant 291). A change of a VISION_PARSER_CONFIG_KEYS key runs, in this
 // order: every refusal of the update (a first pass that rolls back); the
 // lab's refusal while a document of the dataset has an active ingestion
 // task (V22-8); a try-acquire of the tenant index lock every index call
-// holds; the same refusal again under the lock; the store steps on the
-// dataset's vision collections; and one transaction that re-plans on the
-// locked rows and stores the config, the reconciled vision record, the next
-// settings generation and the propagation to unparsed documents.
+// holds; the same refusal again under the lock; the plan, which counts the
+// dataset's vision points when a V7 input changes and decides none, a
+// generation bump, in place or a refusal (_vision_change_decision); and one
+// transaction that re-plans on the locked rows, moves the vision generation
+// by compare-and-set on a bump, and stores the config, the vision record,
+// the next settings generation and the propagation to unparsed documents.
+// No vision store request writes.
 
-// forkVisionStore is the part of the Qdrant vision store the store steps
-// use; *qdrant.Client implements it.
+// forkVisionStore is the part of the Qdrant vision store the plan reads;
+// *qdrant.Client implements it.
 type forkVisionStore interface {
-	CollectionExists(ctx context.Context, collection string) (bool, error)
-	DeleteSparseVectorsByDataset(ctx context.Context, collection, datasetID string) (int, error)
-	SetVisionQuantization(ctx context.Context, collection, mode string) error
-	DropVisionCollection(ctx context.Context, tenantID, datasetID string, generation int64) error
-	VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error)
+	CountVisionPoints(ctx context.Context, collection, datasetID string) (int, error)
 }
 
 var _ forkVisionStore = (*qdrant.Client)(nil)
@@ -146,26 +145,20 @@ type forkVisionChange struct {
 	// changed are the VISION_PARSER_CONFIG_KEYS whose value changes (after
 	// the F13 rewrite), sorted.
 	changed []string
-	// wipeSparse and quantization are the fork's store steps
-	// (forksettings.PlanVisionStoreSteps).
-	wipeSparse   bool
-	quantization string
 	// settings is the record the merged config asks for
 	// (forksettings.VisionAdmission); nil while vision is off.
 	settings map[string]string
-	// rewriteOnly: the change is F13's tenant_vision_retrieval_id rewrite
-	// alone; no store step runs and the record is kept.
-	rewriteOnly bool
-	// stagesRaised: vision stays or turns on and the effective search stages
-	// go from below 3 to 3 (forksettings.VisionStagesRaised), so the
-	// collection must be able to take the global vector (RC-247 D-1).
-	stagesRaised bool
+	// old and next are the V7 inputs of the stored and the merged config
+	// (forksettings.VisionSchemaInputsOf).
+	old, next forksettings.VisionSchemaInputs
+	// schema: a V7 input changes and the change is not inert, so the plan
+	// counts the dataset's vision points and decides.
+	schema bool
 }
 
 func (c *forkVisionChange) equal(o *forkVisionChange) bool {
-	return o != nil && slices.Equal(c.changed, o.changed) && c.wipeSparse == o.wipeSparse &&
-		c.quantization == o.quantization && (c.settings == nil) == (o.settings == nil) && maps.Equal(c.settings, o.settings) &&
-		c.rewriteOnly == o.rewriteOnly && c.stagesRaised == o.stagesRaised
+	return o != nil && slices.Equal(c.changed, o.changed) && (c.settings == nil) == (o.settings == nil) && maps.Equal(c.settings, o.settings) &&
+		c.old.Equal(o.old) && c.next.Equal(o.next) && c.schema == o.schema
 }
 
 // decideForkVision returns the update's vision change (nil when no
@@ -174,8 +167,9 @@ func (c *forkVisionChange) equal(o *forkVisionChange) bool {
 // refuses by name (plan-mode vision_admission) is refused before it is
 // stored, so the route never admits what the run then refuses. A null or
 // absent dataset enable flag (the documents would decide vision) is refused
-// by the coarse null rule before this judges anything.
-func decideForkVision(stored, next map[string]any, steps *forksettings.VisionStorePlan) (*forkVisionChange, *validate.RouteError) {
+// by the coarse null rule before this judges anything. A stages value
+// Python's int() cannot convert while vision is on (OverflowError) refuses.
+func decideForkVision(stored, next map[string]any) (*forkVisionChange, *validate.RouteError) {
 	changed := forksettings.VisionKeysChanged(stored, next)
 	if len(changed) == 0 {
 		return nil, nil
@@ -187,17 +181,23 @@ func decideForkVision(stored, next map[string]any, steps *forksettings.VisionSto
 	if enabled && len(refused) > 0 {
 		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf(refusalVisionUnsupported, strings.Join(refused, ", ")))
 	}
-	raised, err := forksettings.VisionStagesRaised(stored, next)
+	old, err := forksettings.VisionSchemaInputsOf(stored)
 	if err != nil {
-		// The fork's int() raises OverflowError here and fails the update.
-		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision_search_stages cannot be read (%v); nothing was saved (lab refusal fork_vision_settings_stages)", err))
+		return nil, refuseVisionStages(err)
 	}
-	change := &forkVisionChange{changed: changed, settings: settings, stagesRaised: raised}
-	change.rewriteOnly = isF13RewriteOnly(next, changed)
-	if steps != nil {
-		change.wipeSparse, change.quantization = steps.WipeSparse, steps.Quantization
+	nextInputs, err := forksettings.VisionSchemaInputsOf(next)
+	if err != nil {
+		return nil, refuseVisionStages(err)
 	}
+	change := &forkVisionChange{changed: changed, settings: settings, old: old, next: nextInputs,
+		schema: !old.Equal(nextInputs) && !forksettings.VisionChangeInert(old, nextInputs)}
 	return change, nil
+}
+
+// refuseVisionStages answers the fork's uncaught OverflowError of
+// vision_search_stages: the update fails with nothing saved.
+func refuseVisionStages(err error) *validate.RouteError {
+	return forkRefusal(common.CodeDataError, fmt.Sprintf("vision_search_stages cannot be read (%v); nothing was saved (lab refusal fork_vision_settings_stages)", err))
 }
 
 // forkVisionPending ends the first pass of an update that changes the
@@ -210,32 +210,25 @@ type forkVisionPending struct {
 
 func (*forkVisionPending) Error() string { return "fork dataset update: vision-setting change pending" }
 
-// forkVisionSteps are the store steps planned under the tenant lock and the
-// vision record they leave.
-type forkVisionSteps struct {
-	// chunkZero is the dataset's chunk count read under the lock being 0.
-	chunkZero bool
-	// drop: the per-dataset vision collection is dropped.
-	drop bool
-	// wipe are the existing collections whose sparse vectors of the dataset
-	// are cleared, in the fork's order (per-dataset, then legacy).
-	wipe []string
-	// quantize is the per-dataset collection's new quantization ("" none).
-	quantize   string
-	perDataset string
-	// generation is the dataset's vision generation perDataset is named at.
-	generation int64
-	// record is the vision record after the steps (nil clears it); keep
+// forkVisionPlan is the decision planned under the tenant lock.
+type forkVisionPlan struct {
+	// read: the plan read the dataset's vision generation (generation) and
+	// counted its points; the locked row must still be at generation.
+	read       bool
+	generation int32
+	// bump: the save moves the dataset from generation to generation + 1.
+	bump bool
+	// record is the vision record the save stores (nil clears it); keep
 	// leaves the stored record as it is.
 	record map[string]string
 	keep   bool
 }
 
-// forkVisionHeld is the second pass's warrant: the tenant lock is held, the
-// steps for change ran.
+// forkVisionHeld is the second pass's warrant: the tenant lock is held and
+// plan was decided for change.
 type forkVisionHeld struct {
 	change *forkVisionChange
-	steps  *forkVisionSteps
+	plan   *forkVisionPlan
 }
 
 // refuseActiveForkRuns is plan v2.3 V22-8 with the lab's active set: a
@@ -244,7 +237,7 @@ type forkVisionHeld struct {
 // fork PATCH's prior-parse refusal uses). Go's document progress is 0
 // while a run is in flight (resetDocumentForRun), so the fork's
 // progress > 0 skip cannot see a running document; this refusal is what
-// keeps propagation and the empty-collection drop off running documents.
+// keeps propagation off running documents.
 func refuseActiveForkRuns(ctx context.Context, kbID string) *validate.RouteError {
 	active, err := dao.NewIngestionTaskDAO().CountActiveByDatasetID(ctx, dao.DB, kbID)
 	if err != nil {
@@ -258,10 +251,10 @@ func refuseActiveForkRuns(ctx context.Context, kbID string) *validate.RouteError
 
 // updateForkDatasetVision applies a vision-setting change the first pass
 // admitted: V22-8, the tenant index lock (try-acquire, named refusal), V22-8
-// again under it, the store steps, then the second pass under the lock.
-// Every pass carries the update's embedding verdict; a pass before the store
-// steps that needs another check returns *forkEmbeddingPending to the
-// caller, the pass after them answers it as a database failure.
+// again under it, the plan, then the second pass under the lock. Every pass
+// carries the update's embedding verdict; a pass before the plan that needs
+// another check returns *forkEmbeddingPending to the caller, the pass after
+// it answers it as a database failure.
 func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
 	pending *forkVisionPending, verdict *forkEmbeddingVerdict) (map[string]interface{}, error) {
 	if r := refuseActiveForkRuns(ctx, pending.kbID); r != nil {
@@ -279,86 +272,53 @@ func (d *DatasetService) updateForkDatasetVision(ctx context.Context, datasetID,
 		return nil, r
 	}
 	// The first pass again under the lock (review_f_f finding 2): every
-	// refusal answers on the state the steps will act on, so only the gap
-	// between the steps and the second pass remains. Without a vision change
-	// any more it is an ordinary update and commits.
+	// refusal answers on the state the plan reads, so only the gap between the
+	// plan and the second pass remains, which that pass re-plans. Without a
+	// vision change any more it is an ordinary update and commits.
 	data, err := d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, nil, verdict)
 	var again *forkVisionPending
 	if !errors.As(err, &again) {
 		return data, err
 	}
 	pending = again
-	steps, r := d.planForkVisionSteps(held, pending)
+	plan, r := d.planForkVision(held, pending)
 	if r != nil {
 		return nil, r
 	}
-	if r := d.runForkVisionSteps(held, pending.tenantID, pending.kbID, steps); r != nil {
-		return nil, r
-	}
-	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, steps: steps}, verdict)
+	data, err = d.updateForkDatasetPass(held, datasetID, tenantID, req, ext, &forkVisionHeld{change: pending.change, plan: plan}, verdict)
 	if embedding := (*forkEmbeddingPending)(nil); errors.As(err, &embedding) {
-		// The embedding pair changed after the steps ran: no second check runs
-		// on top of applied steps.
+		// The embedding pair changed after the plan: no second check runs
+		// under the held lock.
 		err = forkRefusal(common.CodeDataError, route.MessageDatabaseFailed)
-	}
-	var refusal *validate.RouteError
-	if done := steps.ran(); done != "" && errors.As(err, &refusal) {
-		return nil, &validate.RouteError{Status: refusal.Status, Code: refusal.Code,
-			Message: refusal.Message + " (the vision store steps already ran: " + done + "; nothing else was saved, retry the change to complete it)"}
 	}
 	return data, err
 }
 
-// ran names the store steps that change the collections, "" when none.
-func (s *forkVisionSteps) ran() string {
-	var done []string
-	if s.drop {
-		done = append(done, "dropped "+s.perDataset)
-	}
-	if s.quantize != "" {
-		done = append(done, "quantization "+s.quantize+" on "+s.perDataset)
-	}
-	for _, collection := range s.wipe {
-		done = append(done, "sparse vectors cleared in "+collection)
-	}
-	return strings.Join(done, ", ")
-}
+// forkVisionCountDeadline bounds the plan's two counts together (the fork's
+// _VISION_STORE_DEADLINE_S). Tests shorten it.
+var forkVisionCountDeadline = 10 * time.Second
 
-// visionCollectionState is a strict read of the per-dataset vision
-// collection (qdrant.Client.VisionCollectionState): points is the exact
-// count of the whole collection.
-type visionCollectionState struct {
-	exists, hasGlobal bool
-	points            int
-}
-
-// planForkVisionSteps decides the store steps under the tenant lock, where
-// no index call can create or write the vision collection:
-//   - chunk count 0 and an existing per-dataset collection whose record
-//     differs from the settings the change asks for (or vision turned off),
-//     holding no point at all: the collection is dropped (V22-8 and the
-//     fence keep runs out) and the record cleared, so the next vision ingest
-//     creates it with the new settings; with points it is treated as a
-//     populated collection;
-//   - a change that raises the effective search stages to 3 (RC-247 D-1)
-//     over an existing collection without the global vector: dropped and
-//     the record cleared when it holds no point, else refused; a collection
-//     with the global vector, or none, takes the change;
-//   - otherwise the fork's steps on what exists: the dataset's sparse
-//     vectors cleared in the per-dataset and the legacy tenant-wide
-//     collection when the sparse mode or model changed on a vision dataset,
-//     the per-dataset collection's quantization set in place;
-//   - an absent collection is done (plan v2.2), decided by CollectionExists
-//     before each step (v2.3 V22-6);
-//   - the record after the steps: cleared without a per-dataset collection;
-//     kept when vision stays off over a collection (no run writes it then,
-//     recorded or not); the change's settings when the collection stays and
-//     vision is on (refused when the collection has no record, the run's
-//     ErrVisionSettingsUnrecorded, or holds another model).
-func (d *DatasetService) planForkVisionSteps(ctx context.Context, pending *forkVisionPending) (*forkVisionSteps, *validate.RouteError) {
+// planForkVision decides the change under the tenant lock, where no index
+// call can write the dataset's vision collections (P-RC267 U7 R3):
+//   - no V7 input changes, or the change is inert (step 0): the record is
+//     kept and nothing is read;
+//   - otherwise the dataset's vision generation and record are read, the
+//     current generation's collection is counted whole and the legacy
+//     tenant-wide one by kb_id (countForkVisionPoints), and
+//     forksettings.VisionChangeDecision decides: a refusal answers; a bump
+//     clears the record (the next vision ingest records its snapshot), up to
+//     the largest generation; in place keeps the record while vision is off
+//     after the change, refuses an empty record (the run's
+//     ErrVisionSettingsUnrecorded) or one naming another model (the full
+//     id), and else records the change's settings.
+func (d *DatasetService) planForkVision(ctx context.Context, pending *forkVisionPending) (*forkVisionPlan, *validate.RouteError) {
 	store := forkVisionStoreOf(d.docEngine)
 	if store == nil {
 		return nil, forkRefusal(common.CodeDataError, "the document engine has no vision store for the vision write-time rules (lab refusal fork_vision_store)")
+	}
+	change := pending.change
+	if !change.schema {
+		return &forkVisionPlan{keep: true}, nil
 	}
 	kb, err := d.kbDAO.GetByID(ctx, dao.DB, pending.kbID)
 	if err != nil || kb == nil {
@@ -368,164 +328,112 @@ func (d *DatasetService) planForkVisionSteps(ctx context.Context, pending *forkV
 	if err != nil {
 		return nil, forkRefusal(common.CodeDataError, "Database operation failed")
 	}
-	generation := int64(kb.VisionGeneration)
-	perDataset, legacy, err := qdrant.VisionCollectionNames(pending.tenantID, pending.kbID, generation)
+	current, err := qdrant.VisionName(pending.tenantID, pending.kbID, int64(kb.VisionGeneration))
 	if err != nil {
 		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection names: %v (lab refusal fork_vision_store)", err))
 	}
-	exists := func(collection string) (bool, *validate.RouteError) {
-		ok, err := store.CollectionExists(ctx, collection)
-		if err != nil {
-			return false, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection %s could not be checked: %v; nothing was saved (lab refusal fork_vision_store)", collection, err))
-		}
-		return ok, nil
-	}
-	change := pending.change
-	steps := &forkVisionSteps{chunkZero: kb.ChunkNum == 0, perDataset: perDataset, generation: generation}
-	if change.rewriteOnly {
-		// F13's rewrite changes no collection and no record.
-		steps.keep = true
-		return steps, nil
-	}
-	want := change.settings
-	present, r := exists(perDataset)
+	currentPoints, legacyPoints, r := countForkVisionPoints(ctx, store, current, qdrant.LegacyVisionName(pending.tenantID), pending.kbID)
 	if r != nil {
 		return nil, r
 	}
-	// The per-dataset collection's state, read at most once per plan.
-	var state *visionCollectionState
-	readState := func() (*visionCollectionState, *validate.RouteError) {
-		if state == nil {
-			exists, hasGlobal, points, err := store.VisionCollectionState(ctx, perDataset)
-			if err != nil {
-				return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("vision collection %s could not be read: %v; nothing was saved (lab refusal fork_vision_store)", perDataset, err))
-			}
-			state = &visionCollectionState{exists: exists, hasGlobal: hasGlobal, points: points}
-		}
-		return state, nil
-	}
-	if steps.chunkZero && present && (want == nil || !maps.Equal(record, want)) {
-		// The chunk count is written best-effort after a run (review_f_f
-		// finding 4): the collection must hold no point at all (an exact
-		// count of the whole collection, as the fork's
-		// drop_vision_idx_if_empty), or it is treated as populated.
-		s, r := readState()
-		if r != nil {
-			return nil, r
-		}
-		if !s.exists || s.points == 0 {
-			steps.drop, present = s.exists, false
-		}
-	}
-	if change.stagesRaised && present {
-		// RC-247 D-1: Qdrant cannot add the global vector to an existing
-		// collection. With it the change goes on; an empty one is dropped so
-		// the next ingest creates it with the vector; one with points refuses.
-		s, r := readState()
-		if r != nil {
-			return nil, r
-		}
-		switch {
-		case !s.exists:
-			present = false
-		case s.hasGlobal:
-		case s.points == 0:
-			steps.drop, present = true, false
-		default:
-			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("Vision search stages cannot change to 3: the dataset's vision collection %s was built "+
-				"without the global vector and holds %d point(s), and Qdrant cannot add a vector to an "+
-				"existing collection. Empty the collection first (delete the dataset's documents; points left without "+
-				"a document need an operator cleanup), or create a new dataset with 3 stages.", perDataset, s.points))
-		}
-	}
-	if change.wipeSparse {
-		if present {
-			steps.wipe = append(steps.wipe, perDataset)
-		}
-		legacyPresent, r := exists(legacy)
-		if r != nil {
-			return nil, r
-		}
-		if legacyPresent {
-			steps.wipe = append(steps.wipe, legacy)
-		}
-	}
-	if change.quantization != "" && present {
-		steps.quantize = change.quantization
-	}
+	plan := &forkVisionPlan{read: true, generation: kb.VisionGeneration}
+	decision, message := forksettings.VisionChangeDecision(change.old, change.next, currentPoints, legacyPoints)
 	switch {
-	case !present:
-		steps.record = nil
+	case decision == forksettings.VisionDecisionRefuse:
+		return nil, forkRefusal(common.CodeDataError, message)
+	case decision == forksettings.VisionDecisionBump:
+		if int64(kb.VisionGeneration) >= qdrant.MaxVisionGeneration {
+			return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("the dataset's vision generation cannot advance past %d (lab refusal fork_vision_generation_limit)", qdrant.MaxVisionGeneration))
+		}
+		plan.bump = true
 	case change.settings == nil:
-		steps.keep = true
+		plan.keep = true
 	case len(record) == 0:
 		return nil, forkRefusal(common.CodeDataError, "the dataset's vision collection exists without recorded vision settings, which its vision runs refuse too; the settings cannot be reconciled (lab refusal fork_vision_settings_unrecorded)")
-	case modelName(record["vision_retrieval_id"]) != modelName(want["vision_retrieval_id"]):
-		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("the dataset's vision collection holds vectors of '%s'; '%s' needs a dataset without chunks (lab refusal fork_vision_settings_model)",
-			record["vision_retrieval_id"], want["vision_retrieval_id"]))
+	case record["vision_retrieval_id"] != change.settings["vision_retrieval_id"]:
+		return nil, forkRefusal(common.CodeDataError, fmt.Sprintf("the dataset's recorded vision settings name '%s' but its config names '%s', and its vision collection holds points (lab refusal fork_vision_settings_model)",
+			record["vision_retrieval_id"], change.settings["vision_retrieval_id"]))
 	default:
-		steps.record = want
+		plan.record = change.settings
 	}
-	return steps, nil
+	return plan, nil
 }
 
-// modelName is a vision reference without its instance and provider (the
-// fork's _strip_provider).
-func modelName(ref string) string {
-	head, _, _ := strings.Cut(ref, "@")
-	return head
-}
-
-// runForkVisionSteps runs the planned store steps in the fork's order
-// (_apply_vision_store_changes, F-SET-16): the drop of an empty dataset's
-// collection, then quantization in place, then the sparse wipes, the step
-// that cannot be undone last, so a failing reversible step refuses the change
-// before any vector is lost. Each step is idempotent, so a refused change is
-// retried as a whole; a failure refuses it with the fork's message, which
-// for a wipe names the sparse vectors already cleared.
-func (d *DatasetService) runForkVisionSteps(ctx context.Context, tenantID, kbID string, steps *forkVisionSteps) *validate.RouteError {
-	store := forkVisionStoreOf(d.docEngine)
-	if steps.drop {
-		if err := store.DropVisionCollection(ctx, tenantID, kbID, steps.generation); err != nil {
-			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision settings were not applied: the dataset's vision collection %s could not be reset (%v).", steps.perDataset, err))
-		}
+// countForkVisionPoints runs the plan's two counts concurrently under one
+// deadline, as _vision_save_decision submits both to its executor: the
+// current generation's collection whole, the legacy collection by kb_id. The
+// first failure answers with the fork's texts; a count past the deadline is
+// abandoned.
+func countForkVisionPoints(ctx context.Context, store forkVisionStore, current, legacy, kbID string) (int, int, *validate.RouteError) {
+	counting, cancel := context.WithTimeout(ctx, forkVisionCountDeadline)
+	defer cancel()
+	type count struct {
+		n   int
+		err error
 	}
-	if steps.quantize != "" {
-		if err := store.SetVisionQuantization(ctx, steps.perDataset, steps.quantize); err != nil {
-			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision quantization '%s' was not applied to %s (%v).", steps.quantize, steps.perDataset, err))
+	currentOut, legacyOut := make(chan count, 1), make(chan count, 1)
+	go func() {
+		n, err := store.CountVisionPoints(counting, current, "")
+		currentOut <- count{n, err}
+	}()
+	go func() {
+		n, err := store.CountVisionPoints(counting, legacy, kbID)
+		legacyOut <- count{n, err}
+	}()
+	var currentPoints, legacyPoints int
+	for range 2 {
+		var got count
+		select {
+		case got = <-currentOut:
+			currentPoints = got.n
+		case got = <-legacyOut:
+			legacyPoints = got.n
+		case <-counting.Done():
+			got.err = counting.Err()
 		}
-	}
-	cleared := 0
-	for _, collection := range steps.wipe {
-		n, err := store.DeleteSparseVectorsByDataset(ctx, collection, kbID)
-		if err != nil {
-			return forkRefusal(common.CodeDataError, fmt.Sprintf("Vision sparse settings were not applied: clearing the old sparse vectors in %s failed (%v); %d sparse vector(s) were already cleared, retry to finish.", collection, err, cleared))
+		if got.err == nil {
+			continue
 		}
-		cleared += n
-		common.Info("fork dataset vision sparse settings changed: cleared sparse vectors", zap.String("kb_id", kbID),
-			zap.String("collection", collection), zap.Int("cleared", n))
+		if errors.Is(counting.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			return 0, 0, forkRefusal(common.CodeDataError, fmt.Sprintf("Vision settings were not applied: the dataset's vision collections could not be read within %g s. Retry.",
+				forkVisionCountDeadline.Seconds()))
+		}
+		return 0, 0, forkRefusal(common.CodeDataError, fmt.Sprintf("Vision settings were not applied: the dataset's vision collections could not be read (%v).", got.err))
 	}
-	return nil
+	return currentPoints, legacyPoints, nil
 }
 
 // applyInTx is the second pass's vision part inside UpdateConfig's
 // transaction (profile row held FOR UPDATE, knowledgebase row before it):
-// the change re-planned on the locked config must be the one the steps ran
-// for (and the chunk count's zero-ness the same), then the record and the
-// next settings generation are stored and the changed keys propagate to the
-// dataset's unparsed documents. Any failure refuses the whole update.
+// the change re-planned on the locked config must be the one the plan
+// decided, and a plan that read the vision generation needs the locked row
+// still at it; a bump moves knowledgebase.vision_generation by
+// compare-and-set; then the record and the next settings generation are
+// stored and the changed keys propagate to the dataset's unparsed documents.
+// Any failure refuses the whole update, the bump included: the
+// compare-and-set runs only here, always with the settings generation's
+// increment in the same transaction.
 func (h *forkVisionHeld) applyInTx(ctx context.Context, tx *gorm.DB, kb *entity.Knowledgebase, stored, next map[string]any,
 	change *forkVisionChange) *validate.RouteError {
-	if !change.equal(h.change) || (kb.ChunkNum == 0) != h.steps.chunkZero {
+	if !change.equal(h.change) || (h.plan.read && kb.VisionGeneration != h.plan.generation) {
 		return forkRefusal(common.CodeDataError, refusalVisionConcurrent)
+	}
+	if h.plan.bump {
+		moved, err := dao.NewKnowledgebaseDAO().BumpVisionGeneration(ctx, tx, kb.ID, h.plan.generation)
+		if err != nil {
+			return forkRefusal(common.CodeDataError, "Database operation failed")
+		}
+		if !moved {
+			return forkRefusal(common.CodeDataError, refusalVisionConcurrent)
+		}
 	}
 	profiles := dao.NewForkProfileDAO()
 	state, err := profiles.ReadVisionState(ctx, tx, kb.ID)
 	if err != nil {
 		return forkRefusal(common.CodeDataError, "Database operation failed")
 	}
-	if !h.steps.keep {
-		state.Record = h.steps.record
+	if !h.plan.keep {
+		state.Record = h.plan.record
 	}
 	state.Generation++
 	if err := profiles.WriteVisionState(ctx, tx, kb.ID, state); err != nil {

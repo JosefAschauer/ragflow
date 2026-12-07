@@ -2,8 +2,9 @@ package qdrant
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -24,7 +25,6 @@ type VisionStore interface {
 	DeletePoints(context.Context, string, string, string) (int, error)
 	DeleteMatchingPoints(context.Context, string, Scope, map[string]any) (int, error)
 	CleanupDocument(context.Context, []string, Scope) (int, error)
-	DeleteSparseVectorsByDataset(context.Context, string, string) (int, error)
 	UpdateNamedVectors(context.Context, string, []VectorUpdate) error
 	SetPayloadFields(context.Context, string, string, string, any, map[string]any) (*PriorPayload, error)
 	DeletePayloadFields(context.Context, string, string, string, any, []string) error
@@ -206,43 +206,43 @@ func (c *Client) SetVisionQuantization(ctx context.Context, collection, mode str
 	return c.request(ctx, "PATCH", collection, "", map[string]any{"vectors": map[string]any{VisionDenseVector: diff, VisionLateVector: diff}}, nil)
 }
 
-// VisionCollectionState is the fork's strict vision_collection_state
-// (qdrant_conn.py, RC-247 invariant 262): whether the vision collection
-// exists, whether its schema holds the global vector, and the exact point
-// count of the whole collection (every dataset's points). Every read error
-// is returned, never read as absent.
-func (c *Client) VisionCollectionState(ctx context.Context, collection string) (exists, hasGlobal bool, points int, err error) {
-	if !IsVisionCollection(collection) {
-		return false, false, 0, fmt.Errorf("%s is not a vision collection", collection)
+// CountVisionPoints is the fork's count_points_exact (qdrant_conn.py,
+// RC-267 V5/N-E): one exact count, no existence probe and no retry. A
+// per-dataset collection is counted whole (datasetID ""); the legacy
+// tenant-wide collection only by its kb_id payload field (datasetID set), so
+// legacy points without kb_id are not counted. Only a 404 is "absent" (0);
+// every other error, and an answer without a count, is returned. A name the
+// codec does not parse, or a datasetID that does not fit the name's kind, is
+// refused before any request.
+func (c *Client) CountVisionPoints(ctx context.Context, collection, datasetID string) (int, error) {
+	parts, err := ParseVisionName(collection)
+	if err != nil {
+		return 0, err
 	}
-	if exists, err = c.CollectionExists(ctx, collection); err != nil || !exists {
-		return false, false, 0, err
+	switch {
+	case parts.Kind == VisionNameLegacy && datasetID == "":
+		return 0, fmt.Errorf("%w: the legacy vision collection %s is counted by dataset", ErrScope, collection)
+	case parts.Kind == VisionNamePerKB && datasetID != "":
+		return 0, fmt.Errorf("%w: the per-dataset vision collection %s is counted whole", ErrScope, collection)
 	}
-	var info struct {
-		Config struct {
-			Params struct {
-				Vectors map[string]json.RawMessage `json:"vectors"`
-			} `json:"params"`
-		} `json:"config"`
+	body := map[string]any{"exact": true}
+	if datasetID != "" {
+		body["filter"] = map[string]any{"must": []any{matchKey("kb_id", datasetID)}}
 	}
-	if err := c.request(ctx, "GET", collection, "", nil, &info); err != nil {
-		return false, false, 0, err
-	}
-	// A schema without named vectors is an error, never "no global vector".
-	if info.Config.Params.Vectors == nil {
-		return false, false, 0, fmt.Errorf("Qdrant info of %s has no named vectors", collection)
-	}
-	_, hasGlobal = info.Config.Params.Vectors[VisionGlobalVector]
-	var count struct {
+	var result struct {
 		Count *int `json:"count"`
 	}
-	if err := c.request(ctx, "POST", collection, "/points/count", map[string]any{"exact": true}, &count); err != nil {
-		return false, false, 0, err
+	if err := c.request(ctx, "POST", collection, "/points/count", body, &result); err != nil {
+		var status *StatusError
+		if errors.As(err, &status) && status.Status == http.StatusNotFound {
+			return 0, nil
+		}
+		return 0, err
 	}
-	if count.Count == nil {
-		return false, false, 0, fmt.Errorf("Qdrant count of %s has no count", collection)
+	if result.Count == nil {
+		return 0, fmt.Errorf("Qdrant count of %s has no count", collection)
 	}
-	return true, hasGlobal, *count.Count, nil
+	return *result.Count, nil
 }
 
 // DropVisionCollection drops the dataset's vision collection at the

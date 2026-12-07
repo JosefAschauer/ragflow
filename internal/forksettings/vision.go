@@ -2,6 +2,7 @@ package forksettings
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"ragflow/internal/pyvalue"
@@ -119,23 +120,115 @@ func EffectiveVisionStages(config map[string]any) (int, error) {
 	return VisionSearchStages(config)
 }
 
-// VisionStagesRaised is the condition of _apply_vision_store_changes's stage
-// step (RC-247 D-1, invariant 262), in its evaluation order: vision on in
-// next, and the effective stages going from below 3 to 3. Turning vision on
-// at 3 stages counts as a raise.
-func VisionStagesRaised(stored, next map[string]any) (bool, error) {
-	if !truthy(next["enable_vision_rag"]) {
-		return false, nil
-	}
-	before, err := EffectiveVisionStages(stored)
-	if err != nil || before >= 3 {
-		return false, err
-	}
-	after, err := EffectiveVisionStages(next)
+// VisionSchemaInputs are the settings a vision writer builds the dataset's
+// collection and points from (_vision_schema_inputs, dataset_api_service.py,
+// RC-267 V7). The sparse pair keeps the raw values (`value or "off"`,
+// `value or ""`) and compares them with Python's ==.
+type VisionSchemaInputs struct {
+	Enable       bool
+	Model        string
+	Quantization string
+	SparseMode   any
+	SparseModel  any
+	Stages       int
+}
+
+// VisionSchemaInputsOf ports _vision_schema_inputs: the enable flag's
+// truthiness, str() of the full vision_retrieval_id, the normalised
+// quantization, the raw sparse pair and the effective search stages. The
+// stages' ErrOverflow is Python's uncaught OverflowError.
+func VisionSchemaInputsOf(config map[string]any) (VisionSchemaInputs, error) {
+	stages, err := EffectiveVisionStages(config)
 	if err != nil {
-		return false, err
+		return VisionSchemaInputs{}, err
 	}
-	return after >= 3, nil
+	model := ""
+	if v := config["vision_retrieval_id"]; truthy(v) {
+		model = pyvalue.Str(v)
+	}
+	mode, sparseModel := config["vision_sparse_mode"], config["vision_sparse_model_id"]
+	if !truthy(mode) {
+		mode = "off"
+	}
+	if !truthy(sparseModel) {
+		sparseModel = ""
+	}
+	return VisionSchemaInputs{Enable: truthy(config["enable_vision_rag"]), Model: model, Quantization: visionQuantization(config),
+		SparseMode: mode, SparseModel: sparseModel, Stages: stages}, nil
+}
+
+// Equal is the dict equality of two _vision_schema_inputs results.
+func (s VisionSchemaInputs) Equal(o VisionSchemaInputs) bool {
+	return s.Enable == o.Enable && s.Model == o.Model && s.Quantization == o.Quantization && s.sparseEqual(o) && s.Stages == o.Stages
+}
+
+func (s VisionSchemaInputs) sparseEqual(o VisionSchemaInputs) bool {
+	return pyEqual(s.SparseMode, o.SparseMode) && pyEqual(s.SparseModel, o.SparseModel)
+}
+
+// sparseRepr is repr() of the (mode, model) tuple.
+func (s VisionSchemaInputs) sparseRepr() string {
+	return "(" + pyvalue.Repr(s.SparseMode) + ", " + pyvalue.Repr(s.SparseModel) + ")"
+}
+
+// VisionChangeInert ports _vision_off_change_is_inert: with vision off
+// before and after, a change of neither the model nor the sparse pair needs
+// no decision.
+func VisionChangeInert(old, next VisionSchemaInputs) bool {
+	if old.Enable || next.Enable {
+		return false
+	}
+	return old.Model == next.Model && old.sparseEqual(next)
+}
+
+// VisionDecision is what a settings save does to the dataset's vision store.
+type VisionDecision int
+
+const (
+	// VisionDecisionNone: no V7 input changed, or the change is inert.
+	VisionDecisionNone VisionDecision = iota
+	// VisionDecisionBump: the current generation holds no point; the save
+	// moves the dataset to the next generation.
+	VisionDecisionBump
+	// VisionDecisionInPlace: the collection keeps its points.
+	VisionDecisionInPlace
+	// VisionDecisionRefuse: the save is refused with the decision's message.
+	VisionDecisionRefuse
+)
+
+// VisionChangeDecision ports _vision_change_decision (RC-267 invariant 291)
+// on the counts read under the tenant lock, in the fork's order: no change;
+// a model change while the dataset holds points (its current generation and
+// its legacy points); a sparse change from a mode other than off while it
+// holds points; a bump when the current generation is empty; a raise of the
+// effective stages to 3 with points; otherwise in place. Lab deviation
+// (RC-333): the stage raise with points is refused whatever the collection's
+// schema, because a collection with the global vector can still hold points
+// indexed with 2 stages, which carry none.
+func VisionChangeDecision(old, next VisionSchemaInputs, currentPoints, legacyPoints int) (VisionDecision, string) {
+	if old.Equal(next) || VisionChangeInert(old, next) {
+		return VisionDecisionNone, ""
+	}
+	points := currentPoints + legacyPoints
+	if old.Model != next.Model && points != 0 {
+		return VisionDecisionRefuse, fmt.Sprintf("Cannot change vision retrieval model from '%s' to '%s' while the dataset holds "+
+			"%d vision point(s). Delete all documents first or create a new dataset.", old.Model, next.Model, points)
+	}
+	if !old.sparseEqual(next) && !pyEqual(old.SparseMode, "off") && points != 0 {
+		return VisionDecisionRefuse, fmt.Sprintf("Vision sparse settings cannot change from %s to %s while the dataset holds "+
+			"%d vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset.",
+			old.sparseRepr(), next.sparseRepr(), points)
+	}
+	if currentPoints == 0 {
+		return VisionDecisionBump, ""
+	}
+	if old.Stages < 3 && next.Stages >= 3 {
+		return VisionDecisionRefuse, fmt.Sprintf("Vision search stages cannot change to 3 while the dataset's vision collection holds "+
+			"%d point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the "+
+			"dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with "+
+			"3 stages. (lab refusal fork_vision_settings_stages_points)", currentPoints)
+	}
+	return VisionDecisionInPlace, ""
 }
 
 // CopyConfig deep-copies a decoded config (objects and lists; scalars are

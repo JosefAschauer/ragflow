@@ -648,7 +648,7 @@ func TestUpdateForkDatasetReverifiesTheVisionReference(t *testing.T) {
 			stored := fullForkConfig(t, map[string]any{"enable_vision_rag": true, "vision_retrieval_id": c.ref})
 			svc, _ := forkUpdateFixture(t, stored, 4)
 			// The rewrite changes tenant_vision_retrieval_id, a vision key: the
-			// change takes the vision write-time rules (no collection exists).
+			// change takes the vision write-time rules (no V7 input changes: nothing is counted).
 			fakes := installVisionFakes(t)
 			useForkValidator(t, &fakeValidator{answers: []*validate.Answer{updateAnswer(`{"parser_config":{"chunk_token_num":256}}`, `{}`)}})
 			_, err := svc.UpdateForkDataset(withDatasetTestContext(t.Context(), "tenant-1", "tenant-1"), "kb-f", "tenant-1", nil, []byte(`{}`))

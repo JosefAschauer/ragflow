@@ -228,19 +228,7 @@ func TestVisionStoreQdrant119(t *testing.T) {
 		}
 	}
 
-	count, err := vision.DeleteSparseVectorsByDataset(ctx, collection, dataset)
-	if err != nil || count != 4 {
-		t.Fatalf("sparse cleanup: count=%d err=%v", count, err)
-	}
-	p, err = vision.GetPoint(ctx, collection, dataset, docA, ref.ID, []string{SparseVectorName, VisionLateVector})
-	if err != nil || p.Vector[SparseVectorName] != nil || p.Vector[VisionLateVector] == nil {
-		t.Fatalf("sparse cleanup changed other vectors: %+v err=%v", p, err)
-	}
-	foreign, err := vision.GetPoint(ctx, collection, otherDataset, docOther, "region-foreign", []string{SparseVectorName})
-	if err != nil || foreign.Vector[SparseVectorName] == nil {
-		t.Fatalf("sparse cleanup crossed dataset: %+v err=%v", foreign, err)
-	}
-	count, err = vision.DeletePoints(ctx, collection, dataset, docA)
+	count, err := vision.DeletePoints(ctx, collection, dataset, docA)
 	if err != nil || count != 3 {
 		t.Fatalf("scoped delete: count=%d err=%v", count, err)
 	}

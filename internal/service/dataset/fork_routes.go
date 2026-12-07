@@ -455,9 +455,10 @@ func componentScopedSettings(body []byte) bool {
 // lock order). A change of a VISION_PARSER_CONFIG_KEYS key takes the vision
 // write-time rules (Gate F F-f, updateForkDatasetVision): the first pass
 // answers every refusal and rolls back, the tenant index lock is
-// try-acquired, the store steps run, and a second pass re-plans on the
-// locked rows and commits the config with the reconciled vision record, the
-// new settings generation and the propagation to unparsed documents.
+// try-acquired, the vision change is planned under it, and a second pass
+// re-plans on the locked rows and commits the config with the vision record,
+// a vision generation bump when the plan decided one, the new settings
+// generation and the propagation to unparsed documents.
 func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenantID string, contentType *string, body []byte) (map[string]interface{}, error) {
 	if componentScopedSettings(body) {
 		return nil, forkRefusal(common.CodeDataError, errForkSettingsPage)
@@ -472,8 +473,8 @@ func (d *DatasetService) UpdateForkDataset(ctx context.Context, datasetID, tenan
 	}
 	// The embedding guard (F-SET-4 v2 §5): a pass that changes the embedding
 	// model of a dataset with chunks stops at the guard; the check runs once
-	// per pending pair, outside any transaction and before any vision store
-	// step, and the update re-runs with its verdict.
+	// per pending pair, outside any transaction and outside the tenant index
+	// lock, and the update re-runs with its verdict.
 	var verdict *forkEmbeddingVerdict
 	for checks := 0; ; checks++ {
 		data, err := d.updateForkDatasetPass(ctx, datasetID, tenantID, req, ext, nil, verdict)
@@ -503,9 +504,9 @@ const forkEmbeddingChecks = 2
 // updateForkDatasetPass runs the update in one transaction. Without held it
 // is the update of a dataset whose vision settings do not change; when the
 // request changes one it rolls back after every refusal has answered and
-// returns *forkVisionPending. With held (the tenant index lock, the store
-// steps done) the vision decision is re-planned on the locked config and
-// must equal the one the steps were planned for. An embedding change of a
+// returns *forkVisionPending. With held (the tenant index lock, the vision
+// plan decided) the vision change is re-planned on the locked config and
+// must equal the one the plan was decided for. An embedding change of a
 // dataset with chunks rolls back with *forkEmbeddingPending unless verdict
 // passed the check for the same pair.
 func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, tenantID string, req, ext map[string]any,
@@ -541,15 +542,14 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 			return refuse(forkRefusal(common.CodeDataError, ErrForkPipeline.Error()))
 		}
 		configErr := dao.NewForkProfileDAO().UpdateConfig(ctx, tx, kb.ID, func(tx *gorm.DB, stored map[string]any) (map[string]any, error) {
-			steps, r := planForkDatasetConfig(ctx, work, stored, kb)
-			if r != nil {
+			if r := planForkDatasetConfig(ctx, work, stored, kb); r != nil {
 				return nil, refuse(r)
 			}
 			next := stored
 			if config, ok := work["parser_config"].(map[string]any); ok {
 				next = config
 			}
-			change, r := decideForkVision(stored, next, steps)
+			change, r := decideForkVision(stored, next)
 			if r != nil {
 				return nil, refuse(r)
 			}
@@ -757,40 +757,37 @@ func (d *DatasetService) updateForkDatasetPass(ctx context.Context, datasetID, t
 
 // planForkDatasetConfig runs update_dataset's config blocks on work (the
 // validated request after ext) against the stored fork config, in place, and
-// answers the fork's store-step plan (nil without a parser_config) or the
-// first refusal: the parent_child flattening and merge, the fork's vision
-// guard (its own messages), the chunk-method block (the echoed fork id of
-// the stored Go id is no change, G-N2), the vision selection on the
-// resulting config (F13, the owner tenant's models), then the store steps
-// that config needs (F-SET-9: after every refusal).
-func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) (*forksettings.VisionStorePlan, *validate.RouteError) {
+// answers the first refusal: the parent_child flattening and merge, the
+// fork's vision guard (its own messages), the chunk-method block (the echoed
+// fork id of the stored Go id is no change, G-N2), then the vision selection
+// on the resulting config (F13, the owner tenant's models).
+func planForkDatasetConfig(ctx context.Context, work, stored map[string]any, kb *entity.Knowledgebase) *validate.RouteError {
 	if err := forksettings.DatasetParserConfigBlock(work, stored); err != nil {
-		return nil, validate.Failure(err)
+		return validate.Failure(err)
 	}
 	refusal, err := forksettings.PlanVisionGuard(work, stored, kb.ChunkNum)
 	if err != nil {
-		return nil, validate.Failure(err)
+		return validate.Failure(err)
 	}
 	if refusal != "" {
-		return nil, forkRefusal(common.CodeDataError, refusal)
+		return forkRefusal(common.CodeDataError, refusal)
 	}
 	storedParserID := entity.LegacyParserID(kb.ParserID)
 	if err := forksettings.DatasetChunkMethodBlock(work, storedParserID, stored, forksettings.ProductionEnv()); err != nil {
-		return nil, forkConfigError(err, forkString(work["parser_id"]))
+		return forkConfigError(err, forkString(work["parser_id"]))
 	}
 	next, ok := work["parser_config"].(map[string]any)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	message, err := verifyForkVisionSelection(ctx, kb.TenantID, next)
 	if err != nil {
-		return nil, validate.Failure(err)
+		return validate.Failure(err)
 	}
 	if message != "" {
-		return nil, forkRefusal(common.CodeDataError, message)
+		return forkRefusal(common.CodeDataError, message)
 	}
-	steps := forksettings.PlanVisionStoreSteps(stored, next)
-	return &steps, nil
+	return nil
 }
 
 // forkConnectorLinks reads the validated connectors list (a list of objects,
