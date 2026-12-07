@@ -1,0 +1,4 @@
+2026-12-07 17:08:41.661+00:00	info	admin_server_9381	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/admin/reports", "latency": 0.000033172, "client_ip": "127.0.0.1", "size": 38, "has_query": false, "query_len": 0}
+2026-12-07 17:09:14.659+00:00	info	admin_server_9381	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/admin/reports", "latency": 0.000081522, "client_ip": "127.0.0.1", "size": 38, "has_query": false, "query_len": 0}
+2026-12-07 17:09:47.660+00:00	info	admin_server_9381	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/admin/reports", "latency": 0.000057023, "client_ip": "127.0.0.1", "size": 38, "has_query": false, "query_len": 0}
+2026-12-07 17:10:20.660+00:00	info	admin_server_9381	HTTP request	{"pid": 7, "status": 200, "method": "POST", "path": "/api/v1/admin/reports", "latency": 0.000039178, "client_ip": "127.0.0.1", "size": 38, "has_query": false, "query_len": 0}

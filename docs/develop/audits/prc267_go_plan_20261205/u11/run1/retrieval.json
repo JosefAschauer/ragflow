@@ -1,0 +1,77 @@
+{
+ "code": 0,
+ "data": {
+  "aggregation_scope": "candidate_window",
+  "chunks": [
+   {
+    "artifact_boundary_json": null,
+    "artifact_group_id": "",
+    "artifact_group_region_ids": [],
+    "artifact_label": "",
+    "artifact_relation": "",
+    "artifact_relation_ver": null,
+    "content": "\nNative text above image",
+    "content_ltks": "nativ text abov imag",
+    "dataset_id": "093775d219fc4905af5c190078ed8fc5",
+    "display_image_id": "",
+    "display_positions": [],
+    "doc_type_kwd": "vision_page",
+    "document_id": "68b1e6211536422d9f699dbb48ec5d00",
+    "document_keyword": "seam-mixed.pdf",
+    "grounded_bbox": [
+     156,
+     37,
+     245,
+     96
+    ],
+    "grounded_image_id": "093775d219fc4905af5c190078ed8fc5-14f8d0a4583781d0",
+    "id": "a2b1b6f20af69f43",
+    "image_id": "093775d219fc4905af5c190078ed8fc5-14f8d0a4583781d0",
+    "important_keywords": [],
+    "modality": "text",
+    "mom_id": "",
+    "page_num": [
+     1
+    ],
+    "positions": [
+     [
+      1,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "similarity": 0.014754098360655738,
+    "source_branch": "vision+text",
+    "source_chunk_ids_kwd": [
+     "a2b1b6f20af69f43"
+    ],
+    "source_pdf_sha256": "2ebc4e7570bc21a9d1225c7e61f366f22ca826514dc435f7470bb00701fdf787",
+    "source_region_provenance": {
+     "invisible_glyphs": 0,
+     "kind": "unknown",
+     "source_images": 1,
+     "unresolved": false,
+     "version": 1,
+     "visible_glyphs": 20
+    },
+    "term_similarity": 0.014754098360655738,
+    "vector_similarity": 0.014754098360655738,
+    "vision_crop_v": null,
+    "vision_hit": true,
+    "vision_scope": "page"
+   }
+  ],
+  "doc_aggs": [
+   {
+    "count": 1,
+    "doc_id": "68b1e6211536422d9f699dbb48ec5d00",
+    "doc_name": "seam-mixed.pdf"
+   }
+  ],
+  "total": 1,
+  "total_relation": "gte",
+  "total_scope": "candidate_window"
+ }
+}
