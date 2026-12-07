@@ -3,8 +3,17 @@
 ## 2026-12-07: WP17 step 2, U1 fact checks done; 4 rows go back to review
 
 - **Answers:** in plan §8, "U1 answers". Reports are in `audits/wp17_merge_plan_v110_20261207/inputs/u1/`, from
-  four read-only agents plus the lead's DB checks. The lead re-read the cited lines of every flip and every access
-  answer.
+  four read-only agents plus the lead's DB checks. The lead re-read both sides of every flip at the code. §8 lists
+  the answers that are still agent claims.
+- **Advisor close pass applied:**
+  - §7 gains U13a (binary build and install) and U15 (merge-back).
+  - §6.2 gains the D8/RV data counts (all 0 today).
+  - RV-1 to RV-4 now carry proposed rulings and flip conditions.
+  - RC-68 is narrowed to "absent at the runner".
+  - The `delete_all` path is traced.
+  - RC-563 is registered (C): the parser-config apply's PK-range lock footprint.
+- **Open from U1:** the M3 test-cost count. Its first step is now U4's: run the tag's permission, dataset and
+  document tests with both hunks applied.
 - **Closed:**
   - R4 EXPLAIN uses the `dataset_id` index (§5).
   - §6.2 marker `v1.0.0.1`; `session_snapshot` is absent and tolerated; 0 rows are touched.
@@ -20,7 +29,10 @@
   - RV-2: the fork route's identity is the token's tenant, while the checker expects the token's creator.
   - RV-3: M3 also needs the CE listing SQL.
   - RV-4: the L34 vocabulary against upstream templates on upstream-profile datasets.
-- **Next:** review RV-1..RV-4 with Neon, one brief that names only those rows, then U0.
+- **Next:** review RV-2, RV-1, RV-3 and RV-4 with Neon, in that order, in one brief that names only those rows.
+  Then U0.
+- **Constraint:** the trial merge in `/home/jo/rf/ragflow_go-wp17` stays until the RV reviews and any worktree
+  reads they need are done. U0 aborts it.
 
 ## 2026-12-07: WP17 step 2: merge plan against `v1.1.0` reviewed (Neon r2 APPROVE WITH CHANGES, applied); no hunk resolved
 

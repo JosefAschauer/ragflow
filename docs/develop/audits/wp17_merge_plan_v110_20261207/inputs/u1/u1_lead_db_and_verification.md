@@ -43,3 +43,14 @@ LEAD VERIFICATION of u1_sweep.md (35/35 rows, join check in code, 0 UNCOVERED):
 - Gap 4 (5-arg markWikiDirty in conflict text, wt chunk.go:1720,1734): U3 compile item.
 - Gaps 5, 6, 8 (chat_session delete_all scope; removed team-admin upload denial pin vs D8 "admins count as members"; dify KG canReadWholeDataset vs fork retrievalFork): D8 cross-checks, read with the access report.
 - Gap 7 (deleted stale-search author test): U3 item; check the property at the tag.
+
+ADVISOR CLOSE PASS (second DB batch, lab MySQL, read-only):
+- api_token: 2 rows, user_id empty 0, user_id<>tenant_id 0 (RV-2: both identities coincide on lab data).
+- Dataset-owning tenants: 2; tenants without a valid self membership row: 0 (RV-3: no owner lockout). user_tenant: 4 rows, all self, status 1, role owner.
+- document: 116 rows, created_by empty 0, created_by<>dataset creator 0 (RV-1: no visible change today).
+- knowledgebase.permission: me 25, team 2.
+- EXPLAIN dataset-delete document read `kb_id=? ORDER BY id FOR UPDATE`: ref idx_document_kb_id (covering).
+- EXPLAIN apply-parser-config page `kb_id=? AND id>? ORDER BY id LIMIT 200 FOR UPDATE`: range on PRIMARY, Using where, filtered 10% → RC-563.
+LEAD READS (tag side): policy.go:537-543 (owner, then private deny); database_source.go:1028-1045 (document owner = UserID|CreatedBy, dataset visibility); user.go:818-835 (token → api_token.user_id); stub.go:23 isTenantRoleID `!ee` false; search.go:646-647 GetDetail CheckResource; HEAD route/handler.go:48 (req.UserID only); go_lab_rebase_prompt.md:1972-1975 (declined port = tenant.status); :2876 (L34 rc3 note); builtin_registry.go:22-36 (tag registry names); HEAD validDocumentChunkMethods reached only from validateDatasetDocumentUpdate (:514/:528).
+- delete_all traced: wt chat_session.go:317-338 + :353 per-session authorize; CE chatSessionOwnerFilter returns "" (service/stub.go:426).
+- Syncer failure path: v1.1.0 dao/sync_task.go:337-354 FailTask (no waterline), :360-400 HandleTransientFailure; connector.go:385-410 ResumeFailedSyncTask. Upstream design, not registered.

@@ -218,6 +218,8 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   the tally below.
 - **New, later on 2026-12-07 (lab, WP17 step 2 astra pass, lead-read at HEAD):** RC-560 (C), RC-561 (C) and
   RC-562 (C). They are not counted in the tally below.
+- **New, later on 2026-12-07 (lab, WP17 step 2 U1, EXPLAIN on lab MySQL):** RC-563 (C). It is not counted in the
+  tally below.
 - This paragraph wins over every class-list and trigger line in this section that still says "B in P-RC267",
   "B in P-RC267/U0", "live at U12" or "DONE at U12" for these ids (for example RC-479, RC-488 G, RC-377, RC-369 and
   the U0 trigger notes). Those lines are left as history.
@@ -10117,6 +10119,24 @@ converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's 
   - Lab: **C, Low.** The runbook rule of one migrator at a time covers it. The WP17 merge carries the watcher into
     `internal/migration/lock.go` unchanged (plan §1 G1-b). Trigger: an automated concurrent `--migrate`, or a lock
     loss seen in a log.
+- **RC-563 (lab Go and upstream Go, pre-existing, Low, lock contention (waits, no cycle, no wrong data), EXPLAIN on
+  lab MySQL by the lab lead on 2026-12-07; WP17 step 2 U1): the paged locking read of `ApplyDatasetParserConfig`
+  scans the `document` PK, so it locks other datasets' document rows.**
+  - Where (HEAD `5df5bd9ce`, identical at `v1.1.0`):
+    - `internal/service/document/document_apply_parser_config.go:98-100` runs
+      `WHERE kb_id = ? AND id > ? ORDER BY id LIMIT 200 FOR UPDATE`.
+    - On lab MySQL 8.4.5 (116 documents, 27 datasets), EXPLAIN chooses `PRIMARY` (range, "Using where",
+      filtered 10%), not `idx_document_kb_id`.
+    - Under REPEATABLE READ every scanned PK record stays X-locked until the commit, including rows of other datasets.
+    - Dataset delete's read (`kb_id = ? ORDER BY id FOR UPDATE`) uses `idx_document_kb_id`.
+  - Effect: while one dataset's parser config is applied, uploads, parses and deletes in other datasets wait on
+    document rows whose ids fall inside the scanned range.
+    - No cycle: every document locker scans in ascending id order.
+    - The plan choice depends on the data. A larger table may pick the `kb_id` index.
+  - Production status: not a prod defect (Go path).
+  - Lab: **C, Low.** Fix shape: force or prefer `idx_document_kb_id` (for example
+    `WHERE kb_id = ? AND id > ?` with an index hint), or collect the ids first and lock by `id IN`. Trigger: a lock
+    wait seen around a parser-config apply, or the next change to this function. The WP17 merge does not change it.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
