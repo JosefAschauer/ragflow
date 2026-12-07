@@ -419,9 +419,10 @@ cites its evidence.
         range deletes (absent at `43ee1ef65`) brings no structure the lab must re-implement into. The capability
         question is scored on the deleting commit. Rows: `b305b6561` U4 and U5, `bd1ea9daf` U5, superseded by
         `753c8f94e`.
-      - **R-del test fails**: `8e3e549a3` U4. The lab reaches the upstream evaluation entities only through
-        v1.0.0 user-delete cleanup and the v1.0.0 table list, both of which the commit updates. The fork's WP9
-        evaluation has its own store (`forkeval/store`). Its one lab block is adjacency.
+      - **R-del condition 1 fails** (corrected in part 2): `8e3e549a3` U4. v1.0.0 has no community evaluation
+        capability, only the entity, its table registration and the user-delete cleanup, and the commit updates
+        all of them. The fork's WP9 evaluation has its own store (`forkeval/store`). Its one lab block is
+        adjacency.
       - **Twin or site is v1.0.0 code, no lab block with lab behaviour**: `15b2c7888` U5 (the lab-written line is
         a convergent engine accessor) and `03c422f7a` U5. For `03c422f7a`, the canonical sidecar modes stub
         `has_canceled` to `False` (`canonical_bootstrap.py:619,728`), so the vendored `canvas.py:324` flag write is
@@ -454,6 +455,74 @@ cites its evidence.
 
     R-del (D2b) applies this test to `rdel_candidates.tsv`. A `d3_manual.jsonl` line marked "R-del pending" keeps
     its value only until R-del rules on its key.
+    - **Operational form (07w item 2, part 2).** Both conditions are read at face value, per key:
+      1. Nothing in the tag's community build does the job. The CE replacement is a no-op or error stub; a
+         relocation or replacement does not count.
+      2. A HEAD site that registers, routes or calls the capability lies in a package read set, computed with
+         `packages_of()`.
+      3. Exclusion (`eeeda3604`): a lab config or lab gate switches the capability off.
+
+      Two things are not part of the test:
+      - who wrote the site: the `c451c648a` registration line is v1.0.0 code;
+      - production usage: the scope rule keeps unused upstream features; the census orders the work, it does
+        not cut it.
+
+      The row that is `yes` is each unit row whose own unit files carry part of the removed capability. A row that
+      only deletes or moves stub files is `no`.
+  - **R-del result (D2b, 07w item 2, part 2).** All 68 rows of `rdel_candidates.tsv` are settled, and none is
+    `unknown`. No "R-del pending" line remains.
+    - **New `yes` (5 rows, cause `rule`):**
+      - `7c032b97e` U4: the v1.0.0 heartbeat sender `StartHeartbeat` goes to ee; the CE stub returns nil.
+        - HEAD calls it in every server mode (`api/server.go:542`, `ingestor/server.go:178`,
+          `syncer/server.go:66`), and `heartbeat_interval: 3s` leaves it on.
+        - The earlier manual line said the heartbeat was post-v1.0.0 code; that was wrong (`db1cd5929`
+          `bootstrap/runtime.go:80`).
+      - `fc356f03d` U1 and U5: the v1.0.0 pipeline preview (dataflow canvas dry-run) goes to ee; the CE handler
+        answers `respondFeatureDisabled`.
+        - U1 owns the component and pipeline pieces (the in-memory `binary` path in `file.go`, `DebugChunkCapKey`,
+          `parser_page_cap.go`).
+        - U5 owns the debug task code and the executor's `IsDebug` branches.
+        - HEAD routes it from the agent chat-completions route through `handler/agent.go:1225`.
+      - `18a0b0b4f` U4 and U5: the v1.0.0 Timeline compile kind goes to ee.
+        - CE has no Timeline kind, and the loader filters out the seeded `timeline.yaml`.
+        - HEAD registers the kind in P-RFCHAT files (`compilation_status.go:144,161`,
+          `dataset_structure_graph.go:702`) and in P-PARSERS (`common/types.go:38`).
+        - The lab feature gate (`1dbf67bc7`) refuses per fork dataset only.
+    - **Confirmed `yes`:** `c451c648a` U2, `8d301ed26` U2, `753c8f94e` U3, U4 and U5 (part 1).
+    - **`no`, by class:**
+      - **New hooks.** The added `!ee` stubs define only functions with no earlier non-stub definition (script
+        check against each commit's parent), and their CE bodies are permissive defaults or no-ops. This covers
+        the permission stubs of `2205244c4`, `0976cf30e`, `6b3b64324`, `d913e2dab` and the license and catalog
+        stubs of `fc60ae8e7`, which were read.
+        - Rows: `cb130032b`, `fc60ae8e7`, `530fbd88c`, `2a1273a3e`, `5d67f79a2`, `505623d4e`, `dc9b63ea7`,
+          `2205244c4`, `ef2e601d7` U3, `0976cf30e`, `2c15dfcda`, `d913e2dab`, `c556a5909`, `80f3d4759`,
+          `4ba8d801e`, `72ea8b06d`, `b11a9742d` U5, `4572889e8` U4, `7ae00b872`;
+        - and the test-only stubs of `17f8525e5`, `33a3f1977`, `60d466f44`, `18b1637b0` and `9e73e0ce7` U4.
+      - **Relocation or replacement (condition 1 fails).**
+        - `6cf8adcca` U1 (`runDeepDoc` → `deepdoc.StartServer`), `8f44fe50c` U1, `682b80f7d` U4, `13c5024ed` U4
+          and `df95cdb6b` U1;
+        - `a832a8a5b`: a Go SPM vocabulary replaces the cgo one, and `NewSPMVocab` has no caller at HEAD;
+        - `fc356f03d` U3 and U4, and `fd2e83f30` U5: stub files deleted or consolidated.
+      - **No v1.0.0 CE capability:** `8e3e549a3` U4. `db1cd5929` has no evaluation handler, service or route,
+        only the entity, its table registration and the cleanup.
+      - **Test-only deletions:** `551ef9272` U1, `c08535b58` U1, `d0fc614ba` U3, `50c63934d` U3 (its engines are
+        post-v1.0.0 as well), `0cef432bd` U4, `64bc9f3f4` U4.
+      - **No lab reference:** `98cda4cdd` (`docker/launch_backend_service.sh`: no reference at HEAD) and
+        `c08535b58` U5 (`migrationguard` is not in the HEAD tree).
+      - **Package-free (no verdict):** `9e73e0ce7` U5, `d3f50ff9a`, `6b3b64324`, `fc60ae8e7` U4, `530fbd88c` U4,
+        `d07fa9721`, `dd7018cd8`.
+      - **12-01 override rows:** `5e5589ddb` U1 (`no`, cause `unit`), `4572889e8` U1 (`no`; its U5 row is `yes`),
+        `085dc5e88` U1 (`no`, 07w).
+      - Already `yes` by R3 (the R-del item is moot): `92e93c40d` U4, `18b1637b0` U4, `4572889e8` U5.
+    - **D5:** name every capability that leaves CE, whatever its row value: file commits (wiki page history),
+      Feishu Wiki, DingTalk AI Table, the heartbeat sender, pipeline preview and the Timeline kind. Also name the
+      evaluation-row cleanup that CE user delete drops.
+    - **After part 2: 23 `yes`**: P-DEPLOY 6, P-PARSERS 6, P-RFCHAT 14, P-SYNC 2, P-XLANG 2. All five packages
+      are still **WAIT/ADOPT**. Checks, all exit 0:
+      - `merge.py`: 738/738, 168 overrides;
+      - `rescore_diff.py`: 24 flips, all caused;
+      - `d3_sweep_check.py`;
+      - `d3_adjacency_check.py`: 22 rows, 0 failing.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
   has no cause, when a cause names no listed change, or when a cause is outside this list):
   - `lab`: a lab change since `2ce26aad7`.
