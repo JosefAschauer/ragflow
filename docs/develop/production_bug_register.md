@@ -9678,8 +9678,34 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Production status: open, candidate (not run). Fix shape: a conditional write-back, `UPDATE … SET pagerank = old
     WHERE id = ? AND pagerank = n`. When it updates 0 rows, another save owns the value and made its own store call,
     so nothing more is needed (a log line).
-  - Lab: **B** (P-RC267 U8, amendment A8: Go's fork route writes back by compare-and-set). Not yet implemented;
-    until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
+    The compare-and-set misses a value that goes away and comes back (A 0 → 5 fails, B 5 → 7, C 7 → 5, then A's
+    write-back writes 0). This needs three saves inside one failed store call, and a resend repairs it. Excluding
+    it needs a per-commit token column (U8 sol r1 F1).
+  - Lab: **B** (P-RC267 U8, amendment A8: Go's fork route writes back by compare-and-set, with the same A-B-A
+    residual). Not yet implemented; until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
+- **RC-546 (lab Go, pre-existing, Low, read from code: the dataset update's syncer publish runs after the commit on
+  contexts of its own, so it can push the answer past the lifted write margin; P-RC267 U8 design sol r1 F5,
+  `audits/prc267_go_plan_20261205/u8_sol_r1_findings.md`):**
+  - Where (`prc267/go` `8bfeaa0f4`): `publishDatasetSyncerTasks` (`internal/service/dataset/update.go:615-631`) runs
+    after the row commit on the fork route (`fork_routes.go:744`) and the upstream route. It publishes one task at a
+    time. Each `PublishSyncerTask` has its own 5 s context, and `InitSyncerStream` its own 10 s contexts
+    (`internal/engine/nats/syncer.go:218-232`); neither follows the request context. A failure is only logged.
+  - Effect: with several newly linked connectors and a slow NATS, the time after the commit grows by up to 5 s per
+    task. On the fork route with the embedding check's lifted deadline, the write margin is 30 s
+    (`handler/fork_embedding_check.go:27-38`). The save is committed either way; the client may see a write timeout.
+    INFERRED, not run.
+  - Lab: **C, Low.** Trigger: a reported timeout on a dataset save with linked connectors, or a change to the syncer
+    publish. Fix shape: bound the whole publish loop by one deadline, or publish after the answer.
+- **RC-547 (lab Go, pre-existing, Low, read from code: a dataset delete between the update's commit and its response
+  read gives a success answer for a dataset that no longer exists; P-RC267 U8 design sol r1 F6):**
+  - Where (`prc267/go` `8bfeaa0f4`): after the commit, `forkDatasetResponse` (`fork_routes.go:409-418`) reads the
+    profile through `ProfileConfig`. If a delete committed in between (`crud.go:725-733` removes both rows), it reads
+    "not a fork dataset" and answers success with the row copy held in memory, without the fork keys. Prod reads
+    the row again and answers 102 "Dataset updated failed" (vendored `dataset_api_service.py:1115-1117`).
+  - Effect: the client is told the update succeeded on a dataset that is gone. No data is wrong; the next read shows
+    the dataset missing. INFERRED, not run.
+  - Lab: **C, Low.** Trigger: a change to `forkDatasetResponse` or to the update's post-commit steps. Fix shape: at
+    the update call site, re-read the knowledgebase row, and answer 102 "Dataset updated failed" when it is gone.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
