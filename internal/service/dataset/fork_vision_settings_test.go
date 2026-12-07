@@ -270,7 +270,22 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 		body    string
 		journal []string
 		outcome int
+		// after, when set, is the stored keys to check instead of the body's.
+		after map[string]any
+		// quant, when set, is the in-place record's vision_quantization.
+		quant string
 	}{
+		// P-RC267 U8 Binding 5 (e1, e2, e6): a null or absent quantization
+		// is admitted and reads none.
+		"e1: quantization set to null through ext over int8 with points": {stored: map[string]any{"vision_quantization": "int8"},
+			chunks: 5, before: visionRecord(map[string]string{"vision_quantization": "int8"}), points: currentPoints(3),
+			body: `{"ext":{"vision_quantization":null}}`, journal: bumped, outcome: inPlace,
+			after: map[string]any{"vision_quantization": nil}, quant: "none"},
+		"e2: stored null quantization and tenant id, a vision-key save": {stored: map[string]any{"vision_quantization": nil,
+			"tenant_vision_retrieval_id": nil}, body: `{"vision_topk":7}`, journal: stepZeroJournal, outcome: keep},
+		"e6: absent quantization, stored and sent, a stages change with points": {stored: map[string]any{"vision_quantization": absentKey,
+			"vision_search_stages": 3}, chunks: 5, points: currentPoints(4), body: `{"vision_search_stages":2}`, journal: bumped,
+			outcome: inPlace, after: map[string]any{"vision_search_stages": 2, "vision_quantization": nil}, quant: "none"},
 		// B2: step 0.
 		"F13 rewrite alone over a stored null quantization": {stored: map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
 			chunks: 5, before: visionRecord(map[string]string{"vision_quantization": "int8"}), points: currentPoints(3),
@@ -348,6 +363,9 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 				if settings == nil || !maps.Equal(state.Record, settings) {
 					t.Fatalf("record = %v, want the change's settings %v", state.Record, settings)
 				}
+				if c.quant != "" && state.Record["vision_quantization"] != c.quant {
+					t.Fatalf("record quantization = %q, want %q", state.Record["vision_quantization"], c.quant)
+				}
 			case keep:
 				if !maps.Equal(state.Record, before) {
 					t.Fatalf("record = %v, want it kept (%v)", state.Record, before)
@@ -359,8 +377,10 @@ func TestUpdateForkDatasetVisionDecision(t *testing.T) {
 			if got := kbRow(t, db, "kb-f").VisionGeneration; got != wantVision {
 				t.Fatalf("vision generation = %d, want %d", got, wantVision)
 			}
-			var body map[string]any
-			_ = json.Unmarshal([]byte(c.body), &body)
+			body := c.after
+			if body == nil {
+				_ = json.Unmarshal([]byte(c.body), &body)
+			}
 			for key, want := range body {
 				if got := fmt.Sprint(storedKey(t, key)); got != fmt.Sprint(want) {
 					t.Fatalf("stored %s = %v, want %v", key, got, want)
@@ -432,10 +452,12 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 				}
 			},
 			message: "fork_vision_settings_running", journal: []string{"lock gen=0", "unlock gen=0"}},
-		"null quantization through ext": {body: `{"parser_config":{"ext":{"vision_quantization":null}}}`, chunks: 5,
-			stored: map[string]any{"vision_quantization": "int8"}, record: visionRecord(map[string]string{"vision_quantization": "int8"}),
-			message: "vision_quantization is null or unset"},
 		"null enable flag": {body: `{"parser_config":{"enable_vision_rag":null}}`, message: "enable_vision_rag is null or unset"},
+		// P-RC267 U8 e3: a null quantization next to a null run key is not
+		// named; the run keys alone are.
+		"null enable flag over a null quantization": {body: `{"parser_config":{"vision_topk":7}}`,
+			stored:  map[string]any{"enable_vision_rag": nil, "vision_quantization": nil},
+			message: fmt.Sprintf(refusalVisionUnset, "enable_vision_rag"), exact: true},
 		"null adaptive scope": {body: `{"parser_config":{"ext":{"vision_adaptive_scope":null}}}`, stored: map[string]any{"vision_adaptive_scope": false},
 			message: "vision_adaptive_scope is null or unset"},
 		"name taken while waiting for the lock": {body: `{"name":"later","parser_config":{"vision_quantization":"int8"}}`, chunks: 5,
@@ -465,9 +487,6 @@ func TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect(t *testing.T) {
 				}
 			},
 			message: "enable_vision_rag is null or unset"},
-		"stored null quantization and tenant id, a vision-key save": {body: `{"parser_config":{"vision_topk":7}}`,
-			stored:  map[string]any{"vision_quantization": nil, "tenant_vision_retrieval_id": nil},
-			message: "vision_quantization is null or unset"},
 		"null dataset flag, a caller-sent tenant id": {body: `{"parser_config":{"tenant_vision_retrieval_id":"x"}}`,
 			stored: map[string]any{"enable_vision_rag": nil}, message: "enable_vision_rag is null or unset"},
 		"absent adaptive scope (a default-created dataset)": {body: `{"parser_config":{"vision_topk":7}}`,

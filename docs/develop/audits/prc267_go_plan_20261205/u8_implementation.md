@@ -123,3 +123,68 @@ is false; `TestUpdateDatasetPagerankUnchangedIsANoOpOnInfinity` pins the pre-com
 | `GO_LAB_BUILD=…/build-u2adm LAB_RUNTIME_VISION=… flock …/.unit.lock docker/go-lab-test.sh -v -run TestUpdateDatasetPagerankStoreAnswers ./internal/service/dataset/` | rc 0, both subtests PASS, `ok ragflow/internal/service/dataset` |
 | the same with `BUILDER_EXTRA` overlay m2a / m2b / m2c | rc 1 each, failures as in the table |
 | `… docker/go-lab-test.sh ./internal/service/dataset/` | rc 0, `ok ragflow/internal/service/dataset 11.850s` |
+
+## Step 3: U8-e, Binding 5
+
+### What changed
+
+- `fork_vision_settings.go`: `visionRunKeys` is `enable_vision_rag`, `vision_sparse_mode`, `vision_adaptive_scope`;
+  the comment says why (`vision_quantization` is a vendored `VISION_DATASET_DEFAULTED_KEYS` key). Go writes no default.
+- `fork_vision_settings_test.go`:
+  - `TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect`: the rows "null quantization through ext" and "stored null
+    quantization and tenant id, a vision-key save" are gone (inverted below); new row e3 "null enable flag over a
+    null quantization" answers exactly `refusalVisionUnset` with `enable_vision_rag` alone.
+  - `TestUpdateForkDatasetVisionDecision`: new rows e1 (null through ext over int8 with 3 current points: in place,
+    the record's quantization `none`, the stored key null), e2 (stored null quantization and tenant id, a
+    `vision_topk` save: step 0, record kept), e6 (quantization absent stored and sent, a stages 3→2 change with
+    points: in place, record `none`, nothing written for the key). Two optional row fields: `after` (the stored keys
+    to check instead of the body's) and `quant` (the in-place record's quantization).
+- `internal/forksettings/vision_test.go` (e5): `TestVisionAdmission` "null quantization records none",
+  `TestVisionSchemaInputsOf` "null quantization". The absent cells exist already ("falsy mode is off", "absent keys").
+- `vision_sidecar/test_canonical_plan.py` (e4): the asserted set is the vendored three keys; four quantization
+  cells over a document with int8 (dataset without the key: no key; null: null; `none`: `none`; empty dataset config:
+  the document's int8).
+- `docs/develop/go_lab_rebase_prompt.md:2228-2234`: the null rule names the three keys and says why quantization is
+  not in it.
+- e1's second half ("the converge writes `none`") needs the converge and lands with U8-c (step 7).
+
+### Impact re-check
+
+`codegraph callers visionRunKeys`: `refuseUnsetVisionKeys` only (caller `decideForkVision`). Writers this narrows: the
+null rule can only refuse the settings PUT (`UpdateForkDataset`); it now refuses less, so no writer is newly refused.
+`git grep -n "vision_quantization is null"` over `internal/`: no hit left.
+
+### Shape table (step 3 cells)
+
+| Cell | Input shape | Code path | Pin |
+|---|---|---|---|
+| e1 | ext null over stored int8, points | `refuseUnsetVisionKeys` admits; plan in place | `…VisionDecision/e1` |
+| e2 | stored null quantization and tenant id, retrieval-only key | admits; step 0 | `…VisionDecision/e2` |
+| e3 | null enable flag and null quantization | refusal names the run key only | `…RefusesBeforeAnySideEffect/null enable flag over a null quantization` |
+| e4 | sidecar `effective_vision_config`, four dataset shapes | `canonical_plan.py:321-341` with the vendored set | `test_canonical_plan.ForkPlanTests.test_effective_config_mirrors_the_datasets_defaulted_keys` |
+| e5 | null quantization into `VisionAdmission`, `VisionSchemaInputsOf` | `visionQuantization` | the two new rows |
+| e6 | quantization absent stored and sent, a V7 change with points | admits; in place; no default written | `…VisionDecision/e6` |
+
+### Mutants
+
+| Mutant | Change | Killed by |
+|---|---|---|
+| m3a | `vision_quantization` back in `visionRunKeys` | e1, e2, e6, e3 |
+| m3b | the route writes `"none"` into an unset quantization | e1, e6 (e2 checks only its own key: it pins admission) |
+| m3c | `visionQuantization` answers `""` for null | e5 (both rows) |
+| m3e (sidecar) | `effective_vision_config` skips the defaulted handling for `vision_quantization` (scratch copy, `canonical_plan.py` is outside the manifest) | e4 (2 sub-cells: dataset without the key, dataset null) |
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `go-lab-test.sh -v -run 'TestUpdateForkDatasetVisionDecision\|TestUpdateForkDatasetVisionRefusesBeforeAnySideEffect' ./internal/service/dataset/` | rc 0, e1, e2, e6, e3 PASS |
+| `go-lab-test.sh -v -run 'TestVisionSchemaInputsOf\|TestVisionAdmission' ./internal/forksettings/` | rc 0, both new rows PASS |
+| the two runs with overlays m3a, m3b (`fork_vision_settings.go`), m3c (`forksettings/dataset.go`) | rc 1 each, as in the table |
+| lab image, `git archive HEAD vision_sidecar` + the edited `test_canonical_plan.py`, `python -B -m unittest -v test_canonical_plan.ForkPlanTests.test_effective_config_mirrors_the_datasets_defaulted_keys` | `Ran 1 test`, OK |
+| the same, control (`HEAD` as is) | FAILED (the known red: the two-key set) |
+| the same on the m3e copy | FAILED (failures=2) |
+| lab image, `-m unittest test_canonical_plan`, edited copy / control | `Ran 61 tests` OK / FAILED (failures=1, the known red) |
+| `python3 -B vendor_tool.py verify` on the edited copy | `"verified": true`, 1452 files |
+| `go-lab-test.sh ./internal/service/dataset/ ./internal/forksettings/...` | rc 0, `ok` for dataset, forksettings, forksettings/validate |
+| `gofmt -l internal/service/dataset/ internal/forksettings/` (after `gofmt -w vision_test.go`) | nothing |

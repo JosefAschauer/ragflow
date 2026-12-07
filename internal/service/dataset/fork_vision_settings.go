@@ -92,9 +92,12 @@ const (
 
 // visionRunKeys are the dataset keys a vision run reads through
 // effective_vision_config (canonical_plan.py) where a null or absent dataset
-// value lets each document's own value decide: the enable flag,
-// quantization, sparse mode and adaptive scope.
-var visionRunKeys = []string{"enable_vision_rag", "vision_quantization", "vision_sparse_mode", "vision_adaptive_scope"}
+// value lets each document's own value decide: the enable flag, sparse mode
+// and adaptive scope. vision_quantization is not one of them: it is in the
+// vendored VISION_DATASET_DEFAULTED_KEYS (RC-357 D5), so the run's effective
+// config mirrors the dataset's entry, and null or absent reads none
+// everywhere (P-RC267 U8 Binding 5).
+var visionRunKeys = []string{"enable_vision_rag", "vision_sparse_mode", "vision_adaptive_scope"}
 
 // f13RewriteOnly is the change F13's rewrite of the stored reference's
 // tenant model id makes on its own (every parser_config-bearing save of a

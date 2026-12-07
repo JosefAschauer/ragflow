@@ -30,6 +30,10 @@ func TestVisionAdmission(t *testing.T) {
 		"sparse off drops the model, mode normalised": {config: `{"enable_vision_rag":1,"vision_retrieval_id":"` + ref + `","vision_sparse_mode":" OFF ","vision_sparse_model_id":"x","vision_quantization":" INT8 "}`,
 			enabled: true, settings: map[string]string{"vision_quantization": "int8", "vision_sparse_mode": "off",
 				"vision_sparse_model_id": "", "vision_retrieval_id": ref}},
+		// P-RC267 U8 e5: a null quantization records none.
+		"null quantization records none": {config: `{"enable_vision_rag":true,"vision_retrieval_id":"` + ref + `","vision_sparse_mode":"off","vision_quantization":null}`,
+			enabled: true, settings: map[string]string{"vision_quantization": "none", "vision_sparse_mode": "off",
+				"vision_sparse_model_id": "", "vision_retrieval_id": ref}},
 		"falsy mode is off": {config: `{"enable_vision_rag":true,"vision_retrieval_id":"` + ref + `","vision_sparse_mode":null}`,
 			enabled: true, settings: map[string]string{"vision_quantization": "none", "vision_sparse_mode": "off",
 				"vision_sparse_model_id": "", "vision_retrieval_id": ref}},
@@ -91,6 +95,9 @@ func TestVisionSchemaInputsOf(t *testing.T) {
 		overflow bool
 	}{
 		"absent keys": {config: `{}`, want: VisionSchemaInputs{Quantization: "none", SparseMode: "off", SparseModel: "", Stages: 2}},
+		// P-RC267 U8 e5: a null quantization is the V7 input none.
+		"null quantization": {config: `{"enable_vision_rag":true,"vision_quantization":null}`,
+			want: VisionSchemaInputs{Enable: true, Quantization: "none", SparseMode: "off", SparseModel: "", Stages: 2}},
 		"vision on, full id, raw sparse pair": {config: `{"enable_vision_rag":1,"vision_retrieval_id":"m@a@P","vision_quantization":" INT8 ","vision_sparse_mode":"Sentence_Transformers","vision_sparse_model_id":"x","vision_search_stages":3}`,
 			want: VisionSchemaInputs{Enable: true, Model: "m@a@P", Quantization: "int8", SparseMode: "Sentence_Transformers", SparseModel: "x", Stages: 3}},
 		"falsy sparse values": {config: `{"enable_vision_rag":true,"vision_sparse_mode":"","vision_sparse_model_id":null}`,

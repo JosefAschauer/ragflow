@@ -2226,11 +2226,13 @@ Storage and lock order are L18's.
   vision on with a setting the vision run refuses by name (sparse mode other than off or
   sentence_transformers, sparse model other than SPLADE; legacy references are F13's) is refused before it is stored
   (`fork_vision_settings_unsupported`). Coarse null rule (operator decision 2026-10-11): any vision-key change is
-  refused before any side effect while `enable_vision_rag`, `vision_quantization`, `vision_sparse_mode` or
-  `vision_adaptive_scope` is null or absent in the merged config (`fork_vision_settings_null`, code 102; the message
-  asks to set them explicitly first), because the run's `effective_vision_config` then lets a document's own value
-  decide. Datasets created from the fork's defaults lack `vision_quantization` and `vision_adaptive_scope`, so their
-  first vision-key change must carry both. The one exception is a change that is only F13's
+  refused before any side effect while `enable_vision_rag`, `vision_sparse_mode` or `vision_adaptive_scope` is null
+  or absent in the merged config (`fork_vision_settings_null`, code 102; the message asks to set them explicitly
+  first), because the run's `effective_vision_config` then lets a document's own value decide. `vision_quantization`
+  is not in the rule (P-RC267 U8, Binding 5): it is one of the vendored `VISION_DATASET_DEFAULTED_KEYS`, so the run
+  mirrors the dataset's entry, and null or absent reads `none` everywhere; Go writes no default. Datasets created
+  from the fork's defaults lack `vision_adaptive_scope`, so their first vision-key change must carry it. The one
+  exception is a change that is only F13's
   `tenant_vision_retrieval_id` rewrite: it runs no store step and keeps the record. Known limits (recorded, not
   fixed): a document toggled to `enable_vision_rag: true` under a null dataset flag after a save is never judged
   against the record (its run fails closed with `VisionSettingsMismatch`, review_f_f_fix2 F2). The earlier

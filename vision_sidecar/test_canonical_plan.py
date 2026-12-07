@@ -970,7 +970,19 @@ class ForkPlanTests(unittest.TestCase):
         # RC-269 (fork b92b6e154, invariant 278): stages and toolkit mirror a non-empty dataset config exactly; the
         # expected values are written out, so a change of both the copy and the vendored executor still fails.
         vision_rag = self.fork["vision_rag"]
-        self.assertEqual(vision_rag.VISION_DATASET_DEFAULTED_KEYS, {"vision_search_stages", "vision_use_toolkit"})
+        self.assertEqual(vision_rag.VISION_DATASET_DEFAULTED_KEYS,
+                         {"vision_search_stages", "vision_use_toolkit", "vision_quantization"})
+        # RC-357 D5 (P-RC267 U8 e4): the quantization mirrors a non-empty dataset config too, so the document's own
+        # value never decides it; an empty dataset config keeps the document's value.
+        int8_doc = {"vision_quantization": "int8"}
+        for kb, expected in (({"enable_vision_rag": True}, {}),
+                             ({"enable_vision_rag": True, "vision_quantization": None}, {"vision_quantization": None}),
+                             ({"enable_vision_rag": True, "vision_quantization": "none"}, {"vision_quantization": "none"}),
+                             ({}, {"vision_quantization": "int8"})):
+            with self.subTest(quantization_kb=kb):
+                effective = cp.effective_vision_config(int8_doc, kb, vision_rag.VISION_PARSER_CONFIG_KEYS,
+                                                       vision_rag.VISION_DATASET_DEFAULTED_KEYS)
+                self.assertEqual({k: v for k, v in effective.items() if k == "vision_quantization"}, expected)
         full = {"vision_search_stages": 3, "vision_use_toolkit": False, "vision_autocrop_threshold": 0.5}
         cells = [
             # (doc, kb, expected stages/toolkit entries, expected threshold entry)
