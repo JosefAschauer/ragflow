@@ -9497,10 +9497,10 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     SUSPECTED, not traced). No vision generation bump, no
     `settings_generation` change, no S2 check, while the collection's points carry no sparse vectors of that model.
     The other four V7 inputs (enable, model, quantization, stages) read the same before and after.
-  - Evidence: the U7 pin `TestBackfillDefaultsKeepTheVisionSchemaInputs` (`internal/forksettings/vision_test.go`,
-    uncommitted in the U7 work on `prc267/go`; replace with its commit when it lands) measured the change on three
-    configs in its first run (2026-12-07; output in `audits/prc267_go_plan_20261205/u7_implementation.md` on `prc267/go`), and is
-    being narrowed to assert it as the current behaviour.
+  - Evidence: the U7 pin `TestBackfillDefaultsKeepTheVisionSchemaInputs` (`internal/forksettings/vision_test.go:134`,
+    `prc267/go` `a7a2ba412`) measured the change on three configs in its first run (2026-12-07; output in
+    `audits/prc267_go_plan_20261205/u7_implementation.md` on `prc267/go`), and asserts it as the current behaviour
+    (green in U7 commit 2's gate).
   - Reach: none today. The backfill runs once per database: `migrateForkSettingsBackfill` returns early once
     `system_settings` `fork_settings.backfill` holds `gate-f-d` (`migration.go:1501-1506`), and server modes refuse to
     start without it (`requireForkSettingsBackfill`, `:1438-1445`), so every lab database a server has run on is past
