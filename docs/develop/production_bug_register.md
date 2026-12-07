@@ -9664,6 +9664,22 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     `clientFoundRows`, so a third meaning needs its own read. Checked 2026-12-07: the lab DSN
     (`internal/dao/database.go:331`, MySQL branch) sets only `charset`, `parseTime` and `loc`, with no
     `clientFoundRows`.
+- **RC-545 (fork Python, Low, read from code, candidate: the PageRank write-back after a failed store call can
+  overwrite a PageRank another save committed meanwhile; P-RC267 U8 design, `audits/prc267_go_plan_20261205/u8_design.md`
+  §6 Q4):**
+  - Where (vendored `de13f98db`, `api/apps/services/dataset_api_service.py`): the change is detected on the unlocked
+    pre-read row (`pagerank_changed = … req["pagerank"] != kb.pagerank`, `:1047`). The row save runs under the row lock
+    (`_save_then_submit_converge`, `:1080-1085`) and releases it when it returns. The store call and, on a failure,
+    the write-back `KnowledgebaseService.update_by_id(kb.id, {"pagerank": kb.pagerank})` (`:1110`) run after that,
+    with no lock. The write-back is unconditional.
+  - Interleaving: save A (0 → 5) commits. Save B (5 → 7) commits, and its store call applies 7 to the chunks. A's
+    store call fails, and A writes 0 back. The row says 0 and the chunks hold 7. A later save of 7 is seen as a
+    change and repairs it; until then the dataset's setting and its chunks disagree.
+  - Production status: open, candidate (not run). Fix shape: a conditional write-back, `UPDATE … SET pagerank = old
+    WHERE id = ? AND pagerank = n`. When it updates 0 rows, another save owns the value and made its own store call,
+    so nothing more is needed (a log line).
+  - Lab: **B** (P-RC267 U8, amendment A8: Go's fork route writes back by compare-and-set). Not yet implemented;
+    until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
