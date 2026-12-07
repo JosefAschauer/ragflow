@@ -6,7 +6,8 @@ The R-del keys are (07zzz item 3):
 - the rdel_candidates.tsv keys (commits that add or delete files, plus the 12-01 override rows);
 - the D2b kind trigger, derived here: every key whose kind is delete or move-to-ee in this merged.tsv or in the
   12-01 merged.tsv (path below);
-- every row of a sha that has an rdel-yes class, so each unit row of a removed capability is ruled.
+- every row of a sha that has an rdel-yes class, so each unit row of a removed capability is ruled;
+- every in-place row: a (unit, sha) of d3_rdel_dellines.tsv outside OUT with v100_present > 0.
 
 Usage: python3 -B d3_rdel_check.py <out_dir>. Exits 1 on a missing, extra or duplicate key or a disagreement.
 Class 'new-hook' needs the deletion check (d3_rdel_dellines.py) and a read of the stub bodies (07w item 2 part 5).
@@ -30,8 +31,16 @@ kind_trigger = ({k for k, r in rows.items() if r["kind"] in TRIGGER_KINDS}
 classes_file = list(csv.DictReader(open(f"{out}/rdel_classes.tsv"), delimiter="\t"))
 yes_shas = {r["sha"] for r in classes_file if r["class"] in YES}
 siblings = {k for k in rows if k[1] in yes_shas}
-cand = sorted(listed | kind_trigger | siblings)
-print(f"keys: listed {len(listed)}, kind trigger {len(kind_trigger)}, rdel-yes siblings {len(siblings)}")
+# In-place rows (07zzz close review): a (unit, sha) row of a scanned sha, outside OUT, whose own unit lost lines that
+# were present at v1.0.0 (d3_rdel_dellines.tsv v100_present > 0). 64bc9f3f4 hid this way: keyed on U4, carried by U1/U5.
+in_place = set()
+for line in open(f"{out}/d3_rdel_dellines.tsv"):
+    p = line.rstrip("\n").split("\t")
+    if len(p) >= 6 and p[1] != "OUT" and p[5].startswith("v100_present=") and int(p[5].split("=")[1]) > 0:
+        in_place.add((p[1], p[0]))
+cand = sorted(listed | kind_trigger | siblings | in_place)
+print(f"keys: listed {len(listed)}, kind trigger {len(kind_trigger)}, rdel-yes siblings {len(siblings)}, "
+      f"in-place {len(in_place)}")
 errors, seen = [], {}
 for n, r in enumerate(csv.DictReader(open(f"{out}/rdel_classes.tsv"), delimiter="\t"), 2):
     k = (r["unit"], r["sha"])

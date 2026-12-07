@@ -125,7 +125,7 @@ U4_DEPLOY	0973e0a11	kind	noise	K1: kind deps->fix; merge.py reads kind only for 
 U4_DEPLOY	0c5ff25a2	kind	noise	K1: kind schema->refactor; merge.py reads kind only for test/no-package; no R-del trigger kind
 U4_DEPLOY	0cef432bd	lab_conflict	noise	L3: the new effect names internal/server/ingestor/server.go; no unambiguous one changed in 2ce26aad7..HEAD
 U4_DEPLOY	0cef432bd	kind	noise	K2: kind delete->refactor touches the R-del trigger; ruled in rdel_classes.tsv as test-only
-U4_DEPLOY	0d202fac1	lab_conflict	unit	the owner-scoped access change is scored on the U2_SYNC row (textual: dao/connector.go, service/connector.go); the U4 unit files are two stub files
+U4_DEPLOY	0d202fac1	lab_conflict	unit	the 12-01 finding (the permission/policy.go and query_scope.go rewrite against lab fork handlers such as handler/fork_eval.go:149 CheckResource) belongs to the U3_CHAT row, which owns internal/permission/ (unit_of) and has no package (packages_of empty), so it carries no verdict; it is named for D5 as a no-package item, and whether dataset CheckResource changes for fork_eval.go is unread there. The connector half is the U2_SYNC row (textual). The U4 unit files are two stub files
 U4_DEPLOY	0ee43e8d3	lab_conflict	noise	L3: the new effect names docker-compose-base.yml, docker/.env; no unambiguous one changed in 2ce26aad7..HEAD
 U4_DEPLOY	17f8525e5	kind	noise	K1: kind refactor->feature; merge.py reads kind only for test/no-package; no R-del trigger kind
 U4_DEPLOY	2205244c4	lab_conflict	noise	L3: the new effect names internal/handler/memory.go, memory.go, service/memory.go; no unambiguous one changed in 2ce26aad7..HEAD (ambiguous: memory.go)

@@ -683,18 +683,23 @@ cites its evidence.
           `.wps/.wpt/.et/.ett/.dps/.dpt` to the doc, xls and ppt office parsers, and `.dps/.dpt` to the
           presentation pipeline.
         - Condition 1: nothing at `43ee1ef65` takes these files (`git grep -i` for wps and dps over Go, the
-          templates and web).
+          templates and web). `utility.RegisterExtensionFileType` (`49d1b629f`) could register them, but it has no
+          non-test caller at the tag.
         - Condition 2: HEAD routes them in `component/parser_dispatch.go:257` (U1, P-PARSERS),
           `document_parser_selection.go:45-46` and `document_dataset_update.go:640` (U5), and in
           `ingestion_pipeline_presentation.json:75-76`.
-        - Condition 3: no lab config switches them off; the HEAD template still lists dps and dpt.
+        - Condition 3: no lab config switches them off; the HEAD template still lists dps and dpt. The fork profile
+          routes `.dps`/`.dpt` to book (`forksettings/apply_dataset_test.go:36-44`), but that is a per-fork-dataset
+          gate, like `18a0b0b4f`'s, and does not exclude.
         - Verified: the lab accepts and routes these files. Unverified: that the office parsers read WPS content
           (`5b20c9cb6` added only the mapping and its tests).
       - **`64bc9f3f4` U4 stays `no`, class `carrier-no-package`.** Its carrier `utility/file.go:116,122,126,181` has
         an empty `packages_of()`. The row's P-DEPLOY comes from the dao migration, which is not WPS. **Rule:** a row
-        is `yes` only through a carrier file in one of its packages. The carriers of `7c032b97e` U4 and
-        `18a0b0b4f` U4 are all in P-DEPLOY or P-RFCHAT. `utility/file.go` is lab-unmodified, so the merge drops WPS
-        there with no conflict (D5).
+        is `yes` only through a carrier file in one of its packages. This rule was checked only on `7c032b97e` U4
+        and `18a0b0b4f` U4, whose carriers are all in P-DEPLOY or P-RFCHAT; the other `rdel-yes` rows are not
+        rechecked against it. The merge drops WPS without a conflict in `utility/file.go`,
+        `parser_dispatch.go` and `document_parser_selection.go`: none of them is lab-modified, and the U1 row's
+        overlap is empty. Only `document_dataset_update.go` is an overlap file (D5).
       - **`test-only` was wrong for four keys**, because those commits also delete v1.0.0 lines in place. The
         deletion scan covered only the part-5 commits; it now covers every R-del sha (`d3_rdel_dellines.tsv`). An
         explorer read the four in-place deletions, and the lead checked each claim at the tag:
@@ -712,10 +717,19 @@ cites its evidence.
         (`0cef432bd` U1, `fba32f8b1`, `007e4e450` U4), pass-through hooks (`cb130032b` U3), unreferenced maps
         (`d4ff41a57`). `007e4e450`'s six one-line deletions in U5 files were read: signature and comment lines; the
         v1.0.0 handler read no body either.
-      - **Limit, still open (binding on D5):** a capability that leaves CE through an in-place edit in a commit
-        that adds or deletes no file, and has neither trigger kind, is outside the key set. `64bc9f3f4` showed
-        that the class exists. Before D5, run `d3_rdel_dellines.py` over every sha of `commits_U*.tsv`, and count
-        the rows with `v100_present` > 0 in their own unit.
+      - **Open, binding on D5 (07zzz close review):**
+        - **Unclassed in-place rows.** In the scanned shas, 37 (sha, unit) rows outside OUT carry deleted v1.0.0
+          lines in their own unit and have no class; `64bc9f3f4` hid this way, keyed on U4 but carried by U1 and
+          U5. `d3_rdel_check.py` now requires a class for each of them, so it **exits 1 with 37 open keys** until
+          they are read. `60d466f44` comes first: it touches 173 files for cross-user access, only `memory.go`
+          was read, and its deleted permission lines are not in `d3_rdel_permlines.tsv`.
+        - **Commits outside the key set.** A capability that leaves CE through an in-place edit in a commit that
+          adds or deletes no file, and has neither trigger kind, is still outside it. A per-sha count of
+          `v100_present` > 0 does not discriminate, because any fix to v1.0.0 code deletes v1.0.0 lines. Instead
+          use a tree-level difference: what is present at `db1cd5929` and at HEAD but absent from the tag's non-test,
+          non-stub tree. Compare routes (method and path), top-level function names, and per-file string literals
+          in case labels and lists. Attribute each hit with `git log -S`, then apply the three-item test. Positive
+          controls: it must surface `dps`, the Timeline kind and `StartHeartbeat`.
     - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
       cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
       neither, or both. Its rules (each restated in the script):
