@@ -1,0 +1,16 @@
+=== RUN   TestGoldenPiecesMatchThePorts
+--- PASS: TestGoldenPiecesMatchThePorts (0.02s)
+=== RUN   TestGoldenEnvIsProductionEnv
+--- PASS: TestGoldenEnvIsProductionEnv (0.02s)
+=== RUN   TestGoldenCases
+--- FAIL: TestGoldenCases (0.12s)
+    --- FAIL: TestGoldenCases/update_chunk_method/method_change_with_parser_config:_reset_only (0.00s)
+    --- FAIL: TestGoldenCases/update_chunk_method/same_method,_document_on_a_pipeline (0.00s)
+    --- FAIL: TestGoldenCases/document_PATCH_config_path/stored_config_empty,_method_switch_with_an_empty_parser_config (0.00s)
+    --- FAIL: TestGoldenCases/document_PATCH_config_path/pipeline_id_with_an_empty_parser_config_over_a_stored_empty_config (0.00s)
+    --- FAIL: TestGoldenCases/document_PATCH_config_path/chunk_method_only,_switch_to_book,_reparse_blocked (0.00s)
+=== RUN   TestGoldenCallsComparator
+--- PASS: TestGoldenCallsComparator (0.00s)
+FAIL
+FAIL	ragflow/internal/forksettings	0.168s
+FAIL

@@ -127,23 +127,89 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertIn("match: class", self.header["case_fields"]["exception"])
 
     def test_deviations_are_declared_and_used(self):
-        # The r34 re-vendor (fork e2261192e) superseded F-SET-1, -10, -11, -12 and -13; RC-120 (the document PATCH
-        # resets before it writes the config) stays until the fork's fix is re-vendored.
-        declared = set(self.header["deviations"])
-        self.assertEqual(declared, {"RC-120"})
-        used = set()
+        # The r34 re-vendor (fork e2261192e) superseded F-SET-1, -10, -11, -12 and -13; the RC-267 re-vendor retired
+        # RC-120 (the fork's reset carries the config write). The measured set (U7-G): two lab rules (RC-333 the stage
+        # rule, RC-538 the update_chunk_method port boundary) and two declared journals (RC-539, RC-540).
+        declared = {dev: entry["kind"] for dev, entry in self.header["deviations"].items()}
+        self.assertEqual(declared, {"RC-333": "rule", "RC-538": "rule", "RC-539": "declared journal (pure call)",
+                                    "RC-540": "declared journal (no-op write)"})
+        used = {}
         for helper, c in self.all_cases():
             for dev in filter(None, (c.get("deviation") or "").split(", ")):
                 self.assertIn(dev, declared, (helper, c["name"]))
-                used.add(dev)
-        self.assertEqual(used, declared)
+                used.setdefault(dev, set()).add((helper, c["name"]))
+        self.assertEqual(set(used), set(declared))
+        self.assertEqual(used["RC-538"], {
+            ("update_chunk_method", "method change with parser_config: the reset carries the write"),
+            ("update_chunk_method", "same method, document on a pipeline")})
+        self.assertEqual(used["RC-539"], {("document PATCH config path",
+                                           "chunk_method only, switch to book, reparse blocked")})
+        self.assertEqual(used["RC-540"], {
+            ("document PATCH config path", "stored config empty, method switch with an empty parser_config"),
+            ("document PATCH config path", "pipeline_id with an empty parser_config over a stored empty config")})
+        self.assertEqual(len(used["RC-333"]), 4)
 
-    def test_a_deviation_is_exactly_a_case_the_lab_rules_change(self):
+    def test_a_deviation_is_exactly_a_case_the_lab_rules_or_declarations_change(self):
         for helper, c in self.all_cases():
             with self.subTest(helper=helper, case=c["name"]):
                 self.assertEqual("deviation" in c, lab_result(c) is not None)
                 if "deviation" in c:
                     self.assertNotEqual(lab_result(c), result(c))
+
+    def test_a_declared_journal_changes_only_the_calls(self):
+        for helper, c in self.all_cases():
+            kind = self.header["deviations"].get(c.get("deviation"), {}).get("kind", "")
+            if kind.startswith("declared journal"):
+                with self.subTest(helper=helper, case=c["name"]):
+                    self.assertEqual({k: v for k, v in c["lab_output"].items() if k != "calls"},
+                                     {k: v for k, v in c["output"].items() if k != "calls"})
+                    self.assertNotEqual(c["lab_output"]["calls"], c["output"]["calls"])
+
+    def test_two_resets_carry_the_write_in_the_last(self):
+        # G3 (RC-120 at the tip): same method on a pipeline document plus a config reset: update_chunk_method's
+        # pipeline reset carries nothing (carry_config false), the config reset after it carries the write.
+        c = self.case("document PATCH config path",
+                      "same chunk_method on a pipeline document with an ocr_override change: two resets")
+        self.assertNotIn("deviation", c)
+        out = c["output"]
+        self.assertEqual(out["calls"], [{"call": "reparse_blocked"},
+                                        {"call": "reset_document_for_reparse", "pipeline_id": ""},
+                                        {"call": "reset_document_for_reparse"},
+                                        {"call": "DocumentService.update_parser_config"}])
+        self.assertEqual(out["stored_after"]["ocr_override"], c["input"]["req"]["parser_config"]["ocr_override"])
+        self.assertIsNone(out["return"])
+
+    def test_vision_change_decision_cases(self):
+        # G10: the fixed case list of the _vision_change_decision helper (design R9).
+        changes = ("enable on to off", "enable off to on", "model", "model, provider part only", "quantization",
+                   "sparse mode", "sparse model", "stages 2 to 3", "stages 3 to 2", "enable off to on at 3 stages")
+        raises = ("stages 2 to 3", "enable off to on at 3 stages")
+        names = []
+        for change in changes:
+            for count in ("no points", "legacy points only", "current points"):
+                if change in raises and count == "current points":
+                    names += ["%s, %s, global vector present" % (change, count),
+                              "%s, %s, global vector absent" % (change, count)]
+                else:
+                    names.append("%s, %s" % (change, count))
+        names += ["no change, current points", "non-V7 key change, current points",
+                  "inert: vision off, quantization change, current points",
+                  "inert: vision off, stages change, current points",
+                  "not inert: vision off, model change, current points",
+                  "not inert: vision off, sparse change, no points",
+                  "sparse off to on, no points", "sparse off to on, legacy points only",
+                  "sparse off to on, current points", "current and legacy points add up"]
+        cases = self.helpers["_vision_change_decision"]["cases"]
+        self.assertEqual([c["name"] for c in cases], names)
+        stage = [c for c in cases if c.get("deviation") == "RC-333"]
+        self.assertEqual([c["name"] for c in stage], [n for n in names if "global vector" in n])
+        for c in stage:
+            self.assertEqual(c["lab_output"][0], "refuse")
+            self.assertEqual(c["output"][0], "in_place" if c["input"]["has_global"] else "refuse")
+        self.assertEqual(self.case("_vision_change_decision", "model, provider part only, current points")["output"][0],
+                         "refuse")
+        self.assertEqual(self.case("_vision_change_decision", "sparse off to on, current points")["output"],
+                         ["in_place", None])
 
     def test_validated_tags_are_route_inputs(self):
         tagged = {(helper, c["name"]) for helper, c in self.all_cases() if "validated" in c}
@@ -248,8 +314,9 @@ class CommittedGoldenTests(unittest.TestCase):
         self.assertEqual(c["output"]["return"], self.header["reset_refusal_fixture"])
         self.assertEqual(c["output"]["stored_after"], c["input"]["stored"])
         self.assertEqual(c["output"]["calls"], [{"call": "reparse_blocked", "refused": True}])
+        # RC-120 at the tip: update_chunk_method computes the defaults before its reset, which refuses.
         chunk = self.case("update_chunk_method", "method change, reset refuses")["output"]
-        self.assertEqual([x["call"] for x in chunk["calls"]], ["reset_document_for_reparse"])
+        self.assertEqual([x["call"] for x in chunk["calls"]], ["get_parser_config", "reset_document_for_reparse"])
 
     def test_f_set_12_reset_to_inherit_is_persisted(self):
         c = self.case("document PATCH config path", "UI: enrichment override dialog, reset to inherit")
@@ -396,13 +463,13 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(out, b"")
         self.assertIn("TypeError: too many positional arguments", err)
 
-    def test_a_statement_between_the_config_and_reparse_blocks_stops_generation(self):
+    def test_a_statement_between_the_reset_setup_and_the_reset_block_stops_generation(self):
         anchor = '    if "pipeline_id" in req:\n'
         code, out, err, _ = self.revendored(
             "api/apps/restful_apis/document_api.py", anchor,
             "    parser_config_ocr_override_changed = bool(parser_config_ocr_override_changed)\n" + anchor)
         self.assertNotEqual(code, 0)
-        self.assertIn("the reparse block right after the parser_config write", err)
+        self.assertIn("the reset block right after the reset setup", err)
 
 
 class ForkValidatorTests(unittest.TestCase):

@@ -81,3 +81,49 @@ func TestPlanConfigIsTheConfigAfterEveryWrite(t *testing.T) {
 		t.Fatalf("refusing plan = %+v, %v; want a refusal without Config", plan, err)
 	}
 }
+
+// writeJournal is a docRecorder that also records, per config write, whether
+// ApplyConfigWrite wrote anything.
+type writeJournal struct {
+	docRecorder
+	written []bool
+}
+
+func (w *writeJournal) WriteParserConfig(c ConfigWrite) error {
+	_, written, err := ApplyConfigWrite(w.stored, c)
+	if err != nil {
+		return err
+	}
+	w.written = append(w.written, written)
+	return w.docRecorder.WriteParserConfig(c)
+}
+
+// TestEmptyParserConfigPlansANoOpWrite pins RC-540 (the golden's declared
+// journals): a present but empty parser_config over a stored empty config
+// makes PlanDocumentPatch plan the merged-config write, and that write (the
+// first after the reset) changes nothing; the fork's empty carry writes
+// nothing. A method switch then writes the method defaults.
+func TestEmptyParserConfigPlansANoOpWrite(t *testing.T) {
+	doc := DocumentRow{ParserID: "naive", Name: "a.pdf"}
+	for _, c := range []struct {
+		name, body string
+		want       []bool
+	}{
+		{"pipeline_id with an empty parser_config", `{"pipeline_id":"p1","parser_config":{}}`, []bool{false}},
+		{"method switch with an empty parser_config", `{"chunk_method":"book","parser_config":{}}`, []bool{false, true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := &writeJournal{docRecorder: docRecorder{calls: []any{}, stored: map[string]any{}, row: doc}}
+			plan, err := PlanDocumentPatch(decoded(t, c.body), doc, map[string]any{}, ProductionEnv(), r.docsNamed(nil))
+			if err != nil || plan.Refusal != nil {
+				t.Fatalf("plan = %+v, %v", plan, err)
+			}
+			if refusal, err := plan.Execute(r); refusal != nil || err != nil {
+				t.Fatalf("Execute = %v, %v", refusal, err)
+			}
+			if !reflect.DeepEqual(r.written, c.want) {
+				t.Fatalf("writes made a change %v; want %v (the first write is the no-op of the empty merge)", r.written, c.want)
+			}
+		})
+	}
+}

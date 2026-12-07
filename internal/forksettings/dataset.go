@@ -16,9 +16,10 @@ import (
 
 // The dataset update path (update_dataset, dataset_api_service.py), in the
 // fork's order: ApplyDatasetExt, DatasetParserConfigBlock, PlanVisionGuard,
-// DatasetChunkMethodBlock, PlanVisionStoreSteps on the resulting config;
-// after the config is stored, PropagateVisionSettings. req is the
-// validator's partial dump (by alias: parser_id, embd_id).
+// DatasetChunkMethodBlock; the vision decision on the resulting config
+// (VisionChangeDecision); after the config is stored,
+// PropagateVisionSettings. req is the validator's partial dump (by alias:
+// parser_id, embd_id).
 
 // datasetExtFields is _DATASET_EXT_FIELDS (dataset_api_service.py): the
 // columns a top-level `ext` envelope may set.
@@ -305,10 +306,11 @@ func childChunkingEcho(incoming, stored map[string]any) bool {
 
 // PlanVisionGuard ports update_dataset's vision guard block (`if
 // "parser_config" in req and isinstance(...)`): the refusal message when the
-// dataset has chunks and vision is flipped or its model changes, "" when the
-// change may go on. req is the request after DatasetParserConfigBlock,
-// stored and chunkNum the dataset before the update. The store steps run
-// after every refusal (PlanVisionStoreSteps, F-SET-9).
+// dataset has chunks and vision is flipped or its model changes (the full
+// vision_retrieval_id, RC-332), "" when the change may go on. req is the
+// request after DatasetParserConfigBlock, stored and chunkNum the dataset
+// before the update. The vision decision runs after every refusal
+// (VisionChangeDecision, F-SET-9).
 func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (string, error) {
 	newCfg, ok := req["parser_config"].(map[string]any)
 	if !ok {
@@ -334,52 +336,12 @@ func PlanVisionGuard(req, stored map[string]any, chunkNum int64) (string, error)
 			if !okNew || !okOld {
 				return "", fmt.Errorf("%w: vision_retrieval_id", ErrType)
 			}
-			if stripProvider(newS) != stripProvider(oldS) {
+			if newS != oldS {
 				return fmt.Sprintf("Cannot change vision retrieval model from '%s' to '%s' when the dataset already contains %d chunk(s). Delete all documents first or create a new dataset.", oldS, newS, chunkNum), nil
 			}
 		}
 	}
 	return "", nil
-}
-
-// VisionStorePlan is the part of _apply_vision_store_changes
-// (dataset_api_service.py) the fork decides from the configs alone: the
-// store steps on a dataset whose vision was on, in the fork's order
-// (quantization in place, then the sparse wipes, the irreversible step last,
-// F-SET-16). The empty-dataset collection reset (F-SET-17) is the lab's own
-// rule over the recorded collection settings (internal/service/dataset).
-type VisionStorePlan struct {
-	// Quantization is the per-dataset collection's new quantization mode,
-	// applied in place; empty when unchanged. A token-pool change has no
-	// store step (the fork only logs it: it applies to new ingests).
-	Quantization string
-	// WipeSparse: the sparse mode or model changed; the dataset's sparse
-	// vectors are cleared in its per-dataset collection, then in the legacy
-	// tenant-wide one (qdrant.VisionCollectionNames, the port of
-	// vision_index_name).
-	WipeSparse bool
-}
-
-// PlanVisionStoreSteps ports the config decisions of
-// _apply_vision_store_changes: stored is the dataset's config before the
-// update, next the config the update stores. No step unless vision was on.
-func PlanVisionStoreSteps(stored, next map[string]any) VisionStorePlan {
-	var plan VisionStorePlan
-	if !truthy(get(stored, "enable_vision_rag", false)) {
-		return plan
-	}
-	if oldQuant, newQuant := visionQuantization(stored), visionQuantization(next); newQuant != oldQuant {
-		plan.Quantization = newQuant
-	}
-	oldMode, oldModel := get(stored, "vision_sparse_mode", "off"), get(stored, "vision_sparse_model_id", "")
-	newMode, newModel := get(next, "vision_sparse_mode", oldMode), get(next, "vision_sparse_model_id", oldModel)
-	plan.WipeSparse = !pyEqual(newMode, oldMode) || !pyEqual(newModel, oldModel)
-	return plan
-}
-
-func stripProvider(value string) string {
-	head, _, _ := strings.Cut(value, "@")
-	return head
 }
 
 // visionQuantization ports vision_quantization (vision_rag.py): none, int8

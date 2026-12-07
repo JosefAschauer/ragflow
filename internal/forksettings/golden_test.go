@@ -8,11 +8,9 @@ import (
 	"os"
 	"reflect"
 	"sort"
-	"strings"
 	"testing"
 
 	"ragflow/internal/common"
-	"ragflow/internal/engine/qdrant"
 	"ragflow/internal/entity"
 )
 
@@ -30,7 +28,7 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"DocumentService._ENRICHMENT_CONFIG_KEYS":                      {"9b9b4dd630416ea7a4596ae73cabc7b1cb1d0fb2bd5fe72f53a3d4d688051929", "enrichmentConfigKeys"},
 	"DocumentService.apply_enrichment_override_reset":              {"7074cc8cff4e3b7bc95cf566f3facd94a110c51cf294354c6e46a66e4c85361b", "applyEnrichmentOverrideReset"},
 	"DocumentService.trigger_enrichment_backfill_on_config_change": {"d1fa5e8548757290c74cc88f48ba354ccdd5f09912c1eb0a964d7d7cdc7c8ba3", "EnrichmentBackfill"},
-	"DocumentService.update_parser_config (pure part)":             {"af23fae0cfabefced566f9cece2009d6ae519be327c4dca9f13951fb065d421e", "ApplyConfigWrite (explicit raptor clear F-SET-13, RemoveKeys)"},
+	"DocumentService.update_parser_config (pure part)":             {"9844961f4e959f48533141732bdf2b6203aab116296b5b282bd36d1f983bba45", "ApplyConfigWrite (the early return, the merge_parser_config write)"},
 	"FILE_NAME_LEN_LIMIT":                                          {"f9412cd5db3b0d62379c9e63bb07cce405dc5abe529bd69fe10060d5c9b0c87f", "FileNameLenLimit"},
 	"FileType":                                                     {"bbf5f620ede876dc0c5e872c8a43638b6aac3870d06eefda0e74c9aeda10661d", "FileTypeVisual, FileTypeAural"},
 	"OcrLanguage (validation, F-b)":                                {"07fa291f8e8cc9f641807da7cabaaa4a724eb3a09d3cbeaad21385e19b6f7c67", "validator worker (F-b): the typed parser_config.ext check (`validated`)"},
@@ -43,7 +41,6 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"METHOD_INDEPENDENT_FORK_KEYS":                                 {"bbd43b88c49c500561273b3bde4efac295bb48d7b3ab9564f9d05451eca053e3", "methodIndependentForkKeys"},
 	"VISION_PARSER_CONFIG_KEYS":                                    {"b18f6e6405315d3136829b5bc79b71886b8278b34d621bf00e771051324fe500", "visionParserConfigKeys"},
 	"_DATASET_EXT_FIELDS":                                          {"165a8bd2d293a76de53457b70c3eb5651da48ce96e23312aefa0ba017cd9247d", "datasetExtFields"},
-	"_apply_vision_store_changes":                                  {"c01b454481ca37ec238bde70dbe375f3e36cf912e96dc06fdf54b5c60af2438a", "PlanVisionStoreSteps"},
 	"_effective_vision_stages":                                     {"b08ce63056f85ef0078edd73c7f12c3708de6cf5ba8d3a87b793c555b8627ab6", "EffectiveVisionStages"},
 	"_auto_metadata_parser_fields":                                 {"2e5a05632e613df6b56e10371fa2007cb6e46cf22c8e10f6c93c64cbe56b0265", "mapAutoMetadataConfig"},
 	"_compilation_template_group_id_changed":                       {"cf8fdb1eb285741daffbf6bfbc24a0718028e2503087bc8c9919a9a94bcaa05b", "templateGroupIDsChanged"},
@@ -59,33 +56,37 @@ var portedPieces = map[string]struct{ sha, ports string }{
 	"_parser_config_compilation_template_group_ids":                {"58b4eedfbef7dbd2dc029173a273b98f15677f9d5116af73c19906ed0aa74a22", "templateGroupIDs, normalizeGroupIDList"},
 	"_propagate_vision_settings_to_unparsed_documents":             {"b3daa8fb7c9246bec7a8efc8ae2c549a15ce0f80a874072c625d6c2d24170125", "visionSettingsWanted, PropagateVisionSettings"},
 	"_run_sync apply_kb block":                                     {"3a95b9f5ca1945410dae3d8b5f8bad00570e4d28caca9f8dc33a186d239dde1f", "ApplyKB"},
-	"_vision_schema_settings":                                      {"c37f7d058ba97d8d0d88e8f3cbfd44bcee1c854acf890a0765b70bde10f94a2d", "none: no Go port"},
+	"_vision_change_decision":                                      {"abad41b8aaf83016cbf1946073faca2437945375faf095cb74abd40d3a29c90b", "VisionChangeDecision (the lab's stage rule RC-333)"},
+	"_vision_off_change_is_inert":                                  {"60092457a3d27aefb13627255e0b188091e373c4eb80e793e3e5088fd2fe9bc9", "VisionChangeInert"},
+	"_vision_schema_inputs":                                        {"bfedc43c40a50c97f7105da77e1e4f93416757d5db03d26aef296419b9a13f4f", "VisionSchemaInputsOf, VisionSchemaInputs.Equal"},
+	"_write_reset_fields config write":                             {"350a3ab8b2eae1744adb8126b37c5becdbde6cd67189372129e86cfeabbd6d02", "DocumentPlan.Execute (the config write after the last reset and BeforeWrites)"},
 	"deep_merge":                                                   {"48d1401f74d3c006fb27dd3e33289caa93f6907532427565df42535e1bfb5be8", "deepMerge"},
 	"document_ocr_override_changed":                                {"6d2cd79d34c2e8eee87ae5c579b04d1bc9d8287479aa4123967deee8e2f90fa1", "documentOCROverrideChanged"},
 	"flatten_document_parser_config_ext":                           {"c0df116174691fa17ea5e0d6a556ccc4b787bc8d0e82b62fa8ee6aaa6c6bebc9", "flattenDocumentParserConfigExt"},
 	"get_parser_config":                                            {"b86c283832f1448c27c1c74e7b6bce18312fd2b9958aeed0727effb170980c19", "GetParserConfig, baseParserDefaults, methodDefaults"},
 	"merge_document_parser_config":                                 {"130f71fd657d8c0a6dd8fef87388e61f238bd82ae36788d5fe193b72ade078e9", "mergeDocumentParserConfig"},
+	"merge_parser_config":                                          {"87a77b75f7420e490a3b634138a8e4a3705ecf99cc22cf691e6d367fc5dbf5fc", "ApplyConfigWrite (explicit raptor clear F-SET-13, RemoveKeys)"},
 	"metadata_schema":                                              {"c3371545726a9015c1fdbaf82a88162668e2f1ac406ba1d927703c32d59e9d62", "metadataSchema"},
 	"normalize_ocr_config":                                         {"92d8971dc26ac2a8a79891164977e57cd0b23aadeab84189d77140494b145bb9", "normalizeOCRConfig, ocrWord (pyvalue.Lower)"},
 	"rag/graphrag/config.py (module)":                              {"7621c799cecd81f4798c7890eb56b68c5bd314d35cdea7101e190d71f5ff0791", "resolveGraphragLimits and its constants"},
 	"remap_dictionary_keys":                                        {"b597a37c8af3d40843b68fd183879d78584d59a862190b9746a65bc6c296595d", "RemapDictionaryKeys"},
 	"turn2jsonschema":                                              {"e02d38bd4df3337298949cb530b251ec8e5d47d0959b31ec9292dcd470898436", "Turn2JSONSchema"},
-	"update_chunk_method":                                          {"bded8c5c6d5e271acd0a1721b6d8be2c628c1135b66e307960e8ff1bb49b8eeb", "planChunkMethodUpdate, chunkMethodSteps, ApplyConfigWrite (DefaultsFor)"},
-	"update_dataset chunk-method block":                            {"93c29c20aa468ed8fa6b86d74bdf42e8ef6ab805a03d16f7d8b9c440170c6cb3", "DatasetChunkMethodBlock"},
+	"update_chunk_method":                                          {"b1250fb09855fb2f29677cd541a3c6698b204642f3346b0378ac6789028484b1", "planChunkMethodUpdate, chunkMethodSteps, ApplyConfigWrite (DefaultsFor); the carried write is PlanDocumentPatch's StepWriteConfig"},
+	"update_dataset chunk-method block":                            {"7e95b96b601aa2489191fe9e20d2b1ce4c5854ac29e267cb5c1e29eb444e1969", "DatasetChunkMethodBlock"},
 	"update_dataset ext + auto_metadata_config block":              {"8ff12d3259a69c9b12839b5737d00c398dca5206ccea5fd320de746a0696ef64", "ApplyDatasetExt"},
-	"update_dataset parent_child + merge block":                    {"9d444f3717695089cca3d835df895f833ac464d109c14f5dbcfba6eb5aeee98f", "DatasetParserConfigBlock"},
+	"update_dataset parent_child + merge block":                    {"b56185d5f695722eb0dd293d8b6493c1bed28f743644e14de6f2b62cfe1d09ca", "DatasetParserConfigBlock"},
 	"update_dataset embedding guard + pagerank refusal":            {"40e5ccf3e507eb6d866756bde59d85f4956236ce41d6c73bfb12e817df99e5ef", "service/dataset updateForkDatasetPass (the embedding guard), forkEmbeddingGuard"},
-	"update_dataset vision guard block":                            {"c18b1f05b1c112a481d5513d0a5a32a0fae5083100a0143fbab08def7e4b4884", "PlanVisionGuard"},
+	"update_dataset vision guard block":                            {"964b617baf5e98934cffacbb6513d3dc5e1a4cec5c534aead5679d1609c6a8e5", "PlanVisionGuard (full id, RC-332)"},
 	"update_document parser_config block":                          {"f622249bc1cb668947cc60e7890b312576d2d16782ef409f2c1d2306367b80c3", "PlanDocumentPatch (parser_config block, remove_keys)"},
-	"update_document parser_config write":                          {"f6d08a26c41dd97de7191a8b57231ab100c895466023a9c535408d83823b4d3a", "PlanDocumentPatch (the StepWriteConfig and StepEnrichmentTrigger steps; no trigger on a reset, inv-224)"},
-	"update_document reparse block":                                {"1e8093cee2933a7659205e1ecb474bdf6f4e6fb1f019db081466f1886f8f9bf8", "PlanDocumentPatch (reparse block), DocumentPlan.Precheck, DocumentPlan.Execute"},
+	"update_document parser_config write":                          {"3a068cc9b14787e96953ef46e7f5279a3f7c6842fe47d8c7d9dbae98d1a26045", "PlanDocumentPatch (the StepWriteConfig and StepEnrichmentTrigger steps; no trigger on a reset, inv-224), DocumentPlan.Execute (the defaults write after BeforeWrites)"},
+	"update_document reparse block":                                {"85b3ff7babd1d8b06778da87cb72df5cbbb9ada971ae082c133d3eabd5eb80bc", "PlanDocumentPatch (reparse block), DocumentPlan.Precheck, DocumentPlan.Execute (every reset before the config write)"},
 	"update_document reparse precondition":                         {"c8de92a87618cca5975aa753bca911bfa093d1108c11b369ae8efdb3de7d00a9", "DocumentPlan.Precheck (DocumentEffects.CheckReset)"},
 	"update_metadata_config write":                                 {"f2037442d4bf0cc5ab72e77e147311ad5f26906405475833f8962f4af066df0b", "metadataConfigWrite"},
 	"validate_chunk_method":                                        {"361eb3d74242ec4281fb998cdf383e379e667994fb334c119c325678eabf8ee3", "validateChunkMethod"},
 	"validate_document_name":                                       {"27752a911967fe8100c1014762d200204103f052f796311f829886dbd6fe2e75", "validateDocumentName, pathSuffix, pyvalue.Lower"},
 	"validate_document_update_fields":                              {"fa1ba6dc137d52662fa128676f7449fd31c99fa0d5ecb0c5037331580a45f767", "validateDocumentUpdateFields"},
 	"validate_immutable_fields":                                    {"f37466b60623d85faa81a1de609c78d961d5c9136efaf2c25683ef19f3984556", "validateImmutableFields, isClose"},
-	"vision_index_name":                                            {"efff5acc38e8a3b820795c970ae5ceacf8b892e0c9c811c9f8babb690e2abb56", "qdrant.VisionCollectionNames (internal/engine/qdrant)"},
+	"vision_index_name":                                            {"6fae01f50355f8448e3baca33f6b7c200198d16dd9e706e189866a7315f4f619", "qdrant.VisionName, LegacyVisionName (internal/engine/qdrant)"},
 	"vision_quantization":                                          {"680dba78bda2ce127cd550c1758453763b982bdcaef203a73de59f2c6a39550d", "visionQuantization, pyvalue.Lower"},
 	"vision_search_stages":                                         {"5a90b8abb20baac4c43b1d592e6b4800a6c0ca16c04dbde6eae1c6ef294ea95e", "VisionSearchStages, pyInt"},
 	"vision_token_pool":                                            {"d1a182bd9bb5e173cd011235a4e408787ab14ec228a2bd178d397724b9e083cb", "none: the fork only logs a token-pool change (no store step, no decision)"},
@@ -260,9 +261,89 @@ func compare(t *testing.T, res result, want any) {
 		t.Fatalf("unexpected error: %v", res.err)
 	}
 	got := canonical(t, res.out)
-	if !reflect.DeepEqual(got, want) {
+	if !outputsEqual(got, want) {
 		t.Fatalf("mismatch\n got: %s\nwant: %s", js(got), js(want))
 	}
+}
+
+// outputsEqual compares a runner's output with the golden's. In an output
+// with a `calls` journal the effectful calls compare in strict order and the
+// get_parser_config records as a multiset (the same records, any position):
+// get_parser_config (api_utils.py) is pure, its arguments and two
+// environment reads, and Go computes the method defaults at plan time where
+// the fork computes them right before its reset or write. Nothing else is
+// relaxed.
+func outputsEqual(got, want any) bool {
+	g, okG := got.(map[string]any)
+	w, okW := want.(map[string]any)
+	if !okG || !okW {
+		return reflect.DeepEqual(got, want)
+	}
+	gCalls, gHas := g["calls"].([]any)
+	wCalls, wHas := w["calls"].([]any)
+	if !gHas || !wHas {
+		return reflect.DeepEqual(got, want)
+	}
+	if len(g) != len(w) {
+		return false
+	}
+	for k, v := range w {
+		if k == "calls" {
+			continue
+		}
+		if gv, ok := g[k]; !ok || !reflect.DeepEqual(gv, v) {
+			return false
+		}
+	}
+	gEffects, gDefaults := splitDefaultsCalls(gCalls)
+	wEffects, wDefaults := splitDefaultsCalls(wCalls)
+	return reflect.DeepEqual(gEffects, wEffects) && reflect.DeepEqual(gDefaults, wDefaults)
+}
+
+func TestGoldenCallsComparator(t *testing.T) {
+	gpc := func(method string) map[string]any {
+		return map[string]any{"call": "get_parser_config", "chunk_method": method}
+	}
+	reset := map[string]any{"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+	write := map[string]any{"call": "DocumentService.update_parser_config"}
+	out := func(calls ...any) map[string]any {
+		return map[string]any{"return": nil, "calls": calls, "stored_after": map[string]any{"a": json.Number("1")}}
+	}
+	want := out(reset, gpc("book"), write)
+	for _, c := range []struct {
+		name  string
+		got   any
+		equal bool
+	}{
+		{"the same journal", out(reset, gpc("book"), write), true},
+		{"a moved get_parser_config", out(gpc("book"), reset, write), true},
+		{"a swapped reset and write", out(gpc("book"), write, reset), false},
+		{"a missing get_parser_config", out(reset, write), false},
+		{"a duplicate get_parser_config", out(gpc("book"), reset, gpc("book"), write), false},
+		{"a changed get_parser_config argument", out(reset, gpc("naive"), write), false},
+		{"another key differs", map[string]any{"return": nil, "calls": []any{reset, gpc("book"), write}, "stored_after": map[string]any{}}, false},
+		{"an extra key", map[string]any{"return": nil, "calls": []any{reset, gpc("book"), write}, "stored_after": map[string]any{"a": json.Number("1")}, "x": nil}, false},
+	} {
+		if got := outputsEqual(c.got, want); got != c.equal {
+			t.Errorf("%s: outputsEqual = %v, want %v", c.name, got, c.equal)
+		}
+	}
+}
+
+// splitDefaultsCalls separates a journal into its effectful calls (in
+// order) and its get_parser_config records (as sorted JSON, a multiset).
+func splitDefaultsCalls(calls []any) (effects []any, defaults []string) {
+	effects = []any{}
+	defaults = []string{}
+	for _, c := range calls {
+		if m, ok := c.(map[string]any); ok && m["call"] == "get_parser_config" {
+			defaults = append(defaults, js(m))
+			continue
+		}
+		effects = append(effects, c)
+	}
+	sort.Strings(defaults)
+	return effects, defaults
 }
 
 func js(v any) string {
@@ -401,10 +482,18 @@ func (r *docRecorder) Reset(rs Reset) (*Refusal, error) {
 	return nil, nil
 }
 
-func (r *docRecorder) WriteParserConfig(w ConfigWrite) error {
-	if w.DefaultsFor != "" {
-		r.calls = append(r.calls, map[string]any{"call": "get_parser_config", "chunk_method": w.DefaultsFor})
+// recordPlannedDefaults records the get_parser_config call a plan made: the
+// method defaults are computed at plan time (chunkMethodSteps), a
+// StepWriteConfig with DefaultsFor, whether or not the write runs.
+func (r *docRecorder) recordPlannedDefaults(p *DocumentPlan) {
+	for _, s := range p.Steps {
+		if s.Kind == StepWriteConfig && s.Write.DefaultsFor != "" {
+			r.calls = append(r.calls, map[string]any{"call": "get_parser_config", "chunk_method": s.Write.DefaultsFor})
+		}
 	}
+}
+
+func (r *docRecorder) WriteParserConfig(w ConfigWrite) error {
 	r.calls = append(r.calls, map[string]any{"call": "DocumentService.update_parser_config"})
 	after, written, err := ApplyConfigWrite(r.stored, w)
 	if err != nil {
@@ -512,7 +601,7 @@ func goldenRunners() map[string]runner {
 			return result{out: req, err: err}
 		},
 		"update_dataset vision guard block": runVisionGuard,
-		"_apply_vision_store_changes":       runVisionStore,
+		"_vision_change_decision":           runVisionDecision,
 		"update_dataset chunk-method block": func(t *testing.T, g *golden, in map[string]any) result {
 			req, kb := obj(in["req"]), obj(in["kb"])
 			err := DatasetChunkMethodBlock(req, str(kb["parser_id"]), obj(kb["parser_config"]), envOf(g, in))
@@ -604,32 +693,29 @@ func runVisionGuard(t *testing.T, g *golden, in map[string]any) result {
 	return result{out: map[string]any{"return": nil}}
 }
 
-func runVisionStore(t *testing.T, g *golden, in map[string]any) result {
-	plan := PlanVisionStoreSteps(obj(in["old_cfg"]), obj(in["new_cfg"]))
-	// The generator's tenant and dataset ids are placeholders the engine's
-	// name check refuses; the names are built from valid stand-ins.
-	perDataset, legacy, err := qdrant.VisionCollectionNames("TENANTID", "DATASETID", 0)
+var visionDecisionNames = map[VisionDecision]string{
+	VisionDecisionNone: "none", VisionDecisionBump: "bump", VisionDecisionInPlace: "in_place", VisionDecisionRefuse: "refuse",
+}
+
+// runVisionDecision runs VisionChangeDecision on the case's configs and
+// counts. has_global is no input of the lab's decision: its stage rule
+// refuses a raise with points whatever the schema (RC-333, the golden's
+// lab_output).
+func runVisionDecision(t *testing.T, g *golden, in map[string]any) result {
+	old, err := VisionSchemaInputsOf(obj(in["old_cfg"]))
 	if err != nil {
-		t.Fatal(err)
+		return result{err: err}
 	}
-	placeholders := strings.NewReplacer("TENANTID", "<tenant>", "DATASETID", "<kb>")
-	perDataset, legacy = placeholders.Replace(perDataset), placeholders.Replace(legacy)
-	// `quantization` false is a store without set_vision_quantization (the
-	// fork's hasattr); the lab's Qdrant store has it.
-	quantization := true
-	if v, ok := obj(in["docstore"])["quantization"]; ok {
-		quantization = truthy(v)
+	next, err := VisionSchemaInputsOf(obj(in["new_cfg"]))
+	if err != nil {
+		return result{err: err}
 	}
-	calls := []any{}
-	if plan.Quantization != "" && quantization {
-		calls = append(calls, map[string]any{"call": "docStoreConn.set_vision_quantization", "collection": perDataset, "mode": plan.Quantization})
+	decision, message := VisionChangeDecision(old, next, int(fixtureInt(t, in["current_points"])), int(fixtureInt(t, in["legacy_points"])))
+	var text any
+	if message != "" {
+		text = message
 	}
-	if plan.WipeSparse {
-		for _, collection := range []string{perDataset, legacy} {
-			calls = append(calls, map[string]any{"call": "docStoreConn.delete_sparse_vectors_by_kb", "collection": collection, "dataset_id": "<kb>"})
-		}
-	}
-	return result{out: map[string]any{"return": nil, "calls": calls}}
+	return result{out: []any{visionDecisionNames[decision], text}}
 }
 
 func runPropagation(t *testing.T, g *golden, in map[string]any) result {
@@ -736,13 +822,25 @@ func runTrigger(t *testing.T, g *golden, in map[string]any) result {
 	return result{out: map[string]any{"calls": r.calls}}
 }
 
+// runUpdateChunkMethod runs planChunkMethodUpdate on the case the fork's
+// helper ran with the PATCH route's arguments. The port takes neither
+// remove_keys nor carry_config: the PATCH's config write, which the fork's
+// reset carries, is PlanDocumentPatch's StepWriteConfig, so a case where the
+// fork's helper carries a write is a declared port-boundary case.
 func runUpdateChunkMethod(t *testing.T, g *golden, in map[string]any) result {
+	if _, ok := in["remove_keys"].([]any); !ok {
+		t.Fatalf("remove_keys %v: the route passes a list", in["remove_keys"])
+	}
+	if _, ok := in["carry_config"].(bool); !ok {
+		t.Fatalf("carry_config %v: the route passes a bool", in["carry_config"])
+	}
 	r, _ := newDocRecorder(t, g, in)
 	stored := deepCopy(r.stored)
 	plan, err := planChunkMethodUpdate(obj(in["req"]), r.row, Env(g.Header.Env.Values))
 	if err != nil {
 		return result{out: map[string]any{"calls": r.calls, "stored_after": stored}, err: err}
 	}
+	r.recordPlannedDefaults(plan)
 	refusal, err := plan.Execute(r)
 	if err != nil {
 		return result{err: err}
@@ -759,6 +857,7 @@ func runDocumentPatch(t *testing.T, g *golden, in map[string]any) result {
 	if err != nil {
 		return result{out: map[string]any{"calls": r.calls, "stored_after": stored}, err: err}
 	}
+	r.recordPlannedDefaults(plan)
 	refusal, err := plan.Execute(r)
 	if err != nil {
 		return result{err: err}

@@ -1,0 +1,1141 @@
+TOTAL: EQUAL 777, DIFFERS 15, MISSING 17, NEW 47
+== DocumentService.trigger_enrichment_backfill_on_config_change: EQUAL 12
+  EQUAL    no change: no re-read
+  EQUAL    both empty
+  EQUAL    opt out on a DONE document: queued
+  EQUAL    absent -> false is a change
+  EQUAL    key removed (reset) is a change
+  EQUAL    heading-prefix change
+  EQUAL    change on a running document: not queued
+  EQUAL    change on an unstarted document: not queued
+  EQUAL    run stored as an int
+  EQUAL    document gone on re-read
+  EQUAL    priority null reads as 0
+  EQUAL    non-enrichment change only
+== DocumentService.update_parser_config (pure part): EQUAL 17
+  EQUAL    empty config: no write
+  EQUAL    None config: no write
+  EQUAL    nested merge, new keys added
+  EQUAL    config without raptor keeps the stored raptor
+  EQUAL    config with empty raptor deletes the stored raptor
+  EQUAL    config with null raptor stores null
+  EQUAL    empty raptor over a row without raptor is stored
+  EQUAL    null raptor over a row without raptor is stored
+  EQUAL    scalar over dict
+  EQUAL    dict over scalar
+  EQUAL    stored without raptor, config without raptor
+  EQUAL    stored empty raptor, config without raptor
+  EQUAL    config with false raptor stores false
+  EQUAL    config with empty raptor over a stored empty raptor
+  EQUAL    remove_keys without a config: written
+  EQUAL    remove_keys after the merge
+  EQUAL    no config and no remove_keys: no write
+== METHOD_INDEPENDENT_FORK_KEYS: EQUAL 1
+  EQUAL    value
+== VISION_PARSER_CONFIG_KEYS: EQUAL 1
+  EQUAL    value
+== _apply_vision_store_changes: MISSING 17
+  MISSING  vision off before: no step
+  MISSING  enable on a dataset without chunks: no step
+  MISSING  sparse mode change clears both collections
+  MISSING  sparse model change
+  MISSING  sparse change without chunks still clears
+  MISSING  quantization change applied in place
+  MISSING  quantization and sparse change: quantization first
+  MISSING  quantization change, store without set_vision_quantization
+  MISSING  quantization change not applied by the store
+  MISSING  stored quantization spelled differently, same mode
+  MISSING  quantization with a dotted capital I is no mode (str.lower full mapping)
+  MISSING  token pool change: no store step
+  MISSING  disable without chunks: no step
+  MISSING  UI: defaults save over a vision dataset
+  MISSING  UI: vision on save over the same vision dataset
+  MISSING  RC-247: stages 2 -> 3 makes no step on this store
+  MISSING  RC-247: stages 3 -> 2 makes no step
+== _compilation_template_group_id_changed: EQUAL 6
+  EQUAL    absent vs empty list
+  EQUAL    string vs equal list
+  EQUAL    same ids reordered
+  EQUAL    added id
+  EQUAL    duplicates only
+  EQUAL    legacy ext vs top level
+== _effective_vision_stages: EQUAL 40
+  EQUAL    vision on, stages 3
+  EQUAL    vision on, stages 2
+  EQUAL    vision on, stages str 3
+  EQUAL    vision on, stages 4
+  EQUAL    vision on, stages absent
+  EQUAL    vision 1, stages 3
+  EQUAL    vision 1, stages 2
+  EQUAL    vision 1, stages str 3
+  EQUAL    vision 1, stages 4
+  EQUAL    vision 1, stages absent
+  EQUAL    vision str, stages 3
+  EQUAL    vision str, stages 2
+  EQUAL    vision str, stages str 3
+  EQUAL    vision str, stages 4
+  EQUAL    vision str, stages absent
+  EQUAL    vision off, stages 3
+  EQUAL    vision off, stages 2
+  EQUAL    vision off, stages str 3
+  EQUAL    vision off, stages 4
+  EQUAL    vision off, stages absent
+  EQUAL    vision null, stages 3
+  EQUAL    vision null, stages 2
+  EQUAL    vision null, stages str 3
+  EQUAL    vision null, stages 4
+  EQUAL    vision null, stages absent
+  EQUAL    vision 0, stages 3
+  EQUAL    vision 0, stages 2
+  EQUAL    vision 0, stages str 3
+  EQUAL    vision 0, stages 4
+  EQUAL    vision 0, stages absent
+  EQUAL    vision empty str, stages 3
+  EQUAL    vision empty str, stages 2
+  EQUAL    vision empty str, stages str 3
+  EQUAL    vision empty str, stages 4
+  EQUAL    vision empty str, stages absent
+  EQUAL    vision absent, stages 3
+  EQUAL    vision absent, stages 2
+  EQUAL    vision absent, stages str 3
+  EQUAL    vision absent, stages 4
+  EQUAL    vision absent, stages absent
+== _flatten_parser_config_ext: EQUAL 33
+  EQUAL    None
+  EQUAL    not a dict
+  EQUAL    no ext
+  EQUAL    ext flattened, overrides top level
+  EQUAL    ext not a dict is dropped
+  EQUAL    ext null is dropped
+  EQUAL    nested ext inside ext
+  EQUAL    ext replaces raptor wholesale
+  EQUAL    raptor.ext aliases present in raptor removed
+  EQUAL    raptor.ext aliases absent from raptor kept
+  EQUAL    raptor.ext not a dict
+  EQUAL    production KB shape 01 (book)
+  EQUAL    production KB shape 02 (naive)
+  EQUAL    production KB shape 03 (naive)
+  EQUAL    production KB shape 04 (naive)
+  EQUAL    production KB shape 05 (naive)
+  EQUAL    production KB shape 06 (naive)
+  EQUAL    production KB shape 07 (book)
+  EQUAL    production KB shape 08 (book)
+  EQUAL    production KB shape 09 (naive)
+  EQUAL    production KB shape 10 (naive)
+  EQUAL    production KB shape 11 (naive)
+  EQUAL    production KB shape 12 (naive)
+  EQUAL    production KB shape 13 (naive)
+  EQUAL    production KB shape 14 (naive)
+  EQUAL    production KB shape 15 (naive)
+  EQUAL    production KB shape 16 (naive)
+  EQUAL    production KB shape 17 (naive)
+  EQUAL    production KB shape 18 (naive)
+  EQUAL    production KB shape 19 (naive)
+  EQUAL    production KB shape 20 (naive)
+  EQUAL    production KB shape 21 (naive)
+  EQUAL    production KB shape 22 (naive)
+== _merge_parser_config: EQUAL 6
+  EQUAL    stored None
+  EQUAL    keys are never removed
+  EQUAL    legacy stored ext flattened
+  EQUAL    incoming ext overrides stored top level
+  EQUAL    stored raptor.ext aliases removed after merge
+  EQUAL    stored empty, incoming empty
+== _normalize_legacy_raptor_config: EQUAL 9
+  EQUAL    no parser_config
+  EQUAL    raptor not a dict
+  EQUAL    threshold only
+  EQUAL    threshold and clustering_threshold: canonical kept
+  EQUAL    ext aliases lifted when absent
+  EQUAL    ext alias present in raptor: canonical wins, ext entry dropped
+  EQUAL    ext not a dict
+  EQUAL    ext null
+  EQUAL    UI dialog body
+== _normalize_parser_config_compilation_template_group_ids: EQUAL 6
+  EQUAL    absent: untouched
+  EQUAL    string to list
+  EQUAL    duplicates removed
+  EQUAL    ext only: top level and ext both set
+  EQUAL    both: top level wins, ext rewritten
+  EQUAL    not a dict
+== _parser_config_compilation_template_group_ids: EQUAL 8
+  EQUAL    string
+  EQUAL    list with duplicates, blanks, non-strings
+  EQUAL    null
+  EQUAL    int
+  EQUAL    ext form
+  EQUAL    top level wins over ext
+  EQUAL    absent
+  EQUAL    not a dict
+== _propagate_vision_settings_to_unparsed_documents: EQUAL 83
+  EQUAL    vision enabled: an unparsed document gets the changed keys
+  EQUAL    parsed, running and chunked documents keep their snapshot
+  EQUAL    failed document (progress -1) is updated
+  EQUAL    progress null reads as 0
+  EQUAL    document already holding the values: no write
+  EQUAL    only the keys that differ are written
+  EQUAL    document-level opt-out is overridden
+  EQUAL    document without raptor
+  EQUAL    document with an empty raptor
+  EQUAL    document config null
+  EQUAL    mixed documents
+  EQUAL    no change against the previous config: no listing
+  EQUAL    non-vision change: no listing
+  EQUAL    previous None: every present vision key propagates
+  EQUAL    key the previous config lacks compares unequal
+  EQUAL    vision disabled
+  EQUAL    listing fails: nothing written
+  EQUAL    production document shape 01 (naive, 7296 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 02 (picture, 1120 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 03 (book, 999 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 04 (naive, 493 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 05 (naive, 319 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 06 (book, 286 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 07 (picture, 113 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 08 (picture, 70 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 09 (picture, 69 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 10 (book, 68 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 11 (naive, 42 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 12 (naive, 41 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 13 (naive, 37 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 14 (naive, 28 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 15 (naive, 25 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 16 (book, 23 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 17 (book, 23 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 18 (picture, 22 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 19 (naive, 17 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 20 (naive, 11 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 21 (naive, 10 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 22 (naive, 8 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 23 (naive, 7 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 24 (naive, 7 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 25 (naive, 6 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 26 (naive, 6 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 27 (naive, 6 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 28 (naive, 6 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 29 (naive, 5 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 30 (naive, 5 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 31 (naive, 5 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 32 (naive, 4 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 33 (book, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 34 (naive, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 35 (naive, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 36 (naive, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 37 (naive, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 38 (naive, 3 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 39 (book, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 40 (naive, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 41 (naive, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 42 (naive, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 43 (naive, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 44 (naive, 2 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 45 (book, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 46 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 47 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 48 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 49 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 50 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 51 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 52 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 53 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 54 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 55 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 56 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 57 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 58 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 59 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 60 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 61 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 62 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 63 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 64 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 65 (naive, 1 documents) <- vision enabled on its dataset
+  EQUAL    production document shape 66 (paper, 1 documents) <- vision enabled on its dataset
+== _run_sync apply_kb block: EQUAL 7
+  EQUAL    apply_kb absent
+  EQUAL    apply_kb false
+  EQUAL    apply_kb copies the three keys
+  EQUAL    dataset without the keys
+  EQUAL    document without raptor
+  EQUAL    dataset not found
+  EQUAL    dataset config null
+== deep_merge: EQUAL 8
+  EQUAL    docstring example
+  EQUAL    dict replaced by a scalar
+  EQUAL    scalar replaced by a dict
+  EQUAL    list replaced, not merged
+  EQUAL    empty custom
+  EQUAL    empty nested dict keeps the default
+  EQUAL    None overrides
+  EQUAL    three levels
+== document PATCH config path: EQUAL 116, DIFFERS 6, NEW 4
+  EQUAL    UI: chunk dialog submit, explicit OCR override + pages [committed deviation RC-120]
+  EQUAL    UI: chunk dialog submit, method switch to book, parent-child on [committed deviation RC-120]
+  EQUAL    UI: chunk dialog submit, unchanged naive, inherit OCR
+  EQUAL    UI: enrichment override dialog, opt out
+  EQUAL    UI: enrichment override dialog, reset to inherit
+  EQUAL    UI: enrichment override dialog, reset to inherit, document running
+  EQUAL    ocr_override absent -> explicit [committed deviation RC-120]
+  EQUAL    ocr_override absent -> inherit
+  EQUAL    ocr_override absent -> auto via ext [committed deviation RC-120]
+  EQUAL    ocr_override explicit -> not submitted
+  EQUAL    ocr_override explicit -> inherit [committed deviation RC-120]
+  EQUAL    ocr_override explicit -> null [committed deviation RC-120]
+  EQUAL    ocr_override change with same chunk_method [committed deviation RC-120]
+  EQUAL    ocr_override change with method change [committed deviation RC-120]
+  EQUAL    ocr_override change, reset refuses
+  EQUAL    template group list [committed deviation RC-120]
+  EQUAL    template group string [committed deviation RC-120]
+  EQUAL    template group duplicates of the stored ids
+  EQUAL    template group reordered [committed deviation RC-120]
+  EQUAL    template group via ext [committed deviation RC-120]
+  EQUAL    legacy raptor threshold in the body
+  EQUAL    no raptor in the body keeps the stored raptor
+  EQUAL    enrichment reset keys
+  EQUAL    enrichment reset with a parser_config change
+  EQUAL    enrichment reset of keys the document lacks
+  EQUAL    pipeline_id set
+  EQUAL    pipeline_id empty clears
+  EQUAL    pipeline_id with a config change: no backfill trigger [committed deviation RC-120]
+  EQUAL    same chunk_method on a pipeline document with a config change: no backfill trigger [committed deviation RC-120]
+  EQUAL    enrichment config change without a reset: backfill trigger
+  EQUAL    pipeline_id with a config change, reset refuses
+  EQUAL    chunk_method only, same method
+  DIFFERS  chunk_method only, switch to book
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reparse_blocked"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "reparse_blocked"}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  chunk_method only, switch to resume
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reparse_blocked"}
+             {"call": "reset_document_for_reparse", "parser_id": "resume", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "resume"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "reparse_blocked"}
+             {"call": "get_parser_config", "chunk_method": "resume"}
+             {"call": "reset_document_for_reparse", "parser_id": "resume", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  chunk_method only, switch to tag
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reparse_blocked"}
+             {"call": "reset_document_for_reparse", "parser_id": "tag", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "tag"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "reparse_blocked"}
+             {"call": "get_parser_config", "chunk_method": "tag"}
+             {"call": "reset_document_for_reparse", "parser_id": "tag", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  chunk_method only, switch to audio
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reparse_blocked"}
+             {"call": "reset_document_for_reparse", "parser_id": "audio", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "audio"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "reparse_blocked"}
+             {"call": "get_parser_config", "chunk_method": "audio"}
+             {"call": "reset_document_for_reparse", "parser_id": "audio", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  EQUAL    chunk_method with empty parser_config: the merged config is written, no defaults
+  DIFFERS  stored config empty, chunk_method with empty parser_config
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "DocumentService.update_parser_config"}
+             {"call": "DocumentService.trigger_enrichment_backfill_on_config_change"}
+             {"call": "get_parser_config", "chunk_method": "naive"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "naive"}
+             {"call": "DocumentService.update_parser_config"}
+             {"call": "DocumentService.trigger_enrichment_backfill_on_config_change"}
+             {"call": "DocumentService.update_parser_config"}
+  EQUAL    chunk_method empty string: refused
+  EQUAL    picture document, method change refused
+  EQUAL    rename with a config change
+  EQUAL    empty parser_config, no method
+  EQUAL    no parser_config, no method
+  EQUAL    stored config empty
+  EQUAL    stored legacy ext removed by a config change (F-SET-6)
+  DIFFERS  stored legacy ext removed by a chunk_method-only PATCH
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reparse_blocked"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "reparse_blocked"}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  EQUAL    production document shape 01 (naive, 7296 documents) <- UI dialog
+  EQUAL    production document shape 02 (picture, 1120 documents) <- UI dialog
+  EQUAL    production document shape 03 (book, 999 documents) <- UI dialog
+  EQUAL    production document shape 04 (naive, 493 documents) <- UI dialog
+  EQUAL    production document shape 05 (naive, 319 documents) <- UI dialog
+  EQUAL    production document shape 06 (book, 286 documents) <- UI dialog
+  EQUAL    production document shape 07 (picture, 113 documents) <- UI dialog
+  EQUAL    production document shape 08 (picture, 70 documents) <- UI dialog
+  EQUAL    production document shape 09 (picture, 69 documents) <- UI dialog
+  EQUAL    production document shape 10 (book, 68 documents) <- UI dialog
+  EQUAL    production document shape 11 (naive, 42 documents) <- UI dialog
+  EQUAL    production document shape 12 (naive, 41 documents) <- UI dialog
+  EQUAL    production document shape 13 (naive, 37 documents) <- UI dialog
+  EQUAL    production document shape 14 (naive, 28 documents) <- UI dialog
+  EQUAL    production document shape 15 (naive, 25 documents) <- UI dialog
+  EQUAL    production document shape 16 (book, 23 documents) <- UI dialog
+  EQUAL    production document shape 17 (book, 23 documents) <- UI dialog
+  EQUAL    production document shape 18 (picture, 22 documents) <- UI dialog
+  EQUAL    production document shape 19 (naive, 17 documents) <- UI dialog
+  EQUAL    production document shape 20 (naive, 11 documents) <- UI dialog
+  EQUAL    production document shape 21 (naive, 10 documents) <- UI dialog
+  EQUAL    production document shape 22 (naive, 8 documents) <- UI dialog
+  EQUAL    production document shape 23 (naive, 7 documents) <- UI dialog
+  EQUAL    production document shape 24 (naive, 7 documents) <- UI dialog
+  EQUAL    production document shape 25 (naive, 6 documents) <- UI dialog
+  EQUAL    production document shape 26 (naive, 6 documents) <- UI dialog
+  EQUAL    production document shape 27 (naive, 6 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 28 (naive, 6 documents) <- UI dialog
+  EQUAL    production document shape 29 (naive, 5 documents) <- UI dialog
+  EQUAL    production document shape 30 (naive, 5 documents) <- UI dialog
+  EQUAL    production document shape 31 (naive, 5 documents) <- UI dialog
+  EQUAL    production document shape 32 (naive, 4 documents) <- UI dialog
+  EQUAL    production document shape 33 (book, 3 documents) <- UI dialog
+  EQUAL    production document shape 34 (naive, 3 documents) <- UI dialog
+  EQUAL    production document shape 35 (naive, 3 documents) <- UI dialog
+  EQUAL    production document shape 36 (naive, 3 documents) <- UI dialog
+  EQUAL    production document shape 37 (naive, 3 documents) <- UI dialog
+  EQUAL    production document shape 38 (naive, 3 documents) <- UI dialog
+  EQUAL    production document shape 39 (book, 2 documents) <- UI dialog
+  EQUAL    production document shape 40 (naive, 2 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 41 (naive, 2 documents) <- UI dialog
+  EQUAL    production document shape 42 (naive, 2 documents) <- UI dialog
+  EQUAL    production document shape 43 (naive, 2 documents) <- UI dialog
+  EQUAL    production document shape 44 (naive, 2 documents) <- UI dialog
+  EQUAL    production document shape 45 (book, 1 documents) <- UI dialog
+  EQUAL    production document shape 46 (naive, 1 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 47 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 48 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 49 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 50 (naive, 1 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 51 (naive, 1 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 52 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 53 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 54 (naive, 1 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 55 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 56 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 57 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 58 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 59 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 60 (naive, 1 documents) <- UI dialog [committed deviation RC-120]
+  EQUAL    production document shape 61 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 62 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 63 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 64 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 65 (naive, 1 documents) <- UI dialog
+  EQUAL    production document shape 66 (paper, 1 documents) <- UI dialog
+  EQUAL    production document shape 01 (naive, 7296 documents) <- chunk_method only
+  EQUAL    production document shape 02 (picture, 1120 documents) <- chunk_method only
+  EQUAL    production document shape 03 (book, 999 documents) <- chunk_method only
+  EQUAL    production document shape 04 (naive, 493 documents) <- chunk_method only
+  EQUAL    production document shape 05 (naive, 319 documents) <- chunk_method only
+  EQUAL    production document shape 06 (book, 286 documents) <- chunk_method only
+  EQUAL    production document shape 07 (picture, 113 documents) <- chunk_method only
+  EQUAL    production document shape 08 (picture, 70 documents) <- chunk_method only
+  EQUAL    production document shape 09 (picture, 69 documents) <- chunk_method only
+  EQUAL    production document shape 10 (book, 68 documents) <- chunk_method only
+  NEW      stored config empty, method switch with an empty parser_config
+           input:  {"doc": {"parser_id": "naive"}, "req": {"chunk_method": "book", "parser_config": {}}, "reset_refuses": false, "stored": {}}
+           result: {"output": {"calls": [{"call": "reparse_blocked"}, {"call": "get_parser_config", "chunk_method": "book"}, {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}, {"call": "DocumentService.update_parser_config"}], "ocr_override_changed": false, "return": null, "stored_after": {"enable_vision_rag": false, "graphrag": {"use_graphrag": false}, "image_context_size": 0, "raptor": {"use_raptor": false}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}, "template_group_changed": false}}
+           lab_output (RC-540): {"calls": [{"call": "get_parser_config", "chunk_method": "book"}, {"call": "reparse_blocked"}, {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}, {"call": "DocumentService.update_parser_config"}, {"call": "DocumentService.update_parser_config"}], "ocr_override_changed": false, "return": null, "stored_after": {"enable_vision_rag": false, "graphrag": {"use_graphrag": false}, "image_context_size": 0, "raptor": {"use_raptor": false}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}, "template_group_changed": false}
+  NEW      pipeline_id with an empty parser_config over a stored empty config
+           input:  {"doc": {"parser_id": "naive"}, "req": {"parser_config": {}, "pipeline_id": "p1"}, "reset_refuses": false, "stored": {}}
+           result: {"output": {"calls": [{"call": "reparse_blocked"}, {"call": "reset_document_for_reparse", "pipeline_id": "p1"}], "ocr_override_changed": false, "return": null, "stored_after": {}, "template_group_changed": false}}
+           lab_output (RC-540): {"calls": [{"call": "reparse_blocked"}, {"call": "reset_document_for_reparse", "pipeline_id": "p1"}, {"call": "DocumentService.update_parser_config"}], "ocr_override_changed": false, "return": null, "stored_after": {}, "template_group_changed": false}
+  NEW      same chunk_method on a pipeline document with an ocr_override change: two resets
+           input:  {"doc": {"parser_id": "naive", "pipeline_id": "p1"}, "req": {"chunk_method": "naive", "parser_config": {"ocr_override": {"languages": ["de"], "mode": "explicit", "scan_policy": "auto"}}}, "reset_refuses": false, "stored": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 512, "delimiter": "\n", "enable_vision_rag": false, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "DeepDOC", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}
+           result: {"output": {"calls": [{"call": "reparse_blocked"}, {"call": "reset_document_for_reparse", "pipeline_id": ""}, {"call": "reset_document_for_reparse"}, {"call": "DocumentService.update_parser_config"}], "ocr_override_changed": true, "return": null, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 512, "delimiter": "\n", "enable_vision_rag": false, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "DeepDOC", "llm_id": "chat-model@inst@Provider", "ocr_override": {"languages": ["de"], "mode": "explicit", "scan_policy": "auto"}, "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}, "template_group_changed": false}}
+  NEW      chunk_method only, switch to book, reparse blocked
+           input:  {"doc": {"parser_id": "naive"}, "req": {"chunk_method": "book"}, "reset_refuses": true, "stored": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 512, "delimiter": "\n", "enable_vision_rag": false, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "DeepDOC", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}
+           result: {"output": {"calls": [{"call": "reparse_blocked", "refused": true}], "ocr_override_changed": false, "return": {"code": 102, "message": "<reset_document_for_reparse refused (fixture)>"}, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 512, "delimiter": "\n", "enable_vision_rag": false, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "DeepDOC", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}, "template_group_changed": false}}
+           lab_output (RC-539): {"calls": [{"call": "get_parser_config", "chunk_method": "book"}, {"call": "reparse_blocked", "refused": true}], "ocr_override_changed": false, "return": {"code": 102, "message": "<reset_document_for_reparse refused (fixture)>"}, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 512, "delimiter": "\n", "enable_vision_rag": false, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "DeepDOC", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": null, "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}, "template_group_changed": false}
+== document_ocr_override_changed: EQUAL 10
+  EQUAL    not submitted
+  EQUAL    absent -> inherit
+  EQUAL    absent -> null
+  EQUAL    absent -> auto
+  EQUAL    inherit -> explicit
+  EQUAL    explicit -> same explicit
+  EQUAL    explicit -> explicit other language
+  EQUAL    auto -> auto with defaults spelled out
+  EQUAL    old not a dict
+  EQUAL    submitted not a dict
+== get_parser_config: EQUAL 77
+  EQUAL    naive, no config
+  EQUAL    qa, no config
+  EQUAL    tag, no config
+  EQUAL    resume, no config
+  EQUAL    manual, no config
+  EQUAL    table, no config
+  EQUAL    paper, no config
+  EQUAL    book, no config
+  EQUAL    laws, no config
+  EQUAL    presentation, no config
+  EQUAL    one, no config
+  EQUAL    knowledge_graph, no config
+  EQUAL    email, no config
+  EQUAL    picture, no config
+  EQUAL    audio, no config
+  EQUAL    audio, with config
+  EQUAL    general (Go id, untranslated)
+  EQUAL    None method -> naive
+  EQUAL    empty method -> naive
+  EQUAL    naive, empty config
+  EQUAL    naive, partial config
+  EQUAL    naive, raptor partial
+  EQUAL    naive, parent_child on with delimiter
+  EQUAL    naive, parent_child on without delimiter
+  EQUAL    naive, parent_child empty dict
+  EQUAL    naive, parent_child null
+  EQUAL    book, config without parent_child
+  EQUAL    tag, config (no method defaults)
+  EQUAL    knowledge_graph, config
+  EQUAL    naive, vision on with model
+  EQUAL    naive, ext kept as a key
+  EQUAL    naive, env unset
+  EQUAL    naive, re-applied to its own output (backfill idempotence)
+  EQUAL    production KB shape 01 (book)
+  EQUAL    production KB shape 01 (book) re-applied
+  EQUAL    production KB shape 02 (naive)
+  EQUAL    production KB shape 02 (naive) re-applied
+  EQUAL    production KB shape 03 (naive)
+  EQUAL    production KB shape 03 (naive) re-applied
+  EQUAL    production KB shape 04 (naive)
+  EQUAL    production KB shape 04 (naive) re-applied
+  EQUAL    production KB shape 05 (naive)
+  EQUAL    production KB shape 05 (naive) re-applied
+  EQUAL    production KB shape 06 (naive)
+  EQUAL    production KB shape 06 (naive) re-applied
+  EQUAL    production KB shape 07 (book)
+  EQUAL    production KB shape 07 (book) re-applied
+  EQUAL    production KB shape 08 (book)
+  EQUAL    production KB shape 08 (book) re-applied
+  EQUAL    production KB shape 09 (naive)
+  EQUAL    production KB shape 09 (naive) re-applied
+  EQUAL    production KB shape 10 (naive)
+  EQUAL    production KB shape 10 (naive) re-applied
+  EQUAL    production KB shape 11 (naive)
+  EQUAL    production KB shape 11 (naive) re-applied
+  EQUAL    production KB shape 12 (naive)
+  EQUAL    production KB shape 12 (naive) re-applied
+  EQUAL    production KB shape 13 (naive)
+  EQUAL    production KB shape 13 (naive) re-applied
+  EQUAL    production KB shape 14 (naive)
+  EQUAL    production KB shape 14 (naive) re-applied
+  EQUAL    production KB shape 15 (naive)
+  EQUAL    production KB shape 15 (naive) re-applied
+  EQUAL    production KB shape 16 (naive)
+  EQUAL    production KB shape 16 (naive) re-applied
+  EQUAL    production KB shape 17 (naive)
+  EQUAL    production KB shape 17 (naive) re-applied
+  EQUAL    production KB shape 18 (naive)
+  EQUAL    production KB shape 18 (naive) re-applied
+  EQUAL    production KB shape 19 (naive)
+  EQUAL    production KB shape 19 (naive) re-applied
+  EQUAL    production KB shape 20 (naive)
+  EQUAL    production KB shape 20 (naive) re-applied
+  EQUAL    production KB shape 21 (naive)
+  EQUAL    production KB shape 21 (naive) re-applied
+  EQUAL    production KB shape 22 (naive)
+  EQUAL    production KB shape 22 (naive) re-applied
+== graphrag_effective_limits: EQUAL 42
+  EQUAL    llm_id in config
+  EQUAL    llm_id from the tenant
+  EQUAL    parser_config None
+  EQUAL    no llm_id anywhere
+  EQUAL    tenant not found
+  EQUAL    model lookup raises
+  EQUAL    max_tokens 0
+  EQUAL    max_tokens missing
+  EQUAL    manual graphrag limits
+  EQUAL    auto graphrag limits
+  EQUAL    graphrag values of other types
+  EQUAL    graphrag null
+  EQUAL    env unset
+  EQUAL    env invalid
+  EQUAL    values beyond 64 bits are echoed (int() is unbounded)
+  EQUAL    model context beyond 64 bits
+  EQUAL    model context beyond the float range: the resolver raises, fallback
+  EQUAL    deployment limit beyond 64 bits, auto concurrency
+  EQUAL    Unicode decimal digits (int() reads category Nd)
+  EQUAL    digit string over int()'s 4300-digit limit
+  EQUAL    production KB shape 01 (book)
+  EQUAL    production KB shape 02 (naive)
+  EQUAL    production KB shape 03 (naive)
+  EQUAL    production KB shape 04 (naive)
+  EQUAL    production KB shape 05 (naive)
+  EQUAL    production KB shape 06 (naive)
+  EQUAL    production KB shape 07 (book)
+  EQUAL    production KB shape 08 (book)
+  EQUAL    production KB shape 09 (naive)
+  EQUAL    production KB shape 10 (naive)
+  EQUAL    production KB shape 11 (naive)
+  EQUAL    production KB shape 12 (naive)
+  EQUAL    production KB shape 13 (naive)
+  EQUAL    production KB shape 14 (naive)
+  EQUAL    production KB shape 15 (naive)
+  EQUAL    production KB shape 16 (naive)
+  EQUAL    production KB shape 17 (naive)
+  EQUAL    production KB shape 18 (naive)
+  EQUAL    production KB shape 19 (naive)
+  EQUAL    production KB shape 20 (naive)
+  EQUAL    production KB shape 21 (naive)
+  EQUAL    production KB shape 22 (naive)
+== merge_document_parser_config: EQUAL 10
+  EQUAL    existing None
+  EQUAL    submitted None
+  EQUAL    submitted ext merged top level, not kept as a key
+  EQUAL    ext wins over the same submitted key
+  EQUAL    nested merge keeps stored knobs
+  EQUAL    stored legacy ext folded, the stored top level wins
+  EQUAL    submitted ext wins over a stored legacy ext
+  EQUAL    submitted ext not a dict, no validated ext
+  EQUAL    stored ext not a dict is dropped
+  EQUAL    UI dialog body over a naive snapshot
+== normalize_ocr_config: EQUAL 6
+  EQUAL    None
+  EQUAL    explicit
+  EQUAL    case and whitespace
+  EQUAL    dotted capital I is no mode (str.lower full mapping)
+  EQUAL    unknown values fall back
+  EQUAL    inherit kept
+== remap_dictionary_keys: EQUAL 4
+  EQUAL    dataset row
+  EQUAL    custom aliases replace the default map
+  EQUAL    empty aliases fall back to the default map
+  EQUAL    empty row
+== turn2jsonschema: EQUAL 65
+  EQUAL    UI empty schema dict
+  EQUAL    $schema dict
+  EQUAL    metadata list
+  EQUAL    list item without key
+  EQUAL    auto_metadata_config fields (name, not key)
+  EQUAL    non-schema dict
+  EQUAL    empty list
+  EQUAL    enum not a list
+  EQUAL    production KB shape 06 (naive)
+  EQUAL    production KB shape 07 (book)
+  EQUAL    production KB shape 08 (book)
+  EQUAL    production KB shape 10 (naive)
+  EQUAL    production KB shape 11 (naive)
+  EQUAL    production KB shape 12 (naive)
+  EQUAL    production KB shape 13 (naive)
+  EQUAL    production KB shape 14 (naive)
+  EQUAL    production KB shape 15 (naive)
+  EQUAL    production KB shape 17 (naive)
+  EQUAL    production KB shape 18 (naive)
+  EQUAL    production KB shape 21 (naive)
+  EQUAL    production KB shape 22 (naive)
+  EQUAL    production document shape 02 (picture, 1120 documents)
+  EQUAL    production document shape 03 (book, 999 documents)
+  EQUAL    production document shape 04 (naive, 493 documents)
+  EQUAL    production document shape 05 (naive, 319 documents)
+  EQUAL    production document shape 06 (book, 286 documents)
+  EQUAL    production document shape 07 (picture, 113 documents)
+  EQUAL    production document shape 11 (naive, 42 documents)
+  EQUAL    production document shape 13 (naive, 37 documents)
+  EQUAL    production document shape 19 (naive, 17 documents)
+  EQUAL    production document shape 20 (naive, 11 documents)
+  EQUAL    production document shape 21 (naive, 10 documents)
+  EQUAL    production document shape 22 (naive, 8 documents)
+  EQUAL    production document shape 23 (naive, 7 documents)
+  EQUAL    production document shape 25 (naive, 6 documents)
+  EQUAL    production document shape 26 (naive, 6 documents)
+  EQUAL    production document shape 27 (naive, 6 documents)
+  EQUAL    production document shape 28 (naive, 6 documents)
+  EQUAL    production document shape 29 (naive, 5 documents)
+  EQUAL    production document shape 30 (naive, 5 documents)
+  EQUAL    production document shape 31 (naive, 5 documents)
+  EQUAL    production document shape 32 (naive, 4 documents)
+  EQUAL    production document shape 34 (naive, 3 documents)
+  EQUAL    production document shape 35 (naive, 3 documents)
+  EQUAL    production document shape 36 (naive, 3 documents)
+  EQUAL    production document shape 39 (book, 2 documents)
+  EQUAL    production document shape 40 (naive, 2 documents)
+  EQUAL    production document shape 41 (naive, 2 documents)
+  EQUAL    production document shape 42 (naive, 2 documents)
+  EQUAL    production document shape 46 (naive, 1 documents)
+  EQUAL    production document shape 47 (naive, 1 documents)
+  EQUAL    production document shape 48 (naive, 1 documents)
+  EQUAL    production document shape 49 (naive, 1 documents)
+  EQUAL    production document shape 50 (naive, 1 documents)
+  EQUAL    production document shape 51 (naive, 1 documents)
+  EQUAL    production document shape 52 (naive, 1 documents)
+  EQUAL    production document shape 53 (naive, 1 documents)
+  EQUAL    production document shape 54 (naive, 1 documents)
+  EQUAL    production document shape 55 (naive, 1 documents)
+  EQUAL    production document shape 56 (naive, 1 documents)
+  EQUAL    production document shape 57 (naive, 1 documents)
+  EQUAL    production document shape 58 (naive, 1 documents)
+  EQUAL    production document shape 60 (naive, 1 documents)
+  EQUAL    production document shape 61 (naive, 1 documents)
+  EQUAL    production document shape 62 (naive, 1 documents)
+== update_chunk_method: EQUAL 3, DIFFERS 8, NEW 1
+  EQUAL    same method, no parser_config [input changed]
+  DIFFERS  method change, no parser_config [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  method change with parser_config: the reset carries the write [renamed from 'method change with parser_config: reset only'; input changed; new deviation RC-538]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           new lab_output: {"calls": [{"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}], "return": null, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 1024, "delimiter": "\n", "enable_vision_rag": true, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "Docling", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": "vis-model@inst@Provider", "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}
+           flags: {"effectful_equal": false, "gpc_multiset": true, "return_equal": true, "stored_equal": false}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+           new calls:
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+           output.stored_after.chunk_token_num: 1024 -> 256
+  EQUAL    same method, case differs [input changed]
+  DIFFERS  same method, document on a pipeline [input changed; new deviation RC-538]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           new lab_output: {"calls": [{"call": "reset_document_for_reparse", "pipeline_id": ""}], "return": null, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 1024, "delimiter": "\n", "enable_vision_rag": true, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "Docling", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": "vis-model@inst@Provider", "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}
+           flags: {"effectful_equal": false, "gpc_multiset": true, "return_equal": true, "stored_equal": false}
+           committed calls:
+             {"call": "reset_document_for_reparse", "pipeline_id": ""}
+           new calls:
+             {"call": "reset_document_for_reparse", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+           output.stored_after.chunk_token_num: 1024 -> 256
+  DIFFERS  method change, reset refuses [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": false, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": "", "refused": true}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": "", "refused": true}
+  DIFFERS  switch to tag, no parser_config: raptor deleted [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "tag", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "tag"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "tag"}
+             {"call": "reset_document_for_reparse", "parser_id": "tag", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  switch to audio, no parser_config [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "audio", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "audio"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "audio"}
+             {"call": "reset_document_for_reparse", "parser_id": "audio", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  stored config empty, method change [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "book"}
+             {"call": "reset_document_for_reparse", "parser_id": "book", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  DIFFERS  method change over a partial raptor: nested defaults added [input changed]
+           input.carry_config: "<absent>" -> true
+           input.remove_keys: "<absent>" -> []
+           flags: {"effectful_equal": true, "gpc_multiset": true, "return_equal": true, "stored_equal": true}
+           committed calls:
+             {"call": "reset_document_for_reparse", "parser_id": "naive", "pipeline_id": ""}
+             {"call": "get_parser_config", "chunk_method": "naive"}
+             {"call": "DocumentService.update_parser_config"}
+           new calls:
+             {"call": "get_parser_config", "chunk_method": "naive"}
+             {"call": "reset_document_for_reparse", "parser_id": "naive", "pipeline_id": ""}
+             {"call": "DocumentService.update_parser_config"}
+  EQUAL    stored legacy ext folded and removed [input changed]
+  NEW      same method, document on a pipeline, a config reset follows
+           input:  {"carry_config": false, "doc": {"parser_id": "naive", "pipeline_id": "p1"}, "remove_keys": [], "req": {"chunk_method": "naive", "parser_config": {"chunk_token_num": 256}}, "reset_refuses": false, "stored": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 1024, "delimiter": "\n", "enable_vision_rag": true, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "Docling", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": "vis-model@inst@Provider", "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}
+           result: {"output": {"calls": [{"call": "reset_document_for_reparse", "pipeline_id": ""}], "return": null, "stored_after": {"auto_keywords": 0, "auto_questions": 0, "children_delimiter": "", "chunk_token_num": 1024, "delimiter": "\n", "enable_vision_rag": true, "graphrag": {"batch_chunk_token_size": 4096, "build_subgraph_min_timeout_seconds": 600, "build_subgraph_timeout_per_chunk_seconds": 300, "community_timeout_seconds": 1800, "entity_types": ["organization", "person", "geo", "event", "category"], "lock_acquire_timeout_seconds": 600, "merge_timeout_seconds": 180, "method": "light", "resolution_timeout_seconds": 1800, "retry_attempts": 2, "retry_backoff_max_seconds": 60.0, "retry_backoff_seconds": 2.0, "use_graphrag": true}, "html4excel": false, "image_context_size": 0, "layout_recognize": "Docling", "llm_id": "chat-model@inst@Provider", "parent_child": {"children_delimiter": "\n", "use_parent_child": false}, "raptor": {"clustering_ratio": 0.5, "clustering_threshold": 0.1, "max_cluster": 64, "max_token": 256, "prompt": "Summarize the paragraphs below without inventing facts or changing numbers.\nOutput exactly two parts in the same language as the source:\n1. First line: a concise title only.\n2. Following lines: a concise summary of the content.\nDo not output labels, Markdown headings, bullet points, or any other commentary.\n\nParagraphs:\n{cluster_content}", "random_seed": 0, "use_raptor": true}, "table_context_size": 0, "tenant_vision_retrieval_id": null, "topn_tags": 3, "vision_answer_expansion": false, "vision_batch_size": 8, "vision_candidate_k": 128, "vision_page_dpi": 144, "vision_retrieval_id": "vis-model@inst@Provider", "vision_rrf_k": 60, "vision_rrf_weights": "0.25,0.10,0.65", "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_sparse_topk": 24, "vision_topk": 20}}}
+== update_dataset chunk-method block: EQUAL 36
+  EQUAL    method change without parser_config keeps vision keys
+  EQUAL    method change with parser_config: config untouched
+  EQUAL    same method, empty parser_config deleted
+  EQUAL    no method, empty parser_config deleted
+  EQUAL    same method echoed, config kept
+  EQUAL    switch to audio without parser_config
+  EQUAL    switch to audio with parser_config
+  EQUAL    switch to tag (no method defaults)
+  EQUAL    stored Go id general, fork UI echoes naive (untranslated)
+  EQUAL    stored config None
+  EQUAL    RC-239: method change keeps every method-independent fork key
+  EQUAL    RC-239: method change, parser_config null
+  EQUAL    RC-239: switch to tag (no method defaults) keeps them
+  EQUAL    RC-239: only some keys stored, none filled
+  EQUAL    production KB shape 01 (book) -> naive
+  EQUAL    production KB shape 02 (naive) -> book
+  EQUAL    production KB shape 03 (naive) -> book
+  EQUAL    production KB shape 04 (naive) -> book
+  EQUAL    production KB shape 05 (naive) -> book
+  EQUAL    production KB shape 06 (naive) -> book
+  EQUAL    production KB shape 07 (book) -> naive
+  EQUAL    production KB shape 08 (book) -> naive
+  EQUAL    production KB shape 09 (naive) -> book
+  EQUAL    production KB shape 10 (naive) -> book
+  EQUAL    production KB shape 11 (naive) -> book
+  EQUAL    production KB shape 12 (naive) -> book
+  EQUAL    production KB shape 13 (naive) -> book
+  EQUAL    production KB shape 14 (naive) -> book
+  EQUAL    production KB shape 15 (naive) -> book
+  EQUAL    production KB shape 16 (naive) -> book
+  EQUAL    production KB shape 17 (naive) -> book
+  EQUAL    production KB shape 18 (naive) -> book
+  EQUAL    production KB shape 19 (naive) -> book
+  EQUAL    production KB shape 20 (naive) -> book
+  EQUAL    production KB shape 21 (naive) -> book
+  EQUAL    production KB shape 22 (naive) -> book
+== update_dataset embedding guard block: EQUAL 7
+  EQUAL    changed model, the check returns a string reason
+  EQUAL    changed model, the check returns not_effective
+  EQUAL    changed model, the check passes
+  EQUAL    changed model, no chunks: no check
+  EQUAL    another ref of the stored tenant model: unchanged, no check
+  EQUAL    the guard answers before the pagerank refusal
+  EQUAL    a passing check, then the pagerank refusal
+== update_dataset ext + auto_metadata_config block: EQUAL 19
+  EQUAL    no ext, no auto_metadata_config
+  EQUAL    ext similarity_threshold and vector_similarity_weight accepted as floats
+  EQUAL    ext bounds are inclusive
+  EQUAL    ext empty
+  EQUAL    ext null
+  EQUAL    ext not an object: refused
+  EQUAL    ext unknown key: refused
+  EQUAL    ext unknown keys listed sorted
+  EQUAL    ext value above 1: refused
+  EQUAL    ext value below 0: refused
+  EQUAL    ext bool value: refused
+  EQUAL    ext string value: refused
+  EQUAL    ext refusal before the auto_metadata_config mapping
+  EQUAL    validated auto_metadata_config: metadata mapped
+  EQUAL    validated auto_metadata_config over a body parser_config
+  EQUAL    auto_metadata_config with built_in_metadata only: metadata kept
+  EQUAL    empty auto_metadata_config dump: no mapping
+  EQUAL    auto_metadata_config with fields and enabled
+  EQUAL    auto_metadata_config with ext values
+== update_dataset parser_config block: EQUAL 48
+  EQUAL    no parser_config: untouched
+  EQUAL    empty parser_config: untouched
+  EQUAL    parent_child absent over stored parent-child on (F-SET-5)
+  EQUAL    parent_child on
+  EQUAL    parent_child on, no delimiter
+  EQUAL    parent_child off over stored on
+  EQUAL    parent_child null
+  EQUAL    enable_children false without parent_child (the settings page's off)
+  EQUAL    enable_children true without parent_child
+  EQUAL    stored None
+  EQUAL    ext only
+  EQUAL    RC-119 echo over stored ON
+  EQUAL    RC-119 echo over stored OFF
+  EQUAL    RC-119 echo over stored OFF0
+  EQUAL    RC-119 echo over stored TCM
+  EQUAL    RC-119 echo over stored ASTRO
+  EQUAL    RC-119 echo over stored OFF5
+  EQUAL    RC-119 parent_child equal to the stored one over TCM (reads as an echo)
+  EQUAL    RC-119 settings page off over ASTRO: off object with the fallback delimiter
+  EQUAL    RC-119 parent_child off with its own delimiter
+  EQUAL    RC-119 parent_child off over a stored non-object parent_child
+  EQUAL    RC-119 parent_child off over a stored empty delimiter
+  EQUAL    UI: dataset settings save, defaults (naive, no vision)
+  EQUAL    UI: dataset settings save, hydrated raptor.ext (legacy aliases)
+  EQUAL    UI: dataset settings save, parent-child on
+  EQUAL    UI: dataset settings save, vision on + Docling + explicit OCR + quantization
+  EQUAL    production KB shape 01 (book) <- UI defaults save
+  EQUAL    production KB shape 02 (naive) <- UI defaults save
+  EQUAL    production KB shape 03 (naive) <- UI defaults save
+  EQUAL    production KB shape 04 (naive) <- UI defaults save
+  EQUAL    production KB shape 05 (naive) <- UI defaults save
+  EQUAL    production KB shape 06 (naive) <- UI defaults save
+  EQUAL    production KB shape 07 (book) <- UI defaults save
+  EQUAL    production KB shape 08 (book) <- UI defaults save
+  EQUAL    production KB shape 09 (naive) <- UI defaults save
+  EQUAL    production KB shape 10 (naive) <- UI defaults save
+  EQUAL    production KB shape 11 (naive) <- UI defaults save
+  EQUAL    production KB shape 12 (naive) <- UI defaults save
+  EQUAL    production KB shape 13 (naive) <- UI defaults save
+  EQUAL    production KB shape 14 (naive) <- UI defaults save
+  EQUAL    production KB shape 15 (naive) <- UI defaults save
+  EQUAL    production KB shape 16 (naive) <- UI defaults save
+  EQUAL    production KB shape 17 (naive) <- UI defaults save
+  EQUAL    production KB shape 18 (naive) <- UI defaults save
+  EQUAL    production KB shape 19 (naive) <- UI defaults save
+  EQUAL    production KB shape 20 (naive) <- UI defaults save
+  EQUAL    production KB shape 21 (naive) <- UI defaults save
+  EQUAL    production KB shape 22 (naive) <- UI defaults save
+== update_dataset vision guard block: EQUAL 15, DIFFERS 1
+  EQUAL    no parser_config
+  EQUAL    parser_config null
+  EQUAL    enable on a dataset without chunks
+  EQUAL    enable on a dataset with chunks: refused
+  EQUAL    disable with chunks: refused
+  EQUAL    model change with chunks: refused
+  DIFFERS  provider part change only, with chunks: refused (full id) [renamed from 'provider part change only, with chunks: allowed']
+           .output.return: null -> [false, "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'vis-model@other@Provider2' when the dataset already contains 7 chunk(s). Delete all documents first or create a new dataset."]
+  EQUAL    model change without chunks
+  EQUAL    model cleared with chunks: not a model change
+  EQUAL    sparse mode change with chunks: allowed
+  EQUAL    vision off, chunks, unrelated change
+  EQUAL    stored config None, enable without chunks
+  EQUAL    UI: vision on save over a naive dataset with chunks
+  EQUAL    UI: vision on save over a naive dataset without chunks
+  EQUAL    UI: vision on save over the same vision dataset
+  EQUAL    UI: defaults save over a vision dataset with chunks
+== update_metadata_config write: EQUAL 16
+  EQUAL    metadata missing: refused
+  EQUAL    metadata list over a snapshot with raptor
+  EQUAL    metadata schema dict
+  EQUAL    metadata null
+  EQUAL    stored without raptor
+  EQUAL    stored with an empty raptor
+  EQUAL    production document shape 01 (naive, 7296 documents) <- metadata config
+  EQUAL    production document shape 02 (picture, 1120 documents) <- metadata config
+  EQUAL    production document shape 03 (book, 999 documents) <- metadata config
+  EQUAL    production document shape 04 (naive, 493 documents) <- metadata config
+  EQUAL    production document shape 05 (naive, 319 documents) <- metadata config
+  EQUAL    production document shape 06 (book, 286 documents) <- metadata config
+  EQUAL    production document shape 07 (picture, 113 documents) <- metadata config
+  EQUAL    production document shape 08 (picture, 70 documents) <- metadata config
+  EQUAL    production document shape 09 (picture, 69 documents) <- metadata config
+  EQUAL    production document shape 10 (book, 68 documents) <- metadata config
+== validate_document_update_fields: EQUAL 40
+  EQUAL    no checked field
+  EQUAL    chunk_count equal
+  EQUAL    chunk_count differs
+  EQUAL    token_count differs
+  EQUAL    progress within float tolerance
+  EQUAL    progress differs
+  EQUAL    immutable fields before the name
+  EQUAL    same name: no lookup
+  EQUAL    rename, same extension
+  EQUAL    rename, extension differs only in case
+  EQUAL    rename, extension with a dotted capital I changes it (str.lower full mapping)
+  EQUAL    rename, extension equal under str.lower's final sigma
+  EQUAL    rename changes the extension
+  EQUAL    rename drops the extension
+  EQUAL    name of 255 bytes
+  EQUAL    name over 255 bytes
+  EQUAL    duplicate name
+  EQUAL    lookup hit in another case is no duplicate
+  EQUAL    name before chunk_method
+  EQUAL    chunk_method empty string
+  EQUAL    chunk_method empty string on a picture
+  EQUAL    chunk_method null on a pdf
+  EQUAL    chunk_method null on a picture
+  EQUAL    chunk_method absent on a picture
+  EQUAL    visual a.png: picture kept
+  EQUAL    visual a.png: switch to naive refused
+  EQUAL    aural a.mp3: audio kept
+  EQUAL    aural a.mp3: switch to naive refused
+  EQUAL    doc a.pptx: presentation kept
+  EQUAL    doc a.pptx: switch to naive refused
+  EQUAL    doc a.ppt: presentation kept
+  EQUAL    doc a.ppt: switch to book refused
+  EQUAL    doc a.pages: presentation kept
+  EQUAL    doc a.pages: switch to naive refused
+  EQUAL    doc a.eml: email kept
+  EQUAL    doc a.eml: switch to naive refused
+  EQUAL    doc a.msg: email kept
+  EQUAL    doc a.msg: switch to naive refused
+  EQUAL    upper-case .PPTX is not matched
+  EQUAL    pdf: any method
+== vision_search_stages: EQUAL 26
+  EQUAL    config None
+  EQUAL    absent
+  EQUAL    null
+  EQUAL    2
+  EQUAL    3
+  EQUAL    1
+  EQUAL    4
+  EQUAL    0
+  EQUAL    -3
+  EQUAL    true
+  EQUAL    false
+  EQUAL    float 3.7 truncates
+  EQUAL    float 2.9 truncates
+  EQUAL    float 3.0
+  EQUAL    float 0.0
+  EQUAL    str 3
+  EQUAL    str padded
+  EQUAL    str +3
+  EQUAL    str underscore
+  EQUAL    str 3.0
+  EQUAL    str empty
+  EQUAL    str word
+  EQUAL    big int
+  EQUAL    list
+  EQUAL    empty list
+  EQUAL    object
+== _vision_change_decision: NEW 42
+  NEW      enable on to off, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable on to off, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable on to off, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+  NEW      enable off to on, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable off to on, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable off to on, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+  NEW      model, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "other-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      model, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "other-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'other-model@inst@Provider' while the dataset holds 5 vision point(s). Delete all documents first or create a new dataset."]}
+  NEW      model, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "other-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'other-model@inst@Provider' while the dataset holds 4 vision point(s). Delete all documents first or create a new dataset."]}
+  NEW      model, provider part only, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@other@Provider2", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      model, provider part only, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@other@Provider2", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'vis-model@other@Provider2' while the dataset holds 5 vision point(s). Delete all documents first or create a new dataset."]}
+  NEW      model, provider part only, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@other@Provider2", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'vis-model@other@Provider2' while the dataset holds 4 vision point(s). Delete all documents first or create a new dataset."]}
+  NEW      quantization, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "int8", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      quantization, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "int8", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      quantization, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "int8", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+  NEW      sparse mode, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      sparse mode, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision sparse settings cannot change from ('sentence_transformers', 'naver/splade-v3-distilbert') to ('off', 'naver/splade-v3-distilbert') while the dataset holds 5 vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset."]}
+  NEW      sparse mode, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision sparse settings cannot change from ('sentence_transformers', 'naver/splade-v3-distilbert') to ('off', 'naver/splade-v3-distilbert') while the dataset holds 4 vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset."]}
+  NEW      sparse model, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "other/splade"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      sparse model, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "other/splade"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision sparse settings cannot change from ('sentence_transformers', 'naver/splade-v3-distilbert') to ('sentence_transformers', 'other/splade') while the dataset holds 5 vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset."]}
+  NEW      sparse model, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "other/splade"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision sparse settings cannot change from ('sentence_transformers', 'naver/splade-v3-distilbert') to ('sentence_transformers', 'other/splade') while the dataset holds 4 vision point(s): the stored sparse vectors use the old vocabulary. Delete all documents first or create a new dataset."]}
+  NEW      stages 2 to 3, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      stages 2 to 3, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      stages 2 to 3, current points, global vector present
+           input:  {"current_points": 4, "has_global": true, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+           lab_output (RC-333): ["refuse", "Vision search stages cannot change to 3 while the dataset's vision collection holds 4 point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with 3 stages. (lab refusal fork_vision_settings_stages_points)"]
+  NEW      stages 2 to 3, current points, global vector absent
+           input:  {"current_points": 4, "has_global": false, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision search stages cannot change to 3: the dataset's vision collection was built without the global vector and holds 4 point(s), and Qdrant cannot add a vector to an existing collection. Empty the collection first (delete the dataset's documents; points left without a document need an operator cleanup), or create a new dataset with 3 stages."]}
+           lab_output (RC-333): ["refuse", "Vision search stages cannot change to 3 while the dataset's vision collection holds 4 point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with 3 stages. (lab refusal fork_vision_settings_stages_points)"]
+  NEW      stages 3 to 2, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      stages 3 to 2, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      stages 3 to 2, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+  NEW      enable off to on at 3 stages, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable off to on at 3 stages, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      enable off to on at 3 stages, current points, global vector present
+           input:  {"current_points": 4, "has_global": true, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["in_place", null]}
+           lab_output (RC-333): ["refuse", "Vision search stages cannot change to 3 while the dataset's vision collection holds 4 point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with 3 stages. (lab refusal fork_vision_settings_stages_points)"]
+  NEW      enable off to on at 3 stages, current points, global vector absent
+           input:  {"current_points": 4, "has_global": false, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Vision search stages cannot change to 3: the dataset's vision collection was built without the global vector and holds 4 point(s), and Qdrant cannot add a vector to an existing collection. Empty the collection first (delete the dataset's documents; points left without a document need an operator cleanup), or create a new dataset with 3 stages."]}
+           lab_output (RC-333): ["refuse", "Vision search stages cannot change to 3 while the dataset's vision collection holds 4 point(s): points indexed with 2 stages carry no global vector, and Qdrant cannot add it to them. Delete the dataset's documents first (points left without a document need an operator cleanup), or create a new dataset with 3 stages. (lab refusal fork_vision_settings_stages_points)"]
+  NEW      no change, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["none", null]}
+  NEW      non-V7 key change, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert", "vision_topk": 10}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["none", null]}
+  NEW      inert: vision off, quantization change, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "int8", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["none", null]}
+  NEW      inert: vision off, stages change, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 3, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["none", null]}
+  NEW      not inert: vision off, model change, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "other-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'other-model@inst@Provider' while the dataset holds 4 vision point(s). Delete all documents first or create a new dataset."]}
+  NEW      not inert: vision off, sparse change, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": false, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["bump", null]}
+  NEW      sparse off to on, no points
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": ""}}
+           result: {"output": ["bump", null]}
+  NEW      sparse off to on, legacy points only
+           input:  {"current_points": 0, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": ""}}
+           result: {"output": ["bump", null]}
+  NEW      sparse off to on, current points
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 0, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "off", "vision_sparse_model_id": ""}}
+           result: {"output": ["in_place", null]}
+  NEW      current and legacy points add up
+           input:  {"current_points": 4, "has_global": null, "legacy_points": 5, "new_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "other-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}, "old_cfg": {"enable_vision_rag": true, "vision_quantization": "none", "vision_retrieval_id": "vis-model@inst@Provider", "vision_search_stages": 2, "vision_sparse_mode": "sentence_transformers", "vision_sparse_model_id": "naver/splade-v3-distilbert"}}
+           result: {"output": ["refuse", "Cannot change vision retrieval model from 'vis-model@inst@Provider' to 'other-model@inst@Provider' while the dataset holds 9 vision point(s). Delete all documents first or create a new dataset."]}
