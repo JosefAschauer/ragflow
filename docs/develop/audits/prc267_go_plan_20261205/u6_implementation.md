@@ -373,3 +373,18 @@ All Go runs go through `GO_LAB_BUILD=/home/jo/rf/ragflow-go-lab/build-u2adm` and
 - **Build:** go-lab-test.sh's `docker run` with `bin` mounted from `build-u2adm/bin-prc267` and the command
   `bash build.sh --go`. The help checks are in §5.
 - **Review:** the diff review of design §5 (sol, `u6_diff_sol_r1.md`) has not been run.
+
+## 9. Lead rulings and diff review (2026-12-07)
+
+- **§6 deviations D1-D7: accepted as recorded** (D1: a toggle on a profile without a knowledgebase row makes no
+  vision call; D5: the user-delete warning line has no cap). U6-01 record-only and U6-02 first-failure batch stand.
+  The generation read is pinned on SQLite only (G2), a recorded gap.
+- **sol r1** (`u6_diff_sol_r1.md`, on `c1af5a6f1`): **SHIP WITH FIXES**, no production defect.
+  - U6-DIFF-02 (Low, record): closed by this section.
+  - **U6-DIFF-01 (Low, test-only), OPEN, binding on the next session:** both U6-R2-03 pins cancel the request
+    context inside the first post-commit listing, not at the commit boundary. A mutant that returns early on
+    `ctx.Err() != nil` before `WithoutCancel` passes both. Fix: cancel at the commit (a gorm callback on the last
+    row statement, or a seam between the transaction and the drop) in `crud_vision_delete_test.go:312` and
+    `user_delete_vision_test.go:276`, and add that mutant.
+- **Deploy order (G6):** every vision-store purge fails closed without `knowledgebase.vision_generation`; this
+  binary must not reach the lab before U1's `--migrate` (U12's order).
