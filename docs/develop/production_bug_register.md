@@ -9781,6 +9781,30 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C, Low.** Trigger: a report of a DONE log on a stopped task, or a change to `completeOrSettle`. Fix shape:
     `settleToTerminal` reports which status it settled to, and `runTask` writes the log and publishes only for
     COMPLETED. P-RC267 U9 keeps the behaviour (its STOPPING cell is "as today").
+- **RC-552 (fork Python tests, pre-existing, test hygiene: unit-test collection in `ragflow_test` runs
+  `api/apps/__init__.py`, so it touches PRODUCTION Redis and builds doc-store and storage clients before any
+  fail-closed fixture is active; relayed by prod 2026-12-07 from its C3-F5b A2 diff Neon r1, Medium, lead-verified):**
+  - Where (prod):
+    - `api/apps/__init__.py:41` calls `settings.init_settings()`, and `:89-90` call `settings.get_secret_key()`.
+    - That runs `_get_or_create_secret_key`, a GET/SETNX on `REDIS_CONN.get_or_create_secret_key(
+      "ragflow:system:secret_key", …)` (`common/settings.py:286-301`).
+    - In `ragflow_test` MySQL and Redis are prod. The RC-166 conftest blocks the SQL drivers only, not Redis or the
+      doc store.
+  - Scope: 25 files under `test/unit_test` import `api.apps…` at module top (e.g.
+    `test/unit_test/api/apps/services/test_ingest_prodbug_fixes.py`, `test_merge_document_parser_config.py`).
+    `test_queue_swap_rc472_inv319.py:236` imports it inside a test. Each runs the same init at collection. The secret
+    key already exists in prod Redis, so the SETNX writes nothing: the effect is a read plus client construction.
+  - Evidence (prod, 2026-12-07): a control probe ran the C3-F5b A2 pin file alone through `pytest.main` in
+    `ragflow_test`. Before the fix, `api.apps` was loaded and `SECRET_KEY` set. After the fix, which loads
+    `document_api_service` from its file (the rc120 pattern), neither happened; both runs passed 15/15. Record: prod
+    `docs/develop/audits/aftermath_cleanup_20261204/diff_c3f5b_a2_neon_r1.md`, "Fix verification". Fix commit
+    `e92e4d583` on `c3f5b/compensation`.
+  - Production status: open, pre-existing. The A2 pin file is fixed; no other file was changed.
+  - Lab: **D.** 15 vendored test files under `vision_sidecar/vendor/test/` import `api.apps` at module top
+    (`git grep`, 2026-12-07). The lab runs the vendored unittest suite only in a throwaway container with
+    `--network none` (`vision_sidecar/README.md`, "Lab-runtime test suite"), so collection reaches no Redis, prod
+    or lab. Host pytest over `vision_sidecar/` is forbidden for other reasons (memory rule). Re-check if the lab
+    ever runs those suites on a networked container.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
