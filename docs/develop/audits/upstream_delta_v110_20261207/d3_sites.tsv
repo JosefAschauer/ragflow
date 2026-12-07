@@ -674,6 +674,7 @@ site	U4_DEPLOY	9426df95c	internal/dao/database.go:61	v1.0.0	-	-
 file	U4_DEPLOY	9426df95c	internal/dao/database.go	+39/-2	+120/-78	-
 file	U4_DEPLOY	9426df95c	internal/dao/mysql_datetime_integration_test.go	+143/-0	0	-
 file	U4_DEPLOY	9426df95c	internal/dao/mysql_datetime_test.go	+129/-0	0	-
+file	U4_DEPLOY	98cda4cdd	docker/launch_backend_service.sh	+0/-321	+4/-0	-
 site	U4_DEPLOY	a03c717cc	internal/dao/database.go:61	v1.0.0	-	-
 file	U4_DEPLOY	a03c717cc	internal/dao/database.go	+121/-1	+120/-78	-
 site	U4_DEPLOY	a1f71b8fd	cmd/ragflow_server.go:74	v1.0.0	startPProf	no

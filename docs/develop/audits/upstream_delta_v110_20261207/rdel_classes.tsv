@@ -1,0 +1,66 @@
+unit	sha	class	evidence
+U1_PARSERS	a832a8a5b	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U1_PARSERS	551ef9272	test-only	adds or deletes only _test.go stubs or test files
+U1_PARSERS	6cf8adcca	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U1_PARSERS	fc356f03d	rdel-yes	R-del: pipeline preview to ee (d3_manual)
+U1_PARSERS	cb130032b	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	fc60ae8e7	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	530fbd88c	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	2a1273a3e	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	8f44fe50c	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U1_PARSERS	5d67f79a2	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	505623d4e	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	c08535b58	test-only	adds or deletes only _test.go stubs or test files
+U1_PARSERS	df95cdb6b	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U2_SYNC	dc9b63ea7	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U2_SYNC	8d301ed26	rdel-yes	R-del: registered connector deleted (d3_manual)
+U2_SYNC	c451c648a	rdel-yes	R-del: registered connector deleted (d3_manual)
+U3_CHAT	fc356f03d	relocation	deleted stub functions moved into service/stub.go and handler/stub.go (traced per function)
+U3_CHAT	d0fc614ba	test-only	adds or deletes only _test.go stubs or test files
+U3_CHAT	50c63934d	test-only	adds or deletes only _test.go stubs or test files
+U3_CHAT	2205244c4	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U3_CHAT	d3f50ff9a	package-free	no package, no verdict
+U3_CHAT	ef2e601d7	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	33a3f1977	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	18b1637b0	r3-yes	yes by R3 (d3_manual); its stub/deletions are new hooks or tests
+U4_DEPLOY	682b80f7d	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U4_DEPLOY	9e73e0ce7	package-free	no package, no verdict
+U4_DEPLOY	13c5024ed	relocation	R-del condition 1 fails: moved or replaced, callers updated (DESIGN R-del result)
+U4_DEPLOY	753c8f94e	rdel-yes	R-del: file commits to ee (d3_manual)
+U4_DEPLOY	fc356f03d	relocation	deleted stub functions moved into service/stub.go and handler/stub.go (traced per function)
+U4_DEPLOY	a1f71b8fd	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	0976cf30e	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	cb130032b	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	2c15dfcda	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	6b3b64324	package-free	no package, no verdict
+U4_DEPLOY	d913e2dab	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	0cef432bd	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	fc60ae8e7	package-free	no package, no verdict
+U4_DEPLOY	530fbd88c	package-free	no package, no verdict
+U4_DEPLOY	17f8525e5	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	18a0b0b4f	rdel-yes	R-del: Timeline kind to ee (d3_manual)
+U4_DEPLOY	4572889e8	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	7c032b97e	rdel-yes	R-del: heartbeat sender to ee (d3_manual)
+U4_DEPLOY	98cda4cdd	no-lab-reference	deleted file invoked by nothing in the lab tree (d3_manual / DESIGN)
+U4_DEPLOY	92e93c40d	r3-yes	yes by R3 (d3_manual); its stub/deletions are new hooks or tests
+U4_DEPLOY	60d466f44	test-only	adds or deletes only _test.go stubs or test files
+U4_DEPLOY	c556a5909	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	d07fa9721	package-free	no package, no verdict
+U4_DEPLOY	8e3e549a3	no-ce-capability	v1.0.0 has no CE evaluation handler, service or route (d3_manual)
+U4_DEPLOY	80f3d4759	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	4ba8d801e	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U4_DEPLOY	64bc9f3f4	test-only	adds or deletes only _test.go stubs or test files
+U5_INGEST	72ea8b06d	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U5_INGEST	b11a9742d	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U5_INGEST	dd7018cd8	package-free	no package, no verdict
+U5_INGEST	9e73e0ce7	package-free	no package, no verdict
+U5_INGEST	753c8f94e	rdel-yes	R-del: file commits to ee (d3_manual)
+U5_INGEST	fc356f03d	rdel-yes	R-del: pipeline preview to ee (d3_manual)
+U5_INGEST	c08535b58	no-lab-reference	deleted file invoked by nothing in the lab tree (d3_manual / DESIGN)
+U5_INGEST	4572889e8	r3-yes	yes by R3 (d3_manual); its stub/deletions are new hooks or tests
+U5_INGEST	fd2e83f30	relocation	deletes the no-op knowledge-compile progress-reporter stub (newKCLLMProgressReporter, begin): no CE behaviour removed
+U5_INGEST	7ae00b872	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U5_INGEST	4ba8d801e	new-hook-unverified	added !ee stubs define only names with no earlier non-stub definition (stubcheck); the deletion-of-base-lines check is open (handover)
+U1_PARSERS	5e5589ddb	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)
+U1_PARSERS	4572889e8	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)
+U1_PARSERS	085dc5e88	1201-override	12-01 override row: U1 is no (5e5589ddb cause unit; 4572889e8 yes on U5; 085dc5e88 settled 07w)

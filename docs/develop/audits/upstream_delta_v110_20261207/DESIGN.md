@@ -469,8 +469,14 @@ cites its evidence.
 
       The row that is `yes` is each unit row whose own unit files carry part of the removed capability. A row that
       only deletes or moves stub files is `no`.
-  - **R-del result (D2b, 07w item 2, part 2).** All 68 rows of `rdel_candidates.tsv` are settled, and none is
-    `unknown`. No "R-del pending" line remains.
+  - **R-del result (D2b, 07w item 2, parts 2 and 4).**
+    - **Coverage.** `rdel_candidates.tsv` has 67 lines and 65 keys (`8d301ed26` and `c451c648a` are also listed
+      as 12-01 rows). `rdel_classes.tsv` gives one class per key, and `d3_rdel_check.py` exits 1 on a missing, extra
+      or duplicate key, or on a class that disagrees with `merged.tsv`.
+    - **Not closed.** 21 keys are `new-hook-unverified`. The stub script detects only a same-name move, and it
+      missed `18a0b0b4f`'s inline move. Each of these commits still needs a check for whether it deletes
+      v1.0.0-present lines from non-stub, non-test Go files, plus a hunk read where it does. No "R-del pending"
+      line remains.
     - **New `yes` (5 rows, cause `rule`):**
       - `7c032b97e` U4: the v1.0.0 heartbeat sender `StartHeartbeat` goes to ee; the CE stub returns nil.
         - HEAD calls it in every server mode (`api/server.go:542`, `ingestor/server.go:178`,
@@ -491,9 +497,9 @@ cites its evidence.
     - **Confirmed `yes`:** `c451c648a` U2, `8d301ed26` U2, `753c8f94e` U3, U4 and U5 (part 1).
     - **`no`, by class:**
       - **New hooks.** The added `!ee` stubs define only functions with no earlier non-stub definition (script
-        check against each commit's parent), and their CE bodies are permissive defaults or no-ops. This covers
-        the permission stubs of `2205244c4`, `0976cf30e`, `6b3b64324`, `d913e2dab` and the license and catalog
-        stubs of `fc60ae8e7`, which were read.
+        check against each commit's parent). The stub bodies read so far are permissive defaults or no-ops: the
+        permission stubs of `2205244c4`, `0976cf30e` and `6b3b64324`, and the license and catalog stubs of
+        `fc60ae8e7`. The others were not read, and the class stays `new-hook-unverified` (see Coverage).
         - Rows: `cb130032b`, `fc60ae8e7`, `530fbd88c`, `2a1273a3e`, `5d67f79a2`, `505623d4e`, `dc9b63ea7`,
           `2205244c4`, `ef2e601d7` U3, `0976cf30e`, `2c15dfcda`, `d913e2dab`, `c556a5909`, `80f3d4759`,
           `4ba8d801e`, `72ea8b06d`, `b11a9742d` U5, `4572889e8` U4, `7ae00b872`;
@@ -502,11 +508,14 @@ cites its evidence.
         - `6cf8adcca` U1 (`runDeepDoc` → `deepdoc.StartServer`), `8f44fe50c` U1, `682b80f7d` U4, `13c5024ed` U4
           and `df95cdb6b` U1;
         - `a832a8a5b`: a Go SPM vocabulary replaces the cgo one, and `NewSPMVocab` has no caller at HEAD;
-        - `fc356f03d` U3 and U4, and `fd2e83f30` U5: stub files deleted or consolidated.
+        - `fc356f03d` U3 and U4: each deleted stub function moved into `service/stub.go` or `handler/stub.go`
+          (traced per function).
+        - `fd2e83f30` U5: the no-op knowledge-compile progress-reporter stub is removed (`newKCLLMProgressReporter`,
+          `begin`), so no CE behaviour goes with it.
       - **No v1.0.0 CE capability:** `8e3e549a3` U4. `db1cd5929` has no evaluation handler, service or route,
         only the entity, its table registration and the cleanup.
       - **Test-only deletions:** `551ef9272` U1, `c08535b58` U1, `d0fc614ba` U3, `50c63934d` U3 (its engines are
-        post-v1.0.0 as well), `0cef432bd` U4, `64bc9f3f4` U4.
+        post-v1.0.0 as well), `0cef432bd` U4, `64bc9f3f4` U4, `a1f71b8fd` U4.
       - **No lab reference:** `98cda4cdd` (`docker/launch_backend_service.sh`: no reference at HEAD) and
         `c08535b58` U5 (`migrationguard` is not in the HEAD tree).
       - **Package-free (no verdict):** `9e73e0ce7` U5, `d3f50ff9a`, `6b3b64324`, `fc60ae8e7` U4, `530fbd88c` U4,
@@ -517,6 +526,8 @@ cites its evidence.
     - **D5:** name every capability that leaves CE, whatever its row value: file commits (wiki page history),
       Feishu Wiki, DingTalk AI Table, the heartbeat sender, pipeline preview and the Timeline kind. Also name the
       evaluation-row cleanup that CE user delete drops.
+      - Limit: the R-del candidate set holds only commits that add or delete files (D2b unit). A capability that
+        leaves CE through an in-place edit is not in it.
     - **After part 2: 23 `yes`**: P-DEPLOY 6, P-PARSERS 6, P-RFCHAT 14, P-SYNC 2, P-XLANG 2. All five packages
       are still **WAIT/ADOPT**. Checks, all exit 0:
       - `merge.py`: 738/738, 168 overrides;
@@ -531,7 +542,7 @@ cites its evidence.
       - The rest carry one of those records.
     - **Rename gap in the control.** `d3_labconflict.py` merges per path, so a lab-modified file that a commit
       renames is shown as "deleted by the commit", and no block is measured. 11 such lines:
-      - **Five renames.** Each was merged by hand: HEAD's file onto the renamed file with `git merge-file --diff3`.
+      - **Four renames.** Each was merged by hand: HEAD's file onto the renamed file with `git merge-file --diff3`.
         - `682b80f7d` U2 (`server/syncer/server.go` R095): 3 conflicts. One is an import line. One is the lab's
           L32 comment beside the dropped `syncer.` qualifier (re-seat). One is the startup banner, where the ours
           side is v1.0.0 code with drift.
@@ -542,13 +553,19 @@ cites its evidence.
         - `72ea8b06d` U5 (`dataset_artifact_service.go` R088): 4 conflicts and no lab-written block. Its one text
           match is generic lines; the ours side is v1.0.0 code with drift.
         - No new `yes`.
-      - **Six pure deletes.**
-        - Five are `753c8f94e`'s file-commit files (`yes`, R-del).
+      - **Seven pure deletes.**
+        - Six are `753c8f94e`'s file-commit files (`yes`, R-del).
         - One is `98cda4cdd` `docker/launch_backend_service.sh`. The lab added a migrate step to it
           (`42e8e8195`), but nothing in the lab tree invokes the script, so R-del condition 2 fails: `no`.
         - **D5:** the lab's launcher migrate step goes with the file.
-    - Item 2 of 07w is closed: 23 `yes`, all five packages still **WAIT/ADOPT**. `merge.py` reports 169
-      overrides; the other checks exit 0 as above.
+    - **Open limit.** Only the rename commits themselves were merged. Later commits that touch the new path are
+      unmeasured. For example, `deb00e3c6` U3 shows 0 blocks and an empty overlap on `service/user_delete.go`,
+      although it is an R2 `yes`. The check: for each renamed lab-modified path, run
+      `git log <rename>..43ee1ef65 -- <new path>`, then merge HEAD's old-path file against each commit's parent
+      and result.
+    - **07w item 2 stays open** on that limit and on the 21 `new-hook-unverified` keys. There are 23 `yes`, and
+      all five packages are still **WAIT/ADOPT**. `merge.py` reports 169 overrides; the other checks exit 0 as
+      above.
 - **Causes of `replaces` flips** (`d3_causes.tsv`; `rescore_diff.py` takes it as a 4th argument and exits 1 when a flip
   has no cause, when a cause names no listed change, or when a cause is outside this list):
   - `lab`: a lab change since `2ce26aad7`.
