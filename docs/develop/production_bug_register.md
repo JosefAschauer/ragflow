@@ -9838,6 +9838,12 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **B.** It rides along with P-RC267 U10 (`prc267/go`, `docs/develop/audits/prc267_go_plan_20261205/u10_design.md`
     r0): the export reads the row's generation, the import maps the column, and a manifest cross-check is added. Until
     U10 lands, a lab-data import from prod fails closed.
+  - Lab status (2026-12-07): **fixed on `prc267/go`, not yet on the main checkout.**
+    - The code is `38f456a08`, plus test-only fix round `dc237a4b4`. Records: `u10_design.md` r1, `u10_implementation.md`, `u10_design_neon_r1.md` and `u10_diff_neon_r1.md` (Neon SHIP).
+    - Lead re-run: labdata 123/123. The mutants were killed; the lead re-ran M14 and M20 itself.
+    - What the fix does: one strict generation parse; the export names come from the row; the import requires and maps the column; a 5-way manifest cross-check runs before any write.
+    - It reaches the main checkout with U12's merge.
+    - A read-only probe of every strict column map against prod's schema found no other column drift (`u10_design.md` §0a). Value formats were not checked, and no import from prod has been run yet.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
