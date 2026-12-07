@@ -9709,6 +9709,17 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     the dataset missing. INFERRED, not run.
   - Lab: **C, Low.** Trigger: a change to `forkDatasetResponse` or to the update's post-commit steps. Fix shape: at
     the update call site, re-read the knowledgebase row, and answer 102 "Dataset updated failed" when it is gone.
+- **RC-548 (lab Go, pre-existing, Low: `common.Error` panics when `common.Logger` is set but `InitLogger` never ran;
+  P-RC267 U8 step 6 implementer, observed in a test run):**
+  - Where (`prc267/go` `e8f31b95b`): `common.Error` (`internal/common/logger.go:295-300`) calls `IsDebugEnabled`
+    (`:425-426`), which calls `atomicLevel.Enabled`. `atomicLevel` is a zero-value `zap.AtomicLevel` (`:42`); only
+    `InitLogger` assigns it (`:162`). A caller that swaps `common.Logger` without `InitLogger` gets a nil pointer
+    dereference on the first `common.Error`.
+  - Reach: tests only. Every server mode runs `InitLogger` at start. Observed in U8 step 6's first test run; U8's test
+    helper calls `InitLogger` once.
+  - Lab: **C, Low.** Trigger: a test that replaces `common.Logger`, or a change to logger start-up. Fix shape:
+    initialise `atomicLevel` at declaration (`zap.NewAtomicLevel()`), or guard `IsDebugEnabled`.
+  - Production: not applicable (lab Go only).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
