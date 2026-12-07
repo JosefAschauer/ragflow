@@ -82,3 +82,44 @@ pieces above, none changed; `header.sources` adds `vision_quantization_converge.
 | `cp -a ctl work`, edits to `work/…/gen_fork_settings_golden.py`, `bash gen.sh work/vision_sidecar step1.json` | rc 0, stderr empty |
 | `python3 -B` diff of `step1.json` against `ctl.json` (helpers, header) | four new helpers, nothing changed |
 | `git check-ignore -v u8g/*` | nothing ignored |
+
+## Step 2: U8-d's upstream PageRank tolerance pins d4, d5 on today's code (A3)
+
+### What changed
+
+- New `internal/service/dataset/update_pagerank_test.go`: `pagerankEngine` (embeds `fakeChatDocEngine`,
+  `SupportsPageRank` true, `UpdateChunks` answers a scripted error and counts calls) and
+  `TestUpdateDatasetPagerankStoreAnswers` with two subtests on the SQLite test DB (`setupDatasetUpdateTestDB`):
+  - d4: `types.ErrIndexNotFound` → `CodeSuccess`, no error, one store call, the row keeps the saved 7;
+  - d5: another store error → `CodeServerError` with the store error, one store call, the row keeps 7.
+- No production code changed. The pins are green on `update.go` as it is, before the helper split.
+
+### Impact re-check
+
+`codegraph callers updateDatasetPagerankChunks`: `UpdateDataset` `update.go:519`, `updateForkDatasetPass`
+`fork_routes.go:746`, as §0. `codegraph callers UpdateDataset` (`update.go`): 58 callers, all tests plus the handler;
+no existing test reaches the PageRank store call with a page-rank capable engine (`fakeChatDocEngine.SupportsPageRank`
+is false; `TestUpdateDatasetPagerankUnchangedIsANoOpOnInfinity` pins the pre-commit refusal only).
+
+### Shape table (step 2 cells)
+
+| Cell | Input shape | Code path | Pin |
+|---|---|---|---|
+| d4 | upstream `UpdateDataset`, positive PageRank change, store answers `ErrIndexNotFound` | `updateDatasetPagerankChunks` swallow | `…StoreAnswers/d4` |
+| d5 | same, store answers another error | `UpdateDataset` `:519-521`, 500 | `…StoreAnswers/d5` |
+
+### Mutants (each a read-only overlay of `update.go`, `-run TestUpdateDatasetPagerankStoreAnswers`)
+
+| Mutant | Change | d4 | d5 |
+|---|---|---|---|
+| m2a | the `ErrIndexNotFound` swallow dropped | **killed** (`code = 500 … want 0`) | pass |
+| m2b | every error swallowed | pass | **killed** (`code = 0 … want 500`) |
+| m2c | the upstream route writes `pagerank = 0` back before the store call | **killed** (`pagerank = 0, want the saved 7`) | **killed** |
+
+### Commands
+
+| Command | Result |
+|---|---|
+| `GO_LAB_BUILD=…/build-u2adm LAB_RUNTIME_VISION=… flock …/.unit.lock docker/go-lab-test.sh -v -run TestUpdateDatasetPagerankStoreAnswers ./internal/service/dataset/` | rc 0, both subtests PASS, `ok ragflow/internal/service/dataset` |
+| the same with `BUILDER_EXTRA` overlay m2a / m2b / m2c | rc 1 each, failures as in the table |
+| `… docker/go-lab-test.sh ./internal/service/dataset/` | rc 0, `ok ragflow/internal/service/dataset 11.850s` |
