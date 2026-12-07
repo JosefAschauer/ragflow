@@ -580,3 +580,24 @@ observed deploy and the gN e2e (sol r2 R2-6).
     it must write the verdict's generation.
   - The other two clarifications are internal to U3: C2 adds a separate `ProfileSnapshot` read beside `Profile`, and
     the no-`Knowledgebase.VisionGeneration`-read rule comes with decoy pins.
+- **U7 design amendment (lead, 2026-12-07; `u7_design.md` §2, recorded on close per its §5).** The design departs
+  from the PLAN text in C3-C7. It changes no decision D1-D7; the U7 and U8 rows above are read with it:
+  - **C3:** D8's RC-333 row says "schema read for the stage raise". U7 follows D1 and §4 ("whatever the schema"): it
+    makes no schema read, and `VisionCollectionState` is deleted.
+  - **C4:** the RC-377 suffix goes in U7 with `ran()`, since no store step runs before the commit. U8 keeps only the
+    committed-save texts.
+  - **C5:** §4's "off→on is allowed" means the sparse mode (prod step 3), not the enable flag. Turning vision on
+    with points is an in-place change unless the stage rule refuses it.
+  - **C6:** these behaviour changes go beyond D1's list and follow prod's order:
+    - a change with chunks but 0 vision points and no collection now bumps;
+    - a model change with points answers with prod's point-count text;
+    - a V7 change with vision off and a model or sparse change makes the reads (prod's inert rule).
+  - **C7:** the record decision's `!present` arm becomes the bump arm. Step 0 keeps the record without a read, so a
+    non-V7 change no longer clears the record when the collection is absent; the run gate re-records on an absent
+    collection.
+  - **Review closed:**
+    - sol r1 (`u7_diff_sol_r1.md`), F2 fixed in `666ee6021`;
+    - sol r2 (`u7_diff_sol_r2.md`), register text only;
+    - the single astra pass (`u7_diff_astra.md`), RC-544 recorded, W4 and R5 text corrected.
+  - **Register entries done:** RC-534 to RC-544, with RC-544 binding on the U9 design. Disposition:
+    `u7_implementation.md`, "Sol r2 and the astra pass".

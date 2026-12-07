@@ -110,6 +110,11 @@ changed; `canonical_validate.py` is outside the manifest).
 
 ### Known gap: the S2 tuple repr of a non-string sparse value
 
+> **Superseded (sol r2 F1, 2026-12-07; see "Sol r2 and the astra pass" below):** the reach claimed here does not
+> hold. `validate_typed_ext_fields` (`validation_utils.py:662-670`) validates typed keys inside `ext` against the
+> strict model, and a run of the real `UpdateDatasetReq` refuses a map in `vision_sparse_mode`. The probe below
+> stays as the Go-side record. The citation `normalise.go:74` is wrong too; the right one is `parser_config.go:284`.
+
 `sparseRepr` uses `pyvalue.Repr`, which prints a `map[string]any` in Go map syntax where Python prints a dict repr.
 **Reachable through the dataset PUT:** the validator's `ParserConfig.ext` is `dict` (any values,
 `validation_utils.py:641`), Go flattens `parser_config.ext` into the config (`forksettings/normalise.go:74`), and on
@@ -651,7 +656,8 @@ Findings: `u7_diff_sol_r1.md` (gpt-6.2-sol, commits `a7a2ba412`, `d4da7a894`), v
 FIXES; the lead verified F1, F2, F4 and F5 against the code.
 
 - **F1** (commit 2, non-string `vision_retrieval_id` through `ext` skips the model refusal): register RC-542 (class C).
-  No code change in this round.
+  No code change in this round. The reach through `ext` was withdrawn by sol r2 F2: the typed-ext check refuses it
+  (run).
 - **F2** (commit 3, the "no-op write" kind ignored write positions): fixed in `check_declared_journal`. The fork's
   effectful calls must now be a subsequence of the journal's, in order; the non-write calls must be equal as lists;
   so every journal call left over is the argument-less `DocumentService.update_parser_config`. "pure call" is
@@ -682,3 +688,45 @@ FIXES; the lead verified F1, F2, F4 and F5 against the code.
   new register entry RC-543 for that prod behaviour (prod defect; Go's behaviour is the intended one; no golden case).
 - **F5** (register): RC-540's cost (an extra locked read and transaction, not a row write) and RC-541's citation
   (`parser_config.go:284`, `flattenParserConfigExt`) corrected in the register text by the lead.
+
+## Sol r2 and the astra pass (diff, 2026-12-07; the last review round)
+
+Reports: `u7_diff_sol_r2.md` (gpt-6.2-sol, rollout `01a24f28-3b95…`) and `u7_diff_astra.md` (gpt-6-astra, rollout
+`01a24f28-ae3b…`). The models were confirmed from the rollouts. The two runs shared one scratch `codex.out`, and
+the astra thread also answered the sol brief in a second turn. The astra agent ignored that answer, and each
+report is its own run's final section. Both verdicts are SHIP WITH FIXES. The lead verified every finding kept
+against the code. No code change came out of either review, so the gate at `666ee6021` stands.
+
+- **Sol r2, the F2 fix:** clean. Probes of the checker at `666ee6021` and `666ee6021^`: a moved fork write passed the
+  old checker and now stops generation. The residual is the one already recorded. All three declared cases pass on
+  the golden's real calls.
+- **Sol r2 F1, F2 (RC-541, RC-542 reach):** sol r1's client reach is withdrawn. The lead confirmed that Go validates
+  before the decision (`fork_routes.go:466`, then `:483`, then `:552`). The lead also ran the real vendored
+  `UpdateDatasetReq` (`ragflow-go-lab-app:local`, `/lab-python`, `--volumes-from ragflow-go-app-api-1`,
+  `--network none`, worktree vendor mounted read-only). A body `{"name": "x", "parser_config": {"ext": …}}` was
+  refused at its own field for `vision_retrieval_id` `true`, `1` and `{"a": "x"}`, `vision_sparse_mode`
+  `{"a": 2}` and `vision_sparse_model_id` `{"a": 2}`. The control `"m1"` failed only on the missing `dataset_id`.
+  The sol agent's own probe re-declared the annotation and was not a run of the model. Both entries stay C, now on
+  a stored-value trigger. The "Known gap" section above and r1's F1 line are superseded; `u7_diff_sol_r1.md` stays
+  as history.
+- **Sol r2 F3, F5 (RC-543):** the entry now covers the same-method PATCH (`document_api_service.py:140-142`,
+  `document_api.py:408`, `:416-417`; read from code, not run), and its proposal is narrowed to keeping the route's
+  `remove_keys`.
+- **Sol r2 F4 (RC-540):** the `pipeline_id: "p1"` case is marked planner-only (`fork_document_update.go:150-152`).
+- **Sol r2 nits:** RC-538 and RC-543 citations corrected.
+- **Astra F1 → RC-544 (C, Low):** after a tenant-lock lease lapse, an old-generation run's record write
+  (`SetVisionSettings`, unconditional on the generation) can overwrite the record a bump cleared. With one lapse it
+  heals at the first gN ingest. A lasting wedge needs a second lapse, of the old run's own lease. The lead's ruling:
+  record it, no code in U7. Three reasons: the review rounds are spent; a generation-conditional write is a new
+  guard whose writer list is reviewed first; and `RowsAffected == 0` already means "no fork profile". RC-544 is
+  binding on the U9 design.
+- **Astra F2 (design text):** the W4 row and R5 are corrected in `u7_design.md`. A run that makes no further fenced
+  call, such as its last range or a single-call enrichment, completes unchecked until U9's gate exists.
+- **Astra, verified clean:** with a healthy lease no writer escapes the re-plan compare, the locked generation
+  check or the compare-and-set. The two count goroutines can neither leak nor race. The invariant holds:
+  `BumpVisionGeneration` has one caller, `applyInTx`, and rolls back with `state.Generation++`. Open, and
+  pre-existing: `Renew(background)` has no deadline (the Kvrocks body was not read), and R4's U9 lock survey.
+- **Remaining risk at close:** all of it needs a W4 lapse. That covers the declared stranded points, RC-544 (a new
+  consequence of U7's bump; pre-U7 interleavings not replayed) and the unfenced tail of astra F2 (pre-existing).
+  The text-only items (RC-541, RC-542, RC-543, RC-540) are pre-existing behaviour. U7 introduced only the wrong
+  reach text, and it is now corrected. U7 review is closed: sol r1 and r2, and the single astra pass.

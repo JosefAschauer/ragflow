@@ -299,6 +299,12 @@ A run that read `(N, S)` before the commit meets `ErrSettingsChanged` at its nex
 (`visionSettingsGate`, `sidecar.go:547-556`). After an in-place change the record equals `VisionAdmission(next)`'s
 settings, so `compareVisionSettings` passes (B11).
 
+Astra correction (2026-12-07, `u7_diff_astra.md` F2): the fence is checked once, at the start of each index call,
+enrichment and visual-graph lease. A run that makes no further fenced call, such as its last range or a
+single-call enrichment, completes without a check until U9's gate exists. Writes after a call's fence are not
+fenced on their own; with a healthy lease that is safe. After a lapse, the record write can overwrite a cleared
+record (RC-544).
+
 ### R6. RC-332: the full id at `PlanVisionGuard`, the point-count model rule and the record refusal.
 
 ### R7. Deleted: §0's first table; the F-SET-16/F-SET-17 comment blocks (`:28-37`, `:335-357`, `:479-485`); the
@@ -479,7 +485,7 @@ and `updateForkDatasetPass` comments.
 | re-plan differs, locked generation differs, compare-and-set matches 0 rows | `refusalVisionConcurrent` | nothing (rollback) |
 | any statement after the compare-and-set fails | today's refusal for that step | nothing: bump and `settings_generation` roll back together |
 | the lease lapses during the transaction | "Database operation failed" | nothing |
-| the lease lapses and another writer adds points between count and commit (W4) | success | the bump; the other run's points sit in the old generation, unread; its fenced call or U9's gate fails it (recorded gap, D6/D7) |
+| the lease lapses and another writer adds points between count and commit (W4) | success | the bump; the other run's points sit in the old generation, unread; its next fenced call fails it, and a run with no further fenced call completes unchecked until U9's gate (astra F2); an old run whose collection is absent can overwrite the cleared record (RC-544) (recorded gap, D6/D7) |
 | an error after the commit | today's error | the save incl. the bump (U8 gives D3's text) |
 | process death before / after the commit | connection error | nothing / the save (a resend is step 0) |
 | in-place quantization change with points | success | config and record; the collection keeps its old quantization until U8 |
