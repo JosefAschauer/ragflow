@@ -9720,6 +9720,20 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C, Low.** Trigger: a test that replaces `common.Logger`, or a change to logger start-up. Fix shape:
     initialise `atomicLevel` at declaration (`zap.NewAtomicLevel()`), or guard `IsDebugEnabled`.
   - Production: not applicable (lab Go only).
+- **RC-549 (lab Go test, pre-existing, Low: `TestIntegrationForkDatasetRoutesWithTheRealValidator` fails at its create
+  step; P-RC267 U8 step 8 implementer, run):**
+  - Where (`prc267/go` `098477b58`, and the same at `5e32962f4`): `internal/service/dataset/fork_routes_integration_test.go:68`
+    creates a fork dataset with `"ext":{"description":…}`. The sidecar's `ext` allowlist (since `5f9b2af99`,
+    2026-10-26) refuses it: `create = 'ext' may only set similarity_threshold, vector_similarity_weight; refused:
+    description`.
+  - Run evidence: the failure reproduces on the live sidecar, the branch sidecar, and a `git archive` copy of the U8
+    baseline `5e32962f4`, each with its own `-c` binary in `ragflow-go-lab-app:local`. U8 does not change the create
+    path.
+  - Effect: the integration test's later route checks do not run. The product behaviour (refusing `ext.description`)
+    follows the allowlist. The test fixture is stale.
+  - Lab: **C, Low.** Trigger: the next change to the fork create path or this test. Fix shape: move `description`
+    out of `ext` in the fixture (top-level field), and keep a refusal case for an `ext` key outside the allowlist.
+  - Production: not applicable (lab Go test).
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
