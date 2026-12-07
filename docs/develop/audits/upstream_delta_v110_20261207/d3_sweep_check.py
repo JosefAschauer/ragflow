@@ -2,7 +2,7 @@
 
 Usage: python3 -B d3_sweep_check.py <out_dir>
 Every (unit, sha) row of merged.tsv with replaces = no and at least one lab block in d3_labconflict.tsv must carry an
-adjudication: a d3_sweep.tsv line, a d3_manual.jsonl line, or a d3_causes.tsv cause (a flip). Every d3_sweep.tsv line
+adjudication: a d3_sweep.tsv line, a d3_manual.jsonl line that sets replaces_lab_approach, or a d3_causes.tsv cause (a flip). Every d3_sweep.tsv line
 must name a row that is `no` in merged.tsv, with a class from the list below and non-empty evidence.
 Exit 1 on any gap; prints the counts per source and per class.
 """
@@ -17,7 +17,8 @@ merged = {(r["unit"], r["sha"]): r["replaces"] for r in csv.DictReader(open(f"{o
 hits = {(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{out}/d3_labconflict.tsv"), delimiter="\t")
         if r["lab_blocks"] not in ("-", "0")}
 sweep = {(r["unit"], r["sha"]): r for r in csv.DictReader(open(f"{out}/d3_sweep.tsv"), delimiter="\t")}
-manual = {(m["unit"], m["sha"]) for m in map(json.loads, filter(str.strip, open(f"{out}/d3_manual.jsonl")))}
+manual = {(m["unit"], m["sha"]) for m in map(json.loads, filter(str.strip, open(f"{out}/d3_manual.jsonl")))
+          if "replaces_lab_approach" in m}
 causes = {(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{out}/d3_causes.tsv"), delimiter="\t")}
 errors, source = [], collections.Counter()
 for key in sorted(k for k in hits if merged.get(k) == "no"):

@@ -25,7 +25,7 @@ in full; this file replaces only "Done" and item 1.
 - **Gates.**
   - `merge.py` exits 0: 738/738, 145 overrides.
   - `rescore_diff.py … d3_causes.tsv` exits 0 with 13 flips, all caused.
-  - `d3_sweep_check.py` exits 0.
+  - `d3_sweep_check.py` exits 0 (97 `no` rows with lab blocks: 64 sweep, 31 manual, 2 caused).
 - **Counts.** 35 `yes` rows: P-DEPLOY 16, P-PARSERS 5→7, P-RFCHAT 15→16, P-SYNC 4, P-XLANG 2. All five packages are
   still **WAIT/ADOPT**.
 - **D5 additions (beyond 07w item 4).**
@@ -36,6 +36,21 @@ in full; this file replaces only "Done" and item 1.
 
 ## Next (lab)
 
+0. **Item 1's remainder, before item 2.** DESIGN lists it as open in "Route-around result" and "Limit of `removed`".
+   - **Route-around for the uncovered guard families** (an explorer with the same brief shape as
+     `d3_routearound.md`):
+     - engine chunk mutations (L4, L15, L23 purge side); start with `807b1c7c0`'s `removeDroppedChunks` →
+       `DeleteChunks` in the ingestion finalizer, and whether it runs for fork-profile documents;
+     - L87, `dataset_ids` savers that skip `RefuseMixed`;
+     - L31, parser-config writers.
+
+     Rule: a new writer of a primitive that a lab invariant guards counts as a route-around, as with `17046f665`.
+   - **L48 attribution.** `rtk proxy git log -L` on `file_folder.go:813` and `document_upload.go:327`, and verify
+     `sync_document.go:341` and `dao/file.go:648` and `:706` at the tag. An introducing commit whose row is `no` is a
+     candidate.
+   - **The 23 adjacency rows of `d3_sweep.tsv`.** Recheck that each is a pure insertion with unstripped lines in
+     order, because a wrap or reorder shows `removed` 0. Read any row that fails.
+
 Items 2, 3 and 4 of `handover_20261207w_lab_next.md`, unchanged: the `yes`-row verification and R-del, the causes of
 the 185 non-`replaces` changes, then D5 `REPORT.md` → one Neon round → WP17 step 2 (astra on the merge plan).
 
@@ -44,7 +59,10 @@ the 185 non-`replaces` changes, then D5 `REPORT.md` → one Neon round → WP17 
 
 ## Process notes
 
-- **Advisor: 1 call.** It made four points:
+- **Advisor: 2 calls.** The second call, at the close, found the open item-1 remainder (Next 0). It also asked
+  for three evidence reads, now cited in DESIGN: `6810f0447` `crud.go:1060`/`:501`; the `17046f665` reroute out of
+  `TransitionTaskToRunning`; the L48 attribution, still unsettled. And it asked that `d3_sweep_check.py` require
+  `replaces_lab_approach` on a manual line (done; 97 rows, 64 sweep). The first call made four points:
   - list the `-` rows: all 13 are covered, by `yes`, R-del or manual rows, or `33e29d800` whose file the lab
     deleted;
   - no-package rows cannot take an override;

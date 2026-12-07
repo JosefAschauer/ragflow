@@ -126,11 +126,16 @@ cites its evidence.
       - `removed`: base lines the commit drops; 0 means it only inserts;
       - `drift`: the block also conflicts with v1.0.0 as ours.
     - **Coverage.** 98 `no` rows have lab blocks:
-      - 65 are new and recorded in `d3_sweep.tsv`;
+      - 65 were new and recorded in `d3_sweep.tsv`;
       - 31 have a `d3_manual.jsonl` line;
       - 2 are caused flips.
 
+      After the route-around result, 97 `no` rows have lab blocks: 64 in `d3_sweep.tsv`, 31 manual, 2 caused flips.
+
       `d3_sweep_check.py` exits 1 on a `no` row with lab blocks that has none of these three records.
+    - **Limit of `removed`.** It compares sets of stripped lines. A commit that wraps or reorders existing lines
+      around lab lines (a new transaction, closure or `if`) can show 0, so the adjacency rows are not proven pure
+      insertions (open).
     - **Result: no new `yes`.** The sweep's classes are adjacency, drift (post-v1.0.0 pre-image), re-seat,
       keep-ours (the lab replaced the code the commit edits), port, convergent and comment.
     - **Package-free rows.** Two are named for D5 as merge cost: `9e73e0ce7` (R3-shaped) and `ceefd3391`
@@ -152,10 +157,12 @@ cites its evidence.
 
     None of the lab guards exists at the tag. The lead's adjudication:
     - **New `yes` (R3, route-around).** Both are in `d3_manual.jsonl`, with cause `rule` in `d3_causes.tsv`.
-      - `17046f665` U5: startup `recoverStoppingTasks` finalizes every STOPPING task through the new
-        `FinalizeStoppingTask`, outside the L24 lease.
-      - `6810f0447` U5: dataset delete's `stopDatasetIngestionTasks` writes RUNNING/STOPPING tasks to stopped after
-        a timeout, without the lease. Its `d3_sweep.tsv` line is withdrawn.
+      - `17046f665` U5: the commit moves the STOPPING → STOPPED finalization out of `TransitionTaskToRunning`
+        (the call the lab's `handleAndExecute` makes under the L24 lease) into the shared `FinalizeStoppingTask`.
+        It then calls that from the new unleased startup `recoverStoppingTasks`: a rerouted existing path.
+      - `6810f0447` U5: dataset delete's `stopDatasetIngestionTasks` writes `Update("status", STOPPED)` over
+        RUNNING/STOPPING tasks after a timeout (`crud.go:1060`). It is called at `crud.go:501`, before
+        `DeleteDatasetTx`, without the lease. Its `d3_sweep.tsv` line is withdrawn.
     - **`no`.**
       - L24: `d913e2dab` `stopIngestionTasks` and `RequestStop` only request a stop, which the leased delivery
         finalizes. `eabd5a2a2` (`retryWithFreshRunIdentity`, FAILED/STOPPED → CREATED) moves no task to RUNNING.
@@ -166,8 +173,14 @@ cites its evidence.
     - **Lab divergence, not upstream additions.** Some sites are already present at `db1cd5929`:
       - `22ea6f46d`'s `removeFileObject` (keep-ours in the sweep);
       - the `crud.go` `kb_id` metadata delete.
-    - **Unsettled attribution.** The commit for `file_folder.go:813` and `document_upload.go:327` (L48) is
-      function-level only. Both functions belong to `a4b05638c` and `4572889e8`, which are already `yes`.
+    - **Unsettled (open).** For L48, the introducing commit of `file_folder.go:813` and `document_upload.go:327`
+      is unsettled (`-S` finds nothing; the explorer attributes them by function only). The explorer also did not
+      verify `sync_document.go:341`, `dao/file.go:648` and `:706`.
+    - **Not covered (open).** Guard families outside these five:
+      - engine chunk mutations (L4, L15, L23 purge side), for example `807b1c7c0`'s `removeDroppedChunks` →
+        `DeleteChunks` in the finalizer;
+      - L87, `dataset_ids` savers that skip `RefuseMixed`;
+      - L31, parser-config writers.
 
     After the result: 35 `yes` rows. P-PARSERS 5→7 and P-RFCHAT 15→16; all five packages are still **WAIT/ADOPT**.
     `merge.py`, `rescore_diff.py` (13 flips, each with a cause) and `d3_sweep_check.py` exit 0.
