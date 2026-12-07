@@ -759,7 +759,7 @@ the default "absent") needs the sidecar worker and was not run in step 7; step 8
 
 ## Step 8: U8-d, the fork route's strict PageRank step (implementer session 3)
 
-### Impact (before any edit, at `885d11b75`)
+### Impact (from `885d11b75`; the `codegraph callers` run was made after the edits, on the index of `885d11b75`, which still shows the fork route calling `updateDatasetPagerankChunks`; Serena not run, no tool callable)
 
 | Symbol | Callers (`codegraph callers`) | Effect of the change |
 |---|---|---|
@@ -802,7 +802,8 @@ of another writer.
 | d4, d5 | upstream `UpdateDataset` | unchanged (step 2) | `TestUpdateDatasetPagerankStoreAnswers` |
 | d6 | the request is cancelled inside `UpdateChunks` | the detached write-back still lands; d2 repairs | `TestForkPagerankWriteBackSurvivesACancelledRequest` |
 | d7 | PageRank fails + converge UNCONVERGED; still running (wait 0.1 s); CONVERGED | PageRank text + " " + converge text; + "continues"; alone | `TestForkPagerankAnswerCarriesTheConvergeText/d7_*` ×3 |
-| d8 | the write-back fails (armed GORM Update callback) | 102 "Database operation failed", one ERROR log with dataset, both values; row keeps `n` | `TestForkPagerankWriteBackFails` |
+| d8 | the write-back fails (armed GORM Update callback) | 102 "Database operation failed", one ERROR log with dataset, both values; row keeps `n`; the same request again builds no PageRank update and calls no store (the Q6 gap, pinned as it is) | `TestForkPagerankWriteBackFails` |
+| bound | the write-back's bound spent before the statement (`forkPagerankWriteBackTimeout` = 1 ns) | the write-back fails: d8's answer, row keeps `n` | `TestForkPagerankWriteBackUsesItsBound` |
 | d9 | a save commits 7 between the failed store call and the write-back | the compare-and-set affects 0 rows, WARN, row keeps 7, PageRank text | `TestForkPagerankWriteBackKeepsAConcurrentSave` (SQLite); `…OnMySQL` (lab MySQL, with a control that writes back) |
 | d10 | the write-back fails + converge UNCONVERGED | "Database operation failed" + " " + converge text | `…AnswerCarriesTheConvergeText/d10_*` |
 | A9 | the response read fails (c12) | 102 "Database operation failed"[ + converge text] | `TestForkVisionConvergeC12ResponseReadFails` ×2 (updated) |
@@ -823,8 +824,11 @@ locked"); the gate is test-side only.
 | m8e | the old value is the saved value | d1, d3, d7 (7 subtests) |
 | m8f | a lost compare-and-set answers "Database operation failed" | d9 |
 | m8g | a failed write-back answers the PageRank text | d10 |
-| m8h | the ERROR log drops its fields | d8 |
-| m8i | the WARN drops its fields | d9 |
+| m8h | no ERROR log on a failed write-back | d8 |
+| m8h2 | the ERROR log keeps only `dataset` | d8 |
+| m8i | no WARN on a lost compare-and-set | d9 |
+| m8i2 | the WARN keeps only `dataset` | d9 (fields asserted) |
+| m8o | the write-back's bound a literal 5 s at the use site | the bound cell |
 | m8j | A9 reverted (500 "database operation failed") | c12 ×2 |
 | m8k | the PageRank answer code 500 | d1, d3, d7 (7 subtests) |
 | m8l | the PageRank text drops the store's reason | d1, d3, d7 (7 subtests) |
@@ -832,8 +836,10 @@ locked"); the gate is test-side only.
 | m7m (rerun) | a kept failure loses its code | c15 |
 | m5g (rerun, `converge.go`) | step 5's text mutant | d7 ×2, d10, c12 |
 
-All 15 killed, 0 build errors, on the final pin set. The wrong-timeout mutant of the brief is covered by the
-statement pin's bound check (`forkPagerankWriteBackTimeout == 5 s`) rather than by timing.
+All 18 killed, 0 build errors, on the final pin set (the whole battery rerun after the lead-side review added m8h2,
+m8i2, m8o, the bound cell, d9's WARN fields and d8's retry half). The wrong-timeout mutant of the brief is covered
+twice: the statement pin checks the value (`forkPagerankWriteBackTimeout == 5 s`), the bound cell (m8o) that the
+write-back uses it. A wrong literal value at the use site is m8o's shape.
 
 ### Commands
 
@@ -854,6 +860,9 @@ statement pin's bound check (`forkPagerankWriteBackTimeout == 5 s`) rather than 
 | `readelf -p .comment ragflow_server` | `Linker: Ubuntu LLD 20.1.8` |
 | `--entrypoint /b/ragflow_server ragflow-go-lab-app:local --{api,admin,ingestor,syncer} --help` | each rc 1 (the intended help exit) with `Usage: /b/ragflow_server --<mode> [OPTIONS]` |
 | `gofmt -l internal/` | nothing |
+| after the review round: `go-lab-test.sh -v -run 'TestForkPagerank\|TestForkVisionConverge\|TestUpdateDatasetPagerank\|TestUpdateForkDatasetVision' ./internal/service/dataset/` | first rc 1 (d8's retry met the still-armed callback), then rc 0, 148 PASS lines |
+| the 18-mutant battery rerun on those pins | 18 × rc 1, 0 build errors (table above) |
+| `go-lab-test.sh ./internal/service/dataset/` | rc 0 |
 
 ### Real validator
 
@@ -867,10 +876,11 @@ The `-c` binary ran in `ragflow-go-lab-app:local` with `--volumes-from ragflow-g
 | this worktree's (`-v <worktree>/vision_sidecar:/sidecar:ro`) | PASS ×3 | the same FAIL |
 
 The goldens test installs `visionFakes`, so it drains and converges (step 7's F3) against the real validator: green.
-The routes failure is pre-existing, not U8's: it is `CreateForkDataset` with `"ext":{"description":…}`, a path U8
-does not touch; the refusal is the sidecar's `ext` allowlist (in place since `5f9b2af99`, 2026-10-26); neither the
-test file nor `canonical_validate.py` changed in `5e32962f4..HEAD`; it fails the same on the older live sidecar.
-Reported to the lead, not fixed.
+The routes failure is pre-existing, not U8's. Baseline: a `git archive 5e32962f4` copy in the session scratchpad,
+its own `-c` binary (`docker/go-lab-test.sh -tags cgo,static,integration -c`) and its own `vision_sidecar` at
+`/sidecar`, same recipe: the same FAIL at `:68`, goldens PASS ×3. It is `CreateForkDataset` with
+`"ext":{"description":…}`; the refusal is the sidecar's `ext` allowlist (in place since `5f9b2af99`, 2026-10-26).
+Reported to the lead, not fixed. The scratch test binaries under `build-u2adm/tmp/` were removed after the runs.
 
 Two earlier attempts did not reach a result and are disclosed: the lab interpreter without the ingestor's mounts and
 the worktree sidecar at `/src/vision_sidecar` both ended in "no worker has started" after the 120 s startup budget
@@ -881,12 +891,19 @@ so the import is not it; the documented `/sidecar` path works).
 
 - One `python3 -B` text edit to the new test file (imports and two unused-variable fixes); every other change used
   Edit/Write.
-- The brief's "wrong timeout" mutant is pinned by value, not by timing (above).
+- The brief's "wrong timeout" mutant is pinned by value and by use (above).
+- A first fix round after the lead-side review: d8's retry half first failed because the armed callback also failed
+  the retry's save; the helper now disarms after one failure. Then green.
+- Outside the worktree: `build-u2adm/bin-prc267u8/` rebuilt (overwrites step 6's binaries); two scratch test
+  binaries in `build-u2adm/tmp/` (about 244 MB each) were created and removed.
 
 ### Open risks (step 8)
 
-- d8's state is unrepairable by the route itself: the row keeps `n` while the store did not take it; the answer is
-  102 "Database operation failed" and one ERROR log with both values (§6 Q6). The same request again repairs it.
+- d8's state is unrepairable by the route itself (§6 Q6, accepted as a recorded gap, to U11): the row keeps `n` while
+  the store did not take it; 102 "Database operation failed" and one ERROR log with both values. The same request
+  again builds no PageRank update (the row already holds `n`) and never calls the store; pinned as it is. What repairs
+  it: a save of another PageRank value, then `n` again (each calls the store), or an operator store-side fix from the
+  ERROR log.
 - The compare-and-set compares the value only (A8): a save that writes `n` again between the failed call and the
   write-back is undone to the old value (A-B-A, RC-545's residual).
 - `RowsAffected == 0` reads as "lost the race". The update exists only when `n != old`, so a matched row always
@@ -910,9 +927,9 @@ Commits on `prc267/go` from `5e32962f4`: `cb900f9d0` (1), `8202c9939` (2), `1607
 | 5 | U8-G rule and texts | b1-b15, carry, panic, D3 text, response, PageRank | `TestGoldenCases` (regenerated golden), `TestConvergeVisionQuantizationUnexpectedErrors` | m5a-m5t (19) |
 | 6 | U8-b worker | b16, b17 (DAO), b18-b22, R10, wait | `TestForkProfileVisionConvergeRow`, `TestForkVisionConvergeWorker`, `…HandleWait` | m6a-m6q (15) |
 | 7 | U8-c route | L2, b17 (worker, unit + MySQL), default, c1-c15, e1 converge half, F3 drain | `fork_vision_converge_route_test.go`, `fork_vision_converge_test.go`, `…_mysql_integration_test.go`, B13 test, c14 integration | m7a-m7t + 7 step 5 reruns (24) |
-| 8 | U8-d fork route | d1-d3, d6-d10, A9 (c12), R9 statement | `fork_pagerank_route_test.go`, `fork_pagerank_mysql_integration_test.go`, c12 | m8a-m8n + m7m, m5g reruns (15); m8b also on MySQL |
+| 8 | U8-d fork route | d1-d3, d6-d10, A9 (c12), R9 statement | `fork_pagerank_route_test.go`, `fork_pagerank_mysql_integration_test.go`, c12 | m8a-m8o + m7m, m5g reruns (18); m8b also on MySQL |
 
-Total: 97 mutants across steps 2-8, all killed; survivors of first batteries (step 4: 3, step 5: 1) were closed by a
+Total: 100 mutants across steps 2-8, all killed; survivors of first batteries (step 4: 3, step 5: 1) were closed by a
 new pin or a fixed mutant and the whole battery rerun.
 
 ### Lead rulings
@@ -926,20 +943,22 @@ new pin or a fixed mutant and the whole battery rerun.
 
 - c15 is pinned on `forkSave.answer` with a constructed handle (no production hook).
 - The c-table was implemented whole (c2-c8, c10, c11 beyond the named cells); c13, c14 were forced by the submit.
-- The brief's "wrong timeout" mutant (step 8) is pinned by value (`forkPagerankWriteBackTimeout == 5 s`).
+- The brief's "wrong timeout" mutant (step 8) is pinned by value (`forkPagerankWriteBackTimeout == 5 s`) and by use
+  (m8o, the bound cell).
 - Shell text edits to test sources (steps 5-8) and one `sed -i` rename in step 5, disclosed per step.
 
 ### Open risks
 
 - A8's compare-and-set compares the value only: A-B-A (a save of `n` again between the failed store call and the
   write-back) is undone to the old value (RC-545's residual).
-- d8: a failed write-back leaves `n` in the row with the store not updated; 102 and one ERROR log; the same request
-  again repairs.
+- d8 (§6 Q6, accepted gap): a failed write-back leaves `n` in the row with the store not updated; 102 and one ERROR
+  log; the same request again does not repair (no store call, pinned); a save of another value and then `n` does.
 - The vision path's join waits after the PageRank call and the response read; the 10 s deadline counts from the
   submit (§6 "Post-commit time").
 - c1(a)'s mutant is killed by timing (5 of 5 runs).
 - Pre-existing, reported, not fixed: `TestIntegrationForkDatasetRoutesWithTheRealValidator` fails at `:68` (create
-  with `ext.description`, refused by the sidecar's `ext` allowlist) on both the live and the branch sidecar; the
+  with `ext.description`, refused by the sidecar's `ext` allowlist) on the live and the branch sidecar and at the
+  baseline `5e32962f4`; the
   `e2e`-tag compile of `pipeline_e2e_test.go`; RC-548 (`common.Error` without `InitLogger`).
 - A deploy needs the step 8 binary (`be5f39a0d979fc41…`), the vendored digests are unchanged by U8 steps 7-8, and
   the converge runs only where `forkVisionStoreOf` finds a vision store.

@@ -147,7 +147,8 @@ func TestForkPagerankWriteBackSurvivesACancelledRequest(t *testing.T) {
 	}
 }
 
-// failPagerankWriteBack fails the write-back statement once armed.
+// failPagerankWriteBack fails the next knowledgebase update once armed (the
+// write-back), then disarms.
 func failPagerankWriteBack(t *testing.T, db *gorm.DB) (arm func()) {
 	t.Helper()
 	const name = "test:u8-d8-write-back"
@@ -157,6 +158,7 @@ func failPagerankWriteBack(t *testing.T, db *gorm.DB) (arm func()) {
 		mu.Lock()
 		defer mu.Unlock()
 		if armed && tx.Statement.Table == "knowledgebase" {
+			armed = false
 			_ = tx.AddError(errors.New("the write-back failed"))
 		}
 	}); err != nil {
@@ -190,6 +192,32 @@ func TestForkPagerankWriteBackFails(t *testing.T) {
 	if len(e) != 1 || e[0].ContextMap()["pagerank"] != int64(5) || e[0].ContextMap()["old"] != int64(3) || e[0].ContextMap()["dataset"] != "kb-f" {
 		t.Fatalf("ERROR logs %v; want one with the dataset, pagerank 5 and old 3", e)
 	}
+	// The recorded gap (§6 Q6): the same request again finds the row at 5,
+	// builds no PageRank update and never calls the store.
+	engine.answer = nil
+	if _, err := pagerankPut(t, t.Context(), svc, 5); err != nil {
+		t.Fatalf("the same request again = %v", err)
+	}
+	if got := engine.calls(); len(got) != 1 {
+		t.Fatalf("store calls %v; want only the failed one (the retry does not repair)", got)
+	}
+}
+
+// The write-back runs on forkPagerankWriteBackTimeout: with the bound spent
+// before the statement, the write-back fails (d8's answer) and the row keeps
+// the saved value.
+func TestForkPagerankWriteBackUsesItsBound(t *testing.T) {
+	svc, db, engine := pagerankFixture(t, 3)
+	observeLogs(t)
+	prev := forkPagerankWriteBackTimeout
+	forkPagerankWriteBackTimeout = time.Nanosecond
+	t.Cleanup(func() { forkPagerankWriteBackTimeout = prev })
+	engine.answer = func(context.Context) error { return errors.New("store unavailable") }
+	_, err := pagerankPut(t, t.Context(), svc, 5)
+	refusedWith(t, err, common.CodeDataError, "Database operation failed")
+	if got := rowPagerank(t, db); got != 5 {
+		t.Fatalf("row pagerank %d; want the saved 5 (the write-back ran out of its bound)", got)
+	}
 }
 
 // d9 (A8): a save commits another value between the failed store call and
@@ -208,8 +236,8 @@ func TestForkPagerankWriteBackKeepsAConcurrentSave(t *testing.T) {
 		t.Fatalf("row pagerank %d; want the concurrent save's 7", got)
 	}
 	w := logs.FilterLevelExact(zapcore.WarnLevel).FilterMessageSnippet("PageRank changed before the write-back").All()
-	if len(w) != 1 {
-		t.Fatalf("WARN logs %v; want one for the lost compare-and-set", logs.All())
+	if len(w) != 1 || w[0].ContextMap()["dataset"] != "kb-f" || w[0].ContextMap()["pagerank"] != int64(5) || w[0].ContextMap()["old"] != int64(0) {
+		t.Fatalf("WARN logs %v; want one for the lost compare-and-set with the dataset, pagerank 5 and old 0", logs.All())
 	}
 }
 
