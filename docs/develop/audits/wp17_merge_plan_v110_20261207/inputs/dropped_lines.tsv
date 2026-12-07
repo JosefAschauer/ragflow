@@ -1,0 +1,36 @@
+file	merge_state	lab_added_distinct	missing	missing_lines(first 40, head→merged count)
+cmd/ragflow_server.go	conflict	207	2	[3→2] args.Mode = &mode ⏎ [11→8] common.SyncAudit()
+internal/admin/user_delete.go	FILE-GONE	501		
+internal/admin/user_delete_test.go	conflict	102	2	[2→1] service.deleteEngine = docEngine ⏎ [3→2] store := &deletionStorage{}
+internal/agent/tool/retrieval_test.go	clean	17	1	[12→11] ctx := runtime.WithState(t.Context(), state)
+internal/engine/infinity/metadata.go	clean	31	1	[3→2] case map[string]interface{}:
+internal/forkanswer/contract_test.go	clean	250	1	"[1→0] ""final"":    `{""type"":""draining"",""request_id"":""a"",""seq"":2,""kind"":""final"",""data"":{""answer"":""<think>a&b</think>"
+internal/forkquery/labdata/textvectors_test.go	clean	214	1	"[1→0] `""content_with_weight"":""<b>&\""\\\n\t\u0001"
+internal/handler/dataset.go	conflict	108	2	[11→1] operationLog.Code = int(common.CodeArgumentError) ⏎ [4→3] user, errorCode, errorMessage := GetUser(c)
+internal/handler/dify_retrieval_handler.go	conflict	84	1	[2→1] if req.UseKG {
+internal/handler/document_test.go	clean	242	5	[20→19] dao.DB = db ⏎ [12→10] fake := &fakeDocumentService{} ⏎ [26→25] if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil { ⏎ [20→19] orig := dao.DB ⏎ [20→19] t.Cleanup(func() { dao.DB = orig })
+internal/ingestion/service/ingestion_service.go	conflict	148	2	[7→6] return err ⏎ [7→6] return nil
+internal/ingestion/service/nil_database_guard_test.go	clean	13	1	"[3→1] ingestor := newUnitIngestor(""test"", 1, []string{""pdf""})"
+internal/pyvalue/parsefloat_test.go	clean	19	1	"[1→0] ""12345678901234567890"": ""1.2345678901234567e+19"", ""1E5"": ""100000.0"", """
+internal/server/admin/server.go	FILE-GONE	3		
+internal/server/api/server.go	conflict	51	2	[5→4] if err != nil { ⏎ [7→6] return err
+internal/service/chat_pipeline.go	conflict	187	1	[2→1] kbIDs []string,
+internal/service/chat_session.go	conflict	195	3	[3→2] case float64: ⏎ [3→2] case string: ⏎ [3→2] if len(sessionIDs) == 0 {
+internal/service/chunk/chunk.go	conflict	146	2	"[42→39] if err != nil { ⏎ [3→2] lockKey := bucket + ""/"" + chunkID"
+internal/service/dataset/crud.go	conflict	273	2	"[2→1] return nil, 0, common.CodeServerError, errors.New(""database operation failed"") ⏎ [5→1] return nil, common.CodeServerError, errors.New(""database operation failed"")"
+internal/service/dataset/search.go	conflict	57	1	[12→11] if err != nil {
+internal/service/dataset_artifact_service.go	FILE-GONE	13		
+internal/service/document/document_apply_parser_config_test.go	conflict	37	1	"[2→1] result, code, err := testDocumentService(t).ApplyDatasetParserConfig(documentTestContext(t.Context()), ""kb-1"")"
+internal/service/document/document_test.go	conflict	309	1	[9→8] svc.metadataSvc = service.NewMetadataServiceForTest(dao.NewKnowledgebaseDAO(), engine)
+internal/service/file/file_folder.go	conflict	199	1	[3→2] if file.Type == FileTypeFolder {
+internal/service/file/file_upload.go	conflict	28	1	[8→7] return nil, err
+internal/service/ingestion_task_service.go	clean	105	1	[37→36] return nil, err
+internal/service/nlp/retrieval.go	conflict	24	1	[3→2] return nil, err
+internal/service/search.go	clean	24	4	[2→1] ID:   datasetID, ⏎ [2→1] Kind: permission.ResourceKindDataset, ⏎ [6→4] if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{ ⏎ [2→1] }, permission.OperationUse); err != nil {
+internal/service/skill_space.go	clean	78	1	[2→1] return err
+internal/syncer/connector/rest_api_r7_test.go	clean	93	1	"[1→0] `{""a"": 1234567.5, ""b"": ""it's"
+vision_sidecar/harness/wp9_store_goldens.py	clean	410	2	"[1→0] (""escapes"", {""id"": ""fb-2"", ""question"": ""tab\there \""q\"" \\ ⏎ [1→0] (""excerpt fallback head, splitlines separators"", r9_conv(answer=""a\x0bb [9]"
+vision_sidecar/testdata/wp9_store_goldens.json	clean	394	1	"[1→0] ""line"": ""{\""id\"": \""fb-2\"", \""question\"": \""tab\\there \\\""q\\\"" \\\\"
+web/src/hooks/use-llm-request.tsx	conflict	61	1	[2→1] const { data: models } = useFetchAllAddedModels();
+web/src/pages/agent/version-dialog/index.test.tsx	FILE-GONE	24		
+web/src/pages/dataset/dataset/parsing-status-cell.test.tsx	conflict	56	3	[5→3] renderCell({ ⏎ [3→2] showChangeParserModal: jest.fn(), ⏎ [2→1] showLog: jest.fn(),
