@@ -449,8 +449,10 @@ empty, `cmp` equal to the committed golden.
   `*gorm.DB` so the test can log the statement; the exported method has no `*gorm.DB` parameter and passes `dao.DB`,
   §6 "R4 wording"), `forkVisionConvergeStore`, `submitForkVisionConverge`, `forkVisionConvergeHandle.wait`,
   `runForkVisionConverge`, `forkVisionConvergeSlots`, `forkVisionConvergeCallTimeout`, `forkVisionConverges`. No
-  production caller yet: the route submits in step 7. `codegraph callers ConvergeVisionQuantization`: now
-  `runForkVisionConverge` (and the golden runner).
+  production caller yet: the route submits in step 7. Run after the commit (`codegraph sync`, then `callers`):
+  `ConvergeVisionQuantization` ← `runForkVisionConverge`, `runConverge` (golden runner),
+  `TestConvergeVisionQuantizationUnexpectedErrors`; `VisionConvergeRow` ← `runForkVisionConverge`,
+  `checkVisionConvergeRow`; `submitForkVisionConverge` ← `TestForkVisionConvergeWorker` only.
 - `forkVisionStore` is **not** widened in this step. The worker takes its own two-method interface
   (`forkVisionConvergeStore`, `*qdrant.Client` asserted), so `visionFakes`, `rendezvousStore` and `blockingStore` do not
   change until step 7, which embeds it in `forkVisionStore`.
@@ -476,7 +478,7 @@ empty, `cmp` equal to the committed golden.
 | Cell | Input shape | Path | Pin |
 |---|---|---|---|
 | b16 | a row; a missing dataset; a profile without a knowledgebase row; NULL config; undecodable config; the statement (run and DryRun) | `visionConvergeRow` | `TestForkProfileVisionConvergeRow` (SQLite) |
-| b17 | a save commits on another connection between two reads | the read on `DB`, no transaction | the same check, last block; `TestForkProfileVisionConvergeRowOnMySQL` (lab MySQL) |
+| b17 (**DAO half only**) | a save commits on another connection between two row reads | the read on `DB`, no transaction | the same check, last block; `TestForkProfileVisionConvergeRowOnMySQL` (lab MySQL). **Open:** the design's b17 is a commit between two *passes* of the converge; no worker cell changes the row between passes and no mutant caches the row in the `readRow` closure. Bound as step 7's first item (below) |
 | b18 | CONVERGED; UNCONVERGED | the ERROR log; the row's generation names the collection | `TestForkVisionConvergeWorker/b18 …` ×2 |
 | b19 | the reader panics | UNKNOWN on the handle, one ERROR log | `…/b19 …` |
 | b20 | five submits, four blocked in the reader | the slot | `…/b20 …` |
@@ -520,9 +522,39 @@ empty, `cmp` equal to the committed golden.
 | `go-lab-test.sh ./internal/dao/ ./internal/service/dataset/ ./internal/forksettings/... ./internal/engine/qdrant/` | rc 0, all `ok` |
 | `gofmt -l internal/dao internal/service/dataset` | nothing |
 
+### Disclosures (steps 5-6)
+
+- Shell edits to source: the `visionQuantization` → `VisionQuantization` rename (`sed -i` over `dataset.go`,
+  `vision.go` and one `golden_test.go` comment string); two `python3 -B` text replacements (the count fields of
+  `converge_test.go`, the `errors` import of `fork_profile_vision_generation_test.go` and the appended MySQL test);
+  the generator change applied with `git apply` of the scratch diff (then `cmp` equal to the scratch generator); the
+  regenerated golden copied with `cp` from the generator's output. Every other change used Edit/Write.
+- Outside the worktree: `build-u2adm/bin-prc267u8/` (the step 6 binaries, about 470 MB) was created by the build.
+- The step 6 binary predates the route wiring: steps 7 and 8 change `--api` behaviour, and the brief schedules the
+  build, the help and the `ld.lld` check for step 6 only. A rebuild after step 8 is needed before any deploy.
+- Serena not run (no tool callable).
+
+### Pre-existing defect found (reported, not fixed)
+
+| UNIT | VERDICT | REASON | EVIDENCE | SCOPE |
+|---|---|---|---|---|
+| `common.Error` with a substituted `common.Logger` | FAIL, pre-existing | `Error` calls `IsDebugEnabled`, which dereferences the package's `atomicLevel`; it is set only by `InitLogger`, so a test that sets `common.Logger` without `InitLogger` panics on the first `common.Error` (production always calls `InitLogger`) | `internal/common/logger.go:300`, `:426`; step 6's first worker run: `nil pointer dereference` in `zap.AtomicLevel.Level` from `common.Error` | `internal/common`; outside U8. U8's tests call `InitLogger` once (`observeLogs`) |
+
 ## Resume point and open risks (after step 6)
 
 Next: step 7, U8-c (the route). Then step 8.
+
+Step 7's first item (binding; the b17 gap above): a worker cell where the scripted store's write commits a new mode
+and `vision_generation` through `dao.DB`, so the next pass must read the new row and name the new generation's
+collection; mutant: the `readRow` closure caches the first row. The MySQL half of that cell runs through
+`go-lab-mysql-it.sh` if the `service/dataset` MySQL harness (`fork_rename_folder_mysql_integration_test.go`) can host
+it; otherwise the DAO half above stands and the gap is recorded.
+
+Open risk for the lead (R1 deviation): R1 says the goroutine recovers a panic. Here only the rule recovers (a panic
+in a store call or the row read ends UNKNOWN, pinned by b19). A panic in the worker's own code after the rule (the
+`common.Error` call, as seen above under a test logger) is not recovered, and an unrecovered panic in a detached
+goroutine ends the API process. Fix shape if ruled: a deferred `recover` in the goroutine that sets UNKNOWN and closes
+`done`, with a pin.
 
 Bindings for step 7 and later:
 - The route calls `forksettings.ConvergeResponseText` and `PostCommitMessage`, nothing else, for the text and the
