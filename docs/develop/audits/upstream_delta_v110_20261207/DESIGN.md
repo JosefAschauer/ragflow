@@ -816,10 +816,12 @@ cites its evidence.
             and `-S'ids []string, canvasID string)'`, each return `2caf41445` alone. `6a449a876` keeps the entry
             branch (`CheckDependencies(checkCtx, *entry, …)`). `2caf41445` is outside the key set as well: it has
             three `merged.tsv` rows and no `rdel_classes.tsv` row.
-      - **Tree-level difference, outside the key set (07zzzzz).** `d3_treediff.py` writes `d3_treediff.tsv`, and
-        `d3_treediff_check.py` gates it with `d3_treediff_classes.tsv`. **The check exits 0: 1,058 hits, 59/59
-        outside-set removers classed, no new `yes`.** The counts stay at 26 `yes`, and `merged.tsv` and
-        `d3_sites.tsv` are unchanged.
+      - **Tree-level difference, outside the key set (07zzzzz, amended after the close review).** `d3_treediff.py`
+        writes `d3_treediff.tsv`, and `d3_treediff_check.py` gates it with `d3_treediff_classes.tsv`.
+        - **Result: the check exits 0.**
+          - 1,058 hits; 61/61 outside-set removers classed.
+          - **No new `yes`.** The counts stay at 26 `yes`, and `merged.tsv` and `d3_sites.tsv` are unchanged.
+          - **One new class for D5, `guard-weakened`** (`6a449a876`, below).
         - **Method.**
           - Trees: `db1cd5929`, HEAD (`48cf08a9b`, pinned by the script) and `43ee1ef65`, read with
             `git cat-file --batch`.
@@ -832,64 +834,122 @@ cites its evidence.
             - `route`: `.<METHOD>("path"`, keyed (file, method, path);
             - `lit`: a string literal in a case label, or a list element or map key inside `{…}`, keyed (file,
               literal).
-          - The `decl` surface is added because of a control: the Timeline kind survives as the lowercase
-            `"timeline"` case label at the tag, and only the const `TaskTypeTimeline` disappears.
+          - The `decl` surface was forced by a control: the Timeline kind survives as the lowercase `"timeline"`
+            case label at the tag, and only the const `TaskTypeTimeline` disappears.
+          - Declaration keywords count only at the start of a line. Before this fix, `type funcStore func(...) bool`
+            was read as the method `value.bool`; the fix removes exactly that hit.
           - File keys follow `git diff -M` renames v1.0.0→tag and v1.0.0→HEAD. `in_tag_elsewhere` is a triage
             column, not a filter.
           - **Remover:** the newest `git log -S<token>` sha whose parent carries the item in the v1.0.0 or tag
             path and which carries it in neither. When no pickaxe sha flips it (the token survives in a comment
             or a call), every commit on those paths is walked; 17 hits needed that walk.
-        - **Classes** (per hit):
-          - `rdel-keyed` (480): the remover is an R-del key sha. The only hits whose unit has no key row for
-            that sha are in OUT files.
-          - `carrier-no-package` (299): the HEAD file has no package. Spot check: `f456ecc83`'s engine names in
-            `engine/global.go` moved to the CE `engine/backends_default.go:54-56`.
-          - The rest (279 hits, 59 removers): one class per remover in `d3_treediff_classes.tsv`. There are
-            165 `relocation`, 38 `replacement`, 74 `in-place-edit` and 2 `no-ce-capability`.
-            - Lead-read: 20 removers.
+        - **Classes (per hit; the rules live in the checker).**
+          - **`rdel-keyed` (480):** the remover is an R-del key sha.
+            - A hit in a package file whose (unit, sha) has no key row needs a sibling reason in `RDEL_SIBLING`.
+              There are two: `18a0b0b4f` (the Timeline kind, keyed `yes` on U4/U5) and `551ef9272`
+              (`output_format`, keyed U1 `cond2-fails`).
+          - **`carrier-no-package` (299):** the HEAD file has no package.
+            - **Caller rule.** A `func` or `decl` hit referenced at HEAD from a package file needs a class for its
+              remover. For an unexported name, only a file in the same directory counts; for an exported name,
+              any directory. That covers 7 hits and three removers: `6a449a876`, `8327e7816` and `9fb2f318d`.
+            - **Package-free literals** have no caller rule. None outside the key set is in `utility/` or
+              `common/`. The table-like ones were read:
+              - `engine/global.go`: moved to `engine/backends_default.go:54-56`;
+              - `service/nlp/query_builder.go`: title boosts (D5);
+              - `dao/memory.go`: query text;
+              - `handler/skill_search.go`: the response envelope;
+              - `service/nlp/retrieval.go`: the `vector` key.
+          - **The rest (279 hits, 59 in-package removers, plus the two caller-rule removers):** one class per
+            remover in `d3_treediff_classes.tsv`. Per hit: 166 `relocation`, 37 `replacement`, 74
+            `in-place-edit`, 2 `no-ce-capability`.
+            - Lead-read: 22 removers.
             - Explorer-paired: 39 removers, 100 rows, each removed item paired to its tag counterpart. All 91
-              cited `path:line` exist at the tag (mechanical check). The 14 `none` rows are heuristics dropped
-              inside CE parsers and connectors, among them the Docling match retry, the PaddleOCR aspect
-              tolerance and the RDBMS `ORDER BY` strip; the job stays in CE. One pairing is explorer-inferred
-              (`87b3a882d`, `docx_ir.go:48`).
+              cited `path:line` exist at the tag (mechanical check).
+            - The 14 `none` rows are heuristics dropped inside CE parsers and connectors: the Docling match retry,
+              the PaddleOCR aspect tolerance, the RDBMS `ORDER BY` strip and others. The job stays in CE.
+            - One pairing is explorer-inferred (`87b3a882d`, `docx_ir.go:48`).
+          - **Extension check (`ext_check`).** All 106 extension literals of `5f6d04c8d`/`8f6843186` stay mapped
+            at the tag:
+            - 96 in `utility.GetFileType`;
+            - `avi`/`mkv`/`mp4` in `videoExtensions` (`GetFileType` returns `FileTypeVIDEO`, `file.go:115-117`,
+              consumed by `media_dispatch.go:61`);
+            - `oggvorbis`/`realaudio`/`vqf` in `parser/parser/audio_parser.go:37-38`;
+            - `suffix`, which is the retired setup key.
         - **Controls.**
-          - All four positive controls surface with their removers:
+          - Positive controls, each surfacing with its remover:
             - `dps` (`parser_dispatch.go`, `64bc9f3f4`);
             - `TaskTypeTimeline` (`18a0b0b4f`);
             - `StartHeartbeat` (`7c032b97e`);
             - `canvas_id` (`handler/dataset.go`, `2caf41445`).
           - Negative control: `SetInferenceLimit` (`8f44fe50c`, `deepdoc/native` → `deepdoc/parser/type`) does
             not surface.
-          - Mutation controls, each exiting 1:
+          - **Mutation controls**, each exiting 1 (the unmutated run exits 0):
             - drop the `2caf41445` class;
             - drop the `StartHeartbeat` hit;
             - inject a `SetInferenceLimit` hit;
-            - use a class outside the allowed set.
-          - An extractor artifact was fixed. `type funcStore func(...) bool` was read as method `value.bool`;
-            declaration keywords now count only at the start of a line. The fix removes exactly that hit.
-        - **`2caf41445`: the three-item test.**
-          - The canvas-scoped dataset list is v1.0.0 code (blame `8a95d55d63` on `db1cd5929` `crud.go:641-644`).
-          - Condition 1 fails, so the class is `relocation`. Upstream replaces it with `access_user_id` scoping:
-            the tag web takes the access user from `ModelResourceAccessUserIdContext`, and `60d466f44` adds
-            `accessUserID`. This is the same reading as the memory twin `60d466f44` U4. It goes to D5.
-        - **D5 additions.**
-          - **`2caf41445`: the canvas-scoped dataset list is removed.**
-            - The lab web sends `canvas_id` (`use-knowledge-request.ts:1008`, `knowledge-service.ts:356`).
-            - Lab HEAD has no `access_user_id` on `ListDatasets` (`crud.go:862`).
-            - The merge has to take upstream's web path and `60d466f44` together.
-          - **`b1366ee70`: the dataset list body changes.** `total_datasets` becomes the `RespondSuccessList`
-            total key.
-          - **`a44bf489e`: model-group routes change.** `/groups/:group_name` becomes `/groups/:group_id`
-            (`router.go:534-537` at the tag; HEAD `router.go:614-617`).
-          - **`3b0e4d04e`: API-key management widens** from tenant owner (`currentAPIKeyOwner`) to member
-            (`requireAPIKeyMember`).
+            - use a class outside the allowed set;
+            - drop the `6a449a876` class (caller rule);
+            - drop the `551ef9272` sibling;
+            - inject an unmapped extension literal.
+        - **`2caf41445` (three-item test): `relocation`.**
+          - The canvas-scoped dataset list is v1.0.0 code (blame `8a95d55d63`, `db1cd5929` `crud.go:641-644`).
+          - v1.0.0 granted a dataset through the canvas only when three things held (`policy.go:503-546`):
+            - canvas Run;
+            - the caller's own dataset Use;
+            - the canvas owner's dataset Use.
+          - The tag lists on the caller's dataset Read intersected with the access user's Read. The access user
+            is the canvas owner from the web context (`ModelResourceAccessUserIdContext`; `accessUserID` from
+            `60d466f44`).
+          - So the intersection stays; Use becomes Read, and the canvas Run check is dropped.
+          - It is the twin of `60d466f44` U4 (memory).
+        - **`6a449a876` (caller rule): `guard-weakened`.** By precedent: for Neon to confirm, keep-or-accept is
+          the operator's call, and it is a question for the step 2 astra pass.
+          - What goes:
+            - `NewLockingDatabaseChecker` is deleted (v1.0.0, blame `4c9edbfdf7`: `FOR UPDATE` on the resource
+              and membership rows);
+            - its three `UpdateDataset` callers use `NewDatabaseChecker`.
+          - Why it is not `yes`:
+            - the checks still run in the transaction;
+            - the dataset row stays locked (`update.go:725`);
+            - only serialisation against concurrent membership and canvas changes goes;
+            - it is not `0976cf30e`'s shape, because no check stops running.
+          - The stub hunks were read: `WithRequestCache` and `documentWriteOperations`, both identity.
+          - Lab dependence: the lab-written `fork_routes.go:582` (`eb7b95f5f1`) relies on the dataset-row lock,
+            which stays.
+          - The other called hits are paired: `CheckDependency` → `CheckDependencies`, `GetOwnerFilterByResourceIDs`
+            → `GetOwnerFilterByQuery`, `MemoryDAO.GetByFilter` → `ListByQuery`.
+        - **Corrected lead rows:**
+          - `c7cd6a090`: `relocation`, to the table-driven `migrateColumnWidths` (`migration.go:162,170-171`).
+            Not AutoMigrate.
+          - `9fb2f318d`: the sidecar note was added.
+        - **D5 additions:**
+          - **`2caf41445`.** The lab web sends `canvas_id` (`use-knowledge-request.ts:1008`,
+            `knowledge-service.ts:356`), and lab HEAD has no `access_user_id` on `ListDatasets` (`crud.go:862`).
+            Take upstream's web path and `60d466f44` together.
+          - **`6a449a876`:** the permission row locks in `UpdateDataset` are dropped (above).
+          - **`b1366ee70`:** the list body key `total_datasets` becomes the `RespondSuccessList` total key.
+          - **`a44bf489e`:** model-group routes go from `/groups/:group_name` to `/groups/:group_id`
+            (`router.go:534-537` at the tag; HEAD `:614-617`).
+          - **`3b0e4d04e`:**
+            - API-key management widens from tenant owner (`currentAPIKeyOwner`) to member
+              (`requireAPIKeyMember`);
+            - file listing and path resolution take an `accessUserID`, with a `validateFileAccessOwner` check and
+              `checkFilePathAccessForOwner`.
+          - **`9fb2f318d`:** Go stops carrying `paddleocr_algorithm`.
+            - The vendored sidecar still reads it (`vision_sidecar/vendor/rag/llm/ocr_model.py:124`, default
+              `PaddleOCR-VL`).
+            - Sidecar reach is not traced.
+          - **`5e69d088d`:** the `nlp` query-builder title boosts drop from `title_tks^10`/`title_sm_tks^5` to `^2`.
+            This is a retrieval-scoring change; the ES/OS boosts move unchanged to `esoscommon/chunkfuncs.go:73`.
         - **Limits.**
           - Non-Go files are outside the scan: templates, YAML, JSON pipelines and web. The `dps` JSON-pipeline
             route and the web `canvas_id` were found by hand.
           - Literals outside case labels and `{…}` lists are outside it: call arguments and `==` comparisons.
-            `canvas_id` surfaced through the map key `listDatasetsAllowedParams`, not through `c.Query`.
-          - `func` keys are global (receiver, name). A function deleted while a same-name function with the same
-            receiver survives in another package is missed.
+            `canvas_id` surfaced through the map key `listDatasetsAllowedParams`.
+          - `func` keys are global (receiver, name), so a deletion masked by a same-name survivor elsewhere is
+            missed.
+          - The caller rule matches by word (`git grep -w`). A collision only adds a class row, as with
+            `8327e7816`.
     - **Causes of the other changes.** `d3_change_causes.py` writes `d3_change_causes.tsv`. It gives each change a
       cause by a coded predicate over the row, or from `d3_change_manual.tsv`, and exits 1 on a row that matches
       neither, or both. Its rules (each restated in the script):

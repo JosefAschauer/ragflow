@@ -11,9 +11,15 @@ surfaces.
 """
 import collections
 import csv
+import os
+import re
+import subprocess
 import sys
 
-ALLOWED = {"relocation", "replacement", "in-place-edit", "no-ce-capability", "yes"}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from map_units import packages_of  # noqa: E402
+
+ALLOWED = {"relocation", "replacement", "in-place-edit", "no-ce-capability", "guard-weakened", "yes"}
 # (kind, key, v100 path, remover): each must be a hit.
 POSITIVE = [
     ("lit", "dps", "internal/ingestion/component/parser_dispatch.go", "64bc9f3f4"),
@@ -24,6 +30,49 @@ POSITIVE = [
 ]
 # A same-name move to another package (8f44fe50c: deepdoc/native -> deepdoc/parser/type) must not surface.
 NEGATIVE = [("func", "SetInferenceLimit")]
+
+# rdel-keyed hits in a package file whose (unit, sha) has no key row: the same capability as a keyed row of the sha.
+RDEL_SIBLING = {
+    "18a0b0b4f": "Timeline kind (TaskTypeTimeline, ChainKinds, dropIsolatedTimelineEntities): keyed yes on U4/U5",
+    "551ef9272": "chunker output_format selection: keyed U1 cond2-fails",
+}
+TAG = "43ee1ef65"
+EXT_REMOVERS = ("5f6d04c8d", "8f6843186")
+
+
+def git(*a):
+    return subprocess.run(["/usr/bin/git", *a], capture_output=True, text=True).stdout
+
+
+def called_from_package(key, v100_path):
+    """A top-level name referenced at HEAD from a package file: from any dir when the name (and its receiver) is
+    exported, otherwise only from the defining file's own dir (an unexported name cannot cross packages)."""
+    head, _, name = key.rpartition(".")
+    recv = head if head and "/" not in head else ""
+    is_exported = name[:1].isupper() and (not recv or recv[:1].isupper())
+    own_dir = os.path.dirname(v100_path)
+    for f in git("grep", "-l", "-w", name, "HEAD", "--", "internal", "cmd", ":!*_test.go").split():
+        f = f.split(":", 1)[1]
+        if not f.endswith(".go") or f == v100_path or not packages_of(f):
+            continue
+        if os.path.dirname(f) == own_dir or is_exported:
+            return True
+    return False
+
+
+def ext_check(hits):
+    """The extension literals of the two routing refactors must stay mapped at the tag: utility.GetFileType case
+    labels, utility videoExtensions, or the audio parser's accepted list. `suffix` is the retired setup key."""
+    src = git("show", f"{TAG}:internal/utility/file.go")
+    body = src[src.index("func GetFileType"):]
+    mapped = set(re.findall(r'"([^"]+)"', body[:body.index("\n}\n")]))
+    vid = src[src.index("videoExtensions = map"):]
+    mapped |= set(re.findall(r'"([^"]+)"', vid[:vid.index("}\n")]))
+    audio = git("show", f"{TAG}:internal/parser/parser/audio_parser.go")
+    mapped |= set(re.findall(r'"([^"]+)": true', audio))
+    mapped.add("suffix")
+    return [f"extension literal not mapped at the tag: {h['key']} ({h['remover']})" for h in hits
+            if h["remover"] in EXT_REMOVERS and h["kind"] == "lit" and h["key"] not in mapped]
 
 
 def main():
@@ -36,19 +85,32 @@ def main():
         if r["class"] not in ALLOWED:
             errs.append(f"class {r['class']!r} not allowed ({r['sha']})")
         classes[r["sha"]] = r["class"]
-    need, count = set(), collections.Counter()
+    keys = {(r["unit"], r["sha"]) for r in csv.DictReader(open(f"{d}/rdel_classes.tsv"), delimiter="\t")}
+    need, outside, count = set(), set(), collections.Counter()
     for h in hits:
         if h["remover"] == "-":
             errs.append(f"no remover: {h['kind']} {h['key']} {h['v100_path']}")
         elif h["remover_in_rdel"] == "yes":
             count["rdel-keyed"] += 1
+            # Joined on sha alone: a hit in a package file whose (unit, sha) has no key row needs a sibling reason.
+            if h["head_packages"] != "-" and (h["head_unit"], h["remover"]) not in keys \
+                    and h["remover"] not in RDEL_SIBLING:
+                errs.append(f"rdel-keyed hit in a package file without a key row: {h['remover']} {h['key']}")
         elif h["head_packages"] == "-":
+            outside.add(h["remover"])
             count["carrier-no-package"] += 1
+            # Condition 2 asks for a calling site: an exported top-level name referenced from a package file needs a
+            # class for its remover (see CALLED_FROM_PACKAGE).
+            if h["kind"] in ("func", "decl") and called_from_package(h["key"], h["v100_path"]):
+                need.add(h["remover"])
+                count["carrier-no-package-called"] += 1
         else:
+            outside.add(h["remover"])
             need.add(h["remover"])
             count[classes.get(h["remover"], "UNCLASSED")] += 1
     errs += [f"unclassed remover {s}" for s in sorted(need - classes.keys())]
-    errs += [f"class row names no outside-set in-package remover: {s}" for s in sorted(classes.keys() - need)]
+    errs += [f"class row names no outside-set remover: {s}" for s in sorted(classes.keys() - outside)]
+    errs += ext_check(hits)
     keyset = {(h["kind"], h["key"], h["v100_path"], h["remover"]) for h in hits}
     errs += [f"positive control missing: {c}" for c in POSITIVE if c not in keyset]
     errs += [f"negative control surfaced: {c}" for c in NEGATIVE
