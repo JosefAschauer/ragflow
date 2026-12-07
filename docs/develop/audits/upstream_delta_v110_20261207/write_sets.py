@@ -9,14 +9,28 @@ out = sys.argv[1]
 WRITE = {
     # WP4: lift cross_languages (chat_fork.go forkRefusals :325-346, :392), vendored dialog_service, https egress.
     "P-XLANG": ["internal/service/chat_fork.go", "internal/service/chat_fork_stream.go", "internal/forkanswer/*",
-                "vision_sidecar/canonical_answer.py", "vision_sidecar/canonical_query.py", "docker/compose.go-*.yml"],
+                "vision_sidecar/canonical_answer.py", "vision_sidecar/canonical_query.py", "docker/compose.go-*.yml",
+                # U1-U2 merge 4646465c4 and U3-N 9d7213196 (compose.go-app.yml, compose.go-egress.yml): all inside
+                # the globs above, so no new entry.
+                ],
     # WP5: /chats/:id/completions alias, API-token session user_id, rf-chat-go instance.
     "P-RFCHAT": ["internal/router/router.go", "internal/handler/chat_session.go", "internal/service/chat_session.go",
                  "internal/handler/api_token*.go", "internal/service/api_token*.go", "docker/compose.go-*.yml"],
     # WP6: parse-time transport, branch admission (canonical_plan.py:385-418), fork_routes pipeline_id, builtin chunkers.
     "P-PARSERS": ["vision_sidecar/canonical_plan.py", "vision_sidecar/canonical.py", "vision_sidecar/canonical_bootstrap.py",
                   "internal/ingestion/forkrun/*", "internal/forksettings/*", "internal/service/dataset/fork_routes.go",
-                  "internal/ingestion/pipeline/builtin_registry.go", "internal/ingestion/service/fork_document.go"],
+                  "internal/ingestion/pipeline/builtin_registry.go", "internal/ingestion/service/fork_document.go",
+                  # T1 merge 28ea0b41b and T2 merge ae6482b4a (non-test code files outside the entries above).
+                  "internal/visioncanonical/*", "internal/forkquery/route/models.go", "internal/forkquery/route/route.go",
+                  "internal/forkeval/abstain/command.go", "internal/ingestion/service/doc_state.go",
+                  "vision_sidecar/canonical_admit.py", "vision_sidecar/canonical_index.py",
+                  # T3a merge b7e6827b4 (image_model egress and config).
+                  "internal/server/api/fork_admission.go", "internal/server/config/fork_sidecar_config.go",
+                  "docker/compose.go-app.yml", "docker/compose.go-app.image-cloud.yml", "docker/compose.go-egress.yml",
+                  "docker/config_go/service_conf.go-lab.yaml.tmpl",
+                  # RC-408 lab port, merge a481822de on the p-parsers branch.
+                  "internal/deepdoc/parser/pdf/layout/layout.go",
+                  "internal/deepdoc/parser/pdf/layout/text_layer_space.go"],
     # WP11: syncer into fork datasets (admit pool), orphan reaper; RC-68 (dao/sync_task.go).
     "P-SYNC": ["internal/syncer/*", "internal/syncer/connector/*", "internal/ingestion/forkrun/admit.go",
                "internal/service/document/sync_document.go", "internal/dao/sync_task.go",
@@ -27,7 +41,7 @@ WRITE = {
 lab = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
 up = set(open(f"{out}/both.txt").read().split()) | set(
     subprocess.run(["git", "diff", "--name-only", "v1.0.0", os.environ["DELTA_TIP"]], capture_output=True, text=True, check=True).stdout.split())
-conf = set(l.strip() for l in open(f"{out}/merge_tree_conflicts.txt").read().split()[1:])
+conf = {l.strip() for l in open(f"{out}/merge_tree_conflicts.txt") if l.strip()}  # paths only (map_units.py)
 rows = list(csv.DictReader(open(f"{out}/merged.tsv"), delimiter="\t"))
 yes = {r["sha"] for r in rows if r["replaces"] == "yes"}
 def files(sha):

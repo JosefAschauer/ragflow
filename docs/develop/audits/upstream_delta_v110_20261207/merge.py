@@ -2,9 +2,10 @@
 
 Usage: python3 -B merge.py <out_dir>
 Inputs: commits_U*.tsv (the required (unit, sha) set), code_rows.jsonl, out_*.jsonl (explorers), lead_overrides.jsonl
-(the lead settles explorer rows; each must replace an existing row).
-Exits non-zero on any missing, duplicate or unknown (unit, sha), or a schema error; writes merged.tsv and verdicts.md
-before exiting.
+(optional; the lead settles explorer rows; each must replace an existing row and pass the schema check, or it is an
+error and is not applied).
+Writes merged.tsv and verdicts.md, then exits 1 on any missing, duplicate or unknown (unit, sha), or a schema error;
+otherwise exits 2 when any package is UNSETTLED, and 0 when none is.
 
 Verdict rule per package, over the (unit, sha) rows whose unit files map to that package:
   UNSETTLED  any row read:false, or replaces_lab_approach / lab_conflict 'unknown' (listed);
@@ -17,6 +18,7 @@ that package's read set (no propagation of a value from the same sha's other uni
 import csv
 import glob
 import json
+import os
 import sys
 
 out = sys.argv[1]
@@ -52,14 +54,25 @@ for src in sources:
             errors.append(f"{src}:{n} schema {key}: kind={r.get('kind')} conflict={r.get('lab_conflict')} replaces={r.get('replaces_lab_approach')}")
         rows[key] = r
 overrides = 0
-for n, line in enumerate(open(f"{out}/lead_overrides.jsonl"), 1):
-    if line.strip():
+# Optional; every row is schema-checked, and a row that overrides no existing row is an error and is not applied.
+ov_path = f"{out}/lead_overrides.jsonl"
+for n, line in enumerate(open(ov_path) if os.path.exists(ov_path) else [], 1):
+    if not line.strip():
+        continue
+    try:
         r = json.loads(line)
-        key = (r["unit"], r["sha"])
-        if key not in rows:
-            errors.append(f"lead_overrides:{n} overrides no explorer row {key}")
-        rows[key] = r
-        overrides += 1
+    except ValueError as e:
+        errors.append(f"lead_overrides:{n} bad json {e}")
+        continue
+    key = (r.get("unit"), r.get("sha"))
+    if key not in rows:
+        errors.append(f"lead_overrides:{n} overrides no explorer row {key}")
+        continue
+    if r.get("kind") not in KINDS or r.get("lab_conflict") not in CONFLICT or r.get("replaces_lab_approach") not in REPLACE:
+        errors.append(f"lead_overrides:{n} schema {key}: kind={r.get('kind')} conflict={r.get('lab_conflict')} replaces={r.get('replaces_lab_approach')}")
+        continue
+    rows[key] = r
+    overrides += 1
 missing = sorted(set(required) - set(rows))
 errors += [f"missing row {k}" for k in missing]
 
@@ -78,6 +91,7 @@ with open(f"{out}/merged.tsv", "w") as fh:
 with open(f"{out}/verdicts.md", "w") as fh:
     fh.write("| Package | Verdict | Rows | yes | unknown/unread | semantic | textual |\n|---|---|---|---|---|---|---|\n")
     detail = []
+    unsettled_pkgs = []
     for p in sorted(pkg_rows):
         rs = pkg_rows[p]
         unsettled = [k for k, _, r in rs if r.get("read") is False or r.get("replaces_lab_approach") == "unknown"
@@ -87,13 +101,16 @@ with open(f"{out}/verdicts.md", "w") as fh:
         tex = [k for k, _, r in rs if r.get("lab_conflict") == "textual"]
         real = [k for k, _, r in rs if r.get("kind") not in ("test", "no-package")]
         verdict = "UNSETTLED" if unsettled else "WAIT/ADOPT" if yes else "ABSORB" if real else "QUIET"
+        if unsettled:
+            unsettled_pkgs.append(p)
         fh.write(f"| {p} | {verdict} | {len(rs)} | {len(yes)} | {len(unsettled)} | {len(sem)} | {len(tex)} |\n")
         detail.append((p, yes, unsettled, sem))
     for p, yes, unsettled, sem in detail:
         fh.write(f"\n## {p}\n\n- replaces_lab_approach yes: {', '.join(f'{u}:{s}' for u, s in yes) or 'none'}\n")
         fh.write(f"- unsettled: {', '.join(f'{u}:{s}' for u, s in unsettled) or 'none'}\n")
         fh.write(f"- semantic conflicts: {', '.join(f'{u}:{s}' for u, s in sem) or 'none'}\n")
-print(f"required {len(required)}, rows {len(rows)}, lead overrides {overrides}, errors {len(errors)}")
+print(f"required {len(required)}, rows {len(rows)}, lead overrides {overrides}, errors {len(errors)}, "
+      f"unsettled packages {', '.join(unsettled_pkgs) or 'none'}")
 for e in errors[:50]:
     print(e)
-sys.exit(1 if errors else 0)
+sys.exit(1 if errors else 2 if unsettled_pkgs else 0)
