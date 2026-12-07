@@ -160,7 +160,7 @@ type fakeStore struct {
 	recorded  []map[string]string
 	// recordedAt are the settings generations RecordVisionSettings was given.
 	recordedAt []int64
-	docConfig *entity.ForkDocumentConfig
+	docConfig  *entity.ForkDocumentConfig
 	// order records the ledger write and (through orderedPurger) the purge.
 	order []string
 	// generations are the settings generations SettingsGeneration answers in

@@ -229,7 +229,7 @@ func NewIngestor(name string, maxConcurrency int32, supportedTypes []string, dep
 		pendingCompileEvents:     make(map[string]pendingDocumentCompileEvent),
 		pendingEnrichment:        make(map[string]string),
 		pendingVisionStamp:       make(map[string]int32),
-		enrichmentPublisher:     servicepkg.NewMessageQueueTaskPublisher(),
+		enrichmentPublisher:      servicepkg.NewMessageQueueTaskPublisher(),
 		activeLeases:             make(map[*Heartbeat]*activeLease),
 		workerQueue:              make(chan *worker, maxConcurrency),
 		ShutdownCh:               make(chan struct{}, 1),

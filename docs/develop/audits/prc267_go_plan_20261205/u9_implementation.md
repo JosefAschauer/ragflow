@@ -364,19 +364,37 @@ not fire: P25 passed on its first run.
 
 ### Deviations
 
-- **D-S4-1, the enrichment rules digest.** `enrich.go` is one of the files `TestEnrichmentRulesDigest` hashes, so the
-  one-line V1b change failed it. The digest was re-recorded; `enrichmentRulesVersion` stays 5. Raising it would edit
-  `enrich_failure.go`, which the brief and design §4 keep unchanged. On the merits, a raise re-runs once every row
-  that failed or was refused with a Go code, for rules that now let more rows pass. This change only adds a refusal
-  (a stale record), so no row failed under 5 could pass now. The reason is in the digest's comment. **Lead decision
-  asked:** confirm no raise.
-- **D-S4-2, P23b's premise.** The design expects MySQL to report 0 affected rows for the unchanged value, so a
-  `RowsAffected == 0` mutant would survive only on SQLite. In fact `entity.BaseModel.BeforeUpdate`
-  (`entity/base.go:103-120`) adds `update_time` (milliseconds) and `update_date` to every model `Update`. A second
-  record of the same settings therefore changes the row and affects 1 row on MySQL too, unless both land in the
-  same millisecond. The pin is implemented as written and green on both tiers, but it cannot kill s4_m4. The mutant
-  is equivalent except within that millisecond window. No production change was made: the method does not read
-  affected rows, as §4 step 4 directs.
+- **D-S4-1, the enrichment rules digest (open; lead decision).**
+  - `enrich.go` is one of the files `TestEnrichmentRulesDigest` hashes, so the one-line V1b change failed it.
+  - The digest was re-recorded and `enrichmentRulesVersion` stays 5.
+  - **Letter of the rule:** raise "if the change can change a Go code's outcome". It can: a V1b record at a stale
+    settings generation used to be written, and now ends as `EnrichmentRefused` / `CodeGatewayRefused`, which is in
+    `goCodes`.
+  - **Purpose of the rule:** a raise re-runs once every row that failed or was refused with a Go code, which serves
+    rules that let more rows pass. This change only adds a refusal, so no row that failed under 5 could pass now.
+  - A raise would also edit `enrich_failure.go`, which the brief and design §4 fence.
+  - Not settled here: the lead chooses between no raise (the current state) and a raise at 6 outside the fence.
+- **D-S4-2: P23b stop report.**
+  - UNIT: U9 S4, cell P23b ("the same value written again → nil on MySQL; a `RowsAffected == 0` mutant survives on
+    SQLite only").
+  - VERDICT: implemented as written and green on both tiers, but it cannot kill its design-named mutant (s4_m4
+    survives on MySQL too).
+  - REASON: the cell assumes MySQL reports 0 affected rows for the unchanged value.
+    - `entity.BaseModel.BeforeUpdate` (`entity/base.go:103-120`) adds `update_date` and `update_time` (milliseconds)
+      to every model `Update`.
+    - So the second record changes the row and affects 1 row, unless both writes land in the same millisecond.
+  - EVIDENCE: a throwaway overlay probe in the MySQL tier, with the worktree unchanged.
+    - The model `Update` is `UPDATE fork_dataset_profile SET update_date=?, update_time=?, vision_settings=? WHERE
+      kb_id = ?` and reports `rows affected 1` on each of three same-value writes.
+    - A raw `UPDATE … SET vision_settings = vision_settings` reports `rows affected 0`, so the DSN has no
+      `clientFoundRows`.
+    - `s4_m4_it` returns `ok`.
+  - SCOPE: the method needs no change: it does not read affected rows (§4 step 4), so its result does not depend on
+    this.
+    - To make the cell bite, a fix could pin it on a statement that skips the hook (for example
+      `UpdateColumn`, which also changes what the record writes).
+    - Or accept s4_m4 as equivalent outside a one-millisecond window.
+    - Either is a design decision.
 - **P26 observation.** P26 observes the cancellation through the gateway request's context, not through `held`
   itself, which the test cannot reach. The lapse kills the child, the child's connection closes, and the server
   cancels the request. `Record` returns the verdict only after that. s4_m10 shows that the fold is then reached
@@ -395,4 +413,19 @@ not fire: P25 passed on its first run.
 | `go-lab-test.sh ./internal/service/` | `ok` 11.0 s |
 | `go-lab-test.sh ./internal/ingestion/forkindex/` | `ok` 0.7 s |
 | `go-lab-test.sh ./internal/forkquery/labdata/` | `ok` 1.6 s (P28) |
-| 12 unit mutant runs, 1 MySQL mutant run | 11 `FAIL` as tabled; s4_m4 `ok` on both tiers (D-S4-2) |
+| 12 unit mutant runs (11 mutants; s4_m1 run on `dao` and on `forkrun`), 1 MySQL mutant run | 10 mutants killed as tabled; s4_m4 survives (`ok` on both tiers, D-S4-2). The S4 commit message says "11 of 12 mutants killed": wrong; the count is 10 of 11 |
+| `go-lab-mysql-it.sh -v -run TestProbeSameValueUpdateOnMySQL ./internal/dao/` (overlay probe, not committed) | `ok`; evidence of D-S4-2 |
+
+## Post-S4 checks (formatting commit)
+
+| Command | Result |
+|---|---|
+| grep for `RecordVisionSettings(`, `completeTask(`, `createEnrichmentRow(`, `visionAttempt(` over the tree, tagged files included | implementers and callers are only in `forkrun` (incl. `record_manual_test.go`) and `ingestion/service`; `forkindex`'s `visionAttempt` is an unrelated test helper |
+| `go-lab-mysql-it.sh -run '^$' ./internal/ingestion/forkrun/` and `./internal/ingestion/service/` | `ok [no tests to run]` each (integration-tagged files compile); databases removed |
+| `gofmt -l` over every `.go` file changed since `c98933be5` | 4 files listed (`record_settings_generation_test.go`, `runner_test.go`, `fork_done_gate_test.go`, `ingestion_service.go`: an alignment from S3 and long lines); `gofmt -w`, then none |
+| `go-lab-test.sh ./internal/ingestion/forkrun/`, `./internal/ingestion/service/` after `gofmt` | `ok` 26.6 s, `ok` 13.4 s |
+| `go-lab-test.sh -count=20 -run 'P25|P26' ./internal/ingestion/forkrun/` | `ok` 1.9 s |
+| `go-lab-test.sh -count=20 -run 'P17|P15/P16' ./internal/ingestion/service/` | `ok` 1.1 s |
+
+S3's commit was gated on `ingestion/service` alone; it changed no other package. The surrounding packages
+(`forkrun`, `service`, `dao`, `forkindex`, `labdata`) were run green at the S4 tip.

@@ -521,7 +521,9 @@ func sweepAfterRun(t *testing.T, f *doneGateFixture, ledgerGeneration int32) {
 	t.Helper()
 	useFreeVGKeys(t)
 	for _, step := range []func() error{
-		func() error { return f.db.Create(&entity.ForkDatasetProfile{KbID: f.kbID, Profile: entity.ForkProfileV1}).Error },
+		func() error {
+			return f.db.Create(&entity.ForkDatasetProfile{KbID: f.kbID, Profile: entity.ForkProfileV1}).Error
+		},
 		func() error {
 			return f.db.Model(&entity.Document{}).Where("id = ?", f.docID).Updates(map[string]any{"chunk_num": 3, "token_num": 30}).Error
 		},
@@ -640,4 +642,3 @@ func TestForkRunThroughTheGate(t *testing.T) {
 		})
 	}
 }
-

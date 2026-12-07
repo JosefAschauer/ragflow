@@ -66,9 +66,13 @@ func staleRecordIndex(t *testing.T, sidecar *ProcessSidecar, record func(ctx con
 	attempt.Vision.Settings = quantNone
 	attempt.SettingsGeneration = 5
 	attempt.CurrentGeneration = func(context.Context) (int64, error) { return 5, nil }
-	attempt.Vision.Recorded = func(ctx context.Context) (map[string]string, error) { return SQLStore{DB: db}.VisionSettings(ctx, "kb1") }
+	attempt.Vision.Recorded = func(ctx context.Context) (map[string]string, error) {
+		return SQLStore{DB: db}.VisionSettings(ctx, "kb1")
+	}
 	attempt.Vision.Record = func(ctx context.Context, snapshot map[string]string) error {
-		return record(ctx, func() error { return SQLStore{DB: db}.RecordVisionSettings(ctx, "kb1", attempt.SettingsGeneration, snapshot) })
+		return record(ctx, func() error {
+			return SQLStore{DB: db}.RecordVisionSettings(ctx, "kb1", attempt.SettingsGeneration, snapshot)
+		})
 	}
 	sidecar.Command = visioncanonical.Command{Executable: sidecar.Command.Executable, Args: []string{"-test.run=^TestForkIndexSettingsHelperProcess$"},
 		Env: []string{"FORKRUN_INDEX_HELPER=settings"}}
@@ -116,7 +120,9 @@ func TestIndexRecordVerdictUnderALostLeaseIsTheLeaseError(t *testing.T) {
 	sidecar := leaseSidecar(t, reg, upstream.URL, executable, time.Second)
 	renew := &atomic.Bool{}
 	renew.Store(true)
-	sidecar.CollectionLock = func(key string, _ time.Duration) Lock { return lapsingLock{Lock: reg.lock(key, time.Second), renew: renew} }
+	sidecar.CollectionLock = func(key string, _ time.Duration) Lock {
+		return lapsingLock{Lock: reg.lock(key, time.Second), renew: renew}
+	}
 	sidecar.LockTTL, sidecar.LockRenewEvery = 90*time.Millisecond, 30*time.Millisecond
 	var verdict error
 	callErr, before, after := staleRecordIndex(t, sidecar, func(ctx context.Context, store func() error) error {
