@@ -52,6 +52,15 @@ func (e *Ingestor) createEnrichmentRow(ctx context.Context, task *entity.Ingesti
 // generation: neither its enrichment row nor the DONE gate may guess one.
 var errNoVisionGeneration = errors.New("the fork run reported no vision generation")
 
+// runStamp is the vision generation a successful fork run reports, or
+// errNoVisionGeneration when it reports none.
+func runStamp(out *forkrun.Output) (int32, error) {
+	if out == nil || out.VisionGeneration == nil {
+		return 0, errNoVisionGeneration
+	}
+	return *out.VisionGeneration, nil
+}
+
 func (e *Ingestor) clearPendingEnrichment(taskID string) {
 	e.pendingEnrichmentMu.Lock()
 	delete(e.pendingEnrichment, taskID)

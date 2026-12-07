@@ -39,6 +39,28 @@ func TestForkParseStampsTheEnrichmentRowWithTheRunsVisionGeneration(t *testing.T
 	}
 }
 
+// TestRunStampRefusesAnOutputWithoutAVisionGeneration pins U9 P13 at its seam:
+// runForkDocument takes the stamp through runStamp before the enrichment row
+// and the slot, so an output without a generation fails the run there and
+// never reaches the DONE gate. forkrun.Runner's only success return sets the
+// generation, so no run-level fixture can reach this branch.
+func TestRunStampRefusesAnOutputWithoutAVisionGeneration(t *testing.T) {
+	if _, err := runStamp(nil); !errors.Is(err, errNoVisionGeneration) {
+		t.Fatalf("nil output: err = %v, want errNoVisionGeneration", err)
+	}
+	if _, err := runStamp(&forkrun.Output{}); !errors.Is(err, errNoVisionGeneration) {
+		t.Fatalf("output without a generation: err = %v, want errNoVisionGeneration", err)
+	}
+	g := int32(0)
+	if stamp, err := runStamp(&forkrun.Output{VisionGeneration: &g}); err != nil || stamp != 0 {
+		t.Fatalf("generation 0: stamp %d, err %v; want 0, nil", stamp, err)
+	}
+	g = 7
+	if stamp, err := runStamp(&forkrun.Output{VisionGeneration: &g}); err != nil || stamp != 7 {
+		t.Fatalf("generation 7: stamp %d, err %v; want 7, nil", stamp, err)
+	}
+}
+
 // TestVGSweepArmsTheBuildAtTheInputsVisionGeneration pins P9b (sol F1, G5
 // handoff): the build row the sweep arms carries the input's vision
 // generation, after the create and after a re-arm, not 0 or the

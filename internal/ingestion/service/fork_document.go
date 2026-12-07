@@ -283,10 +283,10 @@ func (e *Ingestor) runForkDocument(ctx context.Context, ingestionTask *entity.In
 	if err != nil {
 		return err
 	}
-	if out == nil || out.VisionGeneration == nil {
-		return errNoVisionGeneration
+	stamp, err := runStamp(out)
+	if err != nil {
+		return err
 	}
-	stamp := *out.VisionGeneration
 	e.createEnrichmentRow(ctx, ingestionTask, docTaskCtx.Doc.ID, out, stamp)
 	// The fork's metadata writes are replayed by the run itself, with the fork's
 	// rule per writer (P-PARSERS T2 D4); upstream's merge is not used for them.

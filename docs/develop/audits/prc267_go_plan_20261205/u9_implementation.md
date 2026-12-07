@@ -429,3 +429,24 @@ not fire: P25 passed on its first run.
 
 S3's commit was gated on `ingestion/service` alone; it changed no other package. The surrounding packages
 (`forkrun`, `service`, `dao`, `forkindex`, `labdata`) were run green at the S4 tip.
+
+## Lead decisions on the open items (lead, 2026-12-07)
+
+- **P13 (stop report): resolved with a seam.**
+  - The refusal moved into `runStamp(out *forkrun.Output) (int32, error)` (`fork_enrichment.go`).
+  - `runForkDocument` takes the stamp through it, before `createEnrichmentRow` and the slot.
+  - Pin: `TestRunStampRefusesAnOutputWithoutAVisionGeneration` (`fork_vision_generation_test.go`). Its cells: nil output, an output without a generation, g0 and g7.
+  - Mutant `m_p13` (the no-generation branch returns `0, nil`): killed (`nil output: err = <nil>`).
+  - `go-lab-test.sh ./internal/ingestion/service/`: `ok` 12.5 s.
+  - **Residual:** a mutant that bypasses `runStamp` in `runForkDocument` and dereferences directly is not pinned. No run-level fixture can produce an unstamped success, since `forkrun.Runner`'s only success return sets it (`runner.go:465`).
+  - The run-level form of P13 needs a `Runner` seam. That is not taken: the lab carries no interface only for a test.
+- **P23b (stop report): `s4_m4` is accepted as equivalent.**
+  - `entity.BaseModel.BeforeUpdate` stamps `update_time` (ms) on every model `Update`, so a same-value write affects 1 row on MySQL too. The exception is two writes in the same millisecond.
+  - `RecordVisionSettingsAt` reads no affected-row count (design §4 step 4).
+  - P23b is kept as the MySQL regression pin for "the same value again → nil".
+  - The design's claim that the mutant survives on SQLite only is wrong: it survives on both tiers, for the hook's reason.
+- **D-S4-1: `enrichmentRulesVersion` stays 5.**
+  - A raise re-runs every Go-coded failed row once. Its purpose is a rule change that could let a previously failed row pass.
+  - U9 S4 only adds a refusal (a stale-generation record), so no row failed under 5 can pass now.
+  - The re-recorded digest and its comment (`enrichment_recovery_test.go:93-100`) stand.
+- **S4 commit message:** it says "11 of 12 mutants killed"; the correct count is 10 of 11 (S4 mutants table). Not amended.
