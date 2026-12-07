@@ -197,6 +197,23 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   RC-270, RC-296, RC-307, RC-308, RC-312, RC-313, RC-314, RC-378, RC-390, RC-392, RC-417, RC-458 and RC-498.
 - The tally below does not count these moves.
 
+P-RC267 U12 deploy moves (2026-12-07, recorded at U11). `u0/revendor` and `prc267/go` reached the lab main as
+`dc7968e27` and were deployed in the U12 window (binary `52c0f452…`, `--migrate`;
+`audits/prc267_go_plan_20261205/u12_deploy/README.md`). The live checks are U11b (`u11b/README.md`) and the U8
+converge smoke (`u11/README.md`). Every other cell is pinned only; each entry's U11 status says which.
+- **B → DONE in the lab:**
+  - P-RC267: RC-267 (lab half), RC-332, RC-333, RC-357 (lab half), RC-376, RC-377 and RC-479's delete half. RC-266
+    and RC-342 count by the PLAN D8 disposition ("with R2": the bytes are vendored by U0). Their entries were not
+    re-traced at U11.
+  - P-RC267/U0: RC-369, RC-213, RC-384, RC-252, RC-255, RC-256, RC-436, RC-433, RC-488's unit G and RC-489. RC-489's
+    lab cell is on the branch (`rebase_u0/record.md` §5). The U0 entries keep their "on `u0/revendor`, live at U12"
+    lines; this paragraph is their status.
+- **C → DONE in the lab:** RC-544 (U9 S4) and RC-554 (U10; B before).
+- **Triggers fired, entries stay C with a new trigger:** RC-493, RC-536, RC-479's rest (the importer rollback) and
+  RC-430 (unchanged).
+- **New:** RC-555 (D), RC-556 (C), RC-557 (C).
+- The tally below does not count these moves either.
+
 | State | Count |
 |---|---|
 | DONE in the lab | 171 |
@@ -233,10 +250,12 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     RC-418); they become B here once P-PARSERS plans a Go text-layer unit.
   - P-XLANG: none open. RC-139 was fixed and deployed on 2026-12-01 and is now DONE.
   - P-RC267: RC-266, RC-267, RC-332, RC-333, RC-342, RC-357, RC-376, RC-377, and RC-479's delete half (plan r3,
-    2026-12-05: `audits/prc267_go_plan_20261205/PLAN.md` D8).
+    2026-12-05: `audits/prc267_go_plan_20261205/PLAN.md` D8). **All DONE with the U12 deploy on 2026-12-07** (see
+    "P-RC267 U12 deploy moves" above).
   - P-RC267/U0 is the re-vendor of prod `de13f98db` on `u0/revendor`. It holds RC-489 (A → B) and RC-369, RC-213,
     RC-384, RC-252, RC-255, RC-256, RC-436, RC-433 and RC-488 G (each C → B), all moved on 2026-12-06. Each goes to
-    DONE at the U12 deploy. RC-489 also needs its lab cell before DONE (see the entry).
+    DONE at the U12 deploy. RC-489 also needs its lab cell before DONE (see the entry). **All DONE with the U12
+    deploy on 2026-12-07**, RC-489's cell included.
 - **UNSETTLED:**
   - RC-97: Go deletes a fork dataset's rows by `doc_id` only. Open question: does the lab write rows without a
     document `doc_id` (deletion markers, dataset-scope structure or meta rows) into a fork dataset's store? If yes,
@@ -5488,6 +5507,52 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       Golden v2 `test/unit_test/rag/utils/rc267_vision_collection_name_golden.json` sha256
       `afdcd4ef27925a74baf035f08620cece716fcc0bf5ab752c77917e030fa6249a` (lab re-checked on HEAD `108911185`; unchanged
       since `6a21c9db9`). RC-306 and RC-346 went live with this deploy. Lab: vendor v2 and bind R4/R5 (next).
+  - **Lab status (2026-12-07, P-RC267 U11): FIXED and DEPLOYED, now DONE in the lab** (the lab half of RC-267; the
+    other lab lines above are history).
+    - Plan `audits/prc267_go_plan_20261205/PLAN.md` r3c with the unit amendments in its §7. The work ran as units U0-U10
+      on `prc267/go`, merged as `dc7968e27`. It was deployed in the U12 window on 2026-12-07, binary `52c0f452…`
+      after `--migrate` (`u12_deploy/README.md`).
+    - What the lab now does, as built:
+      - one name codec (`qdrant.VisionName`/`ParseVisionName`/`OwnsVisionCollection`, U2), bound to prod's golden v2;
+      - `knowledgebase.vision_generation` and `task.vision_generation` (U1);
+      - a run stamp read in the same statement as the settings generation (U3), carried across the sidecar boundary (U4)
+        and on the query path (U5);
+      - the route bump, a compare-and-set in the save transaction with no store write before the commit (U7);
+      - the in-place quantization converge after the commit (U8, RC-357);
+      - the DONE gate `MarkCompletedIfGeneration` and the purge of every ledger and enrichment generation (U9);
+      - generation-aware lab-data export and import (U10, RC-554).
+    - Live evidence:
+      - U11b (`u11b/README.md`): a 0-point V7 change bumps g0→g1, g1 takes the next ingest, g0 gets no write,
+        retrieval reads the g1 point, and the dataset delete drops every generation.
+      - The U8 smoke (`u11/README.md`): a change with points converges in place and stays at g0.
+      - The other cells are pinned only, as listed in each unit's record.
+    - **Corrected writer list** of a vision collection, as built at `dc7968e27`. It replaces the 2026-11-26 note above
+      and RC-479's 2026-12-05 list. Sources: `trace_lock_and_prod_bump.md` B1-B5 and the unit records.
+      - **Fork parse run** (index calls through the vision gateway): under the tenant index lock with the settings
+        fence (`ErrSettingsChanged`). Its completion goes through U9's DONE gate on the stamped generation. Residual:
+        RC-557.
+      - **Enrichment group writer:** under the tenant index lock. It names the collection from the verdict's
+        generation, with no generation read of its own (U3). Residual: RC-557, an enrichment row's generation is
+        overwritten in place.
+      - **Settings route:** no store write before the commit (U7). After the commit, the converge PATCHes the current
+        generation's collection only (U8). It is not a point writer.
+      - **Document purge:** under the run lease and the purge token. It deletes at every distinct generation of the
+        document's ledger and enrichment rows (U9 S1). SAFE.
+      - **Dataset delete:** lists and drops every owned generation after the row transaction (U6/D7,
+        `internal/service/dataset/crud.go:756` → `:774`). SAFE: the `kb_id` locking re-check refuses a late
+        document.
+      - **User delete:** the same list-and-drop after its row transaction (`internal/admin/user_delete.go:175` →
+        `:612`). There is a late-document residual, RC-536 (C).
+      - **Document status toggles:** no lease. The insert-against-toggle race is RC-430's second instance (C);
+        a generation neither causes nor fixes it.
+      - **Lab-data import:** writes the target generation's collections before the rows (U10). Its rollback is a
+        check-then-delete with no lock (UNKNOWN, RC-479, C).
+      - **Visual graph build:** reads only and is not a writer. It reads the current generation's name.
+    - Not taken (PLAN §5, recorded gaps):
+      - no Go sweep of stale generations;
+      - a drop that fails after the commit leaves an orphan, reported as a message;
+      - no chunk-edit sync of vision points;
+      - no Go storage GC of vision collections.
 - **RC-259 to RC-265 (fork + lab vendored, pre-existing, candidates; found 2026-11-24 by prod's RC-244 work, independent
   of the RC-244 code, reported by the ragflow_p1 session):** fork line numbers are prod's. Lab reach read 2026-11-25
   (status bullet below).
@@ -5996,6 +6061,17 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       schema (`forksettings.VisionChangeDecision`, commit `a7a2ba412`, pin B8/B23). At U7-G the fork-settings golden
       declares it as the lab rule RC-333 (prod: in place when the collection has the global vector, else prod's own
       text). RC-332's `stripProvider` is deleted at U7-G (full-id compare).
+    - Lab status (2026-12-07, P-RC267 U11): **both DEPLOYED with U12** (`dc7968e27`, binary `52c0f452…`), now
+      **DONE in the lab**.
+      - As built, RC-333 makes no schema read (U7 amendment C3, `PLAN.md` §7). PLAN D8's "schema read for the stage
+        raise" is superseded.
+      - Pinned only: neither refusal was exercised on the live stack (U11b and the U8 smoke changed only the
+        quantization).
+      - Production fix (to carry over), RC-333: refuse a raise to 3 stages while the current generation holds points,
+        whatever the collection schema. Go: `forksettings.VisionChangeDecision`, pins B8/B23. This is stricter than
+        prod's as-built rule, which converges in place when the collection has the global vector.
+      - Production fix (to carry over), RC-332: compare the full model id, including the part after `@`.
+      - The relay of both to prod waits for the operator's OK, like the RC-545 amendment's relay.
   - **RC-334:** a redelivered completed task runs again: collect rejects only `progress<0`
     (`task_executor.py:349-353`) and the ACK comes after execution (`:3555`).
   - **RC-335:** dataset delete drops the vision collection (`dataset_api_service.py:669-672`) before the row-locked
@@ -6347,6 +6423,15 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     a crash, and no cancel path reaches the pool.
     - Lab: class B in P-RC267, unchanged. The port takes RC-267 step 4 together with the RC-357 settings code (D2,
       D3, D2a, D5), as agreed with prod.
+    - Lab status (2026-12-07, P-RC267 U11): **the lab half is DEPLOYED with U12** (`dc7968e27`, binary
+      `52c0f452…`), now **DONE in the lab**.
+      - Prod's D1/C/D3 shape in Go, from U8 (`u8_implementation.md`, steps `cb900f9d0`…`85e6d1eba`, pins
+        `098477b58`): a strict quantization reader, then a detached converge after the commit
+        (`internal/service/dataset/fork_vision_converge.go`, rule `forksettings.ConvergeVisionQuantization`), then
+        the D3 texts. The vendored D5 half came with U0.
+      - Live: one CONVERGED run on a throwaway dataset with points (`audits/prc267_go_plan_20261205/u11/README.md`):
+        none→int8 in place, no generation bump, the vision branch still answers, and no `RC-357` log line.
+      - Pinned only: the UNCONVERGED, deadline and UNKNOWN ends.
 - **RC-358 (fork, pre-existing, Low, candidate: the dataset settings route ignored a failed PageRank doc-store write;
   found by prod's RC-267 step-4 review, relayed 2026-11-30):**
   - Where: the settings route's PageRank (ES) doc-store update returned `False` without the route reporting it.
@@ -7442,6 +7527,8 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       no parse check. The read-then-write window is the same on both sides.
     - Re-check trigger: a census refresh that shows disabled documents with chunks, or a package that changes the
       Go status writers.
+  - Lab status (2026-12-07, P-RC267 U11): unchanged, **C**. The U12 deploy did not change the toggles or the
+    enrichment group insert (PLAN D8: a generation neither causes nor fixes the race).
 - **RC-431 (lab Go + fork insert, pre-existing, Low, candidate: a chunk delete during a fork parse can be undone for
   a while by the fork insert's upsert retry; found 2026-12-04 by the RC-429/430 reach review, sol r1 F1; code read):**
   - Where:
@@ -8366,6 +8453,16 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       index, enrichment and settings writers hold it. Delete, purge, toggles and the importer are fenced by run
       leases, the purge token or target absence, with the gaps above.
     - Class **B in P-RC267** for the delete half from now on. The rest stays C.
+  - Lab status (2026-12-07, P-RC267 U11): **the delete half is FIXED and DEPLOYED with U12** (`dc7968e27`, binary
+    `52c0f452…`), now DONE in the lab. The entry stays open as **C** for the rest.
+    - Dataset and user delete list and drop every owned generation after the row transaction (U6/D7, `63e07fb09`;
+      `crud.go:756`, `user_delete.go:175`). U11b step 7 observed the dataset delete live: g0 and g1 dropped, and
+      every other collection unchanged.
+    - User delete keeps a late-document residual: RC-536 (C).
+    - Still C here: the importer rollback (check-then-delete with no lock, UNKNOWN). Trigger: a rollback run on a
+      lab with concurrent writes, or a change to `labdata` rollback.
+    - The toggle race is RC-430's second instance (C).
+    - The corrected writer list is under RC-267, "Lab status (2026-12-07, P-RC267 U11)".
 - **Common facts for RC-480 to RC-495** (registered 2026-12-05):
   - Source: relayed by the prod session from its C3 work and its C3-F5 work.
     - C3: enumeration `enumeration_c3_reset_keeps_rows.md`; plan `plan_c3_reset_deletes_rows.md` with sol r1/r2
@@ -8822,6 +8919,13 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     (`sweepForkPurges` selects FAILED/STOPPED).
   - Lab: **C.** Trigger: a reset failure report, or the next change to the fork reset (the P-RC267 lifecycle purge
     touches `Purge`). Fix shape: delete or settle the rows before `Guard.Purge`, under the same lease.
+  - Lab, trigger fired (ruling of handover `handover_20261207o_lab_next.md`, recorded at P-RC267 U11 on 2026-12-07):
+    - P-RC267 changed `PurgeDocument` (a generation read, then `purgeDocumentAt`), and U9 S1 widened
+      `purgeDocumentAt` to every ledger and enrichment generation. That change was deployed with U12.
+    - **Not taken; stays C.** The fix changes `clearParseResults` and the PATCH reset, which no P-RC267 unit
+      touches. U9 kept the ledger-last order inside the purge (`purge.go:184-188` at the U9 design), so the gap is
+      no wider.
+    - New trigger: a reset failure report, or the next change to `clearParseResults` or the PATCH reset.
   - Source: `twin_c3_family.md`, item 1.
 - **RC-494 (lab Go, pre-existing, Medium, candidate, provisional (INFERRED: no reconciler found): an ingestion task
   whose broker deliveries run out stays SCHEDULED, RUNNING or STOPPING with no message):**
@@ -9494,6 +9598,9 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **C, Low.** It is lab-only; RC-535 is prod's wider gap. Trigger: U9's DONE gate design (the same tenant-lock
     survey), or a lab report of an orphaned `…_vision` collection. Fix shape: the dataset delete's `kb_id` locking
     recheck in the user delete's row transaction, or the drop under the tenant index lock.
+  - Lab status (2026-12-07, P-RC267 U11): the trigger (U9's DONE gate design) fired, and U9 did not change the user
+    delete. U6's narrowing is deployed with U12 (`dc7968e27`). **Stays C.** New trigger: a lab report of an
+    orphaned `…_vision` collection, or a change to the user delete's row transaction.
 - **RC-537 (lab Go, pre-existing, Low, measured by a test run, not reached in the lab: the `--migrate` backfill
   completes an absent vision sparse pair with production's environment defaults, so a dataset's effective sparse
   settings change outside the settings route; P-RC267 U7 B22, 2026-12-07):**
@@ -9664,6 +9771,14 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     `clientFoundRows`, so a third meaning needs its own read. Checked 2026-12-07: the lab DSN
     (`internal/dao/database.go:331`, MySQL branch) sets only `charset`, `parseTime` and `loc`, with no
     `clientFoundRows`.
+  - Lab status (2026-12-07, P-RC267 U11): **FIXED and DEPLOYED with U12** (`dc7968e27`, binary `52c0f452…`), now
+    **DONE in the lab**. The trigger (the U9 design) fired and U9 took it (`u9_design.md` §4, S4 `2fd4b3224`).
+    - `ForkProfileDAO.RecordVisionSettingsAt` (`internal/dao/fork_profile.go:94`, caller
+      `internal/ingestion/forkrun/store.go:111`) locks the profile row `FOR UPDATE` and compares the run's settings
+      generation before the write.
+    - A stale write is a verdict that reaches `errors.Is(…, ErrSettingsChanged)` on the index path. The enrichment
+      refusal stays unclassified (`u9_design.md` §4).
+    - Pinned only; not exercised live.
 - **RC-545 (fork Python, Low, read from code, candidate: the PageRank write-back after a failed store call can
   overwrite a PageRank another save committed meanwhile; P-RC267 U8 design, `audits/prc267_go_plan_20261205/u8_design.md`
   §6 Q4):**
@@ -9698,6 +9813,10 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **B** (P-RC267 U8, amendment A8: Go's fork route writes back by compare-and-set, with the same A-B-A
     residual and the two-failure residual of the 2026-12-07 amendment). Implemented on `prc267/go` (`098477b58`),
     not merged; until U8 lands the lab writes nothing back (the RC-377 gap U8 closes).
+  - Lab status (2026-12-07, P-RC267 U11): **the compare-and-set write-back is DEPLOYED with U12** (`dc7968e27`,
+    binary `52c0f452…`), pinned only. **The two residuals stay open in the lab as C**: the A-B-A case and the
+    two-failure interleaving (not taken in U9, `u9_design.md` §5). Trigger: prod's RC-545 fix (port it then), or a
+    reported PageRank mismatch. The relay of the 2026-12-07 amendment to prod still waits for the operator's OK.
 - **RC-546 (lab Go, pre-existing, Low, read from code: the dataset update's syncer publish runs after the commit on
   contexts of its own, so it can push the answer past the lifted write margin; P-RC267 U8 design sol r1 F5,
   `audits/prc267_go_plan_20261205/u8_sol_r1_findings.md`):**
@@ -9859,15 +9978,15 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
     - `migrateSchema` runs `RunMigrations` first (`internal/dao/database.go:459`) and AutoMigrate after it (`:470`).
     - The entity field is `TopK int64` with the tag `gorm:"column:top_k;type:int"` (`internal/entity/chat.go:54`).
       In gorm v1.25.7, a `type:` value of `int` is the generic `schema.Int` kind (`schema/field.go:318-325`). The
-      size then comes from the Go type (`int64` → 64), and the MySQL driver v1.5.2 maps an `Int` of size 64 to
-      `bigint`. The tag declares no `not null` and no default, so AutoMigrate rewrites the column to
-      `bigint NULL` with no default.
+      size then comes from the Go type (`int64` → 64, `:327-330`), and the MySQL driver v1.5.2 maps an `Int` of
+      size above 32 to `bigint` (`getSchemaIntAndUnitType`, `mysql.go:475-485`). The tag declares no `not null`
+      and no default, so AutoMigrate rewrites the column to `bigint NULL` with no default.
     - So the comment above the specs ("AutoMigrate converges on the same definition") is false for this column.
   - Evidence:
     - Migrate logs `d16_deploy/migrate_live.txt:5` (2026-11-08), `u5_dryrun_arm1_20261117/migrate_run2.txt:19`
       and the U12 window (2026-12-07, `prc267_go_plan_20261205/u12_deploy/README.md` "Observation") all show
-      "Modifying column type … dialog.top_k from bigint to int". None of these logs has a "Failed to modify column"
-      warning, so the `ALTER` succeeded.
+      "Modifying column type … dialog.top_k from bigint to int". The two kept migrate logs have no "Failed to modify
+      column" warning after that line, so the `ALTER` succeeded there. The U12 window's migrate log was not kept.
     - Read-only probe of the lab after U12: `bigint`, `IS_NULLABLE` YES, default NULL. 29 rows, 0 NULL,
       every value 1024.
   - Effect: two `ALTER TABLE dialog` rebuilds on every `--migrate`, a false log line, and a lab column that
@@ -9881,6 +10000,39 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
   - Lab: **D**, because upstream replaces the code. It closes with the first upstream GA merge that contains
     #22506 (WP17, `feedback_merge_only_on_releases`). Check at that merge: the `top_k` spec is gone and a second
     `--migrate` logs no "Modifying column type" for `dialog`. No lab fix: the hunk would be rewritten by that merge.
+- **RC-556 (lab Go, pre-existing, Low, read from code: a batch dataset delete stops at the first failed dataset, so
+  the cleanup messages of datasets already deleted reach only the log; P-RC267 U6 sol r1 U6-02, registered at U11
+  on 2026-12-07):**
+  - Where: `DeleteDatasets` (`internal/service/dataset/crud.go:515-518` at `dc7968e27`) returns the first
+    `deleteDataset` error. The datasets before it are committed and deleted, and their post-commit messages
+    (for example, a vision collection that was not dropped) were only logged. The upstream loop shape is older than
+    P-RC267. U6 added the messages and the comment that names the gap (`63e07fb09`).
+  - Prod carries on past a failed dataset and answers success with `errors[:5]` (`dataset_api_service.py:727`,
+    as cited in `u6_design.md`).
+  - Effect: the client sees an error for the batch and no orphan warning for the earlier datasets, which are gone.
+    No data is lost; an orphaned collection is still reported in the log.
+  - Production status: not a prod defect.
+  - Lab: **C, Low.** Recorded by U6 (`u6_implementation.md` §7 G1) and not changed there. Trigger: a batch-delete
+    report from a client, or the next change to `DeleteDatasets`. Fix shape: follow prod and carry on, collecting
+    the per-dataset errors and messages.
+- **RC-557 (lab Go, pre-existing W4 class, Low, read from code, residuals of P-RC267 U9 recorded at U11 on
+  2026-12-07): a run whose lease lapsed can still settle a replacement run, and an enrichment row's generation is
+  overwritten in place.**
+  - (a) The DONE gate cannot tell this run's RUNNING row from a replacement delivery's RUNNING row.
+    `MarkCompletedIfGeneration` (`internal/service/ingestion_task_service.go:616`, caller
+    `ingestion_service.go:1096`) compares the status and the generation only. A stale run whose lease has lapsed,
+    but whose context has not yet seen the lapse, can complete or fail the replacement's run on try 1. This is the
+    same as `MarkCompleted` before U9 (`u9_design.md` §3.2, neon r2 F1).
+  - (b) `rearmRow` (`internal/ingestion/forkrun/enrichment.go:301`), `Finish` on `Requeue`, and `release`
+    (`enrichment_hold.go:26`) overwrite an enrichment row's `vision_generation` in place. `enrichmentRowID`
+    (`enrichment.go:152`) is not keyed on the generation, so after a W4 lapse the purge read can miss an
+    intermediate generation's group points (`u9_implementation.md` "Residual (W4 class, Neon finding 4(1))";
+    `u9_design.md` corner at §2).
+  - Both need a lease lapse (W4: a stall of minutes before a failed renew is seen). Neither was reproduced.
+  - Production status: not a prod defect (Go gate and Go enrichment rows).
+  - Lab: **C, Low.** Fix shape: (a) a per-delivery fencing token on the task row (`PipelineLogID` does not separate
+    redeliveries); (b) a history of an enrichment row's generations, or a row id keyed on the generation. Trigger: a
+    reported orphan or a wrong DONE after a lease lapse, or any change to the run lease or the enrichment row ids.
 - **RC-458 (upstream Python store layer, pre-existing, severity open, candidate: `index_exist` turns a store error
   into False, so an outage looks like "no index"; a lead from the r2 reviews of prod's RC-443 plan, prod r3
   `ff1da2bed`, relayed; lines read in prod):**
@@ -10219,6 +10371,13 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       and the tenant lock is released (`slot_lock.go:251-264`). Whether Qdrant applied the PATCH is INFERRED.
     - Go has no counterpart of D1, C, the strict read-after-write, D3 or D2a. Go PATCHes before the commit
       (`fork_vision_settings.go:293` before `:296`).
+  - Lab status (2026-12-07, P-RC267 U11): **FIXED and DEPLOYED with U12** (`dc7968e27`, binary `52c0f452…`), now
+    **DONE in the lab**.
+    - W5, W6, W8 and W9 close by construction. The route makes no store write before the commit (U7, pinned by a
+      spy), and the converge runs after the commit with a strict reader (U8, RC-357 above).
+    - W4 (a client-side abort of a PATCH) no longer applies to the route. The converge is detached from the request
+      and reads its state again on every pass.
+    - Live: the U8 smoke's CONVERGED run (`audits/prc267_go_plan_20261205/u11/README.md`).
 - **RC-377 (lab Go, pre-existing, Low, candidate: the dataset PageRank store write can fail without a repairable
   error; the lab form of RC-358/R2-1, found 2026-12-01 by the RC-267 step-4 lab enumeration and its sol r1 review):**
   - `updateDatasetPagerankChunks` (`service/dataset/update.go:594-609`) swallows `types.ErrIndexNotFound`, which the
@@ -10241,6 +10400,18 @@ and the gate `u0x_record.md` §2.5-2.6, both on branch `u0/revendor` at `6e707ad
       save, with a write-back on failure).
 
     Class **B in P-RC267**.
+  - Lab status (2026-12-07, P-RC267 U11): **all three parts FIXED and DEPLOYED with U12** (`dc7968e27`, binary
+    `52c0f452…`), now **DONE in the lab**.
+    - The suffix goes with `ran()` in U7 (amendment C4), since no store step runs before the commit.
+    - The swallow and the retry skip are fixed by the F-E port on the fork route only (U8 step 8, `85e6d1eba`, pins
+      `098477b58`): strict `ErrIndexNotFound`, then a compare-and-set write-back on failure. The upstream
+      `UpdateDataset` is unchanged and pinned (neon r3 F4).
+    - Pinned only: no PageRank store failure was run live.
+    - Recorded gaps, accepted in U8 (`u8_design.md` §6), class C under this entry:
+      - **Q6:** after a failed write-back, the route answers "Database operation failed" and a same-value retry does
+        not repair it. Prod behaves the same. The repair is a save of another value and then the wanted one.
+      - **A-B-A:** the write-back compares the value only (RC-545's residual, see there).
+      - Trigger: prod's RC-545 fix, or a reported PageRank mismatch between the row and the store.
 - **RC-378 (fork test harness, pre-existing, Low, candidate: `test_update_document_name_only.py` cannot import;
   reported 2026-12-01 by the prod session during RC-357 U6):**
   - Both tests in `test/unit_test/api/apps/services/test_update_document_name_only.py` fail on the prod main tree with
