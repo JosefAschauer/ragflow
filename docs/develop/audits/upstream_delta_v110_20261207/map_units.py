@@ -201,7 +201,9 @@ def main(out):
     write_both(out, tip)
     nconf = write_conflicts(out, tip)
     write_register_paths(out, tip)
-    log = git("log", "--no-merges", "--abbrev=9", "--name-only", "--format=@@%h\t%ad\t%s", "--date=short",
+    # --no-renames: a rename lists both paths, so a renamed lab-edited file still counts as overlap (D2 U2_SYNC,
+    # 682b80f7d: internal/server/syncer/server.go was missing from its overlap with rename detection on).
+    log = git("log", "--no-merges", "--no-renames", "--abbrev=9", "--name-only", "--format=@@%h\t%ad\t%s", "--date=short",
               f"{BASE}..{tip}")
     commits, cur = [], None
     for line in log.splitlines():

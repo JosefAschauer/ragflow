@@ -1,6 +1,6 @@
 sha	date	files_in_unit	overlap_files	overlap	packages	subject
 29ff3279c	2026-12-04	2	0		P-SYNC	add ingestor infra (#23192)
-682b80f7d	2026-12-04	1	0		P-SYNC	refactor server (#23185)
+682b80f7d	2026-12-04	2	1	internal/server/syncer/server.go	P-DEPLOY,P-SYNC	refactor server (#23185)
 981920572	2026-12-04	1	0		P-SYNC	Make chunk editor aware of asynchronous writes (#23166)
 d3ab150b0	2026-12-04	5	1	internal/server/syncer/server.go	P-DEPLOY,P-SYNC	add file syncer http server (#23170)
 2caf41445	2026-12-04	1	1	internal/service/document/sync_document.go	P-RFCHAT,P-SYNC	fix: align shared resource ownership (#23159)

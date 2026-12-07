@@ -221,6 +221,7 @@ internal/service/dataset/utils.go
 internal/service/dataset/utils_regexp_test.go
 internal/service/dataset_access.go
 internal/service/dataset_access_case_test.go
+internal/service/dataset_artifact_body_test.go
 internal/service/dataset_artifact_keyword_integration_test.go
 internal/service/dataset_artifact_service.go
 internal/service/dataset_artifact_topic_test.go

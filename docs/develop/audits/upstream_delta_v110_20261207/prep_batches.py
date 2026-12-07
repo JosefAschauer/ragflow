@@ -27,7 +27,7 @@ for path in sorted(glob.glob(f"{out}/commits_U*.tsv")):
     rows = list(csv.DictReader(open(path), delimiter="\t"))
     need = []
     for r in rows:
-        files = subprocess.run(["git", "show", "--name-only", "--format=", r["sha"]], capture_output=True,
+        files = subprocess.run(["git", "show", "--no-renames", "--name-only", "--format=", r["sha"]], capture_output=True,
                                text=True, check=True).stdout.split()
         mine = [f for f in files if m.unit_of(f) == unit]
         if all(re.search(r"(_test\.go$|/testdata/|\.md$)", f) for f in mine):
