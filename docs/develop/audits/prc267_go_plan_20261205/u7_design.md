@@ -1,7 +1,7 @@
 # P-RC267 U7 design: the route bump (2026-12-07, r1, unreviewed)
 
-Written by a Fable planner (read-only, at `prc267/go` `f5a203a88`, with U6 in flight in the same tree); saved by the
-lead. It implements PLAN.md (r3c) §2 D1, §3 row U7 and §4 row U7. The enumeration is `u7_enum.md`; §0 closes its
+Written by a Fable planner (read-only, at `prc267/go` `f5a203a88`, with U6 in flight in the same tree). This file is
+the lead's condensation of the planner's returned text (tables and binding sentences kept; prose shortened). It implements PLAN.md (r3c) §2 D1, §3 row U7 and §4 row U7. The enumeration is `u7_enum.md`; §0 closes its
 UNVERIFIED items. **Two findings need a lead ruling before code (§2 C1, C2).**
 
 ## 0. Impact (CodeGraph `callers`, confirmed by grep; code read at `f5a203a88`)
@@ -42,12 +42,30 @@ U8; U8's PATCH and reader); `DropVisionCollection(…, generation)` (U6's list-a
 - **Dataset vision settings (`fork_dataset_profile.parser_config`):** `UpdateForkDataset` (only from
   `handler/dataset.go:595`, PUT `/datasets/<id>`) is the only writer the new refusals can fail. `backfillForkDataset`
   (`dao/migration.go:1567`, `--migrate`) completes absent keys with defaults (no lock, no fence, as today; an absent
-  V7 key and its default read the same; pin B22). `CreateForkDataset` (`fork_routes.go:356`): generation 0, no
+  V7 key and its default read the same; **not re-verified key by key**, so pin B22). `CreateForkDataset` (`fork_routes.go:356`): generation 0, no
   collection. Lab-data importer (`labdata/importer.go:654-660`): `Create` + `SetVisionSettings`; the column is U10's.
 - **The vision record:** `WriteVisionState` (route) and `SetVisionSettings` (`forkrun/store.go:106`, run gate and importer).
 - **`knowledgebase.vision_generation`:** after U7 the compare-and-set in `applyInTx` is the only writer, besides the
   two creates (default 0) and the importer (U10).
 - No whole-struct `Save` of `Knowledgebase` in the route (`fork_routes.go:700` is a map `Updates`).
+
+## Lead status (2026-12-07): C1/C2 open; this design is NOT yet sent to sol
+
+- **Advisor ruling on process:** C1 and C2 are ruled before the sol pass (they change U7's shape), on evidence, not
+  on this static reading.
+- **C1 evidence so far (lead):** RC-120 itself is old: prod deployed 2026-11-07 (`1904b91e6`), lab fixed in Go
+  (`fix/rc120-reset-retry`, merged `9942d66ea`). The `update_document` drift comes from later prod commits that
+  reorder the reset inside the route (U0 `reach_trace.md` row 6, `840ffaca9`, on `u0/revendor`: "NO GO CHANGE";
+  validate runs only the statements before `UpdateDocumentReq`). The Go twin of prod's C3 reset work was handled
+  in the register twin pass (RC-522..531, `register_twin_20261206/`). Still to do before ruling: recompute the three
+  route digests with `canonical_validate`'s rule and diff `update_document` between the pinned bytes and the tip.
+- **C2 discriminator, still to run:** re-anchor the generator's three non-vision stops in a scratch copy of
+  `vision_sidecar` (lab image, not the worktree), regenerate, and diff the non-vision cases against the committed
+  golden. No case output change → a small harness-only predecessor unit (generator, C1 re-pin, regenerated golden;
+  sol regular; no Go change), landed before U7 so U7 deletes `PlanVisionStoreSteps` and regenerates in one piece.
+  Any document case change → `PlanDocumentPatch` no longer matches vendored prod: its own enumeration, a register
+  entry, a PLAN §7 amendment, flagged to the operator (it is on U12's critical path).
+- **On close:** C3-C7 depart from the PLAN text; record them as a PLAN §7 amendment, as U3 did.
 
 ## 1. Sites and decisions
 
