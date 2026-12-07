@@ -1,4 +1,4 @@
-# P-RC267 U5 design: the query carriers (2026-12-07, r2: sol r1 F1-F8 applied, `u5_sol_r1_findings.md`)
+# P-RC267 U5 design: the query carriers (2026-12-07, r2b: sol r1 F1-F8 applied; sol r2 SHIP WITH FIXES, binding fixes in §8)
 
 This design implements PLAN.md (r3c, operator-approved 2026-12-05) §2 D3 (the "query, probe, answer" row and "One
 source for both query carriers"), §3 row U5 and §4 row U5. It also carries U4's binding note O3
@@ -183,3 +183,30 @@ without a lead ruling.
   and F6 (`registry.go:240-242`) against the code. All eight are applied in r2, each marked "(sol r1 Fn)". The
   reviewer cleared S1-S5, C1, C2, C4 and the §0 exit check; r2 sends back only the pin table, C2's added text,
   C3, §3 and the §0 row.
+- **sol r2** (gpt-6.2-sol, `u5_sol_r2_findings.md`, on r2 `7f5aa42d4`): **SHIP WITH FIXES**. F1-F6 closed; F7, F8
+  partial; R2-1..R2-4 new (R2-1 Medium, the rest Low). The two-round cap is reached; the fixes in §8 bind the
+  implementer and need no further design round.
+
+## 8. Binding fixes from sol r2 (on the implementer)
+
+- **R2-1 (P8w):** "hits of both datasets" is not enough, because the text branch also returns both datasets.
+  Assert that the g17 query's and the g3 query's `answered` lists (request log) hold that dataset's seeded vision
+  point ids, and that the output holds vision-derived chunks.
+- **F8 rest (P9-P14):** in the absent cells (P9, P11, P13) every request naming g3 is an `exists`; no by-id read
+  (`POST …/points`), no query. In the empty cells (P10, P12, P14) the log shows the by-id read on g3 for each
+  enabled by-id branch (`get_points_payloads`, `qdrant_conn.py:1584`; `retrieve_vision_vectors`, `:1477`), so the
+  absent cells' negative assertion is not vacuous.
+- **R2-2 (tier):** answer mode has never run against `FakeGateway`. The real answer worker installs `Dealer(conn)` on
+  START's `gateway_url` (`canonical_answer.py:339-344`) and loads its modules against START's `database` (`:337`),
+  so P8w (answer), P13 and P14 run in the lab image with the lab MySQL (as the real-main test does,
+  `test_canonical_answer.py:2172`). The §4 stop clause applies if the fixture cannot be built.
+- **R2-3 (P16):** `runGoldens` owns `db := seed(...)` (`golden_test.go:947`). After a test-local UPDATE to 17, pass
+  the expected generation to `assertFrame` through a new parameter at its three call sites (`golden_test.go:962`,
+  `route_test.go:432`, `:1211`), not through `extra` (that feeds the params `want`). The expected value is the
+  constant 17 or a direct row read, never a `DBStore` read (under M1/M2 both sides would be 0).
+- **R2-4 (fixture):** `World.build` makes only the unsuffixed `ragflow_TA_KBV_vision` and the legacy collection
+  (`q1_fake_gateway.py:197-209`), and `configure()` rebuilds the world (`:472-481`). The cells inject the g17, g3,
+  g4 and empty-g3 collections (and a second vision dataset's points for P8w) into `gateway.world.store` after
+  `configure`. The store for every existing cfg stays byte-identical, so the g0 recordings (C4, O5) do not move.
+- **F7 rest:** §3's S1 read-error row also covers `forkEmbeddingCheck` (`KnowledgebaseByID` → `storeRaised`); no
+  pin change.
