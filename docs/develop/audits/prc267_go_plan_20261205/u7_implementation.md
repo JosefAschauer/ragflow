@@ -122,7 +122,9 @@ Vision sparse settings cannot change from ('sentence_transformers', 'naver/splad
 ```
 
 with journal `lock, count, count, unlock` and nothing written. The decision is prod's (refused); only the text
-differs from prod's `{'b': 1, 'a': 2}`. Kept as ruled; a known gap of the message text.
+differs from prod's `{'b': 1, 'a': 2}`. Kept as ruled; a known gap of the message text. The probe exercised the Go
+side only (`fakeValidator`): the ext flattening, the vision-off admission and the decision. That the validator lets
+such a value through rests on reading `validation_utils.py:641` (`ext: dict`, strict), not on a run.
 
 ### Input shapes × pins (final pin set)
 
@@ -209,13 +211,22 @@ build failure); replaced by a first-segment compare. Both reran on the final pin
 - §5 grep: `git grep 'runForkVisionSteps\|DeleteSparseVectorsByDataset\|VisionCollectionState' -- internal/`: no hit.
 - U2 grep pin `TestNoVisionNameOutsideTheCodec`: `ok` in the qdrant package run.
 - All-tags compile (`BUILDER_EXTRA="-e RAGFLOW_GO_TAGS=integration,e2e,manual" … -run '^$' ./internal/... ./tools/...
-  ./cmd/...`, U6's form): fails only on `internal/ingestion/task/pipeline_e2e_test.go:75:44` and `:99:39` (RC-497).
+  ./cmd/...`, U6's form, not the brief's literal `-tags` list): fails only on `internal/ingestion/task/pipeline_e2e_test.go:75:44` and `:99:39` (RC-497).
 - Build: `bash build.sh --go` in `ragflow-go-lab-builder:local`, worktree read-only, `bin` = `build-u2adm/bin-prc267`:
   rc 0, `Linker: Ubuntu LLD 20.1.8`, `ragflow_server` sha256 `d8ce67d83d73d34d1fdbf558193f3411b48004058fb50425f74596b114b311e1`,
   `ragflow-cli` `78adf45a…` unchanged. `--api`, `--admin`, `--ingestor`, `--syncer --help` in
   `ragflow-go-lab-app:local` (binary bind-mounted, `--entrypoint`): rc 1 with their `Usage:` line each, as for U6.
   Not deployed.
 - `gofmt -l internal/`: nothing.
+- **At the commit** (`a7a2ba412`): the four-package run again with `-count=1`: the same seven `ok` lines. B18 is not
+  rerun: `qdrant/vision.go` has not changed since its run.
+- The leftover check is by count: B18 and B20 name their collections with 32-hex ids derived from the prefix, so
+  "none named `conformance`" cannot see them. The evidence is the count, 16, the same as after U6.
+- **Orphan check of the qdrant symbols the route used:** `VisionCollectionNames` (`vision_lifecycle.go:128,163,210`),
+  `DropVisionCollection` (`forkrun/purge.go:390`), `CollectionExists` (chunk store and doc engine) keep production
+  callers. `SetVisionQuantization` and `InspectVisionCollection`'s vision use keep none outside the qdrant package
+  (`InspectVisionCollection` still has `connector.go:314`); design §0 keeps both for U8 (`u7_design.md:39`, "no
+  production caller between U7 and U8; U8's PATCH and reader"). No delta.
 - The last edit after the test runs was the comment at `forksettings/dataset.go:193` (comment only; the all-tags
   compile and the build ran after it).
 - Expected red, not run here: sidecar `test_fork_settings_golden` (U7-G), the RC-357 row of `test_canonical_plan` (U8).
