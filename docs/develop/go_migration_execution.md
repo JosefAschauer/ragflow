@@ -1,5 +1,27 @@
 # Go Qdrant migration execution ledger
 
+## 2026-12-07: WP17 step 2, U1 fact checks done; 4 rows go back to review
+
+- **Answers:** in plan §8, "U1 answers". Reports are in `audits/wp17_merge_plan_v110_20261207/inputs/u1/`, from
+  four read-only agents plus the lead's DB checks. The lead re-read the cited lines of every flip and every access
+  answer.
+- **Closed:**
+  - R4 EXPLAIN uses the `dataset_id` index (§5).
+  - §6.2 marker `v1.0.0.1`; `session_snapshot` is absent and tolerated; 0 rows are touched.
+  - D8 on lab data: 0 resources whose creator is not the tenant owner.
+  - The `818960c75` guard does not cover the fork PATCH route, so the C29 web guard is not extended.
+  - Derive keys, the fork detail `user_id`, `vlm`, the heartbeat receiver (CE at the tag), `AccessScope`, the
+    G2a Q3 enumeration and RC-68 (absent in Go).
+  - Sweep: 35 of 35 rows, 0 uncovered.
+  - Branches: nothing lands before U0, and code is frozen until the merge-back.
+- **Binding on U3:** the `user_delete.go` hunk keeps HEAD's documents-then-tasks order.
+- **Back to review, one row each:**
+  - RV-1: the fork `/retrieval` route has no per-document read check (D8 flip condition).
+  - RV-2: the fork route's identity is the token's tenant, while the checker expects the token's creator.
+  - RV-3: M3 also needs the CE listing SQL.
+  - RV-4: the L34 vocabulary against upstream templates on upstream-profile datasets.
+- **Next:** review RV-1..RV-4 with Neon, one brief that names only those rows, then U0.
+
 ## 2026-12-07: WP17 step 2: merge plan against `v1.1.0` reviewed (Neon r2 APPROVE WITH CHANGES, applied); no hunk resolved
 
 - **Plan:** `audits/wp17_merge_plan_v110_20261207/PLAN.md`; its evidence is in `inputs/` there.

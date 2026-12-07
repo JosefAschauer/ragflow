@@ -2,7 +2,7 @@
 
 **Status: approved with changes, changes applied.** Neon r2 approved with changes (`review_plan_neon_r2.md`: 22 of
 the 24 r1 items resolved, F3 and F10 partly; N1-N5 applied, §9). The review cap is reached: two Neon rounds and one
-astra pass. Execution starts with U1. r1 had two reviews:
+astra pass. U1 is done (§8 "U1 answers"). Rows RV-1 to RV-4 go back to review one by one, then U0 follows. r1 had two reviews:
 - **Neon r1, REVISE** (`review_plan_neon_r1.md`): 19 findings. The lead verified at the code F1, F2 and F3
   (DingTalk), the F12.6 response contract and F17. The other findings, and N1-N5, are reviewer claims that were
   applied as stated; U2/U3 confirm them at the code and must report any that turn out wrong.
@@ -373,6 +373,83 @@ the merged tree: yes/no", with the missing piece named here:
   C-row or writes down why it does not matter. Many will turn out to be upstream deleting an identical line elsewhere.
 - **Heartbeat receiver.** U1 confirms that the tag's CE admin still serves the heartbeat route and its store. If it
   does not, the D7 heartbeat keep does nothing and must include the receiver.
+
+**U1 answers (2026-12-07).** Reports in `inputs/u1/`: `u1_access.md`, `u1_ingest_web.md`, `u1_locks_misc.md`,
+`u1_sweep.md`, `u1_branches.md`, and the lead's DB checks plus verification notes in
+`u1_lead_db_and_verification.md`. The lead re-read the cited lines of every answer that flips a ruling, and of
+every access answer.
+
+*Closed, no ruling changes:*
+- **R4 EXPLAIN** (lab MySQL 8.4.5): the locking read uses `idx_ingestion_task_dataset_status` (ref, covering,
+  filesort), not the PK. Log deletes use `idx_ingestion_task_log_task_id`. The schema is identical at HEAD and the
+  tag. §5's open item is closed. Caveat: the table is small (229 tasks).
+- **§6.2:**
+  - The marker is `v1.0.0.1` and the layout marker is `vision128-decision512`.
+  - `user_canvas_version.session_snapshot` and `agent_checkpoint_workflow` are absent; the tag's step tolerates
+    both. 0 rows are touched.
+  - Dry-run check for §6.4: `runtime_state` must exist before `removeLegacyAgentSessionWorkflows` selects it.
+  - D8 data count: 0 of 27 datasets and 0 of 29 chats have a creator other than the tenant owner. There are 0
+    search apps and 0 connectors, and the only `user_tenant` rows are 4 owner rows.
+- **`818960c75` guard:** it does not cover the fork PATCH route, because `handler/document.go:1751-1763` returns
+  first. By C29's own condition, the fork `ChunkMethodDialog` web guard is not extended. The fork refusal is
+  reset-scoped (`errForkPriorParse`).
+- **Derive keys (`res_G3.md:274`):** the Qdrant write path stores every derived key. No guard is needed.
+- **Fork detail (`res_G4.md:191`):** live GET today returns `tenant_id` and no `user_id`. The tag's `datasetToMap`
+  adds `user_id`, and all 27 lab rows have it filled.
+- **`vlm` (`res_G4.md` open question 1):** the merged `HumanReadable` answers `vlm` for Image2Text and keeps the
+  vision names. Two additions to C35/C28:
+  - The C35 comment names `vlm` and 1024 = scoring.
+  - The lab web `'vision'` literals listed in `u1_ingest_web.md` move to `'vlm'`.
+- **Heartbeat receiver:** the CE admin at the tag still serves `POST /api/v1/admin/reports` and its store (untagged
+  files). D7 keeps only the sender.
+- **`AccessScope`:** applied (wt `dao/document.go:393-394`, clean-merged).
+- **G2a Q3 (an orphan, added to U1):** 21 writers were enumerated, and none locks task then document.
+  - **Binding on U3:** the conflict hunk at wt `service/user_delete.go:1176-1269` keeps the HEAD side (documents,
+    then `lockDeletedTasks`). The tag's own body deletes tasks (`:584`) before documents (`:602`).
+- **RC-68 second read:** the defect is absent in the Go syncer. A per-file error fails the run before
+  `CompleteSync`, so the window does not advance (`v1.1.0:internal/syncer/sync_runner.go:178-184,254-271`).
+  - `res_G2b.md`'s "window advances" sentence is wrong.
+  - Register re-triage happens at U14, plus a new residual: a file that keeps failing sets the connector to FAIL.
+- **Branches:** no lab branch lands before U0. Active lab branches are already merged. `rc19/detector` and
+  `lab/rc192-c-dompurify` stay parked by recorded decisions. Code on `spike/go-qdrant-rc1` is frozen until the
+  merge-back.
+- **Sweep:** 35 of 35 rows mapped (join checked in code), 0 uncovered. Six rows were script artifacts: `cmp`-identical
+  files, caused by a `splitlines` mismatch. The fix goes into U3's rerun.
+  - U3 items: the stale comment at wt `infinity/metadata.go:217-219`, the 5-argument `markWikiDirty` at wt
+    `chunk.go:1720,1734`, and the deleted stale-search test's property.
+  - The C16 audit loss is a no-op: `common.Audit` is the empty CE stub.
+  - Chat channels do not start without a chatter container (G1-c, deferred-refusal note in U14).
+
+*Flips: each row alone goes back to review.*
+- **RV-1, D8: fork `/retrieval` has no per-document read check** (A-LRD). The route checks only that a document
+  belongs to the requested dataset (HEAD `forkquery/route/route.go:484-498`). Under the tag's model, a caller who
+  can read the dataset but not a document still gets that document's chunks. This is new with the merge, and it
+  meets D8's flip condition. The sweep's `dify_retrieval_handler.go` gap (the tag's KG `canReadWholeDataset` guard,
+  absent on the fork path) belongs to this cell.
+- **RV-2, D8/U4: two identities** (A-TOKEN). The fork route turns an API token into the user whose id is the
+  token's `tenant_id` (`route/auth.go:70-86`); upstream uses `api_token.user_id`. The fork route's context carries
+  no permission identity, so U4 must attach one. Which identity to attach is the ruling. On lab data both resolve
+  to the same owner (4 owner rows only).
+- **RV-3, M3: one hunk in `resolveResourceForUser` misses the CE listing** (A-M3). The listing compiles
+  owner-or-member into SQL (`v1.1.0:internal/permission/policy.go:201-209`), so a creator who left the tenant
+  still lists the dataset.
+  - The static count of upstream tests broken by the hunk is 0 in the swept set; `insertTestKB` sites are unswept.
+  - L29's declined port was M4 (tenant status), not M3.
+  - R5's M2 does not exist in this build (`isTenantRoleID` `!ee` stub).
+- **RV-4, G2b Q3 / L34: the lab's chunk-method vocabulary rejects the tag's `general`/`outline`/`summary`/`enriched`**
+  (HEAD `document_dataset_update.go:803,1062` against `v1.1.0` test `:294-295`). Keeping it everywhere drops
+  upstream templates on upstream-profile datasets, against the scope memory. Candidate: the lab vocabulary for
+  fork-profile datasets only, and `registry.IsValid` otherwise.
+- *Recorded deviation, not a flip* (A-Q4): the fork route resolves `rerank_id` in the first dataset's tenant
+  (`route.go:623`). The tag resolves a search app's reranker in the app's tenant. They differ only when an owner's
+  search app and its first dataset sit in different tenants. Recorded in L29.
+- *Read with RV-1/RV-2, not yet traced:* `chat_session.go` delete_all scope (`chatSessionOwnerFilter` against the
+  lab's `ScopeNone`). The removed `TestUploadDocumentsHandler_DeniesNonNormalTeamRole` agrees with D8's "admins
+  count as members".
+
+*Known, no new register entry:* `ApplyDatasetParserConfig` locks knowledgebase → document (HEAD
+`document_apply_parser_config.go:53,98`), while dataset delete locks document → knowledgebase. The lead verified this
+at HEAD. It is already recorded as an accepted inverse in the RC-158/171/172 entry (register line 4333).
 
 **Operator items (none blocks the merge commit):**
 - D5: report the CE gap upstream.
